@@ -146,7 +146,7 @@ internal fun evaluationOf(holder: ValueLocation): Evaluation<Any?> {
  * body, and where it reads the clock or a player.
  */
 context(reads: RealmReads)
-private fun constantFailures(
+internal fun constantFailures(
     formula: CheckedFormula,
     at: ValueLocation,
 ): List<String> {

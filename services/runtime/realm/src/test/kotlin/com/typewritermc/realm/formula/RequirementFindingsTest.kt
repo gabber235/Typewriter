@@ -4,10 +4,12 @@ import com.typewritermc.engine.audiences.criterion
 import com.typewritermc.engine.audiences.formulaAudienceEntry
 import com.typewritermc.engine.audiences.name
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
@@ -16,6 +18,7 @@ import com.typewritermc.library.library
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.booleanUse
+import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.intUse
@@ -84,7 +87,7 @@ val RequirementFindingsTest by testSuite {
         }
     }
 
-    test("a live value, which only an engine has, is found at the rule") {
+    test("a live value, which only an engine has, is found at the rule, also behind a definition") {
         val page =
             setup("requirements-audience") {
                 library {
@@ -96,21 +99,39 @@ val RequirementFindingsTest by testSuite {
                             }
                         }
                         pages.staticPage("variables") {
-                            elements
-                                .variable<Unit, Int>("cap", ScalarKind.UNIT.use, intUse) {
-                                    name("cap")
-                                    default(Var.Value(0))
-                                    requirements(rule("value >= guests.members.size"))
-                                }.id
-                                .toSkir()
+                            elements.definition<Any?>("guest_count", intUse) {
+                                name("guest_count")
+                                value(input = computed("guests.members.size"))
+                            }
+                            mapOf("direct" to "value >= guests.members.size", "hidden" to "value >= guest_count").map { (key, condition) ->
+                                elements
+                                    .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
+                                        name(key)
+                                        default(Var.Value(0))
+                                        requirements(rule(condition))
+                                    }.id
+                                    .toSkir()
+                            }
                         }
                     }
                 }
             }
-        withSetup(page, catalog = routeFixtureCatalog) { cap ->
+        withSetup(page, catalog = routeFixtureCatalog) { variables ->
             settle()
-            problems(cap) shouldBe
-                listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not the live value `members`.")
+            val live = "A requirement can only read `value` and `previous`, not the live value `members`."
+            variables.map(::problems) shouldBe List(2) { listOf("requirement_reads_more" to live) }
+        }
+    }
+
+    test("a fixed value that is refused in a requirement has one finding") {
+        val page =
+            setup("requirements-refused-value") {
+                formulaPage { variable("purse", requirements = rule("value <= Date(2026, 2, 30).day")) }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            problems(demo.named("purse")) shouldBe
+                listOf("formula_failed" to "This formula failed: There is no day 30 of month 2 in the year 2026.")
         }
     }
 

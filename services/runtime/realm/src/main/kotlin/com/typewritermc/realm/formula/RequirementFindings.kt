@@ -64,7 +64,12 @@ internal data class RequirementFindings(
                     )
                 }
             }
-        if (outside.isNotEmpty() || checked.values.any { it == null || it.problems.isNotEmpty() }) return outside
+        // A rule that cannot run has its finding where it is written.
+        val broken =
+            checked.any { (site, formula) ->
+                formula == null || formula.problems.isNotEmpty() || constantFailures(formula, site.at).isNotEmpty()
+            }
+        if (outside.isNotEmpty() || broken) return outside
         return refusedDefault(checkNotNull(values.export(resource)), rules.map { list.item(it.id) })
     }
 
