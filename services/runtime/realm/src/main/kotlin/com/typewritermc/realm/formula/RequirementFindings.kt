@@ -101,14 +101,20 @@ internal data class RequirementFindings(
  */
 context(reads: RealmReads)
 internal fun readsBeyondContent(formula: CheckedFormula?): Set<String> =
-    ReadsBeyondContent(reads).also { found -> formula?.takeIf { it.problems.isEmpty() }?.tree?.let(found::collect) }.found
+    FormulaSources(reads).also { sources -> formula?.takeIf { it.problems.isEmpty() }?.tree?.let(sources::collect) }.beyond
 
-/** What formulas read that can change while no content does, found through every value they name. */
-private class ReadsBeyondContent(
+/** The places in the content that [formula] reads, also through a definition. */
+context(reads: RealmReads)
+internal fun contentReadBy(formula: CheckedFormula?): Set<ValueLocation> =
+    FormulaSources(reads).also { sources -> formula?.tree?.let(sources::collect) }.content
+
+/** Where formulas get what they read, found through every value they name. */
+private class FormulaSources(
     private val reads: RealmReads,
 ) {
-    val found = linkedSetOf<String>()
-    private val seen = mutableSetOf<ValueLocation>()
+    /** What can change while no content does. */
+    val beyond = linkedSetOf<String>()
+    val content = linkedSetOf<ValueLocation>()
     private val values = valuesOf(reads)
 
     fun collect(expression: CheckedExpression) {
@@ -123,15 +129,15 @@ private class ReadsBeyondContent(
     }
 
     private fun called(function: FormulaFunction) {
-        if (function.readsTime) found += CLOCK
-        if (function.rolls) found += ROLL
-        if (function.live != null) found += "the live value `${function.name}`"
+        if (function.readsTime) beyond += CLOCK
+        if (function.rolls) beyond += ROLL
+        if (function.live != null) beyond += "the live value `${function.name}`"
     }
 
     /** What naming [resource] reads: its export. One that exports nothing gives a reference, which reads nothing. */
     private fun exported(resource: ResourceId) {
         if (values.writable(resource)) {
-            found += "the variable `${SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())}`"
+            beyond += "the variable `${SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())}`"
         } else {
             values.export(resource)?.let(::formulasAt)
         }
@@ -144,11 +150,11 @@ private class ReadsBeyondContent(
     private fun field(read: FieldRead) {
         val named = (read.target as? ResourceRead)?.id?.toSkir()?.takeIf { values.exportOf(it) == null }
         if (named != null) return formulasAt(ValueLocation.of(named).field(read.field))
-        if (holdsVar(read.target.type.unwrapNullable(), read.field)) found += "`${read.field}` through a reference"
+        if (holdsVar(read.target.type.unwrapNullable(), read.field)) beyond += "`${read.field}` through a reference"
     }
 
     private fun formulasAt(place: ValueLocation) {
-        if (!seen.add(place)) return
+        if (!content.add(place)) return
         reads
             .read(FormulasOf(place.resource))
             .filter { !it.changes && it.at.path.isBelow(place.path) }

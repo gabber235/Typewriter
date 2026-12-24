@@ -104,5 +104,7 @@ private fun TypeCursor.resolve(catalog: CheckedCatalog): CheckedType? =
         is TypeCursor.Partial -> null
     }
 
-fun AuthoringRecord.valueAt(path: ValuePath): DataValue? =
-    (DataValue.RecordWrapper(payload).locate(path) as? LocatedPortableValue.Value)?.value
+fun AuthoringRecord.valueAt(path: ValuePath): DataValue? = DataValue.RecordWrapper(payload).valueAt(path)
+
+/** The value at [path] below this one, or null when it holds none there. */
+fun DataValue.valueAt(path: ValuePath): DataValue? = (locate(path) as? LocatedPortableValue.Value)?.value

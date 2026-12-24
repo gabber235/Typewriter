@@ -1,13 +1,16 @@
 package com.typewritermc.realm.publication
 
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.formula.values.path
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.checking.contentOfDeadline
 import com.typewritermc.realm.storage.DeadlineSubscription
 import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.types.catalog.mapTypeUses
 import com.typewritermc.types.field
 import com.typewritermc.types.unwrapNamed
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,8 +35,9 @@ internal class DeadlineAssessment(
 
 /**
  * Reviews what a release does to the events that wait for a moment a variable says. An event that is still waited for
- * cannot go or move to another variable, because its jobs would never finish. One that is new or says another moment
- * looks at values that are already stored, and can run for them at once, so the creator is told how many there are.
+ * cannot go or move to another variable, because its jobs would never finish. One that is new or says another moment, also
+ * through a definition, looks at values that are already stored, and can run for them at once, so the creator is told how
+ * many there are.
  */
 internal class DeadlineReview(
     private val stored: StoredRepository,
@@ -122,9 +126,7 @@ internal class DeadlineReview(
         /** What is said about each event that is new or says another moment than it did in [released]. */
         fun moved(released: Map<ResourceId, DataValue.RecordWrapper>): List<Diagnostic> =
             subscriptions.values.mapNotNull { subscription ->
-                val next = (resources[subscription.entry] as? ResourceReadiness.Ready)?.value?.value ?: return@mapNotNull null
-                val previous = released[subscription.entry]?.takeIf { it.variable() == subscription.variable }
-                if (previous?.field(DEADLINE) == (next.unwrapNamed() as DataValue.RecordWrapper).field(DEADLINE)) return@mapNotNull null
+                if (resources[subscription.entry] !is ResourceReadiness.Ready || subscription.stays(released)) return@mapNotNull null
                 val path = (resources[subscription.variable] as? ResourceReadiness.Ready)?.export?.path ?: return@mapNotNull null
                 val variable = ValueLocation(resource = subscription.variable, path = path)
                 val rows = stored.count(StoredDeclaration.serializer.toJsonCode(StoredDeclaration.ContentWrapper(variable)))
@@ -135,6 +137,15 @@ internal class DeadlineReview(
                 publicationDiagnostic(DEADLINE_MOVED, message, ValueLocation(resource = subscription.entry, path = DEADLINE_PATH))
                     .copy(severity = DiagnosticSeverity.WARNING)
             }
+
+        /** Whether this event says the same moment for every value as in [released], because all that says it is the same. */
+        private fun DeadlineSubscription.stays(released: Map<ResourceId, DataValue.RecordWrapper>): Boolean =
+            released[entry]?.variable() == variable &&
+                view.read { reads -> with(reads) { contentOfDeadline(entry) } }.all { place ->
+                    val next = (resources[place.resource] as? ResourceReadiness.Ready)?.value?.value
+                    // A release names every type in full.
+                    next?.mapTypeUses(view.catalog.checked::expand)?.valueAt(place.path) == released[place.resource]?.valueAt(place.path)
+                }
 
         private fun nameOf(
             resource: ResourceId,
@@ -148,7 +159,6 @@ internal class DeadlineReview(
     private companion object {
         val LOOK = 1.seconds
         val DEADLINE_PATH = DeadlineSubscriberFields.deadline.path
-        const val DEADLINE = "deadline"
         const val STILL_WAITING = "deadline_still_waiting"
         const val DEADLINE_MOVED = "deadline_moved"
 

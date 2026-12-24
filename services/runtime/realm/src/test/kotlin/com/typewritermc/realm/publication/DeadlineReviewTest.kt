@@ -29,6 +29,7 @@ import com.typewritermc.realm.storage.StoredSubmission
 import com.typewritermc.realm.storage.execute
 import com.typewritermc.realm.storage.ownerKey
 import com.typewritermc.realm.storage.storedClock
+import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.settle
@@ -39,6 +40,7 @@ import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.types.functionUse
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -57,6 +59,7 @@ import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
@@ -124,15 +127,23 @@ private class Counter(
             .details
 }
 
-/** What the event `finished` waits for: the moment in `ready`, a minute later, or the moment in `delivered`. */
+/**
+ * What the event `finished` waits for: the moment in `ready`, a minute later, the moment in `delivered`, or what the
+ * definition `patient` makes of the moment in `ready` with the [grace] another definition says.
+ */
 private enum class Waits(
     val variable: String?,
     val deadline: String = "value",
+    val grace: Duration = 1.minutes,
+    val unrelated: Int = 0,
 ) {
     NOT(null),
     READY("ready"),
     LATER("ready", "value + 1.minutes"),
     MOVED("delivered"),
+    LENIENT("ready", "patient(value)"),
+    MORE_LENIENT("ready", "patient(value)", grace = 2.minutes),
+    UNRELATED("ready", "patient(value)", grace = 2.minutes, unrelated = 1),
 }
 
 private fun smithy(
@@ -146,6 +157,12 @@ private fun smithy(
             val moment = ScalarKind.TIMESTAMP.use
             val variables = linkedMapOf<String, SetupHandle<StoredVariable>>()
             pages.staticPage("stock") {
+                with(FormulaPageBuilder(elements)) {
+                    definition("grace", ScalarKind.DURATION.use, waits.grace)
+                    val moment = ScalarKind.TIMESTAMP.use
+                    formula("patient", functionUse(parameters = listOf("moment" to moment), result = moment), "moment + grace")
+                    definition("price", intUse, waits.unrelated)
+                }
                 for (key in listOf("visits", "count")) {
                     variables[key] =
                         elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
@@ -253,6 +270,21 @@ val DeadlineReviewTest by testSuite {
             notices().shouldBeEmpty()
             save(Waits.LATER)
             notices() shouldBe listOf(said)
+        }
+    }
+
+    test("a release says the same when an edited definition moves the deadline, and nothing when it edits another one") {
+        counter("deadline-defined") {
+            save(Waits.LENIENT)
+            release()
+            arrive()
+            notices().shouldBeEmpty()
+            save(Waits.MORE_LENIENT)
+            notices() shouldBe
+                listOf("`finished` will look at 1 stored value of `ready`, and runs at once where its deadline has already passed.")
+            release()
+            save(Waits.UNRELATED)
+            notices().shouldBeEmpty()
         }
     }
 

@@ -185,9 +185,14 @@ private class ForgingRealm(
     /** The stage the order called [name] is in, or null when there never was one. */
     fun stage(name: String = "order"): String? = row(name)?.let { STAGE.find(it)?.value }
 
-    private fun row(name: String): String? {
+    private fun row(name: String): String? = store.get(addressOf(name))?.toString()
+
+    /** What waits for the end of the customer's order. */
+    fun jobs(): List<StoredDeadline> = store.deadlines(listOf(addressOf("order")))
+
+    private fun addressOf(name: String): StoredAddress {
         val variable = ResourceIdentity<Variable<Protagonist, Any>>(smithy.named.getValue(name).toResourceId())
-        return store.get(codec.wire(variableValue(variable, SMITHS_CUSTOMER).place).address())?.toString()
+        return codec.wire(variableValue(variable, SMITHS_CUSTOMER).place).address()
     }
 
     private fun stored(place: com.typewritermc.stored.Place): Any? {
@@ -254,6 +259,7 @@ private suspend fun smithy(
                             with(FormulaPageBuilder(elements, named)) {
                                 definition("price", intUse, 30)
                                 definition("room", intUse, 5)
+                                definition("grace", ScalarKind.DURATION.use, Duration.ZERO)
                                 definition("epoch", ScalarKind.TIMESTAMP.use, Instant.fromEpochSeconds(0))
                                 formula(
                                     "freeToday",
@@ -647,6 +653,26 @@ val DeadlineEventsTest by testSuite {
                 after(15.minutes)
                 publish("second")
                 after(1.days)
+                shared("racks") shouldBe 1
+            }
+        }
+    }
+
+    test("an order waits for what a definition its deadline reads says now, and keeps its job when that says the same") {
+        smithy("lenient", events = mapOf("finished" to Waiting("order", "value.end + grace", "racks += 1"))) { smithy ->
+            commit(setVar(smithy.named.getValue("grace"), ScalarKind.DURATION.use, plain(5.minutes))).shouldBeCommitted()
+            settle()
+            val slower = publishToEngine().execution
+            smithy.onRealm(later = slower) {
+                act("start")
+                publish("second")
+                after(11.minutes)
+                shared("racks") shouldBe null
+                val waiting = jobs()
+                publish("third")
+                drain()
+                jobs() shouldBe waiting
+                after(4.minutes)
                 shared("racks") shouldBe 1
             }
         }
