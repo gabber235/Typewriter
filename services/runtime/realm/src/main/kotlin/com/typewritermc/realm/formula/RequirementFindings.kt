@@ -21,8 +21,10 @@ import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.items
+import com.typewritermc.types.named
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
@@ -108,6 +110,12 @@ context(reads: RealmReads)
 internal fun contentReadBy(formula: CheckedFormula?): Set<ValueLocation> =
     FormulaSources(reads).also { sources -> formula?.tree?.let(sources::collect) }.content
 
+/** What a reference of [type] may point at, or null when [type] is no reference. */
+private fun CheckedCatalog.linkTarget(type: TypeUse): ResourceMatch? =
+    ((resolve(type.unwrapNullable()) as? Resolution.Ready)?.value?.schema?.representation as? ResolvedRepresentation.LinkWrapper)
+        ?.value
+        ?.target
+
 /** Where formulas get what they read, found through every value they name. */
 private class FormulaSources(
     private val reads: RealmReads,
@@ -117,15 +125,21 @@ private class FormulaSources(
     val content = linkedSetOf<ValueLocation>()
     private val values = valuesOf(reads)
 
-    fun collect(expression: CheckedExpression) {
+    fun collect(expression: CheckedExpression) = collect(expression, partly = false)
+
+    /** With [partly], only a field of what [expression] gives is used. */
+    private fun collect(
+        expression: CheckedExpression,
+        partly: Boolean,
+    ) {
         when (expression) {
             is FunctionCall -> called(expression.function)
             is FunctionReference -> called(expression.function)
             is ResourceRead -> exported(expression.id.toSkir())
-            is FieldRead -> field(expression)
+            is FieldRead -> field(expression, partly)
             else -> Unit
         }
-        expression.parts.forEach(::collect)
+        expression.parts.forEach { collect(it, partly = expression is FieldRead) }
     }
 
     private fun called(function: FormulaFunction) {
@@ -145,13 +159,27 @@ private class FormulaSources(
 
     /**
      * What reading a field of a resource reads: its formula when the resource is named here. Which resource any other
-     * reference points at is not known, so a field that may hold a formula could read anything.
+     * reference points at is not known, so a field that may hold a formula could read anything. So could a record with such
+     * a field, unless only another field of it is used.
      */
-    private fun field(read: FieldRead) {
-        val named = (read.target as? ResourceRead)?.id?.toSkir()?.takeIf { values.exportOf(it) == null }
-        if (named != null) return formulasAt(ValueLocation.of(named).field(read.field))
-        if (holdsVar(read.target.type.unwrapNullable(), read.field)) beyond += "`${read.field}` through a reference"
+    private fun field(
+        read: FieldRead,
+        partly: Boolean,
+    ) {
+        named(read.target)?.let { return formulasAt(ValueLocation.of(it).field(read.field)) }
+        if (!behindReference(read.target)) return
+        val declared = declaredField(read.target.type.unwrapNullable(), read.field) ?: return
+        if (readType(declared) != declared || (!partly && holdsVar(declared))) beyond += "`${read.field}` through a reference"
     }
+
+    /** The resource [expression] names, unless naming it reads what it exports. */
+    private fun named(expression: CheckedExpression): ResourceId? =
+        (expression as? ResourceRead)?.id?.toSkir()?.takeIf { values.exportOf(it) == null }
+
+    /** Whether [expression] is a reference to a resource that is not named here, or a part of such a resource. */
+    private fun behindReference(expression: CheckedExpression): Boolean =
+        named(expression) == null &&
+            (values.catalog.linkTarget(expression.type) != null || (expression is FieldRead && behindReference(expression.target)))
 
     private fun formulasAt(place: ValueLocation) {
         if (!content.add(place)) return
@@ -161,15 +189,33 @@ private class FormulaSources(
             .forEach { site -> reads.read(CheckFormula(site.at))?.tree?.let(::collect) }
     }
 
-    /** Whether [type] is a reference to resources whose [field] can be computed. */
+    /** Whether a value of [type] can hold a formula in one of its fields. What a reference in it points at is not in it. */
     private fun holdsVar(
         type: TypeUse,
-        field: String,
+        seen: MutableSet<TypeUse> = mutableSetOf(),
     ): Boolean {
         val catalog = values.catalog
-        val link = (catalog.resolve(type) as? Resolution.Ready)?.value?.schema?.representation as? ResolvedRepresentation.LinkWrapper
+        val plain = type.unwrapNullable()
+        if (readType(plain) != plain) return true
+        val named = plain.named ?: return false
+        if (catalog.linkTarget(plain) != null || !seen.add(plain)) return false
+        if (named.arguments.any { holdsVar(it, seen) }) return true
+        val checked = (catalog.resolve(plain) as? Resolution.Ready)?.value ?: return false
+        return catalog.concreteForms(checked).any { form -> form.schema.fields.any { holdsVar(it.type, seen) } }
+    }
+
+    /** What [field] of a value of [type], or of the resources a reference of [type] points at, is declared as. */
+    private fun declaredField(
+        type: TypeUse,
+        field: String,
+    ): TypeUse? {
+        val catalog = values.catalog
         val fields =
-            when (val target = link?.value?.target) {
+            when (val target = catalog.linkTarget(type)) {
+                null -> {
+                    (catalog.resolve(type) as? Resolution.Ready)?.value?.schema?.fields
+                }
+
                 is ResourceMatch.TypeWrapper -> {
                     (catalog.resolve(target.value.use) as? Resolution.Ready)?.value?.schema?.fields
                 }
@@ -182,8 +228,7 @@ private class FormulaSources(
                     null
                 }
             }
-        val declared = fields?.firstOrNull { it.key == field }?.type ?: return false
-        return readType(declared) != declared
+        return fields?.firstOrNull { it.key == field }?.type
     }
 }
 

@@ -27,10 +27,13 @@ import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.lootUse
 import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.stockRef
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
+import com.typewritermc.testing.routes.FixtureLoot
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -62,6 +65,8 @@ private suspend fun problemsOf(
                         with(FormulaPageBuilder(elements)) {
                             formula("soon", moment, "now + 1.minutes")
                             formula("crowded", booleanUse, "guests.members.size > 3")
+                            val shed = stock("shed", loot = FixtureLoot(gold = Var.Computed(Formula("guests.members.size"))))
+                            definition("prize", lootUse, FixtureLoot(givers = listOf(stockRef(shed))))
                         }
                         variables["ready"] =
                             elements.variable<Protagonist, Instant>("ready", ProtagonistDefinition.id.use(), moment) {
@@ -120,6 +125,11 @@ val DeadlineEventFindingsTest by testSuite {
             "other" to Triple("ready", "if (fair < value) value else null", "finished += 1"),
             "live" to Triple("ready", "if (guests.members.size > 3) value else null", "finished += 1"),
             "live_behind" to Triple("ready", "if (crowded) value else null", "finished += 1"),
+            "named" to Triple("ready", "if (prize.givers.get(0)?.name == \"shed\") value else null", "finished += 1"),
+            "held" to Triple("ready", "if ((prize.givers.get(0)?.loot?.gold ?: 0) > 3) value else null", "finished += 1"),
+            "kept" to
+                Triple("ready", "let loot = prize.givers.get(0)?.loot\nif ((loot?.gold ?: 0) > 3) value else null", "finished += 1"),
+            "beside" to Triple("ready", "if ((prize.givers.get(0)?.loot?.givers?.size ?: 0) > 3) value else null", "finished += 1"),
         ) shouldBe
             mapOf(
                 "fine" to emptyList(),
@@ -128,6 +138,10 @@ val DeadlineEventFindingsTest by testSuite {
                 "other" to more("the variable `fair`"),
                 "live" to more("the live value `members`"),
                 "live_behind" to more("the live value `members`"),
+                "named" to emptyList(),
+                "held" to more("`gold` through a reference"),
+                "kept" to more("`loot` through a reference"),
+                "beside" to emptyList(),
             )
     }
 
