@@ -4,7 +4,7 @@ part of "../portable_presentation_renderer.dart";
 /// collection command equivalents. Disclosure retains the body and excludes
 /// collapsed focus. Removal focus is captured before a menu or confirmation
 /// opens, so closing it cannot invent a new recovery origin.
-final class _AuthoredPresentationHeader extends HookWidget {
+final class _AuthoredPresentationHeader extends StatelessWidget {
   const _AuthoredPresentationHeader({
     required this.header,
     required this.body,
@@ -13,6 +13,47 @@ final class _AuthoredPresentationHeader extends HookWidget {
     this.collectionControls = const [],
     this.collectionRecoveryFocusNode,
     this.collectionDisclosureFocusNode,
+  });
+  final skir.PresentationHeader header;
+  final Widget body;
+  final PortablePresentationScope scope;
+  final bool contained;
+  final List<_SuppliedHeaderControl> collectionControls;
+  final FocusNode? collectionRecoveryFocusNode;
+  final FocusNode? collectionDisclosureFocusNode;
+
+  @override
+  Widget build(BuildContext context) => _EventAvailability(
+    actions: [
+      for (final item in header.items)
+        switch (item) {
+          skir.HeaderItem_buttonWrapper(:final value) => value.action,
+          skir.HeaderItem_booleanToggleWrapper(:final value) => value.action,
+          _ => null,
+        },
+    ].nonNulls,
+    scope: scope,
+    builder: (scope) => _AuthoredPresentationHeaderContent(
+      header: header,
+      body: body,
+      scope: scope,
+      contained: contained,
+      collectionControls: collectionControls,
+      collectionRecoveryFocusNode: collectionRecoveryFocusNode,
+      collectionDisclosureFocusNode: collectionDisclosureFocusNode,
+    ),
+  );
+}
+
+final class _AuthoredPresentationHeaderContent extends HookWidget {
+  const _AuthoredPresentationHeaderContent({
+    required this.header,
+    required this.body,
+    required this.scope,
+    required this.contained,
+    required this.collectionControls,
+    required this.collectionRecoveryFocusNode,
+    required this.collectionDisclosureFocusNode,
   });
   final skir.PresentationHeader header;
   final Widget body;
@@ -332,8 +373,10 @@ final class _AuthoredPresentationHeader extends HookWidget {
               scope.canExecuteActionFor(value.action) &&
               enabledResult is _ResolvedValue<bool> &&
               enabledResult.value;
+          final reason = scope.unavailableReasonOf(value.action);
           final tooltip = switch (enabledResult) {
             _ResolvedFailure(:final message) => message,
+            _ when reason != null => reason,
             _ => switch (tooltipResult) {
               _ResolvedValue(:final value) => value,
               _ResolvedFailure(:final message) => message,
@@ -424,6 +467,18 @@ final class _AuthoredPresentationHeader extends HookWidget {
               scope.canExecuteActionFor(value.action) &&
               enabledResult is _ResolvedValue<bool> &&
               enabledResult.value;
+          final tooltip = switch (enabledResult) {
+            _ResolvedFailure(:final message) => message,
+            _ =>
+              scope.unavailableReasonOf(value.action) ??
+                  switch (value.tooltip) {
+                    null => null,
+                    final tooltip => switch (_string(scope, tooltip)) {
+                      _ResolvedValue(:final value) => value,
+                      _ResolvedFailure(:final message) => message,
+                    },
+                  },
+          };
           final checkbox = Shortcuts(
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
@@ -448,20 +503,9 @@ final class _AuthoredPresentationHeader extends HookWidget {
           );
           resolved.add(
             _AuthoredHeaderItem(
-              widget: value.tooltip == null
-                  ? enabledResult is _ResolvedFailure<bool>
-                        ? Tooltip(
-                            message: enabledResult.message,
-                            child: checkbox,
-                          )
-                        : checkbox
-                  : Tooltip(
-                      message: switch (_string(scope, value.tooltip!)) {
-                        _ResolvedValue(:final value) => value,
-                        _ResolvedFailure(:final message) => message,
-                      },
-                      child: checkbox,
-                    ),
+              widget: tooltip == null
+                  ? checkbox
+                  : Tooltip(message: tooltip, child: checkbox),
               placement: value.placement,
               priority: _priority(value.priority),
               order: currentOrder,

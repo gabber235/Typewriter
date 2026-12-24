@@ -78,12 +78,16 @@ method DeliverEvent(
       /// How long the inbox may wait for the outcome before it answers running.
       wait_milliseconds: int32;
     };
+    /// Asks whether the engine would run the delivery now. It runs nothing and is no occurrence, so the
+    /// same delivery may follow, which passes every check again.
+    check: EventDelivery;
   }
 ): enum {
   activation: string;
   /// The occurrence was admitted and its outcome is not known yet.
   running;
   finished: EventOutcome;
+  checked: EventAvailability;
   refused_error: DeliveryRefusal;
   internal_error: InternalError;
 } = 941301;
@@ -94,6 +98,8 @@ enum EventTarget(84130007) {
   single;
   every;
   session: Session;
+  /// Use this connection when the event is about the selected player. Other subjects use single.
+  selected: Session;
 }
 
 struct DestinationOutcome(84130008) {
@@ -108,7 +114,7 @@ enum EmitRefusal(84130009) {
   gateway_changed;
   /// The tab is no open session of the calling user.
   unknown_tab;
-  /// The event is unreadable or no action a panel may send.
+  /// The event is unreadable or no action a panel may send, here or on the engine it is for.
   not_exposed;
   /// The user may not do this to the event's subject now.
   not_permitted;
@@ -117,6 +123,14 @@ enum EmitRefusal(84130009) {
   expired;
   saturated;
   failed: EventReason;
+}
+
+/// Whether an action would be sent and run now. It promises nothing: sending passes every check again.
+enum EventAvailability(84130010) {
+  available;
+  /// Nobody holds the event's subject.
+  no_recipient;
+  refused: EmitRefusal;
 }
 
 method EmitEvent(
@@ -133,6 +147,13 @@ method EmitEvent(
       /// On the clock the gateway answered open with.
       deadline: timestamp;
     };
+    /// Asks whether the action could be sent now. It sends nothing, so it needs no open and no id.
+    check: struct {
+      tab: SessionId;
+      event: DataValue;
+      target: EventTarget;
+      publication: string?;
+    };
   }
 ): enum {
   opened: struct {
@@ -144,6 +165,7 @@ method EmitEvent(
   delivered: [DestinationOutcome];
   /// Nobody holds the event's subject, so nothing ran.
   not_handled;
+  checked: EventAvailability;
   refused_error: EmitRefusal;
   internal_error: InternalError;
 } = 941302;

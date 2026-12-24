@@ -86,6 +86,7 @@ import com.typewritermc.types.codegen.emit.CheckEmitter
 import com.typewritermc.types.codegen.emit.DefinitionEmitter
 import com.typewritermc.types.codegen.emit.DisplayEmitter
 import com.typewritermc.types.codegen.emit.DraftEmitter
+import com.typewritermc.types.codegen.emit.EventActionEmitter
 import com.typewritermc.types.codegen.emit.ExpressionsEmitter
 import com.typewritermc.types.codegen.emit.FieldsEmitter
 import com.typewritermc.types.codegen.emit.NativeBindingEmitter
@@ -145,6 +146,7 @@ internal val SDK_EMITTERS: List<SdkEmitter> =
         ScopeEmitter,
         BindEmitter,
         ExpressionsEmitter,
+        EventActionEmitter,
         RulesEmitter,
         OperationEmitter,
         PresentationEmitter,

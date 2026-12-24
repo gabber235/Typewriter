@@ -220,6 +220,11 @@ Iterable<skir.PresentationNode> _presentationBodyNodes(
       yield value.found;
       yield value.missing;
       if (value.loading case final child?) yield child;
+    case skir.PresentationElement_liveWrapper(:final value):
+      yield value.present;
+      yield value.absent;
+      if (value.loading case final child?) yield child;
+      if (value.unavailable case final child?) yield child;
     case skir.PresentationElement_collectionGraphWrapper(:final value):
       yield* _sequenceNodes(value.rootSequence);
       yield value.node;

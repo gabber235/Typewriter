@@ -261,6 +261,21 @@ abstract class PortablePresentationCapabilities
       PortableInvocationContext context,
     )?
     resourceAction,
+
+    /// Sends an event to the engine that holds its subject. Acting is no edit,
+    /// so a read only presentation may still offer it.
+    Future<PortablePresentationWriteResult> Function(skir.DataValue event)?
+    emitEvent,
+
+    /// Tells whether [emitEvent] would do something with an event now, and again
+    /// whenever that changes, until its listener cancels. A control asks only
+    /// while it is shown, and asks anew when it gets another function. Without
+    /// it no event can be sent.
+    Stream<ActionAvailability> Function(skir.DataValue event)? watchEvent,
+
+    /// Reads and follows the running game. Reading is no edit, so a read only
+    /// presentation offers it too.
+    PortableLiveViews? live,
     Future<skir.PreparedValue> Function(skir.ValuePreparationRequest request)?
     prepareValue,
   }) = _PortablePresentationCapabilities;
@@ -269,7 +284,9 @@ abstract class PortablePresentationCapabilities
 @freezed
 sealed class PortablePresentationWriteResult
     with _$PortablePresentationWriteResult {
-  const factory PortablePresentationWriteResult.applied() =
+  /// [message] tells the user what happened when the change is not visible
+  /// where they made it.
+  const factory PortablePresentationWriteResult.applied({String? message}) =
       PortablePresentationWriteApplied;
 
   const factory PortablePresentationWriteResult.rejected(

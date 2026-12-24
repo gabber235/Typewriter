@@ -111,6 +111,7 @@ final class World {
     required this.organizations,
     required this.appearance,
     required this.realm,
+    required this.engines,
     required this.window,
     required this._builder,
   }) {
@@ -183,12 +184,16 @@ final class World {
         operations: builder.operations,
       )..latency = builder.latency;
     }
+    final nats = FakeNats();
     return World._(
       session: FakeSession(user: user),
-      nats: FakeNats(),
+      nats: nats,
       organizations: organizations,
       appearance: FakeAppearance(builder.themeMode),
       realm: realm,
+      engines: realm == null || user == null
+          ? null
+          : FakeEngines(nats: nats, userId: user.id, scope: realm.scope),
       window: builder.window,
       builder: builder,
     );
@@ -209,6 +214,9 @@ final class World {
   /// The Realm a trait seeded, or null.
   final FakeRealm? realm;
 
+  /// The engines that run the seeded Realm, or null without one.
+  final FakeEngines? engines;
+
   /// The window the panel renders in.
   final Size window;
 
@@ -225,6 +233,11 @@ final class World {
   /// The Realm a trait seeded; throws when no trait seeded one.
   FakeRealm get requireRealm =>
       realm ?? (throw StateError("No trait seeded a realm; add realm([...])"));
+
+  /// The engines of the seeded Realm; throws when no trait seeded one.
+  FakeEngines get requireEngines =>
+      engines ??
+      (throw StateError("No trait seeded a realm; add realm([...])"));
 
   /// Where the panel opens when a test names no location: the seeded Realm,
   /// else the user's first organization, else the panel's start page.

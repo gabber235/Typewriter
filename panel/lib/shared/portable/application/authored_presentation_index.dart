@@ -492,6 +492,25 @@ extension AuthoredPresentationBindings on skir.PresentationNode {
             onPart,
           );
         }
+      case skir.PresentationElement_liveWrapper(:final value):
+        // A live value has no authored place, also where its binding hides one.
+        final nested = {...aliases}
+          ..remove(value.valueBinding.id)
+          ..remove(value.reasonBinding.id);
+        for (final child in [
+          value.present,
+          value.absent,
+          ?value.loading,
+          ?value.unavailable,
+        ]) {
+          yield* child.authoredBindingUses(
+            nested,
+            sources,
+            onEditableBinding,
+            true,
+            onPart,
+          );
+        }
       case skir.PresentationElement_collectionLookupWrapper(:final value):
         final definition = sources[value.sourceId];
         final address = AuthoredBindingAddress(

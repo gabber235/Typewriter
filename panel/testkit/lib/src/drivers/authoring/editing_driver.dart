@@ -42,7 +42,11 @@ extension EditingDrivers on PanelDriver {
 
   /// Shows the inspector editor of [fixture]'s resource above the surface,
   /// with a budget no test content exhausts, and returns the form it edits.
-  Future<RealmEditingBinding> editDraft(AuthoredDraft fixture) async {
+  /// [onStatus] hears what the editor tells the user.
+  Future<RealmEditingBinding> editDraft(
+    AuthoredDraft fixture, {
+    ValueChanged<String>? onStatus,
+  }) async {
     final binding = (await openEditing()).form(fixture.resource);
     await showAbove(
       Scaffold(
@@ -51,6 +55,7 @@ extension EditingDrivers on PanelDriver {
           document: binding.document,
           edit: binding,
           role: skir.PresentationRole.inspector,
+          onStatus: onStatus,
           budget: skir.EvaluationBudget(
             maxSteps: 10000,
             maxCollectionItems: 10000,

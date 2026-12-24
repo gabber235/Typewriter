@@ -1,6 +1,7 @@
 library;
 
 export "src/traits/animations.dart";
+export "src/traits/authoring/engines.dart";
 export "src/traits/authoring/realm.dart";
 export "src/traits/authoring/publication_over_nats.dart";
 export "src/traits/authoring/realm_answers.dart";

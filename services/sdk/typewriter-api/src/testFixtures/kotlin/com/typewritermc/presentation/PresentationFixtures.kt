@@ -654,8 +654,11 @@ internal fun weightedDefinition(): TypeDefinition =
         parents = emptyList(),
     )
 
-/** Builds [content] for a record with a text title and a list of text tags. */
-internal fun build(content: (PresentationBuildScope) -> Unit): PresentationBuildResult {
+/** Builds [content] for a record with a text title and a list of text tags, in a catalog that also has [types]. */
+internal fun build(
+    types: List<TypeDefinition> = emptyList(),
+    content: (PresentationBuildScope) -> Unit,
+): PresentationBuildResult {
     val subject =
         TypeDefinition.partial(
             id = SUBJECT,
@@ -675,7 +678,7 @@ internal fun build(content: (PresentationBuildScope) -> Unit): PresentationBuild
                     form = RecordForm.CONCRETE,
                 ),
         )
-    val catalog = DefaultCheckedCatalog(CatalogGeneration(value = "lowering"), StandardTypes.definitions + subject)
+    val catalog = DefaultCheckedCatalog(CatalogGeneration(value = "lowering"), StandardTypes.definitions + subject + types)
     val checked = catalog.ready(SUBJECT.use())
     return DefaultPresentationRuntime().build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.WORKSPACE), content)
 }

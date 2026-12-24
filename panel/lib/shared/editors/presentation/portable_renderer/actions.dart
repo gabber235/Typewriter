@@ -8,9 +8,18 @@ extension _PortableScopeActions on PortablePresentationScope {
     final target = host;
     if (!canExecuteActionFor(editorAction) || target == null) return;
     final context = invocation;
-    final source = sourceAction(editorAction);
+    final event = switch (editorAction) {
+      skir.EditorAction_emitWrapper(:final value) => value.read(evaluate),
+      _ => null,
+    };
+    final key = event is PortableEventReady
+        ? PortableOperationKey.emit(event.event)
+        : PortableOperationKey.execute(sourceAction(editorAction));
+    // A second press while the same event is on its way asks for the same
+    // thing, so it waits for the first instead of acting twice.
+    if (event != null && operations.isPending(key)) return;
     await operations.run(
-      key: PortableOperationKey.execute(source),
+      key: key,
       onApplied: onApplied,
       operation: () async {
         if (editorAction
@@ -150,7 +159,7 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
           : null,
       child: content,
     );
-  });
+  }, action: button.action);
 
   Widget _renderIconButton(
     skir.IconButtonElement button,
@@ -162,7 +171,9 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
     resolved,
   ) {
     final icon = _actionText(childScope, button.icon)!;
-    final label = _actionText(childScope, button.semanticLabel)!;
+    final name = _actionText(childScope, button.semanticLabel)!;
+    final reason = childScope.unavailableReasonOf(button.action);
+    final label = reason == null ? name : "$name. $reason";
     final child = Icones(
       icon,
       size: resolved.iconSize,
@@ -198,7 +209,7 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
         icon: child,
       ),
     };
-  });
+  }, enabled: childScope.canExecuteActionFor(button.action));
 
   Widget _renderMenu(
     skir.MenuElement menu,
@@ -241,7 +252,11 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
           if (item.separator)
             const Divider()
           else
-            item.renderConfigured(childScope),
+            _EventAvailability(
+              actions: [?item.action],
+              scope: childScope,
+              builder: item.renderConfigured,
+            ),
       ],
       builder: (context, controller, child) {
         void toggle() =>
@@ -321,6 +336,10 @@ Widget _actionAppearance(
   )
   builder, {
   bool? enabled,
+
+  /// The action the control runs. It decides whether the control is enabled
+  /// and gives its reason as the tooltip when it is not.
+  skir.EditorAction? action,
 }) => HookBuilder(
   builder: (context) {
     final states = useWidgetStatesController();
@@ -331,7 +350,10 @@ Widget _actionAppearance(
         value: PresentationInteraction.fromWidgetStates(values).copyWith(
           disabled:
               values.contains(WidgetState.disabled) ||
-              !(enabled ?? scope.canExecuteAction),
+              !(enabled ??
+                  (action == null
+                      ? scope.canExecuteAction
+                      : scope.canExecuteActionFor(action))),
           readOnly: scope.readOnly,
         ),
         child: Builder(
@@ -384,7 +406,10 @@ Widget _actionAppearance(
                     : null,
               );
               final result = builder(context, states, style, resolved);
-              final tooltip = _actionText(scope, appearance?.tooltip);
+              final reason = action == null
+                  ? null
+                  : scope.unavailableReasonOf(action);
+              final tooltip = reason ?? _actionText(scope, appearance?.tooltip);
               return tooltip == null
                   ? result
                   : Tooltip(message: tooltip, child: result);
@@ -476,7 +501,9 @@ extension _ConfiguredMenuItemRendering on skir.MenuItem {
                 }
                 final itemLabel = _actionText(scope, label)!;
                 final detail = _actionText(scope, description);
-                final reason = _actionText(scope, disabledReason);
+                final unavailable = scope.unavailableReasonOf(callback);
+                final reason =
+                    unavailable ?? _actionText(scope, disabledReason);
                 final condition = _boolean(scope, enabledIf, fallback: true);
                 if (condition case _ResolvedFailure(:final message)) {
                   return _diagnostic(message);

@@ -221,6 +221,13 @@ private fun PresentationNode.writesWithinOwner(
                 child(value.found, nested) && child(value.missing) && child(value.loading)
             }
 
+            is PresentationElement.LiveWrapper -> {
+                val value = element.value
+                child(value.present, bindings + (value.valueBinding.id.value to FieldWriteScope.Foreign)) &&
+                    child(value.absent) && child(value.loading) &&
+                    child(value.unavailable, bindings + (value.reasonBinding.id.value to FieldWriteScope.Foreign))
+            }
+
             is PresentationElement.CollectionGraphWrapper -> {
                 val value = element.value
                 val row = sources[value.sourceId]?.rowBinding?.id?.value
@@ -535,6 +542,13 @@ private fun PresentationNode.bodyChildren(): List<PresentationNode> =
                 add(element.value.found)
                 add(element.value.missing)
                 element.value.loading?.let(::add)
+            }
+
+            is PresentationElement.LiveWrapper -> {
+                add(element.value.present)
+                add(element.value.absent)
+                element.value.loading?.let(::add)
+                element.value.unavailable?.let(::add)
             }
 
             is PresentationElement.CollectionGraphWrapper -> {

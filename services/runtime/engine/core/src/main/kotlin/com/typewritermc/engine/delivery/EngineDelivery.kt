@@ -21,10 +21,12 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import skirout.editor.v1.event.EventAvailability
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -88,6 +90,25 @@ class EngineDelivery(
         dispatch.send(
             Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action, ranFor = emptySet(), within),
         )
+
+    /**
+     * Whether an action a user asks for would be sent and run now. It chooses the recipients as [send] does and asks each
+     * what it would check, but runs nothing. With several recipients one that would run it is enough, as [send] tries all.
+     */
+    @Suppress("LongParameterList") // As [send].
+    suspend fun check(
+        event: Event,
+        subject: Identity,
+        to: SendTo,
+        origin: Origin,
+        publication: String?,
+        within: Duration,
+    ): EventAvailability {
+        val deadline = clock.instant().plus(within.toJavaDuration())
+        return dispatch.check(
+            Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action = true, ranFor = emptySet()),
+        )
+    }
 
     /**
      * Sends [event], which this engine runs itself for the sessions in [ranFor], to every other engine that holds another

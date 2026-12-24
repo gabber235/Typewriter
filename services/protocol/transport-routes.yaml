@@ -121,6 +121,22 @@ routes:
       operation: event.emit
       request: event.emit.user.{user}
 
+  # The open panes of a tab. The realm's panel engine checks the tab against the user the broker bound, and each
+  # user hears only about their own.
+  - name: view_watch
+    scope: realm_actor
+    callers: [{ role: organization_member }]
+    server: { role: realm_participant }
+    flow:
+      kind: watch
+      method: "editor/v1/view.skir:WatchView"
+      operation: view.watch
+      request: view.watch.user.{user}
+      updates:
+        payload: "editor/v1/view.skir:ViewChanged"
+        address: view.changed.user.{user}
+        delivery: { kind: transient }
+
   - name: user_organization_create
     scope: user
     callers: [{ role: authenticated_user }]
@@ -324,6 +340,18 @@ routes:
       method: "service/v1/topology.skir:GetServiceMessagingScope"
       operation: registrar.messaging.scope
       request: service.{service}.messaging.scope
+
+  # What an engine calls the panel user who asks a player for something. The component finds the organization from the
+  # service the broker bound, so a service learns no name outside its own.
+  - name: member_name_query
+    scope: service
+    callers: [{ role: registered_service }]
+    server: { component: service-registration }
+    flow:
+      kind: unary
+      method: "service/v1/topology.skir:GetMemberName"
+      operation: registrar.member.name
+      request: service.{service}.member.name
 
   - name: service_bind
     scope: organization_actor

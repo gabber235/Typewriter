@@ -25,27 +25,32 @@ internal class ExposedActions(
         request: ActionRequest,
     ): Boolean {
         val declared = checks[event::class] ?: return false
-        return try {
-            // The caller is counted as work while it asks.
-            @Suppress("ForbiddenMethodCall/engineWaits")
-            withTimeoutOrNull(CHECK_WITHIN) {
-                declared.all {
-                    @Suppress("UNCHECKED_CAST")
-                    (it as ExposedEvent<Event>).permits(event, request)
-                }
-            } ?: false
-        } catch (
-            @Suppress("TooGenericExceptionCaught") failure: Exception,
-        ) {
-            // A wait the check gave up on is a failed check; the end of this chain is not.
-            if (failure is CancellationException) currentCoroutineContext().ensureActive()
-            log.log(Level.WARNING, "The permission check of ${event::class.simpleName} failed and refuses it.", failure)
-            false
+        return declared.allPermit(event::class.simpleName) {
+            @Suppress("UNCHECKED_CAST")
+            (it as ExposedEvent<Event>).permits(event, request)
         }
     }
-
-    private companion object {
-        val CHECK_WITHIN = 5.seconds
-        val log: Logger = Logger.getLogger(ExposedActions::class.java.name)
-    }
 }
+
+/**
+ * Whether every one of these parts [permits] what a panel user asks for, named [subject] in the log. A check that fails or
+ * takes too long does not. The caller is counted as work, or serves a call, while it asks.
+ */
+suspend fun <T> List<T>.allPermit(
+    subject: String?,
+    permits: suspend (T) -> Boolean,
+): Boolean =
+    try {
+        @Suppress("ForbiddenMethodCall/engineWaits")
+        withTimeoutOrNull(CHECK_WITHIN) { all { permits(it) } } ?: false
+    } catch (
+        @Suppress("TooGenericExceptionCaught") failure: Exception,
+    ) {
+        // A wait the check gave up on is a failed check; the end of this chain is not.
+        if (failure is CancellationException) currentCoroutineContext().ensureActive()
+        log.log(Level.WARNING, "The permission check of $subject failed and refuses it.", failure)
+        false
+    }
+
+private val CHECK_WITHIN = 5.seconds
+private val log: Logger = Logger.getLogger(ExposedActions::class.java.name)

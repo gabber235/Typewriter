@@ -15,7 +15,10 @@
 // a typed input of a definition or temporary collection scope. These are evaluation
 // context, not presentation owned mutable state.
 
-import { EditorAction } from "editor/v1/action.skir";
+import {
+  EditorAction,
+  ResourceNavigationAction,
+} from "editor/v1/action.skir";
 import { BindingRef } from "editor/v1/binding.skir";
 import { ExpressionNode } from "editor/v1/expression.skir";
 import {
@@ -1099,6 +1102,8 @@ enum PresentationElement(84160141) {
   part: PresentationPartElement = 60;
   size: SizeLayout = 61;
   transform: TransformLayout = 62;
+  live: LiveElement = 63;
+  picks: PicksElement = 64;
 }
 
 /// Reusable portable layout with explicit typed inputs and dependencies. A renderer supplies
@@ -1770,6 +1775,12 @@ enum HostContextInput(84160234) {
   active_resource = 1;
   /// Number of resources in the current selection.
   selection_count = 2;
+  /// The session of this tab, as engines name it.
+  session = 3;
+  /// The protagonist the user chose to act on, if any.
+  target_protagonist = 4;
+  /// The name that protagonist shows on their server now, if they are connected.
+  target_name = 5;
 }
 
 /// Who supplies a context value: the caller of a presentation by binding, or the editor host.
@@ -1941,4 +1952,54 @@ struct TransformLayout(84160256) {
   translate_y: PresentationNumber? = 8;
   /// Animates changes of the transform; they apply at once when absent.
   transition: PresentationTransitionPolicy? = 9;
+}
+
+enum LiveCardinality(84160257) {
+  one = 1;
+  all = 2;
+}
+
+/// The value one key of a watched live type must have.
+struct LiveKeyExpression(84160258) {
+  name: string = 0;
+  value: ExpressionNode = 1;
+}
+
+/// Shows the live values of [type] that an engine holds for every one of [keys], for as long as the
+/// pane is mounted. While a key is missing, nothing is watched and [unavailable] says so. It grants
+/// nothing: the panel engine decides whether this user may read [type].
+struct LiveElement(84160259) {
+  type: TypeDefinitionId = 0;
+  keys: [LiveKeyExpression] = 1;
+  cardinality: LiveCardinality = 2;
+  /// The value as [type], or with [LiveCardinality.all] a list of it. Only [present] reads it.
+  value_binding: BindingDeclaration = 3;
+  present: PresentationNode = 4;
+  /// The engines answered that no value has these keys.
+  absent: PresentationNode = 5;
+  loading: PresentationNode? = 6;
+  /// Why the value is not known, as text. Only [unavailable] reads it.
+  reason_binding: BindingDeclaration = 7;
+  unavailable: PresentationNode? = 8;
+}
+
+/// What an incoming pick may do. Edits, commands and events are absent on purpose: a player who
+/// picks something changes nothing here until the user of the pane acts.
+enum PickReaction(84160260) {
+  navigate: ResourceNavigationAction = 1;
+  /// Tells the user this text.
+  notify: ExpressionNode = 2;
+}
+
+struct PickHandler(84160261) {
+  event: TypeDefinitionId = 0;
+  /// The picked event. Only [reaction] reads it.
+  event_binding: BindingDeclaration = 1;
+  reaction: PickReaction = 2;
+}
+
+/// Lets the user follow the chosen player from this pane, and reacts to what that player picks while
+/// the pane is mounted and follows them. Each handler has another event.
+struct PicksElement(84160262) {
+  handlers: [PickHandler] = 0;
 }

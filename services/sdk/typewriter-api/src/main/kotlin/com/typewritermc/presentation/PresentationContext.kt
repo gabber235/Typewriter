@@ -2,6 +2,10 @@ package com.typewritermc.presentation
 
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.MayBeMissing
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.identity.Session
+import com.typewritermc.identity.SessionDefinition
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.integerScalar
@@ -10,6 +14,7 @@ import skirout.editor.v1.presentation.HostContextInput
 import skirout.editor.v1.presentation.PresentationContextSource
 import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.IntegerWidth
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
 import kotlin.reflect.KClass
 
@@ -59,6 +64,17 @@ object EditorContext {
     /** Number of resources in the current selection, missing outside a selection surface. */
     val selectionCount: PresentationContextKey<Int> =
         hostContext(HostContextInput.SELECTION_COUNT, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use)
+
+    /** The session of the tab that shows the presentation. */
+    val session: PresentationContextKey<Session> = hostContext(HostContextInput.SESSION, SessionDefinition.id.use())
+
+    /** The protagonist the user chose to act on, missing until one is chosen. */
+    val targetProtagonist: PresentationContextKey<Protagonist> =
+        hostContext(HostContextInput.TARGET_PROTAGONIST, ProtagonistDefinition.id.use())
+
+    /** The name [targetProtagonist] shows on their server now, missing while they are not connected. */
+    val targetName: PresentationContextKey<String> =
+        hostContext(HostContextInput.TARGET_NAME, TypeUse.ScalarWrapper(ScalarKind.TEXT))
 }
 
 /**

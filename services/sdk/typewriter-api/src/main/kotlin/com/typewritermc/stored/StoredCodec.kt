@@ -23,6 +23,7 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.typed_value.PortableValue
+import kotlin.reflect.KClass
 
 /** Uses the deployment's own record bindings for the same calls on the engine and the realm. */
 class StoredCodec(
@@ -52,6 +53,10 @@ class StoredCodec(
     fun record(value: DataValue): Stored = decode(StoredDefinition.id, value) as Stored
 
     fun identity(value: DataValue): Identity = decode(IdentityDefinition.id, value) as Identity
+
+    /** The Kotlin class of the values of type [id], or null when this deployment has none. */
+    fun classOf(id: TypeDefinitionId): KClass<*>? =
+        (catalog.resolve(id.use()) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
 
     /** Captures all declared identity inputs, including branches a local prediction did not reach. */
     fun identities(call: DataValue): Set<DataValue> {

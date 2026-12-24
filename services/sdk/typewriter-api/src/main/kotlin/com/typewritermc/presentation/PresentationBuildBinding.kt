@@ -226,6 +226,7 @@ interface Layout :
     PresentationContent,
     PresentationData,
     PresentationInteractions,
+    PresentationLive,
     PresentationQueries,
     InputAppearanceLayout {
     val role: PresentationRole

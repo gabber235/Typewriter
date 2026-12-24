@@ -247,6 +247,10 @@ final _intentActionFactories =
           CallbackAction<PrimaryActionIntent>(onInvoke: (_) => onInvoke(ref)),
       OpenRealmInboxIntent: (onInvoke, ref) =>
           CallbackAction<OpenRealmInboxIntent>(onInvoke: (_) => onInvoke(ref)),
+      ChoosePlayerIntent: (onInvoke, ref) =>
+          CallbackAction<ChoosePlayerIntent>(onInvoke: (_) => onInvoke(ref)),
+      FollowPlayerIntent: (onInvoke, ref) =>
+          CallbackAction<FollowPlayerIntent>(onInvoke: (_) => onInvoke(ref)),
       OpenSearchIntent: (onInvoke, ref) =>
           CallbackAction<OpenSearchIntent>(onInvoke: (_) => onInvoke(ref)),
     };

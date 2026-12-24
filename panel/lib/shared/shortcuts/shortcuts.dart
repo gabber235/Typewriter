@@ -33,6 +33,10 @@ final typewriterShortcuts = <ShortcutActivator, Intent>{
 
   SingleActivator(LogicalKeyboardKey.keyP, shift: true, includeRepeats: false):
       OpenRealmInboxIntent(),
+  SingleActivator(LogicalKeyboardKey.keyT, shift: true, includeRepeats: false):
+      ChoosePlayerIntent(),
+  SingleActivator(LogicalKeyboardKey.keyF, shift: true, includeRepeats: false):
+      FollowPlayerIntent(),
 
   SingleActivator(LogicalKeyboardKey.keyN, control: true): NextFocusIntent(),
   SingleActivator(LogicalKeyboardKey.keyP, control: true):
@@ -137,6 +141,16 @@ class OpenSearchIntent extends Intent {
 /// Opens and focuses the selected realm inbox from Normal mode.
 class OpenRealmInboxIntent extends Intent {
   const OpenRealmInboxIntent();
+}
+
+/// Opens the choice of the player that actions are for from Normal mode.
+class ChoosePlayerIntent extends Intent {
+  const ChoosePlayerIntent();
+}
+
+/// Follows the chosen player, or stops following, from Normal mode.
+class FollowPlayerIntent extends Intent {
+  const FollowPlayerIntent();
 }
 
 /// Requests focus movement to the nearest eligible pane in [direction].

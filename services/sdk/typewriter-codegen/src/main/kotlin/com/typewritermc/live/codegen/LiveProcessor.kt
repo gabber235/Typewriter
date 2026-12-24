@@ -19,6 +19,7 @@ import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LIST
 import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.NOTHING
+import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.STAR
@@ -39,6 +40,7 @@ import com.typewritermc.imprint.COMMON_SOURCE_PART
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.catalog.referencedDefinitions
 import com.typewritermc.types.codegen.DefinitionOwners
+import com.typewritermc.types.codegen.SdkNames
 import com.typewritermc.types.codegen.isResolvedTypeGraph
 import com.typewritermc.types.ksp.KspSignatureConversion
 import com.typewritermc.types.ksp.KspTypeGraphConverter
@@ -161,8 +163,12 @@ internal class LiveProcessor(
                 .returns(TypewriterApi.LiveKey.parameterizedBy(record.name))
         record.keys.forEach { function.addParameter(it.name, it.type.bounded()) }
         function.addStatement("return %L", record.keyOf { CodeBlock.of("%N", it.name) })
-        val file = GeneratedFile.builder(record.packageName, record.keyFunction.simpleName).addFunction(function.build()).build()
-        output.write(file, record.origin)
+        val file = GeneratedFile.builder(record.packageName, record.keyFunction.simpleName).addFunction(function.build())
+        // An engine finds the values of a view by identity, so a key that names content has no expression.
+        if (record.keys.all { it.type.isIdentity() }) {
+            file.addFunction(record.watchedOne()).addFunction(record.watchedAll())
+        }
+        output.write(file.build(), record.origin)
     }
 
     private fun writeShape(record: LiveRecord) {
@@ -298,6 +304,9 @@ private class LiveRecord(
     /** The function that names a key, which only a type that is one record has. */
     val keyFunction = MemberName(packageName, type.baseName + "Key")
 
+    /** What is generated for the record as a catalog type. */
+    private val sdk = SdkNames.of(type.declaration)
+
     /** The keys scope fills, then the keys a call passes. */
     private val filled = keys.filterIndexed { index, key -> index == 0 || !key.namesContent() }
     private val passed = keys - filled.toSet()
@@ -317,6 +326,41 @@ private class LiveRecord(
             id,
             keys.map { CodeBlock.of("%S to %L", it.name, part(it)) }.joinToCode(),
         )
+
+    /** `XKey` with an expression for every key, for a presentation to watch one value. */
+    fun watchedOne(): FunSpec =
+        FunSpec
+            .builder(keyFunction.simpleName)
+            .addKdoc("The live [%T] of these keys, for a presentation to watch.", name)
+            .returns(TypewriterApi.LiveValueKey.parameterizedBy(name, sdk.expressions))
+            .apply { keys.forEach { addParameter(it.name, it.expression()) } }
+            .addStatement(
+                "return %T(%T.id, mapOf(%L), %T)",
+                TypewriterApi.LiveValueKey,
+                sdk.definition,
+                keys.map { CodeBlock.of("%S to %N", it.name, it.name) }.joinToCode(),
+                sdk.expressionsFactory,
+            ).build()
+
+    /** `XAll`, which takes the keys to select by, for a presentation to watch every value. */
+    fun watchedAll(): FunSpec =
+        FunSpec
+            .builder(type.baseName + "All")
+            .addKdoc("Every live [%T] that has the keys given here, for a presentation to watch.", name)
+            .returns(TypewriterApi.LiveValuesKey.parameterizedBy(name, sdk.expressions))
+            .apply {
+                keys.forEach {
+                    addParameter(ParameterSpec.builder(it.name, it.expression().copy(nullable = true)).defaultValue("null").build())
+                }
+            }.addStatement(
+                "return %T(%T.id, listOfNotNull(%L).toMap(), %T)",
+                TypewriterApi.LiveValuesKey,
+                sdk.definition,
+                keys.map { CodeBlock.of("%N?.let { %S to it }", it.name, it.name) }.joinToCode(),
+                sdk.expressionsFactory,
+            ).build()
+
+    private fun LiveField.expression(): TypeName = TypewriterApi.Expr.parameterizedBy(type.bounded(), TypewriterApi.MissingPolicy)
 
     fun signature(conversion: KspSignatureConversion): FunctionTypeTemplate {
         fun slots(from: List<LiveField>) =

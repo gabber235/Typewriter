@@ -59,6 +59,8 @@ void main() {
       // The message is a Var: the inspector edits its plain value in the
       // field "value" under "message".
       await panel.submit("value", "Welcome");
+      await panel.expectVisible("Use player name");
+      await panel.expectVisible("Show to player");
       await panel.submit("X coordinate", "2");
       await panel.restart();
       await panel.open("Acme", "Realm");

@@ -12,6 +12,7 @@ data:
     typewriter.from.service.*.registration.ensure:typewriter.service-registration,
     typewriter.from.service.*.messaging.scope:typewriter.service-registration,
     service.*.messaging.scope:typewriter.service-registration,
+    typewriter.from.service.*.member.name:typewriter.service-registration,
     typewriter.from.user.*.organization.*.services.bind:typewriter.service-registration,
     typewriter.from.user.*.organization.*.services.watch:typewriter.service-registration,
     typewriter.from.user.*.organization.*.services.update:typewriter.service-registration,

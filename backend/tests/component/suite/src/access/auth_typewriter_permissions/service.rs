@@ -189,6 +189,42 @@ async fn an_attached_engine_saves_edits_of_its_realm_under_its_own_name_only(
 }
 
 #[component_test(AuthTypewriterPermissions)]
+async fn an_attached_engine_answers_the_panes_of_its_realm_but_cannot_act_as_a_user(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    let permissions = service_grants(context, "engine_one", Realm::Attached("quests")).await?;
+
+    for route in ["event.emit.user.user_ada", "view.watch.user.user_ada"] {
+        assert!(permits(
+            &permissions.subscribe,
+            &realm_route("quests", "acme", route)
+        ));
+        assert!(!permits(
+            &permissions.publish,
+            &realm_route("quests", "acme", route)
+        ));
+        for (realm, organization) in FOREIGN {
+            assert!(!permits(
+                &permissions.subscribe,
+                &realm_route(realm, organization, route)
+            ));
+        }
+    }
+    let update = "view.changed.user.user_ada";
+    assert!(permits(
+        &permissions.publish,
+        &realm_route("quests", "acme", update)
+    ));
+    for (realm, organization) in FOREIGN {
+        assert!(!permits(
+            &permissions.publish,
+            &realm_route(realm, organization, update)
+        ));
+    }
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
 async fn an_attached_engine_follows_rollout_but_cannot_lead_it(
     context: &mut TestContext<AuthTypewriterPermissions>,
 ) -> TestResult {

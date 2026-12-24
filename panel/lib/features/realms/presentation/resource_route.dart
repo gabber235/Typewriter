@@ -50,7 +50,7 @@ class ResourcePage extends ConsumerWidget {
 /// layouts the rail opens from a menu button in the heading. The first
 /// creation is the surface's main action: a floating button over the body and
 /// a shortcut that works anywhere in the heading and body.
-class ResourceSurface extends ConsumerWidget {
+class ResourceSurface extends HookConsumerWidget {
   const ResourceSurface({
     required this.scope,
     required this.resource,
@@ -63,6 +63,49 @@ class ResourceSurface extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final layout = ref.watch(resourceSurfaceLayoutProvider(scope, resource));
+    final routed = ref.watch(routedResourceProvider(scope)) == resource;
+    final active = routed && layout != null;
+    final owner = ref.watch(followPaneProvider(scope).notifier);
+    // A previous player's invitation or pick must not outlive the choice.
+    // Keep the registration across a temporary loss of the online list.
+    final pane = useMemoized(() => const Uuid().v4(), [
+      scope,
+      resource,
+      active,
+      ref.watch(chosenPlayerProvider(scope)),
+    ]);
+    useEffect(() {
+      if (!active) return null;
+      var mounted = true;
+      // The app bar is above the route. Register only after the pane mounts.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) owner.mount(pane);
+      });
+      return () {
+        mounted = false;
+        scheduleMicrotask(() => owner.retire(pane));
+      };
+    }, [owner, active, pane]);
+    if (active) {
+      ref.listen(playerFollowProvider(scope).select((it) => it.pick), (
+        _,
+        pick,
+      ) {
+        if (pick == null ||
+            ref.read(chosenTargetProvider(scope))?.session != pick.player ||
+            ref.read(followPaneProvider(scope)) != pane ||
+            ref.read(routedResourceProvider(scope)) != resource) {
+          return;
+        }
+        final id = pick.event.recordFields?["resource"]?.text;
+        if (id == null) return;
+        unawaited(
+          ref
+              .read(realmSurfaceNavigationProvider)
+              .open(scope, skir.ResourceId(value: id)),
+        );
+      });
+    }
     if (layout == null) {
       return _SurfaceState(
         scope: scope,
