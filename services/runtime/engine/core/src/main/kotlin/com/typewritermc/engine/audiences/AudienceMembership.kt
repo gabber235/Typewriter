@@ -147,13 +147,7 @@ private data class Membership(
                     owner,
                     contextOf =
                         askedOf(protagonist, owner) {
-                            if (it ==
-                                CONSIDERED
-                            ) {
-                                reads.read(Considered(node))
-                            } else {
-                                null
-                            }
+                            if (it.name == CONSIDERED) reads.read(ConsideredValue(node, it.type)) else null
                         },
                 ) as Boolean?
             Because.Value.takeUnless { holds == true }

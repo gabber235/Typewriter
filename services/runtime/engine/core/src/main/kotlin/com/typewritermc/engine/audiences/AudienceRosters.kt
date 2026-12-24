@@ -7,11 +7,13 @@ import com.typewritermc.engine.values.AppliedContent
 import com.typewritermc.engine.values.ConnectedSince
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.NotLoaded
+import com.typewritermc.engine.values.bindingOf
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.FormulaCall
 import com.typewritermc.formula.TypewriterFormulaProvider
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
@@ -23,6 +25,8 @@ import com.typewritermc.stored.Because
 import com.typewritermc.stored.Key
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.toValueAny
+import skirout.editor.v1.type_catalog.TypeUse
 import kotlin.time.toKotlinInstant
 
 /** Who is in the audience entry [node], the longest there first. Every published audience has a value, also an empty one. */
@@ -73,6 +77,32 @@ internal data class Considered(
             .distinctBy { it.protagonist }
             .filter { reads.read(AppliesTo(node, it.protagonist)) }
     }
+}
+
+/**
+ * [Considered] as a formula takes it, made once for everyone the criterion of [node] is asked about. Each of their
+ * answers is kept by what it read, so this list is compared and hashed for each of them.
+ */
+internal data class ConsideredValue(
+    val node: ResourceIdentity<AudienceEntry>,
+    val type: TypeUse,
+) : Query<EngineState, List<Any?>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): List<Any?> =
+        HashedOnce(bindingOf(type).toValueAny(reads.read(Considered(node)), SourceEvaluationEnvironment(reads)) as List<*>)
+}
+
+/** [items], whose hash is worked out once however many keys hold them. */
+private class HashedOnce(
+    private val items: List<Any?>,
+) : List<Any?> by items {
+    private val hash by lazy(LazyThreadSafetyMode.PUBLICATION) { items.hashCode() }
+
+    override fun hashCode(): Int = hash
+
+    override fun equals(other: Any?): Boolean = this === other || items == other
+
+    override fun toString(): String = items.toString()
 }
 
 /** The players in [node], the longest there first. */
