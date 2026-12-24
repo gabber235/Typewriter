@@ -5,15 +5,14 @@ import com.typewritermc.formula.check.NameAnswer
 import com.typewritermc.formula.check.NameMeaning
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
-import com.typewritermc.formula.check.check
 import com.typewritermc.formula.graph.EachTable
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.RecordValues
-import com.typewritermc.formula.values.SourceFormulaEnvironment
 import com.typewritermc.formula.values.ValueShape
+import com.typewritermc.formula.values.checked
 import com.typewritermc.formula.values.formulaSites
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
@@ -211,7 +210,7 @@ private fun ValueLocation.bound(
     // means (a bound `when` subject turns `is Open` into a case), so later answers are only trusted after it binds.
     var current = reason.startingFrom(site.formula, proposed)
     repeat(current.source.length + 1) {
-        val checked = with(SourceFormulaEnvironment(this, reads)) { current.check(site.expected) }
+        val checked = with(reads) { site.checked(this@bound, current) }
         val round = checked.names.sortedBy { it.span.start }.fold(BindingRound()) { round, answer -> round.after(answer, reason) }
         current = current.copy(references = round.references())
         if (round.next == null) return current
