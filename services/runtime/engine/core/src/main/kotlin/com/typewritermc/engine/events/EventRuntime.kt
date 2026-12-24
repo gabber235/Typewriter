@@ -242,6 +242,8 @@ class EventRuntime(
                     delivery: Delivery,
                     guard: suspend () -> Delivered.Failed?,
                 ) = this@EventRuntime.deliver(delivery, guard)
+
+                override suspend fun idleReason(delivery: Delivery) = this@EventRuntime.idleReason(delivery)
             },
         )
     }
@@ -623,6 +625,18 @@ class EventRuntime(
             }
         }
         return result
+    }
+
+    /**
+     * Why [delivery] would run no rule now: its publication is not the applied one, or no rule on its event could run for
+     * its subject. Whether one could is asked as for a source's keys, which calls no rule.
+     */
+    private suspend fun idleReason(delivery: Delivery): Delivered.Failed? {
+        val event = delivery.event
+        val subject = delivery.subject ?: return NO_RULE
+        if (delivery.publication?.let(::PublicationPin)?.holds(content) == false) return PUBLICATION_CHANGED
+        val plans = (verdicts + afters).filter { it.takes(event) }
+        return if (graph.await(CouldRun(plans, event::class, subject, shapes[event::class], bindings))) null else NO_RULE
     }
 
     private suspend fun run(
@@ -1067,6 +1081,7 @@ class EventRuntime(
         /** The priority of a handler's verdict when no entry gave it: below every page. */
         const val EXTENSION_PRIORITY = Int.MIN_VALUE
 
+        val NO_RULE = failed("no_rule", "Nothing on the server reacts to this now.")
         val PUBLICATION_CHANGED = failed("publication_changed", "The engine does not run the requested publication.")
         val PUBLICATION_REPLACED =
             failed("publication_replaced", "Another publication replaced the event's while its rules ran. Some may have had an effect.")

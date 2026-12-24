@@ -3,6 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 part "portable_presentation_renderer.freezed.dart";
+part "portable_renderer/action_availability.dart";
 part "portable_renderer/actions.dart";
 part "portable_renderer/appearance.dart";
 part "portable_renderer/collection_inputs.dart";
@@ -29,6 +30,7 @@ part "portable_renderer/layout.dart";
 part "portable_renderer/link_input.dart";
 part "portable_renderer/link_selection.dart";
 part "portable_renderer/link_targets.dart";
+part "portable_renderer/live.dart";
 part "portable_renderer/paint.dart";
 part "portable_renderer/resources.dart";
 part "portable_renderer/reorder_handle.dart";
@@ -207,6 +209,14 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       selectScopedBinding(value, childScope).render(),
     skir.PresentationElement_collectionLookupWrapper(:final value) =>
       _renderCollectionLookup(value, childScope),
+    skir.PresentationElement_liveWrapper(:final value) => _renderLive(
+      value,
+      childScope,
+    ),
+    skir.PresentationElement_picksWrapper(:final value) => _renderPicks(
+      value,
+      childScope,
+    ),
     skir.PresentationElement_collectionGraphWrapper(:final value) =>
       _renderCollectionGraph(value, childScope),
     skir.PresentationElement_textInputWrapper(:final value) => _renderTextInput(
@@ -290,12 +300,17 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
     ),
     skir.PresentationElement_commitControlsWrapper(:final value) =>
       _renderCommitControls(value, childScope),
-    skir.PresentationElement_buttonWrapper(:final value) => _renderButton(
-      value,
-      childScope,
+    skir.PresentationElement_buttonWrapper(:final value) => _EventAvailability(
+      actions: [value.action],
+      scope: childScope,
+      builder: (scope) => _renderButton(value, scope),
     ),
     skir.PresentationElement_iconButtonWrapper(:final value) =>
-      _renderIconButton(value, childScope),
+      _EventAvailability(
+        actions: [value.action],
+        scope: childScope,
+        builder: (scope) => _renderIconButton(value, scope),
+      ),
     skir.PresentationElement_menuWrapper(:final value) => _renderMenu(
       value,
       childScope,

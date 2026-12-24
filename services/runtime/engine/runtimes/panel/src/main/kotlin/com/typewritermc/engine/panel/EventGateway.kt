@@ -34,17 +34,21 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.event.DestinationOutcome
 import skirout.editor.v1.event.EmitEventRequest
 import skirout.editor.v1.event.EmitEventResponse
 import skirout.editor.v1.event.EmitRefusal
+import skirout.editor.v1.event.EventAvailability
 import skirout.editor.v1.event.EventTarget
+import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.time.Duration.Companion.seconds
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
+import skirout.kernel.v1.session_id.SessionId as WireSessionId
 
 /**
  * Sends the events panel users act with. The user is the one the broker bound into the subject, never a value of the
@@ -54,6 +58,9 @@ import skirout.kernel.v1.session_id.EngineId as WireEngineId
  * forgotten, so it takes no room from others.
  *
  * The clicks of one user are sent in the order they arrived. Nobody waits for another click's result.
+ *
+ * A tab may also ask whether a click would be sent and run now. That passes the same checks and sends nothing, and no
+ * click relies on the answer.
  *
  * Built once by the panel engine's wiring: each parameter is one collaborator.
  */
@@ -69,6 +76,7 @@ class EventGateway(
 ) : RuntimeRegistrar {
     private val clicks = Occurrences<Pair<String, String>, EmitEventResponse>(limits, clock)
     private val lanes = Lanes()
+    private val checking = Semaphore(CHECKS)
 
     /** Answers the panel until cancelled. */
     suspend fun serve(): Nothing =
@@ -94,6 +102,7 @@ class EventGateway(
         when (request) {
             EmitEventRequest.OPEN -> EmitEventResponse.createOpened(gateway = activation.id, now = clock.instant())
             is EmitEventRequest.EmitWrapper -> emit(user, request.value, turn)
+            is EmitEventRequest.CheckWrapper -> EmitEventResponse.CheckedWrapper(check(user, request.value, turn))
             else -> error("Unknown request to the event gateway")
         }
 
@@ -119,6 +128,36 @@ class EventGateway(
         }
     }
 
+    /** Whether [asked] would be sent and run now, asked of the engines a click would go to. */
+    private suspend fun check(
+        user: String,
+        asked: EmitEventRequest.Check,
+        turn: Lanes.Turn,
+    ): EventAvailability {
+        // It is no click, so the clicks of the user need not wait for it.
+        turn.leave()
+        // The panel asks again on its own, so more questions than this only take room from clicks.
+        if (!checking.tryAcquire()) return EventAvailability.RefusedWrapper(EmitRefusal.SATURATED)
+        try {
+            // A question starts no work, so nothing has to count its wait.
+            @Suppress("ForbiddenMethodCall/engineWaits")
+            return withTimeoutOrNull(ANSWER_WITHIN) {
+                when (val checked = check(user, asked.tab, asked.event, asked.target)) {
+                    is Checked.Refused -> {
+                        EventAvailability.RefusedWrapper(checked.refusal)
+                    }
+
+                    is Checked.Allowed -> {
+                        val (event, subject, to, origin) = checked.action
+                        delivery.check(event, subject, to, origin, asked.publication, ANSWER_WITHIN)
+                    }
+                }
+            } ?: EventAvailability.RefusedWrapper(failed("check_timeout", "The server did not answer in time."))
+        } finally {
+            checking.release()
+        }
+    }
+
     /** Sends [click] unless it was sent before or may not be. Only a click that is sent is remembered. */
     private suspend fun take(
         user: String,
@@ -134,8 +173,11 @@ class EventGateway(
             )
         // Before the checks, as a retry must find its result also when the click would no longer be allowed.
         clicks.find(id, fingerprint)?.let { return it.taken() }
+        if (click.occurrence.isBlank() || click.occurrence.length > OCCURRENCE_LENGTH) {
+            return Taken.Refused(failed("invalid_request", "The request has no valid id."))
+        }
         val action =
-            when (val checked = check(user, click)) {
+            when (val checked = check(user, click.tab, click.event, click.target)) {
                 is Checked.Allowed -> checked.action
                 is Checked.Refused -> return Taken.Refused(checked.refusal)
             }
@@ -144,27 +186,32 @@ class EventGateway(
         return joined.taken()
     }
 
+    /** What every click and every question about one must pass here. */
     private suspend fun check(
         user: String,
-        click: EmitEventRequest.Emit,
+        tabId: WireSessionId,
+        value: DataValue,
+        target: EventTarget,
     ): Checked {
         // A blank tab is no session at all.
         val tab =
-            click.tab.value
+            tabId.value
                 .takeIf(String::isNotBlank)
                 ?.let { Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(it)) }
         if (tab == null || tab !in holding.held) return Checked.Refused(EmitRefusal.UNKNOWN_TAB)
-        if (click.occurrence.isBlank() || click.occurrence.length > OCCURRENCE_LENGTH) return invalid("The request has no valid id.")
-        val event = exposedEvent(click)
+        val event = exposedEvent(value)
         val subject = event?.let(delivery::subjectOf)
         if (event == null || subject == null) return Checked.Refused(EmitRefusal.NOT_EXPOSED)
-        val to = click.target.toSendTo() ?: return invalid("The request names no valid target.")
+        val to = target.toSendTo(subject) ?: return Checked.Refused(failed("invalid_request", "The request names no valid target."))
         val origin = Origin(tab, tab.protagonist.principal)
         if (!delivery.permits(event, ActionRequest(origin, subject))) return Checked.Refused(EmitRefusal.NOT_PERMITTED)
         return Checked.Allowed(Action(event, subject, to, origin))
     }
 
-    private fun invalid(message: String) = Checked.Refused(EmitRefusal.FailedWrapper(EventReason("invalid_request", message).toWire()))
+    private fun failed(
+        code: String,
+        message: String,
+    ): EmitRefusal = EmitRefusal.FailedWrapper(EventReason(code, message).toWire())
 
     /** Sends [action] and gives [occurrence] its result, whatever happens here: a retry waits for it. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -186,9 +233,9 @@ class EventGateway(
         }
     }
 
-    private fun exposedEvent(click: EmitEventRequest.Emit): Event? =
+    private fun exposedEvent(value: DataValue): Event? =
         try {
-            delivery.read(click.event).takeIf(delivery::exposes)
+            delivery.read(value).takeIf(delivery::exposes)
         } catch (
             @Suppress("TooGenericExceptionCaught") failure: Exception,
         ) {
@@ -197,7 +244,7 @@ class EventGateway(
         }
 
     /** An event a user may send, and whom it is for. */
-    private class Action(
+    private data class Action(
         val event: Event,
         val subject: Identity,
         val to: SendTo,
@@ -237,6 +284,9 @@ class EventGateway(
     private companion object {
         const val PARALLELISM = 256
 
+        /** Leaves most of the room of [PARALLELISM] to clicks. */
+        const val CHECKS = 64
+
         /** Longer than any id a panel makes, and short enough to remember many. */
         const val OCCURRENCE_LENGTH = 128
         val INTERNAL_ERROR = EmitEventResponse.createInternalError()
@@ -250,12 +300,29 @@ class EventGateway(
 private fun refused(refusal: EmitRefusal) = EmitEventResponse.RefusedErrorWrapper(refusal)
 
 /** Null for a target this engine does not know or a session that cannot exist. */
-private fun EventTarget.toSendTo(): SendTo? =
+private fun EventTarget.toSendTo(subject: Identity): SendTo? =
     when (this) {
-        EventTarget.SINGLE -> SendTo.Single
-        EventTarget.EVERY -> SendTo.Every
-        is EventTarget.SessionWrapper -> runCatching { value.toSession() }.getOrNull()?.let { SendTo.Connection(it) }
-        else -> null
+        is EventTarget.SelectedWrapper -> {
+            runCatching { value.toSession() }.getOrNull()?.let { selected ->
+                if (selected.protagonist == subject) SendTo.Connection(selected) else SendTo.Single
+            }
+        }
+
+        EventTarget.SINGLE -> {
+            SendTo.Single
+        }
+
+        EventTarget.EVERY -> {
+            SendTo.Every
+        }
+
+        is EventTarget.SessionWrapper -> {
+            runCatching { value.toSession() }.getOrNull()?.let { SendTo.Connection(it) }
+        }
+
+        else -> {
+            null
+        }
     }
 
 private fun SendResult.toWire(): EmitEventResponse =

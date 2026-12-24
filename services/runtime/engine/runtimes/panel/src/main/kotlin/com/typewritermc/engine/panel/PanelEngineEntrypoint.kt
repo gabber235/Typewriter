@@ -1,6 +1,7 @@
 package com.typewritermc.engine.panel
 
 import com.typewritermc.discovery.RuntimeRegistrar
+import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.runtime.EngineDeployment
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.identity.OnlineSessions
@@ -24,6 +25,22 @@ val panelModule =
                 get(),
                 get<HostedRuntimeHost>().messaging,
                 get<HostedRuntimeIdentity>().realmId,
+            )
+        } bind RuntimeRegistrar::class
+        single { ViewExposures(get(), live = getAll(), picks = getAll(), shapes = getAll()) }
+        single { MemberNames(get<HostedRuntimeHost>().messaging, get<HostedRuntimeIdentity>().serviceId) }
+        single { PlayerSharing(get(), get(), get(), get<EventRuntime>().graph) }
+        single {
+            EditorViews(
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get<HostedRuntimeHost>().messaging,
+                get<HostedRuntimeIdentity>().realmId,
+                get(),
             )
         } bind RuntimeRegistrar::class
     }

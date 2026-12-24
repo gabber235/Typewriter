@@ -15,6 +15,7 @@ import com.typewritermc.events.ruleState
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.Session
 import com.typewritermc.identity.minecraftSession
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
@@ -226,6 +227,8 @@ class PaperPlayerState internal constructor(
     private val player: Player,
 ) {
     val protagonist: Protagonist get() = player.protagonist
+    val session: Session get() = player.session
+    val name: String get() = player.name
     val health: Double get() = player.health
     val gameMode: GameMode get() = player.gameMode
 }

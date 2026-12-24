@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
 import skirout.editor.v1.event.DeliveryRefusal
+import skirout.editor.v1.event.EmitRefusal
 import skirout.editor.v1.event.EventDelivery
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -54,8 +55,23 @@ internal class EventInbox(
         when (request) {
             DeliverEventRequest.DESCRIBE -> DeliverEventResponse.ActivationWrapper(activation.id)
             is DeliverEventRequest.DeliverWrapper -> deliver(sender, request.value.delivery, request.value.waitMilliseconds.milliseconds)
+            is DeliverEventRequest.CheckWrapper -> check(sender, request.value)
             else -> error("Unknown request to an event inbox")
         }
+
+    /** Whether this engine would run [delivery] now. It gets no place among the occurrences, as nothing happens. */
+    private suspend fun check(
+        sender: Sender,
+        delivery: EventDelivery,
+    ): DeliverEventResponse {
+        if (delivery.activation != activation.id) return refused(DeliveryRefusal.ACTIVATION_CHANGED)
+        val availability =
+            when (val read = read(sender, delivery)) {
+                is Read.Ready -> admission.check(read.delivery)
+                is Read.Refused -> if (read.outcome == UNREADABLE) unavailable(EmitRefusal.NOT_EXPOSED) else read.outcome.toAvailability()
+            }
+        return DeliverEventResponse.CheckedWrapper(availability)
+    }
 
     private suspend fun deliver(
         sender: Sender,
@@ -104,19 +120,28 @@ internal class EventInbox(
     private fun receive(
         sender: Sender,
         delivery: EventDelivery,
-    ): Deferred<Delivered> {
-        val event = delivery.read("the event") { codec.event(this.event) } ?: return refusal(UNREADABLE)
+    ): Deferred<Delivered> =
+        when (val read = read(sender, delivery)) {
+            is Read.Ready -> admission.admit(read.delivery)
+            is Read.Refused -> CompletableDeferred(read.outcome)
+        }
+
+    private fun read(
+        sender: Sender,
+        delivery: EventDelivery,
+    ): Read {
+        val event = delivery.read("the event") { codec.event(this.event) } ?: return Read.Refused(UNREADABLE)
         val claims =
             delivery.read("who the event is for") { claims.associate { it.session.toSession() to it.claim } }
-                ?: return refusal(INVALID)
+                ?: return Read.Refused(INVALID)
         val caused =
             delivery.origin?.let { origin ->
                 delivery.read("who caused the event") { origin.toSession() }
-                    ?: return refusal(INVALID)
+                    ?: return Read.Refused(INVALID)
             }
         val subject = target.subjectOf(event)
-        if (!isFor(delivery, subject, claims.keys)) return refusal(MISADDRESSED)
-        return admission.admit(
+        if (!isFor(delivery, subject, claims.keys)) return Read.Refused(MISADDRESSED)
+        return Read.Ready(
             Delivery(
                 event = event,
                 subject = subject,
@@ -156,9 +181,18 @@ internal class EventInbox(
                 sessions.isNotEmpty() && sessions.all { it.isOf(subject) }
             }
 
-    private fun refusal(outcome: Delivered.Failed): Deferred<Delivered> = CompletableDeferred(outcome)
-
     private fun refused(refusal: DeliveryRefusal) = DeliverEventResponse.RefusedErrorWrapper(refusal)
+
+    /** What another engine wrote, once it is known to be for this one. */
+    private sealed interface Read {
+        class Ready(
+            val delivery: Delivery,
+        ) : Read
+
+        class Refused(
+            val outcome: Delivered.Failed,
+        ) : Read
+    }
 
     private companion object {
         val MOST_WAIT = 30.seconds

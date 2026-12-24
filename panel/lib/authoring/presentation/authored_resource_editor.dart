@@ -66,6 +66,16 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     final issues =
         projected?.value ?? ResourceIssues.evaluate(document: observation);
     final workScope = ref.watch(localWorkScopeProvider);
+    final userId = scope == null ? null : ref.watch(userIdProvider).value;
+    final target = scope == null
+        ? null
+        : ref.watch(chosenTargetProvider(scope));
+    final events = scope == null
+        ? null
+        : ref.watch(engineEventsProvider(scope));
+    final destination = target == null
+        ? skir.EventTarget.single
+        : skir.EventTarget.wrapSelected(target.session);
     final record = observation.resource(resource);
     final catalog = observation.catalog;
     final selected = record == null
@@ -77,6 +87,19 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       reload: reload,
       openResource: openResource,
       prepareValue: prepareValue,
+      live: scope == null ? null : EngineLiveViews(scope),
+      emitEvent: events == null
+          ? null
+          : (event) async {
+              final result = await events.send(event, target: destination);
+              return result.toWriteResult(selected: target);
+            },
+      watchEvent: useMemoized(
+        () => events == null
+            ? null
+            : (event) => events.watch(event, target: destination),
+        [events, destination],
+      ),
       resourceAction: scope == null
           ? null
           : (action, invocation) async {
@@ -196,6 +219,8 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         host!,
         capabilities,
         authoringScope: scope,
+        target: target,
+        userId: userId,
         searchHistoryNamespace: workScope.searchHistoryNamespace,
       ),
       MissingEditorPresentation() => _diagnostic(
@@ -231,12 +256,24 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     AuthoredPresentationHost host,
     PortablePresentationCapabilities capabilities, {
     required AuthoringScope? authoringScope,
+    required OnlinePlayer? target,
+    required String? userId,
     required String? searchHistoryNamespace,
   }) {
     final renderer = PortablePresentationRenderer(
       key: ValueKey(resource),
       host: host,
-      hostContext: HostContext(activeResource: routedResource),
+      hostContext: HostContext(
+        activeResource: routedResource,
+        session: userId == null
+            ? null
+            : skir.Session(
+                protagonist: skir.PrincipalId(kind: "user", id: userId),
+                id: skir.SessionId(value: tabSessionId()),
+              ),
+        targetProtagonist: target?.session.protagonist,
+        targetName: target?.name,
+      ),
       fillAvailableSpace: fillAvailableSpace,
       onStatus: onStatus,
       scopeBuilder:

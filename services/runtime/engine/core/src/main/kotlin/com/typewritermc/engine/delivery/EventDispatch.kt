@@ -37,6 +37,8 @@ import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
 import skirout.editor.v1.event.DeliveryRefusal
+import skirout.editor.v1.event.EmitRefusal
+import skirout.editor.v1.event.EventAvailability
 import skirout.editor.v1.event.EventDelivery
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
@@ -147,6 +149,33 @@ internal class EventDispatch(
         return sent
     }
 
+    /** Whether [send] would find an engine that runs [sending] now. Takes no turn, as nothing is sent. */
+    suspend fun check(sending: Sending): EventAvailability =
+        when (val chosen = choose(sending)) {
+            is Chosen.Result -> chosen.result.toAvailability()
+            is Chosen.Targets -> check(sending, chosen.targets)
+        }
+
+    private suspend fun check(
+        sending: Sending,
+        targets: List<Target>,
+    ): EventAvailability =
+        coroutineScope {
+            val encoded = lazy { codec.encode(sending.event) }
+            val answers =
+                targets
+                    .map { to ->
+                        async {
+                            if (to.engine == here) {
+                                admission.check(sending.deliveryTo(to, targets))
+                            } else {
+                                Remote(sending, to, targets, encoded).check()
+                            }
+                        }
+                    }.awaitAll()
+            answers.firstOrNull { it == EventAvailability.AVAILABLE } ?: answers.first()
+        }
+
     private suspend fun deliver(
         sending: Sending,
         targets: List<Target>,
@@ -180,23 +209,27 @@ internal class EventDispatch(
         to: Target,
         targets: List<Target>,
     ): Delivered {
-        val delivery =
-            Delivery(
-                event = sending.event,
-                subject = sending.subject,
-                origin = sending.origin,
-                claims = to.claimIds,
-                publication = sending.publication,
-                deadline = sending.deadline,
-                action = sending.action,
-                everywhere = targets.size > 1,
-            )
-        val running = admission.admit(delivery)
+        val running = admission.admit(sending.deliveryTo(to, targets))
         to.turn.leave()
         // Read directly when it is known, as a wait of no time would lose it.
         if (running.isCompleted) return running.await()
         return before(sending.deadline) { running.await() } ?: Delivered.Unknown
     }
+
+    /** This event for this engine, which [to] names. */
+    private fun Sending.deliveryTo(
+        to: Target,
+        targets: List<Target>,
+    ) = Delivery(
+        event = event,
+        subject = subject,
+        origin = origin,
+        claims = to.claimIds,
+        publication = publication,
+        deadline = deadline,
+        action = action,
+        everywhere = targets.size > 1,
+    )
 
     private suspend fun choose(sending: Sending): Chosen {
         refusalBefore(sending)?.let { return it }
@@ -299,7 +332,28 @@ internal class EventDispatch(
         private var tried = false
         private var pause = timings.backoff
 
-        suspend fun deliver(): Delivered {
+        suspend fun deliver(): Delivered =
+            when (val prepared = prepare()) {
+                is Prepared.Ready -> attempt(prepared.delivery)
+                is Prepared.Failed -> prepared.outcome
+            }
+
+        /** Asks once: whoever wants to know asks again later. */
+        suspend fun check(): EventAvailability {
+            val delivery =
+                when (val prepared = prepare()) {
+                    is Prepared.Ready -> prepared.delivery
+                    is Prepared.Failed -> return (prepared.outcome as? Delivered.Failed ?: SILENT).toAvailability()
+                }
+            val exchange = wire.exchange(to.engine, sending.action, DeliverEventRequest.CheckWrapper(delivery), timings.request)
+            return when (val answer = (exchange as? Exchange.Answer)?.response) {
+                is DeliverEventResponse.CheckedWrapper -> answer.value
+                is DeliverEventResponse.RefusedErrorWrapper -> answer.value.toFailed().toAvailability()
+                else -> SILENT.toAvailability()
+            }
+        }
+
+        private suspend fun prepare(): Prepared {
             val event =
                 try {
                     encoded.value
@@ -307,12 +361,12 @@ internal class EventDispatch(
                     @Suppress("TooGenericExceptionCaught") failure: Exception,
                 ) {
                     log.log(Level.WARNING, "${sending.event::class.simpleName} cannot be sent to another engine.", failure)
-                    return failed("unportable_event", "The event cannot be sent to another engine.")
+                    return Prepared.Failed(failed("unportable_event", "The event cannot be sent to another engine."))
                 }
-            val run = run() ?: return unanswered()
+            val run = run() ?: return Prepared.Failed(unanswered())
             // A claim of an earlier run says nothing about this one, which was not sent anything for it.
             if (to.claims.isNotEmpty()) {
-                to.claims = to.claims.filterValues { it.activation == run }.ifEmpty { return RESTARTED }
+                to.claims = to.claims.filterValues { it.activation == run }.ifEmpty { return Prepared.Failed(RESTARTED) }
             }
             val delivery =
                 EventDelivery(
@@ -326,7 +380,7 @@ internal class EventDispatch(
                     publication = sending.publication,
                     deadline = sending.deadline,
                 )
-            return attempt(delivery)
+            return Prepared.Ready(delivery)
         }
 
         private suspend fun attempt(delivery: EventDelivery): Delivered {
@@ -450,6 +504,17 @@ internal class EventDispatch(
         val claimIds: Map<Session, String> get() = claims.mapValues { it.value.id }
     }
 
+    /** An event as it goes to another engine, or why it cannot. */
+    private sealed interface Prepared {
+        class Ready(
+            val delivery: EventDelivery,
+        ) : Prepared
+
+        class Failed(
+            val outcome: Delivered,
+        ) : Prepared
+    }
+
     private sealed interface Chosen {
         class Targets(
             val targets: List<Target>,
@@ -467,7 +532,17 @@ internal class EventDispatch(
     }
 }
 
+private val SILENT = failed("engine_unreachable", "The player's server does not answer.")
 private val RESTARTED = failed("engine_restarted", "The engine restarted before it took the event.")
+
+/** What sending would have ended with, before any engine was asked. */
+private fun SendResult.toAvailability(): EventAvailability =
+    when (this) {
+        SendResult.NotHandled -> EventAvailability.NO_RECIPIENT
+        is SendResult.Ambiguous -> unavailable(EmitRefusal.AmbiguousWrapper(candidates.map { it.toWire() }))
+        is SendResult.Refused -> unavailable(EmitRefusal.FailedWrapper(reason.toWire()))
+        is SendResult.Answered -> EventAvailability.AVAILABLE
+    }
 
 /** What a refusal means when no earlier request can have been taken: the event did not run. */
 private fun DeliveryRefusal.toFailed(): Delivered.Failed =

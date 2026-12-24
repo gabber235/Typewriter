@@ -293,6 +293,23 @@ internal class PresentationBuildState(
             .createCreate(type = created, owner = owner, fields = fields)
     }
 
+    /** Lowers an emit action: each value is checked against its field and may be missing, which disables the action. */
+    fun emit(action: EventAction<*>): skirout.editor.v1.action.EditorAction {
+        actionContext()
+        val event = type.rebind(action.event.template(emptyList()))
+        type(action.event.use())
+        return skirout.editor.v1.action.EditorAction.createEmit(
+            event = action.event,
+            fields =
+                action.fields.map { field ->
+                    skirout.editor.v1.action.EmitFieldValue(
+                        name = field.name,
+                        value = lower(field.value, event.field(field.name).type, mayBeMissing = true),
+                    )
+                },
+        )
+    }
+
     /** The field at [path] below this type, or null when a segment is not a field of it. */
     private fun CheckedPresentationTemplate.at(path: ValuePath): CheckedPresentationTemplate? =
         path.segments.fold(this as CheckedPresentationTemplate?) { current, segment ->

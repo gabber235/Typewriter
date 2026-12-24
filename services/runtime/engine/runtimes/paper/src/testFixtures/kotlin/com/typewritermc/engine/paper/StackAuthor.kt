@@ -84,6 +84,9 @@ internal class StackAuthor private constructor(
     private val storedCodec = StoredCodec(storedCatalog.lease.checked, storedCatalog.lease.nativeBindings)
     private val appliedStored: Path = Path.of(stackValue("STACK_GAME_ENGINE"), "stored-values")
 
+    /** A new panel tab of this author. */
+    fun tab(): StackTab = StackTab(stack, scope.organizationId, scope.realmId, user, storedCodec)
+
     /** Selects one shared book and waits for the game engine to apply its ordinary stored variable. */
     suspend fun select(
         player: GamePlayer,

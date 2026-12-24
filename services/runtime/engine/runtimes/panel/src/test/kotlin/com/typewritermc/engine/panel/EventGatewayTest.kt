@@ -37,7 +37,9 @@ import skirout.editor.v1.event.DestinationOutcome
 import skirout.editor.v1.event.EmitEventRequest
 import skirout.editor.v1.event.EmitEventResponse
 import skirout.editor.v1.event.EmitRefusal
+import skirout.editor.v1.event.EventAvailability
 import skirout.editor.v1.event.EventTarget
+import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -204,10 +206,116 @@ val EventGatewayTest by testSuite {
         panel.game.heard shouldBe emptyList()
     }
 
+    test("GATEWAY-13 a click uses the chosen connection only for events about that player") {
+        val panel = GatewayHarness.start(testScope)
+        val chosen = Session(panel.player.protagonist, SessionId("second"))
+        val unrelated = panel.sessions.player()
+        panel.sessions.joined(panel.game.engine, chosen)
+        panel.sessions.joined(panel.game.engine, unrelated)
+        val target = EventTarget.SelectedWrapper(chosen.toWire())
+        val first = panel.click("chosen", target = target)
+        val second = panel.click("other", occurrence = "other", player = unrelated, target = target)
+
+        panel.check("user", target = target) shouldBe EventAvailability.AVAILABLE
+        panel.check("user", player = unrelated, target = target) shouldBe EventAvailability.AVAILABLE
+        panel.request("user", first) shouldBe panel.delivered(Delivered.Done, chosen)
+        panel.request("user", second) shouldBe panel.delivered(Delivered.Done, unrelated)
+        panel.game.heard shouldBe listOf("chosen", "other")
+    }
+
     test("GATEWAY-12 a click about a player nobody holds is not handled") {
         val panel = GatewayHarness.start(testScope)
 
         panel.request("user", panel.click("hello", player = panel.sessions.player())) shouldBe EmitEventResponse.NOT_HANDLED
+    }
+
+    test("GATEWAY-14 a check tells that a click would run and runs nothing") {
+        val panel = GatewayHarness.start(testScope)
+
+        List(2) { panel.check("user") } shouldBe List(2) { EventAvailability.AVAILABLE }
+
+        panel.game.heard shouldBe emptyList()
+        panel.request("user", panel.click("hello")) shouldBe panel.delivered(Delivered.Done)
+        panel.game.heard shouldBe listOf("hello")
+    }
+
+    test("GATEWAY-15 a check asks everything a click must pass on both engines, and names what is missing") {
+        val open = exposed(Said::class)
+        val closed = exposed(Said::class) { _, _ -> false }
+
+        GatewayHarness.start(testScope).check("intruder") shouldBe unavailable(EmitRefusal.UNKNOWN_TAB)
+        GatewayHarness.start(testScope, parts = emptyList()).check("user") shouldBe unavailable(EmitRefusal.NOT_EXPOSED)
+        GatewayHarness.start(testScope, listOf(open), emptyList()).check("user") shouldBe unavailable(EmitRefusal.NOT_EXPOSED)
+        GatewayHarness.start(testScope, listOf(closed)).check("user") shouldBe unavailable(EmitRefusal.NOT_PERMITTED)
+        GatewayHarness.start(testScope, listOf(open), listOf(closed)).check("user") shouldBe unavailable(EmitRefusal.NOT_PERMITTED)
+        GatewayHarness.start(testScope, hears = emptySet()).check("user") shouldBe
+            unavailable("no_rule", "Nothing on the server reacts to this now.")
+    }
+
+    test("GATEWAY-16 a check chooses the player's connection as a click does") {
+        val panel = GatewayHarness.start(testScope)
+        val second = Session(panel.player.protagonist, SessionId("second"))
+
+        panel.check("user", player = panel.sessions.player()) shouldBe EventAvailability.NO_RECIPIENT
+        panel.sessions.joined(panel.game.engine, second)
+        panel.check("user") shouldBe unavailable(EmitRefusal.AmbiguousWrapper(listOf(panel.player.toWire(), second.toWire())))
+        panel.check("user", target = EventTarget.SessionWrapper(second.toWire())) shouldBe EventAvailability.AVAILABLE
+    }
+
+    test("GATEWAY-17 only a check for a publication asks which one the player's engine runs") {
+        val panel = GatewayHarness.start(testScope)
+        panel.game.publish("current")
+
+        panel.check("user") shouldBe EventAvailability.AVAILABLE
+        panel.check("user", publication = "current") shouldBe EventAvailability.AVAILABLE
+        panel.check("user", publication = "earlier") shouldBe
+            unavailable("publication_changed", "The engine does not run the requested publication.")
+    }
+
+    test("GATEWAY-18 a check follows permission that is taken away and given back, and a click asks it again") {
+        var permitted = true
+        val panel = GatewayHarness.start(testScope, gameParts = listOf(exposed(Said::class) { _, _ -> permitted }))
+
+        panel.check("user") shouldBe EventAvailability.AVAILABLE
+        permitted = false
+        panel.request("user", panel.click("hello")) shouldBe
+            panel.delivered(Delivered.Failed(EventReason("not_permitted", "The user may not send the event.")))
+        panel.check("user") shouldBe unavailable(EmitRefusal.NOT_PERMITTED)
+        permitted = true
+        panel.check("user") shouldBe EventAvailability.AVAILABLE
+
+        panel.game.heard shouldBe emptyList()
+    }
+
+    test("GATEWAY-19 a slow check gives up with a reason and holds up no click of the same user") {
+        val stuck = CompletableDeferred<Unit>()
+        val panel =
+            GatewayHarness.start(
+                testScope,
+                parts =
+                    listOf(
+                        exposed(Said::class) { said, _ ->
+                            if (said.message == "checked") stuck.await()
+                            true
+                        },
+                    ),
+                gameParts = listOf(exposed(Said::class)),
+            )
+        val slow = testScope.async { panel.check("user") }
+        panel.sessions.store.settle()
+
+        panel.request("user", panel.click("hello")) shouldBe panel.delivered(Delivered.Done)
+        slow.isCompleted shouldBe false
+
+        slow.await() shouldBe unavailable("check_timeout", "The server did not answer in time.")
+        panel.game.heard shouldBe listOf("hello")
+    }
+
+    test("GATEWAY-20 a player whose engine stopped answering cannot be acted on") {
+        val panel = GatewayHarness.start(testScope)
+        panel.game.quiesce()
+
+        panel.check("user") shouldBe unavailable("engine_unreachable", "The player's server does not answer.")
     }
 }
 
@@ -250,6 +358,23 @@ private class GatewayHarness(
                     .plus(10.seconds.toJavaDuration()),
         )
 
+    /** What [user] is told when they ask whether they could say something to [player] now. */
+    suspend fun check(
+        user: String,
+        player: Session = this.player,
+        target: EventTarget = EventTarget.SINGLE,
+        publication: String? = null,
+    ): EventAvailability {
+        val check =
+            EmitEventRequest.createCheck(
+                tab = WireSessionId(value = "tab"),
+                event = DeliveryEngine.CODEC.encode(Said(player.protagonist, "checked")),
+                target = target,
+                publication = publication,
+            )
+        return request(user, check).shouldBeInstanceOf<EmitEventResponse.CheckedWrapper>().value
+    }
+
     /** What the panel is told when only the game engine got the event, for [session]. */
     fun delivered(
         outcome: Delivered,
@@ -283,16 +408,20 @@ private class GatewayHarness(
     }
 
     companion object {
-        /** A panel engine with [parts] and its gateway, and a game engine with [gameParts], as each loads its extensions. */
+        /**
+         * A panel engine with [parts] and its gateway, and a game engine with [gameParts] and rules on what it [hears], as
+         * each loads its extensions.
+         */
         suspend fun start(
             scope: TestScope,
             parts: List<EnginePart> = listOf(exposed(Said::class)),
             gameParts: List<EnginePart> = parts,
             limits: OccurrenceLimits = EngineDelivery.INBOX,
+            hears: Set<KClass<out Event>> = DeliveryEngine.HEARS,
         ): GatewayHarness {
             val sessions = SessionHarness(KeyValueStore.Memory(scope)).apply { createBucket() }
             val panel = DeliveryEngine.start(sessions, "panel", parts = parts)
-            val game = DeliveryEngine.start(sessions, "engine-a", parts = gameParts)
+            val game = DeliveryEngine.start(sessions, "engine-a", parts = gameParts, hears = hears)
             val player = sessions.player()
             sessions.joined(panel.engine, tabOf("user", "tab"))
             sessions.joined(game.engine, player)
@@ -320,3 +449,10 @@ private fun tabOf(
 ): Session = Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(tab))
 
 private fun refused(refusal: EmitRefusal): EmitEventResponse = EmitEventResponse.RefusedErrorWrapper(refusal)
+
+private fun unavailable(refusal: EmitRefusal): EventAvailability = EventAvailability.RefusedWrapper(refusal)
+
+private fun unavailable(
+    code: String,
+    message: String,
+): EventAvailability = unavailable(EmitRefusal.FailedWrapper(EventReason(code, message).toWire()))

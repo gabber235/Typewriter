@@ -212,6 +212,18 @@ final class BoundPresentationHost extends ChangeNotifier
     skir.EditorAction editorAction, {
     required PortableInvocationContext context,
   }) async {
+    PortableExpressionResult evaluate(skir.ExpressionNode expression) =>
+        PortableExpressionEvaluator.located(
+          context.bindings,
+          budget: budget,
+          catalog: context.queries?.catalog ?? catalog,
+          queries: context.queries,
+        ).evaluate(expression);
+    if (editorAction case skir.EditorAction_emitWrapper(:final value)) {
+      return enabled
+          ? await value.send(evaluate, capabilities.emitEvent)
+          : _reject("This action is unavailable");
+    }
     if (editorAction is skir.EditorAction_navigateWrapper ||
         editorAction is skir.EditorAction_authoringWrapper) {
       final invoke = capabilities.resourceAction;
@@ -228,13 +240,7 @@ final class BoundPresentationHost extends ChangeNotifier
     if (editorAction case skir.EditorAction_localWrapper(
       value: skir.LocalEditorAction_setValueWrapper(:final value),
     )) {
-      final evaluated = PortableExpressionEvaluator.located(
-        context.bindings,
-        budget: budget,
-        catalog: context.queries?.catalog ?? catalog,
-        queries: context.queries,
-      ).evaluate(value.value);
-      return switch (evaluated) {
+      return switch (evaluate(value.value)) {
         PortableExpressionAvailable(value: final replacement) => write(
           value.target,
           replacement,

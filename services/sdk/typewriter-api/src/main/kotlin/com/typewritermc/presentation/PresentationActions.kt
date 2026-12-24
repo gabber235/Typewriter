@@ -4,6 +4,7 @@ import com.typewritermc.authoring.TypedPath
 import com.typewritermc.dsl.TypewriterDsl
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
+import com.typewritermc.expression.MayBeMissing
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.StandardTypes
@@ -131,6 +132,20 @@ fun <V> EditablePresentationInput<V, *>.set(value: Expr<V, Handled>): Presentati
     PresentationAction { state ->
         EditorAction.LocalWrapper(
             LocalEditorAction.createSetValue(target = binding, value = state.lower(value, state.typeOf(binding))),
+        )
+    }
+
+/**
+ * Replaces the value of this input with [value], read once at the click, as an edit of the value saved at that moment.
+ * The interaction is unavailable while [value] is missing, such as the name of a player nobody chose yet.
+ */
+fun <V> PresentationInput<V, *>.capture(value: Expr<V, MayBeMissing>): PresentationAction =
+    PresentationAction { state ->
+        EditorAction.LocalWrapper(
+            LocalEditorAction.createSetValue(
+                target = binding,
+                value = state.lower(value, state.typeOf(binding), mayBeMissing = true),
+            ),
         )
     }
 

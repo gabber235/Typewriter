@@ -150,7 +150,8 @@ final class AuthoredDraft {
   /// A draft of one resource whose text field [fieldName] holds [title], or
   /// [initial] when given, typed as [namedText] when given; [requireTitle]
   /// adds a rule that the title is not blank and [inspectorLayout] replaces
-  /// the inspector presentation.
+  /// the inspector presentation, which may read [contextInputs] of its host
+  /// and use [types].
   factory AuthoredDraft.titled({
     String title = "Original",
     bool requireTitle = false,
@@ -158,6 +159,8 @@ final class AuthoredDraft {
     skir.DataValue? initial,
     skir.NamedTypeUse? namedText,
     skir.PresentationNode? inspectorLayout,
+    List<skir.PresentationContextInput> contextInputs = const [],
+    List<skir.PublishedType> types = const [],
   }) {
     final generation = skir.CatalogGeneration(value: "catalog:1");
     final fieldType = namedText == null
@@ -287,6 +290,7 @@ final class AuthoredDraft {
       testCatalogSnapshot(
         generation: generation,
         types: [
+          ...types,
           if (namedText != null)
             publishedType(
               namedText.definition,
@@ -316,25 +320,30 @@ final class AuthoredDraft {
             skir.PresentationRole.workspace,
             layout,
           ),
-          typeMaterial(
-            presentationId,
-            definition,
-            skir.PresentationRole.inspector,
-            skir.PresentationNode(
-              nodeId: "message.inspector",
-              properties: skir.PresentationProperties.defaultInstance,
-              header: null,
-              element: skir.PresentationElement.wrapChildren(
-                skir.ChildrenElement.createColumn(
-                  children: [
-                    skir.AxisChild.wrapFixed(headerLayout),
-                    skir.AxisChild.wrapFixed(layout),
-                  ],
-                  layout: skir.AxisChildrenLayout.defaultInstance,
-                ),
-              ),
-            ),
-          ),
+          (typeMaterial(
+                  presentationId,
+                  definition,
+                  skir.PresentationRole.inspector,
+                  skir.PresentationNode(
+                    nodeId: "message.inspector",
+                    properties: skir.PresentationProperties.defaultInstance,
+                    header: null,
+                    element: skir.PresentationElement.wrapChildren(
+                      skir.ChildrenElement.createColumn(
+                        children: [
+                          skir.AxisChild.wrapFixed(headerLayout),
+                          skir.AxisChild.wrapFixed(layout),
+                        ],
+                        layout: skir.AxisChildrenLayout.defaultInstance,
+                      ),
+                    ),
+                  ),
+                ).toMutable()
+                ..dependencies =
+                    (skir.PresentationDependencies.defaultInstance.toMutable()
+                          ..contextInputs = contextInputs)
+                        .toFrozen())
+              .toFrozen(),
           typeMaterial(
             presentationId,
             definition,

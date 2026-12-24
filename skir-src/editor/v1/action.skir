@@ -1,8 +1,8 @@
 // Editor actions describe intent embedded in portable presentations. Local actions target
 // editable bindings, Realm actions invoke host capabilities, navigation identifies resource
-// destinations, authoring actions enter selection preparation, and create actions start
-// creating an owned resource. The panel dispatch owner resolves bindings and current edit
-// scope before applying an action.
+// destinations, authoring actions enter selection preparation, create actions start creating
+// an owned resource, and emit actions send an exposed event to an engine. The panel dispatch
+// owner resolves bindings and current edit scope before applying an action.
 
 import { BindingRef } from "editor/v1/binding.skir";
 import { ExpressionNode } from "editor/v1/expression.skir";
@@ -121,11 +121,26 @@ enum EditorAction(84010018) {
   navigate: ResourceNavigationAction = 3;
   authoring: AuthoringCapabilityAction = 4;
   create: CreateResourceAction = 5;
+  emit: EmitEventAction = 6;
+}
+
+/// The value of one field of an emitted event.
+struct EmitFieldValue(84010019) {
+  name: string = 0;
+  value: ExpressionNode = 1;
+}
+
+/// Sends the event [event] with a value for each of its fields, read once when the user acts. The
+/// action is unavailable while a value is missing. It grants nothing: the panel engine and the
+/// engine that runs the event decide whether this user may send it.
+struct EmitEventAction(84010020) {
+  event: TypeDefinitionId = 0;
+  fields: [EmitFieldValue] = 1;
 }
 
 /// A preset value for one field of the created resource, addressed relative to the created type.
 /// A value that evaluates to missing leaves the field at its creation default.
-struct CreateFieldValue(84010019) {
+struct CreateFieldValue(84010021) {
   path: ValuePath = 0;
   value: ExpressionNode = 1;
 }
@@ -134,7 +149,7 @@ struct CreateFieldValue(84010019) {
 /// link field of an ownership relation the new resource joins, such as the pages of the routed
 /// Book, so an owner type with two owning fields is never ambiguous. Without an owner, the host
 /// chooses one, for example the single instance of a realm section.
-struct CreateResourceAction(84010020) {
+struct CreateResourceAction(84010022) {
   type: TypeDefinitionId = 0;
   owner: BindingRef? = 1;
   fields: [CreateFieldValue] = 2;

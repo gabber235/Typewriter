@@ -6,6 +6,14 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
     skir.EditorAction editorAction, {
     required PortableInvocationContext context,
   }) async {
+    if (editorAction case skir.EditorAction_emitWrapper(:final value)) {
+      return !enabled || context.catalogGeneration != authored.generation
+          ? _reject("This action is unavailable")
+          : await value.send(
+              (expression) => _located(expression, context),
+              capabilities.emitEvent,
+            );
+    }
     if (editorAction is skir.EditorAction_navigateWrapper ||
         editorAction is skir.EditorAction_authoringWrapper ||
         editorAction is skir.EditorAction_createWrapper) {
@@ -38,7 +46,8 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
         ),
         skir.EditorAction_navigateWrapper() ||
         skir.EditorAction_authoringWrapper() ||
-        skir.EditorAction_createWrapper() => _reject(
+        skir.EditorAction_createWrapper() ||
+        skir.EditorAction_emitWrapper() => _reject(
           "Resource actions are unavailable",
         ),
         skir.EditorAction_unknown() => _reject(
@@ -252,16 +261,21 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
   _AuthoredActionValue? _evaluate(
     skir.ExpressionNode expression,
     PortableInvocationContext context,
-  ) => switch (PortableExpressionEvaluator.located(
-    context.bindings,
-    budget: budget,
-    catalog: context.queries?.catalog ?? authored.catalog,
-    queries: context.queries,
-  ).evaluate(expression)) {
+  ) => switch (_located(expression, context)) {
     PortableExpressionAvailable(:final value, :final reads) =>
       _AuthoredActionValue(value, reads),
     PortableExpressionUnavailable() || PortableExpressionFailed() => null,
   };
+
+  PortableExpressionResult _located(
+    skir.ExpressionNode expression,
+    PortableInvocationContext context,
+  ) => PortableExpressionEvaluator.located(
+    context.bindings,
+    budget: budget,
+    catalog: context.queries?.catalog ?? authored.catalog,
+    queries: context.queries,
+  ).evaluate(expression);
 
   PortablePresentationWriteResult _editList(
     skir.BindingRef reference,

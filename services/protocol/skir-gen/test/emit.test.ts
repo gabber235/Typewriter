@@ -16,4 +16,12 @@ describe("generator entry points", () => {
     expect(() => generatorFor("dart").generateCode(input)).toThrow("importUriPrefix");
     expect(generatorFor("kotlin").generateCode(input).files.length).toBeGreaterThan(0);
   });
+
+  test("the server of a caller bound watch registers for every caller in its realm", async () => {
+    const { files } = generatorFor("kotlin").generateCode(await loadSkirInput());
+    const code = files.map((file) => file.code).join("\n");
+    const server = code.split("val RealmRouteScope.viewWatch get() =")[1]?.split("\n)")[0];
+    expect(server).toContain('subscribedWhere("organization" to organizationId, "realm" to realmId)');
+    expect(server).toContain("updateAddress");
+  });
 });

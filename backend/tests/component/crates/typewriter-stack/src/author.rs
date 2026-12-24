@@ -1,6 +1,6 @@
 //! Mints the game requirements' author: a user in the TYPEWRITER account that writes content into
-//! the stack Realm and publishes it, as the stack owner does from the panel. Its grants are the
-//! owner's organization member grants of the Realm routes an author's setup needs, taken from the
+//! the stack Realm, publishes it and acts in the game as an open tab, as the stack owner does from
+//! the panel. Its grants are the owner's organization member grants of those routes, taken from the
 //! generated transport grants, so they follow the route declarations. The user is signed with the
 //! account's key, so it needs no auth callout.
 
@@ -22,13 +22,15 @@ use crate::provision::Provisioned;
 use crate::session::connection_session;
 
 /// The request addresses of the Realm routes the author calls: the authored state a setup edits
-/// over, the commit of that edit, the publication review whose candidate it publishes, and the
-/// publish. `{user}` stands for the owner's token.
+/// over, the commit of that edit, the publication review whose candidate it publishes, the
+/// publish, and the events it causes and the panes it opens as a tab. `{user}` stands for the owner's token.
 const AUTHORED_ROUTES: &[&str] = &[
     "editor.authoring.state.query",
     "editor.authoring.edit.commit.user.{user}",
     "editor.authoring.publication.query",
     "editor.authoring.publish",
+    "event.emit.user.{user}",
+    "view.watch.user.{user}",
 ];
 
 #[derive(clap::Args)]
@@ -91,8 +93,8 @@ impl Author {
         ))
     }
 
-    /// The owner's organization member publish grants of [`AUTHORED_ROUTES`], and its replies
-    /// below its own inbox. Fails when the generated grants hold no request subject for one of
+    /// The owner's organization member publish grants of [`AUTHORED_ROUTES`] and of its presence,
+    /// and its replies below its own inbox. Fails when the generated grants hold no request subject for one of
     /// them, which means a route was renamed or no longer admits organization members.
     pub fn permissions(&self) -> Result<Permissions> {
         let mut member = GrantSet::default();
@@ -123,6 +125,18 @@ impl Author {
                 }
             })
             .collect::<Result<Vec<_>>>()?;
+        let presence = member
+            .publish
+            .iter()
+            .find(|subject| subject.starts_with("typewriter.presence.organization."))
+            .context("organization members are granted no presence")?;
+        publish.push(presence.clone());
+        let views = member
+            .subscribe
+            .iter()
+            .find(|subject| subject.ends_with(&format!(".realm.view.changed.user.{}", self.owner)))
+            .context("organization members are granted no changes of their panes")?
+            .clone();
         let mut participant = GrantSet::default();
         RealmServiceScope::from_tokens(&self.organization, &self.realm, &self.service()?)
             .map_err(|error| anyhow!("{error}"))?
@@ -146,6 +160,7 @@ impl Author {
                 allow: vec![
                     format!("{}.>", self.inbox()?),
                     format!("{}.>", self.stored_inbox()?),
+                    views,
                 ],
                 deny: Vec::new(),
             },
@@ -228,7 +243,7 @@ mod tests {
     use crate::test_support::AuthoredBroker;
 
     #[tokio::test]
-    async fn the_author_edits_commits_and_publishes_in_its_organizations_realm() {
+    async fn the_author_edits_publishes_and_acts_as_a_tab_in_its_organizations_realm() {
         let stack = AuthoredBroker::start().await;
         let realm = "service.to.r1.organization.acme.realm.editor.authoring";
         let subjects = [
@@ -238,6 +253,9 @@ mod tests {
             format!("{realm}.publish"),
             "service.to.r1.organization.acme.realm.stored.follow".to_owned(),
             "service.to.r1.organization.acme.realm.stored.commit".to_owned(),
+            "service.to.r1.organization.acme.realm.event.emit.user.user_ada".to_owned(),
+            "service.to.r1.organization.acme.realm.view.watch.user.user_ada".to_owned(),
+            "typewriter.presence.organization.acme.user.user_ada".to_owned(),
         ];
         for subject in &subjects {
             stack.answer(subject).await;
@@ -316,6 +334,9 @@ mod tests {
             "service.to.r1.organization.acme.realm.stored.purge",
             "service.to.r2.organization.acme.realm.stored.commit",
             "service.to.r1.organization.globex.realm.stored.follow",
+            "service.to.r1.organization.acme.realm.event.emit.user.user_bob",
+            "service.to.r1.organization.acme.realm.view.watch.user.user_bob",
+            "typewriter.presence.organization.acme.user.user_bob",
             "$JS.API.CONSUMER.CREATE.KV_observations_r1.reader.$KV.observations_r1.mirror._._.engine.*",
             "$JS.API.CONSUMER.CREATE.KV_observations_r2.reader.$KV.observations_r2.producer._._.engine.*",
             "$JS.API.DIRECT.GET.KV_observations_r1.$KV.observations_r1.producer._._.engine.run",

@@ -106,6 +106,7 @@ private fun engineCoreModule(
     single { context.identity }
     single<EngineContentDelivery> { MessagingEngineContentDelivery(context.host, context.identity.realmId, scope) }
     single { context.host }
+    single { codec }
     single { Engine(EngineId(requireNotNull(context.identity.engineId) { "An engine deployment needs the engine id its host assigned." })) }
     single { EngineActivation.create() }
     single(createdAtStart = true) {

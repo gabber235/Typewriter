@@ -14,25 +14,25 @@ import { InternalError } from "kernel/v1/errors.skir";
 import { EngineId } from "kernel/v1/session_id.skir";
 
 /// One key of a live value: the role its type declares and the identity.
-struct WatchedKey(84230001) {
+struct WatchedKey(84240001) {
   role: string;
   identity: DataValue;
 }
 
-struct WatchedValue(84230002) {
+struct WatchedValue(84240002) {
   declaration: string;
   /// Sorted by role.
   keys: [WatchedKey];
 }
 
-struct WatchedEvent(84230003) {
+struct WatchedEvent(84240003) {
   /// The event's class, the same on every engine of the realm.
   event: string;
   subject: DataValue;
 }
 
 /// What an engine wants from the others.
-enum Watched(84230004) {
+enum Watched(84240004) {
   /// The one value with exactly these keys.
   value: WatchedValue;
   /// Every value whose keys include these.
@@ -41,7 +41,7 @@ enum Watched(84230004) {
 }
 
 /// How far an engine is with the publication the realm selected.
-enum ContentReport(84230005) {
+enum ContentReport(84240005) {
   idle;
   waiting;
   active: PublicationId;
@@ -49,7 +49,7 @@ enum ContentReport(84230005) {
 }
 
 /// What an engine can answer.
-struct ProducerRow(84230006) {
+struct ProducerRow(84240006) {
   /// The live types it has a producer of.
   values: [string];
   /// The events it has a source of and shares.
@@ -57,19 +57,19 @@ struct ProducerRow(84230006) {
   content: ContentReport;
 }
 
-struct InterestRow(84230007) {
+struct InterestRow(84240007) {
   watched: Watched;
   /// The open watches, which each occurrence is stamped with.
   watches: [string];
 }
 
-struct PresentValue(84230008) {
+struct PresentValue(84240008) {
   value: DataValue;
   /// When the value came to hold, as its owner tells it.
   since: timestamp;
 }
 
-enum MirroredAnswer(84230009) {
+enum MirroredAnswer(84240009) {
   present: PresentValue;
   absent;
   /// The engine holds whom the watched value is about, and has nothing that produces it.
@@ -82,7 +82,7 @@ enum MirroredAnswer(84230009) {
   following: [string];
 }
 
-struct MirrorRow(84230010) {
+struct MirrorRow(84240010) {
   /// The holds the answer was made under. Once one of them is gone, so is the answer.
   claims: [ClaimedSession];
   /// When the newest of those connections began. Of two engines with an answer, the later one counts.
@@ -90,7 +90,7 @@ struct MirrorRow(84230010) {
   answer: MirroredAnswer;
 }
 
-enum ObservationRow(84230011) {
+enum ObservationRow(84240011) {
   producer: ProducerRow;
   interest: InterestRow;
   mirror: MirrorRow;
@@ -98,7 +98,7 @@ enum ObservationRow(84230011) {
 
 /// The value of one key of the observations bucket. The broker binds the key's service token to the
 /// writer, so an engine is believed only under the service that wrote its producer row.
-struct ObservationEntry(84230012) {
+struct ObservationEntry(84240012) {
   engine: EngineId;
   activation: string;
   claimed: timestamp;
@@ -107,7 +107,7 @@ struct ObservationEntry(84230012) {
   row: ObservationRow?;
 }
 
-struct ObservedOccurrence(84230013) {
+struct ObservedOccurrence(84240013) {
   occurrence: string;
   watched: WatchedEvent;
   /// The watches the source knew when the event was raised. A later one never gets it.
@@ -118,7 +118,7 @@ struct ObservedOccurrence(84230013) {
 }
 
 /// Why a batch was not taken. Repeating it changes nothing.
-enum ObserveRefusal(84230014) {
+enum ObserveRefusal(84240014) {
   /// Another run of the receiving engine listens.
   activation_changed;
   /// The calling service is not the one the source engine runs as.
@@ -139,4 +139,4 @@ method ObserveOccurrences(
   taken;
   refused_error: ObserveRefusal;
   internal_error: InternalError;
-} = 942301;
+} = 942401;

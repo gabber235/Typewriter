@@ -52,6 +52,8 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                         admitted += delivery.event
                         return CompletableDeferred()
                     }
+
+                    override suspend fun idleReason(delivery: Delivery): Delivered.Failed? = null
                 }
             val clock = sessions.store.clock()
             val inbox = inboxOf(engine, target, clock)

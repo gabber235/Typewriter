@@ -19,6 +19,7 @@ class SelectorPopup<T> extends ConsumerWidget {
     required this.buttonBuilder,
     required this.contentBuilder,
     this.name = "items",
+    this.controller,
     super.key,
   });
 
@@ -26,6 +27,9 @@ class SelectorPopup<T> extends ConsumerWidget {
   final Widget Function(T? selected) buttonBuilder;
   final SelectorContentBuilder<T> contentBuilder;
   final String name;
+
+  /// Opens the popup from elsewhere, such as a shortcut.
+  final AnchoredPopupController? controller;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,6 +43,7 @@ class SelectorPopup<T> extends ConsumerWidget {
           contentBuilder: contentBuilder,
           items: itemsList,
           selected: null,
+          controller: controller,
         );
       },
       loading: (_) => _SelectorLoading(name: name),
@@ -113,6 +118,7 @@ class _SelectorButton<T> extends StatelessWidget {
     required this.contentBuilder,
     required this.items,
     required this.selected,
+    this.controller,
     super.key,
   });
 
@@ -120,6 +126,7 @@ class _SelectorButton<T> extends StatelessWidget {
   final SelectorContentBuilder<T> contentBuilder;
   final List<T> items;
   final T? selected;
+  final AnchoredPopupController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -127,6 +134,7 @@ class _SelectorButton<T> extends StatelessWidget {
       return _trigger(context, () => _showMobileMenu(context));
     }
     return AnchoredPopup(
+      controller: controller,
       popupBuilder: (ctx, close) => SelectionOperationsRoot(
         source: SelectionOperationsRoot.of(context),
         child: GlobalModeShortcut(
@@ -188,10 +196,8 @@ class _MobileMenu<T> extends StatelessWidget {
       color: Theme.of(context).scaffoldBackgroundColor,
       foreground: context.colors.contentPrimary,
       secondaryForeground: context.colors.contentSecondary,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Theme.of(context).scaffoldBackgroundColor,
-        ),
+      child: Material(
+        color: Theme.of(context).scaffoldBackgroundColor,
         child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,

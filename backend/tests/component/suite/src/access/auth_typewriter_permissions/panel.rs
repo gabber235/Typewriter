@@ -202,6 +202,8 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         "cloud.to.user.user_ada.organization.acme.services.bind".to_owned(),
         "cloud.to.user.user_ada.organization.acme.topology.watch".to_owned(),
         "cloud.to.user.user_ada.organization.acme.topology.configure".to_owned(),
+        format!("{realm}.event.emit.user.user_ada"),
+        format!("{realm}.view.watch.user.user_ada"),
         format!("{realm}.editor.catalog.fetch"),
         format!("{realm}.editor.collection.read"),
         format!("{realm}.editor.capability.command.invoke"),
@@ -227,6 +229,7 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         "cloud.from.organization.acme.topology.watch",
         "service.from.quests.organization.acme.realm.editor.catalog.invalidate",
         "service.from.quests.organization.acme.realm.editor.authoring.changed",
+        "service.to.quests.organization.acme.realm.view.changed.user.user_ada",
         "typewriter.presence.organization.acme.user.user_grace",
     ] {
         assert!(
@@ -245,6 +248,11 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         "cloud.to.user.user_ada.organization.globex.members.update",
         "service.to.quests.organization.globex.realm.editor.catalog.fetch",
         "service.to.quests.organization.globex.realm.editor.collection.read",
+        "service.to.quests.organization.acme.realm.event.emit.user.user_grace",
+        "service.to.quests.organization.acme.realm.view.watch.user.user_grace",
+        "service.to.quests.organization.acme.realm.view.changed.user.user_ada",
+        "service.to.quests.organization.globex.realm.event.emit.user.user_ada",
+        "service.to.quests.organization.globex.realm.view.watch.user.user_ada",
         "service.to.quests.organization.acme.realm.editor.authoring.edit.commit.user.user_grace",
         "service.to.quests.organization.acme.realm.editor.authoring.edit.undo.user.user_grace",
         "service.to.quests.organization.acme.realm.editor.authoring.submission.query.user.user_grace",
@@ -256,10 +264,17 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
             "{foreign} is granted"
         );
     }
-    assert!(!permits(
-        &permissions.subscribe,
-        "service.from.quests.organization.globex.realm.editor.catalog.invalidate"
-    ));
+    for foreign in [
+        "service.from.quests.organization.globex.realm.editor.catalog.invalidate",
+        "service.to.quests.organization.acme.realm.view.changed.user.user_grace",
+        "service.to.quests.organization.globex.realm.view.changed.user.user_ada",
+        "service.to.quests.organization.acme.realm.view.watch.user.user_ada",
+    ] {
+        assert!(
+            !permits(&permissions.subscribe, foreign),
+            "{foreign} can be heard"
+        );
+    }
     Ok(())
 }
 

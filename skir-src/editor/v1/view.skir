@@ -1,0 +1,141 @@
+// Open panes of a panel tab, as the panel engine of their realm knows them. A pane registers a fresh view
+// id each time it mounts, names the live values it shows and the events it accepts, and hears about
+// them until it closes, misses its lease or its tab ends. Nothing is kept for a view that ended, so a
+// pane that reconnects registers anew and hears only what happens from then on.
+//
+// A view id says where an update goes and proves nothing. The panel engine takes the user from the
+// subject of the call, checks that the tab is a session of that user, and asks the parts deployed for
+// a value or an event whether this user may have it.
+
+import {
+  EventReason,
+  Session,
+} from "editor/v1/event.skir";
+import {
+  DataValue,
+  FieldValue,
+  TypeDefinitionId,
+} from "editor/v1/type_catalog.skir";
+import { InternalError } from "kernel/v1/errors.skir";
+import {
+  EngineId,
+  SessionId,
+} from "kernel/v1/session_id.skir";
+
+/// The live values of [type] whose keys include every field of [bound]. No bound fields means all.
+struct WatchedValues(84230001) {
+  /// Names the watch within its view.
+  id: string;
+  type: TypeDefinitionId;
+  bound: [FieldValue];
+}
+
+/// One value and the engine that holds it now.
+struct WatchedValue(84230002) {
+  value: DataValue;
+  engine: EngineId;
+  since: timestamp;
+}
+
+enum WatchedState(84230003) {
+  /// Not known yet, also while the value moves between engines.
+  loading;
+  /// Complete: a value that is not listed does not exist.
+  present: [WatchedValue];
+  unavailable: EventReason;
+}
+
+/// Whether the player a view asked to follow shares their picks with this tab.
+enum FollowState(84230004) {
+  none;
+  /// The player was asked and has not answered. The invitation works once and ends at [expires].
+  invited: struct {
+    player: Session;
+    expires: timestamp;
+  };
+  following: Session;
+  /// The player is not connected, left, stopped sharing or never answered.
+  ended: EventReason;
+}
+
+/// Something the followed player did for this view. Two equal picks have two occurrences.
+struct ViewPick(84230005) {
+  occurrence: string;
+  player: Session;
+  event: DataValue;
+}
+
+/// One change of one view. Every tab of the user receives it and only [view] acts on it.
+struct ViewChanged(84230006) {
+  tab: SessionId;
+  view: string;
+  /// Counts the changes of the view from one. A gap means that a change was lost.
+  sequence: int64;
+  change: enum {
+    values: struct {
+      watch: string;
+      state: WatchedState;
+    };
+    follow: FollowState;
+    picked: ViewPick;
+    /// The view ended here. The pane registers a new one.
+    ended: EventReason;
+    /// Access was withdrawn. The pane stops trying to register.
+    denied: EventReason;
+  };
+}
+
+enum ViewRefusal(84230007) {
+  /// Another run of the panel engine listens, which knows none of the earlier views.
+  gateway_changed;
+  /// The tab is no open session of the calling user.
+  unknown_tab;
+  /// The view is not open in this tab, or its id was used before.
+  unknown_view;
+  /// A value or event is not one a panel may have, or not for this user.
+  not_permitted: TypeDefinitionId;
+  saturated;
+  invalid: EventReason;
+}
+
+method WatchView(
+  struct {
+    tab: SessionId;
+    view: string;
+    action: enum {
+      open: struct {
+        values: [WatchedValues];
+        events: [TypeDefinitionId];
+      };
+      /// Keeps the view open. Sent well within the lease the engine answered open with.
+      renew: struct {
+        gateway: string;
+      };
+      /// Makes this the one view of the tab that hears what the player picks; the view that did before hears
+      /// `none`. A player who does not share with this tab yet is asked in the game. The answer to this
+      /// call only says that it was taken, and the changes of the view say how it goes.
+      follow: struct {
+        gateway: string;
+        player: Session;
+      };
+      unfollow: struct {
+        gateway: string;
+      };
+      close: struct {
+        gateway: string;
+      };
+    };
+  }
+): enum {
+  opened: struct {
+    gateway: string;
+    lease_milliseconds: int64;
+    /// The player who shares with this tab already, so this view may follow without asking again.
+    sharing: Session?;
+  };
+  /// Last update this view published. Reveals a missed update even when the stream goes quiet.
+  renewed: int64;
+  done;
+  refused_error: ViewRefusal;
+  internal_error: InternalError;
+} = 942301;

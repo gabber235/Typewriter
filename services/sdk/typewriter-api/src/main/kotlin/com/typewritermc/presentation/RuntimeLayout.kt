@@ -29,7 +29,8 @@ internal class RuntimeLayout(
     PresentationQueries by state.queries,
     PresentationContent by RuntimePresentationContent(state, target),
     PresentationData by RuntimePresentationData(state, target, checked),
-    PresentationInteractions by RuntimePresentationInteractions(state, target) {
+    PresentationInteractions by RuntimePresentationInteractions(state, target),
+    PresentationLive by RuntimePresentationLive(state, target) {
     override val role get() = state.role
     override val subject: PresentationSubjectExpressions
         get() {

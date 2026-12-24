@@ -12,6 +12,8 @@ import com.typewritermc.identity.Session
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.StateFlow
+import skirout.editor.v1.event.EmitRefusal
+import skirout.editor.v1.event.EventAvailability
 import java.time.Clock
 import java.time.Instant
 
@@ -27,6 +29,9 @@ internal interface EventTarget {
         delivery: Delivery,
         guard: suspend () -> Delivered.Failed?,
     ): Deferred<Delivered>
+
+    /** Why no rule here would run for [delivery] now, or null when one could. Runs none and resolves no value for one. */
+    suspend fun idleReason(delivery: Delivery): Delivered.Failed?
 }
 
 /** One event for this engine to run. */
@@ -68,6 +73,20 @@ internal class Admission(
         return CompletableDeferred(refusal)
     }
 
+    /**
+     * Whether [delivery], which a user asked for, would run if it was admitted now. It queues nothing, so what holds now
+     * is asked again when the delivery itself comes.
+     */
+    suspend fun check(delivery: Delivery): EventAvailability {
+        if (stopping.value) return STOPPING.toAvailability()
+        // As for a delivery: what a permission check is asked about is still there, before and after it.
+        outdated(delivery)?.let { return it.toAvailability() }
+        if (!delivery.action || !actions.exposes(delivery.event)) return unavailable(EmitRefusal.NOT_EXPOSED)
+        if (!permitted(delivery)) return unavailable(EmitRefusal.NOT_PERMITTED)
+        val refusal = target.idleReason(delivery) ?: outdated(delivery)
+        return refusal?.toAvailability() ?: EventAvailability.AVAILABLE
+    }
+
     /** Whether every connection a chain runs for is still the same, so the chain may go on about it. */
     fun mayGoOn(claims: Map<Session, String>): Boolean = holding.stillHolds(claims)
 
@@ -99,6 +118,10 @@ internal val MOVED = failed("session_moved", "The session is no longer on the en
 internal val EXPIRED = failed("expired", "The event reached the engine too late.")
 internal val STOPPING = failed("engine_stopping", "The engine is stopping.")
 private val NOT_PERMITTED = failed("not_permitted", "The user may not send the event.")
+
+internal fun unavailable(refusal: EmitRefusal): EventAvailability = EventAvailability.RefusedWrapper(refusal)
+
+internal fun Delivered.Failed.toAvailability(): EventAvailability = unavailable(EmitRefusal.FailedWrapper(reason.toWire()))
 
 internal fun failed(
     code: String,

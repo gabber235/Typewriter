@@ -65,6 +65,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     activeParts: Set.unmodifiable(activeParts),
     readOnly: readOnly,
     enabled: enabled,
+    eventAvailability: const {},
     watchSearch: watchSearch,
     reportStatus: reportStatus,
     catalog: catalog,
@@ -103,6 +104,10 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     required Set<ActivePartPresentation> activeParts,
     required bool readOnly,
     required bool enabled,
+
+    /// What is known about the events the control of this scope sends. One that
+    /// is missing was not answered yet.
+    required Map<skir.DataValue, ActionAvailability> eventAvailability,
     required Stream<skir.RealmPresentationSearchUpdate> Function(
       skir.RealmPresentationSearchRequest request,
     )?
@@ -467,7 +472,62 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
   bool canExecuteActionFor(skir.EditorAction action) =>
       action is skir.EditorAction_navigateWrapper
       ? enabled && host?.capabilities.resourceAction != null
-      : canExecuteAction;
+      : action is skir.EditorAction_emitWrapper
+      ? enabled && unavailableReasonOf(action) == null
+      : canExecuteAction && unavailableReasonOf(action) == null;
+
+  /// Why [action] cannot run now, for an action whose control stays visible
+  /// and says so. Null for one that can run or that gives no reason.
+  String? unavailableReasonOf(skir.EditorAction action) {
+    if (action case skir.EditorAction_localWrapper(
+      value: skir.LocalEditorAction_setValueWrapper(:final value),
+    )) {
+      if (evaluate(value.value) is! PortableExpressionUnavailable) return null;
+      return _readsTarget(value.value)
+          ? "Choose a player first"
+          : "The value to use is missing";
+    }
+    if (action is! skir.EditorAction_emitWrapper) return null;
+    final capabilities = host?.capabilities;
+    if (capabilities?.emitEvent == null || capabilities?.watchEvent == null) {
+      return "No game server can be reached from here";
+    }
+    return switch (action.value.read(evaluate)) {
+      PortableEventReady(:final event) => switch (eventAvailability[event]) {
+        ActionAvailable() => null,
+        ActionUnavailable(:final reason) => reason,
+        ActionChecking() || null => "Checking whether this can be done",
+      },
+      PortableEventMissing(:final field) when _readsTarget(field.value) =>
+        "Choose a player first",
+      PortableEventMissing(:final field) =>
+        "The value of ${field.name} is missing",
+    };
+  }
+
+  /// Whether [expression] reads the chosen player while nobody is chosen.
+  bool _readsTarget(skir.ExpressionNode expression) => switch (expression) {
+    skir.ExpressionNode_callWrapper(:final value) => value.arguments.any(
+      _readsTarget,
+    ),
+    skir.ExpressionNode_inputWrapper(:final value) =>
+      hostContext.targetProtagonist == null && _isTarget(value.binding),
+    _ => false,
+  };
+
+  bool _isTarget(skir.ExpressionBindingId binding) =>
+      (material?.dependencies.contextInputs ??
+              const <skir.PresentationContextInput>[])
+          .any(
+            (input) =>
+                input.binding.id == binding &&
+                switch (input.source) {
+                  skir.PresentationContextSource_hostWrapper(:final value) =>
+                    value == skir.HostContextInput.targetProtagonist ||
+                        value == skir.HostContextInput.targetName,
+                  _ => false,
+                },
+          );
 
   PortablePresentationScope withReadOnly(bool value) =>
       copyWith(readOnly: readOnly || value);

@@ -200,6 +200,11 @@ fun behavioralBoundaries(): Map<String, PresentationElement> {
                 skirout.editor.v1.presentation.CollectionLookupElement
                     .partial(found = child, missing = child),
             ),
+        "live value" to
+            PresentationElement.LiveWrapper(
+                skirout.editor.v1.presentation.LiveElement
+                    .partial(present = child, absent = child),
+            ),
         "conditional" to
             PresentationElement.createConditional(
                 condition =

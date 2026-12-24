@@ -6,6 +6,11 @@ sealed class PortableOperationKey with _$PortableOperationKey {
       _PortableWriteKey;
   const factory PortableOperationKey.execute(skir.EditorAction action) =
       _PortableExecuteKey;
+
+  /// One event with the values it was asked for, so the same button on two
+  /// rows gives two operations.
+  const factory PortableOperationKey.emit(skir.DataValue event) =
+      _PortableEmitKey;
   const factory PortableOperationKey.addItem(PortableDiagnosticTarget target) =
       _PortableAddItemKey;
   const factory PortableOperationKey.addMapRow(
@@ -98,10 +103,13 @@ class PortableOperationResults extends ValueNotifier<PortableOperationState> {
     }
     if (_closed || !identical(value.outcomes[key]?.request, request)) return;
     switch (result) {
-      case PortablePresentationWriteApplied():
+      case PortablePresentationWriteApplied(:final message):
         value = value.copyWith(outcomes: {...value.outcomes}..remove(key));
         // Settled feedback can synchronously replace or dispose this owner.
-        if (!_closed && !value.outcomes.containsKey(key)) onApplied?.call();
+        if (!_closed && !value.outcomes.containsKey(key)) {
+          onApplied?.call();
+          if (message != null) onStatus?.call(message);
+        }
       case PortablePresentationWriteRejected(:final diagnostics):
         _put(
           key,
@@ -118,6 +126,10 @@ class PortableOperationResults extends ValueNotifier<PortableOperationState> {
         }
     }
   }
+
+  /// Whether [key] still waits for its result.
+  bool isPending(PortableOperationKey key) =>
+      value.outcomes[key]?.pending ?? false;
 
   /// Stops completions from a replaced adapter while retaining settled feedback.
   void retirePending() {

@@ -20,6 +20,7 @@ import com.typewritermc.types.Icon
 import com.typewritermc.types.TypeDisplay
 import com.typewritermc.types.codegen.SdkDeclaration
 import com.typewritermc.types.codegen.SdkEmitter
+import com.typewritermc.types.codegen.SdkNames
 import com.typewritermc.types.codegen.parameterizedOrSelf
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeDefinition
@@ -96,6 +97,7 @@ internal object DefinitionEmitter : SdkEmitter {
                         .build(),
                 ).addProperty(declaration.displayProperty)
                 .apply { declaration.searchKeyProperty?.let(::addProperty) }
+                .apply { if (declaration.isSingleEvent) pickableEvent(names) }
                 .addFunction(
                     FunSpec
                         .builder("applied")
@@ -116,6 +118,17 @@ internal object DefinitionEmitter : SdkEmitter {
                         addProperty(PropertySpec.builder("use", named).initializer("applied()").build())
                     }
                 }.build(),
+        )
+    }
+
+    /** Lets a presentation react to this event, with its fields as expressions. */
+    private fun TypeSpec.Builder.pickableEvent(names: SdkNames) {
+        addSuperinterface(Api.PickableEvent.parameterizedBy(names.expressions))
+        addProperty(
+            PropertySpec
+                .builder("eventExpressions", Api.ExpressionFactory.parameterizedBy(names.expressions), KModifier.OVERRIDE)
+                .getter(FunSpec.getterBuilder().addStatement("return %T", names.expressionsFactory).build())
+                .build(),
         )
     }
 

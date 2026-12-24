@@ -33,7 +33,10 @@ fun Tick<EveryTick>.health(player: PaperPlayerState) =
     Health(player.protagonist, player.health)
 
 // In a presentation, target is a checked expression for a protagonist.
-val health = watch(HealthKey(player = target))
+watch(HealthKey(player = target)) {
+    present { health -> text(health.value.orElse(literal(0.0)).formatNumber(fractionDigits = 1, locale = "en")) }
+    absent { text(literal("No health yet")) }
+}
 button(HeaderItemId("highlight")) {
     action(emit(HighlightRegionAction(player = target, region = currentRegion)))
 }
@@ -50,7 +53,7 @@ fun EditingRoad.handles(road: Saved<RoadNetwork>): List<HandleHold> =
     road.value.nodes.map { node -> HandleHold(session, node) }
 
 // The view declares what an incoming pick can do.
-on(NodePicked::class) { pick -> navigate(pick.resource) }
+picks { on(NodePickedDefinition) { pick -> navigate(pick.resource) } }
 ```
 
 Here `EditingRoad` identifies the road and active tool use. The generated plan must bind exactly one resource key for `Saved`. The latter is a scoped read of authored data, including its edit baseline. Bind this read only in editor activities. Preview state may overlay it. The game keeps reading its own applied content. A mounted view registers the second declaration and its expected type. Use existing presentation actions and `PanelInstruction` where they fit. Limit incoming actions to declared, authorized navigation, focus, selection and notifications. Mutating actions require an explicit local action. Two distinct picks can attract attention twice even when the selection is equal. A retry of one pick handles it once.

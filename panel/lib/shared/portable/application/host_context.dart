@@ -14,6 +14,15 @@ abstract class HostContext with _$HostContext {
 
     /// How many resources the current selection holds.
     int? selectionCount,
+
+    /// The session of this tab.
+    skir.Session? session,
+
+    /// Who the user chose to act on.
+    skir.PrincipalId? targetProtagonist,
+
+    /// The name that player shows now.
+    String? targetName,
   }) = _HostContext;
 
   const HostContext._();
@@ -25,6 +34,9 @@ abstract class HostContext with _$HostContext {
   HostContext within(HostContext outer) => HostContext(
     activeResource: activeResource ?? outer.activeResource,
     selectionCount: selectionCount ?? outer.selectionCount,
+    session: session ?? outer.session,
+    targetProtagonist: targetProtagonist ?? outer.targetProtagonist,
+    targetName: targetName ?? outer.targetName,
   );
 
   /// The value type the host contract fixes for [input], or null for an
@@ -38,6 +50,15 @@ abstract class HostContext with _$HostContext {
     skir.HostContextInput_kind.selectionCountConst => skir.TypeUse.wrapScalar(
       skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedThirtyTwo),
     ),
+    skir.HostContextInput_kind.sessionConst => skir.TypeUse.wrapNamed(
+      EngineSessionValue.sessionType,
+    ),
+    skir.HostContextInput_kind.targetProtagonistConst => skir.TypeUse.wrapNamed(
+      EnginePrincipalValue.protagonistType,
+    ),
+    skir.HostContextInput_kind.targetNameConst => skir.TypeUse.wrapScalar(
+      skir.ScalarKind.text,
+    ),
     skir.HostContextInput_kind.unknown => null,
   };
 
@@ -49,12 +70,28 @@ abstract class HostContext with _$HostContext {
         skir.HostContextInput_kind.selectionCountConst =>
           selectionCount == null
               ? null
-              : PortableExpressionBinding(
-                  value: skir.DataValue.wrapInteger(selectionCount.toString()),
-                  schema: CompletePortablePresentationBinding(
-                    valueType(input)!,
-                  ),
+              : _binding(
+                  input,
+                  skir.DataValue.wrapInteger(selectionCount.toString()),
                 ),
+        skir.HostContextInput_kind.sessionConst =>
+          session == null ? null : _binding(input, session!.toSessionValue()),
+        skir.HostContextInput_kind.targetProtagonistConst =>
+          targetProtagonist == null
+              ? null
+              : _binding(input, targetProtagonist!.toProtagonistValue()),
+        skir.HostContextInput_kind.targetNameConst =>
+          targetName == null
+              ? null
+              : _binding(input, skir.DataValue.wrapStringValue(targetName!)),
         skir.HostContextInput_kind.unknown => null,
       };
+
+  static PortableExpressionBinding _binding(
+    skir.HostContextInput input,
+    skir.DataValue value,
+  ) => PortableExpressionBinding(
+    value: value,
+    schema: CompletePortablePresentationBinding(valueType(input)!),
+  );
 }
