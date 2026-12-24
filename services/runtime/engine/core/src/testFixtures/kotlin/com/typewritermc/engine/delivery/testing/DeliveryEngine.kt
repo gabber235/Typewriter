@@ -15,6 +15,7 @@ import com.typewritermc.engine.events.testing.InterleavedHolding
 import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.testShapes
+import com.typewritermc.engine.evidence.EngineEvidence
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.observation.EngineObservation
 import com.typewritermc.engine.observation.ObservationTimings
@@ -35,6 +36,8 @@ import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
 import com.typewritermc.events.SharedEvent
 import com.typewritermc.events.Source
+import com.typewritermc.evidence.InspectionAccess
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Session
 import com.typewritermc.live.LiveShape
 import com.typewritermc.loader.api.HostedMessagingSession
@@ -118,6 +121,15 @@ class DeliveryEngine private constructor(
     @Volatile
     var onSaid: suspend (Said) -> Unit = {}
 
+    /** What this run did, for whoever its parts let read it. It runs on a service named as the engine. */
+    val evidence =
+        EngineEvidence(
+            OccurrenceSource.Service(serviceOf(engine.id.value)),
+            EngineActivation(engine.activation),
+            parts.filterIsInstance<InspectionAccess>(),
+            clock = sessions.store.clock(),
+        )
+
     val runtime =
         EventRuntime(
             EventParts(
@@ -138,6 +150,7 @@ class DeliveryEngine private constructor(
             DemandGrace(SessionHarness.DEMAND_GRACE, sessions.store.time),
             delivery = delivery,
             observation = observation,
+            evidence = evidence,
         )
 
     init {

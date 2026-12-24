@@ -616,6 +616,32 @@ val DeliveryTest by testSuite {
         holder.heard shouldBe emptyList()
     }
 
+    test("the inbox rejects unbounded identifiers before it records or admits a delivery") {
+        val sessions = testScope.sessions()
+        val holder = DeliveryEngine.start(sessions, "engine-a")
+        val player = sessions.player()
+        sessions.joined(holder.engine, player)
+        val wire = EventWire(holder.messaging, sessions.realm, DeliveryEngine.serviceOf("engine-a"))
+        val claim =
+            holder.engine.keeper.claims
+                .getValue(player)
+                .id
+        val base =
+            delivery(holder, player.toWire()).copy(
+                event = DeliveryEngine.CODEC.encode(Said(player.protagonist, "hello")),
+                claims = listOf(ClaimedSession(session = player.toWire(), claim = claim)),
+            )
+        val large = "x".repeat(200_000)
+        val invalid = failed("invalid_delivery", "The engine cannot read the delivery identifiers.")
+
+        listOf(base.copy(sender = large), base.copy(occurrence = large), base.copy(publication = large)).forEach {
+            val request = DeliverEventRequest.createDeliver(delivery = it, waitMilliseconds = 0)
+            wire.exchange(holder.engine.id, action = false, request, 1.seconds) shouldBe
+                Exchange.Answer(DeliverEventResponse.FinishedWrapper(invalid.toWire()))
+        }
+        holder.heard shouldBe emptyList()
+    }
+
     test("DELIVER-27 an event queued for a connection never runs on the one that replaced it, nor asks permission for it") {
         val sessions = testScope.sessions()
         val session = sessions.player()

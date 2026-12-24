@@ -33,4 +33,26 @@ void main() {
       );
     },
   );
+
+  test("a pane forgets the newest evidence on refusal or a missed change", () {
+    skir.ViewChanged hint(int change, String watch, int? newest) =>
+        skir.ViewChanged(
+          tab: skir.SessionId(value: "tab"),
+          view: "pane",
+          sequence: change,
+          change: skir.ViewChanged_Change.createEvidence(
+            watch: watch,
+            sequence: newest,
+          ),
+        );
+
+    const pane = EngineViewState(view: "pane", status: EngineViewStatus.open);
+    final both = pane.apply(hint(1, "player", 8)).apply(hint(2, "server", 2));
+    expect(both.evidence, {"player": 8, "server": 2});
+    final refused = both.apply(hint(3, "player", null));
+    expect(refused.evidence, {"server": 2});
+    final lost = refused.apply(hint(5, "server", 9));
+    expect(lost.status, EngineViewStatus.lost);
+    expect(lost.evidence, isEmpty);
+  });
 }

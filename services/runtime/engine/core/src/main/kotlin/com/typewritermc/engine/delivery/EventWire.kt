@@ -2,6 +2,7 @@ package com.typewritermc.engine.delivery
 
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.EventReason
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -36,17 +37,6 @@ import skirout.editor.v1.event.EventReason as WireReason
 import skirout.editor.v1.event.Session as WireSession
 import skirout.kernel.v1.principal_id.PrincipalId as WirePrincipalId
 import skirout.kernel.v1.session_id.SessionId as WireSessionId
-
-/** Who sent a request to an inbox. The broker proves it: it lets nobody else publish on the subject the request came by. */
-internal sealed interface Sender {
-    /** An engine on the service [id], which sends what its rules do. */
-    data class Service(
-        val id: String,
-    ) : Sender
-
-    /** The host of the realm, whose panel engine sends what a user asked for. */
-    data object RealmHost : Sender
-}
 
 /** What one exchange with an engine's inbox proved. */
 internal sealed interface Exchange {
@@ -104,15 +94,15 @@ internal class EventWire(
     /** Answers requests to [engine] with [handle] through every messaging session, until cancelled. */
     suspend fun serve(
         engine: EngineId,
-        handle: suspend (Sender, DeliverEventRequest) -> DeliverEventResponse,
+        handle: suspend (OccurrenceSource, DeliverEventRequest) -> DeliverEventResponse,
     ): Nothing =
         messaging.serveEach(2 * INBOX_PARALLELISM) { session ->
             val scope = RealmRouteScope(session.organizationId, realm)
             communicatorRoutes {
                 unary(scope.engineEvent(engine.value), INBOX_PARALLELISM) { call ->
-                    handle(Sender.Service(call.address.scope.serviceId), call.request)
+                    handle(OccurrenceSource.Service(call.address.scope.serviceId), call.request)
                 }
-                unary(scope.engineAction(engine.value), INBOX_PARALLELISM) { call -> handle(Sender.RealmHost, call.request) }
+                unary(scope.engineAction(engine.value), INBOX_PARALLELISM) { call -> handle(OccurrenceSource.RealmHost, call.request) }
             }
         }
 

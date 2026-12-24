@@ -11,6 +11,7 @@ import {
   EventReason,
   Session,
 } from "editor/v1/event.skir";
+import { EvidenceLane } from "editor/v1/evidence.skir";
 import {
   DataValue,
   FieldValue,
@@ -23,21 +24,28 @@ import {
 } from "kernel/v1/session_id.skir";
 
 /// The live values of [type] whose keys include every field of [bound]. No bound fields means all.
-struct WatchedValues(84230001) {
+struct WatchedValues(84240001) {
   /// Names the watch within its view.
   id: string;
   type: TypeDefinitionId;
   bound: [FieldValue];
 }
 
+/// A hint to read more evidence. Only a permitted read of this lane by this tab can start it.
+struct WatchedEvidence(84240002) {
+  id: string;
+  lane: EvidenceLane;
+  engine: EngineId;
+}
+
 /// One value and the engine that holds it now.
-struct WatchedValue(84230002) {
+struct WatchedValue(84240003) {
   value: DataValue;
   engine: EngineId;
   since: timestamp;
 }
 
-enum WatchedState(84230003) {
+enum WatchedState(84240004) {
   /// Not known yet, also while the value moves between engines.
   loading;
   /// Complete: a value that is not listed does not exist.
@@ -46,7 +54,7 @@ enum WatchedState(84230003) {
 }
 
 /// Whether the player a view asked to follow shares their picks with this tab.
-enum FollowState(84230004) {
+enum FollowState(84240005) {
   none;
   /// The player was asked and has not answered. The invitation works once and ends at [expires].
   invited: struct {
@@ -59,14 +67,14 @@ enum FollowState(84230004) {
 }
 
 /// Something the followed player did for this view. Two equal picks have two occurrences.
-struct ViewPick(84230005) {
+struct ViewPick(84240006) {
   occurrence: string;
   player: Session;
   event: DataValue;
 }
 
 /// One change of one view. Every tab of the user receives it and only [view] acts on it.
-struct ViewChanged(84230006) {
+struct ViewChanged(84240007) {
   tab: SessionId;
   view: string;
   /// Counts the changes of the view from one. A gap means that a change was lost.
@@ -75,6 +83,11 @@ struct ViewChanged(84230006) {
     values: struct {
       watch: string;
       state: WatchedState;
+    };
+    /// The newest record number. Null while there is no active inspection or its value is unknown.
+    evidence: struct {
+      watch: string;
+      sequence: int64?;
     };
     follow: FollowState;
     picked: ViewPick;
@@ -85,7 +98,7 @@ struct ViewChanged(84230006) {
   };
 }
 
-enum ViewRefusal(84230007) {
+enum ViewRefusal(84240008) {
   /// Another run of the panel engine listens, which knows none of the earlier views.
   gateway_changed;
   /// The tab is no open session of the calling user.
@@ -106,6 +119,7 @@ method WatchView(
       open: struct {
         values: [WatchedValues];
         events: [TypeDefinitionId];
+        evidence: [WatchedEvidence];
       };
       /// Keeps the view open. Sent well within the lease the engine answered open with.
       renew: struct {
@@ -138,4 +152,4 @@ method WatchView(
   done;
   refused_error: ViewRefusal;
   internal_error: InternalError;
-} = 942301;
+} = 942401;

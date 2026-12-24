@@ -16,6 +16,7 @@ abstract class EngineViewRequest with _$EngineViewRequest {
     required String pane,
     @Default([]) List<skir.WatchedValues> values,
     @Default([]) List<skir.TypeDefinitionId> events,
+    @Default([]) List<skir.WatchedEvidence> evidence,
   }) = _EngineViewRequest;
 }
 
@@ -95,6 +96,7 @@ class EngineView extends _$EngineView {
           skir.WatchViewRequest_Action.createOpen(
             values: request.values,
             events: request.events,
+            evidence: request.evidence,
           ),
         )
         .watch<EngineViewState>(

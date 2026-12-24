@@ -20,6 +20,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
@@ -31,9 +32,7 @@ import skirout.editor.v1.view.ViewChanged
 import skirout.editor.v1.view.ViewPick
 import skirout.editor.v1.view.WatchedState
 import skirout.editor.v1.view.WatchedValue
-import kotlin.time.ComparableTimeMark
-import kotlin.time.Duration
-import kotlin.time.TimeSource
+import kotlin.time.TimeMark
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
 import skirout.kernel.v1.session_id.SessionId as WireSessionId
 
@@ -62,10 +61,10 @@ internal class OpenView(
         val exposures: ViewExposures,
         val observations: Observations,
         val codec: StoredCodec,
+        val evidence: EvidenceGateway,
         val publisher: ViewPublisher,
-        val time: TimeSource.WithComparableMarks,
-        /** How long a view stays open after its pane last renewed it. */
-        val lease: Duration,
+        /** When a lease issued now would end. */
+        val leaseDeadline: () -> TimeMark,
     )
 
     private val scope = CoroutineScope(deployment.coroutineContext + SupervisorJob(deployment.coroutineContext.job))
@@ -75,7 +74,7 @@ internal class OpenView(
     private var sequence = 0L
 
     @Volatile
-    private var deadline: ComparableTimeMark = parts.time.markNow() + parts.lease
+    private var deadline = parts.leaseDeadline()
 
     /** The player this view follows or asks to follow. A change of an earlier follow is not sent anymore. */
     @Volatile
@@ -95,6 +94,7 @@ internal class OpenView(
     fun start() {
         sending.start()
         scope.launch { expire() }
+        watches.evidence.forEach { hint -> scope.launch { followEvidence(hint) } }
         watches.values.forEach { watched ->
             scope.launch {
                 parts.observations.watch(watched.query).use { watch ->
@@ -104,8 +104,26 @@ internal class OpenView(
         }
     }
 
+    /** A read can replace or revoke a grant while the view stays open, even while a hint waits to be sent. */
+    private suspend fun followEvidence(hint: EvidenceHint) {
+        val tab = viewer.session
+        parts.evidence.keys(tab, hint.lane, hint.engine).collectLatest { key ->
+            suspend fun tell(newest: Long?) {
+                val change = ViewChanged.Change.createEvidence(watch = hint.id, sequence = newest)
+                changes.send(Change(change) { parts.evidence.following(tab, hint.lane, hint.engine) == key })
+            }
+            if (key == null) {
+                tell(null)
+            } else {
+                parts.observations.watch(key).use { watch ->
+                    watch.state.collect { answer -> tell((answer as? Observation.Present)?.value?.value?.sequence) }
+                }
+            }
+        }
+    }
+
     fun renew(): Long {
-        deadline = parts.time.markNow() + parts.lease
+        deadline = parts.leaseDeadline()
         return sequence
     }
 
@@ -158,7 +176,7 @@ internal class OpenView(
         while (deadline.hasNotPassedNow()) {
             // A pane that stopped renewing ends its view.
             @Suppress("ForbiddenMethodCall/engineWaits")
-            delay(deadline - parts.time.markNow())
+            delay(-deadline.elapsedNow())
         }
         lapsed(this, NOT_RENEWED)
     }

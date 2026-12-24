@@ -1,0 +1,179 @@
+// What an engine did with events, as it did it: names and codes only, never a value of an event, an
+// input of a rule or the text of a failure. What a page does not name was not seen, which is no proof
+// that it did not happen.
+
+import { Session } from "editor/v1/event.skir";
+import { InternalError } from "kernel/v1/errors.skir";
+import { PrincipalId } from "kernel/v1/principal_id.skir";
+import { ResourceId } from "kernel/v1/resource_id.skir";
+import {
+  EngineId,
+  SessionId,
+} from "kernel/v1/session_id.skir";
+
+/// Who raised an occurrence, as the broker proved it to every engine it reached.
+enum OccurrenceSource(84140001) {
+  /// The realm's host, for what a panel user asked for.
+  realm_host;
+  /// An engine of this registered service.
+  service: string;
+}
+
+/// One occurrence of an event. It keeps its id on every engine it reaches, so what each of them did
+/// joins by it and never by comparing clocks. Only the source is proven, so compare all three.
+struct OccurrenceRef(84140002) {
+  source: OccurrenceSource;
+  /// The run of the engine that raised it. Ids are unique within it.
+  run: string;
+  id: string;
+}
+
+/// What the engine was seen to do. A step with a rule is about that rule, one without is about the
+/// whole occurrence.
+enum EvidenceStep(84140003) {
+  received;
+  queued;
+  /// An equal start joined it while it waited, so it has a cause more and still runs once.
+  merged;
+  dropped;
+  skipped;
+  passed;
+  allowed;
+  denied;
+  changed;
+  timed_out;
+  started;
+  finished;
+  failed;
+  cancelled;
+  submitted;
+  committed;
+  refused;
+  sent;
+  answered;
+}
+
+struct EvidenceRecord(84140004) {
+  /// Counts up by one per record of a window, so a hole is a lost record.
+  sequence: int64;
+  at: timestamp;
+  occurrence: OccurrenceRef;
+  /// Every occurrence that led to this one as far as known then. A merged start has several.
+  causes: [OccurrenceRef];
+  more_causes: int32;
+  /// The class of the event.
+  event: string;
+  step: EvidenceStep;
+  entry: ResourceId?;
+  /// The class of the rule.
+  rule: string?;
+  reason: string?;
+  /// The other engine a sent occurrence went to.
+  engine: EngineId?;
+  publication: string?;
+}
+
+/// How often one thing happened, counted whether or not anybody inspects.
+struct EvidenceCount(84140005) {
+  event: string;
+  step: EvidenceStep;
+  entry: ResourceId?;
+  rule: string?;
+  reason: string?;
+  times: int64;
+  last: timestamp;
+}
+
+/// Whose evidence: a player's own, or what is about no player.
+enum EvidenceLane(84140006) {
+  engine;
+  player: PrincipalId;
+}
+
+/// After which record to go on. A window is one stretch of uninterrupted recording.
+struct EvidenceCursor(84140007) {
+  window: string;
+  sequence: int64;
+}
+
+/// What is missing between the cursor and the records of a page.
+enum EvidenceGap(84140008) {
+  none;
+  /// This many records made room for others.
+  evicted: int64;
+  /// Recording stopped and began again since the cursor, or its engine restarted.
+  restarted;
+}
+
+struct EvidencePage(84140009) {
+  records: [EvidenceRecord];
+  next: EvidenceCursor;
+  /// Whether records remain after `next`.
+  more: bool;
+  gap: EvidenceGap;
+  counts: [EvidenceCount];
+  forgotten_counts: int64;
+  /// Recording ends then unless somebody reads again.
+  expires: timestamp;
+  /// The run of the recording engine. The occurrence names the sending run.
+  recorder: string;
+}
+
+enum EvidenceRefusal(84140010) {
+  /// The tab is no open session of the viewer.
+  unknown_tab;
+  /// The viewer may not read this lane now.
+  not_permitted;
+  /// Too many lanes are inspected, by this viewer or on this engine.
+  saturated;
+  /// No engine holds the player, so none can be chosen.
+  not_held;
+  /// Several engines hold the player. The request must name one.
+  ambiguous: [EngineId];
+  /// The engine did not answer.
+  unreachable;
+}
+
+/// Sent by the realm's panel engine alone, for a tab it verified.
+method ReadEngineEvidence(
+  enum {
+    read: struct {
+      viewer: Session;
+      /// Stays the same until the panel revokes the grant. Never supplied by a browser.
+      grant: string;
+      lane: EvidenceLane;
+      after: EvidenceCursor?;
+      limit: int32;
+    };
+    /// End just this inspection when the panel revokes access.
+    close: string;
+  }
+): enum {
+  page: struct {
+    page: EvidencePage;
+    /// Names the open inspection for following it. It stays between the engines: a panel never gets it.
+    inspection: string;
+  };
+  closed;
+  refused_error: EvidenceRefusal;
+  internal_error: InternalError;
+} = 941401;
+
+/// Sent by a panel tab.
+method ReadEvidence(
+  struct {
+    tab: SessionId;
+    lane: EvidenceLane;
+    /// Absent for the one engine that holds the player.
+    engine: EngineId?;
+    after: EvidenceCursor?;
+    limit: int32;
+  }
+): enum {
+  page: struct {
+    engine: EngineId;
+    page: EvidencePage;
+  };
+  refused_error: EvidenceRefusal;
+  internal_error: InternalError;
+} = 941402;

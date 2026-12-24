@@ -214,6 +214,7 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         format!("{realm}.editor.authoring.edit.undo.user.user_ada"),
         format!("{realm}.editor.authoring.submission.query.user.user_ada"),
         format!("{realm}.editor.authoring.publish"),
+        format!("{realm}.evidence.read.user.user_ada"),
         format!("{realm}.editor.authoring.compiled.query"),
         format!("{realm}.shared.blob.fetch"),
         format!("{realm}.shared.blob.store"),
@@ -257,6 +258,8 @@ async fn member_reaches_every_route_of_its_organization_and_nothing_of_another(
         "service.to.quests.organization.acme.realm.editor.authoring.edit.undo.user.user_grace",
         "service.to.quests.organization.acme.realm.editor.authoring.submission.query.user.user_grace",
         "service.to.quests.organization.acme.realm.editor.authoring.edit.commit.service.engine_one",
+        "service.to.quests.organization.acme.realm.evidence.read.user.user_grace",
+        "service.from.quests.organization.acme.realm.engine.engine_one.evidence.service.realm_host",
         "typewriter.presence.organization.globex.user.user_ada",
     ] {
         assert!(

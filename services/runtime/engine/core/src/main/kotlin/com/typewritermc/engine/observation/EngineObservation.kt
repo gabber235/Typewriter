@@ -14,6 +14,7 @@ import com.typewritermc.events.Origin
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.SharedEvent
 import com.typewritermc.events.Source
+import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.identity.EngineId
@@ -78,6 +79,7 @@ internal interface ObservationTarget {
 
     /** Runs this engine's after handlers on [event], which another engine's source raised and allowed. */
     fun observed(
+        id: OccurrenceId,
         event: Event,
         origin: Origin?,
     )
@@ -206,6 +208,7 @@ class EngineObservation(
      * It never waits, so the source may call it on its own thread.
      */
     internal fun raised(
+        occurrence: String,
         event: Event,
         subject: Identity,
         claims: Map<Session, String>,
@@ -215,7 +218,6 @@ class EngineObservation(
         if (event::class.wantedName !in sharing) return
         val wanted = Wanted.Events(event::class.wantedName, subject)
         val interests = (answerOf { reads.read(RemoteInterests) } as? RuleAnswer.Ready)?.value?.get(wanted).orEmpty()
-        val occurrence = UUID.randomUUID().toString()
         interests.forEach { occurrences.offer(it, Raised(occurrence, wanted, event, claims, origin)) }
     }
 
@@ -223,8 +225,9 @@ class EngineObservation(
     private fun hear(
         heard: Observed<Event>,
         ids: Set<String>,
+        id: OccurrenceId,
     ) {
-        if (RULES in ids) target.observed(heard.event, heard.origin)
+        if (RULES in ids) target.observed(id, heard.event, heard.origin)
         watches.forEach { if (it is OpenEventWatch<*> && it.id in ids) it.offer(heard) }
     }
 

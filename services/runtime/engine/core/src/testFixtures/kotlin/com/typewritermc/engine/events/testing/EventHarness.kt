@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events.testing
 
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.delivery.EngineActivation
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.EventParts
@@ -8,6 +9,8 @@ import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedEntry
 import com.typewritermc.engine.events.ValueParts
+import com.typewritermc.engine.evidence.EngineEvidence
+import com.typewritermc.engine.evidence.EvidenceLimits
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.runtime.testing.deploymentContext
 import com.typewritermc.engine.session.PresenceChange
@@ -39,6 +42,8 @@ import com.typewritermc.events.Source
 import com.typewritermc.events.Timeout
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
+import com.typewritermc.evidence.InspectionAccess
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
@@ -53,22 +58,28 @@ import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredShape
+import com.typewritermc.stored.Submissions
 import com.typewritermc.types.ResourceId
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.KClass
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import kotlin.time.toJavaDuration
 
 /**
  * An event runtime over hand written [parts] and the test event shapes, on [chains]' work. The engine holds one
@@ -76,6 +87,7 @@ import kotlin.time.TestTimeSource
  * would. Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran; demand
  * that ended closes only once the test lets its grace pass with [afterGrace]. Without [ticked] the engine kind has no
  * ticks. With [stored] it has stored data that never connects. A decision inside a tick waits at most [answerWithin].
+ * Its [evidence] stays within [limits], for whoever the parts permit, on a [clock] that moves only when the test says so.
  */
 class EventHarness(
     vararg parts: EnginePart,
@@ -83,8 +95,10 @@ class EventHarness(
     ticked: Boolean = true,
     stored: StoredCodec? = null,
     answerWithin: Duration = 5.milliseconds,
+    limits: EvidenceLimits = EvidenceLimits(),
+    writes: Submissions? = null,
 ) : AutoCloseable {
-    val chains = ChainKit(ticked)
+    val chains = ChainKit(ticked, writes ?: EmptyCoroutineContext)
     private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
     private val interleaved = InterleavedHolding(holding)
 
@@ -95,6 +109,19 @@ class EventHarness(
     private val time = TestTimeSource()
     private val rules = RuleResults(parts.filterIsInstance<MaintainedRule<*, *>>(), parts.filterIsInstance<RuleResultPolicy>())
     private val results = rules.install(listOf(ComputedRules()) + parts.filterIsInstance<RuleResultHost>())
+
+    /** The wall clock of the evidence. */
+    val clock = ManualClock()
+
+    /** What the runtime did, for whoever its parts let read it. */
+    val evidence =
+        EngineEvidence(
+            OccurrenceSource.Service("harness"),
+            EngineActivation("harness run"),
+            parts.filterIsInstance<InspectionAccess>(),
+            limits,
+            clock,
+        )
     private val runtime =
         EventRuntime(
             EventParts(
@@ -118,6 +145,7 @@ class EventHarness(
             chains.ticks,
             stored?.let { EngineStoredData(deploymentContext(RuntimePlacement.PRIMARY_ENGINE, null), holding, it) },
             answerWithin,
+            evidence = evidence,
         )
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
@@ -171,6 +199,9 @@ class EventHarness(
         chains.settled()
     }
 
+    /** The revision of the runtime's engine graph, which moves with everything that is read or demanded anew. */
+    val revision: Long get() = runtime.graph.revision
+
     /** Waits until every engine task ran, without ending a tick. */
     suspend fun settled() = chains.settled()
 
@@ -186,6 +217,22 @@ class EventHarness(
     override fun close() {
         telemetry.use { chains.use { results.use { runtime.close() } } }
     }
+}
+
+/** A wall clock that moves only when the test says so. */
+class ManualClock : Clock() {
+    @Volatile
+    private var now: Instant = Instant.EPOCH
+
+    operator fun plusAssign(passed: Duration) {
+        now += passed.toJavaDuration()
+    }
+
+    override fun instant(): Instant = now
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
 }
 
 /** The demand grace of a harness engine. */

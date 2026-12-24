@@ -15,6 +15,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -23,17 +25,19 @@ fun subjectOf(protagonist: Protagonist): WorkSubject = WorkSubject(protagonist.p
 
 /**
  * [Chains] on an engine scope whose tasks count in [work], as a host counts a staged engine's. With [ticked] the engine
- * kind ends its ticks only when the test calls [tickEnds]; without, it has no ticks and chains start at once.
+ * kind ends its ticks only when the test calls [tickEnds]; without, it has no ticks and chains start at once. Every chain
+ * runs in [context], where an engine puts what takes its stored writes.
  */
 class ChainKit(
     ticked: Boolean = true,
+    context: CoroutineContext = EmptyCoroutineContext,
 ) : AutoCloseable {
     val work = InFlightWork()
 
     /** The ticks of this engine kind, or null when it has none. */
     val ticks: ManualTicks? = if (ticked) ManualTicks() else null
     val runtime = work.of(WorkRuntime("engine"))
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.countedIn(runtime, "engine task"))
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.countedIn(runtime, "engine task") + context)
     val chains = Chains(runtime, scope, ticks)
 
     /** Ends the current tick on the engine kind's thread, as Paper's tick end does. */

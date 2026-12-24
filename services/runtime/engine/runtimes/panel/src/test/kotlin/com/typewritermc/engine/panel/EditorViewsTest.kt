@@ -503,7 +503,7 @@ private class ViewHarness(
         view: String,
         events: List<TypeDefinitionId>,
         values: List<WatchedValues> = emptyList(),
-    ) = about(view, WatchViewRequest.Action.createOpen(values = values, events = events))
+    ) = about(view, WatchViewRequest.Action.createOpen(values = values, events = events, evidence = emptyList()))
 
     fun follows(
         view: String,
@@ -613,6 +613,7 @@ private class ViewHarness(
                         panel.runtime.graph,
                         sessions.store.clock(),
                     ),
+                    EvidenceGateway(panel.holding, panel.evidence, panel.runtime.graph, panel.messaging, sessions.realm, "host"),
                     panel.messaging,
                     sessions.realm,
                     sessions.store.scope,

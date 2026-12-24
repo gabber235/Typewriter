@@ -1,5 +1,6 @@
 package com.typewritermc.engine.observation
 
+import com.typewritermc.engine.delivery.isDeliveryId
 import com.typewritermc.engine.delivery.serveEach
 import com.typewritermc.engine.delivery.toSession
 import com.typewritermc.engine.delivery.toWire
@@ -9,6 +10,8 @@ import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.events.Event
 import com.typewritermc.events.Origin
+import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
@@ -86,12 +89,12 @@ internal class Occurrences(
             .build()
     private lateinit var graph: EngineGraph
     private lateinit var target: ObservationTarget
-    private lateinit var hear: (Observed<Event>, Set<String>) -> Unit
+    private lateinit var hear: (Observed<Event>, Set<String>, OccurrenceId) -> Unit
 
     fun attach(
         graph: EngineGraph,
         target: ObservationTarget,
-        hear: (Observed<Event>, Set<String>) -> Unit,
+        hear: (Observed<Event>, Set<String>, OccurrenceId) -> Unit,
     ) {
         this.graph = graph
         this.target = target
@@ -254,9 +257,14 @@ internal class Occurrences(
                             ?.get(it)
                             ?.activation == source.activation
                 }
+            require(occurrence.occurrence.isDeliveryId() && source.activation.isDeliveryId())
+            val id = OccurrenceId(OccurrenceSource.Service(source.service), source.activation, occurrence.occurrence)
+            // The local counter starts over on a restart. A pane needs one opaque id across runs.
+            val pick = tokenOf("${source.activation}/${id.id}")
             hear(
-                Observed(occurrence.occurrence, event, origin?.let { Origin(it, it.protagonist.principal) }, source.engine),
+                Observed(pick, event, origin?.let { Origin(it, it.protagonist.principal) }, source.engine),
                 occurrence.watches.toSet(),
+                id,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled

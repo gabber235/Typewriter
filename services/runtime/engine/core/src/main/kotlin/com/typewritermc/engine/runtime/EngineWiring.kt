@@ -12,6 +12,8 @@ import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.ValueParts
+import com.typewritermc.engine.evidence.EngineEvidence
+import com.typewritermc.engine.evidence.EvidenceInbox
 import com.typewritermc.engine.observation.EngineObservation
 import com.typewritermc.engine.observation.Observations
 import com.typewritermc.engine.session.SessionKeeper
@@ -24,6 +26,8 @@ import com.typewritermc.events.LiveRuleHost
 import com.typewritermc.events.RuleProvider
 import com.typewritermc.events.RuleResultRegistration
 import com.typewritermc.events.RuleResults
+import com.typewritermc.evidence.Inspections
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.loader.api.HostedDeploymentContext
@@ -82,11 +86,9 @@ internal class EngineWiring(
     /** Stored persistence is acquired by activation, after the previous deployment quiesced. */
     val stored: EngineStoredData get() = application.koin.get()
 
-    /** The events between this engine and others; its inbox opens at activation, after the previous deployment quiesced. */
-    val delivery: EngineDelivery get() = application.koin.get()
-
-    /** What this engine and others observe of each other, from activation on. */
-    val observation: EngineObservation get() = application.koin.get()
+    /** Core services start before extensions and the engine kind, once the previous deployment has quiesced. */
+    val coreRegistrars: List<RuntimeRegistrar>
+        get() = with(application.koin) { listOf(stored, get<EngineDelivery>(), get<EngineObservation>(), get<EvidenceInbox>()) }
 
     /** The activation work the engine kind declared, run with every activation of the deployment. */
     val registrars: List<RuntimeRegistrar> get() = application.koin.getAll<RuntimeRegistrar>()
@@ -109,6 +111,8 @@ private fun engineCoreModule(
     single { codec }
     single { Engine(EngineId(requireNotNull(context.identity.engineId) { "An engine deployment needs the engine id its host assigned." })) }
     single { EngineActivation.create() }
+    // What this run did, which its event runtime tells and whoever its parts permit may read.
+    single { EngineEvidence(OccurrenceSource.Service(context.identity.serviceId), get(), getAll()) } bind Inspections::class
     single(createdAtStart = true) {
         SessionKeeper(
             engine = get(),
@@ -202,8 +206,12 @@ private fun engineCoreModule(
             stored = get(),
             delivery = get(),
             observation = get(),
+            evidence = get(),
         )
     } onClose { it?.close() }
+    single {
+        EvidenceInbox(get(), get(), get<EventRuntime>().graph, context.host.messaging, context.identity.realmId)
+    }
 }
 
 /** How far this engine is, as it tells the others. */

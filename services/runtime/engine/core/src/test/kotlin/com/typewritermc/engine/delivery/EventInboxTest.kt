@@ -1,11 +1,13 @@
 package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
+import com.typewritermc.engine.events.Lineage
 import com.typewritermc.engine.session.testing.HarnessEngine
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.Event
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
@@ -45,6 +47,12 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                         return self
                     }
 
+                    override fun raised(
+                        event: Event,
+                        lineage: Lineage,
+                        action: Boolean,
+                    ): Nothing = error("An inbox does not send.")
+
                     override fun deliver(
                         delivery: Delivery,
                         guard: suspend () -> Delivered.Failed?,
@@ -54,11 +62,16 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                     }
 
                     override suspend fun idleReason(delivery: Delivery): Delivered.Failed? = null
+
+                    override fun refused(
+                        delivery: Delivery,
+                        why: Delivered.Failed,
+                    ) = Unit
                 }
             val clock = sessions.store.clock()
             val inbox = inboxOf(engine, target, clock)
             val event = Announced(self, "hello")
-            val sender = Sender.Service("engine-b")
+            val sender = OccurrenceSource.Service("engine-b")
             val request =
                 DeliverEventRequest.createDeliver(
                     delivery =

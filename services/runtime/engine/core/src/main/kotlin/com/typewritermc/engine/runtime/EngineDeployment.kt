@@ -95,9 +95,7 @@ class EngineDeployment(
             val runtime =
                 ReloadableEngineRuntime(
                     deployment = deployment,
-                    registrars =
-                        listOf(engine.stored, engine.delivery, engine.observation) + deployment.providers.registrars.map { it.registrar } +
-                            engine.registrars,
+                    registrars = engine.coreRegistrars + deployment.providers.registrars.map { it.registrar } + engine.registrars,
                     parentScope = deploymentScope,
                     // Only a primary engine runs the compiled content of its own implementation.
                     requiredImplementation =

@@ -4,6 +4,7 @@ import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.Lineage
+import com.typewritermc.engine.evidence.OccurrenceEvidence
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.ActionRequest
 import com.typewritermc.events.Event
@@ -25,7 +26,6 @@ import skirout.editor.v1.event.EventAvailability
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.time.Instant
-import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -72,9 +72,8 @@ class EngineDelivery(
 
     /**
      * Sends [event] about [subject], in the order of the calls per subject. Its id and [deadline] stay for all retries.
-     * An [action] is one a user asked for: each engine that runs it asks for permission first, and other engines take it
-     * only from the panel engine, on the host of the realm. An event of a rule that runs
-     * [within] some connections of the subject, by claim id, is refused once one of them is gone.
+     * Only the panel engine on the realm host can send a user's [action] to another engine. Each receiving engine checks
+     * permission before running it. An event raised [within] specific session claims is refused if any claim has ended.
      */
     @Suppress("LongParameterList") // Each is one independent fact about the one event.
     fun send(
@@ -87,8 +86,29 @@ class EngineDelivery(
         action: Boolean = false,
         within: Map<Session, String> = emptyMap(),
     ): Deferred<SendResult> =
+        send(event, subject, to, Lineage(origin = origin, publication = publication, claims = within), deadline, action)
+
+    /** A send from a chain keeps its causes and cannot run for a replacement connection. */
+    internal fun send(
+        event: Event,
+        subject: Identity,
+        to: SendTo,
+        lineage: Lineage,
+        deadline: Instant = clock.instant().plus(timings.within.toJavaDuration()),
+        action: Boolean = false,
+    ): Deferred<SendResult> =
         dispatch.send(
-            Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action, ranFor = emptySet(), within),
+            Sending(
+                event,
+                subject,
+                to,
+                lineage.origin,
+                lineage.publication,
+                target.raised(event, lineage, action),
+                deadline,
+                ranFor = emptySet(),
+                within = lineage.claimsOf(subject),
+            ),
         )
 
     /**
@@ -106,7 +126,16 @@ class EngineDelivery(
     ): EventAvailability {
         val deadline = clock.instant().plus(within.toJavaDuration())
         return dispatch.check(
-            Sending(event, subject, to, origin, publication, UUID.randomUUID().toString(), deadline, action = true, ranFor = emptySet()),
+            Sending(
+                event,
+                subject,
+                to,
+                origin,
+                publication,
+                target.raised(event, Lineage(origin = origin, publication = publication), action = true),
+                deadline,
+                ranFor = emptySet(),
+            ),
         )
     }
 
@@ -120,10 +149,10 @@ class EngineDelivery(
         subject: Identity,
         lineage: Lineage,
         ranFor: Set<Session>,
+        occurrence: OccurrenceEvidence,
     ): Deferred<SendResult>? {
         if (ranFor.isNotEmpty() && messaging.value == null) return null
         val deadline = clock.instant().plus(timings.within.toJavaDuration())
-        val occurrence = UUID.randomUUID().toString()
         return dispatch.send(
             Sending(
                 event,
@@ -133,7 +162,6 @@ class EngineDelivery(
                 lineage.publication,
                 occurrence,
                 deadline,
-                action = false,
                 ranFor,
                 lineage.claimsOf(subject),
             ),

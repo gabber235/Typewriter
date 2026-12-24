@@ -225,6 +225,48 @@ async fn an_attached_engine_answers_the_panes_of_its_realm_but_cannot_act_as_a_u
 }
 
 #[component_test(AuthTypewriterPermissions)]
+async fn only_a_realm_host_asks_an_engine_for_evidence_and_only_under_its_own_name(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    let host = service_grants(context, "realm_host", Realm::Owned("quests")).await?;
+    let engine = service_grants(context, "engine_one", Realm::Attached("quests")).await?;
+    let evidence = |service: &str| format!("engine.engine_one.evidence.service.{service}");
+
+    assert!(permits(
+        &host.publish,
+        &realm_event("quests", "acme", &evidence("realm_host"))
+    ));
+    assert!(!permits(
+        &host.publish,
+        &realm_event("quests", "acme", &evidence("engine_one"))
+    ));
+    for (realm, organization) in FOREIGN {
+        assert!(!permits(
+            &host.publish,
+            &realm_event(realm, organization, &evidence("realm_host"))
+        ));
+    }
+
+    // The engine hears its host, which is another service, and may ask nobody itself.
+    assert!(permits(
+        &engine.subscribe,
+        &realm_event("quests", "acme", &evidence("realm_host"))
+    ));
+    for service in ["engine_one", "realm_host"] {
+        for subject in [
+            realm_event("quests", "acme", &evidence(service)),
+            realm_route("quests", "acme", &evidence(service)),
+        ] {
+            assert!(
+                !permits(&engine.publish, &subject),
+                "an attached engine may publish {subject}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
 async fn an_attached_engine_follows_rollout_but_cannot_lead_it(
     context: &mut TestContext<AuthTypewriterPermissions>,
 ) -> TestResult {

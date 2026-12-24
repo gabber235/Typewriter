@@ -15,6 +15,12 @@ import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
+import com.typewritermc.evidence.EvidenceLane
+import com.typewritermc.evidence.EvidenceStep
+import com.typewritermc.evidence.InspectionAccess
+import com.typewritermc.evidence.InspectionAnswer
+import com.typewritermc.evidence.InspectionRequest
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -62,6 +68,43 @@ val EventGatewayTest by testSuite {
             )
         answers shouldBe List(2) { EmitEventResponse.DeliveredWrapper(listOf(outcome)) }
         panel.game.heard shouldBe listOf("hello")
+    }
+
+    test("a retried click has one host occurrence from dispatch to the player's rule without exposing the click id") {
+        val access =
+            object : InspectionAccess {
+                override suspend fun permits(request: InspectionRequest) = true
+            }
+        val panel = GatewayHarness.start(testScope, parts = listOf(exposed(Said::class), access))
+        val lane = EvidenceLane.Player(panel.player.protagonist)
+
+        suspend fun DeliveryEngine.records() =
+            evidence
+                .read(panel.tab, lane)
+                .shouldBeInstanceOf<InspectionAnswer.Page>()
+                .page.records
+        panel.panel.records()
+        panel.game.records()
+
+        val click = panel.click("hello", occurrence = "private-click")
+        repeat(2) { panel.request("user", click) shouldBe panel.delivered(Delivered.Done) }
+
+        val records = panel.panel.records()
+        val sent = records.single { it.step == EvidenceStep.Sent }.occurrence
+        sent.source shouldBe OccurrenceSource.RealmHost
+        (sent.id == "private-click") shouldBe false
+        records.single { it.step == EvidenceStep.Answered }.occurrence shouldBe sent
+        panel.game
+            .records()
+            .single { it.step == EvidenceStep.Finished }
+            .occurrence shouldBe sent
+    }
+
+    test("an oversized publication cannot be retained or sent in a click") {
+        val panel = GatewayHarness.start(testScope)
+        val click = panel.click("hello", publication = "x".repeat(200_000))
+        panel.request("user", click) shouldBe panel.failed("invalid_request", "The request names no valid publication.")
+        panel.game.heard shouldBe emptyList()
     }
 
     test("GATEWAY-2 another user cannot send as the tab of this one") {
@@ -335,7 +378,8 @@ private class GatewayHarness(
         tab: String = "tab",
         player: Session = this.player,
         target: EventTarget = EventTarget.SINGLE,
-    ): EmitEventRequest = click(Said(player.protagonist, message), gateway, occurrence, tab, target)
+        publication: String? = null,
+    ): EmitEventRequest = click(Said(player.protagonist, message), gateway, occurrence, tab, target, publication)
 
     fun click(
         event: Event,
@@ -343,6 +387,7 @@ private class GatewayHarness(
         occurrence: String = "click",
         tab: String = "tab",
         target: EventTarget = EventTarget.SINGLE,
+        publication: String? = null,
     ): EmitEventRequest =
         EmitEventRequest.createEmit(
             gateway = gateway,
@@ -350,7 +395,7 @@ private class GatewayHarness(
             tab = WireSessionId(value = tab),
             event = DeliveryEngine.CODEC.encode(event),
             target = target,
-            publication = null,
+            publication = publication,
             deadline =
                 sessions.store
                     .clock()
