@@ -179,7 +179,8 @@ on the realm and which require a live player. Connecting a link never moves a wr
 1. **Variable Event.** Built, see [stored-data.md](stored-data.md#reacting-to-a-variable).
    A derived answer belongs in a definition. Keep atomic invariants in the
    originating Changes.
-2. **Deadline Event.** Select a variable and a pure expression from its value to
+2. **Deadline Event.** Built, see [stored-data.md](stored-data.md#waiting-for-a-moment-in-a-variable).
+   Select a variable and a pure expression from its value to
    an optional Instant. Apply the same deterministic restrictions as requirements,
    with value alone. No row or a null result means no deadline. The final row write
    updates its deadline atomically. Reject projection errors before committing.
@@ -187,8 +188,12 @@ on the realm and which require a live player. Connecting a link never moves a wr
    arm across unrelated edits. Changing the instant replaces it. Clearing and later
    restoring the same instant creates a new arm. Event Changes may update their
    own source to disarm it. Reject an attempt by an elapsed handler to rearm itself
-   immediately at another past instant. Reject cross-event cycles capable of
-   repeatedly scheduling immediate work. An ordinary past deadline fires promptly.
+   immediately at another past instant. An ordinary past deadline fires promptly.
+   Cross-event cycles are refused when they happen, not at publish: two stages that
+   hand an order to each other are a fair design as long as time moves on. Work
+   carries the deadlines that led to it without time going by, and a write that would
+   start one of those again for the same or an earlier instant is refused. A cycle that takes `now`
+   each time does move on, so it runs once a second.
 3. **Calendar Event.** A published keyless subscription supplies the recurrence.
    No implicit loop over players. Use keyed deadlines for independent jobs.
 
@@ -270,7 +275,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a to 7f.
+Built so far, each as a PR stacked on the one before: 7a to 7h.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour
@@ -360,5 +365,5 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 
 ## Not proven
 
-- **Deadline Event (7h).** 7g made a `Due` a deadline subscription named after its type. Check that an
-  entry's subscription needs nothing else than another name and its own settlement.
+- **A deadline that calls a definition.** Editing the definition moves the deadline, and the realm works
+  it out again for every stored value. The review counts only edits of the event itself, so it does not warn.

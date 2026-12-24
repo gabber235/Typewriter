@@ -47,6 +47,16 @@ internal data class StoredInvalidation(
     val providers: Set<String> = emptySet(),
     /** Who followed each changed variable when the write was decided. */
     val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
+    /** The deadlines that led to this change without any time going by. */
+    val led: Map<String, Instant> = emptyMap(),
+)
+
+/** What one write did to the rows, and what it was decided with, as [StoredInvalidation] keeps it. */
+private class ChangedRows(
+    val changes: Map<StoredAddress, JsonElement?> = emptyMap(),
+    val before: Map<StoredAddress, JsonElement?> = emptyMap(),
+    val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
+    val led: Map<String, Instant> = emptyMap(),
 )
 
 internal data class StoredWork(
@@ -58,6 +68,8 @@ internal data class StoredWork(
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
     /** The moment this work runs for, when it does not run for a change. */
     val deadline: StoredDeadline? = null,
+    /** The deadlines that led to this work without any time going by, with its own. */
+    val led: Map<String, Instant> = emptyMap(),
 ) {
     /** Whether this work runs once for something that happened, instead of keeping an answer up to date. */
     val occurrence: Boolean get() = after.isNotEmpty() || deadline != null
@@ -204,7 +216,7 @@ internal class StoredRepository(
                 val previous = transaction.record("stored_provider", id)
                 if (!previous.isNone && !previous.isNull && previous.string("token") == token) return@inTransaction false
                 transaction.put("stored_provider", id, mapOf("token" to token))
-                transaction.journal(emptyMap(), emptyMap(), providers = setOf(id))
+                transaction.journal(ChangedRows(), providers = setOf(id))
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
@@ -274,7 +286,7 @@ internal class StoredRepository(
         require(parents.all { record("stored_owner", it).string("lifetime") != null }) { "Missing identity owner" }
         val lifetime = UUID.randomUUID().toString()
         beginLifetime(owner, lifetime, parents.toList())
-        journal(emptyMap(), emptyMap(), setOf(owner))
+        journal(ChangedRows(), population = setOf(owner))
         return lifetime
     }
 
@@ -417,7 +429,7 @@ internal class StoredRepository(
                         transaction.beginLifetime(identity, UUID.randomUUID().toString(), parents)
                     }
                 }
-                transaction.journal(before.keys.associateWith { null }, before, affected, lifetimes)
+                transaction.journal(ChangedRows(before.keys.associateWith { null }, before), affected, lifetimes)
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
@@ -459,6 +471,7 @@ internal class StoredRepository(
                         decodeOwners(checkNotNull(row.string("lifetimes"))),
                         row.strings("providers").toSet(),
                         decodeSubscribers(checkNotNull(row.string("subscribers"))),
+                        decodeTrail(checkNotNull(row.string("led"))),
                     )
                 }
         }
@@ -553,8 +566,8 @@ internal class StoredRepository(
                 val current = transaction.record("stored_invalidation", invalidation.id.toString())
                 if (current.isNone || current.isNull || current.string("cursor") != invalidation.cursor) return@inTransaction false
                 for (binding in (page.bindings + seeds).distinctBy { it.key }) {
-                    val admission =
-                        transaction.enqueue(binding.copy(before = invalidation.before + binding.before), invalidation.id)
+                    val dependent = binding.copy(before = invalidation.before + binding.before)
+                    val admission = transaction.enqueue(dependent, invalidation.id, led = invalidation.led)
                     if (admission == StoredAdmission.WAITING) {
                         return@inTransaction false
                     }
@@ -677,13 +690,14 @@ internal class StoredRepository(
                     decodeChanges(checkNotNull(row.string("before"))),
                     decodeChanges(checkNotNull(row.string("after"))),
                     row.string("deadline")?.let(StoredDeadline::decode),
+                    decodeTrail(checkNotNull(row.string("led"))),
                 )
             }
         }
 
     /**
      * Schedules the work of at most [limit] deadlines of [subscriptions] that passed by [now], the earliest first, and
-     * gives how many there were. Each is scheduled once.
+     * gives how many there were. Each is scheduled once, as a change of its own, so whoever was there by then is told.
      */
     fun admitDeadlines(
         subscriptions: Set<String>,
@@ -694,13 +708,29 @@ internal class StoredRepository(
             .inTransaction { transaction ->
                 require(limit > 0)
                 val passed = transaction.passed(subscriptions, now, limit)
-                val earliest = transaction.record("stored_state", "sequence").long("number") ?: 0L
                 for ((deadline, owners) in passed) {
-                    transaction.enqueue(StoredDependent(deadline.key, owners), earliest, deadline)
+                    transaction.enqueue(StoredDependent(deadline.key, owners), transaction.nextChange(), deadline, deadline.trail)
                     transaction.admitted(deadline)
                 }
                 passed.size
             }.also { if (it > 0) mutableUpdates.tryEmit(Unit) }
+
+    /** What the rows at [addresses] wait for or waited for last. */
+    fun deadlines(addresses: Collection<StoredAddress>): List<StoredDeadline> = database.inPreviewTransaction { it.deadlines(addresses) }
+
+    /** How many moments each subscription that starts with [prefix] still has to run for, passed or not. */
+    fun waiting(prefix: String): Map<String, Int> = database.inPreviewTransaction { it.waiting(prefix) }
+
+    /** How many rows [declaration] has. */
+    fun count(declaration: String): Long =
+        database.inPreviewTransaction { transaction ->
+            transaction
+                .rows(
+                    "SELECT count() AS number FROM stored_value WHERE declaration = \$declaration GROUP ALL;",
+                    mapOf("declaration" to declaration),
+                ).firstOrNull()
+                ?.long("number") ?: 0L
+        }
 
     fun attempt(work: StoredWork): Boolean =
         database.inTransaction { transaction ->
@@ -731,7 +761,7 @@ internal class StoredRepository(
                 if (refused && !occurrence) return@inTransaction false
                 val admission = transaction.admitClaims(work.key, work.owners.keys, evaluation.production?.outputs.orEmpty())
                 if (admission != StoredAdmission.ADMITTED) return@inTransaction admission == StoredAdmission.CONFLICT
-                if (!refused) transaction.apply(evaluation)
+                if (!refused) transaction.apply(evaluation, work.led)
                 if (occurrence) {
                     outcome = transaction.settle(work, evaluation, refusal)
                     return@inTransaction true
@@ -778,13 +808,13 @@ internal class StoredRepository(
             }
     }
 
-    /** Ends the work of one occurrence, whether it wrote or was refused. */
+    /** Ends the work of one occurrence, whether it wrote or was refused. Only its last refusal is kept. */
     private fun Transaction.settle(
         work: StoredWork,
         evaluation: StoredEvaluation,
         refusal: Refused?,
     ): StoredOutcome? {
-        refusal?.let { keepRefusal(work, evaluation, it.message) }
+        if (refusal == null) delete("stored_refusal", work.key) else keepRefusal(work, evaluation, refusal.message)
         delete("stored_dependency", work.key)
         delete("stored_work", work.key)
         return evaluation.event?.let { StoredOutcome(work.earliest, it, refusal?.message) }
@@ -801,6 +831,8 @@ internal class StoredRepository(
                     checkNotNull(record("stored_owner", owner).long("since")) > work.earliest
                 }
             }
+            ?: Refused("This would start a deadline again for the time it already passed, without end")
+                .takeIf { endless(evaluation, work.led) }
 
     private fun Transaction.workRefusal(
         work: StoredWork,
@@ -831,6 +863,14 @@ internal class StoredRepository(
         // The reason can quote stored values, so it stays out of the log.
         storedLog.warning("Stored work ${work.key} was refused")
     }
+
+    /** Those of [keys] whose work was refused. */
+    fun refused(keys: Collection<String>): Set<String> =
+        database.inPreviewTransaction { transaction ->
+            transaction
+                .rows("SELECT VALUE key FROM \$records;", mapOf("records" to keys.map { RecordId("stored_refusal", it) }))
+                .mapTo(linkedSetOf()) { it.getString() }
+        }
 
     /** The newest first. */
     fun refusals(limit: Int): List<StoredRefusal> =
@@ -1088,6 +1128,7 @@ internal class StoredRepository(
         dependent: StoredDependent,
         invalidation: Long,
         deadline: StoredDeadline? = null,
+        led: Map<String, Instant> = emptyMap(),
     ): StoredAdmission {
         val (key, owners, outputs, after, before) = dependent
         if (owners.any { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") != lifetime }) {
@@ -1110,6 +1151,7 @@ internal class StoredRepository(
                 "before" to encodeChanges(firstBefore),
                 "after" to encodeChanges((previous.string("after")?.let(::decodeChanges) ?: emptyMap()) + after),
                 "deadline" to deadline?.encoded,
+                "led" to encodeTrail(led),
                 "priority" to (previous.long("priority") ?: 0L),
                 "turn" to (previous.long("turn") ?: 0L),
             ),
@@ -1143,7 +1185,11 @@ internal class StoredRepository(
             evaluation.membership.all { (query, expected) -> queryRows(query).keys == expected }
     }
 
-    private fun Transaction.apply(evaluation: StoredEvaluation) {
+    /** Writes what [evaluation] decided, to which the deadlines of [led] led without any time going by. */
+    private fun Transaction.apply(
+        evaluation: StoredEvaluation,
+        led: Map<String, Instant> = emptyMap(),
+    ) {
         val before = evaluation.changes.keys.associateWith { evaluation.expected[it] }
         val different = evaluation.changes.filter { (address, next) -> before[address] != next }
         different.forEach { (address, value) ->
@@ -1164,45 +1210,53 @@ internal class StoredRepository(
                 )
             }
         }
-        if (different.isEmpty()) return
-        val commit =
-            journal(different, before.filterKeys { it in different }, subscribers = evaluation.subscribers.filterKeys { it in different })
-        arm(evaluation, different.keys, commit)
+        val change =
+            if (different.isEmpty()) {
+                lazy { nextChange() }
+            } else {
+                val subscribers = evaluation.subscribers.filterKeys { it in different }
+                lazyOf(journal(ChangedRows(different, before.filterKeys { it in different }, subscribers, led)))
+            }
+        arm(evaluation, led, clock.instant()) { change.value }
+    }
+
+    private fun Transaction.nextChange(): Long {
+        val change = (record("stored_state", "sequence").long("number") ?: 0L) + 1
+        put("stored_state", "sequence", mapOf("number" to change))
+        return change
     }
 
     /** Gives the number of the change. */
     private fun Transaction.journal(
-        changes: Map<StoredAddress, JsonElement?>,
-        before: Map<StoredAddress, JsonElement?>,
+        rows: ChangedRows,
         population: Set<String> = emptySet(),
         lifetimes: Map<String, String>? = null,
         providers: Set<String> = emptySet(),
-        subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
     ): Long {
         val captured =
-            lifetimes ?: (changes.keys.flatMap { it.owners } + population)
+            lifetimes ?: (rows.changes.keys.flatMap { it.owners } + population)
                 .distinct()
                 .mapNotNull { owner ->
                     record("stored_owner", owner).string("lifetime")?.let { owner to it }
                 }.toMap()
-        val sequence = (record("stored_state", "sequence").long("number") ?: 0L) + 1
-        put("stored_state", "sequence", mapOf("number" to sequence))
+        val sequence = nextChange()
         put(
             "stored_invalidation",
             sequence.toString(),
             mapOf(
                 "sequence" to sequence,
-                "changes" to encodeChanges(changes),
-                "before" to encodeChanges(before),
+                "changes" to encodeChanges(rows.changes),
+                "before" to encodeChanges(rows.before),
                 "population" to population.toList(),
                 "sources" to
                     buildSet {
                         if (population.isNotEmpty()) add("population")
-                        changes.keys.forEach { add(it.declaration) }
+                        rows.changes.keys.forEach { add(it.declaration) }
                     }.toList(),
                 "lifetimes" to encodeOwners(captured),
                 "providers" to providers.toList(),
-                "subscribers" to encodeSubscribers(subscribers),
+                "subscribers" to encodeSubscribers(rows.subscribers),
+                "led" to encodeTrail(rows.led),
             ),
         )
         return sequence

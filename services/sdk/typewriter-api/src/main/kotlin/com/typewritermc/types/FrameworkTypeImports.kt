@@ -6,6 +6,7 @@ import com.typewritermc.elements.Entry
 import com.typewritermc.elements.Keyframe
 import com.typewritermc.elements.Segment
 import com.typewritermc.events.CancelableEvent
+import com.typewritermc.events.DeadlineSubscriber
 import com.typewritermc.events.Event
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
@@ -24,6 +25,7 @@ import com.typewritermc.events.VariableSubscriber
     Entry::class,
     StoredVariable::class,
     VariableSubscriber::class,
+    DeadlineSubscriber::class,
     Event::class,
     CancelableEvent::class,
     SubscribedEvent::class,

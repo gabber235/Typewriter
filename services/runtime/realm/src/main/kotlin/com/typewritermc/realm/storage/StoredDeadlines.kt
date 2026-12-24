@@ -5,16 +5,19 @@ import com.surrealdb.Transaction
 import com.surrealdb.Value
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 private const val TABLE = "stored_deadline"
 
 /**
- * A moment [subscription] waits for on behalf of the row at [address]. [arm] is the commit that asked for it, so asking
+ * A moment [subscription] waits for on behalf of the row at [address]. [arm] is the change that asked for it, so asking
  * again for the same moment after it was cancelled is another deadline.
  */
 internal data class StoredDeadline(
@@ -22,13 +25,24 @@ internal data class StoredDeadline(
     val address: StoredAddress,
     val arm: Long,
     val at: Instant,
+    /** The deadlines that led to this one without any time going by. */
+    val led: Map<String, Instant> = emptyMap(),
 ) {
     /** The key of its work, which starts with its subscription. */
     val key: String get() = "$subscription:" + JsonArray(listOf(JsonPrimitive(address.encoded), JsonPrimitive(arm)))
 
+    /** The deadlines that led to its work: those that led to it, and itself. */
+    val trail: Map<String, Instant> get() = led + (place(subscription, address) to at)
+
     val encoded: String get() =
         JsonArray(
-            listOf(JsonPrimitive(subscription), JsonPrimitive(address.encoded), JsonPrimitive(arm), JsonPrimitive(at.toEpochMilli())),
+            listOf(
+                JsonPrimitive(subscription),
+                JsonPrimitive(address.encoded),
+                JsonPrimitive(arm),
+                JsonPrimitive(at.toEpochMilli()),
+                JsonPrimitive(encodeTrail(led)),
+            ),
         ).toString()
 
     companion object {
@@ -39,50 +53,88 @@ internal data class StoredDeadline(
                 StoredAddress.decode(parts[1].content),
                 parts[2].long,
                 Instant.ofEpochMilli(parts[3].long),
+                decodeTrail(parts[4].content),
             )
         }
     }
 }
 
+private fun place(
+    subscription: String,
+    address: StoredAddress,
+) = JsonArray(listOf(JsonPrimitive(subscription), JsonPrimitive(address.encoded))).toString()
+
+internal fun encodeTrail(trail: Map<String, Instant>) = JsonObject(trail.mapValues { JsonPrimitive(it.value.toEpochMilli()) }).toString()
+
+internal fun decodeTrail(encoded: String): Map<String, Instant> =
+    Json.parseToJsonElement(encoded).jsonObject.mapValues { Instant.ofEpochMilli(it.value.jsonPrimitive.long) }
+
+/** What an evaluation makes [subscription] wait for at [address] instead of what it [held]. */
+private class Moved(
+    val subscription: String,
+    val address: StoredAddress,
+    val held: StoredDeadline?,
+    val at: Instant?,
+)
+
+/** What [evaluation] changes about who waits. One whose moment stays the same is kept as it is, also once it passed. */
+private fun Transaction.moved(evaluation: StoredEvaluation): List<Moved> =
+    evaluation.deadlines.flatMap { (address, moments) ->
+        val held = deadlines(listOf(address)).associateBy { it.subscription }
+        moments
+            .map { (subscription, at) -> Moved(subscription, address, held[subscription], at?.truncatedTo(ChronoUnit.MILLIS)) }
+            .filter { it.held?.at != it.at }
+    }
+
 /**
- * Brings the deadlines of the [changed] rows to what [evaluation] found, as part of the commit numbered [commit]. A
- * deadline whose moment stays the same is kept, also once it passed. One that goes takes its waiting work with it, so
- * work that is already running can no longer settle.
+ * Brings the deadlines [evaluation] is about to what it found, as part of the change that [change] gives the number of.
+ * One that goes takes its waiting work with it, so work that is already running can no longer settle. A new one that has
+ * passed by [now] remembers the deadlines that [led] to it.
  */
 internal fun Transaction.arm(
     evaluation: StoredEvaluation,
-    changed: Set<StoredAddress>,
-    commit: Long,
+    led: Map<String, Instant>,
+    now: Instant,
+    change: () -> Long,
 ) {
-    for ((address, moments) in evaluation.deadlines) {
-        if (address !in changed) continue
-        val (kept, gone) = deadlines(address).partition { moments[it.subscription]?.toEpochMilli() == it.at.toEpochMilli() }
-        gone.forEach(::disarm)
-        for ((subscription, at) in moments - kept.map { it.subscription }.toSet()) {
-            val deadline = StoredDeadline(subscription, address, commit, at)
-            put(
-                TABLE,
-                deadline.key,
-                mapOf(
-                    "deadline" to deadline.encoded,
-                    "subscription" to subscription,
-                    "address" to address.encoded,
-                    "at" to at.toEpochMilli(),
-                    "armed" to true,
-                    "owners" to encodeOwners(evaluation.owners.filterKeys(address.owners::contains)),
-                    "owner_keys" to address.owners.toList(),
-                ),
-            )
-        }
+    for (moved in moved(evaluation)) {
+        moved.held?.let(::disarm)
+        val at = moved.at ?: continue
+        val deadline = StoredDeadline(moved.subscription, moved.address, change(), at, if (at > now) emptyMap() else led)
+        put(
+            TABLE,
+            deadline.key,
+            mapOf(
+                "deadline" to deadline.encoded,
+                "subscription" to deadline.subscription,
+                "address" to deadline.address.encoded,
+                "at" to at.toEpochMilli(),
+                "armed" to true,
+                "owners" to encodeOwners(evaluation.owners.filterKeys(deadline.address.owners::contains)),
+                "owner_keys" to deadline.address.owners.toList(),
+            ),
+        )
     }
 }
+
+/** Whether [evaluation] starts a deadline that [led] to it again, for a moment it already passed. That would never end. */
+internal fun Transaction.endless(
+    evaluation: StoredEvaluation,
+    led: Map<String, Instant>,
+): Boolean =
+    led.isNotEmpty() &&
+        moved(evaluation).any { moved ->
+            val passed = led[place(moved.subscription, moved.address)]
+            passed != null && moved.at != null && moved.at <= passed
+        }
 
 private fun Transaction.disarm(deadline: StoredDeadline) {
     for (table in listOf(TABLE, "stored_work", "stored_refusal")) delete(table, deadline.key)
 }
 
-private fun Transaction.deadlines(address: StoredAddress): List<StoredDeadline> =
-    rows("SELECT * FROM $TABLE WHERE address = \$address;", mapOf("address" to address.encoded)).map(Value::deadline)
+/** What the rows at [addresses] wait for or waited for last. */
+internal fun Transaction.deadlines(addresses: Collection<StoredAddress>): List<StoredDeadline> =
+    rows("SELECT * FROM $TABLE WHERE address IN \$addresses;", mapOf("addresses" to addresses.map { it.encoded })).map(Value::deadline)
 
 /** The deadlines of [subscriptions] that passed by [now] and were not admitted before, with the owners they had. */
 internal fun Transaction.passed(
@@ -98,6 +150,31 @@ internal fun Transaction.passed(
 /** Its moment is used up. It stays as long as its row asks for that same moment, so nothing admits it again. */
 internal fun Transaction.admitted(deadline: StoredDeadline) {
     query("UPDATE ONLY \$record SET armed = false;", mapOf("record" to RecordId(TABLE, deadline.key))).take(0)
+}
+
+/** How many moments each subscription that starts with [prefix] still has to run for, passed or not. */
+internal fun Transaction.waiting(prefix: String): Map<String, Int> {
+    val armed =
+        rows(
+            "SELECT VALUE subscription FROM $TABLE WHERE armed = true AND string::starts_with(subscription, \$prefix);",
+            mapOf("prefix" to prefix),
+        ).map { it.getString() }
+    val running =
+        rows("SELECT VALUE deadline FROM stored_work WHERE deadline != NONE;")
+            .map { StoredDeadline.decode(it.getString()).subscription }
+            .filter { it.startsWith(prefix) }
+    return (armed + running).groupingBy { it }.eachCount()
+}
+
+/** Forgets what every subscription that starts with [prefix] and is not in [kept] waited for. */
+internal fun Transaction.forgetDeadlines(
+    prefix: String,
+    kept: Set<String>,
+) {
+    query(
+        "DELETE $TABLE WHERE string::starts_with(subscription, \$prefix) AND subscription NOT IN \$kept;",
+        mapOf("prefix" to prefix, "kept" to kept.toList()),
+    ).take(0)
 }
 
 private fun Value.deadline() = StoredDeadline.decode(checkNotNull(string("deadline")))

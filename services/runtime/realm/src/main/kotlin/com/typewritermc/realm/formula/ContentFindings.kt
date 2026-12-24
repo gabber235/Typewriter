@@ -1,6 +1,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.of
+import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.check.CheckedFormula
@@ -92,7 +93,7 @@ internal data class ContentFindings(
 
 /**
  * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
- * with its requirements, and what is wrong with how it follows a variable. The graph keeps a result and its reads for
+ * with its requirements, and what is wrong with how it follows or waits for a variable. The graph keeps a result and its reads for
  * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
@@ -108,6 +109,9 @@ internal data class EntryFindings(
             if (valuesOf(reads).requirements(resource) != null) addAll(reads.read(RequirementFindings(resource)))
             if (authored.typeCatalog.isNominalSubtype(type, VariableSubscriberDefinition.id)) {
                 addAll(reads.read(VariableEventFindings(resource)))
+            }
+            if (authored.typeCatalog.isNominalSubtype(type, DeadlineSubscriberDefinition.id)) {
+                addAll(reads.read(DeadlineEventFindings(resource)))
             }
         }
     }

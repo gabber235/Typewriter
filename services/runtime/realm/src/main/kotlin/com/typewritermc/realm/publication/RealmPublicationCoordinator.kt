@@ -8,10 +8,13 @@ import com.typewritermc.engine.CompiledArtifact
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.storage.DeadlineSubscription
 import com.typewritermc.realm.storage.decodeSkir
 import com.typewritermc.realm.storage.encodeSkir
+import com.typewritermc.realm.storage.forgetDeadlines
 import com.typewritermc.realm.storage.inTransaction
 import com.typewritermc.realm.storage.selectStoredPublication
+import com.typewritermc.realm.storage.waiting
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.mainSpanScope
 import com.typewritermc.types.toResourceId
@@ -95,10 +98,14 @@ interface PublicationAttemptStore {
         findings: List<Diagnostic>,
     )
 
-    /** Selects [result], storing the record each of its [roots] was compiled from. */
+    /**
+     * Selects [result], storing the record each of its [roots] was compiled from. Only the [deadlines] subscriptions wait
+     * for stored values from then on, so it fails while any other one still has to run.
+     */
     suspend fun install(
         result: PublishedContent,
         roots: List<PublishedRoot>,
+        deadlines: Set<String> = emptySet(),
     )
 
     /** The roots [publication] released, each with the record it was compiled from. */
@@ -128,6 +135,7 @@ internal class RealmPublicationCoordinator(
     private val engine: EngineImplementationSource,
     private val compilation: CompiledArtifactProducerRegistry,
     private val results: PublicationResults,
+    private val deadlines: DeadlineReview,
     private val findings: () -> List<FindingSet>,
 ) {
     private val gate = Mutex()
@@ -211,6 +219,7 @@ internal class RealmPublicationCoordinator(
         check(observer == null)
         observer =
             scope.launch {
+                launch { deadlines.changes.collect { invalidate() } }
                 merge(changes.map { Unit }, wakeups.receiveAsFlow())
                     .collectLatest { refresh() }
             }
@@ -271,13 +280,15 @@ internal class RealmPublicationCoordinator(
                 val candidateRoots = compiled.mapTo(linkedSetOf()) { it.root }
                 val published = selected?.let { attempts.publishedRoots(it.publication) }.orEmpty().records()
                 val evidence = assessment.evidence
+                val waiting = deadlines.review(selected, captured.root, assessment.resources)
+                val found = assessment.findings + failed.flatMap { it.diagnostics } + waiting.findings
                 val blockers =
-                    (assessment.findings + failed.flatMap { it.diagnostics })
+                    found
                         .filter { it.severity == DiagnosticSeverity.ERROR }
                         .distinctBy { it.id }
                         .map { finding -> finding.blocker(evidence[finding.id]) }
                 val notices =
-                    (assessment.findings + failed.flatMap { it.diagnostics })
+                    found
                         .distinctBy { it.id }
                         .mapNotNull { finding -> finding.notice(evidence[finding.id]) }
                 val status =
@@ -317,7 +328,7 @@ internal class RealmPublicationCoordinator(
                             }
                         }
                     }
-                val next = Prepared(captured, inputs, baseline, successful, status, revision)
+                val next = Prepared(captured, inputs, baseline, successful, status, revision, waiting.kept)
                 synchronized(lock) {
                     acceptance.withCurrent { current ->
                         if (!closed && current === captured.root && engine.compatible(inputs) && invalidationRevision == revision) {
@@ -407,7 +418,7 @@ internal class RealmPublicationCoordinator(
             announce(PublicationState.ACTIVATING)
             installed =
                 engine.activate(inputs) {
-                    attempts.install(content, frozen.candidate.publishedRoots())
+                    attempts.install(content, frozen.candidate.publishedRoots(), frozen.candidate.deadlines)
                     true
                 }
             if (!installed) {
@@ -522,6 +533,7 @@ internal class RealmPublicationCoordinator(
         val artifacts: List<CompiledArtifact>,
         val status: PublicationStatus,
         val revision: Long,
+        val deadlines: Set<String>,
     ) {
         /** Each compiled root with the saved record it was compiled from. */
         fun publishedRoots() = artifacts.map { PublishedRoot(root = it.root, record = lease.root.resources.getValue(it.root.resource)) }
@@ -599,6 +611,7 @@ internal class SurrealPublicationAttemptStore(
     override suspend fun install(
         result: PublishedContent,
         roots: List<PublishedRoot>,
+        deadlines: Set<String>,
     ) {
         require(roots.map { it.root } == result.outputs.map { it.reference.root }) { "Each published root needs its record." }
         database.inTransaction { transaction ->
@@ -616,6 +629,9 @@ internal class SurrealPublicationAttemptStore(
                         ),
                     ).take(0)
             check(!installed.isNone && !installed.isNull) { "Publication was not ready for installation" }
+            val waiting = transaction.waiting(DeadlineSubscription.PREFIX).keys - deadlines
+            check(waiting.isEmpty()) { "Stored values started waiting for an event this publication no longer has" }
+            transaction.forgetDeadlines(DeadlineSubscription.PREFIX, kept = deadlines)
             transaction.selectStoredPublication(result.publication.value)
         }
     }

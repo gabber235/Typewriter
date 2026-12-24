@@ -116,8 +116,8 @@ internal data class StoredEvaluation(
     val directMembership: Set<StoredQuery> = membership.keys,
     val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
     val event: StoredEvent? = null,
-    /** The moments each written row waits for now, by who waits. A row that never has any is left out. */
-    val deadlines: Map<StoredAddress, Map<String, Instant>> = emptyMap(),
+    /** What each row is waited for from now on, by who waits. Null is nothing, and who is left out keeps what they had. */
+    val deadlines: Map<StoredAddress, Map<String, Instant?>> = emptyMap(),
 )
 
 /**
@@ -185,7 +185,7 @@ internal class StoredView(
     private val absentOwners = mutableSetOf<String>()
     private var refusal: Refused? = null
     private val subscribers = linkedMapOf<StoredAddress, StoredSubscription>()
-    private val deadlines = linkedMapOf<StoredAddress, Map<String, Instant>>()
+    private val deadlines = linkedMapOf<StoredAddress, Map<String, Instant?>>()
     private var event: StoredEvent? = null
     private var production: StoredProduction? = null
     private val pending = mutableSetOf<StoredAddress>()
@@ -306,18 +306,18 @@ internal class StoredView(
         subscribers[address] = subscription
     }
 
-    /** From this change on, the row at [address] waits for [moments] and nothing else. */
+    /** From this change on, everyone in [moments] waits for their moment at [address], or for nothing when it is null. */
     @Synchronized
     fun arm(
         address: StoredAddress,
-        moments: Map<String, Instant>,
+        moments: Map<String, Instant?>,
     ) {
         deadlines[address] = moments
     }
 
-    /** The moments this change makes the row at [address] wait for, or null when it leaves that row alone. */
+    /** What this change makes the row at [address] waited for, or null when it leaves that row alone. */
     @Synchronized
-    fun armed(address: StoredAddress): Map<String, Instant>? = deadlines[address]
+    fun armed(address: StoredAddress): Map<String, Instant?>? = deadlines[address]
 
     /** The outcome of this work is one players can see. */
     @Synchronized

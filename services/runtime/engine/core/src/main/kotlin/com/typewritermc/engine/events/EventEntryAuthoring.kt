@@ -26,4 +26,9 @@ object EventEntryAuthoring : Authoring {
         FormulaEventEntryDefinition.rules {
             formula { initialize { false } }
         }
+
+    val deadlineEvent =
+        DeadlineEventEntryDefinition.rules {
+            deadline { initialize { null } }
+        }
 }

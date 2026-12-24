@@ -34,16 +34,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
-import java.time.Clock
-import java.time.InstantSource
-import java.time.ZoneOffset
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
-import kotlin.time.asClock
-import kotlin.time.toJavaInstant
 
 private val WORKER = Protagonist(PrincipalId("minecraft", "worker"))
 
@@ -54,8 +49,7 @@ private class Workshop(
 ) : AutoCloseable {
     /** Passes only when the test adds to it. */
     val time = TestTimeSource()
-    private val moments = time.asClock(Instant.parse("2026-12-24T18:00:00Z"))
-    val clock: Clock = InstantSource { moments.now().toJavaInstant() }.withZone(ZoneOffset.UTC)
+    val clock = time.storedClock()
     private val codec = StoredCodec(lease.checked, lease.nativeBindings)
     private var runtime = start()
     private var writes = 0L

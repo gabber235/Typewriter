@@ -3,7 +3,6 @@ package com.typewritermc.realm.storage
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
-import com.typewritermc.identity.Protagonist
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
@@ -17,13 +16,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.stored.StoredDeclaration
-import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Clock
-import java.util.concurrent.CancellationException
 
 /**
  * Runs the entries that subscribe to a variable, once for each change of it. The write that made the change named them,
@@ -108,33 +104,8 @@ internal class VariableEvents(
         return buildMap {
             put("value", side(change.work.after))
             put("previous", side(change.work.before))
-            for (key in change.address.wire().keys) {
-                val owner = (key.owner as? StoredOwner.OneWrapper)?.value?.let(codec::identity)
-                if (owner is Protagonist) put("protagonist", owner)
-            }
+            change.address.protagonist(codec)?.let { put("protagonist", it) }
         }
-    }
-
-    private fun ExecutionValues.field(
-        entry: ResourceId,
-        path: ValuePath,
-        inputs: Map<String, Any?>,
-    ) = read(ValueLocation(resource = entry, path = path), inputs)
-
-    /** What [read] gives, or null with this work refused when it cannot be answered. */
-    private fun <T> StoredView.answered(read: () -> T): T? =
-        try {
-            read()
-        } catch (failure: IllegalArgumentException) {
-            refuse(failure)
-        } catch (failure: IllegalStateException) {
-            if (failure is CancellationException) throw failure
-            refuse(failure)
-        }
-
-    private fun StoredView.refuse(failure: RuntimeException): Nothing? {
-        require(false, failure.message ?: "The event cannot be evaluated")
-        return null
     }
 
     private companion object {

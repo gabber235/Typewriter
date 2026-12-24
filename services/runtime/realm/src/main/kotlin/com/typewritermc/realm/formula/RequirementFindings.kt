@@ -6,6 +6,7 @@ import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CheckedExpression
+import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
 import com.typewritermc.formula.check.FunctionReference
@@ -55,8 +56,7 @@ internal data class RequirementFindings(
         val checked = sites.associateWith { reads.read(CheckFormula(it.at)) }
         val outside =
             checked.flatMap { (site, formula) ->
-                val beyond = ReadsBeyondContent(reads).also { found -> formula?.tree?.let(found::collect) }
-                beyond.found.map {
+                readsBeyondContent(formula).map {
                     ContentFinding(
                         REQUIREMENT_READS,
                         "A requirement can only read `value` and `previous`, not $it.",
@@ -94,6 +94,11 @@ internal data class RequirementFindings(
         }
     }
 }
+
+/** What [formula] reads that can change while no content does, as a creator knows it. */
+context(reads: RealmReads)
+internal fun readsBeyondContent(formula: CheckedFormula?): Set<String> =
+    ReadsBeyondContent(reads).also { formula?.tree?.let(it::collect) }.found
 
 /** What formulas read that can change while no content does, found through every value they name. */
 private class ReadsBeyondContent(

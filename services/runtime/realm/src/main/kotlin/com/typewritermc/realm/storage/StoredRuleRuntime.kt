@@ -51,8 +51,6 @@ internal class StoredRuleRuntime private constructor(
     private val keySpace: StoredRuleKeySpace,
     private val clock: Clock,
 ) : AutoCloseable {
-    private val deadlines = policies.flatMapTo(linkedSetOf()) { it.deadlines }
-
     /** The last second in which every passed deadline was admitted. */
     @Volatile
     private var admitted: Long? = null
@@ -138,10 +136,12 @@ internal class StoredRuleRuntime private constructor(
     }
 
     /** Deadlines count in seconds, so one look a second is enough, also for one that was stored meanwhile. */
-    private fun admitDeadlines(limit: Int): Boolean {
+    private suspend fun admitDeadlines(limit: Int): Boolean {
         val now = clock.instant()
-        if (deadlines.isEmpty() || now.epochSecond == admitted) return false
-        val passed = repository.admitDeadlines(deadlines, now, limit)
+        if (now.epochSecond == admitted) return false
+        val publication = repository.publication() ?: return false
+        val subscriptions = policies.flatMapTo(linkedSetOf()) { it.deadlines(publication) }
+        val passed = if (subscriptions.isEmpty()) 0 else repository.admitDeadlines(subscriptions, now, limit)
         if (passed < limit) admitted = now.epochSecond
         return passed > 0
     }
@@ -408,6 +408,7 @@ internal class StoredRuleRuntime private constructor(
                                     published,
                                 ),
                                 VariableEvents(codec, retained, clock, published),
+                                DeadlineEvents(repository, codec, retained, clock, published),
                             )
                         },
                     declarations,

@@ -4,6 +4,8 @@ import com.typewritermc.engine.events.cancel
 import com.typewritermc.engine.events.cancelableEventEntry
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
+import com.typewritermc.engine.events.deadline
+import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
@@ -42,12 +44,15 @@ import com.typewritermc.playtest.ticks
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.stored.Requirement
 import com.typewritermc.types.integerScalar
+import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import skirout.editor.v1.type_catalog.IntegerWidth
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.harness.v1.wire.GameMode
 import skirout.harness.v1.wire.KeyboardKey
+import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Duration.Companion.seconds
 
 // Each requirement's content is live on the shared Paper's Realm before its body begins.
@@ -415,6 +420,92 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         eventually(5.seconds) {
             player sees chat("Kills on the board: 160")
             player.never sees chat("Trophies on the wall: 2")
+        }
+    }
+
+    requirement(
+        "GAME-S4",
+        "a customer is told when the smith is done, and collects the order once, also after leaving",
+        content =
+            listOf(
+                content("s4-smith") {
+                    val moment = ScalarKind.TIMESTAMP.use.nullable()
+                    val stored = linkedMapOf<String, ResourceId>()
+                    val forging =
+                        pages.staticPage("smithy") {
+                            for (name in listOf("shelf", "collected")) {
+                                stored[name] =
+                                    elements
+                                        .variable<Protagonist, Int>(
+                                            name,
+                                            ProtagonistDefinition.id.use(),
+                                            integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                                        ) {
+                                            this.name(name)
+                                            default(Var.Value(0))
+                                        }.id
+                                        .toSkir()
+                            }
+                            elements.variable<Protagonist, Any?>("forging", ProtagonistDefinition.id.use(), moment) {
+                                name("forging")
+                                default(Var.Value(null))
+                            }
+                        }
+                    val names = stored + ("forging" to forging.id.toSkir())
+                    pages.sequencePage("counter") {
+                        elements.eventEntry<PlayerChat>("order", PlayerChatDefinition.id.use()) {
+                            name("order")
+                            condition(Var.Computed(Formula("event.message == \"order\"")))
+                            changes(Var.Computed(boundFormula("forging = now + 1.seconds", names)))
+                        }
+                        val done =
+                            elements.simpleMessageActionEntry("done") {
+                                name("done")
+                                triggers = emptySet()
+                                message(Var.Computed(boundFormula("\"Waiting on the shelf: ${'$'}{shelf}\"", names)))
+                            }
+                        elements.deadlineEventEntry<Any?>("finished", moment) {
+                            name("finished")
+                            variable = forging
+                            deadline(Var.Computed(Formula("value")))
+                            changes(Var.Computed(boundFormula("forging = null\nshelf += 1", names)))
+                            triggers = setOf(done)
+                        }
+                        val handed =
+                            elements.simpleMessageActionEntry("handed") {
+                                name("handed")
+                                triggers = emptySet()
+                                message(Var.Computed(boundFormula("\"Orders collected: ${'$'}{collected}\"", names)))
+                            }
+                        elements.eventEntry<PlayerChat>("collect", PlayerChatDefinition.id.use()) {
+                            name("collect")
+                            condition(Var.Computed(Formula("event.message == \"collect\"")))
+                            changes(
+                                Var.Computed(
+                                    boundFormula("require(shelf > 0, \"Nothing is ready\")\nshelf -= 1\ncollected += 1", names),
+                                ),
+                            )
+                            triggers = setOf(handed)
+                        }
+                    }
+                },
+            ),
+    ) {
+        player.typeInChat("order")
+        player.press(KeyboardKey.ENTER)
+        eventually(10.seconds) { player sees chat("Waiting on the shelf: 1") }
+
+        player.quit()
+        player.rejoin()
+        player.typeInChat("collect")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) { player sees chat("Orders collected: 1") }
+
+        player.typeInChat("collect")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) {
+            player sees chat("Nothing is ready")
+            player.never sees chat("Orders collected: 2")
         }
     }
 }

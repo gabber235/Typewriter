@@ -1,0 +1,274 @@
+package com.typewritermc.realm.publication
+
+import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.deadline
+import com.typewritermc.engine.events.deadlineEventEntry
+import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.variableEventEntry
+import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.sequencePage
+import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.variable
+import com.typewritermc.events.DeadlineSubscriberFields
+import com.typewritermc.events.StoredVariable
+import com.typewritermc.events.VariableSubscriberFields
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Var
+import com.typewritermc.identity.PrincipalId
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.library.book
+import com.typewritermc.library.library
+import com.typewritermc.library.title
+import com.typewritermc.realm.authoring.AuthoringViewDelta
+import com.typewritermc.realm.catalog.RealmCatalogLease
+import com.typewritermc.realm.storage.StoredCommit
+import com.typewritermc.realm.storage.StoredRuleRuntime
+import com.typewritermc.realm.storage.StoredSubmission
+import com.typewritermc.realm.storage.execute
+import com.typewritermc.realm.storage.ownerKey
+import com.typewritermc.realm.storage.storedClock
+import com.typewritermc.realm.testing.RealmCatalog
+import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.withSetup
+import com.typewritermc.setup.SetupHandle
+import com.typewritermc.setup.setup
+import com.typewritermc.stored.Changes
+import com.typewritermc.stored.Committed
+import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
+import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import skirout.editor.v1.publication.PublicationDiagnosticDetails
+import skirout.editor.v1.publication.PublicationNotice
+import skirout.editor.v1.publication.PublicationStatus
+import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlin.time.TestTimeSource
+
+private val CUSTOMER = Protagonist(PrincipalId("minecraft", "customer"))
+
+/** A published realm that can save each of [books], the smithy as it is with a version of the event `finished` or without it. */
+private class Counter(
+    val fixture: PublicationFixture,
+    private val runtime: StoredRuleRuntime,
+    private val lease: RealmCatalogLease,
+    val time: TestTimeSource,
+    private val named: Map<String, ResourceId>,
+    private val books: Map<Waits, Map<ResourceId, AuthoringRecord>>,
+) {
+    val event = named.getValue("finished")
+    private var saved = books.getValue(Waits.NOT)
+    private var writes = 0L
+
+    fun save(waits: Waits) {
+        val next = books.getValue(waits)
+        val delta = AuthoringViewDelta(next.filter { (id, record) -> saved[id] != record }, removedResources = saved.keys - next.keys)
+        fixture.views.install(fixture.views.prepare(delta))
+        saved = next
+    }
+
+    suspend fun release() {
+        val released = fixture.release()
+        runtime.install(released.publication.value)
+        drain()
+    }
+
+    suspend fun drain() = withTimeout(30_000) { while (runtime.step()) Unit }
+
+    /** The customer arrives, so their `ready` is in ten minutes. */
+    suspend fun arrive() {
+        val publication = checkNotNull(fixture.stored.publication())
+        val values = fixture.execution.load(publication, lease)
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val at = ValueLocation(resource = named.getValue("arrive"), path = VariableSubscriberFields.changes.path)
+        val changes = values.read(at, mapOf("protagonist" to CUSTOMER)) as Changes
+        val owner = codec.encode(CUSTOMER).ownerKey()
+        val view = fixture.stored.view(publication, mapOf(owner to fixture.stored.admit(owner)))
+        view.execute(codec, codec.encode(changes), WriteRun("arrive:${++writes}", fixture.clock.instant()), values)
+        fixture.stored.commit(StoredSubmission("engine", writes), view.result()) shouldBe StoredCommit.Decided(Committed)
+    }
+
+    suspend fun review(): PublicationStatus {
+        fixture.publisher.refresh()
+        return fixture.publisher.views.value.status
+    }
+
+    suspend fun notices(): List<String> =
+        review()
+            .notices
+            .map { (it as PublicationNotice.WarningWrapper).value }
+            .filter { it.code == "deadline_moved" }
+            .map { it.message }
+
+    suspend fun blocker(): PublicationDiagnosticDetails =
+        review()
+            .shouldBeInstanceOf<PublicationStatus.BlockedWrapper>()
+            .value.blockers.all
+            .single()
+            .details
+}
+
+/** What the event `finished` waits for: the moment in `ready`, a minute later, or the moment in `delivered`. */
+private enum class Waits(
+    val variable: String?,
+    val deadline: String = "value",
+) {
+    NOT(null),
+    READY("ready"),
+    LATER("ready", "value + 1.minutes"),
+    MOVED("delivered"),
+}
+
+private fun smithy(
+    name: String,
+    waits: Waits,
+    named: MutableMap<String, ResourceId>,
+) = setup(name) {
+    library {
+        books.book("smithy") {
+            title("Smithy")
+            val moment = ScalarKind.TIMESTAMP.use
+            val variables = linkedMapOf<String, SetupHandle<StoredVariable>>()
+            pages.staticPage("stock") {
+                for (key in listOf("visits", "count")) {
+                    variables[key] =
+                        elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
+                            this.name(key)
+                            default(Var.Value(0))
+                        }
+                }
+                for (key in listOf("ready", "delivered")) {
+                    variables[key] =
+                        elements.variable<Protagonist, Instant>(key, ProtagonistDefinition.id.use(), moment) {
+                            this.name(key)
+                            default(Var.Value(Instant.fromEpochSeconds(0)))
+                        }
+                }
+            }
+            pages.sequencePage("events") {
+                named["arrive"] =
+                    elements
+                        .variableEventEntry<Int>("arrive", intUse) {
+                            this.name("arrive")
+                            variable = variables.getValue("visits")
+                            changes(Var.Computed(Formula("ready = now + 10.minutes")))
+                        }.id
+                        .toSkir()
+                if (waits.variable != null) {
+                    named["finished"] =
+                        elements
+                            .deadlineEventEntry<Instant>("finished", moment) {
+                                this.name("finished")
+                                variable = variables.getValue(waits.variable)
+                                deadline(Var.Computed(Formula(waits.deadline)))
+                                changes(Var.Computed(Formula("count += 1")))
+                            }.id
+                            .toSkir()
+                }
+            }
+        }
+    }
+}
+
+private suspend fun counter(
+    name: String,
+    body: suspend Counter.() -> Unit,
+) {
+    val named = linkedMapOf<String, ResourceId>()
+    val versions = Waits.entries.associateWith { smithy(name, it, named) }
+    withSetup(versions.getValue(Waits.NOT), catalog = RealmCatalog(artifacts = listOf(RealmCatalog.engineCore))) {
+        settle()
+        val books = linkedMapOf(Waits.NOT to resources)
+        Waits.entries.zipWithNext { from, to ->
+            changeSetup(versions.getValue(from), versions.getValue(to))
+            settle()
+            books[to] = resources
+        }
+        val time = TestTimeSource()
+        val lease = views.read { it.catalog.retain() } as RealmCatalogLease
+        val fixture = PublicationFixture(books.getValue(Waits.NOT), catalog = lease, clock = time.storedClock())
+        try {
+            StoredRuleRuntime(fixture.stored, lease, published = fixture.execution::load, clock = fixture.clock).use { runtime ->
+                Counter(fixture, runtime, lease, time, named, books).body()
+            }
+        } finally {
+            fixture.close()
+        }
+    }
+}
+
+/** What a creator is told before a release changes what the realm waits for. */
+val DeadlineReviewTest by testSuite {
+    test("an event the realm still has to run stays until its job is done, and the review notices that by itself") {
+        counter("deadline-kept") {
+            release()
+            arrive()
+            save(Waits.READY)
+            release()
+
+            val message =
+                "`finished` still has to run for 1 stored value of `ready`. " +
+                    "Let them finish or cancel them before it goes or uses another variable."
+            save(Waits.MOVED)
+            blocker().run { primary to this.message } shouldBe
+                (ValueLocation(resource = event, path = DeadlineSubscriberFields.variable.path) to message)
+            save(Waits.NOT)
+            blocker().message shouldBe message
+
+            coroutineScope {
+                fixture.publisher.start(this, emptyFlow())
+                time += 10.minutes
+                drain()
+                withTimeout(30_000) { fixture.publisher.views.first { it.status is PublicationStatus.ReadyWrapper } }
+                fixture.publisher.publish(fixture.ready().candidate).shouldBeInstanceOf<PublicationResult.Activated>()
+                fixture.publisher.close()
+            }
+        }
+    }
+
+    test("a release says how many stored values an event it adds or edits will look at, and nothing about one that stays") {
+        counter("deadline-counted") {
+            release()
+            arrive()
+            val said = "`finished` will look at 1 stored value of `ready`, and runs at once where its deadline has already passed."
+            save(Waits.READY)
+            notices() shouldBe listOf(said)
+            release()
+            notices().shouldBeEmpty()
+            save(Waits.LATER)
+            notices() shouldBe listOf(said)
+        }
+    }
+
+    test("a value that starts waiting while its event is being removed keeps the event") {
+        counter("deadline-raced") {
+            save(Waits.READY)
+            release()
+            val selected = fixture.stored.publication()
+            save(Waits.NOT)
+            review().shouldBeInstanceOf<PublicationStatus.ReadyWrapper>()
+            arrive()
+
+            shouldThrow<IllegalStateException> { fixture.publisher.publish(fixture.ready().candidate) }.message shouldBe
+                "Stored values started waiting for an event this publication no longer has"
+            fixture.stored.publication() shouldBe selected
+            blocker().code shouldBe "deadline_still_waiting"
+        }
+    }
+}

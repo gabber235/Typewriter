@@ -9,6 +9,7 @@ import com.typewritermc.realm.authoring.AuthoringViewDelta
 import com.typewritermc.realm.authoring.RealmGraphTelemetry
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
+import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.recordBinding
 import com.typewritermc.realm.testing.viewStore
@@ -52,6 +53,7 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import java.time.Clock
 
 /**
  * A publication coordinator over saved views of the publication page catalog, assessed by production acceptance and
@@ -61,6 +63,7 @@ internal class PublicationFixture(
     initial: Map<ResourceId, AuthoringRecord> = mapOf(PUBLICATION_PAGE_ID to publicationPageRecord("Quest")),
     producers: List<CompiledArtifactProducer> = listOf(ResourceGraphArtifactProducer),
     catalog: com.typewritermc.realm.catalog.AuthoringCatalogLease = PUBLICATION_CATALOG.lease(),
+    val clock: Clock = Clock.systemUTC(),
 ) {
     /** What each operation's graph reads did, as a running Realm records it. */
     val telemetry = TelemetryTestHarness.create()
@@ -70,6 +73,9 @@ internal class PublicationFixture(
     val attempts = SurrealPublicationAttemptStore(database)
     val results = SurrealRegisteredCompiledContentRepository(database)
     val retention = TestPublicationRetention()
+
+    /** The stored values beside the publications, kept at [clock]. */
+    val stored = StoredRepository(database, clock)
     val root = CompilationRoot(projection = CompilationProjectionId(value = "typewriter.resource-graph"), resource = PUBLICATION_PAGE_ID)
     var engineInputs = testEngineInputs()
     var blobRequests = 0
@@ -82,6 +88,9 @@ internal class PublicationFixture(
     /** Runs before each compiled blob is stored, while an attempt is storing its artifacts. */
     var onStore: suspend () -> Unit = {}
     val blobs = InMemoryBlobEndpoint()
+
+    /** What the selected publication runs with. */
+    val execution = PublishedExecution(results, blobs)
     private val acceptance = AuthoringAcceptance(views, checks)
     val publisher =
         RealmPublicationCoordinator(
@@ -126,6 +135,7 @@ internal class PublicationFixture(
             },
             CompiledArtifactProducerRegistry(producers),
             results,
+            DeadlineReview(stored, execution),
             findings = { findings },
         )
 

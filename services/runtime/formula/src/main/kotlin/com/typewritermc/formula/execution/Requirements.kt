@@ -46,12 +46,21 @@ class Requirements(
         return said?.takeIf { it.isNotBlank() } ?: "Requirement failed"
     }
 
-    private fun answer(at: ValueLocation): Evaluation<Any?> {
-        val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return with(reads) { evaluated(at) }
-        val checked = reads.read(CheckFormula(site.at))
-        if (checked == null || checked.problems.isNotEmpty() || checked.reads.stored) return Evaluation.NotEvaluated
-        val locals = checked.reads.context.associateWith(input)
-        // Not kept as an answer of the graph: every write brings other values, and the graph outlives them.
-        return with(SourceEvaluationEnvironment(reads, locals, place = at)) { checked.tree.evaluate(locals, at) }
-    }
+    private fun answer(at: ValueLocation): Evaluation<Any?> = reads.answerFor(at, input)
+}
+
+/**
+ * What the value at [at] is for one stored value alone. [input] gives what its formula reads by name and is asked only
+ * for names it reads. It has no time and reads no rows, so the answer changes only with that value or the content.
+ */
+internal fun QueryReads<ValueSource>.answerFor(
+    at: ValueLocation,
+    input: (String) -> Any?,
+): Evaluation<Any?> {
+    val site = read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return evaluated(at)
+    val checked = read(CheckFormula(site.at))
+    if (checked == null || checked.problems.isNotEmpty() || checked.reads.stored) return Evaluation.NotEvaluated
+    val locals = checked.reads.context.associateWith(input)
+    // Not kept as an answer of the graph: every write brings other values, and the graph outlives them.
+    return with(SourceEvaluationEnvironment(this, locals, place = at)) { checked.tree.evaluate(locals, at) }
 }

@@ -38,13 +38,9 @@ internal data class VariableEventFindings(
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
         val variable = linksAtEnd(resource, VariableLinks.id, TraversalDirection.FORWARD).singleOrNull()?.second ?: return emptyList()
-        val keptPer = keyOf(variable) ?: return emptyList()
+        if (keyOf(variable) == null) return emptyList()
         return buildList {
-            when (keptPer) {
-                PLAYER -> Unit
-                SHARED -> addAll(withoutPlayer(variable))
-                else -> add(ContentFinding(EVENT_KEY, KEY_MESSAGE, VariableSubscriberFields.variable.path.on(resource)))
-            }
+            addAll(playerFindings(resource, variable, VariableSubscriberFields.variable.path, RUN_ON_REALM))
             addAll(liveConditions())
             if (reads.read(LeadsBack(resource))) {
                 val message = "These changes lead back to `${nameOf(variable)}`, so they would start this event again without end."
@@ -61,25 +57,46 @@ internal data class VariableEventFindings(
             .filter { site -> site.holder.path == VariableSubscriberFields.condition.path }
             .filter { site -> reads.read(CheckFormula(site.at))?.reads?.live == true }
             .map { site -> ContentFinding(EVENT_LIVE, LIVE_MESSAGE, site.at) }
-
-    context(reads: RealmReads)
-    private fun withoutPlayer(variable: ResourceId): List<ContentFinding> =
-        reads
-            .read(FormulasOf(resource))
-            .filter { site -> RUN_ON_REALM.any { site.holder.path == it } }
-            // A variable kept per player is read for the protagonist too.
-            .filter { site ->
-                PROTAGONIST in
-                    reads
-                        .read(CheckFormula(site.at))
-                        ?.reads
-                        ?.context
-                        .orEmpty()
-            }.map { site ->
-                val message = "Everyone shares `${nameOf(variable)}`, so its event has no player whose values this could use."
-                ContentFinding(EVENT_WITHOUT_PLAYER, message, site.at)
-            }
 }
+
+/**
+ * What is wrong with whom the event [resource] runs for, as the [variable] it names at [link] is kept: for something no
+ * player stands for, or for everyone while one of the fields the realm [runs] needs a player.
+ */
+context(reads: RealmReads)
+internal fun playerFindings(
+    resource: ResourceId,
+    variable: ResourceId,
+    link: ValuePath,
+    runs: List<ValuePath>,
+): List<ContentFinding> =
+    when (keyOf(variable)) {
+        null, PLAYER -> emptyList()
+        SHARED -> withoutPlayer(resource, variable, runs)
+        else -> listOf(ContentFinding(EVENT_KEY, KEY_MESSAGE, link.on(resource)))
+    }
+
+context(reads: RealmReads)
+private fun withoutPlayer(
+    resource: ResourceId,
+    variable: ResourceId,
+    runs: List<ValuePath>,
+): List<ContentFinding> =
+    reads
+        .read(FormulasOf(resource))
+        .filter { site -> runs.any { site.holder.path == it } }
+        // A variable kept per player is read for the protagonist too.
+        .filter { site ->
+            PROTAGONIST in
+                reads
+                    .read(CheckFormula(site.at))
+                    ?.reads
+                    ?.context
+                    .orEmpty()
+        }.map { site ->
+            val message = "Everyone shares `${nameOf(variable)}`, so its event has no player whose values this could use."
+            ContentFinding(EVENT_WITHOUT_PLAYER, message, site.at)
+        }
 
 /**
  * Whether the changes of the entry [resource] start it again, through the variables they write and the entries that
@@ -117,7 +134,7 @@ private fun keyOf(resource: ResourceId): TypeUse? =
 context(reads: RealmReads)
 private fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
 
-private fun ValuePath.on(resource: ResourceId) = ValueLocation(resource = resource, path = this)
+internal fun ValuePath.on(resource: ResourceId) = ValueLocation(resource = resource, path = this)
 
 private val PLAYER = ProtagonistDefinition.id.use()
 private val SHARED = ScalarKind.UNIT.use

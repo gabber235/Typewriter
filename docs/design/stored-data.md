@@ -303,6 +303,29 @@ triggers   Praise
 
 A creator is told while writing when an event cannot work: the variable is kept for something other than a player or everyone, everyone shares it but the event uses a player's values, or its changes lead back to the variable they follow.
 
+### Waiting for a moment in a variable
+
+A `DeadlineEventEntry` selects a variable, reads a moment from its value, and runs its changes on the realm once that moment has passed, also when no engine watches:
+
+```text
+variable   order
+deadline   if (value.stage == Forging) value.period.end else null
+changes    order = Order(order.period, Ready)
+triggers   Finished
+```
+
+- **The value says when.** The deadline reads `value` alone, so it moves only when the value or the published event does. Null, or no stored value, waits for nothing. A write whose deadline cannot be computed is refused.
+- **Storing the value is all it takes.** The write that stores a later moment postpones the job, and one that takes the moment away cancels it. Any other change of the value leaves the job as it was. The same moment after a cancel is a new job.
+- **Once.** Its changes commit together with the end of their work. They see the value as it is when it runs, and a time that is never earlier than the deadline.
+- **A moment that has passed** runs at the next look of the realm, which is once a second. An event cannot set its own deadline to a moment that has passed, and events cannot start each other again for a moment that already ran.
+- **A refusal** leaves the value and keeps the reason. Nothing tries it again until the value says another moment, which also clears the reason.
+- **The book** decides for the player when it runs. A closed book refuses instead of skipping, because the moment does not come back.
+- **Links** start as they do for a [variable event](#reacting-to-a-variable).
+
+**Publishing** an event, or another deadline for it, looks at every stored value of its variable once. A job whose moment stays the same is kept, and one that already ran does not run again. The review says how many values that is, because those whose moment has passed run at once. An event cannot be deleted or given another variable while it still has jobs to run. Finish or cancel them first.
+
+A creator is told while writing when a deadline reads more than `value`, also through a definition, and when the variable is kept for something the event cannot run for.
+
 ## Requirements
 
 A variable lists requirements on its final value. Each is a condition with an optional message:

@@ -60,10 +60,12 @@ internal class RealmStoredHandlers(
         }
     }
 
-    override val deadlines =
+    private val due =
         shapes.filter { codec.isDue(it.declaration) }.mapTo(linkedSetOf()) { shape ->
             codec.wire(Place(shape.declaration, emptyMap(), ValuePath.root)).address().dueSubscription
         }
+
+    override suspend fun deadlines(publication: String): Set<String> = due
 
     override fun accepts(key: String) = key.startsWith(PREFIX) || key.startsWith(DUE_PREFIX)
 
@@ -161,9 +163,12 @@ internal class RealmStoredHandlers(
         val next = view.armed(deadline.address)
         if (next == null) {
             view.set(deadline.address, null)
-            view.arm(deadline.address, emptyMap())
+            view.arm(deadline.address, mapOf(deadline.subscription to null))
         } else {
-            view.require(next.values.all { it > run.now }, "A value that ended cannot be stored again for a time that has passed")
+            view.require(
+                next.values.all { it == null || it > run.now },
+                "A value that ended cannot be stored again for a time that has passed",
+            )
         }
     }
 

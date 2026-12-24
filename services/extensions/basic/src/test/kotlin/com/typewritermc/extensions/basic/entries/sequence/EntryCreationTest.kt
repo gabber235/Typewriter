@@ -4,6 +4,7 @@ import com.typewritermc.authoring.of
 import com.typewritermc.engine.audiences.FormulaAudienceEntryDefinition
 import com.typewritermc.engine.audiences.TriggerAudienceEntryDefinition
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
+import com.typewritermc.engine.events.DeadlineEventEntryDefinition
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.values.testing.FixtureCatalog
@@ -84,8 +85,19 @@ val EntryCreationTest by testSuite {
         create(VariableEventEntryDefinition.id).literal("condition") shouldBe DataValue.BooleanWrapper(true)
     }
 
+    test("a deadline event waits for nothing until the creator says for what") {
+        create(DeadlineEventEntryDefinition.id).literal("deadline") shouldBe DataValue.NULL
+    }
+
     test("no entry asks the creator to fill in changes before it can publish") {
-        for (entry in listOf(SimpleActionEntryDefinition.id, IntervalEventEntryDefinition.id, VariableEventEntryDefinition.id)) {
+        val entries =
+            listOf(
+                SimpleActionEntryDefinition.id,
+                IntervalEventEntryDefinition.id,
+                VariableEventEntryDefinition.id,
+                DeadlineEventEntryDefinition.id,
+            )
+        for (entry in entries) {
             create(entry).getValue("changes") shouldNotBe DataValue.UNFILLED
         }
     }

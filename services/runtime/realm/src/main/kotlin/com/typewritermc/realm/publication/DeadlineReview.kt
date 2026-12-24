@@ -1,0 +1,160 @@
+package com.typewritermc.realm.publication
+
+import com.typewritermc.authoring.of
+import com.typewritermc.authoring.payload
+import com.typewritermc.events.DeadlineSubscriberDefinition
+import com.typewritermc.events.DeadlineSubscriberFields
+import com.typewritermc.formula.values.path
+import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.storage.DeadlineSubscription
+import com.typewritermc.realm.storage.StoredRepository
+import com.typewritermc.types.field
+import com.typewritermc.types.unwrapNamed
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.transformLatest
+import skirout.editor.v1.compiled_content.PublishedContent
+import skirout.editor.v1.diagnostic.Diagnostic
+import skirout.editor.v1.diagnostic.DiagnosticSeverity
+import skirout.editor.v1.stored.StoredDeclaration
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Duration.Companion.seconds
+
+/** What a release means for the stored values that wait for a moment, and the subscriptions it keeps. */
+internal class DeadlineAssessment(
+    val findings: List<Diagnostic>,
+    val kept: Set<String>,
+)
+
+/**
+ * Reviews what a release does to the events that wait for a moment a variable says. An event that is still waited for
+ * cannot go or move to another variable, because its jobs would never finish. One that is new or says another moment
+ * looks at values that are already stored, and can run for them at once, so the creator is told how many there are.
+ */
+internal class DeadlineReview(
+    private val stored: StoredRepository,
+    private val published: PublishedExecution,
+) {
+    /** The jobs that blocked the last review, by their subscription. */
+    private val blocking = MutableStateFlow(emptyMap<String, Int>())
+
+    /** Emits when the jobs that blocked the last review changed. It looks at them only while there are any. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val changes: Flow<Unit> =
+        blocking.transformLatest { before ->
+            while (before.isNotEmpty()) {
+                delay(LOOK)
+                if (waiting().filterKeys(before::containsKey) != before) emit(Unit)
+            }
+        }
+
+    private fun waiting() = stored.waiting(DeadlineSubscription.PREFIX)
+
+    suspend fun review(
+        selected: PublishedContent?,
+        view: AuthoringView,
+        resources: Map<ResourceId, ResourceReadiness>,
+    ): DeadlineAssessment {
+        val candidates = Candidates(view, resources)
+        val left = waiting().filterKeys { it !in candidates.subscriptions }
+        blocking.value = left
+        val released = if (left.isEmpty() && candidates.subscriptions.isEmpty()) emptyMap() else released(selected)
+        val blockers =
+            left.map { (subscription, jobs) ->
+                candidates.stillWaiting(DeadlineSubscription.decode(subscription), jobs, released)
+            }
+        return DeadlineAssessment(blockers + candidates.moved(released), candidates.subscriptions.keys)
+    }
+
+    /** The resources of the selected publication as it released them, by their id. */
+    private suspend fun released(selected: PublishedContent?): Map<ResourceId, DataValue.RecordWrapper> =
+        selected
+            ?.let { published.facts(it) }
+            .orEmpty()
+            .flatMap { it.resources }
+            .mapNotNull { resource ->
+                (resource.value.payload.unwrapNamed() as? DataValue.RecordWrapper)?.let { resource.key.source to it }
+            }.toMap()
+
+    private inner class Candidates(
+        private val view: AuthoringView,
+        private val resources: Map<ResourceId, ResourceReadiness>,
+    ) {
+        /** The events of the saved content that wait for a variable, by their subscription. */
+        val subscriptions: Map<String, DeadlineSubscription> =
+            view.resources
+                .filterValues { view.catalog.checked.isNominalSubtype(it.configuration.definition, DeadlineSubscriberDefinition.id) }
+                .mapNotNull { (entry, record) ->
+                    DataValue.RecordWrapper(record.payload).variable()?.let { DeadlineSubscription(entry, it) }
+                }.associateBy { it.encoded }
+
+        fun stillWaiting(
+            subscription: DeadlineSubscription,
+            jobs: Int,
+            released: Map<ResourceId, DataValue.RecordWrapper>,
+        ): Diagnostic {
+            val entry = nameOf(subscription.entry, released)
+            val variable = nameOf(subscription.variable, released)
+            val at =
+                when {
+                    subscription.entry in view.resources -> {
+                        ValueLocation(resource = subscription.entry, path = DeadlineSubscriberFields.variable.path)
+                    }
+
+                    subscription.variable in view.resources -> {
+                        ValueLocation.of(subscription.variable)
+                    }
+
+                    else -> {
+                        null
+                    }
+                }
+            val message =
+                "`$entry` still has to run for ${values(jobs)} of `$variable`. " +
+                    "Let them finish or cancel them before it goes or uses another variable."
+            return publicationDiagnostic(STILL_WAITING, message, at)
+        }
+
+        /** What is said about each event that is new or says another moment than it did in [released]. */
+        fun moved(released: Map<ResourceId, DataValue.RecordWrapper>): List<Diagnostic> =
+            subscriptions.values.mapNotNull { subscription ->
+                val next = (resources[subscription.entry] as? ResourceReadiness.Ready)?.value?.value ?: return@mapNotNull null
+                val previous = released[subscription.entry]?.takeIf { it.variable() == subscription.variable }
+                if (previous?.field(DEADLINE) == (next.unwrapNamed() as DataValue.RecordWrapper).field(DEADLINE)) return@mapNotNull null
+                val path = (resources[subscription.variable] as? ResourceReadiness.Ready)?.export?.path ?: return@mapNotNull null
+                val variable = ValueLocation(resource = subscription.variable, path = path)
+                val rows = stored.count(StoredDeclaration.serializer.toJsonCode(StoredDeclaration.ContentWrapper(variable)))
+                if (rows == 0L) return@mapNotNull null
+                val message =
+                    "`${nameOf(subscription.entry, released)}` will look at ${values(rows.toInt())} of " +
+                        "`${nameOf(subscription.variable, released)}`, and runs at once where its deadline has already passed."
+                publicationDiagnostic(DEADLINE_MOVED, message, ValueLocation(resource = subscription.entry, path = DEADLINE_PATH))
+                    .copy(severity = DiagnosticSeverity.WARNING)
+            }
+
+        private fun nameOf(
+            resource: ResourceId,
+            released: Map<ResourceId, DataValue.RecordWrapper>,
+        ): String {
+            val record = view.resources[resource]?.let { DataValue.RecordWrapper(it.payload) } ?: released[resource]
+            return (record?.field("name") as? DataValue.StringValueWrapper)?.value ?: resource.value
+        }
+    }
+
+    private companion object {
+        val LOOK = 1.seconds
+        val DEADLINE_PATH = DeadlineSubscriberFields.deadline.path
+        const val DEADLINE = "deadline"
+        const val STILL_WAITING = "deadline_still_waiting"
+        const val DEADLINE_MOVED = "deadline_moved"
+
+        fun values(count: Int) = if (count == 1) "1 stored value" else "$count stored values"
+
+        fun DataValue.RecordWrapper.variable(): ResourceId? =
+            (field("variable")?.unwrapNamed() as? DataValue.LinkWrapper)?.value?.target?.resource
+    }
+}

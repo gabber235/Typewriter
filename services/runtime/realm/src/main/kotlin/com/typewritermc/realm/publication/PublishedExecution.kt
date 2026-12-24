@@ -16,6 +16,9 @@ import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.catalog.contentTypesOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import skirout.editor.v1.compiled_content.PublishedContent
+import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
+import skirout.editor.v1.type_catalog.PublicationId
 
 /** Loads verified immutable artifacts once per selection. A draft can never supply an executable formula. */
 internal class PublishedExecution(
@@ -31,6 +34,29 @@ internal class PublishedExecution(
     )
 
     private var loaded: Loaded? = null
+    private var released: Pair<PublicationId, List<RuntimeCompilationFacts>>? = null
+
+    /** What [content] released, verified against its digests and read once per publication. */
+    suspend fun facts(content: PublishedContent): List<RuntimeCompilationFacts> = loading.withLock { read(content) }
+
+    private suspend fun read(content: PublishedContent): List<RuntimeCompilationFacts> {
+        released?.let { (publication, facts) -> if (publication == content.publication) return facts }
+        return content.outputs
+            .map { output ->
+                val reference = output.reference
+                require(reference.root.projection == RESOURCE_GRAPH_PROJECTION && reference.mediaType == RESOURCE_GRAPH_MEDIA_TYPE)
+                val digest = ArtifactDigest(DigestAlgorithm.SHA_256, output.blob.digest)
+                val payload = blobs.fetch(digest).requireValue()
+                require(payload.size.toLong() == output.blob.size && ArtifactDigest.sha256(payload) == digest)
+                val shard = payload.decodeResourceGraphShard()
+                require(shard.digest == reference.semanticDigest && shard.facts.root.source == reference.root.resource)
+                require(
+                    shard.facts.formatRevision == reference.formatRevision &&
+                        reference.formatRevision == RESOURCE_GRAPH_FORMAT_REVISION,
+                )
+                shard.facts
+            }.also { released = content.publication to it }
+    }
 
     suspend fun load(
         publication: String,
@@ -42,21 +68,7 @@ internal class PublishedExecution(
             }
             val selected = checkNotNull(results.selected())
             check(selected.publication.value == publication) { "Publication changed during evaluation" }
-            val facts =
-                selected.outputs.map { output ->
-                    val reference = output.reference
-                    require(reference.root.projection == RESOURCE_GRAPH_PROJECTION && reference.mediaType == RESOURCE_GRAPH_MEDIA_TYPE)
-                    val digest = ArtifactDigest(DigestAlgorithm.SHA_256, output.blob.digest)
-                    val payload = blobs.fetch(digest).requireValue()
-                    require(payload.size.toLong() == output.blob.size && ArtifactDigest.sha256(payload) == digest)
-                    val shard = payload.decodeResourceGraphShard()
-                    require(shard.digest == reference.semanticDigest && shard.facts.root.source == reference.root.resource)
-                    require(
-                        shard.facts.formatRevision == reference.formatRevision &&
-                            reference.formatRevision == RESOURCE_GRAPH_FORMAT_REVISION,
-                    )
-                    shard.facts
-                }
+            val facts = read(selected)
             val types = facts.flatMap { it.types }.filter { it.id.contentOwner() != null }.distinct()
             val catalog = if (types.isEmpty()) lease.checked else lease.checked.withContent(contentTypesOf(types))
             val bindings = if (types.isEmpty()) lease.nativeBindings else lease.nativeBindings.over(catalog)
