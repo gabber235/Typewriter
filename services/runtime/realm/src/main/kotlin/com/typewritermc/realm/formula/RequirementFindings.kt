@@ -95,10 +95,13 @@ internal data class RequirementFindings(
     }
 }
 
-/** What [formula] reads that can change while no content does, as a creator knows it. */
+/**
+ * What [formula] reads that can change while no content does, as a creator knows it. One that does not check has said what
+ * is wrong with it already, which is often that same read.
+ */
 context(reads: RealmReads)
 internal fun readsBeyondContent(formula: CheckedFormula?): Set<String> =
-    ReadsBeyondContent(reads).also { formula?.tree?.let(it::collect) }.found
+    ReadsBeyondContent(reads).also { found -> formula?.takeIf { it.problems.isEmpty() }?.tree?.let(found::collect) }.found
 
 /** What formulas read that can change while no content does, found through every value they name. */
 private class ReadsBeyondContent(

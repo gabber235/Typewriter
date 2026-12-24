@@ -1,10 +1,14 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.engine.audiences.criterion
+import com.typewritermc.engine.audiences.formulaAudienceEntry
+import com.typewritermc.engine.audiences.name
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
@@ -20,6 +24,7 @@ import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.FormulaPageBuilder
+import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.settle
@@ -46,9 +51,18 @@ private suspend fun problemsOf(
             library {
                 books.book("smithy") {
                     val variables = linkedMapOf<String, SetupHandle<StoredVariable>>()
+                    pages.manifestPage("audiences") {
+                        elements.formulaAudienceEntry("guests") {
+                            this.name("guests")
+                            criterion(Var.Value(true))
+                        }
+                    }
                     pages.staticPage("stock") {
                         val start = Var.Value<Instant, com.typewritermc.formula.DefinitionScope>(Instant.fromEpochSeconds(0))
-                        FormulaPageBuilder(elements).formula("soon", moment, "now + 1.minutes")
+                        with(FormulaPageBuilder(elements)) {
+                            formula("soon", moment, "now + 1.minutes")
+                            formula("crowded", booleanUse, "guests.members.size > 3")
+                        }
                         variables["ready"] =
                             elements.variable<Protagonist, Instant>("ready", ProtagonistDefinition.id.use(), moment) {
                                 this.name("ready")
@@ -104,12 +118,29 @@ val DeadlineEventFindingsTest by testSuite {
             "clock" to Triple("ready", "now + 10.minutes", "finished += 1"),
             "hidden" to Triple("ready", "soon", "finished += 1"),
             "other" to Triple("ready", "if (fair < value) value else null", "finished += 1"),
+            "live" to Triple("ready", "if (guests.members.size > 3) value else null", "finished += 1"),
+            "live_behind" to Triple("ready", "if (crowded) value else null", "finished += 1"),
         ) shouldBe
             mapOf(
                 "fine" to emptyList(),
                 "clock" to more("the clock"),
                 "hidden" to more("the clock"),
                 "other" to more("the variable `fair`"),
+                "live" to more("the live value `members`"),
+                "live_behind" to more("the live value `members`"),
+            )
+    }
+
+    test("a deadline has no player, so what is kept or known for one is refused once") {
+        fun without(message: String) = listOf("formula_context_unfillable" to message)
+        problemsOf(
+            "deadline-player",
+            "stored" to Triple("ready", "if (finished > 0) value else null", "finished += 1"),
+            "live" to Triple("ready", "if (inAudience(guests)) value else null", "finished += 1"),
+        ) shouldBe
+            mapOf(
+                "stored" to without("This reference needs a record as `protagonist`, and its context does not provide one"),
+                "live" to without("This needs a record as `protagonist`, and none is in scope"),
             )
     }
 
