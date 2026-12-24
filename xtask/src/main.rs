@@ -22,6 +22,7 @@ mod heavy;
 mod hooks;
 mod junit;
 mod lock;
+mod panel;
 mod process;
 mod results;
 mod review;

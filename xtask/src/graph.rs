@@ -29,7 +29,7 @@ use crate::process::{self, Group};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
 use crate::{
-    CommandExt as _, Context, components, database, display, docs, generate, gitops, review,
+    CommandExt as _, Context, components, database, display, docs, generate, gitops, panel, review,
 };
 
 /// How many trailing log lines a failure prints.
@@ -402,33 +402,17 @@ pub const CHECKS: &[Step] = &[
     .reads(&["protocol"]),
     // `flutter analyze`, not `dart analyze`: the panel lints need the Flutter SDK. Analysis is heavy
     // too, so no two Flutter commands resolve the same package's dependencies at once.
-    program(
-        "panel:analyze",
-        Area::Panel,
-        "panel",
-        "flutter",
-        &["analyze"],
-    )
-    .heavy()
-    .reads(PANEL_SOURCES),
-    program(
-        "panel:testkit:analyze",
-        Area::Panel,
-        "panel/testkit",
-        "flutter",
-        &["analyze"],
-    )
-    .heavy()
-    .reads(PANEL_SOURCES),
-    program(
-        "panel:widgetbook:analyze",
-        Area::Panel,
-        "panel/widgetbook",
-        "flutter",
-        &["analyze"],
-    )
-    .heavy()
-    .reads(PANEL_SOURCES),
+    Step {
+        name: "panel:analyze",
+        area: Area::Panel,
+        run: Run::Native {
+            describe: panel::DESCRIBE,
+            run: panel::analyze,
+        },
+        heavy: true,
+        generates: PANEL_SOURCES,
+        junit: None,
+    },
     program(
         "panel:app",
         Area::PanelApp,
@@ -1155,6 +1139,16 @@ mod tests {
                 },
             ])
         );
+    }
+
+    #[test]
+    fn one_heavy_turn_analyzes_the_panel_and_its_nested_packages() {
+        let analyses: Vec<_> = select(&[Area::Panel])
+            .into_iter()
+            .filter(|step| step.name.ends_with("analyze"))
+            .map(|step| (step.name, step.heavy, step.generates))
+            .collect();
+        assert_eq!(analyses, [("panel:analyze", true, PANEL_SOURCES)]);
     }
 
     /// A job generates only what its steps read, so a backend or harness job never waits for
