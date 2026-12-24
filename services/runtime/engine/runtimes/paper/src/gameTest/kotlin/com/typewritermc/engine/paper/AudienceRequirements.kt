@@ -97,12 +97,13 @@ val AudienceRequirements by testSuite(compartment = { GameCompartment }) {
         probe.fill(BlockPos(-2, 99, -2), BlockPos(2, 99, 2), "stone")
         probe.gameMode(player, GameMode.SURVIVAL)
 
-        // A fall of twenty one blocks costs eighteen of the twenty health points, which the peaceful server heals within seconds.
-        probe.teleport(player, Position(0.5, 121.0, 0.5))
+        // A fall of seventeen blocks costs fourteen of the twenty health points, which the peaceful server heals within
+        // seconds. Whoever has the fifteen points that leave the audience survives it, so falling again at once is safe.
+        probe.teleport(player, Position(0.5, 117.0, 0.5))
         eventually(5.seconds) { player sees chat("In 1 out 0") }
         eventually(20.seconds) { player sees chat("In 1 out 1") }
 
-        probe.teleport(player, Position(0.5, 121.0, 0.5))
+        probe.teleport(player, Position(0.5, 117.0, 0.5))
         eventually(5.seconds) { player sees chat("In 2 out 1") }
         player.quit()
         player.rejoin()
