@@ -5,10 +5,8 @@ import com.surrealdb.Transaction
 import com.surrealdb.Value
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import java.time.Instant
@@ -25,14 +23,14 @@ internal data class StoredDeadline(
     val address: StoredAddress,
     val arm: Long,
     val at: Instant,
-    /** The deadlines that led to this one without any time going by. */
-    val led: Map<String, Instant> = emptyMap(),
+    /** The deadlines that led to this one at once, so without anything having waited for its time since. */
+    val led: Set<String> = emptySet(),
 ) {
     /** The key of its work, which starts with its subscription. */
     val key: String get() = "$subscription:" + JsonArray(listOf(JsonPrimitive(address.encoded), JsonPrimitive(arm)))
 
     /** The deadlines that led to its work: those that led to it, and itself. */
-    val trail: Map<String, Instant> get() = led + (place(subscription, address) to at)
+    val trail: Set<String> get() = led + place(subscription, address)
 
     val encoded: String get() =
         JsonArray(
@@ -64,10 +62,10 @@ private fun place(
     address: StoredAddress,
 ) = JsonArray(listOf(JsonPrimitive(subscription), JsonPrimitive(address.encoded))).toString()
 
-internal fun encodeTrail(trail: Map<String, Instant>) = JsonObject(trail.mapValues { JsonPrimitive(it.value.toEpochMilli()) }).toString()
+internal fun encodeTrail(trail: Set<String>) = JsonArray(trail.map(::JsonPrimitive)).toString()
 
-internal fun decodeTrail(encoded: String): Map<String, Instant> =
-    Json.parseToJsonElement(encoded).jsonObject.mapValues { Instant.ofEpochMilli(it.value.jsonPrimitive.long) }
+internal fun decodeTrail(encoded: String): Set<String> =
+    Json.parseToJsonElement(encoded).jsonArray.mapTo(linkedSetOf()) { it.jsonPrimitive.content }
 
 /** What an evaluation makes [subscription] wait for at [address] instead of what it [held]. */
 private class Moved(
@@ -93,14 +91,14 @@ private fun Transaction.moved(evaluation: StoredEvaluation): List<Moved> =
  */
 internal fun Transaction.arm(
     evaluation: StoredEvaluation,
-    led: Map<String, Instant>,
+    led: Set<String>,
     now: Instant,
     change: () -> Long,
 ) {
     for (moved in moved(evaluation)) {
         moved.held?.let(::disarm)
         val at = moved.at ?: continue
-        val deadline = StoredDeadline(moved.subscription, moved.address, change(), at, if (at > now) emptyMap() else led)
+        val deadline = StoredDeadline(moved.subscription, moved.address, change(), at, if (at > now) emptySet() else led)
         put(
             TABLE,
             deadline.key,
@@ -117,15 +115,22 @@ internal fun Transaction.arm(
     }
 }
 
-/** Whether [evaluation] starts a deadline that [led] to it again, for a moment it already passed. That would never end. */
+/**
+ * Whether [evaluation] writes a value that starts a deadline of [led] again for a moment that has passed by [now]. Every
+ * round would lead to the next at once, whichever moments it takes. A deadline that moved only because its event was
+ * published again has not run yet, so it repeats nothing.
+ */
 internal fun Transaction.endless(
     evaluation: StoredEvaluation,
-    led: Map<String, Instant>,
+    led: Set<String>,
+    now: Instant,
 ): Boolean =
     led.isNotEmpty() &&
         moved(evaluation).any { moved ->
-            val passed = led[place(moved.subscription, moved.address)]
-            passed != null && moved.at != null && moved.at <= passed
+            moved.at != null &&
+                moved.at <= now &&
+                moved.address in evaluation.changes &&
+                place(moved.subscription, moved.address) in led
         }
 
 private fun Transaction.disarm(deadline: StoredDeadline) {

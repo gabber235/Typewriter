@@ -47,8 +47,8 @@ internal data class StoredInvalidation(
     val providers: Set<String> = emptySet(),
     /** Who followed each changed variable when the write was decided. */
     val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
-    /** The deadlines that led to this change without any time going by. */
-    val led: Map<String, Instant> = emptyMap(),
+    /** The deadlines that led to this change at once. */
+    val led: Set<String> = emptySet(),
 )
 
 /** What one write did to the rows, and what it was decided with, as [StoredInvalidation] keeps it. */
@@ -56,7 +56,7 @@ private class ChangedRows(
     val changes: Map<StoredAddress, JsonElement?> = emptyMap(),
     val before: Map<StoredAddress, JsonElement?> = emptyMap(),
     val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
-    val led: Map<String, Instant> = emptyMap(),
+    val led: Set<String> = emptySet(),
 )
 
 internal data class StoredWork(
@@ -68,8 +68,8 @@ internal data class StoredWork(
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
     /** The moment this work runs for, when it does not run for a change. */
     val deadline: StoredDeadline? = null,
-    /** The deadlines that led to this work without any time going by, with its own. */
-    val led: Map<String, Instant> = emptyMap(),
+    /** The deadlines that led to this work at once, with its own. */
+    val led: Set<String> = emptySet(),
 ) {
     /** Whether this work runs once for something that happened, instead of keeping an answer up to date. */
     val occurrence: Boolean get() = after.isNotEmpty() || deadline != null
@@ -831,8 +831,8 @@ internal class StoredRepository(
                     checkNotNull(record("stored_owner", owner).long("since")) > work.earliest
                 }
             }
-            ?: Refused("This would start a deadline again for the time it already passed, without end")
-                .takeIf { endless(evaluation, work.led) }
+            ?: Refused("This would start a deadline that led to it again at once, without end")
+                .takeIf { endless(evaluation, work.led, clock.instant()) }
 
     private fun Transaction.workRefusal(
         work: StoredWork,
@@ -1128,7 +1128,7 @@ internal class StoredRepository(
         dependent: StoredDependent,
         invalidation: Long,
         deadline: StoredDeadline? = null,
-        led: Map<String, Instant> = emptyMap(),
+        led: Set<String> = emptySet(),
     ): StoredAdmission {
         val (key, owners, outputs, after, before) = dependent
         if (owners.any { (owner, lifetime) -> record("stored_owner", owner).string("lifetime") != lifetime }) {
@@ -1185,10 +1185,10 @@ internal class StoredRepository(
             evaluation.membership.all { (query, expected) -> queryRows(query).keys == expected }
     }
 
-    /** Writes what [evaluation] decided, to which the deadlines of [led] led without any time going by. */
+    /** Writes what [evaluation] decided, to which the deadlines of [led] led at once. */
     private fun Transaction.apply(
         evaluation: StoredEvaluation,
-        led: Map<String, Instant> = emptyMap(),
+        led: Set<String> = emptySet(),
     ) {
         val before = evaluation.changes.keys.associateWith { evaluation.expected[it] }
         val different = evaluation.changes.filter { (address, next) -> before[address] != next }

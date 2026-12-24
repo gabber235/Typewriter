@@ -317,7 +317,7 @@ triggers   Finished
 - **The value says when.** The deadline reads `value` alone, so it moves only when the value or the published event does. Null, or no stored value, waits for nothing. A write whose deadline cannot be computed is refused.
 - **Storing the value is all it takes.** The write that stores a later moment postpones the job, and one that takes the moment away cancels it. Any other change of the value leaves the job as it was. The same moment after a cancel is a new job.
 - **Once.** Its changes commit together with the end of their work. They see the value as it is when it runs, and a time that is never earlier than the deadline.
-- **A moment that has passed** runs at the next look of the realm, which is once a second. An event cannot set its own deadline to a moment that has passed, and events cannot start each other again for a moment that already ran.
+- **A moment that has passed** runs at the next look of the realm, which is once a second. An event cannot set its own deadline to a moment that has passed, and events cannot lead back to one of them that way either, however many there are. The changes that close the round are refused. Events that wait for a later moment each time may go on for ever.
 - **A refusal** leaves the value and keeps the reason. Nothing tries it again until the value says another moment, which also clears the reason.
 - **The book** decides for the player when it runs. A closed book refuses instead of skipping, because the moment does not come back.
 - **Links** start as they do for a [variable event](#reacting-to-a-variable).

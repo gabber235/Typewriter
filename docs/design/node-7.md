@@ -188,12 +188,12 @@ on the realm and which require a live player. Connecting a link never moves a wr
    arm across unrelated edits. Changing the instant replaces it. Clearing and later
    restoring the same instant creates a new arm. Event Changes may update their
    own source to disarm it. Reject an attempt by an elapsed handler to rearm itself
-   immediately at another past instant. An ordinary past deadline fires promptly.
-   Cross-event cycles are refused when they happen, not at publish: two stages that
-   hand an order to each other are a fair design as long as time moves on. Work
-   carries the deadlines that led to it without time going by, and a write that would
-   start one of those again for the same or an earlier instant is refused. A cycle that takes `now`
-   each time does move on, so it runs once a second.
+   immediately at another past instant. Reject cross-event cycles capable of
+   repeatedly scheduling immediate work. An ordinary past deadline fires promptly.
+   Built as a refusal when the cycle closes, because stages that hand an order to each
+   other are fine while each waits for its time. Work carries the deadlines that led to
+   it since one was last armed for a future instant, each at most once. A write that arms
+   one of those for an instant that has passed is refused, also when that instant is `now`.
 3. **Calendar Event.** A published keyless subscription supplies the recurrence.
    No implicit loop over players. Use keyed deadlines for independent jobs.
 

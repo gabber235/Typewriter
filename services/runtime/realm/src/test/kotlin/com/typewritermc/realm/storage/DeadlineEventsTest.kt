@@ -568,19 +568,25 @@ val DeadlineEventsTest by testSuite {
         }
     }
 
-    test("events that start each other catch up after a gap, and stop when the time does not move on") {
+    test("events that start each other go on while each waits for its time, and are stopped once they start each other at once") {
         fun turn(
             from: String,
             to: String,
-            end: String,
-        ) = Waiting("order", "if (value.stage == $from) value.end else null", "racks += 1\norder = Order(order.end, $end, $to)")
-        val next = "order.end + 10.minutes"
-        smithy("turns", events = mapOf("dusk" to turn("Forging", "Ready", next), "dawn" to turn("Ready", "Forging", next))) { smithy ->
+        ) = Waiting(
+            "order",
+            "if (value.stage == $from) value.end else null",
+            "racks += 1\norder = Order(order.end, now + 10.minutes, $to)",
+        )
+        smithy("turns", events = mapOf("dusk" to turn("Forging", "Ready"), "dawn" to turn("Ready", "Forging"))) { smithy ->
             smithy.onRealm {
                 act("start")
-                after(35.minutes)
+                repeat(3) { after(10.minutes) }
                 shared("racks") shouldBe 3
-                stage() shouldBe "Ready"
+                // Nobody looked for three turns, and one makes up for them all.
+                after(35.minutes)
+                shared("racks") shouldBe 4
+                after(10.minutes)
+                shared("racks") shouldBe 5
                 refusals.shouldBeEmpty()
             }
         }
@@ -592,12 +598,12 @@ val DeadlineEventsTest by testSuite {
                         Waiting(
                             "order",
                             WHILE_FORGING,
-                            "order = Order(order.start, order.end, Ready)\ndelivery = Order(order.start, order.end, Forging)",
+                            "order = Order(order.start, order.end, Ready)\ndelivery = Order(now, now, Forging)",
                         ),
                     "delivered" to
-                        Waiting("delivery", WHILE_FORGING, "delivery = Order(delivery.start, delivery.end, Ready)\nbell += 1"),
+                        Waiting("delivery", WHILE_FORGING, "delivery = Order(delivery.start, now, Ready)\nbell += 1"),
                 ),
-            follows = mapOf("rung" to ("bell" to "order = Order(order.start, order.end, Forging)")),
+            follows = mapOf("rung" to ("bell" to "order = Order(order.start, now, Forging)")),
         ) { smithy ->
             smithy.onRealm {
                 act("start")
@@ -605,7 +611,7 @@ val DeadlineEventsTest by testSuite {
                 stage() shouldBe "Ready"
                 stage("delivery") shouldBe "Ready"
                 held("bell") shouldBe 1
-                refusals shouldBe listOf("This would start a deadline again for the time it already passed, without end")
+                refusals shouldBe listOf("This would start a deadline that led to it again at once, without end")
             }
         }
     }
@@ -647,6 +653,14 @@ val DeadlineEventsTest by testSuite {
                 shared("racks") shouldBe null
                 after(4.minutes)
                 shared("racks") shouldBe 1
+            }
+            smithy.onRealm(later = slower) {
+                act("start")
+                store.publication("second")
+                // Its time by the old event and by the new one have both passed.
+                after(20.minutes)
+                shared("racks") shouldBe 1
+                refusals.shouldBeEmpty()
             }
             smithy.onRealm(first = slower, later = slower) {
                 act("start")
