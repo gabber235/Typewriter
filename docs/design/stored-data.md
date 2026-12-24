@@ -326,6 +326,29 @@ triggers   Finished
 
 A creator is told while writing when a deadline reads more than `value`, also through a definition, and when the variable is kept for something the event cannot run for.
 
+### Running on a schedule
+
+A `CalendarEventEntry` runs its changes on the realm at each moment of its schedule, also when no engine watches:
+
+```text
+schedule   Cron("0 9 * * SUN", Europe/Amsterdam)
+changes    offer = [sword, bow, shield].randomOrNull() ?: sword
+triggers   New offer
+```
+
+- **Once for everyone.** It never runs for each player. Its changes read `scheduled`, the moment they run for, and have no `protagonist`, so using what is kept for a player is a finding while writing. A job for each player is a [deadline](#waiting-for-a-moment-in-a-variable).
+- **The next moment is stored**, so it does not move when the realm restarts. A new event, or one with another schedule, starts at the first moment after its publication. Publishing anything else keeps its next moment.
+- **Late runs once.** When moments passed while the realm was down, it runs for the last of them, and the schedule goes on from there. When a moment comes while the event is still running, it waits. The last one that passed by then runs next.
+- **Once, with one choice.** Its changes commit together with the end of their work. Trying again gives the same random choice, and the next moment another.
+- **A refusal** keeps its reason, and the next moment comes as usual.
+- **The book** has no player to decide for, as with a shared variable. **Links** start for everyone held, as they do for a [variable event](#reacting-to-a-variable).
+- **Deleting** the event ends its schedule. While it is running, the review asks to wait until that is done.
+
+A schedule is a `Recurrence`, which an extension implements by saying the next moment and the last one that passed. One that fails stands still until the next publication or restart, and holds up nothing else. Basic has two:
+
+- **`FixedInterval`** comes back after the same time, from 1 second up. The first time is one interval after it was published.
+- **`Cron`** has the five fields minute, hour, day of the month, month and day of the week, and a zone that is always chosen. Lists, ranges, steps and English names such as `MON` work. When both day fields are limited, either is enough, unless one starts with `*`. A local time that the clocks skip is skipped, and one that comes twice runs the first time only. An expression that cannot be read or never comes cannot be published.
+
 ## Requirements
 
 A variable lists requirements on its final value. Each is a condition with an optional message:
@@ -363,7 +386,7 @@ data class Elapsed<D : Due>(
 ) : SubscribedEvent<StoredSubscription>
 ```
 
-A `Due` fires once. Without an `Elapsed` rule, the realm removes its row at that time, which is how a highlight ends itself. Recurrence belongs to a published [Calendar Event](node-7.md#durable-occurrences).
+A `Due` fires once. Without an `Elapsed` rule, the realm removes its row at that time, which is how a highlight ends itself. Recurrence belongs to a published [Calendar Event](#running-on-a-schedule).
 
 KSP reads only signatures, so it finds a timer by its class and generates its `stored()` call and accessor like any stored type. Keys follow the normal [key rule](#keys), and writing again at the same keys replaces the timer. Fields other than keys are ordinary data, also carried to the handler:
 

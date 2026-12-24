@@ -98,7 +98,7 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 ## C
 
-**Calendar Event**: event entry that runs on a published recurrence, once for shared content. See [node-7.md](node-7.md#durable-occurrences).
+**Calendar Event**: event entry that runs on a published recurrence, once for shared content. See [stored-data.md](stored-data.md#running-on-a-schedule).
 
 **`CameraAim`**: where a camera segment looks, apart from where it goes: `Keyframes`, `Ahead`, or `At(target)`. See [scenes.md](scenes.md#3-camera-kinds).
 

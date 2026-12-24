@@ -1,0 +1,457 @@
+package com.typewritermc.realm.storage
+
+import com.typewritermc.engine.events.calendarEventEntry
+import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.schedule
+import com.typewritermc.engine.pages.Variable
+import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.requirements
+import com.typewritermc.engine.pages.sequencePage
+import com.typewritermc.engine.pages.staticPage
+import com.typewritermc.engine.pages.variable
+import com.typewritermc.engine.pages.variableValue
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Var
+import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.library.book
+import com.typewritermc.library.library
+import com.typewritermc.library.title
+import com.typewritermc.realm.authoring.AuthoringViewDelta
+import com.typewritermc.realm.catalog.RealmCatalogLease
+import com.typewritermc.realm.publication.PublicationFixture
+import com.typewritermc.realm.publication.PublicationResult
+import com.typewritermc.realm.publication.all
+import com.typewritermc.realm.routeFixtureCatalog
+import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.withSetup
+import com.typewritermc.setup.setup
+import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.Requirement
+import com.typewritermc.stored.StoredCodec
+import com.typewritermc.testing.routes.FixtureContestedSecondGeneratedDynamicProvider
+import com.typewritermc.testing.routes.FixtureRounds
+import com.typewritermc.types.toResourceId
+import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
+import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import skirout.editor.v1.publication.PublicationStatus
+import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import kotlin.time.TestTimeSource
+import java.time.Instant as JavaInstant
+
+/** Two of its providers contradict each other on purpose, which no realm could publish. */
+private val MARKET_CATALOG = routeFixtureCatalog.copy(without = setOf(FixtureContestedSecondGeneratedDynamicProvider::class))
+
+private const val ROTATE = "offer = random(1, 1_000_000)\nrotations += 1\nlast = scheduled"
+
+/** What the market of one publication does by itself: the event `rotate` makes [changes] [every] so often. */
+private enum class Market(
+    val every: Duration?,
+    val changes: String = ROTATE,
+) {
+    CLOSED(null),
+    WEEKLY(7.days),
+    DOUBLED(7.days, "rotations += 2\nlast = scheduled"),
+    DAILY(1.days),
+    FULL(7.days, "offer = 0\nrotations += 1000"),
+}
+
+/** A realm with a market that anyone can visit, though nobody does. */
+private class MarketRealm(
+    val fixture: PublicationFixture,
+    private val lease: RealmCatalogLease,
+    val time: TestTimeSource,
+    private val named: Map<String, ResourceId>,
+    private val books: Map<Market, Map<ResourceId, AuthoringRecord>>,
+) : AutoCloseable {
+    private var saved = books.getValue(Market.CLOSED)
+    val store = fixture.stored
+    private var runtime = start()
+
+    /** The schedules alone, which start work without anyone doing it. */
+    val calendars =
+        CalendarEvents(store, StoredCodec(lease.checked, lease.nativeBindings), lease, fixture.clock, fixture.execution::load)
+
+    private fun start() = StoredRuleRuntime(store, lease, published = fixture.execution::load, clock = fixture.clock)
+
+    val rotate = named.getValue("rotate")
+    val publication get() = checkNotNull(store.publication())
+
+    fun save(market: Market) {
+        val next = books.getValue(market)
+        val delta = AuthoringViewDelta(next.filter { (id, record) -> saved[id] != record }, removedResources = saved.keys - next.keys)
+        fixture.views.install(fixture.views.prepare(delta))
+        saved = next
+    }
+
+    /** Publishes [market] while the realm looks away, so nothing has seen it yet. */
+    suspend fun release(market: Market) {
+        save(market)
+        runtime.install(fixture.release().publication.value)
+    }
+
+    fun restart() {
+        runtime.close()
+        runtime = start()
+        runtime.install(publication)
+    }
+
+    suspend fun drain() = withTimeout(30_000) { while (runtime.step()) Unit }
+
+    /** Lets [passed] go by without the realm looking, and then has it look for a few seconds. */
+    suspend fun after(passed: Duration) {
+        time += passed
+        repeat(LOOKS) {
+            drain()
+            time += 1.seconds
+        }
+        time += (-LOOKS).seconds
+    }
+
+    /** Has the realm start what is due without doing it. */
+    suspend fun admit() = calendars.start(publication, fixture.clock.instant())
+
+    fun waitsFor(): JavaInstant? = slot()?.deadline?.at
+
+    fun slot(): StoredSlot? = store.slots(setOf(CalendarSubscription(rotate).encoded)).values.singleOrNull()
+
+    suspend fun held(name: String): Any? {
+        val values = fixture.execution.load(publication, lease)
+        val variable = ResourceIdentity<Variable<Unit, Any>>(named.getValue(name).toResourceId())
+        val place = variableValue(variable, Unit).place
+        val row = store.get(StoredCodec(values.catalog, values.bindings).wire(place).address()) ?: return null
+        return values.decode(place.declaration as Declaration.Content, DataValue.serializer.fromJson(row))
+    }
+
+    val refusals: List<String> get() = store.refusals(10).map { it.reason }
+
+    override fun close() = runtime.close()
+
+    private companion object {
+        const val LOOKS = 3
+    }
+}
+
+private fun market(
+    name: String,
+    market: Market,
+    named: MutableMap<String, ResourceId>,
+    stuck: Boolean,
+) = setup(name) {
+    library {
+        books.book("market") {
+            title("Market")
+            pages.staticPage("stock") {
+                for (key in listOf("offer", "rotations")) {
+                    named[key] =
+                        elements
+                            .variable<Unit, Int>(key, ScalarKind.UNIT.use, intUse) {
+                                this.name(key)
+                                default(Var.Value(0))
+                                if (key == "rotations") {
+                                    requirements(listOf(Requirement(Var.Computed(Formula("value < 1000")), Var.Value("Too many"))))
+                                }
+                            }.id
+                            .toSkir()
+                }
+                named["last"] =
+                    elements
+                        .variable<Unit, Instant>("last", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
+                            this.name("last")
+                            default(Var.Value(Instant.fromEpochSeconds(0)))
+                        }.id
+                        .toSkir()
+            }
+            pages.sequencePage("events") {
+                if (stuck) {
+                    elements.calendarEventEntry("a_stuck") {
+                        this.name("a_stuck")
+                        schedule(FixtureRounds(Duration.ZERO))
+                    }
+                }
+                market.every?.let { every ->
+                    named["rotate"] =
+                        elements
+                            .calendarEventEntry("rotate") {
+                                this.name("rotate")
+                                schedule(FixtureRounds(every))
+                                changes(Var.Computed(Formula(market.changes)))
+                            }.id
+                            .toSkir()
+                }
+            }
+        }
+    }
+}
+
+/** Runs [body] on a market that is closed, beside an event whose schedule always fails when it has a [stuck] one. */
+private suspend fun market(
+    name: String,
+    stuck: Boolean = false,
+    body: suspend MarketRealm.() -> Unit,
+) {
+    val named = linkedMapOf<String, ResourceId>()
+    val versions = Market.entries.associateWith { market(name, it, named, stuck) }
+    withSetup(versions.getValue(Market.CLOSED), catalog = MARKET_CATALOG) {
+        settle()
+        val books = linkedMapOf(Market.CLOSED to resources)
+        Market.entries.zipWithNext { from, to ->
+            changeSetup(versions.getValue(from), versions.getValue(to))
+            settle()
+            books[to] = resources
+        }
+        val time = TestTimeSource()
+        val lease = views.read { it.catalog.retain() } as RealmCatalogLease
+        val fixture = PublicationFixture(books.getValue(Market.CLOSED), catalog = lease.retain(), clock = time.storedClock())
+        try {
+            MarketRealm(fixture, lease, time, named, books).use { it.body() }
+        } finally {
+            fixture.close()
+            lease.close()
+        }
+    }
+}
+
+/** What the realm does on a schedule. It is Thursday 24 December 2026, 18:00, and a week starts on Thursday at midnight. */
+val CalendarEventsTest by testSuite {
+    test("a published offer rotates each week at the same moment while nobody plays, also when the realm restarts") {
+        market("weekly") {
+            release(Market.WEEKLY)
+            after(6.days)
+            held("rotations") shouldBe null
+
+            after(1.days)
+            held("rotations") shouldBe 1
+            held("last") shouldBe Instant.parse("2026-12-31T00:00:00Z")
+            val offer = held("offer")
+            restart()
+            after(6.days)
+            held("offer") shouldBe offer
+
+            after(1.days)
+            held("rotations") shouldBe 2
+            held("last") shouldBe Instant.parse("2027-01-07T00:00:00Z")
+            held("offer") shouldNotBe offer
+            refusals.shouldBeEmpty()
+        }
+    }
+
+    test("weeks that passed while the realm was down rotate once, for the last of them, and the next comes on time") {
+        market("missed") {
+            release(Market.WEEKLY)
+            // It went down before it saw what was published.
+            time += 30.days
+            restart()
+            after(0.seconds)
+            held("rotations") shouldBe 1
+            held("last") shouldBe Instant.parse("2027-01-21T00:00:00Z")
+
+            time += 1000.days
+            restart()
+            after(0.seconds)
+            held("rotations") shouldBe 2
+            held("last") shouldBe Instant.parse("2029-10-18T00:00:00Z")
+            waitsFor() shouldBe JavaInstant.parse("2029-10-25T00:00:00Z")
+        }
+    }
+
+    test("moments that pass while an earlier one is not done make one rotation, after it") {
+        market("busy") {
+            release(Market.WEEKLY)
+            admit()
+            time += 7.days
+            admit() shouldBe true
+            val running = store.work(10).single()
+            time += 15.days
+            admit() shouldBe false
+            store.work(10) shouldBe listOf(running)
+
+            after(0.seconds)
+            held("rotations") shouldBe 2
+            held("last") shouldBe Instant.parse("2027-01-14T00:00:00Z")
+        }
+    }
+
+    test("a moment starts once, however many look at it together") {
+        market("together") {
+            release(Market.WEEKLY)
+            admit()
+            time += 7.days
+            coroutineScope { List(8) { async(Dispatchers.IO) { admit() } }.awaitAll() }.count { it } shouldBe 1
+            store.work(10) shouldHaveSize 1
+        }
+    }
+
+    test("a look that is overtaken by the whole run does not start its moment again") {
+        market("late") {
+            release(Market.WEEKLY)
+            admit()
+            time += 7.days
+            val seen = checkNotNull(slot())
+            after(0.seconds)
+            store.advance(publication, seen, seen, passed = seen.deadline.at) shouldBe false
+            after(0.seconds)
+            held("rotations") shouldBe 1
+        }
+    }
+
+    test("a week has one offer, however often it is tried") {
+        market("tried") {
+            release(Market.WEEKLY)
+            admit()
+            time += 7.days
+            admit()
+            val work = store.work(10).single()
+            val offers =
+                List(3) {
+                    time += 1.seconds
+                    val view = store.view(publication, emptyMap())
+                    calendars.evaluate(work, view)
+                    view.result().changes
+                }
+            offers.first().size shouldBe 3
+            offers.distinct() shouldHaveSize 1
+        }
+    }
+
+    test("an edit beside the schedule keeps its next moment, and another schedule starts after the publication") {
+        market("edited") {
+            release(Market.WEEKLY)
+            after(0.seconds)
+            val waiting = slot()
+            release(Market.DOUBLED)
+            after(0.seconds)
+            slot() shouldBe waiting
+
+            after(7.days)
+            held("rotations") shouldBe 2
+
+            // The moment of the old schedule passes before anyone looks, and the new one never had it.
+            time += 7.days
+            release(Market.DAILY)
+            after(0.seconds)
+            held("rotations") shouldBe 2
+            waitsFor() shouldBe JavaInstant.parse("2027-01-08T00:00:00Z")
+            after(6.hours)
+            held("rotations") shouldBe 3
+            held("last") shouldBe Instant.parse("2027-01-08T00:00:00Z")
+        }
+    }
+
+    test("a look that began before a publication starts nothing in it") {
+        market("overtaken") {
+            release(Market.WEEKLY)
+            after(0.seconds)
+            val overtaken = publication
+            release(Market.DOUBLED)
+            time += 7.days
+            calendars.start(overtaken, fixture.clock.instant()) shouldBe false
+            store.work(10).shouldBeEmpty()
+        }
+    }
+
+    test("an event can go while it waits, and one that is running goes once that is done") {
+        market("removed") {
+            release(Market.WEEKLY)
+            after(0.seconds)
+            release(Market.CLOSED)
+            slot() shouldBe null
+            after(30.days)
+            held("rotations") shouldBe null
+
+            release(Market.WEEKLY)
+            after(0.seconds)
+            waitsFor() shouldBe JavaInstant.parse("2027-01-28T00:00:00Z")
+            time += 7.days
+            admit()
+            save(Market.CLOSED)
+            fixture.publisher.refresh()
+            val blocked =
+                fixture.publisher.views.value.status
+                    .shouldBeInstanceOf<PublicationStatus.BlockedWrapper>()
+            blocked.value.blockers.all
+                .single()
+                .details.message shouldBe
+                "`rotate` is running right now. It can go once that is done."
+
+            coroutineScope {
+                fixture.publisher.start(this, emptyFlow())
+                drain()
+                withTimeout(30_000) { fixture.publisher.views.first { it.status is PublicationStatus.ReadyWrapper } }
+                fixture.publisher.publish(fixture.ready().candidate).shouldBeInstanceOf<PublicationResult.Activated>()
+                fixture.publisher.close()
+            }
+            held("rotations") shouldBe 1
+            slot() shouldBe null
+        }
+    }
+
+    test("an event that starts running while it is being removed stays") {
+        market("raced") {
+            release(Market.WEEKLY)
+            after(0.seconds)
+            val selected = publication
+            save(Market.CLOSED)
+            fixture.publisher.refresh()
+            time += 7.days
+            admit()
+
+            shouldThrow<IllegalStateException> { fixture.publisher.publish(fixture.ready().candidate) }.message shouldBe
+                "An event that this publication no longer has started running"
+            publication shouldBe selected
+            after(0.seconds)
+            held("rotations") shouldBe 1
+        }
+    }
+
+    test("a refused rotation changes nothing, tells everyone why, and leaves the next one to its time") {
+        market("refused") {
+            release(Market.FULL)
+            after(0.seconds)
+            coroutineScope {
+                val told = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { store.outcomes.first() }
+                after(7.days)
+                val outcome = withTimeout(10_000) { told.await() }
+                outcome.event shouldBe StoredEvent(rotate.value, owner = null)
+                outcome.refusal shouldBe "Too many"
+            }
+            held("offer") shouldBe null
+            after(7.days)
+            refusals shouldBe listOf("Too many", "Too many")
+            waitsFor() shouldBe JavaInstant.parse("2027-01-14T00:00:00Z")
+        }
+    }
+
+    test("a schedule that fails stands still and holds up nothing else") {
+        market("stuck", stuck = true) {
+            release(Market.WEEKLY)
+            after(7.days)
+            held("rotations") shouldBe 1
+        }
+    }
+}

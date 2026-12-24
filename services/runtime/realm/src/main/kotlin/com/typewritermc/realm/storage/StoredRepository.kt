@@ -149,9 +149,16 @@ internal class StoredRepository(
         scanKeys: Set<String> = emptySet(),
     ) = database.inTransaction { transaction ->
         val changed = transaction.record("stored_state", "publication").string("value") != id
-        transaction.selectStoredPublication(id)
+        transaction.selectStoredPublication(id, clock.instant())
         scanKeys.forEach { transaction.startScan(it, restart = changed) }
     }
+
+    /** When [publication] was selected, or null when another one is by now. */
+    fun publishedAt(publication: String): Instant? =
+        database.inPreviewTransaction { transaction ->
+            val selected = transaction.record("stored_state", "publication")
+            if (selected.string("value") == publication) selected.long("number")?.let(Instant::ofEpochMilli) else null
+        }
 
     fun publication(): String? = database.inPreviewTransaction { it.record("stored_state", "publication").string("value") }
 
@@ -721,6 +728,38 @@ internal class StoredRepository(
     /** How many moments each subscription that starts with [prefix] still has to run for, passed or not. */
     fun waiting(prefix: String): Map<String, Int> = database.inPreviewTransaction { it.waiting(prefix) }
 
+    /** How many moments each subscription that starts with [prefix] is running for now. */
+    fun running(prefix: String): Map<String, Int> = database.inPreviewTransaction { it.running(prefix) }
+
+    /** The next moment of each of [subscriptions] that has one. */
+    fun slots(subscriptions: Set<String>): Map<String, StoredSlot> = database.inPreviewTransaction { it.slots(subscriptions) }
+
+    /**
+     * Moves a schedule of [publication] on from what it [held] to [next], as one change, and starts the work of the moment
+     * that [passed]. Nothing happens and it gives false when someone else moved it, another publication was selected, or
+     * the work of an earlier moment is not done, so that it is still due once that is.
+     */
+    fun advance(
+        publication: String,
+        held: StoredSlot?,
+        next: StoredSlot,
+        passed: Instant? = null,
+    ): Boolean =
+        database
+            .inTransaction { transaction ->
+                val subscription = next.deadline.subscription
+                if (transaction.record("stored_state", "publication").string("value") != publication) return@inTransaction false
+                if (transaction.slots(setOf(subscription))[subscription] != held) return@inTransaction false
+                if (passed != null && transaction.busy(subscription)) return@inTransaction false
+                val change = transaction.nextChange()
+                transaction.replace(held, next.copy(deadline = next.deadline.copy(arm = change)))
+                if (passed != null) {
+                    val deadline = checkNotNull(held) { "Only a moment that was waited for can pass" }.deadline.copy(at = passed)
+                    transaction.enqueue(StoredDependent(deadline.key, emptyMap()), change, deadline)
+                }
+                true
+            }.also { if (it) mutableUpdates.tryEmit(Unit) }
+
     /** How many rows [declaration] has. */
     fun count(declaration: String): Long =
         database.inPreviewTransaction { transaction ->
@@ -1151,6 +1190,7 @@ internal class StoredRepository(
                 "before" to encodeChanges(firstBefore),
                 "after" to encodeChanges((previous.string("after")?.let(::decodeChanges) ?: emptyMap()) + after),
                 "deadline" to deadline?.encoded,
+                "subscription" to deadline?.subscription,
                 "led" to encodeTrail(led),
                 "priority" to (previous.long("priority") ?: 0L),
                 "turn" to (previous.long("turn") ?: 0L),
@@ -1402,8 +1442,12 @@ private fun decodeChanges(encoded: String) =
     }
 
 /** Publication selection and the value against which concurrent writes validate share one transaction. */
-internal fun Transaction.selectStoredPublication(id: String) {
-    put("stored_state", "publication", mapOf("value" to id))
+internal fun Transaction.selectStoredPublication(
+    id: String,
+    now: Instant,
+) {
+    if (record("stored_state", "publication").string("value") == id) return
+    put("stored_state", "publication", mapOf("value" to id, "number" to now.toEpochMilli()))
 }
 
 private fun encodeMembership(membership: Map<StoredQuery, Set<StoredAddress>>) =

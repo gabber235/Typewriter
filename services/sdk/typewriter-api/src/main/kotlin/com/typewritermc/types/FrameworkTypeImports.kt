@@ -5,6 +5,7 @@ import com.typewritermc.authoring.GraphLayout
 import com.typewritermc.elements.Entry
 import com.typewritermc.elements.Keyframe
 import com.typewritermc.elements.Segment
+import com.typewritermc.events.CalendarSubscriber
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.DeadlineSubscriber
 import com.typewritermc.events.Event
@@ -27,6 +28,7 @@ import com.typewritermc.time.Recurrence
     StoredVariable::class,
     VariableSubscriber::class,
     DeadlineSubscriber::class,
+    CalendarSubscriber::class,
     Recurrence::class,
     Event::class,
     CancelableEvent::class,

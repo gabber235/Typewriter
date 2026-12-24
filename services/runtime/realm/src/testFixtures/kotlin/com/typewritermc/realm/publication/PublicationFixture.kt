@@ -70,7 +70,7 @@ internal class PublicationFixture(
     val views = viewStore(catalog, initial, checkingServices(), RealmGraphTelemetry(telemetry.telemetry))
     private val checks = RealmCheckRuntime(views, telemetry.telemetry)
     private val database = publicationDatabase()
-    val attempts = SurrealPublicationAttemptStore(database)
+    val attempts = SurrealPublicationAttemptStore(database, clock)
     val results = SurrealRegisteredCompiledContentRepository(database)
     val retention = TestPublicationRetention()
 

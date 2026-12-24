@@ -1,5 +1,7 @@
 package com.typewritermc.realm.storage
 
+import java.time.Instant
+
 /** A durable work consumer. Its captured before and after values survive journal acknowledgement and restart. */
 internal interface StoredWorkPolicy : AutoCloseable {
     fun accepts(key: String): Boolean
@@ -8,6 +10,12 @@ internal interface StoredWorkPolicy : AutoCloseable {
 
     /** Whose deadlines this policy runs in [publication]. Those of anyone else wait until whoever runs them is back. */
     suspend fun deadlines(publication: String): Set<String> = emptySet()
+
+    /** Starts what is due by [now] in [publication] by a schedule of its own, and tells whether anything was. */
+    suspend fun start(
+        publication: String,
+        now: Instant,
+    ): Boolean = false
 
     fun scanKeys(publication: String): Map<String, Set<String>> = emptyMap()
 

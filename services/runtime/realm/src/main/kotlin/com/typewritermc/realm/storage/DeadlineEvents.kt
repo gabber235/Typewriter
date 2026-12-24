@@ -188,8 +188,7 @@ internal class DeadlineEvents(
     ) {
         val (address, entry) = passed.deadline.address to passed.subscription.entry
         val now = maxOf(clock.instant(), passed.deadline.at)
-        val execution =
-            published.withStoredRows(now.toKotlinInstant()) { place -> view.fieldRow(place.address())?.let(DataValue.serializer::fromJson) }
+        val execution = published.seenBy(view, now.toKotlinInstant())
         val protagonist = address.protagonist(codec)
         val inputs =
             buildMap {
@@ -205,8 +204,7 @@ internal class DeadlineEvents(
                 execution.field(entry, DeadlineSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
             } ?: return
         view.follow(StoredEvent(entry.value, address.owners.singleOrNull()))
-        val active = StoredCodec(published.catalog, published.bindings)
-        view.execute(active, active.encode(changes), WriteRun(passed.work.key, now), published, occurrence = true)
+        view.make(changes, WriteRun(passed.work.key, now), published)
         val next = view.armed(address)?.get(passed.deadline.subscription)
         view.require(
             next == null || next == passed.deadline.at || next > now,
