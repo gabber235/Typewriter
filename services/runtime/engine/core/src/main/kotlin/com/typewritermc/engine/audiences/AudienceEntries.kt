@@ -9,6 +9,8 @@ import com.typewritermc.formula.Var
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
+import com.typewritermc.live.DecidesLive
+import com.typewritermc.live.LiveNeeds
 import com.typewritermc.types.Many
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
@@ -57,7 +59,8 @@ data class FormulaAudienceEntry(
     override val placement: GraphPlacement,
     override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
     val criterion: Var<Boolean, AudienceContext>,
-) : AudienceEntry
+) : AudienceEntry,
+    DecidesLive
 
 /**
  * Starts links when a protagonist enters or leaves its parents. Joining counts as entering while [fireOnJoin] is set;
@@ -81,7 +84,7 @@ data class TriggerAudienceEntry(
 ) : AudienceEntry
 
 @ReferenceContract("01b2c4a1-6e10-7c35-9a41-5d0f4be27a03")
-interface AudienceTreeContract {
+interface AudienceTreeContract : LiveNeeds {
     interface Parent : Many<AudienceEntry>
 
     interface Child : Many<AudienceEntry>

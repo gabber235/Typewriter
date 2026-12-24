@@ -327,7 +327,7 @@ fun AudienceEntry.inside(
 
 ```
 health > 5                                                                      // this player
-considered.sortedBy { it.since }.take(5).any { it.protagonist == protagonist }  // first 5, whole network
+considered.take(5).any { it.protagonist == protagonist }                        // first 5, whole network
 considered.filter { it.here }.size < 20                                         // this server only
 spawn.members                                                                   // everyone in spawn, also on other engines
 spawn.contains(it.protagonist)                                                  // one key read
@@ -344,6 +344,8 @@ spawn.contains(it.protagonist)                                                  
 - `spawn.contains(protagonist)` is a plain definition over the `inAudience` key read: it reads one key, so it does not publish everyone. It replaces `InAudienceFact`.
 - Engines can disagree for a moment on a shared cap such as "first 5"; they converge as `sessions` and `InAudience` arrive.
 - A node is a root when it has no parents. Otherwise it needs at least one parent holding the protagonist, as in legacy (decided 2026-11-04).
+- That error stands on the criterion that closes the loop. It follows what each checked criterion names: other audiences, definitions, and up to the parents, since being in a child takes being in its parent. An entry type says that its formulas decide its live values with `DecidesLive`, and a relation says that the second end needs the first with `LiveNeeds`, so a text that only shows the members of its own entry is no loop.
+- An audience reached through a field of another entry (`quest.audience.members`) is not followed at publish. If that closes a loop, nobody is in the audience on the engine, since a live value that needs itself has none.
 - Legacy `inverted` becomes `not` in the criterion: a child under an unmet parent stays out either way. The 18 legacy filter entries (Criteria, Cron, Region, HoldingItem, ...) become formulas through the importer.
 - A child recomputes when a parent's membership or the published links change. A branch nobody reads is not computed.
 - A parent removed with `because = Value` removes the child with `because = Value`, and a quit removes both with `because = Tracking`.

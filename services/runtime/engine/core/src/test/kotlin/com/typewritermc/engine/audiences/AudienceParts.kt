@@ -29,6 +29,7 @@ internal fun audience(
     id: String,
     criterion: String,
     vararg children: String,
+    names: Array<String> = emptyArray(),
 ): PublishedResource =
     PublishedResource(
         id,
@@ -38,7 +39,7 @@ internal fun audience(
             name = id,
             placement = GraphPlacement(),
             children = children.mapTo(linkedSetOf()) { Ref(ResourceId(it)) },
-            criterion = Var.Computed(formula(criterion)),
+            criterion = Var.Computed(formula(criterion, *names)),
         ),
     )
 

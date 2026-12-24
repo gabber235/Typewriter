@@ -20,6 +20,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.orNull
+import com.typewritermc.stored.Because
 import com.typewritermc.stored.ChangedEventShape
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
@@ -269,6 +270,20 @@ val AudienceMembersTest by testSuite {
             audiences.at()
 
             (audiences.events.read(LiveValue(MembersKey(ResourceIdentity(ResourceId("rest"))))) is LiveAnswer.Absent) shouldBe true
+        }
+    }
+
+    test("an audience that needs its own members holds nobody, and leaves the others alone") {
+        Audiences().use { audiences ->
+            audiences.publish(audience("loop", "loop.members.size < 5", names = arrayOf("loop")), audience("open", "vigor > 5"))
+            audiences.join(alex, second = 1)
+            audiences.follow("open")
+            audiences.follow("loop")
+            audiences.at()
+
+            audiences.inside("open") shouldContainExactly listOf(alex)
+            audiences.events.read(LiveValue(InAudienceKey(alex, ResourceIdentity(ResourceId("loop"))))) shouldBe
+                LiveAnswer.Absent(Because.Value)
         }
     }
 }
