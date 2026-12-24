@@ -1,5 +1,6 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.engine.events.calendarEventEntry
 import com.typewritermc.engine.events.cancel
 import com.typewritermc.engine.events.cancelableEventEntry
 import com.typewritermc.engine.events.changes
@@ -8,6 +9,7 @@ import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.schedule
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
@@ -29,6 +31,7 @@ import com.typewritermc.extensions.basic.events.PlayerChat
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
 import com.typewritermc.extensions.basic.events.PlayerJoin
 import com.typewritermc.extensions.basic.events.PlayerJoinDefinition
+import com.typewritermc.extensions.basic.time.FixedInterval
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
@@ -506,6 +509,44 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         eventually(5.seconds) {
             player sees chat("Nothing is ready")
             player.never sees chat("Orders collected: 2")
+        }
+    }
+
+    requirement(
+        "GAME-S5",
+        "a player who does nothing is told each time the offer everyone shares rotates on its schedule",
+        content =
+            listOf(
+                content("s5-market") {
+                    val offer =
+                        pages.staticPage("market") {
+                            elements.variable<Unit, String>("offer", ScalarKind.UNIT.use, ScalarKind.TEXT.use) {
+                                name("offer")
+                                default(Var.Value("bow"))
+                            }
+                        }
+                    val names = mapOf("offer" to offer.id.toSkir())
+                    pages.sequencePage("rotation") {
+                        val told =
+                            elements.simpleMessageActionEntry("told") {
+                                name("told")
+                                triggers = emptySet()
+                                message(Var.Computed(boundFormula("\"On sale now: ${'$'}{offer}\"", names)))
+                            }
+                        elements.calendarEventEntry("rotate") {
+                            name("rotate")
+                            schedule(FixedInterval(1.seconds))
+                            changes(Var.Computed(boundFormula("offer = if (offer == \"bow\") \"sword\" else \"bow\"", names)))
+                            triggers = setOf(told)
+                        }
+                    }
+                },
+            ),
+    ) {
+        probe.chat(player, "Watching the market")
+        eventually(10.seconds) {
+            player sees chat("On sale now: sword")
+            player sees chat("On sale now: bow")
         }
     }
 }
