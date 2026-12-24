@@ -138,6 +138,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Changes`**: the value type of an update field; an ordered list of change lines, a transaction written in formula text, that the entry commits with `attempt()`. See [stored-data.md](stored-data.md#changes-fields).
 
+**`Changing`**: core trait for entries that make their own `changes` before the chain goes on; alone, the entry picks its links itself, as the random gate does. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
+
 **`ChatHistory`**: `Runtime` holding a player's recent chat, including blocked messages, built on `HasChat`'s primitives. See [dialogue.md](dialogue.md#2-core-chat).
 
 **`ChatHold`**: hold with no data that says this chat is held; it blocks other chat. See [dialogue.md](dialogue.md#2-core-chat).
@@ -466,7 +468,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Link query**: a link field in formula mode, returning references at publish (`page.elements.filter { it is StepEntry }`). See [formula-language.md](formula-language.md#link-fields-as-queries).
 
-**`Linking`**: core trait for entries with `triggers` and `refused` links, started from the result of changes made elsewhere. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
+**`Linking`**: core trait for entries that go on through all their `triggers`, or their `refused` links when the changes were refused. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
 
 **`Live`**: an immutable mirror of engine state, keyed by identities, never saved, maintained only while demanded. See [live-data.md](live-data.md#live-mirrors).
 

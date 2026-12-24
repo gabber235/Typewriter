@@ -20,44 +20,57 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterType
 import kotlinx.coroutines.currentCoroutineContext
 
-/** A sequence entry that links to the entries it triggers next, or to others when its changes are refused. */
-interface Linking : SequenceEntry {
+/** A sequence entry whose changes can be refused, and which then goes on through its [refused] links instead. */
+interface Refusable : SequenceEntry {
     val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>
+}
+
+/** An entry that goes on through all of its [triggers]. */
+interface Linking : Refusable {
     val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>
 }
 
-/** A linking entry that makes its own changes before its links start. */
-interface Triggerable : Linking {
+/** An entry that makes its own [changes] before the chain goes on. */
+interface Changing : Refusable {
     val changes: Var<Changes, InteractionContext>
 }
+
+/** An entry that makes its own changes and then goes on through all of its links. */
+interface Triggerable :
+    Linking,
+    Changing
 
 @TypewriterType(id = "42acd219b1d145278e720afce69def49")
 data class RefusedWrite(
     val message: String,
 )
 
-suspend fun Candidate<Triggerable>.fire() = finish(null)
+suspend fun Candidate<Triggerable>.fire() = change { triggers() }
 
 /** Starts the links that belong to [result], for an entry whose changes the realm already decided. */
-suspend fun Candidate<Linking>.follow(result: Attempt) = follow(result, null)
+suspend fun Candidate<Linking>.follow(result: Attempt) = advance(result) { triggers() }
 
-suspend fun Triggered<Triggerable>.complete(selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>? = null) = finish(selected)
+/** Makes this step's changes and goes on through its links. */
+suspend fun Triggered<Triggerable>.complete() = change { triggers() }
 
-private suspend fun Values<Triggerable>.finish(selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>?) {
+/** Makes this step's changes and goes on through the links it [selected]; one listed twice starts its entry twice. */
+suspend fun Triggered<Changing>.complete(selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>) = change { selected }
+
+private suspend fun Values<Changing>.change(next: suspend () -> Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>) {
     val operation = changes()
-    follow(if (operation == Changes.NONE) Committed else operation.attempt(), selected)
+    advance(if (operation == Changes.NONE) Committed else operation.attempt(), next)
 }
 
-private suspend fun Values<Linking>.follow(
+private suspend fun Values<Refusable>.advance(
     result: Attempt,
-    selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>?,
+    next: suspend () -> Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>,
 ) {
     val alternatives = if (result is Refused) refused() else emptySet()
     val context = seeded()
     result.advance(
         context,
         alternatives.isNotEmpty(),
-        next = { (selected ?: triggers()).fire(context, subject) },
+        next = { next().fire(context, subject) },
         refused = { alternatives.fire(it, subject) },
         chat = { message ->
             val chain = currentCoroutineContext()[Emitter] as? EventRuntime.ChainEmitter

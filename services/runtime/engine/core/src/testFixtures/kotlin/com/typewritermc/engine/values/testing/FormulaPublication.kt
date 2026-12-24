@@ -484,7 +484,8 @@ private fun fixtureAssembly(
                 loaded.declarations +
                     OwnedTypeDeclaration(origin, SaidDefinition.definition, nativeClass = Said::class, name = "Said") +
                     OwnedTypeDeclaration(origin, AnnouncedDefinition.definition, nativeClass = Announced::class, name = "Announced") +
-                    types.map { OwnedTypeDeclaration(origin, it.definition, it.display, it.nativeClass, it.searchKey, it.name) },
+                    types.map { OwnedTypeDeclaration(origin, it.definition, it.display, it.nativeClass, it.searchKey, it.name) } +
+                    types.flatMap { type -> type.cases.map { OwnedTypeDeclaration(origin, it) } },
             nativeBindings =
                 loaded.nativeBindings + OwnedNativeBinding(origin, SaidNativeBindingFactory) +
                     OwnedNativeBinding(origin, AnnouncedNativeBindingFactory) +

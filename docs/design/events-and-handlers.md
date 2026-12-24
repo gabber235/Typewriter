@@ -407,7 +407,6 @@ Firing a link emits an ordinary `TriggeredEvent<E>(resource, entry, identity)` e
 
 ```kotlin
 entry.triggers.fire()
-entry.triggers.random(seed).fire()
 chosen.link.fire()
 ```
 
@@ -460,17 +459,32 @@ The seed takes no part in the merge, so giving chains their own rolls does not s
 Entries that apply changes and fire links implement the core trait:
 
 ```kotlin
-interface Linking {
-    val triggers: ...
+interface Refusable {
     val refused: ...
 }
 
-interface Triggerable : Linking {
+interface Linking : Refusable {
+    val triggers: ...
+}
+
+interface Changing : Refusable {
     val changes: Var<Changes, InteractionContext>
 }
+
+interface Triggerable : Linking, Changing
 ```
 
 `Linking` alone is an entry whose changes something else makes, such as a [variable event](stored-data.md#reacting-to-a-variable), a [deadline event](stored-data.md#waiting-for-a-moment-in-a-variable) or a [calendar event](stored-data.md#running-on-a-schedule) on the realm. It starts its links from the result it is told: `entry.follow(result)`.
+
+`Changing` alone is an entry that picks where the chain goes, so it has no plain triggers. It hands over its pick: `complete(selected)` makes the changes and then starts what was selected, once for each time a link is in there. The random gate is one:
+
+| Random gate | Does |
+| --- | --- |
+| `links` | Each link with its weight. Twice the weight is picked twice as often, and 0 or less never. |
+| `draw` | `Distinct` picks each link at most once, `Repeated` can pick one again and then starts it again. |
+| `amount` | How many it picks. Fewer when nothing is left to pick. |
+
+With nothing to pick, the changes are still made and the chain ends. The gate picks with the same `weightedRandomOrNull` that formulas use, so there is one implementation of a weighted choice.
 
 `changes` replaces legacy modifiers. `refused` links fire when the changes are refused; the triggers do not fire then, and the event result is `Failed(reason)` ([stored-data.md](stored-data.md#which-fields-are-guarded)). Two styles:
 
@@ -489,7 +503,7 @@ Extra update fields (dialogue options) are applied the same way: `option.changes
 
 One shared entry serves almost every event (decided 2026-11-04 in the layer 10 rough design). An extension writes the event and its source; the entry, its editor, the filter, cancel, and the chain record come along. The filter is one boolean formula over the event, which is what the vision asks in place of criteria and how [items are already recognized](minecraft-types.md#recognizing-items). Filter fields generated from an event's fields do not work: only 13 of the 30 legacy events have no filter or a plain equal.
 
-`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension, with its `IntervalEventEntry` on `Tick` and its `SimpleMessageActionEntry`, `SimpleActionEntry`, `RandomTriggerGateEntry` and `WeightedRandomTriggerGateEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
+`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension, with its `IntervalEventEntry` on `Tick` and its `SimpleMessageActionEntry`, `SimpleActionEntry` and `RandomGateEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
 
 ### End to end
 
@@ -621,7 +635,7 @@ Of the 30 legacy events, 24 use the shared entry. `PlayerDamaged`, `PlayerKillPl
 
 | Layer | Events | Actions |
 | --- | --- | --- |
-| 4 Events | `PlayerJoin`, `PlayerQuit`, `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `GroupTrigger`, `RandomTriggerGate`, `WeightedRandomTriggerGate` |
+| 4 Events | `PlayerJoin`, `PlayerQuit`, `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `GroupTrigger`, `RandomGate` (legacy `RandomTriggerGate` and `WeightedRandomTriggerGate`) |
 | 5 Commands | `RunCommand`, `FireTrigger`, `DetectCommandRan` | `ConsoleCommand`, `PlayerCommand` |
 | 6 Stored data | | `BulkFactsReset`, `FactsPreset` |
 | 7 Time | | `Delayed`, `Repeat` |

@@ -6,8 +6,8 @@ import com.typewritermc.stored.Changes
 
 /** What a creator starts from when adding an entry. A constructor default is not visible to the editor. */
 object EventEntryAuthoring : Authoring {
-    val triggerable =
-        TriggerableDefinition.rules {
+    val changing =
+        ChangingDefinition.rules {
             changes { initialize { Changes.NONE } }
         }
 

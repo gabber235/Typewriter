@@ -9,15 +9,17 @@ import com.typewritermc.engine.events.DeadlineEventEntryDefinition
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.values.testing.FixtureCatalog
-import com.typewritermc.extensions.basic.entries.sequence.actions.RandomTriggerGateEntryDefinition
+import com.typewritermc.extensions.basic.entries.sequence.actions.LinkDraw
+import com.typewritermc.extensions.basic.entries.sequence.actions.LinkDrawDefinition
+import com.typewritermc.extensions.basic.entries.sequence.actions.RandomGateEntryDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntryDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleMessageActionEntryDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedLinkDefinition
-import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedRandomTriggerGateEntryDefinition
 import com.typewritermc.extensions.basic.entries.sequence.events.IntervalEventEntryDefinition
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
 import com.typewritermc.extensions.basic.events.TickSubscriptionDefinition
 import com.typewritermc.types.integer
+import com.typewritermc.types.member
 import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -34,16 +36,16 @@ val EntryCreationTest by testSuite {
             types =
                 listOf(
                     IntervalEventEntryDefinition,
+                    LinkDrawDefinition,
                     PlayerChatDefinition,
-                    RandomTriggerGateEntryDefinition,
+                    RandomGateEntryDefinition,
                     SimpleActionEntryDefinition,
                     SimpleMessageActionEntryDefinition,
                     TickSubscriptionDefinition,
                     WeightedLinkDefinition,
-                    WeightedRandomTriggerGateEntryDefinition,
                 ),
             rules =
-                with(SequenceEntryAuthoring) { listOf(interval, message, randomGate, weightedGate, weightedLink) },
+                with(SequenceEntryAuthoring) { listOf(interval, message, randomGate, weightedLink) },
         )
 
     fun create(
@@ -65,14 +67,18 @@ val EntryCreationTest by testSuite {
         create(IntervalEventEntryDefinition.id).literal("interval") shouldBe DataValue.integer(20.toBigInteger())
     }
 
-    test("a link of a weighted gate can be drawn") {
+    test("a link of a random gate can be picked") {
         create(WeightedLinkDefinition.id).literal("weight") shouldBe DataValue.integer(1.toBigInteger())
     }
 
-    test("a gate goes on through one link and a message starts empty") {
-        for (gate in listOf(RandomTriggerGateEntryDefinition.id, WeightedRandomTriggerGateEntryDefinition.id)) {
-            create(gate).literal("amount") shouldBe DataValue.integer(1.toBigInteger())
-        }
+    test("a random gate starts by picking one link") {
+        val gate = create(RandomGateEntryDefinition.id)
+        gate.literal("amount") shouldBe DataValue.integer(1.toBigInteger())
+        val draw = gate.getValue("draw") as DataValue.NamedWrapper
+        draw.value.actualType.definition shouldBe LinkDrawDefinition.id.member(LinkDraw.Distinct.name)
+    }
+
+    test("a message starts empty") {
         create(SimpleMessageActionEntryDefinition.id).literal("message") shouldBe DataValue.StringValueWrapper("")
     }
 
@@ -94,6 +100,7 @@ val EntryCreationTest by testSuite {
         val entries =
             listOf(
                 SimpleActionEntryDefinition.id,
+                RandomGateEntryDefinition.id,
                 IntervalEventEntryDefinition.id,
                 VariableEventEntryDefinition.id,
                 DeadlineEventEntryDefinition.id,
