@@ -4,6 +4,7 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.root
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.FunctionReads
 import com.typewritermc.formula.LiveRead
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.check.CheckedChanges
@@ -135,7 +136,8 @@ val ChangeFormulaTest by testSuite {
 
     test("a change cannot read a live value, which only a running engine has") {
         val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = int.toTemplate())
-        val pulse = FormulaFunction("pulse", emptyList(), signature, emptySet(), LiveRead()) { error("Checking runs nothing.") }
+        val pulse =
+            FormulaFunction("pulse", emptyList(), signature, emptySet(), FunctionReads(LiveRead())) { error("Checking runs nothing.") }
         val engine =
             object : FormulaEnvironment by world.checking {
                 override fun functions(name: String) = if (name == "pulse") listOf(pulse) else world.checking.functions(name)

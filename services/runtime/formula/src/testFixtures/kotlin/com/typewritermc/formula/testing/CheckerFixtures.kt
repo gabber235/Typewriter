@@ -6,6 +6,7 @@ import com.typewritermc.formula.CoreFormulas
 import com.typewritermc.formula.FormulaDefinition
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.FormulaReferenceDefinition
+import com.typewritermc.formula.FunctionReads
 import com.typewritermc.formula.LiveRead
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.TextSpanDefinition
@@ -327,7 +328,7 @@ private val pulse: FormulaFunction =
         fun live(
             signature: FunctionTypeTemplate,
             all: FormulaFunction? = null,
-        ) = FormulaFunction("pulse", emptyList(), signature, emptySet(), LiveRead(all), invoke = one.invoke)
+        ) = FormulaFunction("pulse", emptyList(), signature, emptySet(), FunctionReads(LiveRead(all)), one.invoke)
         live(one.signature, all = live(provider("pulse", result = listType(int)).signature))
     }
 

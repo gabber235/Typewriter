@@ -4,6 +4,7 @@ import com.typewritermc.formula.FormulaCall
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaFailureException
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.FunctionReads
 import com.typewritermc.formula.LiveRead
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 
@@ -16,7 +17,7 @@ fun liveReader(
     signature: FunctionTypeTemplate,
     all: FormulaFunction? = null,
     invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
-): FormulaFunction = FormulaFunction(name, emptyList(), signature, emptySet(), LiveRead(all), invoke = invoke)
+): FormulaFunction = FormulaFunction(name, emptyList(), signature, emptySet(), FunctionReads(LiveRead(all)), invoke)
 
 /** The value of [key]. No value fails the formula, which `.orNull` turns into null. */
 fun <T : Live> FormulaCall.present(key: LiveKey<T>): T =

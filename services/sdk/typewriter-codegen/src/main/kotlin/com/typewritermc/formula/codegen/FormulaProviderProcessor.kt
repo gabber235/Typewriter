@@ -294,8 +294,9 @@ private class ProviderMember(
             .add("typeParameters = %L,\n", conversion.typeParameters.map { it.kotlinCode() }.listCode())
             .add("signature = %N,\n", signature)
             .add("defaulted = %L,\n", parameters.filter { it.hasDefault }.map { CodeBlock.of("%S", it.name!!.asString()) }.setCode())
+            .add("reads = %T(\n⇥", Api.FunctionReads)
             .apply { if (live) add("live = %T(),\n", Api.LiveRead) }
-            .add("readsTime = %L,\n", times.isNotEmpty())
+            .add("time = %L,\n⇤),\n", times.isNotEmpty())
             .add("⇤) { arguments ->\n⇥%L⇤}", invocation.body())
             .build()
 }
