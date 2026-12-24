@@ -5,6 +5,7 @@ import { fillTemplate, importedKotlinSymbol } from "../../symbols.js";
 import { lowerCamel, quoted, upperCamel } from "../../text.js";
 import { bucketName, REPLY_INBOX } from "../grants.js";
 import {
+  boundIdentity,
   ENVELOPE_HEADROOM_BYTES,
   type Channel,
   type RoleDeclarations,
@@ -474,7 +475,7 @@ function bucketsFile(buckets: readonly ResolvedBucket[]): CodeGenerator.OutputFi
   const imports = [`import ${COMMUNICATOR}.kv.KeyValueBucketDeclaration`, "import kotlin.time.Duration.Companion.seconds"];
   const blocks = buckets.map(({ declaration }) => {
     const name = `${upperCamel(declaration.name)}Bucket`;
-    const key = declaration.key.map((token) => `<${token}>`).join(".");
+    const key = declaration.key.map((token) => (boundIdentity(token) ? token : `<${token}>`)).join(".");
     return `/** The \`${declaration.name}\` key value bucket of one realm; its keys are \`${key}\`. */
 object ${name} {
     /** The bucket of [realm], \`${bucketName(declaration.name, "<realm>")}\`. */

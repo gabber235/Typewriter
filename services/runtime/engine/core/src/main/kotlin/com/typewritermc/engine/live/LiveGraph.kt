@@ -4,6 +4,7 @@ import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.EntriesOf
 import com.typewritermc.engine.events.Serves
 import com.typewritermc.engine.events.subjectsFor
+import com.typewritermc.engine.observation.LiveElsewhere
 import com.typewritermc.engine.values.Arrival
 import com.typewritermc.engine.values.EngineState
 import com.typewritermc.engine.values.HeldSubjects
@@ -28,7 +29,6 @@ import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
-import com.typewritermc.live.orNull
 import com.typewritermc.stored.Because
 import java.time.Instant
 import kotlin.reflect.KClass
@@ -63,10 +63,10 @@ class LiveProducers internal constructor(
     workedOut: List<WorkedOut> = emptyList(),
     shapes: List<LiveShape<*>> = emptyList(),
 ) {
+    private val shapes = shapes.associateBy { it.declaration }
     private val writers = written.groupBy { it.writer.declaration }
     private val computed = computed.associateBy { it.declaration }
     private val workedOut = workedOut.associateBy { it.declaration }
-    private val shapes = shapes.associateBy { it.declaration }
 
     init {
         // Writers of one type take turns by when their events happen. A worked out value holds always, so nothing can decide between two.
@@ -87,6 +87,15 @@ class LiveProducers internal constructor(
         (computed[key.declaration] as ComputedLive<T>?)?.query(key)
             ?: workedOut[key.declaration]?.query(key as LiveKey<Live>) as Query<EngineState, LiveAnswer<T>>?
 
+    @Suppress("UNCHECKED_CAST")
+    internal fun <T : Live> since(key: LiveKey<T>): Query<EngineState, Instant>? =
+        (computed[key.declaration] as ComputedLive<T>?)?.since(key)
+
+    /** The live types this engine gives values of. */
+    internal val declarations: Set<String> = writers.keys + this.computed.keys + this.workedOut.keys
+
+    internal fun produces(declaration: String): Boolean = declaration in declarations
+
     internal companion object {
         val NONE = LiveProducers(emptyList(), emptyList())
     }
@@ -102,47 +111,39 @@ internal data class LiveRow<T : Live>(
 }
 
 /**
- * The live value of [key] on this engine. Reading it is what demands it: a written value demands the events its writers
- * run on, so they are served only while something reads the value.
+ * The live value of [key], from this engine when it holds everyone the key names and has a producer, else from the one
+ * that does. Reading it is what demands it, also there.
  */
 data class LiveValue<T : Live>(
     val key: LiveKey<T>,
 ) : Query<EngineState, LiveAnswer<T>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): LiveAnswer<T> {
-        if (!key.identities.values.all { it.isHere() }) return LiveAnswer.Absent(Because.Tracking)
-        val producers = reads.read(Producers)
-        producers.query(key)?.let { return reads.read(it) }
-        val writers = producers.writers(key.declaration)
-        if (writers.isEmpty()) return LiveAnswer.Absent(Because.Tracking)
-        writers.flatMap { it.keysFor(key) }.forEach { reads.read(it) }
-        return reads.read(LiveRow(key))
-    }
+    override fun compute(): LiveAnswer<T> = reads.read(LiveHere(key)) ?: reads.read(LiveElsewhere(key))
 
     /** A value that depends on itself has none. */
     override fun onCycle(members: Set<GraphKey<*>>): LiveAnswer<T> = LiveAnswer.Absent(Because.Value)
 }
 
 /**
- * Every value of the live type [declaration] on this engine: one read per key its keys can have here. So each is
- * demanded, and while one is still loading there is no answer.
+ * The live value of [key] as this engine produces it, or null when it does not. Reading it is what demands it: a written
+ * value demands the events its writers run on, so they are served only while something reads the value.
  */
-internal data class LiveAll<T : Live>(
-    val declaration: String,
-) : Query<EngineState, List<T>> {
+internal data class LiveHere<T : Live>(
+    val key: LiveKey<T>,
+) : Query<EngineState, LiveAnswer<T>?> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): List<T> {
-        val shape = reads.read(Producers).shape(declaration) ?: return emptyList()
-        return shape
-            .keysOf { input -> input.candidates { reads.read(EntriesOf(it, null)).map { entry -> entry.id } } }
-            .mapNotNull { key ->
-                @Suppress("UNCHECKED_CAST")
-                reads.read(LiveValue(key as LiveKey<T>)).orNull()
-            }
+    override fun compute(): LiveAnswer<T>? {
+        if (!key.identities.values.all { it.isHere() }) return null
+        val producers = reads.read(Producers)
+        producers.query(key)?.let { return reads.read(it) }
+        val writers = producers.writers(key.declaration)
+        if (writers.isEmpty()) return null
+        writers.flatMap { it.keysFor(key) }.forEach { reads.read(it) }
+        return reads.read(LiveRow(key))
     }
 
-    /** A value worked out from every value of its own type has none, so there are none to read. */
-    override fun onCycle(members: Set<GraphKey<*>>): List<T> = emptyList()
+    /** A value that depends on itself has none. */
+    override fun onCycle(members: Set<GraphKey<*>>): LiveAnswer<T> = LiveAnswer.Absent(Because.Value)
 }
 
 /** Every key of this type whose parts are among what [candidates] gives for each. */

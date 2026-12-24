@@ -88,17 +88,17 @@ declaration names (`copy.changed`) as one author edit, and takes it away with `r
 once the game Paper's engine applied that publication, so a stimulus after it meets the new content.
 Content the body removed is not removed again.
 
-The engine reports what it applied to no one yet (engine reports arrive as `ContentDelivery`, see
-[panel-engine-communication.md](../panel-engine-communication.md) question 10), so the game stack
-deploys a test only extension, the game bridge (`services/testing/game-bridge`). Its engine part follows
-the engine's local `EngineContentDeliveryHealth` and appends the id of each publication the engine
-applied (`Active`) to the file `TYPEWRITER_APPLIED_PUBLICATIONS_FILE` names, which the game Paper sets to
-`$STACK_GAME_ENGINE/applied-publications`; a failure or a wait appends nothing. The author reads the
-`current` review's `selected` publication and waits until that id is a line of the file; an `empty`
-review selects none and waits for nothing. Only the game stack's Realm host deploys the bridge
-(`installGameExtensions`, run by xtask's game Realm host build), so no other stack or Paper runs it, and
-the playtest plugin and pool stay free of Typewriter code. Once engines report `ContentDelivery` (node 9b), the
-author reads it and the bridge is deleted.
+Every engine reports the publication it runs in the observations bucket of its realm, next to what it can
+produce (see [live-gameplay-and-editing.md](../live-gameplay-and-editing.md)). The author reads the
+`current` review's `selected` publication and waits until the game Paper's engine reports that one; an
+`empty` review selects none and waits for nothing. A later publication of another author carries the edit
+too, so the author waits for the one selected by then. The stack writes the game Paper's service id to
+`$STACK_GAME_ENGINE/active`, and the author's credentials let it read engine reports and no other row.
+
+The game stack also deploys a test only extension, the game bridge (`services/testing/game-bridge`), which
+reports the stored values the engine applied and resets stored players. Only the game stack's Realm host
+deploys it (`installGameExtensions`, run by xtask's game Realm host build), so no other stack or Paper runs
+it, and the playtest plugin and pool stay free of Typewriter code.
 
 ## Perception and windows
 
@@ -179,7 +179,7 @@ message repeats while published and stops once removed (`GAME-E5`).
 - **Tick spacing.** That an interval comes due one whole interval after the tick its demand opened,
   then every interval (formerly `GAME-E5`'s cadence), is `TickScheduleTest`; the game keeps only that
   the message repeats and stops. `GAME-F1` (content runs when the body begins) went: the applied
-  publication wait (`AppliedPublicationLogTest`) and every event requirement's first window prove it.
+  publication wait (`RemoteObservationTest`) and every event requirement's first window prove it.
 - **Launch settings** (heap caps, JVM options) are unit tests of the command the pool builds.
 
 ## Measured facts

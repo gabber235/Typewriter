@@ -1,5 +1,6 @@
 package com.typewritermc.engine.values
 
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import de.infix.testBalloon.framework.core.testSuite
@@ -29,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 /** The one worker that answers readers, held by a formula that does not end until the test says so. */
 private class HeldWorker : AutoCloseable {
     val scope = CoroutineScope(Dispatchers.Default)
-    val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), Duration.ZERO).also { it.answerOn(scope) { work -> work() } }
+    val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), DemandGrace(Duration.ZERO)).also { it.answerOn(scope) { work -> work() } }
     private val started = CountDownLatch(1)
     private val release = CountDownLatch(1)
 

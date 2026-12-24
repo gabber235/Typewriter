@@ -48,7 +48,7 @@ val EventBindingsTest by testSuite {
                 override suspend fun resolve(values: List<Any?>): Any = (version.value as RuleAnswer.Ready<String>).value
             }
         val plan = after(Event::class, Param.Value("value", typeOf<String>())) { _, _ -> }
-        val graph = EngineGraph(engine, emptyMap(), Duration.ZERO)
+        val graph = EngineGraph(engine, emptyMap(), DemandGrace(Duration.ZERO))
         val context =
             EventBindings(listOf(provider))
                 .layout(plan, null)
@@ -78,7 +78,7 @@ val EventBindingsTest by testSuite {
             }
         val plan = after(Event::class, Param.Value("pair", typeOf<String>())) { _, _ -> }
         val layout = EventBindings(listOf(pair)).layout(plan, null)
-        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO)))
+        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), DemandGrace(Duration.ZERO))))
         val answers = layout.contexts(null, setOf(first, second), engine, stored).map { it.resolve()!!.single() }
         answers shouldContainExactlyInAnyOrder listOf("first/first", "first/second", "second/first", "second/second")
     }
@@ -99,7 +99,7 @@ val EventBindingsTest by testSuite {
                 Param.Value("greeting", typeOf<String>()),
             ) { _, _ -> }
         val layout = EventBindings(listOf(greeting)).layout(plan, testShapes.single { it.event == Duel::class })
-        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO)))
+        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), DemandGrace(Duration.ZERO))))
         val contexts =
             layout.contexts(
                 null,
@@ -122,7 +122,7 @@ val EventBindingsTest by testSuite {
                 Param.Identity(Protagonist::class.ruleType(), role = "attacker"),
             ) { _, _ -> }
         val layout = EventBindings(emptyList()).layout(plan, testShapes.single { it.event == Duel::class })
-        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO)))
+        val stored = RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), DemandGrace(Duration.ZERO))))
         val contexts =
             layout.contexts(
                 null,
@@ -169,7 +169,7 @@ val EventBindingsTest by testSuite {
                     null,
                     emptySet(),
                     engine,
-                    RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), Duration.ZERO))),
+                    RunReads(EngineStoredReads(EngineGraph(engine, emptyMap(), DemandGrace(Duration.ZERO)))),
                 ).single()
         val addresses = layout.addresses(mapOf(0 to entry))
         context.possible(addresses) shouldBe true

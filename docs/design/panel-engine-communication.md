@@ -54,7 +54,7 @@ Scope rule: a scenario belongs here only when the panel and an engine talk to ea
 - G1 (alpha) An engine is offline, restarts, or the player moves between servers during a long action: the action in progress is cancelled with a clear reason; finished work is kept.
 - G2 (alpha) The realm is offline or the cloud is offline: actions fail with a clear reason (D3) and the game keeps running its content. Editing during a cloud outage is after.
 - G3 (alpha) Several engines and engine kinds run one realm; the panel engine runs next to the realm.
-- G4 (beta, decided 2026-11-04) Same host shortcut: when engines, or engines and the realm, run on the same host, the host carries their traffic locally instead of over NATS. Engines and the realm do not notice. It covers most traffic, not only panel and engine communication: stored data sync saves the most, and it includes the `demand` and `mirrors` buckets. Alpha requirement either way: no contract or API assumes NATS, so the shortcut needs no engine or realm change.
+- G4 (beta, decided 2026-11-04) Same host shortcut: when engines, or engines and the realm, run on the same host, the host carries their traffic locally instead of over NATS. Engines and the realm do not notice. It covers most traffic, not only panel and engine communication: stored data sync saves the most, and it includes the `observations` bucket. Alpha requirement either way: no contract or API assumes NATS, so the shortcut needs no engine or realm change.
 
 **H. After the closed beta, and team permissions**
 

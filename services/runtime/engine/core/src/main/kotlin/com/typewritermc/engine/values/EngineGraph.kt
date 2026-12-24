@@ -1,9 +1,14 @@
 package com.typewritermc.engine.values
 
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.live.LiveProducers
 import com.typewritermc.engine.live.LiveRow
 import com.typewritermc.engine.live.LiveSample
+import com.typewritermc.engine.observation.EngineRows
+import com.typewritermc.engine.observation.InterestRows
+import com.typewritermc.engine.observation.MirrorsOf
+import com.typewritermc.engine.observation.RemoteState
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
@@ -44,8 +49,6 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /**
  * The one tracked graph of an engine deployment over what it runs: the applied publication's values and the sessions it
@@ -60,13 +63,13 @@ import kotlin.time.TimeSource
 class EngineGraph(
     engine: Engine,
     claims: Map<Session, SessionClaim>,
-    grace: Duration,
+    grace: DemandGrace,
     listener: DemandListener = DemandListener { _, _ -> },
-    time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     producers: LiveProducers = LiveProducers.NONE,
+    remote: RemoteState? = null,
 ) : GraphReader {
     @Volatile
-    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims, producers = producers)
+    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims, producers = producers, remote = remote)
         private set
 
     /** The live values something reads, and those let go since the last advance, whose rows go with the next one. */
@@ -91,7 +94,7 @@ class EngineGraph(
     private val anyChange = linkedSetOf<CompletableDeferred<Unit>>()
     private val waiters = mutableMapOf<GraphKey<*>, MutableSet<CompletableDeferred<Unit>>>()
     private val notifications = linkedSetOf<CompletableDeferred<Unit>>()
-    private val graph = TrackedGraph(state, demand = GraphDemand(grace, following(listener), forgets = true, time = time))
+    private val graph = TrackedGraph(state, demand = GraphDemand(grace.grace, following(listener), forgets = true, time = grace.time))
     private val now = ReadView(graph, null, 0)
 
     /** The entry reader of handlers: values inline, keeping nothing; each formula's check kept. */
@@ -244,6 +247,21 @@ class EngineGraph(
                 }
             }
             advance(state.copy(followed = followed), rows.keys.mapTo(linkedSetOf()) { FollowedSessions(it) })
+        }
+
+    /** Brings what this engine knows of the others to [next], in one advance over what differs. */
+    internal fun observeOthers(change: (RemoteState) -> RemoteState) =
+        mutate {
+            val before = state.remote ?: return@mutate
+            val next = change(before)
+            if (next == before) return@mutate
+            val changed = linkedSetOf<InputKey<EngineState, *>>()
+            if (next.engines != before.engines || next.reachable != before.reachable) changed += EngineRows
+            if (next.interests != before.interests) changed += InterestRows
+            (before.mirrors.keys + next.mirrors.keys)
+                .filter { before.mirrors[it] != next.mirrors[it] }
+                .mapTo(changed) { MirrorsOf(it) }
+            advance(state.copy(remote = next), changed)
         }
 
     /** Installs committed and predicted facts. Equal query answers keep their consumers quiet. */

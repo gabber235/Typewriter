@@ -37,7 +37,7 @@ import com.typewritermc.realm.routes.RealmCatalogInvalidationProcess
 import com.typewritermc.realm.routes.RealmRouteFactory
 import com.typewritermc.realm.routes.RetainedRealmEditorCatalogSource
 import com.typewritermc.realm.routes.StoredRoutes
-import com.typewritermc.realm.session.RealmSessionsBucket
+import com.typewritermc.realm.session.RealmBuckets
 import com.typewritermc.realm.session.SessionAdmissions
 import com.typewritermc.realm.storage.RealmDatabaseProvider
 import com.typewritermc.realm.storage.StoredRepository
@@ -115,7 +115,7 @@ internal class Realm(
     private var router: CommunicatorRouter? = null
     private var routerSession: Long? = null
     private var serviceMonitor: Job? = null
-    private var sessionsBucket: Job? = null
+    private var buckets: Job? = null
     private var coverageFollower: Job? = null
     private var storedRuntime: StoredRuleRuntime? = null
     private var storedWorkers: List<Job> = emptyList()
@@ -219,8 +219,8 @@ internal class Realm(
                 SessionAdmissions(stored) { player ->
                     catalogs.captureCurrent().use { lease -> StoredCodec(lease.checked, lease.nativeBindings).encode(player).ownerKey() }
                 }
-            val bucket = RealmSessionsBucket(realmId, telemetry, retryPolicy, admissions)
-            sessionsBucket = scope.launch { host.messaging.collectLatest { session -> session?.let { bucket.ensure(it) } } }
+            val creation = RealmBuckets(realmId, telemetry, retryPolicy, admissions)
+            buckets = scope.launch { host.messaging.collectLatest { session -> session?.let { creation.ensure(it) } } }
             val routesReady = CompletableDeferred<Unit>()
             serviceMonitor =
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -273,7 +273,7 @@ internal class Realm(
     }
 
     suspend fun shutdown() {
-        if (database == null && router == null && serviceMonitor == null && sessionsBucket == null && coverageFollower == null) return
+        if (database == null && router == null && serviceMonitor == null && buckets == null && coverageFollower == null) return
         telemetry.mainSpan(
             name = "realm.routes.shutdown",
             unhandledFailureSlug = ErrorSlug.of("realm-routes-shutdown-failed"),
@@ -292,8 +292,8 @@ internal class Realm(
             storedRuntime = null
             attempt { serviceMonitor?.cancelAndJoin() }
             serviceMonitor = null
-            attempt { sessionsBucket?.cancelAndJoin() }
-            sessionsBucket = null
+            attempt { buckets?.cancelAndJoin() }
+            buckets = null
             attempt { coverageFollower?.cancelAndJoin() }
             coverageFollower = null
             attempt { catalogInvalidations.stop() }

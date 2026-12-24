@@ -3,6 +3,7 @@ package com.typewritermc.engine.values
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.GraphPlacementDefinition
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
@@ -97,7 +98,7 @@ val ChangesFieldTest by testSuite {
             val ledger = codec.ledger(values.execution) { if (it == codec.wire(address.place)) data else null }
             ledger.read(address) shouldBe native
             codec.encodeRow(values.execution, address.place, native) shouldBe data
-            val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+            val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
             graph.publish(publication)
             val changes = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
             val result = ledger.evaluate(changes)
@@ -134,7 +135,7 @@ val ChangesFieldTest by testSuite {
                     Var.Computed<Int, com.typewritermc.formula.DefinitionScope>(formula("coins * 2", "coins")),
                 ).copy(export = null)
         val publication = FormulaPublication(fixture.copy(value = entry), variable("coins", 10), variable("result", 0), shop).content()
-        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
         val changes = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values
@@ -167,7 +168,7 @@ val ChangesFieldTest by testSuite {
 
         @Suppress("UNCHECKED_CAST")
         val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula("require(false)")))
-        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         val publication = FormulaPublication(fixture.copy(value = entry)).content()
         graph.publish(publication)
         val instance = com.typewritermc.identity.InstancePath(listOf("group", "red"))
@@ -201,7 +202,7 @@ val ChangesFieldTest by testSuite {
                 export = VariableFields.default.path,
             )
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
-        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
         val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values
@@ -229,7 +230,7 @@ val ChangesFieldTest by testSuite {
                 export = VariableFields.default.path,
             )
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
-        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
         val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values
@@ -283,7 +284,7 @@ val ChangesFieldTest by testSuite {
                 Var.Computed<Int, com.typewritermc.formula.DefinitionScope>(formula("coins", "coins")),
             )
         val publication = FormulaPublication(fixture.copy(value = entry), coins, total).content()
-        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), Duration.ZERO)
+        val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
         val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
         val values = publication.values

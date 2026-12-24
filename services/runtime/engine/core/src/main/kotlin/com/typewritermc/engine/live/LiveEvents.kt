@@ -155,7 +155,12 @@ private data class WatchedOf(
                 plan.couldRun(plan.event, subject, shapes[plan.event], bindings, plan.liveSubscription?.let(::StoredSubscription))
             }.flatMapTo(linkedSetOf()) { it.keys(subject) }
             .associateWith { key ->
-                Followed(answerOf { reads.read(LiveValue(key)) }, key.identities.values.map { reads.read(Arrival(it)) })
+                Followed(
+                    answerOf {
+                        reads.read(LiveHere(key)) ?: LiveAnswer.Absent(Because.Tracking)
+                    },
+                    key.identities.values.map { reads.read(Arrival(it)) },
+                )
             }
 
     /** The values of [subject] this handler could run for: every combination of its other keys. */

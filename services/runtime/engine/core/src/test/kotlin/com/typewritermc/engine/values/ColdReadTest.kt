@@ -1,6 +1,7 @@
 package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.root
+import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.identity.Engine
@@ -22,7 +23,7 @@ val ColdReadTest by testSuite {
 
     test("a closed gate releases a suspended prerequisite even when the missing input never arrives") {
         coroutineScope {
-            val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), Duration.ZERO)
+            val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), DemandGrace(Duration.ZERO))
 
             fun gate(open: Boolean) {
                 val rows = mapOf(place to DataValue.BooleanWrapper(open))
@@ -46,7 +47,7 @@ val ColdReadTest by testSuite {
 
     test("input resolution retries a stale earlier answer but never repeats the action") {
         coroutineScope {
-            val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), Duration.ZERO)
+            val graph = EngineGraph(Engine(EngineId("game")), emptyMap(), DemandGrace(Duration.ZERO))
             val second = place.copy(declaration = StoredDeclaration.DeclaredWrapper("level"))
             val before = DataValue.BooleanWrapper(false)
             val after = DataValue.BooleanWrapper(true)
@@ -79,7 +80,7 @@ val ColdReadTest by testSuite {
                 EngineGraph(
                     Engine(EngineId("game")),
                     emptyMap(),
-                    Duration.ZERO,
+                    DemandGrace(Duration.ZERO),
                     DemandListener { opened, closed ->
                         wanted += opened.filterIsInstance<StoredRows>()
                         wanted -= closed.filterIsInstance<StoredRows>().toSet()
@@ -111,7 +112,7 @@ val ColdReadTest by testSuite {
                 EngineGraph(
                     Engine(EngineId("game")),
                     emptyMap(),
-                    Duration.ZERO,
+                    DemandGrace(Duration.ZERO),
                     DemandListener { opened, closed ->
                         wanted += opened.filterIsInstance<StoredRows>()
                         wanted -= closed.filterIsInstance<StoredRows>().toSet()

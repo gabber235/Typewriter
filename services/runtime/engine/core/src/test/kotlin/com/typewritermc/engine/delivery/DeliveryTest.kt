@@ -603,7 +603,7 @@ val DeliveryTest by testSuite {
         val holder = DeliveryEngine.start(sessions, "engine-a")
         sessions.store.settle()
         val delivery = delivery(holder, sessions.player().toWire().copy(id = WireSessionId(value = " ")))
-        val wire = EventWire(holder.messaging, sessions.realm, "engine-a")
+        val wire = EventWire(holder.messaging, sessions.realm, DeliveryEngine.serviceOf("engine-a"))
 
         val answers =
             List(2) {

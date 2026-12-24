@@ -1,9 +1,17 @@
 package com.typewritermc.engine.live
 
+import com.typewritermc.authoring.AppliedNativeArguments
+import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.values.EngineFormulas
+import com.typewritermc.engine.values.EngineState
+import com.typewritermc.engine.values.testing.FixtureCatalog
+import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.fixtureFormulas
+import com.typewritermc.engine.values.testing.recordDefinition
+import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventShape
@@ -13,11 +21,15 @@ import com.typewritermc.events.Param
 import com.typewritermc.events.RuleInput
 import com.typewritermc.events.Source
 import com.typewritermc.events.ruleType
+import com.typewritermc.formula.graph.Query
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
+import com.typewritermc.live.LiveDefinition
 import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
 import com.typewritermc.live.liveReader
@@ -25,14 +37,26 @@ import com.typewritermc.live.present
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Removed
+import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredSubscription
+import com.typewritermc.types.GeneratedNativeField
+import com.typewritermc.types.GeneratedRecordNativeBinding
+import com.typewritermc.types.NativeBinding
+import com.typewritermc.types.NativeBindingFactory
+import com.typewritermc.types.catalog.CheckedType
+import com.typewritermc.types.declared
 import com.typewritermc.types.floatScalar
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.FunctionParameterTemplate
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
+import skirout.editor.v1.type_catalog.NamedTypeTemplate
+import skirout.editor.v1.type_catalog.NativeBindingId
+import skirout.editor.v1.type_catalog.TypeDefinition
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
@@ -54,6 +78,52 @@ class VigorShape : LiveShape<Vigor> {
     override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
 
     override fun key(value: Vigor) = vigorKey(value.protagonist)
+}
+
+/** The catalog declaration of [Vigor], as codegen declares one. */
+object VigorDefinition : GeneratedTypeProvider {
+    val id: TypeDefinitionId = TypeDefinitionId.declared(VIGOR)
+
+    override val definition: TypeDefinition =
+        recordDefinition(
+            id,
+            "protagonist" to TypeTemplate.createNamed(definition = ProtagonistDefinition.id, arguments = emptyList()),
+            "value" to floatScalar(FloatWidth.SIXTY_FOUR).use.toTemplate(),
+            parents = listOf(NamedTypeTemplate(definition = LiveDefinition.id, arguments = emptyList())),
+        )
+    override val nativeClass: KClass<*> = Vigor::class
+    override val name: String = "Vigor"
+}
+
+/** Binds [Vigor] as codegen binds a live value. */
+@OptIn(GeneratedSdkApi::class)
+object VigorNativeBindingFactory : NativeBindingFactory {
+    override val definition: TypeDefinitionId = VigorDefinition.id
+    override val provider: NativeBindingId = NativeBindingId(value = "test.vigor")
+    override val nativeClass: KClass<*> = Vigor::class
+
+    override fun bind(
+        actual: CheckedType,
+        arguments: AppliedNativeArguments,
+    ): NativeBinding<*> =
+        GeneratedRecordNativeBinding(
+            checked = actual,
+            provider = provider,
+            signature = "test.vigor",
+            nativeClass = Vigor::class,
+            fields =
+                listOf(
+                    GeneratedNativeField("protagonist", { arguments.resolver.bind(ProtagonistDefinition.id.use()) }, Vigor::protagonist),
+                    GeneratedNativeField("value", { arguments.resolver.bind(floatScalar(FloatWidth.SIXTY_FOUR).use) }, Vigor::value),
+                ),
+            construct = { fields -> Vigor(fields["protagonist"] as Protagonist, fields["value"] as Double) },
+        )
+}
+
+/** Records of a deployment that knows [Vigor]. */
+val vigorCodec: StoredCodec by lazy {
+    val catalog = FixtureCatalog(listOf(VigorDefinition), listOf(VigorNativeBindingFactory))
+    FormulaPublication(saidEntry("start"), catalog = catalog).content().values.run { StoredCodec(this.catalog, bindings) }
 }
 
 private val signature =
@@ -121,6 +191,39 @@ class VigorWriter(
         asked += protagonist
         return levels[protagonist]?.let { Vigor(protagonist, it) }
     }
+}
+
+/** Works out that every protagonist has [level] vigor [since] a moment, without any writer. */
+class ComputedVigor(
+    private val level: Double,
+    private val since: Instant,
+) : ComputedLive<Vigor> {
+    override val declaration = VIGOR
+
+    override fun query(key: LiveKey<Vigor>): Query<EngineState, LiveAnswer<Vigor>> =
+        Constant(LiveAnswer.Present(Vigor(key.identities.getValue("protagonist") as Protagonist, level)))
+
+    override fun since(key: LiveKey<Vigor>): Query<EngineState, Instant> = Constant(since)
+}
+
+/** Works out where everyone stands, for the keys in [asked]. It takes every key it gets to be complete. */
+class ComputedStanding : ComputedLive<Standing> {
+    override val declaration = StandingShape().declaration
+    val asked: MutableList<LiveKey<Standing>> = CopyOnWriteArrayList()
+
+    @Suppress("UNCHECKED_CAST")
+    override fun query(key: LiveKey<Standing>): Query<EngineState, LiveAnswer<Standing>> {
+        asked += key
+        val place = key.identities.getValue("place") as ResourceIdentity<Entry>
+        return Constant(LiveAnswer.Present(Standing(key.identities.getValue("protagonist") as Protagonist, place)))
+    }
+}
+
+private data class Constant<V>(
+    val value: V,
+) : Query<EngineState, V> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): V = value
 }
 
 /** A hand written writer of [shape]'s live type on [event], as KSP generates one for a rule. */

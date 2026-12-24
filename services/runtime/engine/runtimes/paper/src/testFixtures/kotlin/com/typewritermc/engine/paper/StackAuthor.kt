@@ -1,6 +1,8 @@
 package com.typewritermc.engine.paper
 
 import com.typewritermc.discovery.GeneratedProviderArtifact
+import com.typewritermc.engine.observation.ContentReport
+import com.typewritermc.engine.observation.publicationReports
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -44,6 +46,7 @@ import java.nio.file.Path
 import java.util.UUID
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
+import kotlin.io.path.readText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -69,8 +72,8 @@ internal class StackAuthor private constructor(
     /** Edits run one at a time: the editor keeps one activated catalog, which a change of generation replaces. */
     private val editing = Mutex()
 
-    /** Where the game bridge appends each publication the game Paper's engine applied, one id per line. */
-    private val appliedPublications: Path = Path.of(stackValue("STACK_GAME_ENGINE"), "applied-publications")
+    /** Where the stack wrote the service the game Paper's engine reports as. */
+    private val gameEngine: Path = Path.of(stackValue("STACK_GAME_ENGINE"), "active")
 
     private val storedEditing = Mutex()
     private val storedEpoch = UUID.randomUUID().toString()
@@ -187,23 +190,22 @@ internal class StackAuthor private constructor(
      * publish reply.
      *
      * This is where content counts as live for the game requirements: once the review is current, it waits until the game
-     * Paper's engine applied the selected publication, which the game bridge reports in [appliedPublications]. An empty
-     * review selects no publication, so there is nothing for the engine to apply.
+     * Paper's engine reports that it runs the selected publication. When another author publishes meanwhile, that later
+     * publication carries this edit too, so each turn waits for the one selected by then. An empty review selects no
+     * publication, so there is nothing for the engine to apply.
      */
     private suspend fun published(edit: suspend () -> Unit) {
         editing.withLock { edit() }
         val started = TimeSource.Monotonic.markNow()
-        val selected = selected(started) ?: return
+        var reports: List<ContentReport>? = null
         while (started.elapsedNow() < PUBLISH_LIMIT) {
-            if (applied(selected)) return
+            val selected = selected(started) ?: return
+            reports = publicationReports(stored.buckets, scope.realmId, gameEngine.readText())
+            if (ContentReport.Active(selected.value) in reports.orEmpty()) return
             delay(POLL)
         }
-        error("after $PUBLISH_LIMIT the game Paper's engine has not applied publication ${selected.value}")
+        error("after $PUBLISH_LIMIT the game Paper's engine does not run the selected publication; it reports $reports")
     }
-
-    /** Whether the game Paper's engine applied [publication]; the bridge only ever appends, so a later one hides none. */
-    private fun applied(publication: PublicationId): Boolean =
-        appliedPublications.exists() && publication.value in appliedPublications.readLines()
 
     /** Publishes until the Realm's review settles, and returns the publication it selected, or null when it selects none. */
     private suspend fun selected(started: TimeMark): PublicationId? {

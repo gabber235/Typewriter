@@ -67,7 +67,7 @@ async fn the_game_paper_binds_as_the_realms_engine_and_is_marked_active_once_its
         "the binder marked the engine active before it reported active"
     );
     let change = bound?;
-    assert!(engine.0.active_file().exists());
+    assert_eq!(std::fs::read_to_string(engine.0.active_file())?, GAME_PAPER);
     assert_eq!(
         change.host.service_id,
         skir_record_id("service", GAME_PAPER)

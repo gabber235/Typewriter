@@ -94,7 +94,7 @@ entries, and the `no_engine_runs` warning once coverage enters through admission
 automated check yet covers the wiring between them: Paper's enable and disable events, the host's presence answer and
 runtime loader, and the Realm following its host's coverage.
 
-No in repository extension uses a plugin yet. The game test bridge keeps writing applied publications to its file and
+No in repository extension uses a plugin yet. The game test bridge keeps writing applied stored values to its file and
 does not use the Playtest plugin; the Playtest plugin and pool stay free of Typewriter code. The first real user is an
 extension that integrates with a plugin such as Vault.
 

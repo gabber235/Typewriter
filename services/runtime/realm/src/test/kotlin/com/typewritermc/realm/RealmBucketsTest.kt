@@ -7,11 +7,11 @@ import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 
 /**
- * The Realm owns its sessions bucket: engines of the Realm write their sessions into it once the Realm started. The
+ * The Realm owns the buckets of its engines: they write their sessions and observations once the Realm started. The
  * Realm runs on real time, since the broker answers on its own threads.
  */
-val RealmSessionsBucketTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
-    test("REALM-S1 a started Realm creates its sessions bucket on the broker") {
+val RealmBucketsTest by testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+    test("REALM-S1 a started Realm creates the buckets of its engines on the broker") {
         KeyValueStore.Broker.start().use { store ->
             val fixture = RealmLifecycleFixture(store.scope)
             try {
@@ -19,6 +19,7 @@ val RealmSessionsBucketTest by testSuite(testConfig = TestConfig.testScope(isEna
                 fixture.start()
 
                 store.eventually { store.buckets.open("sessions_realm") is KeyValueOpen.Opened }
+                store.eventually { store.buckets.open("observations_realm") is KeyValueOpen.Opened }
             } finally {
                 fixture.close()
             }
