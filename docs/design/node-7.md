@@ -29,7 +29,8 @@ Declare a purse with default 0 and requirement `value >= 0` with the message “
 Declare Order(period, stage), initially an empty epoch range and Idle. Use a last
 free day (initially null) and a count of claimed goods (initially zero). Key all four
 variables by player. Set a positive price. Define freeToday(last, date) as
-`last == null || last < date`. Refusal follows the normal refused link or message.
+`last == null || (last ?: date) < date`, since a formula does not remember that
+`last` was compared with null. Refusal follows the normal refused link or message.
 No charge, deadline or allowance survives a refused order.
 
 ```kotlin

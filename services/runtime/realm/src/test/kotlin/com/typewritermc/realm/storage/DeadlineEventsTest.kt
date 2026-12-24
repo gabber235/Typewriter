@@ -158,7 +158,9 @@ private class ForgingRealm(
         return view
     }
 
-    fun submit(view: StoredView): StoredCommit = store.commit(StoredSubmission("engine", ++writes), view.result())
+    /** One that must decide again keeps its number. */
+    fun submit(view: StoredView): StoredCommit =
+        store.commit(StoredSubmission("engine", writes + 1), view.result()).also { if (it is StoredCommit.Decided) writes++ }
 
     fun act(name: String): Decision = (submit(attempt(name)) as StoredCommit.Decided).decision
 
@@ -267,7 +269,7 @@ private suspend fun smithy(
                                         parameters = listOf("last" to date.nullable(), "date" to date),
                                         result = ScalarKind.BOOLEAN.use,
                                     ),
-                                    "(last ?: Date(1970, 1, 1)) < date",
+                                    "last == null || (last ?: date) < date",
                                 )
                                 val stage =
                                     customType(
@@ -432,8 +434,12 @@ val DeadlineEventsTest by testSuite {
                 submit(here) shouldBe StoredCommit.Decided(Committed)
                 // The other claim read an order that is gone by now, so it decides again.
                 submit(there) shouldBe StoredCommit.Retry
+                act("claim") shouldBe Refused("Nothing is ready")
                 held("claimed") shouldBe 2
                 stage() shouldBe "Idle"
+
+                // Another day, another free order.
+                act("start") shouldBe Committed
                 held("purse") shouldBe 20
                 refusals.shouldBeEmpty()
             }
