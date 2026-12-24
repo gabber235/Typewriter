@@ -61,7 +61,7 @@ import java.time.Clock
  */
 internal class PublicationFixture(
     initial: Map<ResourceId, AuthoringRecord> = mapOf(PUBLICATION_PAGE_ID to publicationPageRecord("Quest")),
-    producers: List<CompiledArtifactProducer> = listOf(ResourceGraphArtifactProducer),
+    private val producers: List<CompiledArtifactProducer> = listOf(ResourceGraphArtifactProducer),
     catalog: com.typewritermc.realm.catalog.AuthoringCatalogLease = PUBLICATION_CATALOG.lease(),
     val clock: Clock = Clock.systemUTC(),
 ) {
@@ -90,9 +90,13 @@ internal class PublicationFixture(
     val blobs = InMemoryBlobEndpoint()
 
     /** What the selected publication runs with. */
-    val execution = PublishedExecution(results, blobs)
+    var execution = PublishedExecution(results, blobs)
+        private set
     private val acceptance = AuthoringAcceptance(views, checks)
-    val publisher =
+    var publisher = coordinator()
+        private set
+
+    private fun coordinator() =
         RealmPublicationCoordinator(
             object : PublicationAcceptance {
                 override fun capture(): AuthoringLease {
@@ -138,6 +142,14 @@ internal class PublicationFixture(
             DeadlineReview(stored, execution),
             findings = { findings },
         )
+
+    /** Starts publication anew over what is stored, as a restarted realm does, with nothing read before. */
+    suspend fun restart() {
+        publisher.close()
+        execution = PublishedExecution(results, blobs)
+        publisher = coordinator()
+        publisher.recoverInterrupted()
+    }
 
     /** The ready status the last refresh produced; fails when publication is in any other state. */
     fun ready() =

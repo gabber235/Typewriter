@@ -3,6 +3,7 @@ package com.typewritermc.realm.publication
 import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
+import com.typewritermc.engine.CompiledArtifact
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.formula.values.path
@@ -58,15 +59,20 @@ internal class DeadlineReview(
 
     private fun waiting() = stored.waiting(DeadlineSubscription.PREFIX)
 
+    /**
+     * Reviews [view], which was judged as [resources] and compiled to [compiled], against the [selected] publication. What
+     * can no longer be read of that publication counts as changed.
+     */
     suspend fun review(
         selected: PublishedContent?,
         view: AuthoringView,
         resources: Map<ResourceId, ResourceReadiness>,
+        compiled: List<CompiledArtifact>,
     ): DeadlineAssessment {
         val candidates = Candidates(view, resources)
         val left = waiting().filterKeys { it !in candidates.subscriptions }
         blocking.value = left
-        val released = if (left.isEmpty() && candidates.subscriptions.isEmpty()) emptyMap() else released(selected)
+        val released = if (left.isEmpty() && candidates.subscriptions.isEmpty()) emptyMap() else released(selected, compiled)
         val blockers =
             left.map { (subscription, jobs) ->
                 candidates.stillWaiting(DeadlineSubscription.decode(subscription), jobs, released)
@@ -75,9 +81,12 @@ internal class DeadlineReview(
     }
 
     /** The resources of the selected publication as it released them, by their id. */
-    private suspend fun released(selected: PublishedContent?): Map<ResourceId, DataValue.RecordWrapper> =
+    private suspend fun released(
+        selected: PublishedContent?,
+        compiled: List<CompiledArtifact>,
+    ): Map<ResourceId, DataValue.RecordWrapper> =
         selected
-            ?.let { published.facts(it) }
+            ?.let { published.facts(it, compiled) }
             .orEmpty()
             .flatMap { it.resources }
             .mapNotNull { resource ->

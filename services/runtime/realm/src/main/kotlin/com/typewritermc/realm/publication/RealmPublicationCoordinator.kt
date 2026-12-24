@@ -280,7 +280,7 @@ internal class RealmPublicationCoordinator(
                 val candidateRoots = compiled.mapTo(linkedSetOf()) { it.root }
                 val published = selected?.let { attempts.publishedRoots(it.publication) }.orEmpty().records()
                 val evidence = assessment.evidence
-                val waiting = deadlines.review(selected, captured.root, assessment.resources)
+                val waiting = deadlines.review(selected, captured.root, assessment.resources, successful)
                 val found = assessment.findings + failed.flatMap { it.diagnostics } + waiting.findings
                 val blockers =
                     found

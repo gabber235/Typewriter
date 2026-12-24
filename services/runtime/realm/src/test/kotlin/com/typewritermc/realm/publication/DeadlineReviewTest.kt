@@ -45,6 +45,9 @@ import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.refTo
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
+import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
+import com.typewritermc.services.libs.filetransfer.blob.BlobResult
+import com.typewritermc.services.libs.filetransfer.blob.DigestAlgorithm
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
 import com.typewritermc.stored.Changes
@@ -66,6 +69,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.publication.PublicationDiagnosticDetails
+import skirout.editor.v1.publication.PublicationFailure
 import skirout.editor.v1.publication.PublicationNotice
 import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.type_catalog.AuthoringRecord
@@ -106,6 +110,17 @@ private class Counter(
         runtime.install(released.publication.value)
         drain()
     }
+
+    /** Every compiled blob of the selected publication. */
+    suspend fun blobs(): List<ArtifactDigest> =
+        checkNotNull(fixture.results.selected()).outputs.map { ArtifactDigest(DigestAlgorithm.SHA_256, it.blob.digest) }
+
+    /** The realm starts again and finds none of the bytes of what it published. */
+    suspend fun restartWithoutBlobs(): List<ArtifactDigest> =
+        blobs().also {
+            it.forEach(fixture.blobs::remove)
+            fixture.restart()
+        }
 
     suspend fun drain() = withTimeout(30_000) { while (runtime.step()) Unit }
 
@@ -273,7 +288,12 @@ private suspend fun counter(
         val lease = views.read { it.catalog.retain() } as RealmCatalogLease
         val fixture = PublicationFixture(books.getValue(Waits.NOT), catalog = lease, clock = time.storedClock())
         try {
-            StoredRuleRuntime(fixture.stored, lease, published = fixture.execution::load, clock = fixture.clock).use { runtime ->
+            StoredRuleRuntime(
+                fixture.stored,
+                lease,
+                published = { publication, held -> fixture.execution.load(publication, held) },
+                clock = fixture.clock,
+            ).use { runtime ->
                 Counter(fixture, runtime, lease, time, named, books).body()
             }
         } finally {
@@ -368,6 +388,77 @@ val DeadlineReviewTest by testSuite {
             notices().shouldBeEmpty()
             save(Waits.KEPT_OPEN)
             notices().size shouldBe 1
+        }
+    }
+
+    test("a restarted realm that lost the bytes of an unchanged release restores them, and says nothing about its events") {
+        counter("deadline-restored") {
+            save(Waits.READY)
+            release()
+            arrive()
+            val job = jobs().single()
+            val lost = restartWithoutBlobs()
+
+            review()
+                .shouldBeInstanceOf<PublicationStatus.CurrentWrapper>()
+                .value.notices
+                .shouldBeEmpty()
+            lost.forEach { fixture.blobs.metadata(it).shouldBeInstanceOf<BlobResult.Success<*>>() }
+            jobs() shouldBe listOf(job)
+
+            time += 10.minutes
+            drain()
+            save(Waits.NOT)
+            review().shouldBeInstanceOf<PublicationStatus.ReadyWrapper>()
+        }
+    }
+
+    test("a restarted realm that lost the bytes of its release says what an edited event will look at, and publishes it") {
+        counter("deadline-replaced") {
+            save(Waits.READY)
+            release()
+            arrive()
+            val job = jobs().single()
+            restartWithoutBlobs()
+
+            save(Waits.LATER)
+            notices() shouldBe
+                listOf("`finished` will look at 1 stored value of `ready`, and runs at once where its deadline has already passed.")
+            release()
+            jobs().single().at shouldBe job.at + 1.minutes.toJavaDuration()
+            notices().shouldBeEmpty()
+        }
+    }
+
+    test("a restarted realm that lost the bytes of its release still keeps an event with jobs to run") {
+        counter("deadline-kept-without-bytes") {
+            save(Waits.READY)
+            release()
+            arrive()
+            val selected = fixture.stored.publication()
+            restartWithoutBlobs()
+
+            for (without in listOf(Waits.MOVED, Waits.NOT)) {
+                save(without)
+                blocker().code shouldBe "deadline_still_waiting"
+            }
+            fixture.stored.publication() shouldBe selected
+        }
+    }
+
+    test("a restarted realm does not review against released bytes that are damaged") {
+        counter("deadline-damaged") {
+            save(Waits.READY)
+            release()
+            arrive()
+            blobs().forEach { fixture.blobs.replace(it, byteArrayOf(1)) }
+            fixture.restart()
+
+            save(Waits.LATER)
+            review()
+                .shouldBeInstanceOf<PublicationStatus.UnavailableWrapper>()
+                .value.failure shouldBe
+                PublicationFailure.EvaluationInterruptedWrapper("Failed requirement.")
         }
     }
 
