@@ -96,7 +96,8 @@ private class CronTimes(
         private val HOUR = CronField("hour", 0..23)
         private val DAY = CronField("day of the month", 1..31)
         private val MONTH = CronField("month", 1..12, Month.entries.associate { it.name.take(3) to it.value })
-        private val WEEKDAY = CronField("day of the week", 0..7, JavaDayOfWeek.entries.associate { it.name.take(3) to it.value % 7 })
+        private val WEEKDAY =
+            CronField("day of the week", 0..7, JavaDayOfWeek.entries.associate { it.name.take(3) to it.value % 7 }, closing = "SUN")
 
         fun parse(expression: String): CronTimes {
             val fields = expression.trim().split(Regex("\\s+"))
@@ -114,11 +115,15 @@ private class CronTimes(
     }
 }
 
-/** One field of a cron expression, whose values can also be written as [names]. */
+/**
+ * One field of a cron expression, whose values can also be written as [names]. The one that is [closing] also names the end
+ * of the [range], so `SAT-SUN` ends on the Sunday after that Saturday.
+ */
 private class CronField(
     private val name: String,
     private val range: IntRange,
     private val names: Map<String, Int> = emptyMap(),
+    private val closing: String? = null,
 ) {
     fun parse(field: String): Set<Int> = field.split(",").flatMapTo(mutableSetOf(), ::part)
 
@@ -130,12 +135,21 @@ private class CronField(
         val values =
             when {
                 chosen == "*" -> range
-                "-" in chosen -> value(first)..value(chosen.substringAfter("-"))
+                "-" in chosen -> between(first, chosen.substringAfter("-"))
                 "/" in part -> value(chosen)..range.last
                 else -> value(chosen).let { it..it }
             }
         require(!values.isEmpty()) { "The $name `$chosen` ends before it starts." }
         return values step step
+    }
+
+    private fun between(
+        first: String,
+        last: String,
+    ): IntRange {
+        val start = value(first)
+        val end = value(last)
+        return start..if (end < start && last.uppercase() == closing) range.last else end
     }
 
     private fun step(part: String): Int {

@@ -80,12 +80,27 @@ val RecurrenceTest by testSuite {
         first("0 0 */2 * MON") shouldBe listOf("2027-01-11T00:00:00Z", "2027-01-25T00:00:00Z", "2027-02-01T00:00:00Z")
     }
 
+    test("a range of days can end on the Sunday after it, and Sunday still starts a week") {
+        fun days(field: String) = Cron("0 0 * * $field", TimeZone.UTC).after("2026-12-24T18:00:00Z", 7)
+        days("SAT-SUN") shouldBe days("6-7")
+        days("sat-sun") shouldBe days("6,0")
+        days("MON-SUN") shouldBe days("*")
+        days("FRI-SUN/2") shouldBe days("5,7")
+        days("SUN-TUE") shouldBe days("0-2")
+        days("SUN-SUN") shouldBe days("SUN")
+        days("7-SUN") shouldBe days("SUN")
+        days("SAT-SAT") shouldBe days("6")
+        days("SUN/3") shouldBe days("0,3,6")
+    }
+
     test("an expression that cannot be read, or never comes, says why") {
         mapOf(
             "0 9 * *" to "A schedule has five fields: minute, hour, day of the month, month and day of the week.",
             "@weekly" to "A schedule has five fields: minute, hour, day of the month, month and day of the week.",
             "60 9 * * *" to "The minute `60` is not from 0 to 59.",
             "0 9-8 * * *" to "The hour `9-8` ends before it starts.",
+            "0 9 * * SAT-MON" to "The day of the week `SAT-MON` ends before it starts.",
+            "0 9 * * 6-0" to "The day of the week `6-0` ends before it starts.",
             "0 9 0 * *" to "The day of the month `0` is not from 1 to 31.",
             "0 9 * FOO *" to "The month `FOO` is not from 1 to 12.",
             "0 9 * * MON#1" to "The day of the week `MON#1` is not from 0 to 7.",

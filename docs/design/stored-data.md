@@ -347,7 +347,7 @@ triggers   New offer
 A schedule is a `Recurrence`, which an extension implements by saying the next moment and the last one that passed. One that fails stands still until the next publication or restart, and holds up nothing else. Basic has two:
 
 - **`FixedInterval`** comes back after the same time, from 1 second up. The first time is one interval after it was published.
-- **`Cron`** has the five fields minute, hour, day of the month, month and day of the week, and a zone that is always chosen. Lists, ranges, steps and English names such as `MON` work. When both day fields are limited, either is enough, unless one starts with `*`. A local time that the clocks skip is skipped, and one that comes twice runs the first time only. An expression that cannot be read or never comes cannot be published.
+- **`Cron`** has the five fields minute, hour, day of the month, month and day of the week, and a zone that is always chosen. Lists, ranges, steps and English names such as `MON` work, and `SAT-SUN` is the weekend. When both day fields are limited, either is enough, unless one starts with `*`. A local time that the clocks skip is skipped, and one that comes twice runs the first time only. An expression that cannot be read or never comes cannot be published.
 
 ## Requirements
 
