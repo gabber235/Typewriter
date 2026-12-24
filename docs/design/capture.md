@@ -13,7 +13,7 @@ A creator clicks Capture on a teleport entry's `Location` field, and the target'
 Copies made at tick end, only while someone reads them. The capture never touches Bukkit itself.
 
 ```kotlin
-@Rule fun Tick<EveryTick>.position(player: PaperPlayerState) =
+@Rule fun Tick<EveryTick>.position(player: PaperPlayerState): PlayerPosition =
     Mirror(player.protagonist, player.location.fromPlatform<Position>())
 
 @Rule fun Tick<EverySecond>.heldItem(player: PaperPlayerState) =

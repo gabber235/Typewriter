@@ -25,7 +25,7 @@ internal fun liveRuleRejection(rule: KSFunctionDeclaration): LiveRuleRejection? 
     }
     val result =
         rule.returnedLive() ?: return LiveRuleRejection("A rule on a live value returns a live value.", rule)
-    result.refusal?.let { return LiveRuleRejection(it, rule) }
+    rule.liveRefusal()?.let { return LiveRuleRejection(it, rule) }
     val keys = result.keys.map { it.name to it.type }
     val inputs =
         listOf(Input(null, checkNotNull(rule.extensionReceiver).resolve(), rule)) +

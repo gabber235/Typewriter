@@ -101,6 +101,38 @@ internal fun KSType.liveType(): LiveType? {
 /** The live type this rule gives, or null when it gives something else. */
 internal fun KSFunctionDeclaration.returnedLive(): LiveType? = returnType?.resolve()?.liveType()
 
+/**
+ * Why this rule cannot give the live value it returns, or null when it can or returns none. The alias of a generic live
+ * type is what declares it to formulas, so a rule that returns one without an alias would write what no formula can read.
+ */
+internal fun KSFunctionDeclaration.liveRefusal(): String? {
+    val given = returnedLive() ?: return null
+    val alias = returnType?.resolve()?.declaration as? KSTypeAlias
+    val declared = !given.generic || alias?.typeParameters?.isEmpty() == true
+    return given.refusal ?: if (declared) null else given.undeclared()
+}
+
+private fun LiveType.undeclared(): String {
+    val alias =
+        type.arguments.joinToString("") {
+            it.type
+                ?.resolve()
+                ?.joinedName()
+                .orEmpty()
+        }
+    return "Formulas know a $name by its alias. Declare `typealias $alias = ${type.written()}` in the common source part " +
+        "and return $alias."
+}
+
+/** This type as an author writes it, without packages. */
+private fun KSType.written(): String {
+    val type = expanded()
+    val arguments = type.arguments.map { it.type?.resolve()?.written() ?: "*" }
+    return type.declaration.simpleName.asString() +
+        (if (arguments.isEmpty()) "" else arguments.joinToString(", ", "<", ">")) +
+        (if (type.isMarkedNullable) "?" else "")
+}
+
 /** What a type alias stands for, or this type when it is none. */
 internal fun KSType.expanded(): KSType {
     val alias = declaration as? KSTypeAlias ?: return this

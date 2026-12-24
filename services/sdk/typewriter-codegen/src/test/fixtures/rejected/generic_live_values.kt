@@ -24,6 +24,17 @@ data class Stepped(val player: Protagonist) : Event
 
 @Rule fun Stepped.bare(): Mirror<Protagonist, Double> = Mirror(player, 1.0) // error: A mirror is read by the name of its value, and Double says nothing about itself. Give it a live record of its own.
 
+@TypewriterType(id = "a0000000000000000000000000000a14")
+data class Place(val x: Double)
+
+@Rule fun Stepped.nameless() = Mirror(player, Place(1.0)) // error: Formulas know a Mirror by its alias. Declare `typealias ProtagonistPlace = Mirror<Protagonist, Place>` in the common source part and return ProtagonistPlace.
+
+typealias Of<V> = Mirror<Protagonist, V>
+
+@Rule fun Stepped.partly(): Of<Place> = Mirror(player, Place(1.0)) // error: A live value names each of its type arguments.
+
+typealias PlayerNumber = Mirror<Protagonist, Double> // error: A mirror is read by the name of its value, and Double says nothing about itself. Give it a live record of its own.
+
 @Rule fun Stepped.open(): Mirror<Protagonist, *>? = null // error: A live value names each of its type arguments.
 
 @Rule fun Stepped.watching(): Watched<Boolean>? = null // error: The engine works out what a watched formula gives, so no rule returns it.

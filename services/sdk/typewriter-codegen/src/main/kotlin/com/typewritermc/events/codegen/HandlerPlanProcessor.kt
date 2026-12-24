@@ -47,13 +47,13 @@ import com.typewritermc.live.codegen.LiveProcessor
 import com.typewritermc.live.codegen.LiveType
 import com.typewritermc.live.codegen.OPEN_LIVE_TYPE
 import com.typewritermc.live.codegen.expanded
+import com.typewritermc.live.codegen.liveRefusal
 import com.typewritermc.live.codegen.liveType
 import com.typewritermc.live.codegen.returnedLive
 import com.typewritermc.live.codegen.typeId
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.codegen.SdkNames
-import com.typewritermc.types.codegen.isResolvedTypeGraph
 import com.typewritermc.types.ksp.typeDefinitionIdentity
 import kotlin.reflect.KClass
 import com.typewritermc.codegen.TypewriterApi as Api
@@ -96,10 +96,7 @@ internal class HandlerPlanProcessor(
             .getSymbolsWithAnnotation(Api.Rule.canonicalName)
             .filterIsInstance<KSFunctionDeclaration>()
             .forEach { function ->
-                // The reader of a generic live value names the types its value holds, which another round may still generate.
-                val given = function.takeIf { it.validate(apiFeatures = apiFeatures) }?.returnedLive()
-                val open = given?.generic == true && given.id != null && !given.type.isResolvedTypeGraph()
-                if (open || !function.validate(apiFeatures = apiFeatures)) {
+                if (!function.validate(apiFeatures = apiFeatures)) {
                     deferred += function
                     return@forEach
                 }
@@ -200,7 +197,7 @@ internal class HandlerPlanProcessor(
     ): String? =
         when {
             function.returnedLive() == null -> null
-            function.returnedLive()?.refusal != null -> function.returnedLive()?.refusal
+            function.liveRefusal() != null -> function.liveRefusal()
             Modifier.SUSPEND in function.modifiers -> "A live writer runs on the thread that owns the players, so it cannot suspend."
             receiver.triggeredEntry() != null || (subscription as? Subscription.Stored)?.live == true -> LIVE_WRITER_EVENT
             else -> function.unnamedKey(receiver)

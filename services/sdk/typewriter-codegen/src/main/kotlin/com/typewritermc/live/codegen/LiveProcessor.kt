@@ -8,6 +8,7 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSValueParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Variance
@@ -34,9 +35,11 @@ import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.events.codegen.EnginePartProviderProcessor
 import com.typewritermc.events.codegen.bounded
 import com.typewritermc.formula.codegen.code
+import com.typewritermc.imprint.COMMON_SOURCE_PART
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.catalog.referencedDefinitions
 import com.typewritermc.types.codegen.DefinitionOwners
+import com.typewritermc.types.codegen.isResolvedTypeGraph
 import com.typewritermc.types.ksp.KspSignatureConversion
 import com.typewritermc.types.ksp.KspTypeGraphConverter
 import com.typewritermc.types.qualified
@@ -45,6 +48,9 @@ import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 
 private val typeOf = MemberName("kotlin.reflect", "typeOf")
+
+/** The parts a Realm loads: the common part of an extension, and the only part of any other artifact. */
+private val REALM_SOURCE_PARTS = setOf(COMMON_SOURCE_PART, "main")
 
 /**
  * Generates what a live record needs beside itself: a named key such as `HealthKey(player = ...)`, the shape an engine
@@ -58,6 +64,7 @@ internal class LiveProcessor(
     private val owners: DefinitionOwners,
     private val logger: KSPLogger,
     private val engineParts: EnginePartProviderProcessor,
+    private val sourcePart: String,
 ) {
     private val seen = mutableSetOf<String>()
 
@@ -76,7 +83,7 @@ internal class LiveProcessor(
             logger.error("A live value must be a concrete data class with a Typewriter type id.", type)
             return
         }
-        // A generic type is no live type until a rule says what its type parameters are.
+        // A generic type is no live type until its type parameters are filled in.
         if (!accepts(type, type.liveKeys()) || generic) return
         val record = LiveRecord(LiveType(type, type.asStarProjectedType()), type.packageName.asString(), type)
         writeKey(record)
@@ -85,22 +92,45 @@ internal class LiveProcessor(
     }
 
     /**
-     * Generates what the generic live types [rule] names need, once each: how an engine addresses their values, and for
-     * the one it gives how formulas read it. An engine takes one of two source parts that name the same type.
+     * Generates how formulas read the generic live type [alias] stands for. A Realm loads only the common part of an
+     * extension, so an alias in another part is refused: its reader would exist where no formula is checked.
+     */
+    context(resolver: Resolver)
+    fun alias(alias: KSTypeAlias) {
+        if (alias.typeParameters.isNotEmpty()) return
+        val type = alias.type.resolve().liveType() ?: return
+        val id = type.id?.takeIf { type.generic && !type.watched && type.type.isResolvedTypeGraph() } ?: return
+        if (!seen.add(checkNotNull(alias.qualifiedName).asString())) return
+        val refusal = type.refusal ?: hidden(type, alias)
+        when {
+            refusal != null -> logger.error(refusal, alias)
+            readers.add(id) -> writeReader(LiveRecord(type, alias.packageName.asString(), alias))
+        }
+    }
+
+    private fun hidden(
+        type: LiveType,
+        alias: KSTypeAlias,
+    ): String? {
+        if (sourcePart in REALM_SOURCE_PARTS) return null
+        return "Formulas know a ${type.name} by its alias, and they never see the $sourcePart source part. " +
+            "Move ${alias.simpleName.asString()} to the $COMMON_SOURCE_PART source part."
+    }
+
+    /**
+     * Generates how an engine addresses the values of the generic live types [rule] names, once each. An engine takes
+     * one of two source parts that name the same type.
      */
     context(resolver: Resolver)
     fun rule(rule: KSFunctionDeclaration) {
-        val given = rule.returnedLive()
         val taken =
             (listOfNotNull(rule.extensionReceiver) + rule.contextParameters.map { it.type } + rule.parameters.map { it.type })
                 .map { it.resolve().expanded() }
                 .flatMap { type -> listOf(type) + type.arguments.mapNotNull { it.type?.resolve() } }
                 .mapNotNull { it.liveType() }
-        for (type in taken + listOfNotNull(given)) {
+        for (type in taken + listOfNotNull(rule.returnedLive())) {
             val id = type.id?.takeIf { type.generic } ?: continue
-            val record = LiveRecord(type, rule.packageName.asString(), rule)
-            if (shapes.add(id)) writeShape(record)
-            if (type === given && readers.add(id)) writeReader(record)
+            if (shapes.add(id)) writeShape(LiveRecord(type, rule.packageName.asString(), rule))
         }
     }
 

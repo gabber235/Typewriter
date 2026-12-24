@@ -43,7 +43,7 @@ data class Connected(val session: Session, val to: Spot) : Event
 @TypewriterType(id = "a0000000000000000000000000000a04")
 data class Height(@Key val player: Protagonist, val value: Double) : Live
 
-@Rule fun Walked.spot() = Mirror(player, to)
+@Rule fun Walked.spot(): PlayerSpot = Mirror(player, to)
 
 @Rule fun Connected.spot(): SessionSpot? = null
 

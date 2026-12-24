@@ -13,6 +13,7 @@ import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.KSTypeAlias
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.google.devtools.ksp.symbol.Origin
@@ -189,7 +190,7 @@ private class TypewriterTypeProcessor(
     private val dynamicProviders = DynamicProviderProcessor(output, logger)
     private val engineParts = EnginePartProviderProcessor(output, logger)
     private val stored = StoredProcessor(output, logger, apiFeatures, engineParts)
-    private val live = LiveProcessor(output, owners, logger, engineParts)
+    private val live = LiveProcessor(output, owners, logger, engineParts, options[SOURCE_PART_OPTION].orEmpty())
     private val handlerPlans = HandlerPlanProcessor(output, engineParts, live, logger, apiFeatures)
     private val eventShapes = EventShapeEmitter(output, engineParts, logger)
     private val claimDependencyClosure = options[CLAIM_DEPENDENCY_CLOSURE_OPTION]?.toBooleanStrictOrNull() == true
@@ -261,6 +262,11 @@ private class TypewriterTypeProcessor(
         deferred += dynamicProviders.process(resolver)
         deferred += stored.process(resolver)
         deferred += handlerPlans.process(resolver)
+        resolver
+            .getAllFiles()
+            .flatMap { it.declarations }
+            .filterIsInstance<KSTypeAlias>()
+            .forEach { live.alias(it) }
         // Events and engine parts are found by supertype: every class of this compilation's own sources.
         resolver
             .getAllFiles()

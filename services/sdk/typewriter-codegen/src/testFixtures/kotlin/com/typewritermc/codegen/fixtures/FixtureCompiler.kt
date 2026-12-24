@@ -34,7 +34,7 @@ object FixtureCompiler {
     val OPTIONS: Map<String, String> =
         mapOf(
             "typewriter.artifactId" to "typewritermc:compiler-fixture",
-            "typewriter.sourcePart" to "fixture",
+            "typewriter.sourcePart" to "main",
             "typewriter.claimDependencyClosure" to "false",
         )
 

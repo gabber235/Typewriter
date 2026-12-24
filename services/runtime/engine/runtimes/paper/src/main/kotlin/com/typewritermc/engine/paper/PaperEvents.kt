@@ -18,6 +18,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.minecraftSession
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.GameMode
 import org.bukkit.entity.Player
 import org.bukkit.event.Cancellable
 import org.bukkit.event.EventPriority
@@ -226,6 +227,7 @@ class PaperPlayerState internal constructor(
 ) {
     val protagonist: Protagonist get() = player.protagonist
     val health: Double get() = player.health
+    val gameMode: GameMode get() = player.gameMode
 }
 
 /** Finds what the online player of a Minecraft protagonist is like now, for live writers. */

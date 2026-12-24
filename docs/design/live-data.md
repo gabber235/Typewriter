@@ -29,7 +29,7 @@ data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 
 ### Generic mirrors
 
-When the value type alone says what a mirror means, the mirror needs no record of its own (decided 2026-11-05). Core has one generic `Live` type, and an alias gives it a short name without adding a type. So `Position` is one type, whether stored in content or read live.
+When the value type alone says what a mirror means, the mirror needs no record of its own (decided 2026-11-05). Core has one generic `Live` type, and an alias declares it without adding a type. So `Position` is one type, whether stored in content or read live.
 
 ```kotlin
 data class Mirror<K : Identity, V : Any>(@Key val key: K, val value: V) : Live
@@ -39,6 +39,9 @@ typealias NpcPosition = Mirror<Npc, Position>
 ```
 
 Each combination of type arguments is a live type of its own. A bare value keeps its own record, and KSP refuses a mirror of one, because `Health` and `Hunger` would both be `Mirror<Protagonist, Double>`. So does a value used twice (main and off hand are both `Item`) and a mirror with several keys (`InRegion`).
+
+- **The alias declares the mirror to formulas.** Its reader is generated beside the alias, still named after `V`. The alias belongs in the common source part of an extension, since the Realm checks formulas and loads no other part. An alias in another part is an error.
+- **A writer returns the alias**, in whatever part it runs. A rule that returns a bare `Mirror<K, V>` is an error that gives the alias to declare, so a mirror cannot be written that no formula can read.
 
 ### Writers
 
@@ -171,7 +174,7 @@ data class InRegion(
 ) : Live
 
 @Rule
-fun Tick<EveryTick>.position(player: PaperPlayerState) =
+fun Tick<EveryTick>.position(player: PaperPlayerState): PlayerPosition =
     Mirror(player.protagonist, player.location.fromPlatform<Position>())
 
 @Rule
@@ -341,11 +344,11 @@ spawn.contains(it.protagonist)                                                  
 - An audience nothing reads is not computed. So someone who leaves and returns in that time keeps the earlier `since`, and someone who entered then counts from the first read.
 - `considered` and `spawn.members` list the longest there first. Players with the same `since` keep one order on every engine.
 - `considered` exists only in a criterion. `spawn.members` is a reader usable in any formula. A criterion reading its own node's members, even through other nodes, is an error at publish.
+- That error stands on the criterion that closes the loop. It follows what each checked criterion names: other audiences, definitions, and up to the parents, since being in a child takes being in its parent. An entry type says that its formulas decide its live values with `DecidesLive`, and a relation says that the second end needs the first with `LiveNeeds`, so a text that only shows the members of its own entry is no loop.
+- An audience reached through a field of another entry (`quest.audience.members`) is not followed at publish. If that closes a loop, nobody is in the audience on the engine, since a live value that needs itself has none.
 - `spawn.contains(protagonist)` is a plain definition over the `inAudience` key read: it reads one key, so it does not publish everyone. It replaces `InAudienceFact`.
 - Engines can disagree for a moment on a shared cap such as "first 5"; they converge as `sessions` and `InAudience` arrive.
 - A node is a root when it has no parents. Otherwise it needs at least one parent holding the protagonist, as in legacy (decided 2026-11-04).
-- That error stands on the criterion that closes the loop. It follows what each checked criterion names: other audiences, definitions, and up to the parents, since being in a child takes being in its parent. An entry type says that its formulas decide its live values with `DecidesLive`, and a relation says that the second end needs the first with `LiveNeeds`, so a text that only shows the members of its own entry is no loop.
-- An audience reached through a field of another entry (`quest.audience.members`) is not followed at publish. If that closes a loop, nobody is in the audience on the engine, since a live value that needs itself has none.
 - Legacy `inverted` becomes `not` in the criterion: a child under an unmet parent stays out either way. The 18 legacy filter entries (Criteria, Cron, Region, HoldingItem, ...) become formulas through the importer.
 - A child recomputes when a parent's membership or the published links change. A branch nobody reads is not computed.
 - A parent removed with `because = Value` removes the child with `because = Value`, and a quit removes both with `because = Tracking`.

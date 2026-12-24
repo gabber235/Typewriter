@@ -10,6 +10,9 @@ import com.typewritermc.stored.Key
  * `protagonist.position` for a `Mirror<Protagonist, Position>`. A bare number or text says nothing about itself, so
  * such a value gets its own [Live] record.
  *
+ * Its alias declares it to formulas. It belongs in the common source part, also when only one engine's part writes the
+ * mirror, and the rule that writes it returns the alias.
+ *
  * ```kotlin
  * typealias PlayerPosition = Mirror<Protagonist, Position>
  * ```
