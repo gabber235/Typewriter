@@ -6,6 +6,7 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterRecordContract
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Instant
 
@@ -101,10 +102,15 @@ interface GuardedWrite : StoredCall {
 
 sealed interface Attempt {
     suspend fun await(): Decision
+
+    /** Calls [then] once the decision is known, at once when it is, and never when it stays unknown. Nothing waits for it. */
+    fun onDecided(then: (Decision) -> Unit)
 }
 
 sealed interface Decision : Attempt {
     override suspend fun await(): Decision = this
+
+    override fun onDecided(then: (Decision) -> Unit) = then(this)
 }
 
 data object Committed : Decision
@@ -117,4 +123,9 @@ class Local(
     private val result: Deferred<Decision>,
 ) : Attempt {
     override suspend fun await(): Decision = result.await()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun onDecided(then: (Decision) -> Unit) {
+        result.invokeOnCompletion { failure -> if (failure == null) then(result.getCompleted()) }
+    }
 }

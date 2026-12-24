@@ -82,7 +82,7 @@ describe("manifest admission", () => {
     ).toThrow("buckets[0].writers[0].role: role organization_member is not bound to one realm");
   });
 
-  test("rejects a bucket key bound to an identity its writer has not", () => {
+  test("a realm coordinator cannot write bucket keys bound to a user", () => {
     expect(() =>
       parseManifest(
         manifestSource(
@@ -90,7 +90,7 @@ describe("manifest admission", () => {
           [],
           `  - name: mirrors
     scope: realm
-    key: [value, "{service}"]
+    key: [value, "{user}"]
     owner: { role: realm_coordinator }
     writers: [{ role: realm_coordinator }]
     marker_ttl_seconds: 60
@@ -98,7 +98,7 @@ describe("manifest admission", () => {
         ),
         "routes.yaml",
       ),
-    ).toThrow("buckets[0].writers[0].role: role realm_coordinator does not bind {service} of the bucket's key");
+    ).toThrow("buckets[0].writers[0].role: role realm_coordinator does not bind {user} of the bucket's key");
   });
 
   test("rejects a party naming an undeclared role", () => {

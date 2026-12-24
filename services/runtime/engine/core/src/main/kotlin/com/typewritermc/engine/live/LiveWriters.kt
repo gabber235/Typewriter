@@ -56,6 +56,9 @@ internal class LiveWriters(
     /** Whether something reads a value of the live type [declaration]. */
     fun wants(declaration: String): Boolean = demanded.any(declaration)
 
+    /** The keys of the live type [declaration] something reads. */
+    fun demanded(declaration: String): List<LiveKey<*>> = demanded.of(declaration)
+
     /** Marks the writers that take [event], which was allowed. */
     fun occurred(event: Event): Boolean {
         val taking = producers.written.filter { it.takes(event) }

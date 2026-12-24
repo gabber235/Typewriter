@@ -1,15 +1,18 @@
 package com.typewritermc.engine.session.testing
 
+import com.typewritermc.engine.delivery.EngineActivation
 import com.typewritermc.engine.events.Chains
 import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventParts
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.sessionShapes
+import com.typewritermc.engine.evidence.EngineEvidence
 import com.typewritermc.events.Event
 import com.typewritermc.events.ProtagonistJoined
 import com.typewritermc.events.ProtagonistLeft
 import com.typewritermc.events.SessionArrived
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.loader.api.work.InFlightWork
 import com.typewritermc.loader.api.work.WorkRuntime
 import io.opentelemetry.api.OpenTelemetry
@@ -48,6 +51,8 @@ class SessionEventLog(
             OpenTelemetry.noop(),
             scope,
             DemandGrace(grace, time),
+            evidence =
+                EngineEvidence(OccurrenceSource.Service(engine.keeper.engine.id.value), EngineActivation(engine.activation)),
         )
 
     /** Every session event the engine ran a handler for so far, in the order the handlers ran. */

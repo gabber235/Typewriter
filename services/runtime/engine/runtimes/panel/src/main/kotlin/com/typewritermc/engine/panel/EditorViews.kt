@@ -67,13 +67,14 @@ class EditorViews(
     observations: Observations,
     codec: StoredCodec,
     private val sharing: PlayerSharing,
+    evidence: EvidenceGateway,
     private val messaging: StateFlow<HostedMessagingSession?>,
     private val realm: String,
     private val deployment: CoroutineScope,
     private val limits: ViewLimits = ViewLimits(),
     time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) : RuntimeRegistrar {
-    private val parts = OpenView.Parts(exposures, observations, codec, ::publish, time, limits.lease)
+    private val parts = OpenView.Parts(exposures, observations, codec, evidence, ::publish) { time.markNow() + limits.lease }
 
     /** The tabs with an open view or a player who shares with them. Changed only under its own lock, which waits for nothing. */
     private val tabs = HashMap<Session, Tab>()
@@ -129,9 +130,9 @@ class EditorViews(
         id: String,
         asked: WatchViewRequest.Action.Open,
     ): WatchViewResponse {
-        if (asked.values.size + asked.events.size > limits.watched) return refused(ViewRefusal.SATURATED)
+        if (asked.values.size + asked.events.size + asked.evidence.size > limits.watched) return refused(ViewRefusal.SATURATED)
         val watches =
-            when (val admitted = exposures.admit(asked.values, asked.events, viewer)) {
+            when (val admitted = exposures.admit(asked, viewer)) {
                 is Admitted.Watches -> admitted
                 is Admitted.Refused -> return refused(admitted.refusal)
             }

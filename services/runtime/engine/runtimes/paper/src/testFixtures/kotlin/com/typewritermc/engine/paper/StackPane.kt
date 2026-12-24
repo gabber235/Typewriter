@@ -77,7 +77,7 @@ class StackPane internal constructor(
         events: List<TypeDefinitionId>,
         values: List<WatchedValues>,
     ) {
-        val open = about(WatchViewRequest.Action.createOpen(values = values, events = events))
+        val open = about(WatchViewRequest.Action.createOpen(values = values, events = events, evidence = emptyList()))
         stack.communicator.watch(actor.viewWatch, actor, open).collect { result ->
             when (result) {
                 is CommunicationResult.Failure -> {

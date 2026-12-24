@@ -24,6 +24,10 @@ describe("reply inboxes a server answers", () => {
     expect(answered("service", { role: "registered_service" })).toEqual(["_INBOX.{service}.*"]);
   });
 
+  test("the coordinator is answered on its own inbox where the scope names the calling service", () => {
+    expect(answered("realm_service", { role: "realm_coordinator" })).toEqual(["_INBOX.{service}.*"]);
+  });
+
   test("a service caller the scope does not name is answered on any service inbox", () => {
     expect(answered("realm", { role: "realm_participant" })).toEqual(["_INBOX.*.*"]);
     expect(answered("realm", { role: "realm_coordinator" })).toEqual(["_INBOX.*.*"]);

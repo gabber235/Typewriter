@@ -31,6 +31,8 @@ abstract class EngineViewState with _$EngineViewState {
     /// The newest state of each watched value, by the name of its watch.
     @Default({}) Map<String, skir.WatchedState> values,
 
+    /// The newest record number for each inspection this tab may still read.
+    @Default({}) Map<String, int> evidence,
     @Default(skir.FollowState.none) skir.FollowState follow,
 
     /// Who shares with this tab since before the view was opened.
@@ -76,12 +78,18 @@ abstract class EngineViewState with _$EngineViewState {
       return this;
     }
     if (changed.sequence != sequence + 1) {
-      return copyWith(status: EngineViewStatus.lost);
+      return copyWith(status: EngineViewStatus.lost, evidence: const {});
     }
     final next = copyWith(sequence: changed.sequence);
     return switch (changed.change) {
       skir.ViewChanged_Change_valuesWrapper(:final value) => next.copyWith(
         values: {...values, value.watch: value.state},
+      ),
+      skir.ViewChanged_Change_evidenceWrapper(:final value) => next.copyWith(
+        evidence: switch (value.sequence) {
+          final newest? => {...evidence, value.watch: newest},
+          null => {...evidence}..remove(value.watch),
+        },
       ),
       skir.ViewChanged_Change_followWrapper(:final value) => next.copyWith(
         follow: value,
@@ -90,10 +98,12 @@ abstract class EngineViewState with _$EngineViewState {
         pick: value,
       ),
       skir.ViewChanged_Change_endedWrapper(:final value) => next.copyWith(
+        evidence: const {},
         status: EngineViewStatus.lost,
         reason: value.message,
       ),
       skir.ViewChanged_Change_deniedWrapper(:final value) => next.copyWith(
+        evidence: const {},
         status: EngineViewStatus.denied,
         reason: value.message,
       ),

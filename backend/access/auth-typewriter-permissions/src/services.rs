@@ -20,9 +20,9 @@ use wasmcloud_utils::{
         },
     },
     skir_utils::RecordIdKeyIdentity,
-    transport::{GrantSet, RealmScope, RealmServiceScope, ServiceScope, request_route},
+    transport::{GrantSet, RealmServiceScope, ServiceScope, request_route},
     transport_routes::{
-        RealmRole, RealmServiceRole, SERVICE_RESPONSE_LIMIT, ServiceBindingQueryRoute,
+        RealmServiceRole, SERVICE_RESPONSE_LIMIT, ServiceBindingQueryRoute,
         ServiceMessagingScopeRoute, ServiceRole, service_reply_inbox_prefix,
     },
 };
@@ -176,7 +176,8 @@ async fn handle_bound_binding(
         .map(|record| record.key.raw_identity())
         .transpose()?
     {
-        RealmScope::from_tokens(&org_id, realm)?.grant(RealmRole::RealmCoordinator, grants);
+        RealmServiceScope::from_tokens(&org_id, realm, service_id)?
+            .grant(RealmServiceRole::RealmCoordinator, grants);
         grant_participant(&org_id, realm, service_id, grants)?;
     }
 

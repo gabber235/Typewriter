@@ -1,5 +1,6 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.evidence.Causes
 import com.typewritermc.events.Origin
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
@@ -22,6 +23,8 @@ internal data class Lineage(
      * nothing the chain starts about that session or its protagonist runs any more, on any engine.
      */
     val claims: Map<Session, String> = emptyMap(),
+    /** The occurrences whose chain this is, which what it starts names as its causes. */
+    val causes: Causes = Causes.NONE,
 ) {
     /** What a chain about [subject] for [claims] keeps: what holds for one subject says nothing about another. */
     fun about(

@@ -4,6 +4,8 @@ import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.isOf
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.Origin
+import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
@@ -24,16 +26,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * One event of one [run] of an engine. The broker proved the [sender]; the rest is its own word and only tells its events
- * apart, so nobody can join or block an event of another service.
- */
-internal data class OccurrenceId(
-    val sender: Sender,
-    val run: String,
-    val occurrence: String,
-)
-
-/**
  * The events other engines send this run of the engine. A delivery is admitted once: it must name this [activation], and
  * a delivery that arrives again joins the first. Only then is a new one checked against what the engine holds now, so a
  * retry after the player moved away still finds its result. A delivery that fails a check has that as its outcome.
@@ -49,7 +41,7 @@ internal class EventInbox(
     private val occurrences: Occurrences<OccurrenceId, Delivered>,
 ) {
     suspend fun handle(
-        sender: Sender,
+        sender: OccurrenceSource,
         request: DeliverEventRequest,
     ): DeliverEventResponse =
         when (request) {
@@ -61,12 +53,14 @@ internal class EventInbox(
 
     /** Whether this engine would run [delivery] now. It gets no place among the occurrences, as nothing happens. */
     private suspend fun check(
-        sender: Sender,
+        sender: OccurrenceSource,
         delivery: EventDelivery,
     ): DeliverEventResponse {
         if (delivery.activation != activation.id) return refused(DeliveryRefusal.ACTIVATION_CHANGED)
+        if (!delivery.hasValidIds()) return DeliverEventResponse.CheckedWrapper(INVALID_IDS.toAvailability())
+        val id = OccurrenceId(sender, delivery.sender, delivery.occurrence)
         val availability =
-            when (val read = read(sender, delivery)) {
+            when (val read = read(id, delivery)) {
                 is Read.Ready -> admission.check(read.delivery)
                 is Read.Refused -> if (read.outcome == UNREADABLE) unavailable(EmitRefusal.NOT_EXPOSED) else read.outcome.toAvailability()
             }
@@ -74,39 +68,49 @@ internal class EventInbox(
     }
 
     private suspend fun deliver(
-        sender: Sender,
+        sender: OccurrenceSource,
         delivery: EventDelivery,
         wait: Duration,
     ): DeliverEventResponse {
         if (delivery.activation != activation.id) return refused(DeliveryRefusal.ACTIVATION_CHANGED)
+        if (!delivery.hasValidIds()) return DeliverEventResponse.FinishedWrapper(INVALID_IDS.toWire())
         val fingerprint = fingerprintOf(EventDelivery.serializer.toBytes(delivery).toByteArray())
         val id = OccurrenceId(sender, delivery.sender, delivery.occurrence)
         val result =
             when (val joined = occurrences.join(id, fingerprint, delivery.deadline)) {
-                is Joined.First -> joined.occurrence.also { admit(sender, delivery, it) }.result
+                is Joined.First -> joined.occurrence.also { admit(id, delivery, it) }.result
                 is Joined.Again -> joined.occurrence.also { it.admitted.await() }.result
                 Joined.Reused -> return refused(DeliveryRefusal.REUSED)
                 Joined.Expired -> return refused(DeliveryRefusal.EXPIRED)
                 Joined.Saturated -> return refused(DeliveryRefusal.SATURATED)
             }
+        return answer(result, wait)
+    }
 
-        // The chain is the work and is counted; this only waits to answer its sender.
+    /** The chain is counted as work. This wait only bounds when we answer its sender. */
+    private suspend fun answer(
+        result: Deferred<Delivered>,
+        wait: Duration,
+    ): DeliverEventResponse {
         @Suppress("ForbiddenMethodCall/engineWaits")
         val outcome =
             if (result.isCompleted) result.await() else withTimeoutOrNull(wait.coerceIn(Duration.ZERO, MOST_WAIT)) { result.await() }
         return outcome?.let { DeliverEventResponse.FinishedWrapper(it.toWire()) } ?: DeliverEventResponse.RUNNING
     }
 
+    private fun EventDelivery.hasValidIds(): Boolean =
+        sender.isDeliveryId() && occurrence.isDeliveryId() && publication?.isDeliveryId() != false
+
     /** Gives [occurrence] its place and its result, whatever happens here: nobody else ever would. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun admit(
-        sender: Sender,
+        id: OccurrenceId,
         delivery: EventDelivery,
         occurrence: Occurrence<Delivered>,
     ) {
         var running: Deferred<Delivered>? = null
         try {
-            running = receive(sender, delivery)
+            running = receive(id, delivery)
         } finally {
             // A failure in there may have come after the chain was queued.
             if (running == null) occurrence.result.complete(Delivered.Unknown)
@@ -118,16 +122,16 @@ internal class EventInbox(
     }
 
     private fun receive(
-        sender: Sender,
+        id: OccurrenceId,
         delivery: EventDelivery,
     ): Deferred<Delivered> =
-        when (val read = read(sender, delivery)) {
+        when (val read = read(id, delivery)) {
             is Read.Ready -> admission.admit(read.delivery)
             is Read.Refused -> CompletableDeferred(read.outcome)
         }
 
     private fun read(
-        sender: Sender,
+        id: OccurrenceId,
         delivery: EventDelivery,
     ): Read {
         val event = delivery.read("the event") { codec.event(this.event) } ?: return Read.Refused(UNREADABLE)
@@ -143,13 +147,13 @@ internal class EventInbox(
         if (!isFor(delivery, subject, claims.keys)) return Read.Refused(MISADDRESSED)
         return Read.Ready(
             Delivery(
+                occurrence = id,
                 event = event,
                 subject = subject,
                 origin = caused?.let { Origin(it, it.protagonist.principal) },
                 claims = claims,
                 publication = delivery.publication,
                 deadline = delivery.deadline,
-                action = sender == Sender.RealmHost,
                 everywhere = delivery.destinations.size > 1,
             ),
         )
@@ -197,8 +201,14 @@ internal class EventInbox(
     private companion object {
         val MOST_WAIT = 30.seconds
         val UNREADABLE = failed("unreadable_event", "The engine cannot read the event.")
+        val INVALID_IDS = failed("invalid_delivery", "The engine cannot read the delivery identifiers.")
         val INVALID = failed("invalid_delivery", "The engine cannot read who the event is for.")
         val MISADDRESSED = failed("wrong_destination", "The event is not about this engine or a session it was sent for.")
         val log: Logger = Logger.getLogger(EventInbox::class.java.name)
     }
 }
+
+/** Identifiers are retained in the delivery ledger and can recur many times in one page of evidence. */
+fun String.isDeliveryId(): Boolean = length in 1..MAX_ID_LENGTH && isNotBlank()
+
+private const val MAX_ID_LENGTH = 128

@@ -71,7 +71,7 @@ const ROLES = `roles:
   authenticated_user: { side: panel, personal: user }
   organization_member: { side: panel, tenant: [organization], personal: user }
   registered_service: { side: service, personal: service }
-  realm_coordinator: { side: service, tenant: [organization, realm] }
+  realm_coordinator: { side: service, tenant: [organization, realm], personal: service }
   realm_participant: { side: service, tenant: [organization, realm], personal: service }
 `;
 

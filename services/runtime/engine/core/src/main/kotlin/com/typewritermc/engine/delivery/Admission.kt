@@ -1,12 +1,16 @@
 package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.events.Holding
+import com.typewritermc.engine.events.Lineage
 import com.typewritermc.engine.events.stillHolds
+import com.typewritermc.engine.evidence.OccurrenceEvidence
 import com.typewritermc.events.ActionRequest
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
+import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
 import kotlinx.coroutines.CompletableDeferred
@@ -20,6 +24,19 @@ import java.time.Instant
 /** What the event runtime gives delivery: the subject of an event, and one run of it on this engine. */
 internal interface EventTarget {
     fun subjectOf(event: Event): Identity?
+
+    /** One new occurrence for a send, before choosing its destinations. */
+    fun raised(
+        event: Event,
+        lineage: Lineage,
+        action: Boolean,
+    ): OccurrenceEvidence
+
+    /** [delivery] runs nothing here, because of [why]. */
+    fun refused(
+        delivery: Delivery,
+        why: Delivered.Failed,
+    )
 
     /**
      * Queues [delivery] as a chain and tells how it ended. [guard] runs as the chain starts, right before any rule, and
@@ -36,6 +53,7 @@ internal interface EventTarget {
 
 /** One event for this engine to run. */
 internal data class Delivery(
+    val occurrence: OccurrenceId,
     val event: Event,
     val subject: Identity?,
     val origin: Origin?,
@@ -44,8 +62,6 @@ internal data class Delivery(
     /** The publication the event is for: the chain runs only against it, and so does what it starts. */
     val publication: String?,
     val deadline: Instant,
-    /** A user asked for it, so running it needs permission. */
-    val action: Boolean,
     /** Every holder of the subject got the event, so what its rules emit about the same subject stays on each. */
     val everywhere: Boolean,
 )
@@ -70,6 +86,7 @@ internal class Admission(
                 stopping.value -> STOPPING
                 else -> outdated(delivery) ?: return target.deliver(delivery) { refusalAtStart(delivery) }
             }
+        target.refused(delivery, refusal)
         return CompletableDeferred(refusal)
     }
 
@@ -81,7 +98,9 @@ internal class Admission(
         if (stopping.value) return STOPPING.toAvailability()
         // As for a delivery: what a permission check is asked about is still there, before and after it.
         outdated(delivery)?.let { return it.toAvailability() }
-        if (!delivery.action || !actions.exposes(delivery.event)) return unavailable(EmitRefusal.NOT_EXPOSED)
+        if (delivery.occurrence.source != OccurrenceSource.RealmHost || !actions.exposes(delivery.event)) {
+            return unavailable(EmitRefusal.NOT_EXPOSED)
+        }
         if (!permitted(delivery)) return unavailable(EmitRefusal.NOT_PERMITTED)
         val refusal = target.idleReason(delivery) ?: outdated(delivery)
         return refusal?.toAvailability() ?: EventAvailability.AVAILABLE
@@ -93,7 +112,7 @@ internal class Admission(
     private suspend fun refusalAtStart(delivery: Delivery): Delivered.Failed? {
         // Permission is asked only for a target that is still there, and asking takes time, so both hold again after it.
         outdated(delivery)?.let { return it }
-        if (!delivery.action) return null
+        if (delivery.occurrence.source != OccurrenceSource.RealmHost) return null
         return if (permitted(delivery)) outdated(delivery) else NOT_PERMITTED
     }
 

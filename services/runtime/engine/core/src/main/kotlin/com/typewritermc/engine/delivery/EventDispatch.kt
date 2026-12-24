@@ -2,6 +2,7 @@ package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.events.isOf
 import com.typewritermc.engine.events.workSubjects
+import com.typewritermc.engine.evidence.OccurrenceEvidence
 import com.typewritermc.engine.session.Holds
 import com.typewritermc.engine.session.HoldsOf
 import com.typewritermc.engine.values.EngineGraph
@@ -12,6 +13,8 @@ import com.typewritermc.events.Origin
 import com.typewritermc.events.Recipient
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
+import com.typewritermc.evidence.EvidenceStep
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
@@ -73,10 +76,8 @@ internal data class Sending(
     val to: SendTo,
     val origin: Origin?,
     val publication: String?,
-    val occurrence: String,
+    val occurrence: OccurrenceEvidence,
     val deadline: Instant,
-    /** A user asked for it, so each engine that runs it asks for permission. */
-    val action: Boolean,
     /**
      * The sessions this engine held when it ran the event itself, none when it did not. The event reached them, so only
      * other sessions on other engines are still to get it: one of these that moves takes the event nowhere.
@@ -88,6 +89,7 @@ internal data class Sending(
      */
     val within: Map<Session, String> = emptyMap(),
 ) {
+    val action: Boolean get() = occurrence.id.source == OccurrenceSource.RealmHost
     val ranHere: Boolean get() = ranFor.isNotEmpty()
 }
 
@@ -129,6 +131,7 @@ internal class EventDispatch(
         val choosing = lanes.enter(lane).also(turns::add)
         val sent =
             sends.async {
+                if (!sending.ranHere) sending.occurrence.record(EvidenceStep.Sent)
                 choosing.await()
                 val chosen = choose(sending)
                 // An engine's turn starts before the subject's ends, so two events reach it in the order they were sent.
@@ -136,10 +139,14 @@ internal class EventDispatch(
                     chosen.targets.forEach { to -> to.turn = lanes.enter(lane to to.engine).also(turns::add) }
                 }
                 choosing.leave()
-                when (chosen) {
-                    is Chosen.Result -> chosen.result
-                    is Chosen.Targets -> SendResult.Answered(deliver(sending, chosen.targets))
-                }
+                val result =
+                    when (chosen) {
+                        is Chosen.Result -> chosen.result
+                        is Chosen.Targets -> SendResult.Answered(deliver(sending, chosen.targets))
+                    }
+                // Finding no other holder adds nothing when this engine ran it already.
+                if (!sending.ranHere || result is SendResult.Answered) sending.occurrence.answered(result)
+                result
             }
         // Also when it was cancelled before it started, which runs none of the above.
         sent.invokeOnCompletion {
@@ -221,13 +228,13 @@ internal class EventDispatch(
         to: Target,
         targets: List<Target>,
     ) = Delivery(
+        occurrence = occurrence.id,
         event = event,
         subject = subject,
         origin = origin,
         claims = to.claimIds,
         publication = publication,
         deadline = deadline,
-        action = action,
         everywhere = targets.size > 1,
     )
 
@@ -370,8 +377,8 @@ internal class EventDispatch(
             }
             val delivery =
                 EventDelivery(
-                    occurrence = sending.occurrence,
-                    sender = activation.id,
+                    occurrence = sending.occurrence.id.id,
+                    sender = sending.occurrence.id.run,
                     origin = sending.origin?.session?.toWire(),
                     event = event,
                     destinations = destinations.map { WireEngineId(value = it.value) },

@@ -38,9 +38,20 @@ val panelModule =
                 get(),
                 get(),
                 get(),
+                get<EvidenceGateway>(),
                 get<HostedRuntimeHost>().messaging,
                 get<HostedRuntimeIdentity>().realmId,
                 get(),
+            )
+        } bind RuntimeRegistrar::class
+        single {
+            EvidenceGateway(
+                get(),
+                get(),
+                get<EventRuntime>().graph,
+                get<HostedRuntimeHost>().messaging,
+                get<HostedRuntimeIdentity>().realmId,
+                get<HostedRuntimeIdentity>().serviceId,
             )
         } bind RuntimeRegistrar::class
     }

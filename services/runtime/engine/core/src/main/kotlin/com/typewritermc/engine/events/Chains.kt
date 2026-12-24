@@ -1,5 +1,7 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.evidence.OccurrenceEvidence
+import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
@@ -86,19 +88,27 @@ class Chains(
 
     /**
      * Parks a chain [name] for [subject] that runs [run] in [context] once the tick ends. With a [key] equal to a chain
-     * still parked, it merges into that one instead.
+     * still parked, it merges into that one instead, which then has the causes of both in its [evidence].
      */
     fun start(
         subject: Identity?,
         name: String,
         key: Any? = null,
         context: CoroutineContext = EmptyCoroutineContext,
+        evidence: OccurrenceEvidence? = null,
         run: suspend () -> Unit,
     ) {
         val subjects = subject?.workSubjects
         synchronized(parked) {
-            if (closed || (key != null && parked.any { it.key == key })) return
-            parked += Parked(key, subjects, work.begin("chain $name", subjects), name, context, run)
+            if (closed) return
+            val equal = if (key == null) null else parked.firstOrNull { it.key == key }
+            if (equal != null) {
+                // Before the parked one can start, so all it does names every cause.
+                if (evidence != null) equal.evidence?.joinedBy(evidence)
+                return
+            }
+            evidence?.record(EvidenceStep.Queued)
+            parked += Parked(key, subjects, work.begin("chain $name", subjects), name, context, run, evidence)
         }
         if (ticking == null) pickup()
     }
@@ -164,6 +174,7 @@ class Chains(
         scope.cancel()
     }
 
+    @Suppress("LongParameterList") // Each is one independent fact of a chain that waits.
     private class Parked(
         val key: Any?,
         val subjects: Set<WorkSubject>?,
@@ -171,6 +182,7 @@ class Chains(
         val name: String,
         val context: CoroutineContext,
         val run: suspend () -> Unit,
+        val evidence: OccurrenceEvidence? = null,
     )
 
     private companion object {

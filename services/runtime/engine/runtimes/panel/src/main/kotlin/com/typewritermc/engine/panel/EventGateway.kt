@@ -10,6 +10,7 @@ import com.typewritermc.engine.delivery.Occurrence
 import com.typewritermc.engine.delivery.OccurrenceLimits
 import com.typewritermc.engine.delivery.Occurrences
 import com.typewritermc.engine.delivery.fingerprintOf
+import com.typewritermc.engine.delivery.isDeliveryId
 import com.typewritermc.engine.delivery.serveEach
 import com.typewritermc.engine.delivery.toSession
 import com.typewritermc.engine.delivery.toWire
@@ -142,7 +143,7 @@ class EventGateway(
             // A question starts no work, so nothing has to count its wait.
             @Suppress("ForbiddenMethodCall/engineWaits")
             return withTimeoutOrNull(ANSWER_WITHIN) {
-                when (val checked = check(user, asked.tab, asked.event, asked.target)) {
+                when (val checked = check(user, asked.tab, asked.event, asked.target, asked.publication)) {
                     is Checked.Refused -> {
                         EventAvailability.RefusedWrapper(checked.refusal)
                     }
@@ -173,11 +174,11 @@ class EventGateway(
             )
         // Before the checks, as a retry must find its result also when the click would no longer be allowed.
         clicks.find(id, fingerprint)?.let { return it.taken() }
-        if (click.occurrence.isBlank() || click.occurrence.length > OCCURRENCE_LENGTH) {
+        if (!click.occurrence.isDeliveryId()) {
             return Taken.Refused(failed("invalid_request", "The request has no valid id."))
         }
         val action =
-            when (val checked = check(user, click.tab, click.event, click.target)) {
+            when (val checked = check(user, click.tab, click.event, click.target, click.publication)) {
                 is Checked.Allowed -> checked.action
                 is Checked.Refused -> return Taken.Refused(checked.refusal)
             }
@@ -192,6 +193,7 @@ class EventGateway(
         tabId: WireSessionId,
         value: DataValue,
         target: EventTarget,
+        publication: String?,
     ): Checked {
         // A blank tab is no session at all.
         val tab =
@@ -199,6 +201,9 @@ class EventGateway(
                 .takeIf(String::isNotBlank)
                 ?.let { Session(Protagonist(PrincipalId(PrincipalId.USER, user)), SessionId(it)) }
         if (tab == null || tab !in holding.held) return Checked.Refused(EmitRefusal.UNKNOWN_TAB)
+        if (publication?.isDeliveryId() == false) {
+            return Checked.Refused(failed("invalid_request", "The request names no valid publication."))
+        }
         val event = exposedEvent(value)
         val subject = event?.let(delivery::subjectOf)
         if (event == null || subject == null) return Checked.Refused(EmitRefusal.NOT_EXPOSED)
@@ -286,9 +291,6 @@ class EventGateway(
 
         /** Leaves most of the room of [PARALLELISM] to clicks. */
         const val CHECKS = 64
-
-        /** Longer than any id a panel makes, and short enough to remember many. */
-        const val OCCURRENCE_LENGTH = 128
         val INTERNAL_ERROR = EmitEventResponse.createInternalError()
 
         /** Below the panel's request timeout, so a slow event answers running rather than nothing. */

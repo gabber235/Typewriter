@@ -5,6 +5,12 @@ import com.typewritermc.engine.delivery.Delivery
 import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.delivery.EventTarget
 import com.typewritermc.engine.delivery.failed
+import com.typewritermc.engine.evidence.EngineEvidence
+import com.typewritermc.engine.evidence.EvidenceAdvanced
+import com.typewritermc.engine.evidence.NewestEvidence
+import com.typewritermc.engine.evidence.ObservedSubmissions
+import com.typewritermc.engine.evidence.OccurrenceEvidence
+import com.typewritermc.engine.evidence.OccurrenceName
 import com.typewritermc.engine.live.ComputedLive
 import com.typewritermc.engine.live.EngineLiveReads
 import com.typewritermc.engine.live.EventAbout
@@ -64,9 +70,14 @@ import com.typewritermc.events.StoredHandler
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
+import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.pass
 import com.typewritermc.events.ruleType
+import com.typewritermc.evidence.EvidenceReasons
+import com.typewritermc.evidence.EvidenceStep
+import com.typewritermc.evidence.Inspection
+import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.RunRefused
@@ -74,14 +85,17 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.live.Live
+import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import com.typewritermc.live.LiveShape
 import com.typewritermc.live.liveRuleProviders
 import com.typewritermc.stored.Added
+import com.typewritermc.stored.Because
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Removed
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.StoredSubscription
+import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.types.ResourceId
 import io.opentelemetry.api.OpenTelemetry
@@ -91,9 +105,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.coroutines.EmptyCoroutineContext
@@ -154,6 +170,9 @@ class ValueParts(
  * An event without a subject, such as a tick, turns a handler's required identity parameter that no event field fills
  * into a query: the handler runs once for every subject of that kind this engine holds, each as the run's subject; a
  * handler that asks for no player runs once.
+ * What it does with each occurrence and why it skips a rule goes to [evidence] as it happens. That reads nothing the
+ * runtime did not read for itself, and never changes what follows.
+ *
  * The composition root passes the host services explicitly so each runtime owns its observers.
  */
 @Suppress("LongParameterList")
@@ -169,6 +188,7 @@ class EventRuntime(
     answerWithin: Duration = 5.milliseconds,
     private val delivery: EngineDelivery? = null,
     private val observation: EngineObservation? = null,
+    private val evidence: EngineEvidence,
 ) : AutoCloseable {
     private val window = VerdictWindow(ticks, answerWithin)
     private val dropped = DroppedEvents(openTelemetry)
@@ -238,6 +258,17 @@ class EventRuntime(
             object : EventTarget {
                 override fun subjectOf(event: Event) = this@EventRuntime.subjectOf(event)
 
+                override fun raised(
+                    event: Event,
+                    lineage: Lineage,
+                    action: Boolean,
+                ) = this@EventRuntime.raised(event, lineage, action)
+
+                override fun refused(
+                    delivery: Delivery,
+                    why: Delivered.Failed,
+                ) = received(delivery).record(EvidenceStep.Dropped, why.reason.code)
+
                 override fun deliver(
                     delivery: Delivery,
                     guard: suspend () -> Delivered.Failed?,
@@ -259,9 +290,10 @@ class EventRuntime(
                 override fun subjectOf(event: Event) = this@EventRuntime.subjectOf(event)
 
                 override fun observed(
+                    id: OccurrenceId,
                     event: Event,
                     origin: Origin?,
-                ) = this@EventRuntime.observed(event, origin)
+                ) = this@EventRuntime.observed(id, event, origin)
             },
             producers.declarations,
         )
@@ -319,10 +351,14 @@ class EventRuntime(
 
     private val answering: AutoCloseable
 
+    /** Whether a look at the newest evidence is on its way. */
+    private val hinting = AtomicBoolean()
+
     init {
         val sampled = if (chains.ticked) emptyList() else listOf(::sampleOnWorker)
         answering = graph.answerOn(scope, rechecks::during)
         rechecks.start(scope, sampled + listOf({ demandAnew(graph) }, liveEvents::settle) + listOfNotNull(observation?.let { it::settle }))
+        evidence.moved = ::followEvidence
     }
 
     /**
@@ -375,8 +411,35 @@ class EventRuntime(
     private fun sampleWith(write: (Map<LiveKey<*>, LiveSample>) -> Unit) {
         // Until everything was worked out for the newest graph, a value an event is about may still become wanted.
         val due = writers.due(keep = graph.revision > rechecks.settled)
-        write(due.samples)
+        val newest = newestEvidence()
+        write(if (newest.isEmpty()) due.samples else due.samples + newest)
         due.cancelled?.let { throw it }
+    }
+
+    /** The newest record of each inspection something follows. Without a follower it costs one lookup. */
+    private fun newestEvidence(): Map<LiveKey<*>, LiveSample> {
+        val followed = writers.demanded(NewestEvidence.DECLARATION).associateWith { it.identities.getValue("inspection") as Inspection }
+        if (followed.isEmpty()) return emptyMap()
+        val newest = evidence.newest(followed.values)
+        val state = graph.state
+        return followed.mapValues { (key, inspection) ->
+            val answer =
+                newest[inspection]?.let { LiveAnswer.Present(EvidenceAdvanced(holding.engine, inspection, it)) }
+                    ?: LiveAnswer.Absent(Because.Value)
+            LiveSample(answer, state.arrivals.of(key.identities.values))
+        }
+    }
+
+    /** An engine without ticks has no moment to look at the evidence of its own accord, so what moved asks for one. */
+    private fun followEvidence() {
+        if (chains.ticked || !writers.wants(NewestEvidence.DECLARATION) || !hinting.compareAndSet(false, true)) return
+        scope.launch {
+            // Nothing of the game waits for this.
+            @Suppress("ForbiddenMethodCall/engineWaits")
+            delay(evidence.limits.hint)
+            hinting.set(false)
+            rechecks.request()
+        }
     }
 
     /** Samples the values a decision waits for when this thread owns the players: its tick cannot end before it decides. */
@@ -396,7 +459,10 @@ class EventRuntime(
      * runtime calls it on its own once per grace.
      */
     @Synchronized
-    fun expire() = graph.expire()
+    fun expire() {
+        graph.expire()
+        evidence.expire()
+    }
 
     /**
      * Tells each source the keys that opened and closed in the graph, opening and closing sources to match, and follows
@@ -424,6 +490,7 @@ class EventRuntime(
 
     @Synchronized
     override fun close() {
+        evidence.moved = {}
         window.close()
         sampling.close()
         rechecks.close()
@@ -504,10 +571,12 @@ class EventRuntime(
         val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
         if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage)
         // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
-        val here = holding.select(checkNotNull(subject), lineage.claimsOf(subject)) ?: return dropped.disconnected(event, subject)
-        if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject))
+        val raised = raised(event, lineage)
+        val here =
+            holding.select(checkNotNull(subject), lineage.claimsOf(subject)) ?: return disconnected(event, subject, raised)
+        if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject), raised)
         // A session has one holder, so once it is this engine there is no other to tell.
-        if (here.isEmpty() || subject !is Session) forward(event, subject, lineage, here.keys)
+        if (here.isEmpty() || subject !is Session) forward(event, subject, lineage, here.keys, raised)
     }
 
     /**
@@ -517,7 +586,10 @@ class EventRuntime(
     private fun startHere(event: Event) = emit(event, Lineage(here = subjectOf(event)))
 
     /** As [startHere], without waiting for a tick: [rechecks] finds a change of a live value after the tick it is about. */
-    private fun tellNow(event: Event) = queue(event, Context.EMPTY.with(event), repeat = 0, Lineage(here = subjectOf(event)), now = true)
+    private fun tellNow(event: Event) {
+        val lineage = Lineage(here = subjectOf(event))
+        queue(event, Context.EMPTY.with(event), repeat = 0, lineage, raised(event, lineage), now = true)
+    }
 
     /**
      * Queues [event] on this engine only, with the chain's [context] beside it, and drops it when this engine does not
@@ -532,15 +604,16 @@ class EventRuntime(
         lineage: Lineage,
     ) {
         val subject = subjectOf(event)
+        val raised = raised(event, lineage)
         // What a leave starts about its subject runs whatever this engine holds, and nobody connects as an engine.
         if (subject == null || subject == lineage.here || subject == holding.engine) {
-            return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()))
+            return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()), raised)
         }
         val within = lineage.claimsOf(subject)
-        val held = holding.select(subject, within) ?: return dropped.disconnected(event, subject)
+        val held = holding.select(subject, within) ?: return disconnected(event, subject, raised)
         val claims = within.ifEmpty { held }
-        if (claims.isEmpty()) return dropped.unheld(event, subject)
-        queue(event, context, repeat, lineage.about(subject, claims))
+        if (claims.isEmpty()) return unheld(event, subject, raised)
+        queue(event, context, repeat, lineage.about(subject, claims), raised)
     }
 
     /**
@@ -553,8 +626,9 @@ class EventRuntime(
         subject: Identity,
         lineage: Lineage,
         ranFor: Set<Session>,
+        raised: OccurrenceEvidence,
     ) {
-        val sent = delivery?.forward(event, subject, lineage, ranFor) ?: return
+        val sent = delivery?.forward(event, subject, lineage, ranFor, raised) ?: return
         sent.invokeOnCompletion { failure ->
             when (failure) {
                 null -> dropped.forwarded(event, subject, sent.getCompleted(), ranHere = ranFor.isNotEmpty())
@@ -573,30 +647,72 @@ class EventRuntime(
         context: Context,
         repeat: Int,
         lineage: Lineage,
+        raised: OccurrenceEvidence,
         now: Boolean = false,
     ) {
         val key = if (event is TriggeredEvent<*>) listOf(event, context, repeat, lineage.publication, lineage.claims) else null
         val subject = subjectOf(event)
         val run: suspend () -> Unit = execute@{
-            if (subject != null && !holding.stillHolds(lineage.claims)) return@execute dropped.disconnected(event, subject)
-            val handling = handling(event, lineage, context) ?: return@execute dropped.replaced(event)
+            if (subject != null && !holding.stillHolds(lineage.claims)) return@execute disconnected(event, subject, raised)
+            val handling = handling(event, lineage, raised, context)
+            if (handling == null) {
+                raised.record(EvidenceStep.Dropped, EvidenceReasons.PUBLICATION_REPLACED)
+                return@execute dropped.replaced(event)
+            }
             val decision = decideOn(event, handling)
             wrote(decision.outcome)
             after(handling, decision, lineage)
         }
-        if (now) chains.startNow(subject, nameOf(event), run) else chains.start(subject, nameOf(event), key, run = run)
+        if (now) chains.startNow(subject, nameOf(event), run) else chains.start(subject, nameOf(event), key, evidence = raised, run = run)
     }
+
+    private fun disconnected(
+        event: Event,
+        subject: Identity,
+        raised: OccurrenceEvidence,
+    ) {
+        raised.record(EvidenceStep.Dropped, EvidenceReasons.DISCONNECTED)
+        dropped.disconnected(event, subject)
+    }
+
+    private fun unheld(
+        event: Event,
+        subject: Identity,
+        raised: OccurrenceEvidence,
+    ) {
+        raised.record(EvidenceStep.Dropped, EvidenceReasons.UNHELD)
+        dropped.unheld(event, subject)
+    }
+
+    /** An occurrence this engine raises itself, because of what [lineage] runs for. */
+    private fun raised(
+        event: Event,
+        lineage: Lineage = Lineage.NONE,
+        action: Boolean = false,
+    ) = evidence.occurrence(evidence.nextId(action), subjectOf(event), event.called(lineage.publication), lineage.causes)
+
+    private fun received(delivery: Delivery) =
+        evidence.occurrence(delivery.occurrence, delivery.subject, delivery.event.called(delivery.publication))
+
+    private fun Event.called(publication: String?) =
+        OccurrenceName(
+            event = this::class.java.name,
+            entry = (this as? TriggeredEvent<*>)?.resource?.resource,
+            publication = publication ?: content.publication,
+            silent = ((this as? SubscribedEvent<*>)?.subscription as? StoredSubscription)?.declaration == NewestEvidence.DECLARATION,
+        )
 
     /** What the rules run with now for [event], or null when the publication of [lineage] is not the applied one. */
     private fun handling(
         event: Event,
         lineage: Lineage,
+        raised: OccurrenceEvidence,
         context: Context = Context.EMPTY.with(event),
     ): Handling? {
         val published = content
         val pin = lineage.publication?.let(::PublicationPin)
         if (pin?.holds(published) == false) return null
-        return Handling(event, lineage.origin, null, context, published, pin)
+        return Handling(event, lineage.origin, null, context, published, pin, raised.applied(published.publication))
     }
 
     /**
@@ -616,9 +732,13 @@ class EventRuntime(
                 everywhere = delivery.subject.takeIf { delivery.everywhere },
                 claims = delivery.claims,
             )
-        chains.start(delivery.subject, nameOf(event)) {
+        val received = received(delivery)
+        received.record(EvidenceStep.Received)
+        chains.start(delivery.subject, nameOf(event), evidence = received) {
             try {
-                result.complete(guard() ?: run(event, lineage))
+                val refusal = guard()
+                if (refusal != null) received.record(EvidenceStep.Dropped, refusal.reason.code)
+                result.complete(refusal ?: run(event, lineage, received))
             } finally {
                 // The chain failed or the engine stops: what ran before that is not known.
                 result.complete(Delivered.Unknown)
@@ -642,8 +762,13 @@ class EventRuntime(
     private suspend fun run(
         event: Event,
         lineage: Lineage,
+        received: OccurrenceEvidence,
     ): Delivered {
-        val handling = handling(event, lineage) ?: return PUBLICATION_CHANGED
+        val handling = handling(event, lineage, received)
+        if (handling == null) {
+            received.record(EvidenceStep.Dropped, EvidenceReasons.PUBLICATION_REPLACED)
+            return PUBLICATION_CHANGED
+        }
         val report = Report()
         val decision = decideOn(event, handling, report)
         wrote(decision.outcome)
@@ -687,20 +812,22 @@ class EventRuntime(
                 }
                 val subject = subjectOf(event)
                 val claims = subject?.let { holding.select(it) }.orEmpty()
+                val received = raised(event)
+                received.record(EvidenceStep.Received)
                 if (subject != null && subject != holding.engine && claims.isEmpty()) {
-                    dropped.unheld(event, subject)
+                    unheld(event, subject, received)
                     return
                 }
                 val lineage = Lineage(origin = origin, claims = claims)
-                val handling = checkNotNull(handling(event, lineage))
+                val handling = checkNotNull(handling(event, lineage, received))
                 val decision = decideOn(event, handling)
                 apply(decision.outcome)
                 wrote(decision.outcome)
                 if (subject != null && decision.outcome is Outcome.Allowed) {
-                    observation?.raised(decision.outcome.event, subject, claims, origin, graph.quickly)
+                    observation?.raised(received.id.id, decision.outcome.event, subject, claims, origin, graph.quickly)
                 }
                 if (decision.followUps.isEmpty() && afters.none { it.takes(decision.outcome.event) }) return
-                chains.start(subject, nameOf(event)) { after(handling, decision, lineage) }
+                chains.start(subject, nameOf(event), evidence = received) { after(handling, decision, lineage) }
             }
         }
 
@@ -709,16 +836,19 @@ class EventRuntime(
      * of its subject this engine holds. Its live values and its outcome belong to that engine.
      */
     private fun observed(
+        id: OccurrenceId,
         event: Event,
         origin: Origin?,
     ) {
         val subject = subjectOf(event) ?: return
         val claims = holding.select(subject).orEmpty()
-        if (claims.isEmpty()) return dropped.unheld(event, subject)
+        val received = evidence.occurrence(id, subject, event.called(null))
+        received.record(EvidenceStep.Received)
+        if (claims.isEmpty()) return unheld(event, subject, received)
         val lineage = Lineage(origin = origin, claims = claims)
-        chains.start(subject, nameOf(event)) {
+        chains.start(subject, nameOf(event), evidence = received) {
             if (!holding.stillHolds(claims)) return@start dropped.disconnected(event, subject)
-            after(checkNotNull(handling(event, lineage)), Decision(Outcome.Allowed(event), emptyList()), lineage)
+            after(checkNotNull(handling(event, lineage, received)), Decision(Outcome.Allowed(event), emptyList()), lineage)
         }
     }
 
@@ -738,14 +868,23 @@ class EventRuntime(
                 @Suppress("UNCHECKED_CAST")
                 plan as VerdictHandler<Event>
                 runs(plan, handling).map { run ->
+                    var ended: EvidenceStep? = null
+                    var why: String? = null
                     val verdict =
                         try {
-                            occurrence.decide(plan.onTimeout, expired = { report?.failed = true }) {
+                            occurrence.decide(
+                                plan.onTimeout,
+                                expired = {
+                                    report?.failed = true
+                                    ended = EvidenceStep.TimedOut
+                                },
+                            ) {
                                 // The verdict runs outside the chain's context, so the pin comes along here.
                                 withContext(handling.pin ?: EmptyCoroutineContext) {
                                     val values = run.resolve() ?: return@withContext pass()
                                     report?.began = true
-                                    plan.run(event, values)
+                                    run.record(EvidenceStep.Started)
+                                    plan.run(event, values).also { run.record(EvidenceStep.Finished) }
                                 }
                             }
                         } catch (
@@ -753,12 +892,72 @@ class EventRuntime(
                         ) {
                             report?.failed = true
                             log.log(Level.WARNING, "A verdict handler failed and counts as a pass.", failure)
+                            ended = EvidenceStep.Failed
+                            why = failure::class.java.name
                             pass()
                         }
+                    // A rule without its inputs told so itself, and its pass is no decision.
+                    if (ended != null || !run.skipped) {
+                        run.record(ended ?: verdict.step, why)
+                    }
                     Ranked(verdict, run.priority)
                 }
             }
-        return merge(event, ranked)
+        return merge(event, ranked).also { decision ->
+            if (ranked.isEmpty()) return@also
+            when (decision.outcome) {
+                is Outcome.Allowed -> handling.evidence.record(EvidenceStep.Allowed)
+                is Outcome.Denied -> handling.evidence.record(EvidenceStep.Denied)
+            }
+        }
+    }
+
+    private val Verdict.step: EvidenceStep
+        get() =
+            when (this) {
+                is Verdict.Allow -> EvidenceStep.Allowed
+                is Verdict.Deny -> EvidenceStep.Denied
+                is Verdict.Change -> EvidenceStep.Changed
+                is Verdict.Pass -> EvidenceStep.Passed
+            }
+
+    /** Runs [rule], which [record] tells how it went and what became of what it wrote. */
+    private suspend fun observed(
+        record: (EvidenceStep, String?) -> Unit,
+        rule: suspend () -> Unit,
+    ) {
+        record(EvidenceStep.Started, null)
+        try {
+            val writes = currentCoroutineContext()[Submissions]
+            if (writes == null) rule() else withContext(ObservedSubmissions(writes, record)) { rule() }
+        } catch (cancelled: CancellationException) {
+            record(EvidenceStep.Cancelled, null)
+            throw cancelled
+        }
+        record(EvidenceStep.Finished, null)
+    }
+
+    /** Runs what the verdicts of [decision] left to do once it was made. */
+    private suspend fun followUps(
+        handling: Handling,
+        decision: Decision<*>,
+        report: Report?,
+    ) {
+        decision.followUps.forEach { followUp ->
+            try {
+                handling.pin?.check(content)
+                report?.began = true
+                observed({ step, why -> handling.evidence.record(step, why ?: EvidenceReasons.FOLLOW_UP) }) { followUp() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (
+                @Suppress("TooGenericExceptionCaught") failure: Exception,
+            ) {
+                report?.failed = true
+                handling.evidence.record(EvidenceStep.Failed, failure::class.java.name)
+                log.log(Level.WARNING, "A follow up of ${handling.event::class.simpleName} failed.", failure)
+            }
+        }
     }
 
     private suspend fun after(
@@ -766,22 +965,11 @@ class EventRuntime(
         decision: Decision<*>,
         lineage: Lineage,
         report: Report? = null,
-    ) = withContext(ChainEmitter(handling.published, lineage) + (handling.pin ?: EmptyCoroutineContext)) {
-        val source = handling.event
-        decision.followUps.forEach { followUp ->
-            try {
-                handling.pin?.check(content)
-                report?.began = true
-                followUp()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (
-                @Suppress("TooGenericExceptionCaught") failure: Exception,
-            ) {
-                report?.failed = true
-                log.log(Level.WARNING, "A follow up of ${source::class.simpleName} failed.", failure)
-            }
-        }
+    ) = withContext(
+        ChainEmitter(handling.published, lineage.copy(causes = handling.evidence.asCause()), handling.evidence) +
+            (handling.pin ?: EmptyCoroutineContext),
+    ) {
+        followUps(handling, decision, report)
         val event = decision.outcome.event
         afters
             .filter { it.takes(event) && (decision.outcome is Outcome.Allowed || Param.Outcome in it.params) }
@@ -792,14 +980,15 @@ class EventRuntime(
                     try {
                         val values = run.resolve() ?: return@forEach
                         report?.began = true
-                        plan.run(event, values)
+                        observed(run::record) { plan.run(event, values) }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (
                         @Suppress("TooGenericExceptionCaught") failure: Exception,
                     ) {
                         report?.failed = true
-                        log.log(Level.WARNING, "An after handler on ${source::class.simpleName} failed.", failure)
+                        run.record(EvidenceStep.Failed, failure::class.java.name)
+                        log.log(Level.WARNING, "An after handler on ${handling.event::class.simpleName} failed.", failure)
                     }
                 }
             }
@@ -812,6 +1001,7 @@ class EventRuntime(
     internal inner class ChainEmitter(
         val published: EngineContent,
         private val lineage: Lineage,
+        private val evidence: OccurrenceEvidence,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
             val plan =
@@ -832,9 +1022,7 @@ class EventRuntime(
                 delivery ?: return SendResult.Refused(EventReason("delivery_unavailable", "This engine sends no events."))
             // An event about nobody happens on this engine.
             val subject = subjectOf(event) ?: graph.state.engine
-            return delivery
-                .send(event, subject, to, lineage.origin, lineage.publication, within = lineage.claimsOf(subject))
-                .await()
+            return delivery.send(event, subject, to, lineage).await()
         }
 
         /**
@@ -850,32 +1038,61 @@ class EventRuntime(
             val started = lineage.copy(origin = null)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
             targets
-                .map {
-                    ResourceIdentity<Entry>(
-                        it,
-                    )
-                }.mapNotNull(published::entry)
-                .filter { graph.await(AppliesTo(it.id, subject)) }
-                .forEach { linked ->
+                .mapNotNull { target ->
+                    published.entry(ResourceIdentity<Entry>(target)).also {
+                        if (it == null) skipped(target, EvidenceReasons.ENTRY_NOT_PUBLISHED, subject)
+                    }
+                }.filter { linked ->
+                    graph.await(AppliesTo(linked.id, subject)).also { applies ->
+                        if (!applies) skipped(linked.id.resource, EvidenceReasons.BOOK_DOES_NOT_APPLY, subject)
+                    }
+                }.forEach { linked ->
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
                     start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, started)
                 }
         }
+
+        private fun skipped(
+            target: ResourceId,
+            why: String,
+            subject: Identity,
+        ) = evidence.record(EvidenceStep.Skipped, why, entry = target, subject = subject)
     }
 
     private inner class Run(
+        val plan: HandlerPlan<*>,
         val values: List<Any?>,
-        val priority: Int,
         val context: EventBindings.BindingContext,
-        val pin: PublicationPin?,
-        val valid: suspend () -> Boolean,
+        val handling: Handling,
+        /** Why the rule may not run now after all, or null when it may. */
+        val blocked: suspend () -> String?,
     ) {
+        val priority: Int = values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY
+        private val pin: PublicationPin? get() = handling.pin
+
+        /** Whether [resolve] found that the rule does not run. */
+        @Volatile
+        var skipped = false
+            private set
+
+        fun record(
+            step: EvidenceStep,
+            why: String? = null,
+        ) = handling.evidence.record(step, why, plan, entryOf(values) ?: handling.evidence.what.entry, context.subject)
+
         suspend fun resolve(): List<Any?>? {
+            var why: String? = null
             val supplied =
                 graph.resolveInputs {
-                    if (valid()) context.resolve(context.layout.scopeValues(values)) else null
-                } ?: return null
+                    why = blocked()
+                    if (why == null) context.resolve(context.layout.scopeValues(values)) else null
+                }
+            if (supplied == null) {
+                skipped = true
+                record(EvidenceStep.Skipped, why ?: EvidenceReasons.MISSING_INPUT)
+                return null
+            }
             pin?.check(content)
             return values.toMutableList().also { resolved ->
                 context.layout.indices.zip(supplied).forEach { (index, value) ->
@@ -895,12 +1112,13 @@ class EventRuntime(
         val published: EngineContent,
         /** What the occurrence is held to when it is for one publication; else its rules read what is applied then. */
         val pin: PublicationPin?,
+        val evidence: OccurrenceEvidence,
     ) {
         /** This occurrence for the after handlers: [event] as the verdicts left it, and their [outcome]. */
         fun decided(
             event: Event,
             outcome: Outcome<*>,
-        ) = Handling(event, origin, outcome, context, published, pin)
+        ) = Handling(event, origin, outcome, context, published, pin, evidence)
     }
 
     private val Handling.reader: ResourceReader get() = pin?.let(graph::pinned) ?: graph.reader
@@ -914,7 +1132,11 @@ class EventRuntime(
         handling: Handling,
     ): List<Run> {
         val shape = shapes[handling.event::class]
-        val layout = bindings.availableLayout(plan, shape) ?: return emptyList()
+        val layout = bindings.availableLayout(plan, shape)
+        if (layout == null) {
+            handling.evidence.record(EvidenceStep.Skipped, EvidenceReasons.NOT_AVAILABLE_HERE, plan)
+            return emptyList()
+        }
         return layout
             .contexts(
                 subjectOf(handling.event),
@@ -923,7 +1145,10 @@ class EventRuntime(
                 runReads(),
                 handling.event,
                 identitiesOf(handling.event),
-            ).flatMap { context -> runs(plan, handling, context) }
+            ).ifEmpty {
+                handling.evidence.record(EvidenceStep.Skipped, EvidenceReasons.NOBODY_HERE, plan)
+                emptyList()
+            }.flatMap { context -> runs(plan, handling, context) }
     }
 
     /** Every combination of resolved parameters for [subject]: one run per candidate, none when a required one is missing. */
@@ -933,18 +1158,13 @@ class EventRuntime(
         context: EventBindings.BindingContext,
     ): List<Run> {
         val subject = context.subject
-        val live = liveKeyOf(handling.event)
+        val selections = handling.candidates(plan)
+        if (selections.isEmpty()) {
+            handling.evidence.record(EvidenceStep.Skipped, EvidenceReasons.NO_ENTRY, plan, subject = subject)
+        }
         val combinations =
-            plan
-                .candidateCombinations { param ->
-                    val about = if (param.ofEvent) handling.event::class else null
-                    handling.published
-                        .entries(
-                            param.entry,
-                            about,
-                        ).filter { param.matches(it, (handling.event as? SubscribedEvent<*>)?.subscription) }
-                        .filter { live == null || live.names(it.id, param) }
-                }.map { selected ->
+            selections
+                .map { selected ->
                     plan.params.mapIndexed { index, param ->
                         when (param) {
                             is Param.Identity, is Param.Value -> {
@@ -970,20 +1190,57 @@ class EventRuntime(
                         }
                     }
                 }.filter { values ->
-                    plan.params.zip(values).all { (param, value) ->
-                        param is Param.Identity || param is Param.Value ||
-                            param.optional ||
-                            value != null
+                    val missing =
+                        plan.params.zip(values).firstOrNull { (param, value) ->
+                            param !is Param.Identity && param !is Param.Value && !param.optional && value == null
+                        }
+                    if (missing != null) {
+                        handling.evidence.record(
+                            EvidenceStep.Skipped,
+                            missing.first.whenMissing,
+                            plan,
+                            entryOf(values) ?: handling.evidence.what.entry,
+                            subject,
+                        )
                     }
+                    missing == null
                 }
         return combinations.map { values ->
-            Run(values, values.filterIsInstance<Candidate<*>>().maxOfOrNull { it.priority } ?: EXTENSION_PRIORITY, context, handling.pin) {
-                plan.params.zip(values).all { (param, value) ->
-                    applies(param, value, handling, subject)
-                }
+            Run(plan, values, context, handling) {
+                plan.params.zip(values).firstNotNullOfOrNull { (param, value) -> blocks(param, value, handling, subject) }
             }
         }
     }
+
+    private fun Handling.candidates(plan: HandlerPlan<*>): List<Map<Int, PublishedEntry<*>?>> {
+        val live = liveKeyOf(event)
+        val subscription = (event as? SubscribedEvent<*>)?.subscription
+        return plan.candidateCombinations { param ->
+            val about = if (param.ofEvent) event::class else null
+            published
+                .entries(param.entry, about)
+                .filter { param.matches(it, subscription) }
+                .filter { live == null || live.names(it.id, param) }
+        }
+    }
+
+    private val Param.whenMissing: String
+        get() =
+            when (this) {
+                is Param.Origin -> EvidenceReasons.MISSING_ORIGIN
+                is Param.Triggered -> EvidenceReasons.ENTRY_NOT_PUBLISHED
+                else -> EvidenceReasons.MISSING_INPUT
+            }
+
+    /** The entry a rule with [values] runs for: the first it asks for. */
+    private fun entryOf(values: List<Any?>): ResourceId? =
+        values.firstNotNullOfOrNull { value ->
+            when (value) {
+                is Candidate<*> -> value.resource.resource
+                is Triggered<*> -> value.resource.resource
+                else -> null
+            }
+        }
 
     /** The live value a lifecycle [event] is about, with its shape, or null for any other event. */
     private fun liveKeyOf(event: Event): LiveSubject? {
@@ -1000,28 +1257,35 @@ class EventRuntime(
             ?.let { LiveSubject.of(it, value) }
     }
 
-    private suspend fun applies(
+    /** Why [value] keeps the rule from running for [subject] now, or null when it does not. */
+    private suspend fun blocks(
         param: Param,
         value: Any?,
         handling: Handling,
         subject: Identity?,
-    ): Boolean =
+    ): String? =
         when {
             param is Param.Candidate && value is Candidate<*> -> {
                 val current = (if (handling.pin == null) content else handling.published).entry(value.resource)
-                current != null && param.entry.isInstance(current.entry) &&
-                    param.matches(current, (handling.event as? SubscribedEvent<*>)?.subscription) &&
-                    graph.await(AppliesTo(current.id, subject))
+                val published =
+                    current != null && param.entry.isInstance(current.entry) &&
+                        param.matches(current, (handling.event as? SubscribedEvent<*>)?.subscription)
+                if (published) bookBlocks(current.id, subject) else EvidenceReasons.ENTRY_NOT_PUBLISHED
             }
 
             param is Param.Triggered && value is Triggered<*> -> {
-                graph.await(AppliesTo(value.resource, subject))
+                bookBlocks(value.resource, subject)
             }
 
             else -> {
-                true
+                null
             }
         }
+
+    private suspend fun bookBlocks(
+        entry: ResourceIdentity<*>,
+        subject: Identity?,
+    ): String? = EvidenceReasons.BOOK_DOES_NOT_APPLY.takeUnless { graph.await(AppliesTo(entry, subject)) }
 
     private fun resolve(
         param: Param,

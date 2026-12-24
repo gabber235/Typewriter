@@ -41,6 +41,9 @@ internal class DemandedKeys {
     @Synchronized
     fun any(declaration: String): Boolean = declaration in byType
 
+    @Synchronized
+    fun of(declaration: String): List<LiveKey<*>> = byType[declaration]?.toList().orEmpty()
+
     /** The keys of [shape]'s type an event about [identities] can say something of: all, when it names no key. */
     @Synchronized
     fun about(
