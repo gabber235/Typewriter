@@ -73,7 +73,7 @@ AsyncValue<List<OnlinePlayer>> onlinePlayers(Ref ref, AuthoringScope scope) {
           .sortedBy((player) => player.name.toLowerCase()),
     ),
     skir.WatchedState_unavailableWrapper(value: final reason) => _unknown(
-      reason.message,
+      reason.code == "no_producer" ? "Players unavailable" : reason.message,
     ),
     _ => const AsyncValue.loading(),
   };

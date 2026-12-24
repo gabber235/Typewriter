@@ -51,8 +51,7 @@ final class FakeEngines {
   var _picks = 0;
   var _runs = 1;
 
-  /// What the engines answer for each live type but the players, which [join]
-  /// and [leave] tell.
+  /// Explicit answers override the default player list from [join] and [leave].
   final _live = <skir.TypeDefinitionId, skir.WatchedState>{};
 
   /// The player who shares with the tab, by tab.
@@ -102,10 +101,14 @@ final class FakeEngines {
   }
 
   /// No engine can say what the live values of [type] are, because of [reason].
-  void failToRead(skir.TypeDefinitionId type, String reason) => _answerLive(
+  void failToRead(
+    skir.TypeDefinitionId type,
+    String reason, {
+    String code = "unreachable",
+  }) => _answerLive(
     type,
     skir.WatchedState.wrapUnavailable(
-      skir.EventReason(code: "unreachable", message: reason),
+      skir.EventReason(code: code, message: reason),
     ),
   );
 
@@ -376,9 +379,9 @@ final class FakeEngines {
   void _sendValues(_View view, {skir.TypeDefinitionId? only}) {
     for (final watch in view.watches) {
       if (only != null && watch.type != only) continue;
-      final state = watch.type == OnlinePlayer.type
-          ? _players
-          : _live[watch.type];
+      final state =
+          _live[watch.type] ??
+          (watch.type == OnlinePlayer.type ? _players : null);
       if (state == null) continue;
       _send(
         view,

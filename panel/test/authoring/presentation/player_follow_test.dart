@@ -336,6 +336,22 @@ void main() {
     expect(find.text("Steve"), findsOneWidget);
   });
 
+  testWidgets("a missing player list is distinct from an empty one", (
+    tester,
+  ) async {
+    final panel = await openRealm(tester, players: []);
+    expect(selectorLabel("Choose player"), findsOneWidget);
+
+    panel.world.requireEngines.failToRead(
+      OnlinePlayer.type,
+      "No producer",
+      code: "no_producer",
+    );
+    await panel.settle();
+    expect(selectorLabel("Players unavailable"), findsOneWidget);
+    expect(selectorLabel("Choose player"), findsNothing);
+  });
+
   testWidgets("a user who may not see the players is told so", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
