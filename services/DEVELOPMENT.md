@@ -49,11 +49,11 @@ Verify the Loader distribution:
 ./gradlew :loader-distribution:verifyDistribution
 ```
 
-Regenerate contracts from the repository root. The output is ignored by Git and never committed;
-every `cargo xtask check` regenerates it first when its inputs changed.
+For direct Gradle work, generate the service contracts and fixtures from the repository root.
+Git ignores the output. `cargo xtask check services` already refreshes these files when needed.
 
 ```shell
-cargo xtask generate
+cargo xtask generate services
 ```
 
 Never add another nested Gradle root for a normal service project. `services/settings.gradle.kts` rejects it.
