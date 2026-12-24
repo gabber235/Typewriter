@@ -172,21 +172,17 @@ data class FixtureCoinPrize(
     val coins: Int,
 ) : FixturePrize
 
-/** Comes back whenever [every] has gone by since 1970. The schedules a creator uses are Basic's. */
+/** Comes back [every] after the moment it is asked about, so a wrong moment shifts all that follow. */
 @TypewriterType(id = "fb14d70a3ae14fe4843c28857c448c4f")
 data class FixtureRounds(
     val every: Duration,
 ) : Recurrence {
-    override fun next(moment: Instant): Instant = latest(moment - every, moment) + every
+    override fun next(moment: Instant): Instant = moment + every
 
     override fun latest(
         moment: Instant,
         now: Instant,
-    ): Instant =
-        maxOf(
-            moment,
-            Instant.fromEpochMilliseconds(now.toEpochMilliseconds() / every.inWholeMilliseconds * every.inWholeMilliseconds),
-        )
+    ): Instant = generateSequence(moment, ::next).takeWhile { it <= now }.last()
 }
 
 /** An entry of the core static page that exports its stock, so a formula naming it reads that field. */

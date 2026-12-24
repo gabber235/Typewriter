@@ -58,7 +58,6 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
@@ -237,7 +236,7 @@ private suspend fun market(
     }
 }
 
-/** What the realm does on a schedule. It is Thursday 24 December 2026, 18:00, and a week starts on Thursday at midnight. */
+/** What the realm does on a schedule. It is 24 December 2026, 18:00, when the market is published. */
 val CalendarEventsTest by testSuite {
     test("a published offer rotates each week at the same moment while nobody plays, also when the realm restarts") {
         market("weekly") {
@@ -247,7 +246,7 @@ val CalendarEventsTest by testSuite {
 
             after(1.days)
             held("rotations") shouldBe 1
-            held("last") shouldBe Instant.parse("2026-12-31T00:00:00Z")
+            held("last") shouldBe Instant.parse("2026-12-31T18:00:00Z")
             val offer = held("offer")
             restart()
             after(6.days)
@@ -255,7 +254,7 @@ val CalendarEventsTest by testSuite {
 
             after(1.days)
             held("rotations") shouldBe 2
-            held("last") shouldBe Instant.parse("2027-01-07T00:00:00Z")
+            held("last") shouldBe Instant.parse("2027-01-07T18:00:00Z")
             held("offer") shouldNotBe offer
             refusals.shouldBeEmpty()
         }
@@ -269,14 +268,18 @@ val CalendarEventsTest by testSuite {
             restart()
             after(0.seconds)
             held("rotations") shouldBe 1
-            held("last") shouldBe Instant.parse("2027-01-21T00:00:00Z")
+            held("last") shouldBe Instant.parse("2027-01-21T18:00:00Z")
+            // Two days late does not make the next one two days late.
+            waitsFor() shouldBe JavaInstant.parse("2027-01-28T18:00:00Z")
+            after(5.days)
+            held("last") shouldBe Instant.parse("2027-01-28T18:00:00Z")
 
             time += 1000.days
             restart()
             after(0.seconds)
-            held("rotations") shouldBe 2
-            held("last") shouldBe Instant.parse("2029-10-18T00:00:00Z")
-            waitsFor() shouldBe JavaInstant.parse("2029-10-25T00:00:00Z")
+            held("rotations") shouldBe 3
+            held("last") shouldBe Instant.parse("2029-10-18T18:00:00Z")
+            waitsFor() shouldBe JavaInstant.parse("2029-10-25T18:00:00Z")
         }
     }
 
@@ -293,7 +296,7 @@ val CalendarEventsTest by testSuite {
 
             after(0.seconds)
             held("rotations") shouldBe 2
-            held("last") shouldBe Instant.parse("2027-01-14T00:00:00Z")
+            held("last") shouldBe Instant.parse("2027-01-14T18:00:00Z")
         }
     }
 
@@ -356,10 +359,10 @@ val CalendarEventsTest by testSuite {
             release(Market.DAILY)
             after(0.seconds)
             held("rotations") shouldBe 2
-            waitsFor() shouldBe JavaInstant.parse("2027-01-08T00:00:00Z")
-            after(6.hours)
+            waitsFor() shouldBe JavaInstant.parse("2027-01-08T18:00:00Z")
+            after(1.days)
             held("rotations") shouldBe 3
-            held("last") shouldBe Instant.parse("2027-01-08T00:00:00Z")
+            held("last") shouldBe Instant.parse("2027-01-08T18:00:00Z")
         }
     }
 
@@ -386,7 +389,7 @@ val CalendarEventsTest by testSuite {
 
             release(Market.WEEKLY)
             after(0.seconds)
-            waitsFor() shouldBe JavaInstant.parse("2027-01-28T00:00:00Z")
+            waitsFor() shouldBe JavaInstant.parse("2027-01-30T18:00:00Z")
             time += 7.days
             admit()
             save(Market.CLOSED)
@@ -443,7 +446,7 @@ val CalendarEventsTest by testSuite {
             held("offer") shouldBe null
             after(7.days)
             refusals shouldBe listOf("Too many", "Too many")
-            waitsFor() shouldBe JavaInstant.parse("2027-01-14T00:00:00Z")
+            waitsFor() shouldBe JavaInstant.parse("2027-01-14T18:00:00Z")
         }
     }
 
