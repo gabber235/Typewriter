@@ -21,4 +21,9 @@ val StableRandomTest by testSuite {
         stableRandom("a", "bc").nextLong() shouldNotBe long
         stableRandom("abc").nextLong() shouldNotBe long
     }
+
+    test("an identity has one name, and another identity has another") {
+        stableId("ab", "c") shouldBe stableId("ab", "c")
+        stableId("a", "bc") shouldNotBe stableId("ab", "c")
+    }
 }

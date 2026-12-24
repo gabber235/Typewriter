@@ -105,7 +105,7 @@ interface FormulaCall : EvaluationValues {
     /** The time of the evaluation making this call, in whole milliseconds. Fails with [FormulaFailure.NoTime] where there is none. */
     val now: Instant
 
-    /** The random stream of the evaluation making this call. */
+    /** The random stream of the evaluation making this call. Fails with [FormulaFailure.NoRun] where nothing runs yet. */
     val random: Random
 
     /** How many steps the evaluation making this call has left; a call outside an evaluation has no bound. */
@@ -132,6 +132,9 @@ sealed interface FormulaFailure {
 
     /** The formula reads the clock where nothing runs yet, as while it is written, so it has no answer. Not an error. */
     data object NoTime : FormulaFailure
+
+    /** The formula rolls anew for each event or chain and none runs it yet, as while it is written. Not an error. */
+    data object NoRun : FormulaFailure
 
     /** Definitions that read each other, sorted, so every member of the loop gives the same failure. */
     data class Cycle(

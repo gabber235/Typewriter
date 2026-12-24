@@ -2,9 +2,12 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
+import com.typewritermc.engine.events.ChainSeed
 import com.typewritermc.events.ConfigurationRoot
+import com.typewritermc.events.OccurrenceId
 import com.typewritermc.events.RecordRoot
 import com.typewritermc.events.ResourceReader
+import com.typewritermc.events.Triggered
 import com.typewritermc.events.Values
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.readType
@@ -20,12 +23,13 @@ import com.typewritermc.formula.values.ConfigurationCursor
 import com.typewritermc.formula.values.ConfigurationRequirements
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.EvaluateConfiguration
+import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueSource
+import com.typewritermc.formula.values.asked
 import com.typewritermc.formula.values.storedAt
-import com.typewritermc.formula.values.timed
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
@@ -60,7 +64,8 @@ interface EntryReads {
  * The one entry reader of an engine. A value is read at the location of the scope's resource and path, so a scope that
  * outlives its publication reads the one applied now: a plain value as stored, decoded as its declared type, a `Var` as
  * its value for the scope through [Evaluate], its formula given the scope's subject as `protagonist` and each other
- * context parameter the record of its type from the scope's context, such as the `event`. Nothing stored reads as null.
+ * context parameter the record of its type from the scope's context, such as the `event`. What it rolls comes from the
+ * event or chain the scope is of. Nothing stored reads as null.
  * A formula with problems or a failed evaluation throws [FormulaReadException], which fails the handler or derive.
  */
 class EntryValueReader(
@@ -108,7 +113,7 @@ class EntryValueReader(
                         is Values<*> -> scope
                         is ConfigurationRoot -> scope.entry
                     }
-                field.evaluate(facts, { now }, invocation, entry?.resource?.path ?: InstancePath()) { parameter, environment ->
+                field.evaluate(facts, { now }, entry.run(), invocation, entry?.resource?.path ?: InstancePath()) { parameter, environment ->
                     val current = entry ?: throw FormulaReadException("No entry supplies ${parameter.name}.")
                     current.contextValue(parameter, environment)
                 }
@@ -138,8 +143,8 @@ class EntryValueReader(
 /**
  * The value at [at] in the applied publication, read through [facts] for what is kept: null when nothing is stored there,
  * a plain value as stored, a `Var` as its value through [Evaluate], each context parameter its formula declares given by
- * [contextOf] and what reads the clock evaluated at the [EngineTime]. A formula with problems or a failed evaluation
- * throws [FormulaReadException], naming [owner].
+ * [contextOf] and what reads the clock evaluated at the [EngineTime]. The answer is kept, so what rolls does so once. A
+ * formula with problems or a failed evaluation throws [FormulaReadException], naming [owner].
  */
 context(values: QueryReads<EngineState>)
 internal fun valueAt(
@@ -148,7 +153,7 @@ internal fun valueAt(
     owner: String,
     instance: InstancePath = InstancePath(),
     contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
-): Any? = entryField(at, owner)?.evaluate(facts, { facts.read(EngineTime) }, instance = instance, contextOf = contextOf)
+): Any? = entryField(at, owner)?.evaluate(facts, { facts.read(EngineTime) }, FormulaRun.Once, instance = instance, contextOf = contextOf)
 
 /**
  * What a formula reads that is asked of someone rather than by a chain, such as a book's condition or an audience's
@@ -214,6 +219,7 @@ internal class FieldRead(
     fun evaluate(
         facts: QueryReads<EngineState>,
         time: () -> Instant,
+        run: FormulaRun,
         invocation: Invocation? = null,
         instance: InstancePath = InstancePath(),
         contextOf: (FunctionParameterUse, SourceEvaluationEnvironment) -> Any?,
@@ -224,15 +230,15 @@ internal class FieldRead(
         if (invocation != null && invocation.type != signature) throw FormulaReadException("The signature of $owner changed.")
         val site = facts.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at }
         val checked = site?.let { facts.read(CheckFormula(it.at, defaultsOf)) }
-        val environment = SourceEvaluationEnvironment(values, time = time)
+        val environment = SourceEvaluationEnvironment(values, time = time, place = at, run = run)
         if (site?.changes == true) return changes(site.expected.context, checked, environment, instance, contextOf)
         val context = inputs(facts, site, checked).associate { it.name to contextOf(it, environment) }
         val evaluated =
-            timed(time) { now ->
+            asked(time, run) { now, rolled ->
                 if (cursor == null) {
-                    Evaluate(at, context, now = now)
+                    Evaluate(at, context, now = now, run = rolled)
                 } else {
-                    EvaluateConfiguration(cursor, context, now)
+                    EvaluateConfiguration(cursor, context, now, rolled)
                 }
             }
         val result =
@@ -317,6 +323,15 @@ private fun RecordRoot.stored(path: ValuePath): DataValue? =
         is Values<*> -> values.read(StoredAt(locationOf(path)))?.second
         is ConfigurationRoot -> storedField(path)
     }
+
+/**
+ * What the formulas of this scope roll from: its chain for a step of one, the event for an entry asked about it. Any other
+ * scope is of nothing that happens again.
+ */
+private fun Values<*>?.run(): FormulaRun {
+    val id = if (this is Triggered) context.get(ChainSeed::class)?.chain else this?.context?.get(OccurrenceId::class)?.value
+    return id?.let(FormulaRun::Of) ?: FormulaRun.Once
+}
 
 private fun Values<*>.locationOf(path: ValuePath): ValueLocation = ValueLocation.of(resource.resource.toSkir()).append(path)
 

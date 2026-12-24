@@ -534,6 +534,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Occurrence**: one real happening that may reach several sources; sources of the same meaning join it. See [events-and-handlers.md](events-and-handlers.md#occurrences-and-dedupe).
 
+**`OccurrenceId`**: the id a `Sink` gives one event, kept in the context of its handlers and chains; `Candidate` fields and the seed of a chain roll from it. See [events-and-handlers.md](events-and-handlers.md#the-seed-of-a-chain).
+
 **`OfferedKey`**: hold naming the one key a player's press goes to now and the event it emits; not counted in clashes. See [dialogue.md](dialogue.md#6-the-key).
 
 **Offline changes**: stored data changing while its protagonist is offline; stored only handlers run on the realm, live handlers may miss it. See [stored-data.md](stored-data.md#offline-changes).

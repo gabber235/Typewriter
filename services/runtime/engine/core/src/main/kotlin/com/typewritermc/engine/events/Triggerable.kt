@@ -6,6 +6,7 @@ import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.events.Emitter
 import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.OccurrenceId
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.Values
 import com.typewritermc.formula.Var
@@ -52,6 +53,7 @@ private suspend fun Values<Linking>.follow(
     selected: Collection<Ref<SequenceTriggers.Entry, SequenceEntry>>?,
 ) {
     val alternatives = if (result is Refused) refused() else emptySet()
+    val context = seeded()
     result.advance(
         context,
         alternatives.isNotEmpty(),
@@ -62,6 +64,14 @@ private suspend fun Values<Linking>.follow(
             subject?.let { chain?.chat(it)?.send(message) }
         },
     )
+}
+
+/** This scope's context with the seed of the chain it goes on with: the one it runs in, or a new one of this entry. */
+private fun Values<*>.seeded(): Context {
+    val occurrence = context.get(OccurrenceId::class)
+    val subject = subject
+    if (occurrence == null || subject == null || context.get(ChainSeed::class) != null) return context
+    return context.with(ChainSeed.of(occurrence, resource, subject))
 }
 
 internal suspend fun Attempt.advance(
@@ -81,7 +91,8 @@ internal suspend fun Attempt.advance(
 /**
  * Fires these links for [subject] with [context]; an entry that picks which of its links go on fires its chosen ones
  * this way. A link into an entry the chain's publication does not hold is skipped. A link listed several times starts
- * its entry that many times, while a start equal to one from another event in the same tick merges into it.
+ * its entry that many times, each rolling for itself, while a start equal to one from another event in the same tick
+ * merges into it and rolls as that one does.
  */
 suspend fun Collection<Ref<*, SequenceEntry>>.fire(
     context: Context,

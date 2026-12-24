@@ -1,13 +1,21 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.field
+import com.typewritermc.engine.audiences.criterion
+import com.typewritermc.engine.audiences.formulaAudienceEntry
+import com.typewritermc.engine.audiences.name
 import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.formula
+import com.typewritermc.engine.events.formulaEventEntry
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.library.book
+import com.typewritermc.library.condition
 import com.typewritermc.library.library
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmFixture
@@ -126,6 +134,63 @@ val RolledOnceTest by testSuite {
         withSetup(event, catalog = routeFixtureCatalog) { signal ->
             settle()
             found(signal).shouldBeEmpty()
+        }
+    }
+
+    test("a field of an entry rolls for every event, so it is neither warned about nor refused for one roll") {
+        val events =
+            setup("rolled-each-event") {
+                library {
+                    books.book("loot") {
+                        pages.sequencePage("loot") {
+                            // Half of these divide by zero for the roll their place alone would give.
+                            List(16) { number ->
+                                elements
+                                    .eventEntry<FixtureHappening>("signal $number", FixtureHappeningDefinition.id.use()) {
+                                        name("signal $number")
+                                        condition(Var.Computed(Formula("10 / random(0, 1) > 3")))
+                                    }.id
+                                    .toSkir()
+                            }
+                        }
+                    }
+                }
+            }
+        withSetup(events, catalog = routeFixtureCatalog) { signals ->
+            settle()
+            signals.flatMap(::found).shouldBeEmpty()
+        }
+    }
+
+    test("what is asked about a player and kept rolls once, so it is warned about") {
+        val kept =
+            setup("rolled-and-kept") {
+                library {
+                    val book =
+                        books.book("loot") {
+                            condition(Var.Computed(Formula("chance(0.5)")))
+                            pages.manifestPage("audiences") {
+                                elements.formulaAudienceEntry("lucky") {
+                                    name("lucky")
+                                    criterion(Var.Computed(Formula("chance(0.5)")))
+                                }
+                            }
+                            pages.sequencePage("events") {
+                                elements.formulaEventEntry("turned") {
+                                    name("turned")
+                                    formula(Var.Computed(Formula("chance(0.5)")))
+                                }
+                            }
+                        }
+                    book
+                }
+            }
+        withSetup(kept, catalog = routeFixtureCatalog) {
+            settle()
+            checks
+                .findings()
+                .flatMap { it.findings }
+                .count { it.code == "rolled_once" } shouldBe 3
         }
     }
 }

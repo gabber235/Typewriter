@@ -9,6 +9,7 @@ import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
+import com.typewritermc.live.DecidesLive
 import com.typewritermc.live.Watched
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Changes
@@ -30,7 +31,8 @@ data class FormulaEventEntry(
     override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
     override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
-) : Triggerable
+) : Triggerable,
+    DecidesLive
 
 @Rule
 suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>) {

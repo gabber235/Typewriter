@@ -6,8 +6,10 @@ import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterRelationFamily
 
 /**
- * A resource whose formulas decide the live values about it, as the criterion of an audience decides who is in it. A
- * formula of it that needs one of those values, also through other resources, has no answer and is refused at publish.
+ * A resource whose formulas decide the live values about it, as the criterion of an audience decides who is in it, and
+ * as an entry whose formula is watched decides what it gives now. A formula of it that needs one of those values, also
+ * through other resources, has no answer and is refused at publish. The answers are kept rather than asked for each
+ * event, so one that rolls keeps its roll, and the creator is warned.
  */
 @TypewriterRecordContract
 interface DecidesLive : Resource

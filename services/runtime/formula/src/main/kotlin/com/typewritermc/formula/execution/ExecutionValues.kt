@@ -24,6 +24,7 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.NamedAs
@@ -84,6 +85,8 @@ class ExecutionValues(
     private val owners: Map<ResourceId, ResourceId> = emptyMap(),
     /** When this run evaluates; without it, a formula that reads the clock has no answer. */
     val now: Instant? = null,
+    /** What the fields read here roll from. */
+    private val rolls: FormulaRun = FormulaRun.Once,
 ) : ValueSource,
     ValueReads {
     override val catalog: CheckedCatalog = PublishedCatalog(catalog)
@@ -136,7 +139,7 @@ class ExecutionValues(
     private fun environment(
         reads: QueryReads<ValueSource>,
         context: Map<String, Any?> = emptyMap(),
-    ) = SourceEvaluationEnvironment(reads, context, time)
+    ) = SourceEvaluationEnvironment(reads, context, time, run = rolls)
 
     /** The entries that run for each change of a variable, by that variable. */
     val subscribers: Map<ResourceId, List<ResourceId>> by lazy {
@@ -197,19 +200,22 @@ class ExecutionValues(
     private val time: (() -> Instant)? = now?.let { { it } }
 
     /**
-     * One run at [now]. It owns its graph and its tracked row callback. Cached publications never retain a transaction view.
+     * One run at [now], whose fields roll from [rolls]. It owns its graph and its tracked row callback. Cached publications
+     * never retain a transaction view.
      */
     fun withStoredRows(
         now: Instant?,
+        rolls: FormulaRun = FormulaRun.Once,
         read: (skirout.editor.v1.stored.StoredPlace) -> DataValue?,
-    ): ExecutionValues = run(now, rows = read)
+    ): ExecutionValues = run(now, rolls, rows = read)
 
     /** The same publication for one run, which reads its rows through [rows] or as [tx] has changed them so far. */
     private fun run(
         now: Instant?,
+        rolls: FormulaRun = FormulaRun.Once,
         rows: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
         tx: GuardedTransaction? = null,
-    ) = ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, rows, tx, owners, now)
+    ) = ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, rows, tx, owners, now, rolls)
 
     fun read(
         at: ValueLocation,
@@ -229,7 +235,7 @@ class ExecutionValues(
             }
             val environment = environment(reads)
             val context = context(at, site, checked, inputs, environment)
-            when (val result = with(reads) { evaluated(at, context, time) }) {
+            when (val result = with(reads) { evaluated(at, context, time, rolls) }) {
                 is Evaluation.Value -> {
                     val held = if (declared.isVar()) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
                     binding(held).fromValueAny(environment.force(result.value), environment)

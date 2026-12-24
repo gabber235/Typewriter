@@ -111,34 +111,44 @@ context(reads: QueryReads<ValueSource>)
 fun Deferred.value(
     context: Map<String, Any?> = emptyMap(),
     time: (() -> Instant)? = null,
-): Any? = evaluated(at, context, time).orThrowDependency(at)
+    run: FormulaRun? = null,
+): Any? = evaluated(at, context, time, run).orThrowDependency(at)
 
 /**
  * What evaluating the value at [at] gives, with the [context] values the formula there declares. [time] is called only
- * when something there reads the clock.
+ * when something there reads the clock, and [run] is used only when something there rolls.
  */
 context(reads: QueryReads<ValueSource>)
 fun evaluated(
     at: ValueLocation,
     context: Map<String, Any?> = emptyMap(),
     time: (() -> Instant)? = null,
+    run: FormulaRun? = null,
 ): Evaluation<Any?> {
     val inputs = declared(at, context)
-    return timed(time) { Evaluate(at, inputs, now = it) }
+    return asked(time, run) { now, rolled -> Evaluate(at, inputs, now = now, run = rolled) }
 }
 
 /**
- * The answer of [key] without a time, or at [time] when it needs one, so what does not depend on the clock keeps one
- * result however often it is read.
+ * The answer of [key], given a [time] and a [run] only once it says it needs them, so what neither reads the clock nor
+ * rolls keeps one result however often it is read.
  */
 context(reads: QueryReads<ValueSource>)
-fun timed(
+fun asked(
     time: (() -> Instant)?,
-    key: (Instant?) -> Query<ValueSource, Evaluation<Any?>>,
+    run: FormulaRun?,
+    key: (Instant?, FormulaRun?) -> Query<ValueSource, Evaluation<Any?>>,
 ): Evaluation<Any?> {
-    val timeless = reads.read(key(null))
-    if (time == null || (timeless as? Evaluation.Failed)?.reason != FormulaFailure.NoTime) return timeless
-    return reads.read(key(time()))
+    var now: Instant? = null
+    var rolled: FormulaRun? = null
+    while (true) {
+        val answer = reads.read(key(now, rolled))
+        when ((answer as? Evaluation.Failed)?.reason) {
+            FormulaFailure.NoTime if now == null && time != null -> now = time()
+            FormulaFailure.NoRun if rolled == null && run != null -> rolled = run
+            else -> return answer
+        }
+    }
 }
 
 /** Of the [context] values, those the formula at [at] declares. */
@@ -165,7 +175,8 @@ private fun declared(
 /**
  * The value of an evaluation a formula reads. A failure or a value that was not evaluated has its own finding at its
  * source, so the reader fails with Dependency, which reports nothing. A reader that is a member of a cycle never sees
- * the cycle's value: the graph gives it its own recovery value. A value that needs a time makes its reader need one.
+ * the cycle's value: the graph gives it its own recovery value. A value that needs a time or a run makes its reader
+ * need one.
  */
 fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
     when (this) {
@@ -174,8 +185,8 @@ fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
         }
 
         is Evaluation.Failed -> {
-            // No live value and no time are not faults of the value read, so every reader up the line sees them as they are.
-            val passes = reason is FormulaFailure.NoValue || reason == FormulaFailure.NoTime
+            // These are not faults of the value read, so every reader up the line sees them as they are.
+            val passes = reason is FormulaFailure.NoValue || reason == FormulaFailure.NoTime || reason == FormulaFailure.NoRun
             throw FailedEvaluation(if (passes) reason else FormulaFailure.Dependency(at.resource))
         }
 

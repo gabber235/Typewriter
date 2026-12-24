@@ -435,11 +435,25 @@ Forwarding is declared by the trigger type: the extension marks it forwardable.
 Context is a typed bag of produced records that always passes along the chain. It only grows.
 
 - **Entry records** are keyed by producing entry plus type (`smith_question.chosen.index`, short form `chosen.index` when only one is reachable). They are add only.
-- **Global records** are keyed by type only and describe the chain as a whole (random seed, interacting entity instance). They may be replaced (newest wins), never removed.
+- **Global records** are keyed by type only and describe the chain as a whole (its [seed](#the-seed-of-a-chain), the interacting entity instance). They may be replaced (newest wins), never removed.
 
 An entry declares what it produces through `produces { }` in its `dynamic()` ([formula-language.md](formula-language.md)); a Kotlin entry gets that call generated from its declaration. `fire` only accepts the declared record types and adds them to the context, and later formulas in the chain read them with checking and autocomplete (`chat.message`). When several paths reach an entry, a record is non null if every path provides it, otherwise nullable (`chat?.message`).
 
 Steps keep their context on the step (stored, so it survives server moves) and can add to it while running.
+
+### The seed of a chain
+
+Every event gets an `OccurrenceId` from its `Sink`, or from the runtime when code emits it or a follow up raises it. It travels in the context of that event's handlers, never as an event field, and a chain keeps the one that started it. The first link a candidate fires turns it into the chain's seed: a stable id over the occurrence, the entry and the subject. From there:
+
+| What | Rolls |
+| --- | --- |
+| Two entries on one event, or one entry for two players | Apart |
+| Fields read along one chain, also after a loop | The same |
+| `random()` in a handler, such as the draw of a gate | Again at each step |
+| One link fired several times by one step | Each start apart |
+| Equal starts of two events in one tick | They merge into one chain, which rolls as the first |
+
+The seed takes no part in the merge, so giving chains their own rolls does not split chains that merged before. The realm rolls the condition of a stored event from the key of its work.
 
 ### `Triggerable` and `complete`
 
