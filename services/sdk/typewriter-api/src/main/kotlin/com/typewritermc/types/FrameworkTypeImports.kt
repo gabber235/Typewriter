@@ -11,6 +11,7 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.VariableSubscriber
+import com.typewritermc.time.Recurrence
 
 @TypewriterTypeImports(
     com.typewritermc.identity.Identity::class,
@@ -26,6 +27,7 @@ import com.typewritermc.events.VariableSubscriber
     StoredVariable::class,
     VariableSubscriber::class,
     DeadlineSubscriber::class,
+    Recurrence::class,
     Event::class,
     CancelableEvent::class,
     SubscribedEvent::class,
