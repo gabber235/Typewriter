@@ -184,7 +184,7 @@ val ChangesFieldTest by testSuite {
                 .fromJsonCode(operation.inputs.getValue("protagonist"))
         captured.actualType shouldBe ProtagonistDefinition.id.use()
         codec.write(codec.encode(operation)) shouldBe operation
-        operation.guarded shouldBe true
+        values.execution.canRefuse(codec.inputs(codec.encode(operation))) shouldBe true
     }
 
     test("a global variable keeps a single address when read from a player event") {

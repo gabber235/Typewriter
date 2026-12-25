@@ -30,6 +30,8 @@ import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.StandardTypes
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.compiled_content.CompiledExport
+import skirout.editor.v1.compiled_content.StoredExport
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.RuleOrigin
@@ -78,8 +80,7 @@ data class HookFailure(
 data class DynamicOutput(
     val levels: Map<ScopeTarget, LevelSaid>,
     val eaches: List<EachDeclaration>,
-    val exports: ValueLocation?,
-    val stored: Boolean,
+    val export: CompiledExport?,
     val failures: List<HookFailure>,
 )
 
@@ -112,8 +113,7 @@ internal data class ItemPick(
 internal class DynamicOutputBuilder {
     private val levels = linkedMapOf<ScopeTarget, LevelBuilder>()
     private val eaches = mutableListOf<EachDeclaration>()
-    private var exports: ValueLocation? = null
-    private var stored = false
+    private var export: CompiledExport? = null
     private val failures = mutableListOf<HookFailure>()
 
     /** Runs the [index]th [hook] on [resource]; with [item], only that item's block says anything. */
@@ -130,14 +130,11 @@ internal class DynamicOutputBuilder {
             hook.run(said, binding)
             said.levels.forEach { (target, level) -> levels.getOrPut(target) { LevelBuilder() }.addAll(level) }
             eaches += said.eaches
-            said.exports?.let {
-                exports = it
-                stored = said.stored
-            }
+            said.export?.let { export = it }
         }) { failure -> failures += HookFailure(hook.origin, failure.message ?: failure::class.simpleName.orEmpty()) }
     }
 
-    fun build(): DynamicOutput = DynamicOutput(levels.mapValues { it.value.build() }, eaches, exports, stored, failures)
+    fun build(): DynamicOutput = DynamicOutput(levels.mapValues { it.value.build() }, eaches, export, failures)
 }
 
 /**
@@ -153,8 +150,7 @@ private class HookRun(
     AuthoredReads by reads {
     val levels = linkedMapOf<ScopeTarget, LevelBuilder>()
     val eaches = mutableListOf<EachDeclaration>()
-    var exports: ValueLocation? = null
-    var stored = false
+    var export: CompiledExport? = null
     private var ordinal = 0
 
     override fun scope(
@@ -167,9 +163,11 @@ private class HookRun(
 
     override fun scopeContents(block: ScopeBuilder.() -> Unit) = Level(ScopeTarget.Contents).block()
 
-    override fun stored(default: FieldPath) {
-        exports { value(default) }
-        stored = true
+    override fun stored(
+        default: FieldPath,
+        requirements: FieldPath?,
+    ) {
+        if (item == null) export = CompiledExport.StoredWrapper(StoredExport(default = default.path, requirements = requirements?.path))
     }
 
     override fun exports(block: ExportBuilder.() -> Unit) {
@@ -177,7 +175,7 @@ private class HookRun(
         val output = this
         object : ExportBuilder {
             override fun value(field: FieldPath) {
-                output.exports = ValueLocation.of(output.resource).append(field.path)
+                output.export = CompiledExport.ValueWrapper(field.path)
             }
         }.block()
     }
@@ -293,7 +291,7 @@ internal data class HoldsContent(
             reads.read(LinkProblemsOf(resource)).isNotEmpty() ||
             reads.read(HookFailures.row(resource)) != null ||
             reads.read(StructureOf(resource)).isNotEmpty() ||
-            reads.read(NoEngineRuns(resource)) != null ||
+            reads.read(EntryFindings(resource)).isNotEmpty() ||
             reads.read(ConfigurationFindings(resource)).isNotEmpty()
 }
 

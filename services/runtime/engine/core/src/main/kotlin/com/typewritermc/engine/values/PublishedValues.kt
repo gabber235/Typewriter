@@ -10,8 +10,8 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import skirout.editor.v1.type_catalog.TypeDefinition
 
 /**
- * The values of one applied publication, as the engine graph reads them: each resource's stored [records], the path
- * inside each resource a formula naming it reads ([exports], as the realm compiled them), the [catalog] with the
+ * The values of one applied publication, as the engine graph reads them: each resource's stored [records], what a
+ * formula naming it reads ([exports], as the realm compiled them), the [catalog] with the
  * [contentTypes] the publication declares, its [bindings], and what formulas call and name ([formulas]).
  */
 class PublishedValues(
@@ -25,7 +25,6 @@ class PublishedValues(
     val records = content.records
     val exports = content.exports
     val owners = content.rootOwners
-    val variables = content.variables
 
     val execution by lazy {
         com.typewritermc.formula.execution.ExecutionValues(
@@ -36,7 +35,6 @@ class PublishedValues(
             formulas.functions,
             formulas.typeNames,
             formulas.typeExtensions,
-            variables,
             owners = owners,
         )
     }

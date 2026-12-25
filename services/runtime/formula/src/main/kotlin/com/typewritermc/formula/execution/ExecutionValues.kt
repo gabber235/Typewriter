@@ -4,6 +4,7 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
@@ -36,6 +37,8 @@ import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.Settable
+import com.typewritermc.stored.StoredInputs
+import com.typewritermc.stored.StoredWrite
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -45,6 +48,7 @@ import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
@@ -61,13 +65,12 @@ import kotlin.time.toKotlinInstant
 @Suppress("LongParameterList")
 class ExecutionValues(
     override val records: Map<ResourceId, AuthoringRecord>,
-    val exports: Map<ResourceId, ValuePath>,
+    val exports: Map<ResourceId, CompiledExport>,
     override val catalog: CheckedCatalog,
     override val bindings: NativeBindingRegistry,
     override val functions: Map<String, List<FormulaFunction>>,
     override val typeNames: Map<String, List<CatalogType>>,
     override val typeExtensions: Set<ExtensionName>,
-    val variables: Set<ResourceId> = emptySet(),
     private val rowReader: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
     private val transaction: GuardedTransaction? = null,
     private val owners: Map<ResourceId, ResourceId> = emptyMap(),
@@ -91,8 +94,6 @@ class ExecutionValues(
 
     override fun values(reads: QueryReads<ValueSource>) = this
 
-    override fun writable(resource: ResourceId) = resource in variables
-
     override val hasStoredValues: Boolean get() = rowReader != null || transaction != null
 
     override fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? =
@@ -111,7 +112,7 @@ class ExecutionValues(
         name: String,
     ) = emptyList<ResourceId>()
 
-    override fun export(resource: ResourceId) = exports[resource]?.let { ValueLocation(resource = resource, path = it) }
+    override fun exportOf(resource: ResourceId) = exports[resource]
 
     override fun value(at: ValueLocation): Availability<DataValue> =
         record(at.resource)?.storedAt(at.resource, at.path, catalog)?.second?.let { Availability.Available(it) }
@@ -135,20 +136,14 @@ class ExecutionValues(
     fun withStoredRows(
         now: Instant?,
         read: (skirout.editor.v1.stored.StoredPlace) -> DataValue?,
-    ): ExecutionValues =
-        ExecutionValues(
-            records,
-            exports,
-            catalog,
-            bindings,
-            functions,
-            typeNames,
-            typeExtensions,
-            variables,
-            read,
-            now = now,
-            owners = owners,
-        )
+    ): ExecutionValues = run(now, rows = read)
+
+    /** The same publication for one run, which reads its rows through [rows] or as [tx] has changed them so far. */
+    private fun run(
+        now: Instant?,
+        rows: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
+        tx: GuardedTransaction? = null,
+    ) = ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, rows, tx, owners, now)
 
     fun read(
         at: ValueLocation,
@@ -161,7 +156,7 @@ class ExecutionValues(
             val checked = site?.let { reads.read(CheckFormula(it.at)) }
             if (site?.changes == true) {
                 check(checked != null && checked.problems.isEmpty()) { "Invalid changes at $at" }
-                return@read captureChanges(at, site.expected.context, "require" in checked.reads.providers, ::binding) { slot, _ ->
+                return@read captureChanges(at, site.expected.context, ::binding) { slot, _ ->
                     require(slot.name in inputs) { "Missing runtime context ${slot.name}" }
                     inputs[slot.name]
                 }
@@ -301,20 +296,7 @@ class ExecutionValues(
                 slot.name to binding.toValueAny(binding.decode(complete.value), environment)
             }
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
-        val view =
-            ExecutionValues(
-                records,
-                exports,
-                catalog,
-                bindings,
-                functions,
-                typeNames,
-                typeExtensions,
-                variables,
-                transaction = tx,
-                owners = owners,
-                now = tx.now.toKotlinInstant(),
-            )
+        val view = within(tx)
         GraphWork.counted(record = {}) { work ->
             var snapshot = view.environment(view.graph.pin(work), locals)
             val targets =
@@ -333,6 +315,43 @@ class ExecutionValues(
             }
         }
     }
+
+    private fun within(tx: GuardedTransaction) = run(tx.now.toKotlinInstant(), tx = tx)
+
+    /**
+     * Refuses [tx] unless every requirement on the variable [write] changed holds, in the order a creator sees them. The
+     * rules read this publication alone, without rows and without a time, so they answer the same on every host.
+     */
+    fun accept(
+        tx: GuardedTransaction,
+        write: StoredWrite,
+    ) {
+        val variable = (write.place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return
+        val rules = requirements(variable) ?: return
+        val items = items(rules)
+        if (items.isEmpty()) return
+        val default by lazy { within(tx).read(checkNotNull(export(variable))) }
+        read { reads ->
+            val type = checkNotNull(reads.read(NamedAs(variable)))
+            val environment = environment(reads)
+            val judged = Requirements(reads) { name -> (write.input(name) ?: default)?.let { binding(type).toValueAny(it, environment) } }
+            items.forEach { rule -> judged.refusal(rules.item(rule))?.let { tx.require(false, it) } }
+        }
+    }
+
+    /** Whether a call given [inputs] can be refused, on any branch. One whose changes are gone is left to the realm. */
+    fun canRefuse(inputs: StoredInputs): Boolean =
+        inputs.resources.any { hasRequirements(it.toSkir()) } || inputs.changes.any { it != Changes.NONE && canRefuse(it) }
+
+    private fun canRefuse(changes: Changes): Boolean =
+        read { reads ->
+            val path = ValuePath.serializer.fromJsonCode(changes.path)
+            val site = reads.read(FormulasOf(ResourceId(value = changes.resource))).singleOrNull { it.holder.path == path && it.changes }
+            val checked = site?.let { reads.read(CheckFormula(it.at)) }?.let(::CheckedChanges) ?: return@read true
+            checked.guarded || checked.writes.any { hasRequirements(it.toSkir()) }
+        }
+
+    private fun hasRequirements(variable: ResourceId): Boolean = requirements(variable)?.let(::items).orEmpty().isNotEmpty()
 
     /** Resolve a variable subscription against the same key declaration used by formula reads. */
     fun variableQuery(
@@ -431,7 +450,6 @@ private fun DataValue.missing() = this == DataValue.NULL || this == DataValue.UN
 fun captureChanges(
     at: ValueLocation,
     context: List<FunctionParameterUse>,
-    guarded: Boolean,
     binding: (TypeUse) -> NativeBinding<*>,
     instance: InstancePath = InstancePath(),
     input: (FunctionParameterUse, NativeBinding<*>) -> Any?,
@@ -444,5 +462,5 @@ fun captureChanges(
             val saved = PortableValue(actualType = slot.type, payload = if (value == null) DataValue.NULL else codec.encode(value))
             slot.name to PortableValue.serializer.toJsonCode(saved)
         }
-    return Changes(at.resource.value, ValuePath.serializer.toJsonCode(at.path), inputs, instance, guarded)
+    return Changes(at.resource.value, ValuePath.serializer.toJsonCode(at.path), inputs, instance)
 }

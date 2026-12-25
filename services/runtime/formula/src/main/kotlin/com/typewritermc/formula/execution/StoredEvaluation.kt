@@ -26,6 +26,7 @@ fun StoredCodec.ledger(
         },
         now = now,
         apply = { operation -> checkNotNull(execution).apply(this, operation) },
+        accept = { write -> execution?.accept(this, write) },
     )
 
 fun StoredCodec.encodeRow(

@@ -9,6 +9,7 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
@@ -38,6 +39,7 @@ import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.requirement
 import com.typewritermc.playtest.ticks
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.stored.Requirement
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -297,6 +299,54 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
             player.aimAt(hay)
             player.hold(Button.LEFT, 30.ticks)
             eventually(5.seconds) { player sees chat("Coins: $total") }
+        }
+    }
+
+    requirement(
+        "GAME-S2",
+        "a purchase the purse cannot cover tells the player why and gives nothing",
+        content =
+            listOf(
+                content("s2-purse") {
+                    val purse =
+                        pages.staticPage("wallet") {
+                            elements.variable<Protagonist, Int>(
+                                "purse",
+                                ProtagonistDefinition.id.use(),
+                                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                            ) {
+                                name("purse")
+                                default(Var.Value(30))
+                                requirements(listOf(Requirement(Var.Computed(Formula("value >= 0")), Var.Value("Insufficient funds"))))
+                            }
+                        }
+                    val names = mapOf("purse" to purse.id.toSkir())
+                    pages.sequencePage("shop") {
+                        val sold =
+                            elements.simpleMessageActionEntry("sold") {
+                                name("sold")
+                                triggers = emptySet()
+                                message(Var.Computed(boundFormula("\"A sword is yours, ${'$'}{purse} left\"", names)))
+                            }
+                        elements.eventEntry<PlayerChat>("buy", PlayerChatDefinition.id.use()) {
+                            name("buy")
+                            condition(Var.Computed(Formula("event.message == \"buy\"")))
+                            changes(Var.Computed(boundFormula("purse -= 20", names)))
+                            triggers = setOf(sold)
+                        }
+                    }
+                },
+            ),
+    ) {
+        player.typeInChat("buy")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) { player sees chat("A sword is yours, 10 left") }
+
+        player.typeInChat("buy")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) {
+            player sees chat("Insufficient funds")
+            player.never sees chat("A sword is yours, -10 left")
         }
     }
 }

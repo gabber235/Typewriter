@@ -220,7 +220,7 @@ private class StoredActivation(
             scope,
             outbox,
             object : StoredCallCodec {
-                override suspend fun encode(write: Write) = capture((write as? Changes)?.guarded == true) { it.encode(write) }
+                override suspend fun encode(write: Write) = capture(false) { it.encode(write) }
 
                 override suspend fun encode(write: GuardedWrite) = capture(true) { it.encode(write) }
             },
@@ -382,13 +382,15 @@ private class StoredActivation(
             }
         }
 
+    /** A call that can be refused waits for the realm, also when only a branch it did not take could refuse it. */
     private suspend fun capture(
-        guarded: Boolean,
+        requires: Boolean,
         call: (StoredCodec) -> DataValue,
     ): EncodedStoredCall {
         val publication = publications.filterNotNull().first()
         val codec = StoredCodec(publication.catalog, publication.bindings)
         val encoded = call(codec)
+        val guarded = requires || publication.execution.canRefuse(codec.inputs(encoded))
         val inputOwners = codec.identities(encoded)
         // It only finds which rows the write reads; each prediction runs at the time the outbox admits it.
         val now = Instant.now()

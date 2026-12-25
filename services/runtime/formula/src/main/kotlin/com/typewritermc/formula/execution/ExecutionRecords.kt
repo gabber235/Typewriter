@@ -5,7 +5,6 @@ import com.typewritermc.types.ownsResources
 import com.typewritermc.types.relation
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.compiled_content.CompiledEdge
-import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
 import skirout.editor.v1.type_catalog.AuthoringRecord
@@ -56,11 +55,7 @@ class ExecutionRecords(
     val exports =
         roots
             .mapNotNull { record ->
-                when (val export = record.export) {
-                    is CompiledExport.ValueWrapper -> record.key.source to export.value
-                    is CompiledExport.StoredWrapper -> record.key.source to export.value
-                    else -> null
-                }
+                record.export?.let { record.key.source to it }
             }.toMap()
     val records =
         roots
@@ -82,5 +77,4 @@ class ExecutionRecords(
                         types = declared.filter { it.id.contentOwner() == record.key.source },
                     )
             }
-    val variables = roots.filter { it.export is CompiledExport.StoredWrapper }.mapTo(linkedSetOf()) { it.key.source }
 }

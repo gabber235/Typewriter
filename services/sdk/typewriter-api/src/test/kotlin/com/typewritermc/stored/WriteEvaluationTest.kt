@@ -81,4 +81,44 @@ val WriteEvaluationTest by testSuite {
         result.changes shouldBe emptyMap()
         ledger.read(coins) shouldBe 42
     }
+
+    test("a write is judged once per place, on its final value and in the order it first wrote them") {
+        val judged = mutableListOf<StoredWrite>()
+        val ledger = WriteEvaluation(load = { 5.takeIf { _ -> it == coins.place } }, accept = { judged += it })
+        ledger.evaluate(
+            object : Write {
+                override fun WriteContext.run() {
+                    coins -= 10
+                    names.append("a")
+                    coins += 10
+                    flags.get()
+                    clear(names)
+                }
+            },
+        )
+        judged shouldBe listOf(StoredWrite(coins.place, 5, 5), StoredWrite(names.place, null, null))
+    }
+
+    test("a refused final value takes every other change of its write with it") {
+        val ledger =
+            WriteEvaluation(load = { null }, accept = {
+                if (it.place ==
+                    coins.place
+                ) {
+                    require((it.value as Int) >= 0, "Insufficient funds")
+                }
+            })
+        val result =
+            ledger.evaluate(
+                object : Write {
+                    override fun WriteContext.run() {
+                        names.append("reward")
+                        this.set(coins, -1)
+                    }
+                },
+            )
+        result.refusal shouldBe Refused("Insufficient funds")
+        result.changes shouldBe emptyMap()
+        ledger.read(names) shouldBe null
+    }
 }

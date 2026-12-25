@@ -26,10 +26,13 @@ import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.DefinitionDraftType
 import com.typewritermc.engine.pages.StaticEntry
+import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
+import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.runtime.ResourceGraphContentGateway
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
@@ -42,11 +45,13 @@ import com.typewritermc.formula.Var
 import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.EvaluationEnvironment
+import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
+import com.typewritermc.formula.values.path
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.book
 import com.typewritermc.library.library
@@ -55,6 +60,7 @@ import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.readNow
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.formula.DynamicOf
+import com.typewritermc.realm.formula.DynamicOutput
 import com.typewritermc.realm.operation.prepare
 import com.typewritermc.realm.operation.preview
 import com.typewritermc.realm.operation.shouldBePrepared
@@ -65,6 +71,7 @@ import com.typewritermc.realm.publication.ResourceGraphArtifactProducer
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.SetupRoot
+import com.typewritermc.stored.Requirement
 import com.typewritermc.testing.routes.FixtureBoxDefinition
 import com.typewritermc.testing.routes.FixtureLoot
 import com.typewritermc.testing.routes.FixtureLootDefinition
@@ -101,6 +108,7 @@ import skirout.editor.v1.checking.CheckOutcome
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.compilation_root.CompilationRoot
 import skirout.editor.v1.compiled_content.CompiledArtifactReference
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
@@ -202,10 +210,12 @@ fun RealmFixture.previewTypeChange(
     to: TypeUse,
 ): PreviewTypeArgumentChangeResponse = preview(resource, TypeSelection.of(definitionOf(to)))
 
-/** What an engine holds of a publication: each resource it decoded and the path inside each a formula naming it reads. */
+/** What an engine holds of a publication: each resource it decoded and what a formula naming it reads. */
 class EnginePublication(
     val resources: Map<ResourceId, Any>,
-    val exports: Map<ResourceId, ValuePath>,
+    val exports: Map<ResourceId, CompiledExport>,
+    /** What the realm evaluates stored writes with while this publication is current. */
+    val execution: ExecutionValues,
 )
 
 /**
@@ -253,7 +263,17 @@ suspend fun RealmFixture.publishToEngine(): EnginePublication =
         val gateway = ResourceGraphContentGateway(view.catalog.checked, view.catalog.nativeBindings, view.catalog.relations)
         gateway.apply(content)
         val graph = checkNotNull(gateway.graph)
-        EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports)
+        val execution =
+            ExecutionValues(
+                graph.values.records,
+                graph.values.exports,
+                view.catalog.checked,
+                view.catalog.nativeBindings,
+                view.catalog.extensions.functions,
+                view.catalog.formulaTypeNames,
+                view.catalog.formulaExtensions,
+            )
+        EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports, execution)
     }
 
 /** A static page holding what [block] declares, returning its handles by name. */
@@ -388,6 +408,21 @@ class FormulaPageBuilder internal constructor(
             .fixtureContextEntry(name) {
                 this.name(name)
                 chained(Var.Value(value))
+            }.id
+            .toSkir()
+            .also { named[name] = it }
+
+    /** A Variable named [name] with one whole number for everyone, starting at [default] and held to [requirements]. */
+    fun variable(
+        name: String,
+        default: Var<Int, DefinitionScope> = Var.Value(0),
+        requirements: List<Requirement<Int>> = emptyList(),
+    ): ResourceId =
+        elements
+            .variable<Unit, Int>(name, ScalarKind.UNIT.use, intUse) {
+                this.name(name)
+                this.default(default)
+                this.requirements(requirements)
             }.id
             .toSkir()
             .also { named[name] = it }
@@ -605,11 +640,16 @@ class FormulaReads internal constructor(
 
 /** Where evaluating [resource] starts: its export, or the value its one formula computes. */
 private fun RealmFixture.evaluationSite(resource: ResourceId): ValueLocation =
-    readNow(DynamicOf(resource)).exports ?: readNow(FormulasOf(resource)).single().holder
+    exportOf(readNow(DynamicOf(resource)), resource) ?: readNow(FormulasOf(resource)).single().holder
+
+private fun exportOf(
+    said: DynamicOutput,
+    resource: ResourceId,
+): ValueLocation? = said.export?.path?.let { ValueLocation(resource = resource, path = it) }
 
 context(reads: RealmReads)
 private fun siteOf(resource: ResourceId): ValueLocation =
-    reads.read(DynamicOf(resource)).exports ?: reads.read(FormulasOf(resource)).single().holder
+    exportOf(reads.read(DynamicOf(resource)), resource) ?: reads.read(FormulasOf(resource)).single().holder
 
 /** Field [field] of an evaluated record, or of the resource a reference names, as a formula's field read gives it. */
 private fun EvaluationEnvironment.fieldIn(

@@ -14,6 +14,7 @@ import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
+import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.Settable
 import com.typewritermc.types.Ref
 import com.typewritermc.types.TypewriterType
@@ -26,12 +27,14 @@ data class Variable<K, T>(
     override val placement: GraphPlacement,
     override val name: String,
     val default: Var<T, DefinitionScope>,
+    /** What every value written here must meet, whoever writes it. */
+    val requirements: List<Requirement<T>> = emptyList(),
 ) : StaticEntry
 
 @TypewriterDynamicProvider
 object VariableDynamic : DynamicProvider {
     override fun Dynamics.register() {
-        each(VariableDefinition.id) { stored(VariableFields.default) }
+        each(VariableDefinition.id) { stored(VariableFields.default, VariableFields.requirements) }
     }
 }
 

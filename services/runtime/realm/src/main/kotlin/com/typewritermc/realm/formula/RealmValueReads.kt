@@ -15,6 +15,7 @@ import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ResourceType
+import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -54,7 +55,5 @@ internal class RealmValueReads(
         name: String,
     ): List<ResourceId> = reads.read(NameAt(at, name))
 
-    override fun writable(resource: ResourceId) = reads.read(DynamicOf(resource)).stored
-
-    override fun export(resource: ResourceId): ValueLocation? = reads.read(DynamicOf(resource)).exports
+    override fun exportOf(resource: ResourceId): CompiledExport? = reads.read(DynamicOf(resource)).export
 }
