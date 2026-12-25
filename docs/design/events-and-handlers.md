@@ -480,8 +480,8 @@ interface Triggerable : Linking, Changing
 
 | Random gate | Does |
 | --- | --- |
-| `links` | Each link with its weight. Twice the weight is picked twice as often, and 0 or less never. |
-| `draw` | `Distinct` picks each link at most once, `Repeated` can pick one again and then starts it again. |
+| `links` | Each link with its weight. For each pick, the chance of a link is its weight out of the total weight of the links that can still be picked. A weight of 0 or less is never picked. |
+| `draw` | `Distinct` picks each link at most once, so each next pick is among the links that are left. `Repeated` picks among all of them each time, and starts a link once for each time it is picked. |
 | `amount` | How many it picks. Fewer when nothing is left to pick. |
 
 With nothing to pick, the changes are still made and the chain ends. The gate picks with the same `weightedRandomOrNull` that formulas use, so there is one implementation of a weighted choice.

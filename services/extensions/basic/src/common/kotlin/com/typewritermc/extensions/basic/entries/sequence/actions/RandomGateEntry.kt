@@ -20,13 +20,14 @@ import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 import kotlin.random.Random
 
-/** Goes on through [amount] of its [links], picked by chance: a link with a higher weight is picked more often. */
+/** Goes on through [amount] of its [links], picked by chance one after another. */
 @TypewriterType(id = "01a2aa0c-2079-776f-9b6c-50c6a7b2b684")
 @TypewriterDisplay(
     name = "Random Gate",
     description =
-        "Continues through links picked by chance. A link with weight 2 is picked twice as often as one with weight 1, " +
-            "and one with weight 0 never. Distinct picks each link at most once. Repeated can pick the same link again.",
+        "Continues through links picked by chance, one after another. For each pick, a link with weight 2 has twice the " +
+            "chance of one with weight 1, and one with weight 0 has none. Distinct picks each link at most once, so the " +
+            "next pick is among the links that are left. Repeated can pick the same link again.",
     icon = "mdi:clover",
     color = Color.Hex.PINK,
 )
@@ -41,7 +42,7 @@ class RandomGateEntry(
     override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
 ) : Changing
 
-/** One link of a random gate: twice the [weight] is picked twice as often. */
+/** One link of a random gate. Its chance in one pick is its [weight] out of that of all links that can still be picked. */
 @TypewriterType(id = "01a20277-8bab-7485-b441-9f09dd15dd3e")
 data class WeightedLink(
     val link: Ref<SequenceTriggers.Entry, SequenceEntry>,
