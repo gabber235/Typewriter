@@ -482,9 +482,9 @@ interface Triggerable : Linking, Changing
 | --- | --- |
 | `links` | Each link with its weight. For each pick, the chance of a link is its weight out of the total weight of the links that can still be picked. A weight of 0 or less is never picked. |
 | `draw` | `Distinct` picks each link at most once, so each next pick is among the links that are left. `Repeated` picks among all of them each time, and starts a link once for each time it is picked. |
-| `amount` | How many it picks. Fewer when nothing is left to pick. |
+| `amount` | How many it picks. Fewer when nothing is left to pick. A `Repeated` draw picks at most 512 (`MAX_REPEATED_PICKS`), which bounds the work when a formula gives a runaway amount. Asking for more is not refused. |
 
-With nothing to pick, the changes are still made and the chain ends. The gate picks with the same `weightedRandomOrNull` that formulas use, so there is one implementation of a weighted choice.
+The changes are made once for each time the gate runs, however many links it picks. With nothing to pick, they are still made and the chain ends. The gate picks with the same `weightedRandomOrNull` that formulas use, so there is one implementation of a weighted choice.
 
 `changes` replaces legacy modifiers. `refused` links fire when the changes are refused; the triggers do not fire then, and the event result is `Failed(reason)` ([stored-data.md](stored-data.md#which-fields-are-guarded)). Two styles:
 

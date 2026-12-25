@@ -104,6 +104,23 @@ val RandomGateEntryTest by testSuite {
         }
     }
 
+    test("a repeated draw asked for more than its limit picks up to the limit, and is paid once") {
+        for (amount in listOf(MAX_REPEATED_PICKS, MAX_REPEATED_PICKS + 1, Int.MAX_VALUE)) {
+            val stored = Decided(Committed)
+            chains(gate(listOf("loot" to 1), LinkDraw.Repeated, amount, change), "loot", stored = stored).use {
+                it.run() shouldHaveSize MAX_REPEATED_PICKS
+            }
+            stored.writes shouldContainExactly listOf(change)
+        }
+    }
+
+    test("a distinct draw picks all its links, also when they are more than a repeated draw may pick") {
+        val steps = List(MAX_REPEATED_PICKS + 1) { "step $it" }
+        chains(gate(steps.map { it to 1 }, LinkDraw.Distinct, amount = steps.size), *steps.toTypedArray()).use {
+            it.run() shouldContainExactlyInAnyOrder steps
+        }
+    }
+
     test("a gate with nothing to pick still makes its changes and ends the chain") {
         for (draw in LinkDraw.entries) {
             for ((weight, amount) in listOf(0 to 2, 1 to 0, 1 to -1)) {
@@ -117,9 +134,11 @@ val RandomGateEntryTest by testSuite {
     }
 
     test("a gate whose changes are refused goes on through its refused links alone") {
-        val gate = gate(listOf("a" to 1), LinkDraw.Repeated, amount = 2, change, refused = listOf("too poor"))
-        chains(gate, "a", "too poor", stored = Decided(Refused("Insufficient funds"))).use {
-            it.run() shouldContainExactly listOf("too poor")
+        for (amount in listOf(2, MAX_REPEATED_PICKS + 1)) {
+            val gate = gate(listOf("a" to 1), LinkDraw.Repeated, amount, change, refused = listOf("too poor"))
+            chains(gate, "a", "too poor", stored = Decided(Refused("Insufficient funds"))).use {
+                it.run() shouldContainExactly listOf("too poor")
+            }
         }
     }
 }

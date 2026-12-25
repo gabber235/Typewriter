@@ -20,14 +20,18 @@ import com.typewritermc.types.TypewriterDisplay
 import com.typewritermc.types.TypewriterType
 import kotlin.random.Random
 
-/** Goes on through [amount] of its [links], picked by chance one after another. */
+/**
+ * Goes on through [amount] of its [links], picked by chance one after another. A repeated draw picks at most
+ * [MAX_REPEATED_PICKS].
+ */
 @TypewriterType(id = "01a2aa0c-2079-776f-9b6c-50c6a7b2b684")
 @TypewriterDisplay(
     name = "Random Gate",
     description =
         "Continues through links picked by chance, one after another. For each pick, a link with weight 2 has twice the " +
             "chance of one with weight 1, and one with weight 0 has none. Distinct picks each link at most once, so the " +
-            "next pick is among the links that are left. Repeated can pick the same link again.",
+            "next pick is among the links that are left. Repeated can pick the same link again, and stops after " +
+            "$MAX_REPEATED_PICKS picks when the amount is higher. The changes are made once, however many links are picked.",
     icon = "mdi:clover",
     color = Color.Hex.PINK,
 )
@@ -54,6 +58,12 @@ data class WeightedLink(
 enum class LinkDraw { Distinct, Repeated }
 
 /**
+ * The most links one repeated draw picks. Each pick starts a chain, so this bounds the work when a formula gives a
+ * runaway amount.
+ */
+const val MAX_REPEATED_PICKS = 512
+
+/**
  * Picks the links of this step and goes on through them once its changes are made. With nothing left to pick, such as
  * when every weight is 0, the changes are still made and the chain ends.
  */
@@ -68,9 +78,10 @@ private fun List<WeightedLink>.picked(
     amount: Int,
     random: Random,
 ): List<Ref<SequenceTriggers.Entry, SequenceEntry>> {
+    val picks = if (draw == LinkDraw.Repeated) amount.coerceAtMost(MAX_REPEATED_PICKS) else amount
     val left = toMutableList()
     return buildList {
-        while (size < amount) {
+        while (size < picks) {
             val picked = left.anyWeighted({ it.weight }, random)?.link ?: break
             add(picked)
             if (draw == LinkDraw.Distinct) left.removeAll { it.link == picked }
