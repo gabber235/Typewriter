@@ -12,6 +12,7 @@ import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
 import com.typewritermc.engine.pages.variableValue
+import com.typewritermc.extensions.basic.time.Cron
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.ResourceIdentity
@@ -24,6 +25,7 @@ import com.typewritermc.realm.publication.PublicationFixture
 import com.typewritermc.realm.publication.PublicationResult
 import com.typewritermc.realm.publication.all
 import com.typewritermc.realm.routeFixtureCatalog
+import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
@@ -33,6 +35,8 @@ import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.testing.routes.FixtureContestedSecondGeneratedDynamicProvider
 import com.typewritermc.testing.routes.FixtureRounds
+import com.typewritermc.time.Recurrence
+import com.typewritermc.time.TimeZone
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -63,21 +67,26 @@ import kotlin.time.Instant
 import kotlin.time.TestTimeSource
 import java.time.Instant as JavaInstant
 
-/** Two of its providers contradict each other on purpose, which no realm could publish. */
-private val MARKET_CATALOG = routeFixtureCatalog.copy(without = setOf(FixtureContestedSecondGeneratedDynamicProvider::class))
+/** The fixtures beside Basic. Two of their providers contradict each other on purpose, which no realm could publish. */
+private val MARKET_CATALOG =
+    routeFixtureCatalog.copy(
+        artifacts = routeFixtureCatalog.artifacts + RealmCatalog.extension("typewritermc:basic", Cron::class),
+        without = setOf(FixtureContestedSecondGeneratedDynamicProvider::class),
+    )
 
 private const val ROTATE = "offer = random(1, 1_000_000)\nrotations += 1\nlast = scheduled"
 
-/** What the market of one publication does by itself: the event `rotate` makes [changes] [every] so often. */
+/** What the market of one publication does by itself: the event `rotate` makes [changes] on its [schedule]. */
 private enum class Market(
-    val every: Duration?,
+    val schedule: Recurrence?,
     val changes: String = ROTATE,
 ) {
     CLOSED(null),
-    WEEKLY(7.days),
-    DOUBLED(7.days, "rotations += 2\nlast = scheduled"),
-    DAILY(1.days),
-    FULL(7.days, "offer = 0\nrotations += 1000"),
+    WEEKLY(FixtureRounds(7.days)),
+    SUNDAY(Cron("0 9 * * SUN", TimeZone("Europe/Amsterdam")), "offer += 5\nrotations += 1\nlast = scheduled"),
+    DOUBLED(FixtureRounds(7.days), "rotations += 2\nlast = scheduled"),
+    DAILY(FixtureRounds(1.days)),
+    FULL(FixtureRounds(7.days), "offer = 0\nrotations += 1000"),
 }
 
 /** A realm with a market that anyone can visit, though nobody does. */
@@ -114,8 +123,10 @@ private class MarketRealm(
         runtime.install(fixture.release().publication.value)
     }
 
-    fun restart() {
+    /** Starts the realm anew over what is stored, with nothing read before. */
+    suspend fun restart() {
         runtime.close()
+        fixture.restart()
         runtime = start()
         runtime.install(publication)
     }
@@ -193,12 +204,12 @@ private fun market(
                         schedule(FixtureRounds(Duration.ZERO))
                     }
                 }
-                market.every?.let { every ->
+                market.schedule?.let { schedule ->
                     named["rotate"] =
                         elements
                             .calendarEventEntry("rotate") {
                                 this.name("rotate")
-                                schedule(FixtureRounds(every))
+                                schedule(schedule)
                                 changes(Var.Computed(Formula(market.changes)))
                             }.id
                             .toSkir()
@@ -280,6 +291,37 @@ val CalendarEventsTest by testSuite {
             held("rotations") shouldBe 3
             held("last") shouldBe Instant.parse("2029-10-18T18:00:00Z")
             waitsFor() shouldBe JavaInstant.parse("2029-10-25T18:00:00Z")
+        }
+    }
+
+    test("an offer of each Sunday morning rotates once for the Sundays the realm missed, and stays at nine when the clocks change") {
+        market("sunday") {
+            release(Market.SUNDAY)
+            after(3.days)
+            held("rotations") shouldBe 1
+            held("last") shouldBe Instant.parse("2026-12-27T08:00:00Z")
+            held("offer") shouldBe 5
+
+            // It is down for thirteen Sundays, up to Wednesday 31 March. The clocks went forward on the last of them.
+            time += 94.days
+            restart()
+            held("offer") shouldBe 5
+            after(0.seconds)
+            held("rotations") shouldBe 2
+            held("last") shouldBe Instant.parse("2027-03-28T07:00:00Z")
+            held("offer") shouldBe 10
+            waitsFor() shouldBe JavaInstant.parse("2027-04-04T07:00:00Z")
+
+            restart()
+            after(3.days)
+            held("rotations") shouldBe 2
+            held("offer") shouldBe 10
+            after(1.days)
+            held("rotations") shouldBe 3
+            held("last") shouldBe Instant.parse("2027-04-04T07:00:00Z")
+            held("offer") shouldBe 15
+            store.work(10).shouldBeEmpty()
+            refusals.shouldBeEmpty()
         }
     }
 
