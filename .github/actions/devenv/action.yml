@@ -101,7 +101,11 @@ runs:
         name: gabber235
         extraPullNames: devenv
     - shell: bash
-      run: nix profile add nixpkgs#devenv
+      env:
+        PACKAGE: ${{ github.action_path }}/devenv-package.sh
+      run: |
+        package=$("$PACKAGE")
+        nix profile add "$package"
     # The first entry builds the shell; later steps reuse it.
     #
     # Patch for the Nix resume bug (NixOS/nix#4533): when a download's connection drops, Nix
