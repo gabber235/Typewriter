@@ -45,6 +45,7 @@ import com.typewritermc.services.libs.telemetry.consumerSpan
 import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.context.Context
 import io.opentelemetry.context.propagation.ContextPropagators
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -467,6 +468,10 @@ class CommunicatorRouter internal constructor(
     @Volatile
     private var handlerEndedWorker = false
 
+    /** Whether a handler failed fatally, which fails the router's scope and so cancels every other handler. */
+    @Volatile
+    private var handlerFailedFatally = false
+
     /** Thread-safe lifecycle state stream. */
     val stateFlow: StateFlow<RouterState> = mutableState.asStateFlow()
 
@@ -552,9 +557,10 @@ class CommunicatorRouter internal constructor(
     }
 
     /**
-     * Closes subscriptions and drains accepted messages within the configured timeout. When a handler fails
-     * exceptionally meanwhile and leaves its route without workers, the messages still waiting there are dropped and
-     * the stop fails. Work dropped because the router's scope was cancelled is no failure.
+     * Closes subscriptions and drains accepted messages within the configured timeout. A handler that fails fatally
+     * meanwhile cancels all other work, so the stop fails; the router's scope receives the fatal failure itself. A
+     * handler that throws a cancellation ends only its own worker, and the stop fails when that leaves messages waiting
+     * on a route without workers, which are dropped. Work dropped because the router's scope was cancelled is no failure.
      * Ordinary cleanup failures retain subscriptions for a later stop attempt. Successful stop remains idempotent.
      */
     suspend fun stop(): RouterResult {
@@ -626,6 +632,7 @@ class CommunicatorRouter internal constructor(
                         .map { (route, failure) -> sluggedClose(route, failure) }
                 var shutdownFailure: Throwable? = null
                 ordinaryCloseFailures.forEach { shutdownFailure = aggregate(shutdownFailure, it) }
+                if (drain && handlerFailedFatally) shutdownFailure = aggregate(shutdownFailure, HandlerFailedFatally())
                 if (handlerEndedWorker && undrained.isNotEmpty()) {
                     shutdownFailure = aggregate(shutdownFailure, MessagesDropped(undrained.map { it.pattern.value }))
                 }
@@ -651,6 +658,7 @@ class CommunicatorRouter internal constructor(
                     if (exceptional == null && final is RouterResult.Failure) {
                         completion = null
                         handlerEndedWorker = false
+                        handlerFailedFatally = false
                     }
                 }
                 if (exceptional != null) {
@@ -689,6 +697,7 @@ class CommunicatorRouter internal constructor(
                             val exceptional = failure.findExceptional()
                             if (exceptional != null) {
                                 if (isActive) handlerEndedWorker = true
+                                if (exceptional !is CancellationException) handlerFailedFatally = true
                                 shutdownRouter()
                                 throw exceptional
                             }
@@ -1021,6 +1030,8 @@ class CommunicatorRouter internal constructor(
     private class RouteCompleted(
         pattern: String,
     ) : RuntimeException("Required route $pattern completed")
+
+    private class HandlerFailedFatally : RuntimeException("A handler failed fatally while the router stopped, cancelling all other work")
 
     private class MessagesDropped(
         patterns: List<String>,

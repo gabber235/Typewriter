@@ -52,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
@@ -802,6 +803,56 @@ val CommunicatorRouterTest by testSuite {
 
                 testScheduler.currentTime - startedAt shouldBe 0
                 received shouldBe fatal
+                fixture.router.stop() shouldBe RouterResult.Success
+            }
+        }
+    }
+
+    test("stop fails at once when a fatal handler failure cancels a handler still at work") {
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val fatal = LinkageError("fatal handler")
+            var received: Throwable? = null
+            var handled = false
+            var cleaned = false
+            val owner = Job() + CoroutineExceptionHandler { _, failure -> received = failure }
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 2) { call ->
+                        if (call.event == "fatal") {
+                            gate.await()
+                            throw fatal
+                        }
+                        try {
+                            delay(100.milliseconds)
+                            handled = true
+                        } finally {
+                            cleaned = true
+                        }
+                    }
+                }
+            routerFixture(routes, CoroutineScope(coroutineContext + owner)).use { fixture ->
+                fixture.router.start()
+                listOf("fatal", "slow").forEach { fixture.fake.deliver(deliveryOf("router.a.get", it)) }
+                runCurrent()
+                val stops = List(2) { async { fixture.router.stop() } }
+                runCurrent()
+                val startedAt = testScheduler.currentTime
+                gate.complete(Unit)
+
+                stops.awaitAll().forEach {
+                    it
+                        .shouldBeInstanceOf<RouterResult.Failure>()
+                        .error
+                        .shouldBeInstanceOf<RouterError.Shutdown>()
+                }
+
+                testScheduler.currentTime - startedAt shouldBe 0
+                handled shouldBe false
+                cleaned shouldBe true
+                received shouldBe fatal
+                fixture.fake.activeSubscriptionCount shouldBe 0
+                fixture.router.state shouldBe RouterState.STOPPED
                 fixture.router.stop() shouldBe RouterResult.Success
             }
         }
