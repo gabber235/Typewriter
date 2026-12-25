@@ -19,8 +19,16 @@ import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.extensions.basic.entries.sequence.actions.LinkDraw
+import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedLink
+import com.typewritermc.extensions.basic.entries.sequence.actions.amount
+import com.typewritermc.extensions.basic.entries.sequence.actions.changes
+import com.typewritermc.extensions.basic.entries.sequence.actions.draw
+import com.typewritermc.extensions.basic.entries.sequence.actions.links
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
+import com.typewritermc.extensions.basic.entries.sequence.actions.randomGateEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.events.interval
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
@@ -46,6 +54,8 @@ import com.typewritermc.playtest.requirement
 import com.typewritermc.playtest.ticks
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.stored.Requirement
+import com.typewritermc.stored.RequirementScope
+import com.typewritermc.types.Ref
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
@@ -547,6 +557,81 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         eventually(10.seconds) {
             player sees chat("On sale now: sword")
             player sees chat("On sale now: bow")
+        }
+    }
+
+    requirement(
+        "GAME-S6",
+        "a spin of the wheel is paid once and gives its prize three times, and one the player cannot pay goes on elsewhere",
+        content =
+            listOf(
+                content("s6-wheel") {
+                    val affordable = Var.Computed<Boolean, RequirementScope<Int>>(Formula("value >= 0"))
+                    val stored =
+                        pages.staticPage("purse") {
+                            listOf("coins" to 10, "tickets" to 0).associate { (name, start) ->
+                                name to
+                                    elements
+                                        .variable<Protagonist, Int>(
+                                            name,
+                                            ProtagonistDefinition.id.use(),
+                                            integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                                        ) {
+                                            this.name(name)
+                                            default(Var.Value(start))
+                                            requirements(listOf(Requirement(affordable, Var.Value("Insufficient funds"))))
+                                        }.id
+                                        .toSkir()
+                            }
+                        }
+                    pages.sequencePage("fair") {
+                        val won =
+                            elements.simpleMessageActionEntry("won") {
+                                name("won")
+                                triggers = emptySet()
+                                message(Var.Computed(boundFormula("\"Tickets won: ${'$'}{tickets}\"", stored)))
+                            }
+                        val ticket =
+                            elements.simpleActionEntry("ticket") {
+                                name("ticket")
+                                changes(Var.Computed(boundFormula("tickets += 1", stored)))
+                                triggers = setOf(won)
+                            }
+                        val broke =
+                            elements.simpleMessageActionEntry("broke") {
+                                name("broke")
+                                triggers = emptySet()
+                                message(Var.Value("Come back with more coins"))
+                            }
+                        // Its only link is the only one it can pick, so nothing here is left to chance.
+                        val wheel =
+                            elements.randomGateEntry("wheel") {
+                                name("wheel")
+                                links(listOf(WeightedLink(Ref(ticket.id))))
+                                draw(LinkDraw.Repeated)
+                                amount(3)
+                                changes(Var.Computed(boundFormula("coins -= 10", stored)))
+                                refused = setOf(broke)
+                            }
+                        elements.eventEntry<PlayerChat>("spin", PlayerChatDefinition.id.use()) {
+                            name("spin")
+                            condition(Var.Computed(Formula("event.message == \"spin\"")))
+                            triggers = setOf(wheel)
+                        }
+                    }
+                },
+            ),
+    ) {
+        player.typeInChat("spin")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) { player sees chat("Tickets won: 3") }
+
+        player.typeInChat("spin")
+        player.press(KeyboardKey.ENTER)
+        eventually(5.seconds) {
+            player sees chat("Come back with more coins")
+            player.never sees chat("Insufficient funds")
+            player.never sees chat("Tickets won: 6")
         }
     }
 }
