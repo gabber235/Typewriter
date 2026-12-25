@@ -19,6 +19,7 @@ const SAMPLE: Duration = Duration::from_secs(1);
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Turn {
     pub name: String,
+    pub run_id: Option<String>,
     pub worktree: PathBuf,
     pub queued_at_secs: u64,
     pub queued_millis: u64,
@@ -30,6 +31,7 @@ pub(super) struct Turn {
     pub parts: BTreeMap<String, u64>,
     /// For a step of the check graph that ran Gradle.
     pub gradle: Option<GradleTasks>,
+    pub cargo_compiles: Option<usize>,
     #[serde(flatten)]
     pub memory: Option<Memory>,
 }
@@ -53,9 +55,9 @@ impl Turn {
 /// How Gradle got the outputs of its tasks, summed over the builds in a log.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GradleTasks {
-    executed: u64,
-    from_cache: u64,
-    up_to_date: u64,
+    pub(super) executed: u64,
+    pub(super) from_cache: u64,
+    pub(super) up_to_date: u64,
 }
 
 impl GradleTasks {
@@ -99,12 +101,28 @@ pub(super) struct Memory {
     /// count once for each, light steps beside the heavy one count too, and a daemon that left
     /// the process tree, such as Gradle's, does not.
     pub peak_resident_mb: Option<u64>,
+    /// Host totals include daemons outside the child process group.
+    pub peak_swap_mb: Option<u64>,
+    pub peak_memory_stall_pct: Option<u64>,
+    pub peak_io_stall_pct: Option<u64>,
 }
 
 impl Memory {
     fn sample(&mut self) {
-        let available = available_mb();
-        self.lowest_available_mb = self.lowest_available_mb.into_iter().chain(available).min();
+        if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
+            let available = memory_mb(&info, "MemAvailable:");
+            self.lowest_available_mb = self.lowest_available_mb.into_iter().chain(available).min();
+            if let (Some(total), Some(free)) = (
+                memory_mb(&info, "SwapTotal:"),
+                memory_mb(&info, "SwapFree:"),
+            ) {
+                self.peak_swap_mb = self.peak_swap_mb.max(Some(total.saturating_sub(free)));
+            }
+        }
+        self.peak_memory_stall_pct = self
+            .peak_memory_stall_pct
+            .max(pressure("/proc/pressure/memory"));
+        self.peak_io_stall_pct = self.peak_io_stall_pct.max(pressure("/proc/pressure/io"));
         self.peak_resident_mb = self.peak_resident_mb.max(resident_mb(std::process::id()));
     }
 }
@@ -137,11 +155,17 @@ impl Sampler {
     }
 }
 
-fn available_mb() -> Option<u64> {
-    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let rest = text
+/// Percentage of the last ten seconds when all non-idle tasks stalled.
+fn pressure(path: &str) -> Option<u64> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let value = text
         .lines()
-        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
+        .find_map(|line| line.strip_prefix("full avg10="))?;
+    value.split_once('.')?.0.parse().ok()
+}
+
+fn memory_mb(text: &str, key: &str) -> Option<u64> {
+    let rest = text.lines().find_map(|line| line.strip_prefix(key))?;
     Some(rest.trim().strip_suffix(" kB")?.parse::<u64>().ok()? / 1024)
 }
 
@@ -224,5 +248,24 @@ mod tests {
         drop(root.stdin.take());
         root.wait().unwrap();
         assert!((57..200).contains(&below), "{below} MB");
+    }
+}
+
+/// Cargo can still hit sccache for these invocations. This measures rebuild requests.
+pub(super) fn cargo_compiles(log: &str) -> usize {
+    log.lines()
+        .filter(|line| line.trim_start().starts_with("Compiling "))
+        .count()
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+    #[test]
+    fn counts_cargo_compilations_without_recording_package_names() {
+        assert_eq!(
+            cargo_compiles("   Compiling private v1\n   Checking other\n   Compiling second v1\n"),
+            2
+        );
     }
 }

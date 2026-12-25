@@ -2,6 +2,7 @@
 //! xtask take.
 
 mod queue;
+pub mod study;
 mod usage;
 
 use std::collections::BTreeMap;
@@ -16,7 +17,7 @@ use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use self::queue::Place;
-pub use self::usage::GradleTasks;
+use self::usage::GradleTasks;
 use self::usage::{Sampler, Turn};
 use crate::process;
 
@@ -69,14 +70,15 @@ impl HeavyLock {
         let queued = Instant::now();
         let queued_at_secs = now_secs();
         let mut file = open_lock(path)?;
-        let mut announced = false;
+        let mut announced = None;
         let place = Place::join(&path.with_extension("queue"))?;
         // Asked first, so a run that was interrupted never starts its next step.
         while !(still_wanted()? && place.is_next()? && try_lock(&file, path)?) {
-            if !announced {
+            if announced.is_none_or(|last: Instant| last.elapsed() >= Duration::from_secs(60)) {
                 let message = waiting_message(Holder::read(&mut file), now_secs());
-                eprintln!("{holder}: {message}");
-                announced = true;
+                let ahead = place.ahead()?;
+                eprintln!("{holder}: {message} · {ahead} queued ahead · keep this ticket");
+                announced = Some(Instant::now());
             }
             thread::sleep(LOCK_POLL);
         }
@@ -89,6 +91,7 @@ impl HeavyLock {
             since: Instant::now(),
             turn: Turn {
                 name: current.name,
+                run_id: Some(study::run_id().to_owned()),
                 worktree: current.worktree,
                 queued_at_secs,
                 queued_millis: millis(queued.elapsed()),
@@ -96,6 +99,7 @@ impl HeavyLock {
                 passed: None,
                 parts: BTreeMap::new(),
                 gradle: None,
+                cargo_compiles: None,
                 memory: None,
             },
             history: history(path),
@@ -117,9 +121,15 @@ impl HeavyLock {
         *self.turn.parts.entry(part.to_owned()).or_default() += millis(time);
     }
 
-    /// Records how the Gradle builds under the lock got their outputs.
-    pub fn record_gradle(&mut self, tasks: Option<GradleTasks>) {
-        self.turn.gradle = tasks;
+    /// Keep aggregate build signals, never log lines or package names.
+    pub fn record_build(&mut self, log: &str) {
+        self.turn.gradle = GradleTasks::of(log);
+        if matches!(
+            self.turn.name.as_str(),
+            "backend:test" | "backend:lint" | "backend:support" | "xtask:test" | "xtask:lint"
+        ) {
+            self.turn.cargo_compiles = Some(usage::cargo_compiles(log));
+        }
     }
 }
 
@@ -151,7 +161,7 @@ fn history(path: &Path) -> Option<PathBuf> {
         .map(|state| state.join("typewriter/heavy.jsonl"))
 }
 
-fn millis(time: Duration) -> u64 {
+pub(crate) fn millis(time: Duration) -> u64 {
     u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
 }
 

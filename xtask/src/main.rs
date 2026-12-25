@@ -48,6 +48,8 @@ use crate::graph::Area;
 #[derive(Parser)]
 #[command(name = "xtask", about = "The Typewriter harness")]
 enum Cli {
+    /// Compare scheduling policies using local verification history.
+    Queue,
     /// Runs the pull request gate, or the given areas of it.
     Check {
         areas: Vec<Area>,
@@ -142,6 +144,7 @@ fn main() -> ExitCode {
                     }
                 }
             } else if print {
+                graph::advice(&context, &steps);
                 graph::print(&context, &steps);
                 Ok(())
             } else {
@@ -155,6 +158,7 @@ fn main() -> ExitCode {
         Cli::Generate { areas } => graph::generate(&context, &areas),
         Cli::E2e(args) => e2e::run(&context, &args),
         Cli::Stack(command) => stack::command(&context, command),
+        Cli::Queue => lock::study::report(),
         Cli::Doctor => doctor::doctor(&context),
         Cli::Secrets(command) => secrets::command(&context, command),
         Cli::Review(args) => review::run(&context, args),
