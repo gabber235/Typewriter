@@ -270,20 +270,19 @@ compatible Changes under the publication fence. Block deletion or incompatible
 binding edits while subscribed jobs or captured work remain. Finish or explicitly
 cancel them first. Stop future recurrence before draining its remaining work.
 
-**Refusal and repair.** Today refused work is deleted. Persist the terminal failure
-with completion in 7f, keyed by occurrence, rule and owners. Include reason, source,
-time and arm ID where applicable. Keep payloads out of logs. Report through the
-realm and show failures on the entry in 7p. No automatic replay on rule or input
+**Refusal and repair.** Refused work is kept as a `StoredRefusal`, written with its
+completion: the work's key, which names the occurrence, handler and source, the
+reason and the time. It ends with any owner the work read. The realm keeps the
+newest 10,000 and logs the key of each. Keep payloads out of logs, and so the reason. Show failures on the entry in 7p. No automatic replay on rule or input
 changes. A failed smithy order stays Forging. After correcting the requirement,
 an operator uses an ordinary guarded Changes action to set a fresh end for that
 still-forging order, without charging again. Resolve its diagnostic on replacement.
-For other events use a compensating write and acknowledge the failure. Purge with
-owners, apply bounded retention to resolved history, and expose overdue age and
+For other events use a compensating write and acknowledge the failure. Expose overdue age and
 backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a to 7e.
+Built so far, each as a PR stacked on the one before: 7a to 7e, and of 7f the kept refusals.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour

@@ -52,6 +52,15 @@ DEFINE INDEX OVERWRITE stored_work_order ON stored_work FIELDS earliest, key;
 DEFINE INDEX OVERWRITE stored_work_priority ON stored_work FIELDS priority, turn, earliest, key;
 DEFINE INDEX OVERWRITE stored_work_owners ON stored_work FIELDS owner_keys;
 
+DEFINE TABLE OVERWRITE stored_refusal SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE key ON stored_refusal TYPE string;
+DEFINE FIELD OVERWRITE owner_keys ON stored_refusal TYPE array<string>;
+DEFINE FIELD OVERWRITE reason ON stored_refusal TYPE string;
+DEFINE FIELD OVERWRITE at ON stored_refusal TYPE int;
+DEFINE FIELD OVERWRITE number ON stored_refusal TYPE int;
+DEFINE INDEX OVERWRITE stored_refusal_order ON stored_refusal FIELDS number;
+DEFINE INDEX OVERWRITE stored_refusal_owners ON stored_refusal FIELDS owner_keys;
+
 DEFINE TABLE OVERWRITE stored_dependency SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE key ON stored_dependency TYPE string;
 DEFINE FIELD OVERWRITE owners ON stored_dependency TYPE string;

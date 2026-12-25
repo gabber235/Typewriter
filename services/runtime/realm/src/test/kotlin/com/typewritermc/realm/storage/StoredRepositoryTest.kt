@@ -654,6 +654,39 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("refusals are kept newest first and in a bounded number, until an owner they are about is reset") {
+        storedDatabase(keptRefusals = 2) { store ->
+            val source = StoredAddress("source")
+            val player = StoredAddress("balance", mapOf("1player" to setOf("player")))
+            store.admit("player")
+            store.invalidations(10).forEach { store.acknowledge(it.id) }
+
+            fun refuse(
+                key: String,
+                sequence: Long,
+                about: StoredAddress? = null,
+            ) {
+                val initial = store.view("publication", emptyMap())
+                initial.set(source, JsonPrimitive(sequence))
+                store.commit(StoredSubmission("engine", sequence), initial.result()) shouldBe StoredCommit.Decided(Committed)
+                val event = store.invalidations(10).single()
+                val occurrence = StoredDependent(key, emptyMap(), after = mapOf(source to JsonPrimitive(sequence)))
+                store.advanceInvalidation(event, store.dependencyPage(event, 10), listOf(occurrence)) shouldBe true
+                val refused = store.view("publication", emptyMap())
+                about?.let(refused::get)
+                refused.require(false, "Refused $key")
+                store.complete(store.work(10).single(), refused.result()) shouldBe true
+            }
+            refuse("first", 1)
+            refuse("second", 2)
+            refuse("third", 3, about = player)
+            store.refusals(10).map { it.key } shouldBe listOf("third", "second")
+
+            store.purge("player", forget = false) shouldBe true
+            store.refusals(10).map { it.key } shouldBe listOf("second")
+        }
+    }
+
     test("a refused occurrence completes once and later input changes cannot replay it") {
         storedDatabase { store ->
             val source = StoredAddress("source")
@@ -670,6 +703,7 @@ val StoredRepositoryTest by testSuite {
             refused.require(refused.get(gate) == JsonPrimitive(true), "Not ready")
             store.complete(work, refused.result()) shouldBe true
             store.complete(work, refused.result()) shouldBe false
+            store.refusals(10).map { it.key to it.reason } shouldBe listOf("handler" to "Not ready")
             val change = store.view("publication", emptyMap())
             change.set(gate, JsonPrimitive(true))
             store.commit(StoredSubmission("engine", 2), change.result()) shouldBe StoredCommit.Decided(Committed)
