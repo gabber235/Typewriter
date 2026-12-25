@@ -846,6 +846,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Watched<T>`**: the mirror of a watched formula, keyed by its field and subject; its `Changed` is a real change and is what formula starts use. See [live-data.md](live-data.md#formula-changes).
 
+**`WatchedEntry`**: an entry with a formula a handler watches; the answer is kept for a player, so a roll in it stays and the creator is warned. See [formula-language.md](formula-language.md#time-and-randomness).
+
 **`WatchFormula`**: realm subscription that streams diagnostics, type, completions, and hover per keystroke. See [formula-language.md](formula-language.md#watchformula).
 
 **Way out**, **`WayOut`**: an explicit way for the player to leave an interaction: a gesture (an audience child hold, such as the leash) or the `LeaveEntry` action. Replaces legacy interaction bounds. See [interactions.md](interactions.md#ways-out).

@@ -9,14 +9,23 @@ import com.typewritermc.engine.audiences.children
 import com.typewritermc.engine.audiences.criterion
 import com.typewritermc.engine.audiences.formulaAudienceEntry
 import com.typewritermc.engine.audiences.name
+import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.formula
+import com.typewritermc.engine.events.formulaEventEntry
+import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.ManifestEntry
+import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
+import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
+import com.typewritermc.engine.pages.variable
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.routeFixtureCatalog
@@ -26,12 +35,14 @@ import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.publicationBlockers
 import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.textUse
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -112,6 +123,36 @@ val LiveSelfReadsTest by testSuite {
         "a definition may read an audience that does not read it",
         audiences("apart", "a" to "considered.size > 1", definitions = mapOf("open" to "a.members.size < 5")),
     )
+
+    test("an event that waits for a formula may read itself there and in its changes, since nothing live is about it") {
+        val reached =
+            setup("self-event") {
+                library {
+                    books.book("story") {
+                        pages.staticPage("progress") {
+                            elements.variable<Protagonist, String>("last_reached", ProtagonistDefinition.id.use(), textUse) {
+                                name("last_reached")
+                                default(Var.Value(""))
+                            }
+                        }
+                        pages.sequencePage("events") {
+                            elements
+                                .formulaEventEntry("reached") {
+                                    name("reached")
+                                    formula(Var.Computed(Formula("let it = reached\nlast_reached != it.name")))
+                                    changes(Var.Computed(Formula("let it = reached\nlast_reached = it.name")))
+                                }.id
+                                .toSkir()
+                        }
+                    }
+                }
+            }
+        withSetup(reached, catalog = routeFixtureCatalog) { event ->
+            settle()
+            errorsOn(event).map { it.code to it.primary }.shouldBeEmpty()
+            blockersOf(mapOf("reached" to event)).map { it.code to it.primary }.shouldBeEmpty()
+        }
+    }
 
     test("changing the criterion away from its own members lets it publish again") {
         val before = audiences("self-fixed", "a" to "a.members.size < 5", "b" to "considered.size > 1")

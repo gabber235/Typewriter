@@ -17,6 +17,7 @@ import com.typewritermc.formula.values.runs
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.library.BookDefinition
 import com.typewritermc.live.DecidesLiveDefinition
+import com.typewritermc.live.WatchedEntryDefinition
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.toSkir
@@ -57,7 +58,14 @@ internal fun rollsAgain(site: FormulaSite): Boolean {
 }
 
 /** The types whose formulas are asked about a player or a stored value, never by an event or a chain. */
-private val KEPT = listOf(BookDefinition.id, DecidesLiveDefinition.id, StoredVariableDefinition.id, DeadlineSubscriberDefinition.id)
+private val KEPT =
+    listOf(
+        BookDefinition.id,
+        DecidesLiveDefinition.id,
+        WatchedEntryDefinition.id,
+        StoredVariableDefinition.id,
+        DeadlineSubscriberDefinition.id,
+    )
 
 /** Whether evaluating this can roll. [fields] are the fields read of its value, so a function kept in one is found. */
 context(reads: RealmReads)
