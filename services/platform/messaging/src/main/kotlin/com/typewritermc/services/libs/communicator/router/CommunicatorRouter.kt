@@ -822,14 +822,14 @@ class CommunicatorRouter internal constructor(
         shutdownRouter()
     }
 
+    /**
+     * Stops the router from one of its own collectors or workers. Returns at once when a shutdown is already in
+     * progress: that shutdown may be joining the caller, so waiting for it here would hold both until its timeout.
+     */
     private suspend fun shutdownRouter() =
         withContext(NonCancellable) {
             val (owned, result) = beginShutdown()
-            if (owned) {
-                performShutdown(result, drain = false)
-            } else {
-                result.await()
-            }
+            if (owned) performShutdown(result, drain = false)
         }
 
     internal suspend fun <A : Any, Q : Any, R : Any> unary(

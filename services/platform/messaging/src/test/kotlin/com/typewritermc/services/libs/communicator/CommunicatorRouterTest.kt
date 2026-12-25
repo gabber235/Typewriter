@@ -47,12 +47,16 @@ import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -631,6 +635,65 @@ val CommunicatorRouterTest by testSuite {
                     .error
                     .shouldBeInstanceOf<RouterError.Shutdown>()
                 cancelled shouldBe true
+            }
+        }
+    }
+
+    test("stop waits only for the cleanup of work whose owner was cancelled") {
+        runTest {
+            var cleaned = false
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 1) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            withContext(NonCancellable) { delay(100.milliseconds) }
+                            cleaned = true
+                        }
+                    }
+                }
+            val owner = Job()
+            routerFixture(routes, CoroutineScope(coroutineContext + owner)).use { fixture ->
+                fixture.router.start()
+                fixture.fake.deliver(deliveryOf("router.a.get"))
+                runCurrent()
+                owner.cancel()
+                val startedAt = testScheduler.currentTime
+
+                fixture.router.stop() shouldBe RouterResult.Success
+
+                testScheduler.currentTime - startedAt shouldBe 100
+                cleaned shouldBe true
+                fixture.router.state shouldBe RouterState.STOPPED
+            }
+        }
+    }
+
+    test("stop waits only for accepted work when a subscription fails while closing") {
+        runTest {
+            var handled = false
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 1) {
+                        delay(100.milliseconds)
+                        handled = true
+                    }
+                }
+            routerFixture(routes, this).use { fixture ->
+                fixture.fake.closeSubscriptionWith(1) {
+                    fixture.fake.deliver(TransportDelivery.Failure(TransportError.Unavailable()))
+                }
+                fixture.router.start()
+                fixture.fake.deliver(deliveryOf("router.a.get"))
+                runCurrent()
+                val startedAt = testScheduler.currentTime
+
+                fixture.router.stop() shouldBe RouterResult.Success
+
+                testScheduler.currentTime - startedAt shouldBe 100
+                handled shouldBe true
+                fixture.router.state shouldBe RouterState.STOPPED
             }
         }
     }
