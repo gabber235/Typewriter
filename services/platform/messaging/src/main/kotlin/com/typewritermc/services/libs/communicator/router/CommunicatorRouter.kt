@@ -463,6 +463,10 @@ class CommunicatorRouter internal constructor(
     private val pendingSubscriptions = mutableMapOf<TransportSubscription, Route>()
     private var completion: CompletableDeferred<RouterResult>? = null
 
+    /** Whether a handler ended its own worker, by failing exceptionally rather than by being cancelled with its owner. */
+    @Volatile
+    private var handlerEndedWorker = false
+
     /** Thread-safe lifecycle state stream. */
     val stateFlow: StateFlow<RouterState> = mutableState.asStateFlow()
 
@@ -548,7 +552,9 @@ class CommunicatorRouter internal constructor(
     }
 
     /**
-     * Closes subscriptions and drains accepted messages within the configured timeout.
+     * Closes subscriptions and drains accepted messages within the configured timeout. When a handler fails
+     * exceptionally meanwhile and leaves its route without workers, the messages still waiting there are dropped and
+     * the stop fails. Work dropped because the router's scope was cancelled is no failure.
      * Ordinary cleanup failures retain subscriptions for a later stop attempt. Successful stop remains idempotent.
      */
     suspend fun stop(): RouterResult {
@@ -584,6 +590,7 @@ class CommunicatorRouter internal constructor(
                 val snapshot = lifecycle.withLock { runtimes }
                 val subscriptions = lifecycle.withLock { pendingSubscriptions.toList() }
                 val closeFailures = java.util.Collections.synchronizedList(mutableListOf<Pair<Route, Throwable>>())
+                val undrained = java.util.Collections.synchronizedList(mutableListOf<Route>())
                 val drained =
                     withTimeoutOrNull(options.shutdownTimeout) {
                         coroutineScope {
@@ -603,8 +610,10 @@ class CommunicatorRouter internal constructor(
                             snapshot.forEach(Runtime::cancel)
                             return@withTimeoutOrNull true
                         }
-                        snapshot.map { it.collector }.joinAll()
-                        snapshot.flatMap { it.workers }.joinAll()
+                        // Together, because messages waiting on one route hold permits another route may need.
+                        coroutineScope {
+                            snapshot.forEach { launch { if (!it.drain()) undrained += it.route } }
+                        }
                         snapshot.forEach { it.sweeper?.cancel() }
                         true
                     } == true
@@ -615,18 +624,21 @@ class CommunicatorRouter internal constructor(
                     closeFailures
                         .filter { it.second.findExceptional() == null }
                         .map { (route, failure) -> sluggedClose(route, failure) }
-                var closeFailure: Throwable? = null
-                ordinaryCloseFailures.forEach { closeFailure = aggregate(closeFailure, it) }
+                var shutdownFailure: Throwable? = null
+                ordinaryCloseFailures.forEach { shutdownFailure = aggregate(shutdownFailure, it) }
+                if (handlerEndedWorker && undrained.isNotEmpty()) {
+                    shutdownFailure = aggregate(shutdownFailure, MessagesDropped(undrained.map { it.pattern.value }))
+                }
                 exceptional?.let { primary ->
                     closeFailures.forEach { (_, failure) -> if (failure !== primary) primary.addSuppressed(failure) }
                 }
                 final =
                     if (!drained) {
                         val timeout = ShutdownTimeout(options.shutdownTimeout)
-                        closeFailure?.let(timeout::addSuppressed)
+                        shutdownFailure?.let(timeout::addSuppressed)
                         RouterResult.Failure(RouterError.Shutdown(timeout))
-                    } else if (closeFailure != null) {
-                        RouterResult.Failure(RouterError.Shutdown(requireNotNull(closeFailure)))
+                    } else if (shutdownFailure != null) {
+                        RouterResult.Failure(RouterError.Shutdown(requireNotNull(shutdownFailure)))
                     } else {
                         RouterResult.Success
                     }
@@ -636,7 +648,10 @@ class CommunicatorRouter internal constructor(
                 job.cancel()
                 lifecycle.withLock {
                     mutableState.value = RouterState.STOPPED
-                    if (exceptional == null && final is RouterResult.Failure) completion = null
+                    if (exceptional == null && final is RouterResult.Failure) {
+                        completion = null
+                        handlerEndedWorker = false
+                    }
                 }
                 if (exceptional != null) {
                     result.completeExceptionally(requireNotNull(exceptional))
@@ -658,12 +673,12 @@ class CommunicatorRouter internal constructor(
         val routePermits = Semaphore(parallelism)
         val assembler =
             route.framing?.let { PayloadAssembler(it, it.requestMaxBytes, options.maxAssemblingBytes) }
-        val channel =
-            Channel<Received>(parallelism, onUndeliveredElement = {
-                it.arrival?.close()
-                permits.release()
-                routePermits.release()
-            })
+        val release = { received: Received ->
+            received.arrival?.close()
+            permits.release()
+            routePermits.release()
+        }
+        val channel = Channel(parallelism, onUndeliveredElement = release)
         val workers =
             List(parallelism) {
                 scope.launch {
@@ -673,13 +688,12 @@ class CommunicatorRouter internal constructor(
                         } catch (failure: Throwable) {
                             val exceptional = failure.findExceptional()
                             if (exceptional != null) {
+                                if (isActive) handlerEndedWorker = true
                                 shutdownRouter()
                                 throw exceptional
                             }
                         } finally {
-                            received.arrival?.close()
-                            permits.release()
-                            routePermits.release()
+                            release(received)
                         }
                     }
                 }
@@ -742,7 +756,7 @@ class CommunicatorRouter internal constructor(
                     }
                 }
             }
-        return Runtime(route, subscription, channel, collector, workers, sweeper)
+        return Runtime(route, subscription, channel, release, collector, workers, sweeper)
     }
 
     /**
@@ -1008,6 +1022,10 @@ class CommunicatorRouter internal constructor(
         pattern: String,
     ) : RuntimeException("Required route $pattern completed")
 
+    private class MessagesDropped(
+        patterns: List<String>,
+    ) : RuntimeException("Router stopped with accepted messages left unhandled on ${patterns.joinToString()}")
+
     private class ShutdownTimeout(
         timeout: Duration,
     ) : RuntimeException("Router shutdown timed out after $timeout")
@@ -1016,10 +1034,27 @@ class CommunicatorRouter internal constructor(
         val route: Route,
         val subscription: TransportSubscription,
         val channel: Channel<Received>,
+        val release: (Received) -> Unit,
         val collector: Job,
         val workers: List<Job>,
         val sweeper: Job?,
     ) {
+        /**
+         * Waits until the route has no work left and returns whether its workers took everything it accepted. Workers
+         * that all end before the collector closes the channel leave messages behind. Those are released unhandled, so
+         * the collector is not held by permits that no worker will return.
+         */
+        suspend fun drain(): Boolean {
+            workers.joinAll()
+            var taken = true
+            while (true) {
+                release(channel.receiveCatching().getOrNull() ?: break)
+                taken = false
+            }
+            collector.join()
+            return taken && !collector.isCancelled
+        }
+
         fun cancel() {
             collector.cancel()
             channel.cancel()
