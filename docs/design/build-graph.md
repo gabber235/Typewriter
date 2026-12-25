@@ -1,30 +1,34 @@
 # Build graph
 
-Which work can start once other work is done. It replaces the strict layer stack (2026-11-13): work with no path between it runs side by side, each node in its own thread and pull request. What each layer contains stays in the layer blocks of [closed-beta-roadmap.md](closed-beta-roadmap.md); this record decides order, needs, and status.
+Which work can start once other work is done. It replaces the strict layer stack (2026-11-13): independent work can run side by side. Several PRs can deliver one node, and a shared change can serve several nodes. What each layer contains stays in the layer blocks of [closed-beta-roadmap.md](closed-beta-roadmap.md); this record decides order, needs, and status.
 
 ## Rules
 
 - **Node ids** keep the layer numbers used across the records. A letter marks a part split from a layer (`10A`, `15w`); a `p` marks a layer's panel part (`9p`).
 - **Start** from `features/v1` when the required code has merged. A single unmerged need can be a base only when all its changes are pushed and in final testing. Check that the branch includes every other need. Retarget after merge. An open PR alone tells us too little.
 - **Needs** before the semicolon gate the first slice. A **finish** need gates the full outcome, so independent work can start earlier. A **demo** need gates only that example. If the plan changes the demo, record the replacement proof.
-- **In game tests:** every node whose demo has a real player needs `G`, because layers are built test first and the first failing test is an in game test with a real client. That is every Paper node, from 3 on; only 1b and the panel only nodes run without it.
-- **Panel** follow-ups wait for P. A feature can ship its own consumers in the same change (12 includes inspectors). Recheck the remaining panel work after it lands.
+- **In game tests:** every node whose demo has a real player needs `G`, because layers are built test first and the first failing test is an in game test with a real client. This includes panel journeys that reach a real player.
+- **Panel** follow-ups wait for P. A feature can ship its own consumers in the same change (12 includes inspectors and 9p has player controls). Recheck the remaining panel work after it lands.
 - **Estimates:** the needs of nodes that have no rough design yet (19 to 30, conversion) are guesses from what other records assign to them; their rough design settles them.
 
-## Where work can start · 2026-12-22
+## Where work can start · 2026-12-25
 
-Base `b0f7964685`. Local events landed in #602 through #607. Stored data and inherited configurations landed in #630 and #629. The finish edges below reflect the full demos and integration work.
+At `0fa2ad2689` on `features/v1`, the [live gameplay and editing foundation](live-gameplay-and-editing.md#implementation-and-first-failing-tests) is merged. The remaining work can use these capabilities directly.
 
 | Work | First usable slice | What still gates completion |
 | --- | --- | --- |
-| **7 · recommended next** | Use 6’s transaction clock to prove an overdue timer fires once after restart. Reschedule it and prove the old deadline cannot also fire. | No open prerequisite. Commit the timer transition and pending work together. Complete each handler’s write with its work token. |
-| 8 | Health and stored-input watches can start on 6. | [Clock reads](live-data.md#formula-changes) need 7. Prove a handler on another engine opens the source, receives the event via 9a, then releases demand when removed. |
-| 13 | Bind variables, assign instance keys and test link rebinding. | Test reactions on book variables with 7 and integrate the [configuration uses](configurations.md#publication-and-evaluation) from 12 before testing inherited values per instance. Thin copies belong here. |
-| 9a | Start fresh on v1 with [fixed destinations](live-data.md#routing). PR #582 is closed. | Prove two holders, a move after success and loss of the first reply across restart. |
-| 9b | Start scoped draft reads, guarded writes and undo on 6. | Finish client actions and watches with 9a and 8. See the [combined plan](live-gameplay-and-editing.md). |
-| 12 | Inherited configurations landed in #629. | Preserve the difference between unset and explicit values in 9b undo. |
-| Collections | [Authored collections](collections.md) serve global search and pickers in #651. | Value collections and custom ordering remain proposals. |
-| Panel | Finish P. | 2 and 4p then have their server prerequisites. 9p also needs 9b. |
+| **10A · recommended next** | Define space, text and identifiers. Build player position on the live values from 8. | All start needs have landed. Items, packets and holds can follow independently. |
+| 11 | Start manual groups, membership and group-keyed variables on the merged identity and delivery code. | The world-based demo needs 10A. |
+| 13 | Bind book variables, assign instance keys and test link rebinding and inherited settings against #629. | Reactions on book variables need 7. Thin copies belong to 13. |
+| 7 · in progress | The open stack covers formula operations and time (#637, #638, #640), requirements, choices and variable events (#641–#643, #655), deadlines, recurrence and live choices (#673–#676). | Integrate clock-driven formula rechecks with 8. Check the schedule editor in #677 before planning the rest of 7p. |
+| Panel | Player controls shipped in #671 alongside the engine work. | The redesign P still gates 2, 4p and the remaining 9p work. |
+
+### What landed together
+
+- **8 and 9a.** Local values and audiences (#654) and fixed destinations (#649) underpin cross-engine observation (#670). A remote reader can open a source with no local handler. An uncertain reply after restart returns `Unknown`. Clock-based watches remain an integration task for 7.
+- **9b and 9p.** Guarded saves and undo (#657), publication reports (#670) and player controls (#671) cover the shared editing path. A panel pick does not implement an engine saving a captured value into a typed field (10C). Verify target-specific publication progress in 9p.
+- **19.** Decision history and cursor reads landed in #672. Inspection defaults to denied. Access policy and the X-ray UI remain open. Real Holds (15), shared recording and playback (18), camera controls (18b) and in-game tools (25) still need their own work.
+- **C.** [Authored collections](collections.md) landed in #651. The known-id picker in 10C must still account for non-resource values. Value collections and custom ordering remain proposals.
 
 ## Graph
 
@@ -41,7 +45,6 @@ graph LR
   L1 --> L12[12 configurations]
   L4 --> L12
   L6 --> L7[7 time]
-  L7 ==>|finish| L8
   L9a ==>|finish| L8
   L6 --> L8[8 mirrors, audiences]
   L1b --> L13[13 book variables]
@@ -138,16 +141,16 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 3 | Paper runtime, sessions, `Engine` identity (#576) | 0, G | engine, realm | built (2026-11-21) |
 | 4 | Events, keyed sources, subscriptions, local verdicts and chains, one-book conditions, session events and plugin activation | 1, 3, G | engine, realm, codegen | built (#602–#607, split from #580) |
 | 6 | Typed stored places, lifetime and reset, portable transactions, engine outbox, tracked reads, maintained rules, shared test books and `engine.{engine}.changed` | 4, G | realm, engine, codegen | built (#630) |
-| 7 | Time and reactions: `Due`, `Schedule`, `now`, `random`, `BoundPath` identity | 6, G | realm, engine, contract | roughly designed |
-| 8 | Live mirrors, generic `Mirror<K, V>`, health, audiences, watched formulas, remote demand including sources with only remote handlers | 6, G; finish 7, 9a | engine, realm | approved |
-| 9a | Engine inboxes, activation checks, caller bound actions and outcomes per destination | 3, 4, 6, G | engine, realm, contract | approved |
-| 9b | Engine authoring, history, undo, publication visibility, targeting, typed actions and watches | 6, G; finish 8, 9a | realm, engine, contract | approved |
+| 7 | Formula time and calendars, requirements, repeatable choices, variable events, deadlines and recurrence | 6, G | realm, engine, contract | building (open stack from #637) |
+| 8 | Local and remote live values, formula changes, audiences and shared source demand | 6, G; finish 9a | engine, realm | built (#654, #670) |
+| 9a | Fixed destinations, claim and activation checks, retries and per-destination outcomes | 3, 4, 6, G | engine, realm, contract | built (#649) |
+| 9b | Guarded saved edits, receipts, undo, publication reports, actions and watches | 6, G; finish 8, 9a | realm, engine, contract | built (#657, #670, #671) |
 | 10A | Space, text, and ids: the `Location` family, `PlayerPosition` on 8’s mirror, `RichText`, domain types and formula lookup, Paper events with their fields, formula reads of upstream chain records by name (`on_block_break.location`), the layer 10 actions | 1, 6, 8, G | engine, realm, codegen | roughly designed |
 | 10B | Items and generation: both generators, the shape lock, item components, `CustomData`, version layers | 10A, G | codegen, engine | roughly designed |
 | 10C | Known ids and capture: `KnownIds` reports, their collection, the domain check using 6’s tracked reads, capture | 7, 9b, 10A, C, G | realm, engine | roughly designed |
 | 11 | Groups, variables keyed by a group, `ContinueFor*`, the `GroupTrigger` action (from 4) | 1b, 6, 8, 9a, G; demo 10A (world group) | engine, realm, codegen | roughly designed |
 | 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | built (#629) |
-| C | [Collections](collections.md) give search and pickers stable row keys. The realm filters authored rows with unsaved edits applied. | 6, 12 | realm, contract, codegen, panel | authored collections built (#651) |
+| C | [Collections](collections.md) give search and pickers stable row keys. The realm filters authored rows with unsaved edits applied. | 6, 12 | realm, contract, codegen, panel | built (#651, authored rows) |
 | 13 | Book variables, `book` scope, thin instance copies, link rebinding and imports. Check inherited settings per instance | 1b, 4, 6, G; finish 7, 12 | realm, engine, codegen | roughly designed |
 | 14 | Packets: `PaperWire`, wire sources and verdicts, version layers against Paper internals | 3, 4, 10A, G | engine, codegen | roughly designed |
 | 14b | Base of per viewer entities: `FakeEntity` with spawn, move, remove, `lookThrough` | 14, G | engine | roughly designed |
@@ -165,15 +168,15 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 
 ### Panel
 
-Each waits on `P`, and none blocks a non panel node.
+These rows track remaining panel work. P gates that work directly or through 2. A feature can already have shipped some controls.
 
 | Node | What | Needs | Status |
 | --- | --- | --- | --- |
 | 2 | Var editor: plain and formula toggle, formula text editor, `WatchFormula`, type picker, template editor | 1, P | roughly designed |
 | 4p | Creating event entries: one palette choice per allowed event ("On block break" creates `EventEntry<BlockBreak>`), or a type argument question during creation; until then a creator cannot author a trigger in the panel (node 4 PR, known issues; [events-and-handlers.md](events-and-handlers.md)) | 4, P | open |
 | 6p | Variable editor, `WatchGuards`, the refused row | 2, 6 | roughly designed |
-| 7p | Reaction and schedule editors | 2, 7 | roughly designed |
-| 9p | Target picker, watches, actions in both directions, registered views, individual outcomes and publication progress | 9b, P, G | approved |
+| 7p | Reaction and schedule editors. Check what remains after the Calendar Event picker in #677. | 2, 7 | partial (open #677) |
+| 9p | Player targeting, consent, picks, watches, actions and individual outcomes shipped in #671. Check publication progress for the intended targets and integrate with P. | 9b, P, G | partial (#671) |
 | 10p | Domain value picker, per type editors, the Capture button | 2, 9p, 10C, G | roughly designed |
 | 12p | Remaining editor work after #629, including formula editing via 2. Verify grouping, nullable controls and item summaries against the merged inspector before scheduling | 2, 12 | open |
 | 13p | Book variable type picker and instance editor | 2, 13 | open |
@@ -183,7 +186,7 @@ Each waits on `P`, and none blocks a non panel node.
 
 | Node | What | Needs (guessed) | Status |
 | --- | --- | --- | --- |
-| 19 | Debug and inspect (mostly beta panel views) | 6, 8, 9b, 10A, 15, 16, P | open |
+| 19 | Debug and inspect. Decision history and cursor routes shipped in #672. Access policy, X-ray UI and hold clash records remain. | 6, 8, 9b, 10A, 15, 16, P | partial (#672) |
 | 20 | Assets and resource packs | 3, 9b, 10A, G | open |
 | 21 | NPCs and entities | 8, 10B, 11, 14b, 15, 16, 20, G | open |
 | 22 | Regions and world rules; shape editing comes with 25 | 4, 8, 10A, G | open |
@@ -200,21 +203,19 @@ Conversion track: weather, freeze time, and experience displays (15); Vault and 
 
 ## Completion waves
 
-These are dependency depths, not batches to launch together. Start a node when its own inputs exist. Count every start and finish edge, exclude optional demos and treat current open branches as unfinished. The last column is provisional. The importer row covers only the skeleton.
+These are dependency depths, not batches to launch together. Start a node when its own inputs exist. Count every start and finish edge, exclude optional demos and treat current open branches as unfinished. Partial rows count only their unfinished scope. The last column is provisional. The importer row covers only the skeleton.
 
 | Depth | Core and gameplay | Panel | Estimated |
 | --- | --- | --- | --- |
-| Merged | 0, 1, G, 1b, 3, 4, 6 | — | — |
-| 1 | 7, 9a, 12 | P | — |
-| 2 | 8, 13 | 2, 4p | — |
-| 3 | 9b, 10A, 11, 31a | 6p, 7p, 12p, 13p | 24 |
-| 4 | 10B, 10C, 14, 15 | 9p, 31p | 20, 22, 29 |
-| 5 | 14b, 15w, 5, 16 | 10p | 25 |
-| 6 | 16d, 17, 18a, 31b | — | 19, 21, 28 |
-| 7 | 18b | — | 23, 26, 27 |
-| 8 | 18c | — | 30 |
+| Merged | 0, 1, G, 1b, 3, 4, 6, 8, 9a, 9b, 12, C | — | — |
+| 1 | 7, 10A, 11 | P | 24, 29 |
+| 2 | 10B, 10C, 13, 14, 15 | 2, 4p, 9p | 20, 22 |
+| 3 | 14b, 15w, 5, 16, 31a | 6p, 7p, 10p, 12p, 13p | 25 |
+| 4 | 16d, 17, 18a, 31b | 31p | 19, 21, 28 |
+| 5 | 18b | — | 23, 26, 27 |
+| 6 | 18c | — | 30 |
 
-The path through 8, 10A, 15, 16, 18a, 18b and 18c waits on both 7 and 9a at its head. The book path joins 7 and 12 at 13, continues to 31a and meets 16 at 31b. The world-group demo for 11, spyglass demo for 15 and command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
+The longest remaining gameplay path runs through 10A, 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 7 and 11. Book composition follows 13 into 31a and joins 16 at 31b. The world-group demo for 11, spyglass demo for 15 and command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
 
 ## What the split changed (2026-11-13)
 
