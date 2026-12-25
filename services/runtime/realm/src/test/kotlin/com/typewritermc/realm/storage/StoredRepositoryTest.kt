@@ -766,7 +766,7 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
-    test("a lost decision and derived work survive closing and reopening SurrealKV") {
+    test("a lost decision, derived work and the reason of a refusal survive closing and reopening SurrealKV") {
         val directory = Files.createTempDirectory("stored_reopen")
         val telemetry = TelemetryTestHarness.create()
         val provider =
@@ -796,7 +796,18 @@ val StoredRepositoryTest by testSuite {
                 val view = store.view("publication", emptyMap())
                 view.set(address, JsonPrimitive(4))
                 store.commit(submission, view.result()) shouldBe StoredCommit.Decided(Committed)
-                store.schedule(store.invalidations(10).single().id, "owed", emptyMap()) shouldBe true
+                val event = store.invalidations(10).single()
+                val occurrence = StoredDependent("refused", emptyMap(), after = mapOf(address to JsonPrimitive(4)))
+                store.advanceInvalidation(
+                    event,
+                    store.dependencyPage(event, 10).copy(cursor = "next", finished = false),
+                    listOf(occurrence),
+                ) shouldBe
+                    true
+                val refused = store.view("publication", emptyMap())
+                refused.require(false, "The wall is full")
+                store.complete(store.work(10).single(), refused.result()) shouldBe true
+                store.schedule(event.id, "owed", emptyMap()) shouldBe true
                 val scan = store.startScan("offline")
                 store.advanceScan(scan, "player", emptyList(), finished = false) shouldBe true
             }
@@ -807,6 +818,7 @@ val StoredRepositoryTest by testSuite {
                 store.work(10).single().key shouldBe "owed"
                 store.prefix("engine") shouldBe 1L
                 store.scans(10).single().cursor shouldBe "player"
+                store.refusals(10).map { it.reason } shouldBe listOf("The wall is full")
             }
         } finally {
             telemetry.close()

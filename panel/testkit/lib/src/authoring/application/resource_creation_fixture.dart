@@ -434,7 +434,10 @@ final class ResourceCreationFixture {
     final step = document.prepareStep(
       skir.PreparationOperation.createStart(
         catalog: generation,
-        target: skir.PreparationTarget.wrapRecord(_selection(name)),
+        target: skir.PreparationTarget.createResource(
+          id: skir.ResourceId(value: name),
+          configuration: _selection(name),
+        ),
         suppliedValue: null,
       ),
     );
@@ -510,7 +513,10 @@ final class ResourceCreationFixture {
         final step = document.prepareStep(
           skir.PreparationOperation.createStart(
             catalog: generation,
-            target: skir.PreparationTarget.wrapRecord(_selection(name)),
+            target: skir.PreparationTarget.createResource(
+              id: id,
+              configuration: _selection(name),
+            ),
             suppliedValue: null,
           ),
         );

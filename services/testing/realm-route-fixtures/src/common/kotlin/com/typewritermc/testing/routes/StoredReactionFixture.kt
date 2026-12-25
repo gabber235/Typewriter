@@ -1,14 +1,18 @@
 package com.typewritermc.testing.routes
 
+import com.typewritermc.engine.pages.Variable
+import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.events.Event
 import com.typewritermc.events.Rule
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Key
 import com.typewritermc.stored.Stored
 import com.typewritermc.stored.Transaction
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteContext
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterType
 
 @TypewriterType(id = "a0000000000000000000000000000915")
@@ -48,6 +52,14 @@ fun drawNumber(player: Protagonist) = tx.set(fixtureDraw(player), FixtureDraw(pl
 
 @Rule
 suspend fun Added<FixtureNotice>.drawForRecipient(): Write = DrawNumber(value.recipient)
+
+/** Forgets what the number [variable] holds for [player]. */
+@Transaction
+context(tx: WriteContext)
+fun clearVariable(
+    player: Protagonist,
+    variable: String,
+) = tx.clear(variableValue(ResourceIdentity<Variable<Protagonist, Int>>(ResourceId(variable)), player))
 
 /** Something happened to [player]. */
 @TypewriterType(id = "a0000000000000000000000000000945")

@@ -35,21 +35,3 @@ internal class StoredTracking {
             .values
             .mapNotNull { key.subscription.transition(key.subject, it, null, Because.Tracking) }
 }
-
-/** One subscription compares confirmed values across refreshes and never fires on first observation. */
-internal class VariableTracking {
-    private var started = false
-    private var value: skirout.editor.v1.type_catalog.DataValue? = null
-
-    fun changed(
-        place: StoredPlace,
-        view: StoredView,
-    ): Boolean {
-        if (!view.canPredict(StoredDemand(places = setOf(place)))) return false
-        val next = view.values[place]
-        val changed = started && next != value
-        started = true
-        value = next
-        return changed
-    }
-}

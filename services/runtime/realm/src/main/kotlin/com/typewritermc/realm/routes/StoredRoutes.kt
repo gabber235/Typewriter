@@ -6,6 +6,7 @@ import com.typewritermc.protocol.transport.generated.engineChanged
 import com.typewritermc.protocol.transport.generated.storedCommit
 import com.typewritermc.protocol.transport.generated.storedFollow
 import com.typewritermc.protocol.transport.generated.storedPurge
+import com.typewritermc.realm.storage.StoredNotices
 import com.typewritermc.realm.storage.StoredQuery
 import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.realm.storage.StoredStream
@@ -52,6 +53,8 @@ internal class StoredFollowers<T>(
         leases[engine] = clock.markNow() to follower
     }
 
+    fun of(engine: String): T? = leases[engine]?.second
+
     fun active(): List<T> {
         leases.values.removeAll { (start, _) -> start.elapsedNow() >= 60.seconds }
         return leases.values.map { it.second }
@@ -72,9 +75,17 @@ internal class StoredRoutes(
     private val mutex = Mutex()
     private val followers = StoredFollowers<Follower>()
     private val updates = scope.launch { repository.updates.collect { changes.trySend(Unit) } }
+    private val outcomes =
+        scope.launch {
+            repository.outcomes.collect { outcome ->
+                mutex.withLock { followers.active().forEach { it.notices.offer(outcome) } }
+                changes.trySend(Unit)
+            }
+        }
 
     private inner class Follower(
         request: FollowStoredRequest,
+        previous: Follower?,
     ) {
         val engine = request.engine
         val origin = origin(engine, request.epoch)
@@ -87,7 +98,11 @@ internal class StoredRoutes(
 
         fun read() = repository.follow(origin, queries, owners)
 
-        val stream = StoredStream(request.epoch, read())
+        private val first = read()
+        val stream = StoredStream(request.epoch, first)
+        val notices: StoredNotices =
+            previous?.takeIf { it.origin == origin }?.notices?.renew(owners, first.sequence)
+                ?: StoredNotices(owners, first.sequence)
     }
 
     private val sending =
@@ -95,19 +110,22 @@ internal class StoredRoutes(
             while (isActive) {
                 withTimeoutOrNull(5.seconds) { changes.receive() }
                 val current = mutex.withLock { followers.active() }
-                for (follower in current) {
-                    val batch = follower.stream.advance(follower.read())
-                    communicator.publish(
-                        address.engineChanged(follower.engine),
-                        EngineChangedAddress(address, follower.engine),
-                        batch,
-                    )
-                }
+                current.forEach { send(it) }
             }
+        }
+
+    /** Holds off a renewal, so what is told on this stream never arrives after the engine moved to the next one. */
+    private suspend fun send(follower: Follower) =
+        mutex.withLock {
+            if (followers.of(follower.engine) !== follower) return@withLock
+            val told = follower.notices.drain()
+            val batch = follower.stream.advance(follower.read(), told)
+            communicator.publish(address.engineChanged(follower.engine), EngineChangedAddress(address, follower.engine), batch)
         }
 
     suspend fun close() {
         updates.cancelAndJoin()
+        outcomes.cancelAndJoin()
         sending.cancelAndJoin()
         changes.close()
     }
@@ -117,8 +135,10 @@ internal class StoredRoutes(
             unary(address.storedFollow) { call ->
                 val snapshot =
                     mutex.withLock {
-                        val follower = Follower(call.request)
+                        val follower = Follower(call.request, followers.of(call.request.engine))
                         followers.install(follower.engine, follower)
+                        // What the engine's last stream still had to tell goes out on this one, without waiting for a change.
+                        changes.trySend(Unit)
                         follower.stream.snapshot()
                     }
                 FollowStoredResponse.SnapshotWrapper(snapshot)

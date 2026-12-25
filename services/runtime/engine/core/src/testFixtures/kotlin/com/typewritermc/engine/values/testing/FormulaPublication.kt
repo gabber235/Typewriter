@@ -7,9 +7,11 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.fieldMap
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
+import com.typewritermc.discovery.CatalogContributions
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
+import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.discovery.GeneratedRulesProvider
 import com.typewritermc.discovery.GeneratedTypeProvider
@@ -64,7 +66,10 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.CheckedType
+import com.typewritermc.types.catalog.DerivedFailure
+import com.typewritermc.types.catalog.DerivedTarget
 import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.catalog.contentTypesOf
 import com.typewritermc.types.declared
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
@@ -363,15 +368,17 @@ class FixtureCatalog(
         EngineFormulas((shared.functions.values.flatten() + functions).groupBy(FormulaFunction::name), shared.typeNames)
     }
 
-    /** The fields a creator starts from when adding a record of [selection]. */
+    /** The fields a creator starts from when adding a resource of [selection], before it holds or links to anything. */
     fun startingFields(selection: TypeSelection): Map<String, DataValue> {
+        val empty = contentTypesOf({ null }, { _, _ -> DerivedTarget.Missing(DerivedFailure.NoBlock) })
+        val checked = assembly.checked.withContent(empty)
         val request =
             ValuePreparationRequest(
-                catalog = assembly.checked.generation,
-                target = PreparationTarget.RecordWrapper(selection),
+                catalog = checked.generation,
+                target = PreparationTarget.createResource(id = ResourceId("test:new").toSkir(), configuration = selection),
                 suppliedValue = null,
             )
-        val prepared = DefaultInitializationRuntime(assembly.checked, assembly.bindings).prepareNow(request)
+        val prepared = DefaultInitializationRuntime(checked, assembly.bindings.over(checked)).prepareNow(request)
         return (prepared.content as PreparedContent.RecordWrapper).value.fieldMap
     }
 
@@ -463,17 +470,7 @@ private fun fixtureAssembly(
     uses: Map<String, com.typewritermc.configurations.ConfigurationSlot>,
     rules: List<GeneratedRulesProvider>,
 ): CatalogAssembly {
-    val deployment =
-        GeneratedProviderLoader().load(
-            listOf(
-                GeneratedProviderArtifact(ArtifactId("typewritermc:core"), Book::class.codeSource()),
-                GeneratedProviderArtifact(ArtifactId("typewritermc:engine-core"), Definition::class.codeSource()),
-            ),
-            DeploymentFacts(),
-            DiscoveryDomains.Execution,
-            acceptedKinds = EXECUTION_CATALOG_KINDS,
-        )
-    val loaded = deployment.providers.contributions
+    val loaded = coreContributions(EXECUTION_CATALOG_KINDS)
     val origin = loaded.declarations.first().origin
     return loaded
         .copy(
@@ -494,6 +491,19 @@ private fun fixtureAssembly(
                     bindings.map { OwnedNativeBinding(origin, it) },
         ).assemble(CatalogAssemblyContext(CatalogGeneration(value = "engine formula test")))
 }
+
+/** What the core artifact and engine core contribute through their generated providers of [kinds]. */
+fun coreContributions(kinds: Set<GeneratedProviderKind>): CatalogContributions =
+    GeneratedProviderLoader()
+        .load(
+            listOf(
+                GeneratedProviderArtifact(ArtifactId("typewritermc:core"), Book::class.codeSource()),
+                GeneratedProviderArtifact(ArtifactId("typewritermc:engine-core"), Definition::class.codeSource()),
+            ),
+            DeploymentFacts(),
+            DiscoveryDomains.Execution,
+            acceptedKinds = kinds,
+        ).providers.contributions
 
 private fun KClass<*>.codeSource(): Path =
     Path.of(

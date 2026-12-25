@@ -30,14 +30,20 @@ class CatalogEncoder(
         return binding.encode(value)
     }
 
-    /** The saved record of a resource whose native value is [value] and whose type is [type]. */
+    /**
+     * The saved record of a resource whose native value is [value] and whose type is [type]. An argument the resource
+     * computes from its own content is left out, as nobody chooses it.
+     */
     fun record(
         type: TypeUse,
         value: Any,
     ): AuthoringRecord {
         val encoded = encode(type, value) as DataValue.NamedWrapper
         val payload = encoded.payload as DataValue.RecordWrapper
-        return AuthoringRecord.of(TypeSelection.of(encoded.actualType), payload.value)
+        val selection = TypeSelection.of(encoded.actualType)
+        val parameters = checked.declaration(selection.definition).ready().parameters
+        val chosen = selection.arguments.filterNot { parameters[it.parameter].derived }
+        return AuthoringRecord.of(selection.copy(arguments = chosen), payload.value)
     }
 
     /**

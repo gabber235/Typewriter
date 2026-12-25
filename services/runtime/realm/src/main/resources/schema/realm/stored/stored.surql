@@ -36,6 +36,7 @@ DEFINE FIELD OVERWRITE population ON stored_invalidation TYPE array<string>;
 DEFINE FIELD OVERWRITE lifetimes ON stored_invalidation TYPE string;
 DEFINE FIELD OVERWRITE cursor ON stored_invalidation TYPE option<string>;
 DEFINE FIELD OVERWRITE providers ON stored_invalidation TYPE array<string>;
+DEFINE FIELD OVERWRITE subscribers ON stored_invalidation TYPE string;
 DEFINE INDEX OVERWRITE stored_invalidation_order ON stored_invalidation FIELDS sequence;
 
 DEFINE TABLE OVERWRITE stored_work SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;

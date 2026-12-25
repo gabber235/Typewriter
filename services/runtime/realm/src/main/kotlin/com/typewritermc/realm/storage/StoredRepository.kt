@@ -41,6 +41,8 @@ internal data class StoredInvalidation(
     val cursor: String? = null,
     val lifetimes: Map<String, String> = emptyMap(),
     val providers: Set<String> = emptySet(),
+    /** Who followed each changed variable when the write was decided. */
+    val subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
 )
 
 internal data class StoredWork(
@@ -59,11 +61,20 @@ internal data class StoredRefusal(
     val at: Instant,
 )
 
+/** What the change numbered [change] came to in [event], for whoever is there to see it. Nothing keeps it. */
+internal data class StoredOutcome(
+    val change: Long,
+    val event: StoredEvent,
+    val refusal: String?,
+)
+
 internal data class StoredDependent(
     val key: String,
     val owners: Map<String, String>,
     val outputs: Set<StoredAddress> = emptySet(),
     val after: Map<StoredAddress, JsonElement?> = emptyMap(),
+    /** What this work sees from before the change, where that is not the row itself. */
+    val before: Map<StoredAddress, JsonElement?> = emptyMap(),
 )
 
 internal data class StoredSnapshot(
@@ -102,6 +113,9 @@ internal class StoredRepository(
 ) {
     private val mutableUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val updates: Flow<Unit> = mutableUpdates
+    private val mutableOutcomes =
+        MutableSharedFlow<StoredOutcome>(extraBufferCapacity = 1_024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val outcomes: Flow<StoredOutcome> = mutableOutcomes
 
     fun view(
         publication: String,
@@ -346,7 +360,7 @@ internal class StoredRepository(
                 val refusal = transaction.ownerFailure(evaluation) ?: transaction.maintainedFailure(evaluation.changes.keys)
                 if (refusal == null && !transaction.valid(evaluation)) return@inTransaction StoredCommit.Retry
                 val decision = refusal ?: evaluation.refusal ?: Committed
-                if (decision == Committed) transaction.apply(evaluation.changes, evaluation.expected)
+                if (decision == Committed) transaction.apply(evaluation)
                 transaction.put("stored_decision", submission.encoded, mapOf("reason" to (decision as? Refused)?.message))
                 transaction.put("stored_progress", submission.engine, mapOf("prefix" to submission.sequence))
                 StoredCommit.Decided(decision)
@@ -435,6 +449,7 @@ internal class StoredRepository(
                         row.string("cursor"),
                         decodeOwners(checkNotNull(row.string("lifetimes"))),
                         row.strings("providers").toSet(),
+                        decodeSubscribers(checkNotNull(row.string("subscribers"))),
                     )
                 }
         }
@@ -534,7 +549,7 @@ internal class StoredRepository(
                             binding.key,
                             binding.owners,
                             invalidation.id,
-                            invalidation.before,
+                            invalidation.before + binding.before,
                             binding.outputs,
                             binding.after,
                         )
@@ -685,8 +700,9 @@ internal class StoredRepository(
     fun complete(
         work: StoredWork,
         evaluation: StoredEvaluation,
-    ): Boolean =
-        database
+    ): Boolean {
+        var outcome: StoredOutcome? = null
+        return database
             .inTransaction { transaction ->
                 if (!transaction.canComplete(work, evaluation)) return@inTransaction false
                 val occurrence = work.after.isNotEmpty()
@@ -695,11 +711,9 @@ internal class StoredRepository(
                 if (refused && !occurrence) return@inTransaction false
                 val admission = transaction.admitClaims(work.key, work.owners.keys, evaluation.production?.outputs.orEmpty())
                 if (admission != StoredAdmission.ADMITTED) return@inTransaction admission == StoredAdmission.CONFLICT
-                if (!refused) transaction.apply(evaluation.changes, evaluation.expected)
+                if (!refused) transaction.apply(evaluation)
                 if (occurrence) {
-                    refusal?.let { transaction.keepRefusal(work, evaluation, it.message) }
-                    transaction.delete("stored_dependency", work.key)
-                    transaction.delete("stored_work", work.key)
+                    outcome = transaction.settle(work, evaluation, refusal)
                     return@inTransaction true
                 }
                 evaluation.production?.let { transaction.production(work, it) }
@@ -738,7 +752,23 @@ internal class StoredRepository(
                 )
                 transaction.delete("stored_work", work.key)
                 true
-            }.also { if (it) mutableUpdates.tryEmit(Unit) }
+            }.also {
+                outcome?.let(mutableOutcomes::tryEmit)
+                if (it) mutableUpdates.tryEmit(Unit)
+            }
+    }
+
+    /** Ends the work of one occurrence, whether it wrote or was refused. */
+    private fun Transaction.settle(
+        work: StoredWork,
+        evaluation: StoredEvaluation,
+        refusal: Refused?,
+    ): StoredOutcome? {
+        refusal?.let { keepRefusal(work, evaluation, it.message) }
+        delete("stored_dependency", work.key)
+        delete("stored_work", work.key)
+        return evaluation.event?.let { StoredOutcome(work.earliest, it, refusal?.message) }
+    }
 
     /** A delayed occurrence may discover a recipient, but cannot borrow a lifetime begun after the event. */
     private fun Transaction.targetRefusal(
@@ -1094,12 +1124,9 @@ internal class StoredRepository(
             evaluation.membership.all { (query, expected) -> queryRows(query).keys == expected }
     }
 
-    private fun Transaction.apply(
-        changes: Map<StoredAddress, JsonElement?>,
-        expected: Map<StoredAddress, JsonElement?>,
-    ) {
-        val before = changes.keys.associateWith { expected[it] }
-        val different = changes.filter { (address, next) -> before[address] != next }
+    private fun Transaction.apply(evaluation: StoredEvaluation) {
+        val before = evaluation.changes.keys.associateWith { evaluation.expected[it] }
+        val different = evaluation.changes.filter { (address, next) -> before[address] != next }
         different.forEach { (address, value) ->
             if (value == null) {
                 delete("stored_value", address.encoded)
@@ -1118,7 +1145,8 @@ internal class StoredRepository(
                 )
             }
         }
-        if (different.isNotEmpty()) journal(different, before.filterKeys { it in different })
+        if (different.isEmpty()) return
+        journal(different, before.filterKeys { it in different }, subscribers = evaluation.subscribers.filterKeys { it in different })
     }
 
     private fun Transaction.journal(
@@ -1127,6 +1155,7 @@ internal class StoredRepository(
         population: Set<String> = emptySet(),
         lifetimes: Map<String, String>? = null,
         providers: Set<String> = emptySet(),
+        subscribers: Map<StoredAddress, StoredSubscription> = emptyMap(),
     ) {
         val captured =
             lifetimes ?: (changes.keys.flatMap { it.owners } + population)
@@ -1151,6 +1180,7 @@ internal class StoredRepository(
                     }.toList(),
                 "lifetimes" to encodeOwners(captured),
                 "providers" to providers.toList(),
+                "subscribers" to encodeSubscribers(subscribers),
             ),
         )
     }
@@ -1251,6 +1281,29 @@ private fun Value.strings(field: String): List<String> {
 private fun encodeOwners(owners: Map<String, String>) = JsonObject(owners.mapValues { JsonPrimitive(it.value) }).toString()
 
 private fun decodeOwners(encoded: String) = Json.parseToJsonElement(encoded).jsonObject.mapValues { it.value.jsonPrimitive.content }
+
+private fun encodeSubscribers(subscribers: Map<StoredAddress, StoredSubscription>) =
+    JsonObject(
+        subscribers.entries.associate { (address, subscription) ->
+            address.encoded to
+                JsonObject(
+                    buildMap {
+                        put("entries", JsonArray(subscription.entries.map(::JsonPrimitive)))
+                        subscription.default?.let { put("default", it) }
+                    },
+                )
+        },
+    ).toString()
+
+private fun decodeSubscribers(encoded: String) =
+    Json.parseToJsonElement(encoded).jsonObject.entries.associate { (address, encoded) ->
+        val subscription = encoded.jsonObject
+        StoredAddress.decode(address) to
+            StoredSubscription(
+                subscription.getValue("entries").jsonArray.map { it.jsonPrimitive.content },
+                subscription["default"],
+            )
+    }
 
 private fun encodeChanges(changes: Map<StoredAddress, JsonElement?>) =
     JsonArray(

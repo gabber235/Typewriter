@@ -466,6 +466,8 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Link query**: a link field in formula mode, returning references at publish (`page.elements.filter { it is StepEntry }`). See [formula-language.md](formula-language.md#link-fields-as-queries).
 
+**`Linking`**: core trait for entries with `triggers` and `refused` links, started from the result of changes made elsewhere. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
+
 **`Live`**: an immutable mirror of engine state, keyed by identities, never saved, maintained only while demanded. See [live-data.md](live-data.md#live-mirrors).
 
 **Live anchor**: the one live trait parameter that pins a handler to an engine; a second one is read through its mirror. See [events-and-handlers.md](events-and-handlers.md#where-a-handler-runs).
@@ -819,6 +821,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`Var<T, C>`**: the one formula field kind, a closed record of `Value` (a plain value) and `Computed` (a formula); `T` decides what the text may be and `C` what it sees. See [formula-language.md](formula-language.md#vart-c-the-one-field-kind).
 
 **`Variable<K, T>`**: creator declared stored data as a static entry with name, keys, type, default, and requirements. See [stored-data.md](stored-data.md#variables).
+
+**`VariableContext<T>`**: core formula context of an entry about one variable, providing the `value` a change left and the `previous` one, beside the player it is kept for. See [stored-data.md](stored-data.md#reacting-to-a-variable).
 
 **Version layer**: a part of an extension or engine with `since`, loaded on that Minecraft release and newer, holding only what changed. See [engines.md](engines.md#version-layers).
 

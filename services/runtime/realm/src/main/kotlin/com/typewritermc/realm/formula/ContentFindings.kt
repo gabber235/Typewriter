@@ -1,6 +1,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.of
+import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.constantParts
@@ -40,7 +41,7 @@ data class ContentFinding(
 
 /**
  * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
- * it breaks, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
+ * it breaks, each way it cannot follow its variable, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
  * each problem the checker found, each formula whose evaluation failed by itself, each that needs a live value it decides, and each that rolls where
  * nothing rolls it again. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
@@ -90,9 +91,9 @@ internal data class ContentFindings(
 }
 
 /**
- * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], and what is
- * wrong with its requirements. The graph keeps a result and its reads for every resource, so each kind is asked here,
- * once it applies, and costs every other resource no result of its own.
+ * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
+ * with its requirements, and what is wrong with how it follows a variable. The graph keeps a result and its reads for
+ * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
     override val resource: ResourceId,
@@ -100,10 +101,14 @@ internal data class EntryFindings(
     RealmQuery<List<ContentFinding>> {
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
-        val type = tracked().configuredType(resource) ?: return emptyList()
+        val authored = tracked()
+        val type = authored.configuredType(resource) ?: return emptyList()
         return buildList {
             noEngineRuns(type)?.let(::add)
             if (valuesOf(reads).requirements(resource) != null) addAll(reads.read(RequirementFindings(resource)))
+            if (authored.typeCatalog.isNominalSubtype(type, VariableSubscriberDefinition.id)) {
+                addAll(reads.read(VariableEventFindings(resource)))
+            }
         }
     }
 

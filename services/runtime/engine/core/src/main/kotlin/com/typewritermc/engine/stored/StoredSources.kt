@@ -1,6 +1,7 @@
 package com.typewritermc.engine.stored
 
 import com.typewritermc.authoring.root
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.VariableChanged
 import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.events.Event
@@ -12,6 +13,7 @@ import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.stored.Added
 import com.typewritermc.stored.Changed
 import com.typewritermc.stored.Declaration
@@ -20,16 +22,20 @@ import com.typewritermc.stored.Place
 import com.typewritermc.stored.Removed
 import com.typewritermc.stored.StoredShape
 import com.typewritermc.stored.StoredSubscription
+import com.typewritermc.types.toResourceId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import skirout.editor.v1.stored.StoredOutcome
 import skirout.editor.v1.type_catalog.ValuePath
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
 /** Demand owns the observation. Closing it retires the last confirmed rows even across a disconnect. */
 internal fun EngineStoredData.sources(
     scope: CoroutineScope,
     shapes: List<StoredShape<*>>,
+    published: (ResourceIdentity<Entry>) -> Entry?,
 ): List<Source<*, *>> {
     val declarations = shapes.associateBy { (it.declaration as Declaration.Declared).type }
 
@@ -81,7 +87,7 @@ internal fun EngineStoredData.sources(
                     }
                 }
         }
-    return listOf(source(Added::class), source(Changed::class), source(Removed::class), variableSource(scope))
+    return listOf(source(Added::class), source(Changed::class), source(Removed::class), variableSource(scope, published))
 }
 
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
@@ -104,42 +110,37 @@ private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place
     }
 }
 
-private fun EngineStoredData.variableSource(scope: CoroutineScope) =
-    object : Source<VariableChanged<*>, VariableEventEntry> {
-        override val event = VariableChanged::class
-        override val subscription = VariableEventEntry::class
+/** Tells a held player what the realm made of a change of the variable an entry follows. */
+private fun EngineStoredData.variableSource(
+    scope: CoroutineScope,
+    published: (ResourceIdentity<Entry>) -> Entry?,
+) = object : Source<VariableChanged<*>, VariableEventEntry<*>> {
+    override val event = VariableChanged::class
+    override val subscription = VariableEventEntry::class
 
-        override fun open(sink: Sink<VariableChanged<*>>) =
-            object : Serving<VariableEventEntry> {
-                private val jobs = mutableMapOf<EventKey<VariableEventEntry>, Job>()
+    override fun open(sink: Sink<VariableChanged<*>>) =
+        object : Serving<VariableEventEntry<*>> {
+            private val keys = ConcurrentHashMap.newKeySet<EventKey<VariableEventEntry<*>>>()
+            private val job = scope.launch { outcomes.collect(::tell) }
 
-                override fun changed(
-                    opened: Set<EventKey<VariableEventEntry>>,
-                    closed: Set<EventKey<VariableEventEntry>>,
-                ) {
-                    closed.forEach { jobs.remove(it)?.cancel() }
-                    for (key in opened) {
-                        val player = key.subject as? Protagonist ?: continue
-                        jobs[key] =
-                            scope.launch {
-                                val tracking = VariableTracking()
-                                val target = key.subscription.variable.target
-                                confirmed { setOfNotNull(it.execution.variableQuery(target, player)) }.collect { (_, places, view) ->
-                                    if (tracking.changed(
-                                            places.single(),
-                                            view,
-                                        )
-                                    ) {
-                                        sink.decide(VariableChanged(key.subscription, player), null)
-                                    }
-                                }
-                            }
+            private fun tell(outcome: StoredOutcome) {
+                val entry = published(ResourceIdentity(outcome.entry.toResourceId())) ?: return
+                for (key in keys) {
+                    val player = key.subject as? Protagonist ?: continue
+                    if (key.subscription == entry && ownerKey(player) in outcome.owners) {
+                        sink.decide(VariableChanged(key.subscription, player, outcome.refused), null)
                     }
                 }
-
-                override fun close() {
-                    jobs.values.forEach { it.cancel() }
-                    jobs.clear()
-                }
             }
-    }
+
+            override fun changed(
+                opened: Set<EventKey<VariableEventEntry<*>>>,
+                closed: Set<EventKey<VariableEventEntry<*>>>,
+            ) {
+                keys -= closed
+                keys += opened
+            }
+
+            override fun close() = job.cancel()
+        }
+}

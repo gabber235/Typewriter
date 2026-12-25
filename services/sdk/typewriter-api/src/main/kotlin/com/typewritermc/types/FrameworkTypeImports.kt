@@ -7,7 +7,9 @@ import com.typewritermc.elements.Keyframe
 import com.typewritermc.elements.Segment
 import com.typewritermc.events.CancelableEvent
 import com.typewritermc.events.Event
+import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.events.VariableSubscriber
 
 @TypewriterTypeImports(
     com.typewritermc.identity.Identity::class,
@@ -20,6 +22,8 @@ import com.typewritermc.events.SubscribedEvent
     Color::class,
     CompilationUnit::class,
     Entry::class,
+    StoredVariable::class,
+    VariableSubscriber::class,
     Event::class,
     CancelableEvent::class,
     SubscribedEvent::class,

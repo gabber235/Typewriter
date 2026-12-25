@@ -2,6 +2,8 @@ package com.typewritermc.engine.stored
 
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.stored.StoredOutcome
+import skirout.kernel.v1.resource_id.ResourceId
 import java.util.UUID
 
 val StoredFollowTest by testSuite {
@@ -96,4 +98,52 @@ val StoredFollowTest by testSuite {
         follow.install(current, StoredSnapshot(stream, 7, mapOf("coins" to 12, "quest" to 1), 0), 3) shouldBe true
         follow.values shouldBe mapOf("coins" to 12, "quest" to 1)
     }
+
+    test("an outcome is told once, with the step that covers it, whichever stream brought it") {
+        val stream = UUID.randomUUID()
+        val next = UUID.randomUUID()
+        val follow = StoredFollow<String, Int>()
+        val step = StoredBatch(stream, 1, mapOf("coins" to 11), 0, listOf(outcome(1)))
+        follow.install(follow.begin(setOf("coins")), StoredSnapshot(stream, 0, emptyMap(), 0), 0)
+        follow.push(step, 1)
+        follow.takeOutcomes() shouldBe listOf(outcome(1))
+        follow.push(step, 1) shouldBe BatchAcceptance.Duplicate
+        follow.takeOutcomes() shouldBe emptyList()
+
+        val renewal = follow.begin(setOf("coins"))
+        follow.push(StoredBatch(stream, 2, emptyMap(), 0, listOf(outcome(2))), 2)
+        follow.push(StoredBatch(next, 1, mapOf("coins" to 13), 0, listOf(outcome(3))), 2)
+        follow.takeOutcomes() shouldBe listOf(outcome(2))
+        follow.install(renewal, StoredSnapshot(next, 0, mapOf("coins" to 12), 0), 3)
+        follow.values shouldBe mapOf("coins" to 13)
+        follow.takeOutcomes() shouldBe listOf(outcome(3))
+    }
+
+    test("an outcome that arrives while the stream is broken is told with the snapshot that covers it, once") {
+        val stream = UUID.randomUUID()
+        val follow = StoredFollow<String, Int>()
+        val late = StoredBatch<String, Int>(stream, 2, emptyMap(), 0, listOf(outcome(2)))
+        follow.install(follow.begin(setOf("coins")), StoredSnapshot(stream, 0, emptyMap(), 0), 0)
+        follow.push(late, 1) shouldBe BatchAcceptance.Reload
+        follow.takeOutcomes() shouldBe emptyList()
+        follow.install(follow.begin(setOf("coins")), StoredSnapshot(UUID.randomUUID(), 0, emptyMap(), 0), 2)
+        follow.takeOutcomes() shouldBe listOf(outcome(2))
+        follow.push(late, 3)
+        follow.install(follow.begin(setOf("coins")), StoredSnapshot(UUID.randomUUID(), 0, emptyMap(), 0), 4)
+        follow.takeOutcomes() shouldBe emptyList()
+    }
+
+    test("demand that changes while a stream installs keeps the outcomes that stream already told") {
+        val abandoned = UUID.randomUUID()
+        val follow = StoredFollow<String, Int>()
+        follow.begin(setOf("coins"))
+        follow.push(StoredBatch(abandoned, 1, mapOf("coins" to 11), 0, listOf(outcome(1))), 0)
+        val current = follow.begin(setOf("coins", "quest"))
+        follow.takeOutcomes() shouldBe emptyList()
+        follow.install(current, StoredSnapshot(UUID.randomUUID(), 0, mapOf("coins" to 11), 0), 1) shouldBe true
+        follow.takeOutcomes() shouldBe listOf(outcome(1))
+    }
 }
+
+private fun outcome(change: Long) =
+    StoredOutcome(change = change, entry = ResourceId(value = "entry"), owners = emptyList(), refused = null)
