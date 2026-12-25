@@ -106,7 +106,7 @@ jobs:
           loaders: |
             paper
           game-versions: |
-            [1.21.3, 26.2]
+            [1.21.3, 26.4.1]
           dependencies: |
             packetevents(required)
             placeholderapi(recommended)
