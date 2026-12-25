@@ -407,7 +407,7 @@ fun <T> List<T>.sumOf(f: (T) -> Int): Int = fold(0) { total, item -> total + f(i
 
 Stdlib providers may call the existing Kotlin portable kernels (`sdk/typewriter-api/.../expression/operations/`, for example `PortableNumberKernel`, the regex matcher) as a library where their rules matter, such as regex step budgets. Text functions (`length`, `substring`, `indexOf`, and the like) count code points, as the portable text operations do, by calling the portable kernel instead of Kotlin's UTF-16 `String` members, so a creator gets the same answer in formulas and rules. Text positions inside formula source are a separate, internal matter and count UTF-16 units (see [WatchFormula](#watchformula)). Each catalog scalar is the Kotlin type KSP maps it from, and arithmetic is checked (see [Exceptions](#exceptions)).
 
-A provider declares an ordered value as `T : Comparable<T>`. Codegen turns that bound into `Ordered`, which the checker accepts for every scalar that has a `compareTo` of its own kind, so `max`, `clamp` and `sortedBy` work wherever `<` does.
+A provider declares an ordered value as `T : Comparable<T>`. Codegen turns that bound into `Ordered`, which the checker accepts for every type that has a `compareTo` of its own kind, so `max`, `clamp` and `sortedBy` work wherever `<` does. A code type gets such a `compareTo` only when its Kotlin type is `Comparable` to itself, which codegen checks.
 
 Units and formatting are ordinary providers through existing sugar (`5.seconds` is `val Int.seconds: Duration`, `format`). PlaceholderAPI is a provider function `context(engine: Engine) fun papi(name: String): String`, backed by a `Tick` mirror where it is used.
 
@@ -704,6 +704,8 @@ Snapshots are computed by `scopeAt` and `check` over the unapplied text. All tex
 
 ### Formula checks
 
+A stored value also passes the checks of its own Kotlin type while it is written (`refusedValues`): a `TimeRange` that ends before it starts, or a day that does not exist, is one `value_refused` finding at that value, in the words the type throws, and blocks publication. A value that holds a formula is checked when the formula runs.
+
 Formula findings go through the existing `RealmCheckProvider` and are computed through the query graph. Errors block publication: type errors (unhandled union kinds, non exhaustive `when`), formulas that need engine or stored data in realm run fields, keys not fillable from scope, and `dynamic()` cycles. The full checks list is in [live-data.md](live-data.md).
 
 Errors keep one type, `Diagnostic`, for saved findings (`FindingSet`) and live editor snapshots alike. A diagnostic points at a field plus optional typed detail that the field's editor understands:
@@ -843,7 +845,7 @@ Values during evaluation have one form per type, code or content: catalog scalar
 
 A formula has a time only where it runs:
 
-- **While it is written**, the realm has no time to give, so a formula that reads the clock gets no answer and no finding. The one exception is values that read each other: they do so at any moment, so they are found.
+- **While it is written**, the realm has no time to give, so a formula that reads the clock gets no answer and no finding. Values that read each other are found anyway, because the moment cannot change that. So are its fixed values, such as `Date(2026, 2, 30)` or a time zone nobody knows: each part that builds a value and reads nothing is run on its own, also in changes, in function bodies and where the formula reads a player.
 - **An entry's field** takes the engine's time once per read. Everything that read evaluates sees the same one.
 - **A book's condition, an audience's criterion and a watched formula** are kept, so they read the time in whole seconds. The engine brings that up to date each second, only while one of them reads it.
 - **A `Changes` field** is predicted at the time its write was admitted, however often it is predicted again.
@@ -852,6 +854,14 @@ A formula has a time only where it runs:
 What reads the clock is found by running it: an evaluation starts without a time, and only one that asks for it runs again with one. So a value that never looks at the clock keeps one result however often it is read.
 
 In Kotlin a formula function marks an `Instant` parameter with `@EvaluationTime`. Formulas do not see that parameter; each call receives the time of its evaluation. Times and durations count whole milliseconds. A result between two rounds to the nearest, and a day is always 24 hours.
+
+The calendar has three types: `Date`, `DayOfWeek` and `TimeZone`. Whatever asks for local time takes a zone and uses UTC without one, never the zone of the machine: `today`, `tomorrow`, `now.date`, `now.hour`, `now.dayOfWeek`, `now.month`, `now.nextMidnight`. A day in a zone can last 23 or 25 hours, so `now.nextMidnight` is not `now + 24.hours`.
+
+```
+today != lastClaimed
+now.hour(TimeZone("Europe/Amsterdam")) >= 20
+now.dayOfWeek >= Saturday
+```
 
 `random(...)` has one rule (decided 2026-11-04):
 

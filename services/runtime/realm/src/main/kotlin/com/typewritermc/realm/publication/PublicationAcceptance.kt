@@ -14,6 +14,7 @@ import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.GraphOperation
+import com.typewritermc.realm.authoring.VALUE_REFUSED
 import com.typewritermc.realm.authoring.counting
 import com.typewritermc.realm.authoring.forReply
 import com.typewritermc.realm.authoring.judgedForRelease
@@ -273,6 +274,12 @@ internal class AuthoringAcceptance(
                     is CompletenessResult.Complete -> {
                         if (findings.size > firstFinding) {
                             blocked()
+                            return@forEach
+                        }
+                        // Construction would fail too, and the content rule already says so at the refused value itself.
+                        val refused = checkFindings.filter { it.primary?.resource == id && it.code == VALUE_REFUSED }
+                        if (refused.isNotEmpty()) {
+                            resources[id] = ResourceReadiness.Blocked(refused)
                             return@forEach
                         }
                         try {

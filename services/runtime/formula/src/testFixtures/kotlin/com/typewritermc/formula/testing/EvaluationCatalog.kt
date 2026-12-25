@@ -27,6 +27,12 @@ import com.typewritermc.formula.VarComputedNativeBindingFactory
 import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.VarValueNativeBindingFactory
+import com.typewritermc.time.DateDefinition
+import com.typewritermc.time.DateNativeBindingFactory
+import com.typewritermc.time.DayOfWeekDefinition
+import com.typewritermc.time.DayOfWeekNativeBindingFactory
+import com.typewritermc.time.TimeZoneDefinition
+import com.typewritermc.time.TimeZoneNativeBindingFactory
 import com.typewritermc.types.EvaluationValues
 import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.NativeBinding
@@ -172,7 +178,10 @@ private val codeCatalog: DefaultCheckedCatalog =
                 ChainedDefinition.definition,
                 ScoringDefinition.definition,
                 RewardStyleDefinition.definition,
-            ) + SeasonDefinition.cases,
+                DateDefinition.definition,
+                DayOfWeekDefinition.definition,
+                TimeZoneDefinition.definition,
+            ) + SeasonDefinition.cases + DayOfWeekDefinition.cases,
     )
 
 /** The code catalog plus Prize, its alias, an alias of that alias, aliases of code types, and Tally. */
@@ -236,6 +245,9 @@ val evaluationBindings: NativeBindingRegistry =
             SignalTunedNativeBindingFactory,
             ChainedNativeBindingFactory,
             RewardStyleNativeBindingFactory,
+            DateNativeBindingFactory,
+            DayOfWeekNativeBindingFactory,
+            TimeZoneNativeBindingFactory,
         ),
     ).over(evaluationCatalog)
 

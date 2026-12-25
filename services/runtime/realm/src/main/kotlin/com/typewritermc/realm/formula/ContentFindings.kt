@@ -2,12 +2,16 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.check.CheckedFormula
+import com.typewritermc.formula.check.constantParts
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
+import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.realm.authoring.EngineCoverageOf
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
@@ -34,7 +38,7 @@ data class ContentFinding(
 
 /**
  * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
- * it breaks, each value that does not fit its schema, each broken link it holds, each emptied reference once per distinct name at a formula, and
+ * it breaks, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
  * each problem the checker found, each formula whose evaluation failed by itself, and each that needs a live value it decides. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
  * since that source has its own finding.
@@ -70,8 +74,12 @@ internal data class ContentFindings(
                     .map { site.formula.textAt(it.at) }
                     .distinct()
                     .forEach { name -> add(ContentFinding("formula_deleted_reference", "`$name` was deleted.", site.at)) }
-                reads.read(CheckFormula(site.at))?.problems?.forEach { add(ContentFinding(it.code, it.message, site.at)) }
-                failureOf(evaluationOf(site.holder))?.let { add(ContentFinding("formula_failed", it, site.at)) }
+                val checked = reads.read(CheckFormula(site.at))
+                checked?.problems?.forEach { add(ContentFinding(it.code, it.message, site.at)) }
+                val failures = checked?.let { constantFailures(it, site.at) }.orEmpty()
+                failures.ifEmpty { listOfNotNull(failureOf(evaluationOf(site.holder))) }.forEach {
+                    add(ContentFinding("formula_failed", it, site.at))
+                }
             }
         }
 }
@@ -115,6 +123,24 @@ private fun evaluationOf(holder: ValueLocation): Evaluation<Any?> {
     if ((timeless as? Evaluation.Failed)?.reason != FormulaFailure.NoTime) return timeless
     val sampled = reads.read(Evaluate(holder, now = SAMPLE_MOMENT))
     return if ((sampled as? Evaluation.Failed)?.reason is FormulaFailure.Cycle) sampled else timeless
+}
+
+/**
+ * What the parts of [formula] that read nothing fail with, such as a day that does not exist. They fail wherever and
+ * whenever the formula runs, so a creator hears of them where the whole one cannot run yet: in changes, in a function's
+ * body, and where it reads the clock or a player.
+ */
+context(reads: RealmReads)
+private fun constantFailures(
+    formula: CheckedFormula,
+    at: ValueLocation,
+): List<String> {
+    if (formula.problems.isNotEmpty()) return emptyList()
+    val environment = SourceEvaluationEnvironment(reads)
+    return formula.tree
+        .constantParts()
+        .mapNotNull { part -> failureOf(with(environment) { part.evaluate(emptyMap(), at) }) }
+        .distinct()
 }
 
 private val SAMPLE_MOMENT = Instant.fromEpochSeconds(0)

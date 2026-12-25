@@ -283,7 +283,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a and 7b.
+Built so far, each as a PR stacked on the one before: 7a, 7b and 7c.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour
@@ -373,8 +373,5 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 
 ## Not proven
 
-- **Ordering dates (7c).** `max`, `clamp` and the sorts accept scalars, while `<` accepts any type with a
-  `compareTo` provider. Local dates may become named types. Settle in 7c whether the checker hands the
-  library its resolved `compareTo`, so both accept the same types.
 - **`Due` and Deadline Event (7g, 7h).** Check whether a `Due` can be a deadline subscription with a fixed
   expression, leaving settlement as the only difference.

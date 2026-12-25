@@ -263,16 +263,15 @@ private fun Checker.checkBounds(
     }
 }
 
-/** Whether [type] is a scalar with a `compareTo` for its own kind, so `<` works on it. */
+/** Whether [type] has a `compareTo` for its own kind, so `<` works on it. Its Kotlin type is then Comparable too. */
 private fun Checker.ordered(type: TypeUse): Boolean {
-    val scalar = environment.expand(type)
-    if (scalar == ERROR) return true
-    return scalar is TypeUse.ScalarWrapper &&
-        environment.functions("compareTo").any { function ->
-            (function.signature.context + function.signature.parameters).let { slots ->
-                slots.size == 2 && slots.all { it.type.applied(emptyMap()) == scalar }
-            }
+    val expanded = environment.expand(type)
+    if (expanded == ERROR) return true
+    return environment.functions("compareTo").any { function ->
+        (function.signature.context + function.signature.parameters).let { slots ->
+            slots.size == 2 && slots.all { it.type.applied(emptyMap()) == expanded }
         }
+    }
 }
 
 /**

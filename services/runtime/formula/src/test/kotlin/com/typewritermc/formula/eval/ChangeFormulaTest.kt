@@ -2,7 +2,9 @@ package com.typewritermc.formula.eval
 
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.root
+import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.FunctionReads
 import com.typewritermc.formula.LiveRead
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.check.CheckedChanges
@@ -10,9 +12,11 @@ import com.typewritermc.formula.check.FormulaEnvironment
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkChanges
+import com.typewritermc.formula.check.constantParts
 import com.typewritermc.formula.testing.EvaluationResource
 import com.typewritermc.formula.testing.EvaluationWorld
 import com.typewritermc.formula.testing.evaluationSite
+import com.typewritermc.formula.testing.failure
 import com.typewritermc.formula.testing.int
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.GuardedTransaction
@@ -65,6 +69,12 @@ val ChangeFormulaTest by testSuite {
         program = checked("coins -= 5\nrequire(coins >= 0, \"Insufficient\")")
         ledger.evaluate(operation).refusal?.message shouldBe "Insufficient"
         ledger.read(balance) shouldBe 3
+    }
+
+    test("the fixed values of a change can be asked before it runs") {
+        val parts = checked("coins = Date(2026, 2, 30).day\nrequire(coins >= 0 && now > now)").formula.tree.constantParts()
+        parts.map { with(world.evaluating) { it.evaluate(emptyMap(), evaluationSite) }.failure } shouldBe
+            listOf(FormulaFailure.ProviderThrew("There is no day 30 of month 2 in the year 2026."))
     }
 
     test("a change reads earlier lines and a failed requirement rolls back the entire block") {
@@ -126,7 +136,8 @@ val ChangeFormulaTest by testSuite {
 
     test("a change cannot read a live value, which only a running engine has") {
         val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = int.toTemplate())
-        val pulse = FormulaFunction("pulse", emptyList(), signature, emptySet(), LiveRead()) { error("Checking runs nothing.") }
+        val pulse =
+            FormulaFunction("pulse", emptyList(), signature, emptySet(), FunctionReads(LiveRead())) { error("Checking runs nothing.") }
         val engine =
             object : FormulaEnvironment by world.checking {
                 override fun functions(name: String) = if (name == "pulse") listOf(pulse) else world.checking.functions(name)

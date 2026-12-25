@@ -20,22 +20,25 @@ import kotlin.time.Instant
  * first, named `this`; its parameters are what a call passes. Each type parameter is owned by a synthetic id,
  * `qualified("formula", "<provider>.<function>")`, so it cannot collide with a catalog definition's parameters.
  * [invoke] takes the evaluation values of the context slots, then of the parameters, and returns an evaluation value;
- * a parameter in [defaulted] may be [NotProvided], and the Kotlin default applies.
+ * a parameter in [defaulted] may be [NotProvided], and the Kotlin default applies. What it [reads] beside them can change
+ * its answer.
  */
 class FormulaFunction(
     val name: String,
     val typeParameters: List<TypeParameter>,
     val signature: FunctionTypeTemplate,
     val defaulted: Set<String>,
-    /** Set when the function reads a live value, so its answer changes on its own and only a running engine has one. */
-    val live: LiveRead? = null,
+    val reads: FunctionReads = FunctionReads(),
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
+    val live: LiveRead? get() = reads.live
+    val readsTime: Boolean get() = reads.time
+
     /** For a live reader, the same read with null for no value: what `.orNull` after it calls. */
     val orNull: FormulaFunction? by lazy {
         if (live == null) return@lazy null
-        val result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable()
-        FormulaFunction(name, typeParameters, signature.copy(result = result), defaulted, LiveRead()) { arguments ->
+        val nullable = signature.copy(result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable())
+        FormulaFunction(name, typeParameters, nullable, defaulted, FunctionReads(LiveRead(), reads.time)) { arguments ->
             try {
                 invoke(arguments)
             } catch (failure: FormulaFailureException) {
@@ -46,6 +49,14 @@ class FormulaFunction(
 
     override fun toString(): String = "FormulaFunction($name)"
 }
+
+/** What a function reads beside its arguments, so its answer can change while they stay the same. */
+class FunctionReads(
+    /** Set when it reads a live value, so its answer changes on its own and only a running engine has one. */
+    val live: LiveRead? = null,
+    /** Whether it can answer otherwise at another moment. */
+    val time: Boolean = false,
+)
 
 /** How a function reads a live value. [all] reads the values of everyone at once: what `.all` after its name calls. */
 class LiveRead(
