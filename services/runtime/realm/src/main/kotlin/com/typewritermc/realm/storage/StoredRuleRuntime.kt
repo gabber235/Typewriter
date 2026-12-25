@@ -135,15 +135,16 @@ internal class StoredRuleRuntime private constructor(
         return maintenance.step() || admitted
     }
 
-    /** Deadlines count in seconds, so one look a second is enough, also for one that was stored meanwhile. */
+    /** Deadlines and schedules count in seconds, so one look a second is enough, also for one that was stored meanwhile. */
     private suspend fun admitDeadlines(limit: Int): Boolean {
         val now = clock.instant()
         if (now.epochSecond == admitted) return false
         val publication = repository.publication() ?: return false
         val subscriptions = policies.flatMapTo(linkedSetOf()) { it.deadlines(publication) }
         val passed = if (subscriptions.isEmpty()) 0 else repository.admitDeadlines(subscriptions, now, limit)
+        val started = policies.count { it.start(publication, now) }
         if (passed < limit) admitted = now.epochSecond
-        return passed > 0
+        return passed + started > 0
     }
 
     override fun close() {
@@ -409,6 +410,7 @@ internal class StoredRuleRuntime private constructor(
                                 ),
                                 VariableEvents(codec, retained, clock, published),
                                 DeadlineEvents(repository, codec, retained, clock, published),
+                                CalendarEvents(repository, codec, retained, clock, published),
                             )
                         },
                     declarations,

@@ -8,11 +8,13 @@ import com.typewritermc.engine.CompiledArtifact
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.realm.authoring.AuthoringLease
 import com.typewritermc.realm.authoring.AuthoringView
+import com.typewritermc.realm.storage.CalendarSubscription
 import com.typewritermc.realm.storage.DeadlineSubscription
 import com.typewritermc.realm.storage.decodeSkir
 import com.typewritermc.realm.storage.encodeSkir
 import com.typewritermc.realm.storage.forgetDeadlines
 import com.typewritermc.realm.storage.inTransaction
+import com.typewritermc.realm.storage.running
 import com.typewritermc.realm.storage.selectStoredPublication
 import com.typewritermc.realm.storage.waiting
 import com.typewritermc.services.libs.telemetry.ErrorSlug
@@ -60,6 +62,7 @@ import skirout.editor.v1.publication.PublishedRoot
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.PublicationId
+import java.time.Clock
 import java.util.UUID
 
 sealed interface PublicationResult {
@@ -100,7 +103,7 @@ interface PublicationAttemptStore {
 
     /**
      * Selects [result], storing the record each of its [roots] was compiled from. Only the [deadlines] subscriptions wait
-     * for stored values from then on, so it fails while any other one still has to run.
+     * for stored values or follow a schedule from then on, so it fails while any other one still has to finish.
      */
     suspend fun install(
         result: PublishedContent,
@@ -565,6 +568,7 @@ private val PublicationStatus.settled: Boolean
 
 internal class SurrealPublicationAttemptStore(
     private val database: Surreal,
+    private val clock: Clock = Clock.systemUTC(),
 ) : PublicationAttemptStore {
     override suspend fun start(
         id: PublicationId,
@@ -631,8 +635,12 @@ internal class SurrealPublicationAttemptStore(
             check(!installed.isNone && !installed.isNull) { "Publication was not ready for installation" }
             val waiting = transaction.waiting(DeadlineSubscription.PREFIX).keys - deadlines
             check(waiting.isEmpty()) { "Stored values started waiting for an event this publication no longer has" }
-            transaction.forgetDeadlines(DeadlineSubscription.PREFIX, kept = deadlines)
-            transaction.selectStoredPublication(result.publication.value)
+            val running = transaction.running(CalendarSubscription.PREFIX).keys - deadlines
+            check(running.isEmpty()) { "An event that this publication no longer has started running" }
+            for (prefix in listOf(DeadlineSubscription.PREFIX, CalendarSubscription.PREFIX)) {
+                transaction.forgetDeadlines(prefix, kept = deadlines)
+            }
+            transaction.selectStoredPublication(result.publication.value, clock.instant())
         }
     }
 

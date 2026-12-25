@@ -66,10 +66,7 @@ internal class VariableEvents(
         val variable = (StoredDeclaration.serializer.fromJsonCode(address.declaration) as StoredDeclaration.ContentWrapper).value
         if (entry !in published.subscribers[variable.resource].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
-        val execution =
-            published.withStoredRows(
-                clock.evaluationTime(),
-            ) { place -> view.fieldRow(place.address())?.let(DataValue.serializer::fromJson) }
+        val execution = published.seenBy(view, clock.evaluationTime())
         val change = Change(variable, address, work)
         val changes =
             view.answered {
@@ -82,8 +79,7 @@ internal class VariableEvents(
                 }
             } ?: return
         view.follow(StoredEvent(entry.value, address.owners.singleOrNull()))
-        val active = StoredCodec(published.catalog, published.bindings)
-        view.execute(active, active.encode(changes), run, published, occurrence = true)
+        view.make(changes, run, published)
     }
 
     private class Change(

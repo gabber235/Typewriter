@@ -99,21 +99,28 @@ internal fun Transaction.arm(
         moved.held?.let(::disarm)
         val at = moved.at ?: continue
         val deadline = StoredDeadline(moved.subscription, moved.address, change(), at, if (at > now) emptySet() else led)
-        put(
-            TABLE,
-            deadline.key,
-            mapOf(
-                "deadline" to deadline.encoded,
-                "subscription" to deadline.subscription,
-                "address" to deadline.address.encoded,
-                "at" to at.toEpochMilli(),
-                "armed" to true,
-                "owners" to encodeOwners(evaluation.owners.filterKeys(deadline.address.owners::contains)),
-                "owner_keys" to deadline.address.owners.toList(),
-            ),
-        )
+        wait(deadline, evaluation.owners.filterKeys(deadline.address.owners::contains))
     }
 }
+
+private fun Transaction.wait(
+    deadline: StoredDeadline,
+    owners: Map<String, String> = emptyMap(),
+    schedule: String? = null,
+) = put(
+    TABLE,
+    deadline.key,
+    mapOf(
+        "deadline" to deadline.encoded,
+        "subscription" to deadline.subscription,
+        "address" to deadline.address.encoded,
+        "at" to deadline.at.toEpochMilli(),
+        "armed" to true,
+        "schedule" to schedule,
+        "owners" to encodeOwners(owners),
+        "owner_keys" to deadline.address.owners.toList(),
+    ),
+)
 
 /**
  * Whether [evaluation] writes a value that starts a deadline of [led] again for a moment that has passed by [now]. Every
@@ -164,12 +171,16 @@ internal fun Transaction.waiting(prefix: String): Map<String, Int> {
             "SELECT VALUE subscription FROM $TABLE WHERE armed = true AND string::starts_with(subscription, \$prefix);",
             mapOf("prefix" to prefix),
         ).map { it.getString() }
-    val running =
-        rows("SELECT VALUE deadline FROM stored_work WHERE deadline != NONE;")
-            .map { StoredDeadline.decode(it.getString()).subscription }
-            .filter { it.startsWith(prefix) }
-    return (armed + running).groupingBy { it }.eachCount()
+    val running = running(prefix)
+    return armed.groupingBy { it }.eachCountTo(running.toMutableMap())
 }
+
+/** How many moments each subscription that starts with [prefix] is running for now. */
+internal fun Transaction.running(prefix: String): Map<String, Int> =
+    rows(
+        "SELECT VALUE subscription FROM stored_work WHERE subscription != NONE AND string::starts_with(subscription, \$prefix);",
+        mapOf("prefix" to prefix),
+    ).groupingBy { it.getString() }.eachCount()
 
 /** Forgets what every subscription that starts with [prefix] and is not in [kept] waited for. */
 internal fun Transaction.forgetDeadlines(
@@ -180,6 +191,36 @@ internal fun Transaction.forgetDeadlines(
         "DELETE $TABLE WHERE string::starts_with(subscription, \$prefix) AND subscription NOT IN \$kept;",
         mapOf("prefix" to prefix, "kept" to kept.toList()),
     ).take(0)
+}
+
+/** The next moment of a [schedule] that a publication gave its subscription. */
+internal data class StoredSlot(
+    val deadline: StoredDeadline,
+    val schedule: String,
+)
+
+/** The next moment of each of [subscriptions] that has one. */
+internal fun Transaction.slots(subscriptions: Set<String>): Map<String, StoredSlot> =
+    rows(
+        "SELECT * FROM $TABLE WHERE subscription IN \$subscriptions AND schedule != NONE;",
+        mapOf("subscriptions" to subscriptions.toList()),
+    ).map { StoredSlot(it.deadline(), checkNotNull(it.string("schedule"))) }
+        .associateBy { it.deadline.subscription }
+
+/** Whether the work of an earlier moment of [subscription] is not done yet. */
+internal fun Transaction.busy(subscription: String): Boolean =
+    rows(
+        "SELECT VALUE id FROM stored_work WHERE subscription = \$subscription LIMIT 1;",
+        mapOf("subscription" to subscription),
+    ).isNotEmpty()
+
+/** Makes a schedule wait for [next] instead of what it [held]. The work of an earlier moment stays. */
+internal fun Transaction.replace(
+    held: StoredSlot?,
+    next: StoredSlot,
+) {
+    held?.let { delete(TABLE, it.deadline.key) }
+    wait(next.deadline, schedule = next.schedule)
 }
 
 private fun Value.deadline() = StoredDeadline.decode(checkNotNull(string("deadline")))

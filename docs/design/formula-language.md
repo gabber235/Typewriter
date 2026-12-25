@@ -255,6 +255,7 @@ Core defines every context. Capability modules define none: engine values are ge
 | `VariableContext<T>` | The condition and changes of a [variable event](stored-data.md#reacting-to-a-variable) | `value`, `previous`, plus `protagonist` when the variable is kept per player |
 | `DeadlineScope<T>` | The deadline of a [deadline event](stored-data.md#waiting-for-a-moment-in-a-variable) | `value` alone |
 | `DeadlineContext<T>` | The changes of a deadline event | `value`, plus `protagonist` when the variable is kept per player |
+| `CalendarContext` | The changes of a [calendar event](stored-data.md#running-on-a-schedule) | `scheduled` alone |
 
 In formulas the protagonist is named `protagonist`, matching the engine neutral identity.
 

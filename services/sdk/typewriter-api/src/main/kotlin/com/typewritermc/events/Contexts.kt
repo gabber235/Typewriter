@@ -1,6 +1,7 @@
 package com.typewritermc.events
 
 import com.typewritermc.identity.Protagonist
+import kotlin.time.Instant
 
 /** What a formula along a chain reads: the protagonist the chain runs for. */
 interface InteractionContext {
@@ -27,4 +28,10 @@ interface VariableContext<T> : InteractionContext {
  */
 interface DeadlineContext<T> : InteractionContext {
     val value: T
+}
+
+/** What the changes of an entry on a schedule read. It runs once for everyone, so there is no player. */
+interface CalendarContext {
+    /** The moment of the schedule it runs for, which is before now when it runs late. */
+    val scheduled: Instant
 }

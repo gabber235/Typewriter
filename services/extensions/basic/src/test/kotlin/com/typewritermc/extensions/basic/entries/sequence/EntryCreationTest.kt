@@ -3,6 +3,7 @@ package com.typewritermc.extensions.basic.entries.sequence
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.audiences.FormulaAudienceEntryDefinition
 import com.typewritermc.engine.audiences.TriggerAudienceEntryDefinition
+import com.typewritermc.engine.events.CalendarEventEntryDefinition
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.DeadlineEventEntryDefinition
 import com.typewritermc.engine.events.EventEntryDefinition
@@ -96,6 +97,7 @@ val EntryCreationTest by testSuite {
                 IntervalEventEntryDefinition.id,
                 VariableEventEntryDefinition.id,
                 DeadlineEventEntryDefinition.id,
+                CalendarEventEntryDefinition.id,
             )
         for (entry in entries) {
             create(entry).getValue("changes") shouldNotBe DataValue.UNFILLED

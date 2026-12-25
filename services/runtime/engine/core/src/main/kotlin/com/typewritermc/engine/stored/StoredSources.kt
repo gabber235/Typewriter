@@ -2,6 +2,8 @@ package com.typewritermc.engine.stored
 
 import com.typewritermc.authoring.root
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.CalendarEventEntry
+import com.typewritermc.engine.events.CalendarMoment
 import com.typewritermc.engine.events.DeadlineEventEntry
 import com.typewritermc.engine.events.DeadlinePassed
 import com.typewritermc.engine.events.VariableChanged
@@ -92,7 +94,8 @@ internal fun EngineStoredData.sources(
         }
     return listOf(source(Added::class), source(Changed::class), source(Removed::class)) +
         outcomeSource(scope, published, VariableChanged::class, VariableEventEntry::class, ::VariableChanged) +
-        outcomeSource(scope, published, DeadlinePassed::class, DeadlineEventEntry::class, ::DeadlinePassed)
+        outcomeSource(scope, published, DeadlinePassed::class, DeadlineEventEntry::class, ::DeadlinePassed) +
+        outcomeSource(scope, published, CalendarMoment::class, CalendarEventEntry::class, ::CalendarMoment)
 }
 
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =

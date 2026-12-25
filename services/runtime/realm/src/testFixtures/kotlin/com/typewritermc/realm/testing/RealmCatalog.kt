@@ -34,7 +34,7 @@ import kotlin.reflect.KClass
 /**
  * What a test Realm loads: the [realm] artifacts it loads itself, the extension [artifacts], and test only
  * [declarations], [operations], [configurations] and [dynamics] added with the first loaded declaration's origin before
- * assembly, as an extension's own registrations are.
+ * assembly, as an extension's own registrations are, and the dynamics [without] says left out.
  */
 data class RealmCatalog(
     val realm: List<GeneratedProviderArtifact> = listOf(typewriterApi),
@@ -43,6 +43,7 @@ data class RealmCatalog(
     val operations: (ProviderOrigin) -> List<OperationDeclaration> = { emptyList() },
     val configurations: (ProviderOrigin) -> List<OwnedConfiguration> = { emptyList() },
     val dynamics: List<DynamicProvider> = emptyList(),
+    val without: Set<KClass<out DynamicProvider>> = emptySet(),
     val uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
 ) : FixtureCatalog {
     override fun activate(generation: String): ActiveCatalog {
@@ -75,7 +76,7 @@ data class RealmCatalog(
                             )
                         },
                 dynamics =
-                    loaded.dynamics +
+                    loaded.dynamics.filterNot { owned -> without.any { it.java.name == owned.provider.javaClass.name } } +
                         dynamics.mapIndexed { index, provider ->
                             OwnedDynamic(
                                 origin,

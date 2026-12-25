@@ -6,6 +6,8 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
+import com.typewritermc.events.CalendarSubscriberDefinition
+import com.typewritermc.events.CalendarSubscriberFields
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.VariableSubscriberDefinition
@@ -42,6 +44,7 @@ import com.typewritermc.stored.Place
 import com.typewritermc.stored.Settable
 import com.typewritermc.stored.StoredInputs
 import com.typewritermc.stored.StoredWrite
+import com.typewritermc.time.Recurrence
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.Ref
@@ -145,14 +148,25 @@ class ExecutionValues(
         byVariable(DeadlineSubscriberDefinition.id, DeadlineSubscriberFields.variable.path)
     }
 
+    /** The schedule of each entry that has one. One that cannot be read fails only for whoever asks for it. */
+    val calendars: Map<ResourceId, Lazy<PublishedSchedule>> by lazy {
+        entriesOf(CalendarSubscriberDefinition.id).associateWith { entry -> lazy { schedule(entry) } }
+    }
+
+    private fun schedule(entry: ResourceId): PublishedSchedule {
+        val at = ValueLocation(resource = entry, path = CalendarSubscriberFields.schedule.path)
+        val recurrence = checkNotNull(read(at) as? Recurrence) { "${nameOf(entry)} has no schedule" }
+        return PublishedSchedule(recurrence, DataValue.serializer.toJsonCode((value(at) as Availability.Available).value))
+    }
+
+    private fun entriesOf(type: TypeDefinitionId): List<ResourceId> =
+        records.filterValues { catalog.isNominalSubtype(it.configuration.definition, type) }.keys.sortedBy { it.value }
+
     private fun byVariable(
         type: TypeDefinitionId,
         variable: ValuePath,
     ): Map<ResourceId, List<ResourceId>> =
-        records
-            .filterValues { catalog.isNominalSubtype(it.configuration.definition, type) }
-            .keys
-            .sortedBy { it.value }
+        entriesOf(type)
             .groupBy { entry -> (read(ValueLocation(resource = entry, path = variable)) as? Ref<*, *>)?.target?.toSkir() }
             .mapNotNull { (followed, entries) -> followed?.let { it to entries } }
             .toMap()
@@ -426,6 +440,12 @@ class ExecutionValues(
             binding.encode(value)
         }
 }
+
+/** When an entry runs, and the same as it was [written], which is equal for two publications that say the same. */
+class PublishedSchedule(
+    val recurrence: Recurrence,
+    val written: String,
+)
 
 /** Both prediction and ordinary formula reads resolve the declaration's K from the same lexical inputs. */
 internal fun ValueReads.variablePlace(

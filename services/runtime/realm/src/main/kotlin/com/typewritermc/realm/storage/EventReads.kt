@@ -2,12 +2,16 @@ package com.typewritermc.realm.storage
 
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.stored.Changes
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
 import skirout.editor.v1.stored.StoredOwner
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.concurrent.CancellationException
+import kotlin.time.Instant
 
 /** What the field at [path] of the event [entry] says for [inputs]. */
 internal fun ExecutionValues.field(
@@ -15,6 +19,22 @@ internal fun ExecutionValues.field(
     path: ValuePath,
     inputs: Map<String, Any?>,
 ): Any? = read(ValueLocation(resource = entry, path = path), inputs)
+
+/** This publication as the event that runs with [view] reads it at [now]. */
+internal fun ExecutionValues.seenBy(
+    view: StoredView,
+    now: Instant,
+): ExecutionValues = withStoredRows(now) { place -> view.fieldRow(place.address())?.let(DataValue.serializer::fromJson) }
+
+/** Makes the [changes] of an event of [published], once for this [run]. */
+internal fun StoredView.make(
+    changes: Changes,
+    run: WriteRun,
+    published: ExecutionValues,
+) {
+    val codec = StoredCodec(published.catalog, published.bindings)
+    execute(codec, codec.encode(changes), run, published, occurrence = true)
+}
 
 /** The player the row at this address is kept for, or null when it is not kept for one. */
 internal fun StoredAddress.protagonist(codec: StoredCodec): Protagonist? =

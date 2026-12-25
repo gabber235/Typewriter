@@ -30,6 +30,7 @@ import com.typewritermc.library.Book
 import com.typewritermc.library.BookPages
 import com.typewritermc.library.Page
 import com.typewritermc.library.PageElements
+import com.typewritermc.time.Recurrence
 import com.typewritermc.types.Many
 import com.typewritermc.types.One
 import com.typewritermc.types.Ref
@@ -51,6 +52,8 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
+import kotlin.time.Instant
 
 /*
  * Pages and entries for Realm route tests that the core catalog lacks, because core declares no concrete page. They
@@ -168,6 +171,19 @@ internal object FixtureTypeImports
 data class FixtureCoinPrize(
     val coins: Int,
 ) : FixturePrize
+
+/** Comes back [every] after the moment it is asked about, so a wrong moment shifts all that follow. */
+@TypewriterType(id = "fb14d70a3ae14fe4843c28857c448c4f")
+data class FixtureRounds(
+    val every: Duration,
+) : Recurrence {
+    override fun next(moment: Instant): Instant = moment + every
+
+    override fun latest(
+        moment: Instant,
+        now: Instant,
+    ): Instant = generateSequence(moment, ::next).takeWhile { it <= now }.last()
+}
 
 /** An entry of the core static page that exports its stock, so a formula naming it reads that field. */
 @TypewriterType(id = "bc6081e04a5a40cf8ae9fe98216c33b1")

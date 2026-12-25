@@ -195,7 +195,8 @@ on the realm and which require a live player. Connecting a link never moves a wr
    other are fine while each waits for its time. Work carries the deadlines that led to
    it since one was last armed for a future instant, each at most once. A write that arms
    one of those for an instant that has passed is refused, also when that instant is `now`.
-3. **Calendar Event.** A published keyless subscription supplies the recurrence.
+3. **Calendar Event.** Built, see [stored-data.md](stored-data.md#running-on-a-schedule).
+   A published keyless subscription supplies the recurrence.
    No implicit loop over players. Use keyed deadlines for independent jobs.
 
 **Live links.** Built in 7f for the Variable Event: a `StoredOutcome` on the existing
@@ -276,7 +277,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a to 7h.
+Built so far, each as a PR stacked on the one before: 7a to 7i.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour

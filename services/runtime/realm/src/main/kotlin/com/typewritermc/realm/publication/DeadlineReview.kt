@@ -4,11 +4,13 @@ import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.engine.CompiledArtifact
+import com.typewritermc.events.CalendarSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.formula.values.path
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.checking.contentOfDeadline
+import com.typewritermc.realm.storage.CalendarSubscription
 import com.typewritermc.realm.storage.DeadlineSubscription
 import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.types.catalog.mapTypeUses
@@ -24,11 +26,12 @@ import skirout.editor.v1.diagnostic.Diagnostic
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.stored.StoredDeclaration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Duration.Companion.seconds
 
-/** What a release means for the stored values that wait for a moment, and the subscriptions it keeps. */
+/** What a release means for what waits for a moment, and the subscriptions it keeps. */
 internal class DeadlineAssessment(
     val findings: List<Diagnostic>,
     val kept: Set<String>,
@@ -39,6 +42,8 @@ internal class DeadlineAssessment(
  * cannot go or move to another variable, because its jobs would never finish. One that is new or says another moment, also
  * through a definition or a reference, looks at values that are already stored, and can run for them at once, so the
  * creator is told how many there are.
+ *
+ * An event on a schedule can go at any time but while it runs, since what it is doing would be lost.
  */
 internal class DeadlineReview(
     private val stored: StoredRepository,
@@ -57,7 +62,8 @@ internal class DeadlineReview(
             }
         }
 
-    private fun waiting() = stored.waiting(DeadlineSubscription.PREFIX)
+    /** The jobs that have to be done before their event can go. The next moment of a schedule is none of them. */
+    private fun waiting() = stored.waiting(DeadlineSubscription.PREFIX) + stored.running(CalendarSubscription.PREFIX)
 
     /**
      * Reviews [view], which was judged as [resources] and compiled to [compiled], against the [selected] publication. What
@@ -70,14 +76,18 @@ internal class DeadlineReview(
         compiled: List<CompiledArtifact>,
     ): DeadlineAssessment {
         val candidates = Candidates(view, resources)
-        val left = waiting().filterKeys { it !in candidates.subscriptions }
+        val left = waiting().filterKeys { it !in candidates.kept }
         blocking.value = left
         val released = if (left.isEmpty() && candidates.subscriptions.isEmpty()) emptyMap() else released(selected, compiled)
         val blockers =
             left.map { (subscription, jobs) ->
-                candidates.stillWaiting(DeadlineSubscription.decode(subscription), jobs, released)
+                if (subscription.startsWith(CalendarSubscription.PREFIX)) {
+                    candidates.stillRunning(CalendarSubscription.decode(subscription), released)
+                } else {
+                    candidates.stillWaiting(DeadlineSubscription.decode(subscription), jobs, released)
+                }
             }
-        return DeadlineAssessment(blockers + candidates.moved(released), candidates.subscriptions.keys)
+        return DeadlineAssessment(blockers + candidates.moved(released), candidates.kept)
     }
 
     /** The resources of the selected publication as it released them, by their id. */
@@ -99,11 +109,26 @@ internal class DeadlineReview(
     ) {
         /** The events of the saved content that wait for a variable, by their subscription. */
         val subscriptions: Map<String, DeadlineSubscription> =
-            view.resources
-                .filterValues { view.catalog.checked.isNominalSubtype(it.configuration.definition, DeadlineSubscriberDefinition.id) }
+            entriesOf(DeadlineSubscriberDefinition.id)
                 .mapNotNull { (entry, record) ->
                     DataValue.RecordWrapper(record.payload).variable()?.let { DeadlineSubscription(entry, it) }
                 }.associateBy { it.encoded }
+
+        /** What the saved content still waits for, by a variable or by a schedule. */
+        val kept: Set<String> =
+            subscriptions.keys + entriesOf(CalendarSubscriberDefinition.id).keys.map { CalendarSubscription(it).encoded }
+
+        private fun entriesOf(type: TypeDefinitionId) =
+            view.resources.filterValues { view.catalog.checked.isNominalSubtype(it.configuration.definition, type) }
+
+        fun stillRunning(
+            subscription: CalendarSubscription,
+            released: Map<ResourceId, DataValue.RecordWrapper>,
+        ): Diagnostic =
+            publicationDiagnostic(
+                STILL_RUNNING,
+                "`${nameOf(subscription.entry, released)}` is running right now. It can go once that is done.",
+            )
 
         fun stillWaiting(
             subscription: DeadlineSubscription,
@@ -169,6 +194,7 @@ internal class DeadlineReview(
         val LOOK = 1.seconds
         val DEADLINE_PATH = DeadlineSubscriberFields.deadline.path
         const val STILL_WAITING = "deadline_still_waiting"
+        const val STILL_RUNNING = "calendar_still_running"
         const val DEADLINE_MOVED = "deadline_moved"
 
         fun values(count: Int) = if (count == 1) "1 stored value" else "$count stored values"

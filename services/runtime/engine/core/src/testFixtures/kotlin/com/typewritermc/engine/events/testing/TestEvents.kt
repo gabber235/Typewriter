@@ -2,6 +2,7 @@ package com.typewritermc.engine.events.testing
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.CalendarMomentEventShape
 import com.typewritermc.engine.events.DeadlinePassedEventShape
 import com.typewritermc.engine.events.VariableChangedEventShape
 import com.typewritermc.engine.values.testing.Announced
@@ -78,7 +79,7 @@ val testShapes: List<EventShape<*>> =
         shape<Said>(Protagonist::class) { it.protagonist },
         shape<Announced>(Engine::class) { it.engine },
         shape<Knock>(Session::class) { it.session },
-    ) + sessionShapes + VariableChangedEventShape() + DeadlinePassedEventShape()
+    ) + sessionShapes + VariableChangedEventShape() + DeadlinePassedEventShape() + CalendarMomentEventShape()
 
 private inline fun <reified E : Event> shape(
     kind: KClass<out Identity>?,
