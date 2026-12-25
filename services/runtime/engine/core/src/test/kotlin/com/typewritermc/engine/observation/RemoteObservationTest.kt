@@ -28,9 +28,13 @@ import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.definition
+import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
 import com.typewritermc.events.Source
+import com.typewritermc.formula.Var
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
@@ -56,6 +60,7 @@ import com.typewritermc.stored.Because
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.toList
@@ -74,6 +79,7 @@ import skirout.editor.v1.watch.WatchedEvent
 import skirout.editor.v1.watch.WatchedKey
 import skirout.editor.v1.watch.WatchedValue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import skirout.kernel.v1.session_id.EngineId as WireEngineId
 
 /** What one engine observes of another, on virtual time over buckets and a broker in memory. */
@@ -409,6 +415,52 @@ val RemoteObservationTest by testSuite {
         (lists + one).forEach { it.close() }
         sessions.passes()
         beats.open shouldBe false
+    }
+
+    test("OBSERVE-25 an audience that reads the clock lets a player in and out for a watching engine as time passes, until it stops") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val parts = audienceParts(Beats(), VigorWriter(), StepsReached()).toList()
+        val producer = DeliveryEngine.start(sessions, "engine-a", parts = parts, hears = emptySet(), codec = vigorCodec)
+        val opening = sessions.store.clock().evaluationTime() + 20.seconds
+        producer.runtime.publish(
+            FormulaPublication(
+                definition("opening", instant, Var.Value(opening)),
+                definition("closing", instant, Var.Value(opening + 10.seconds)),
+                audience("evening", "now >= opening && now < closing", names = arrayOf("opening", "closing")),
+            ).content(vigorFormulas),
+        )
+        val shape = InAudienceLiveShape()
+        val reader = DeliveryEngine.start(sessions, "engine-b", parts = listOf(shape), hears = emptySet(), codec = vigorCodec)
+        sessions.joined(producer.engine, session)
+        val inside = InAudience(session.protagonist, ResourceIdentity<AudienceEntry>(ResourceId("evening")))
+
+        /** How far the producer's graph moves in ten seconds: with each second while its clock is read, else only to expire demand. */
+        suspend fun moves(): Long {
+            val before = producer.runtime.graph.revision
+            sessions.store.advance(10.seconds)
+            return producer.runtime.graph.revision - before
+        }
+        sessions.passes()
+        val unwatched = moves()
+
+        val watch = reader.observation.watch(shape.key(inside))
+        sessions.passes()
+        watch.state.value shouldBe Observation.Absent(Because.Value)
+
+        // From here on only time passes.
+        sessions.store.advance(10.seconds)
+        watch.state.value
+            .present()
+            .value shouldBe inside
+        sessions.store.advance(10.seconds)
+        watch.state.value shouldBe Observation.Absent(Because.Value)
+
+        moves() shouldBeGreaterThan unwatched
+        watch.close()
+        sessions.passes()
+        sessions.mirrorsBy(producer) shouldBe 0
+        moves() shouldBe unwatched
     }
 
     test("OBSERVE-14 a rule hears what a remote source raises from the moment that source opened for it") {
