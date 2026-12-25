@@ -47,12 +47,18 @@ import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -631,6 +637,223 @@ val CommunicatorRouterTest by testSuite {
                     .error
                     .shouldBeInstanceOf<RouterError.Shutdown>()
                 cancelled shouldBe true
+            }
+        }
+    }
+
+    test("stop waits only for the cleanup of work whose owner was cancelled") {
+        runTest {
+            var cleaned = false
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 1) {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            withContext(NonCancellable) { delay(100.milliseconds) }
+                            cleaned = true
+                        }
+                    }
+                }
+            val owner = Job()
+            routerFixture(routes, CoroutineScope(coroutineContext + owner)).use { fixture ->
+                fixture.router.start()
+                repeat(2) { fixture.fake.deliver(deliveryOf("router.a.get")) }
+                runCurrent()
+                owner.cancel()
+                val startedAt = testScheduler.currentTime
+
+                fixture.router.stop() shouldBe RouterResult.Success
+
+                testScheduler.currentTime - startedAt shouldBe 100
+                cleaned shouldBe true
+                fixture.router.state shouldBe RouterState.STOPPED
+            }
+        }
+    }
+
+    test("stop waits only for accepted work when a subscription fails while closing") {
+        runTest {
+            var handled = false
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 1) {
+                        delay(100.milliseconds)
+                        handled = true
+                    }
+                }
+            routerFixture(routes, this).use { fixture ->
+                fixture.fake.closeSubscriptionWith(1) {
+                    fixture.fake.deliver(TransportDelivery.Failure(TransportError.Unavailable()))
+                }
+                fixture.router.start()
+                fixture.fake.deliver(deliveryOf("router.a.get"))
+                runCurrent()
+                val startedAt = testScheduler.currentTime
+
+                fixture.router.stop() shouldBe RouterResult.Success
+
+                testScheduler.currentTime - startedAt shouldBe 100
+                handled shouldBe true
+                fixture.router.state shouldBe RouterState.STOPPED
+            }
+        }
+    }
+
+    for (waiting in 1..2) {
+        test("stop fails at once when a handler cancels itself with $waiting waiting behind its only worker") {
+            runTest {
+                val gate = CompletableDeferred<Unit>()
+                val handled = mutableListOf<String>()
+                var open = 0
+                val routes =
+                    communicatorRoutes {
+                        unaryInOrder(
+                            routerUnary,
+                            parallelism = 1,
+                            arrived = {
+                                open++
+                                AutoCloseable { open-- }
+                            },
+                        ) { _, call ->
+                            handled += call.request
+                            gate.await()
+                            throw CancellationException("The handler cancelled itself")
+                        }
+                    }
+                routerFixture(routes, this).use { fixture ->
+                    fixture.router.start()
+                    fixture.fake.deliver(deliveryOf("router.a.get", "first", replyTo = "reply.first"))
+                    repeat(waiting) { fixture.fake.deliver(deliveryOf("router.a.get", "waiting", replyTo = "reply.waiting")) }
+                    val stopped = async { fixture.router.stop() }
+                    runCurrent()
+                    val startedAt = testScheduler.currentTime
+                    gate.complete(Unit)
+
+                    stopped
+                        .await()
+                        .shouldBeInstanceOf<RouterResult.Failure>()
+                        .error
+                        .shouldBeInstanceOf<RouterError.Shutdown>()
+
+                    testScheduler.currentTime - startedAt shouldBe 0
+                    handled shouldBe listOf("first")
+                    open shouldBe 0
+                    fixture.fake.activeSubscriptionCount shouldBe 0
+                    fixture.router.state shouldBe RouterState.STOPPED
+                    fixture.router.stop() shouldBe RouterResult.Success
+                }
+            }
+        }
+    }
+
+    test("stop succeeds when a healthy worker handles what waits behind a handler that cancels itself") {
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val handled = mutableListOf<String>()
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 2) { call ->
+                        gate.await()
+                        if (call.event == "cancels") throw CancellationException("The handler cancelled itself")
+                        delay(100.milliseconds)
+                        handled += call.event
+                    }
+                }
+            routerFixture(routes, this).use { fixture ->
+                fixture.router.start()
+                listOf("cancels", "1", "2", "3").forEach { fixture.fake.deliver(deliveryOf("router.a.get", it)) }
+                val stopped = async { fixture.router.stop() }
+                runCurrent()
+                gate.complete(Unit)
+
+                stopped.await() shouldBe RouterResult.Success
+
+                handled shouldBe listOf("1", "2", "3")
+            }
+        }
+    }
+
+    test("stop fails when a fatal handler failure leaves work waiting, and the owner receives that failure") {
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val fatal = LinkageError("fatal handler")
+            var received: Throwable? = null
+            val owner = Job() + CoroutineExceptionHandler { _, failure -> received = failure }
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 1) {
+                        gate.await()
+                        throw fatal
+                    }
+                }
+            routerFixture(routes, CoroutineScope(coroutineContext + owner)).use { fixture ->
+                fixture.router.start()
+                repeat(2) { fixture.fake.deliver(deliveryOf("router.a.get")) }
+                val stopped = async { fixture.router.stop() }
+                runCurrent()
+                val startedAt = testScheduler.currentTime
+                gate.complete(Unit)
+
+                stopped
+                    .await()
+                    .shouldBeInstanceOf<RouterResult.Failure>()
+                    .error
+                    .shouldBeInstanceOf<RouterError.Shutdown>()
+
+                testScheduler.currentTime - startedAt shouldBe 0
+                received shouldBe fatal
+                fixture.router.stop() shouldBe RouterResult.Success
+            }
+        }
+    }
+
+    test("stop fails at once when a fatal handler failure cancels a handler still at work") {
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            val fatal = LinkageError("fatal handler")
+            var received: Throwable? = null
+            var handled = false
+            var cleaned = false
+            val owner = Job() + CoroutineExceptionHandler { _, failure -> received = failure }
+            val routes =
+                communicatorRoutes {
+                    event(routerEvent, parallelism = 2) { call ->
+                        if (call.event == "fatal") {
+                            gate.await()
+                            throw fatal
+                        }
+                        try {
+                            delay(100.milliseconds)
+                            handled = true
+                        } finally {
+                            cleaned = true
+                        }
+                    }
+                }
+            routerFixture(routes, CoroutineScope(coroutineContext + owner)).use { fixture ->
+                fixture.router.start()
+                listOf("fatal", "slow").forEach { fixture.fake.deliver(deliveryOf("router.a.get", it)) }
+                runCurrent()
+                val stops = List(2) { async { fixture.router.stop() } }
+                runCurrent()
+                val startedAt = testScheduler.currentTime
+                gate.complete(Unit)
+
+                stops.awaitAll().forEach {
+                    it
+                        .shouldBeInstanceOf<RouterResult.Failure>()
+                        .error
+                        .shouldBeInstanceOf<RouterError.Shutdown>()
+                }
+
+                testScheduler.currentTime - startedAt shouldBe 0
+                handled shouldBe false
+                cleaned shouldBe true
+                received shouldBe fatal
+                fixture.fake.activeSubscriptionCount shouldBe 0
+                fixture.router.state shouldBe RouterState.STOPPED
+                fixture.router.stop() shouldBe RouterResult.Success
             }
         }
     }
