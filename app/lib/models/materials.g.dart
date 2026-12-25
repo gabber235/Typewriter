@@ -65,4 +65,5 @@ const _$McVersionEnumMap = {
   McVersion.v26_1: 'v26_1',
   McVersion.v26_2: 'v26_2',
   McVersion.v26_3: 'v26_3',
+  McVersion.v26_4: 'v26_4',
 };

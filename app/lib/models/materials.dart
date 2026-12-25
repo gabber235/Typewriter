@@ -16061,6 +16061,290 @@ const Map<String, MinecraftMaterial> materials = {
     ],
     icon: "assets/materials/yellow_wool_stairs.png",
   ),
+  // 26.4 - Calcite, packed ice and snow bricks, ice crystals, icicles and the Frostbite
+  "brittle_ice": MinecraftMaterial(
+    name: "Brittle Ice",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/brittle_ice.png",
+  ),
+  "calcite_pillar": MinecraftMaterial(
+    name: "Calcite Pillar",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.occluding,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/calcite_pillar.png",
+  ),
+  "calcite_slab": MinecraftMaterial(
+    name: "Calcite Slab",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/calcite_slab.png",
+  ),
+  "calcite_stairs": MinecraftMaterial(
+    name: "Calcite Stairs",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.intractable,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/calcite_stairs.png",
+  ),
+  "calcite_wall": MinecraftMaterial(
+    name: "Calcite Wall",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/calcite_wall.png",
+  ),
+  "chiseled_packed_ice": MinecraftMaterial(
+    name: "Chiseled Packed Ice",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.occluding,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/chiseled_packed_ice.png",
+  ),
+  "chiseled_soulshale": MinecraftMaterial(
+    name: "Chiseled Soulshale",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.occluding,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/chiseled_soulshale.png",
+  ),
+  "frostbite_spawn_egg": MinecraftMaterial(
+    name: "Frostbite Spawn Egg",
+    since: McVersion.v26_4,
+    properties: [MaterialProperty.item],
+    icon: "assets/materials/frostbite_spawn_egg.png",
+  ),
+  "ice_ball": MinecraftMaterial(
+    name: "Ice Ball",
+    since: McVersion.v26_4,
+    properties: [MaterialProperty.item],
+    icon: "assets/materials/ice_ball.png",
+  ),
+  "ice_crystal": MinecraftMaterial(
+    name: "Ice Crystal",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/ice_crystal.png",
+  ),
+  "icicle": MinecraftMaterial(
+    name: "Icicle",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/icicle.png",
+  ),
+  "music_disc_flurry": MinecraftMaterial(
+    name: "Music Disc Flurry",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.item,
+      MaterialProperty.record,
+    ],
+    icon: "assets/materials/music_disc_flurry.png",
+  ),
+  "packed_ice_brick_slab": MinecraftMaterial(
+    name: "Packed Ice Brick Slab",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/packed_ice_brick_slab.png",
+  ),
+  "packed_ice_brick_stairs": MinecraftMaterial(
+    name: "Packed Ice Brick Stairs",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.intractable,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/packed_ice_brick_stairs.png",
+  ),
+  "packed_ice_brick_wall": MinecraftMaterial(
+    name: "Packed Ice Brick Wall",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/packed_ice_brick_wall.png",
+  ),
+  "packed_ice_bricks": MinecraftMaterial(
+    name: "Packed Ice Bricks",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.occluding,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/packed_ice_bricks.png",
+  ),
+  "polished_calcite": MinecraftMaterial(
+    name: "Polished Calcite",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.occluding,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite.png",
+  ),
+  "polished_calcite_brick_slab": MinecraftMaterial(
+    name: "Polished Calcite Brick Slab",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite_brick_slab.png",
+  ),
+  "polished_calcite_brick_stairs": MinecraftMaterial(
+    name: "Polished Calcite Brick Stairs",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.intractable,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite_brick_stairs.png",
+  ),
+  "polished_calcite_brick_wall": MinecraftMaterial(
+    name: "Polished Calcite Brick Wall",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite_brick_wall.png",
+  ),
+  "polished_calcite_bricks": MinecraftMaterial(
+    name: "Polished Calcite Bricks",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.occluding,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite_bricks.png",
+  ),
+  "polished_calcite_slab": MinecraftMaterial(
+    name: "Polished Calcite Slab",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite_slab.png",
+  ),
+  "polished_calcite_stairs": MinecraftMaterial(
+    name: "Polished Calcite Stairs",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.intractable,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite_stairs.png",
+  ),
+  "polished_calcite_wall": MinecraftMaterial(
+    name: "Polished Calcite Wall",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/polished_calcite_wall.png",
+  ),
+  "snow_brick_slab": MinecraftMaterial(
+    name: "Snow Brick Slab",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/snow_brick_slab.png",
+  ),
+  "snow_brick_stairs": MinecraftMaterial(
+    name: "Snow Brick Stairs",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.intractable,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/snow_brick_stairs.png",
+  ),
+  "snow_brick_wall": MinecraftMaterial(
+    name: "Snow Brick Wall",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/snow_brick_wall.png",
+  ),
+  "snow_bricks": MinecraftMaterial(
+    name: "Snow Bricks",
+    since: McVersion.v26_4,
+    properties: [
+      MaterialProperty.block,
+      MaterialProperty.item,
+      MaterialProperty.occluding,
+      MaterialProperty.solid,
+    ],
+    icon: "assets/materials/snow_bricks.png",
+  ),
 };
 
 @freezed

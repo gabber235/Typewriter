@@ -16625,5 +16625,264 @@
       "burnable",
       "flammable"
     ]
+  },
+  {
+    "name": "BRITTLE_ICE",
+    "id": "brittle_ice",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "CALCITE_PILLAR",
+    "id": "calcite_pillar",
+    "properties": [
+      "block",
+      "item",
+      "occluding",
+      "solid"
+    ]
+  },
+  {
+    "name": "CALCITE_SLAB",
+    "id": "calcite_slab",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "CALCITE_STAIRS",
+    "id": "calcite_stairs",
+    "properties": [
+      "block",
+      "item",
+      "interactable",
+      "solid"
+    ]
+  },
+  {
+    "name": "CALCITE_WALL",
+    "id": "calcite_wall",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "CHISELED_PACKED_ICE",
+    "id": "chiseled_packed_ice",
+    "properties": [
+      "block",
+      "item",
+      "occluding",
+      "solid"
+    ]
+  },
+  {
+    "name": "CHISELED_SOULSHALE",
+    "id": "chiseled_soulshale",
+    "properties": [
+      "block",
+      "item",
+      "occluding",
+      "solid"
+    ]
+  },
+  {
+    "name": "FROSTBITE_SPAWN_EGG",
+    "id": "frostbite_spawn_egg",
+    "properties": [
+      "item"
+    ]
+  },
+  {
+    "name": "ICE_BALL",
+    "id": "ice_ball",
+    "properties": [
+      "item"
+    ]
+  },
+  {
+    "name": "ICE_CRYSTAL",
+    "id": "ice_crystal",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "ICICLE",
+    "id": "icicle",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "MUSIC_DISC_FLURRY",
+    "id": "music_disc_flurry",
+    "properties": [
+      "item",
+      "record"
+    ]
+  },
+  {
+    "name": "PACKED_ICE_BRICK_SLAB",
+    "id": "packed_ice_brick_slab",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "PACKED_ICE_BRICK_STAIRS",
+    "id": "packed_ice_brick_stairs",
+    "properties": [
+      "block",
+      "item",
+      "interactable",
+      "solid"
+    ]
+  },
+  {
+    "name": "PACKED_ICE_BRICK_WALL",
+    "id": "packed_ice_brick_wall",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "PACKED_ICE_BRICKS",
+    "id": "packed_ice_bricks",
+    "properties": [
+      "block",
+      "item",
+      "occluding",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE",
+    "id": "polished_calcite",
+    "properties": [
+      "block",
+      "item",
+      "occluding",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE_BRICK_SLAB",
+    "id": "polished_calcite_brick_slab",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE_BRICK_STAIRS",
+    "id": "polished_calcite_brick_stairs",
+    "properties": [
+      "block",
+      "item",
+      "interactable",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE_BRICK_WALL",
+    "id": "polished_calcite_brick_wall",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE_BRICKS",
+    "id": "polished_calcite_bricks",
+    "properties": [
+      "block",
+      "item",
+      "occluding",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE_SLAB",
+    "id": "polished_calcite_slab",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE_STAIRS",
+    "id": "polished_calcite_stairs",
+    "properties": [
+      "block",
+      "item",
+      "interactable",
+      "solid"
+    ]
+  },
+  {
+    "name": "POLISHED_CALCITE_WALL",
+    "id": "polished_calcite_wall",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "SNOW_BRICK_SLAB",
+    "id": "snow_brick_slab",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "SNOW_BRICK_STAIRS",
+    "id": "snow_brick_stairs",
+    "properties": [
+      "block",
+      "item",
+      "interactable",
+      "solid"
+    ]
+  },
+  {
+    "name": "SNOW_BRICK_WALL",
+    "id": "snow_brick_wall",
+    "properties": [
+      "block",
+      "item",
+      "solid"
+    ]
+  },
+  {
+    "name": "SNOW_BRICKS",
+    "id": "snow_bricks",
+    "properties": [
+      "block",
+      "item",
+      "occluding",
+      "solid"
+    ]
   }
 ]
