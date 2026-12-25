@@ -141,7 +141,7 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 3 | Paper runtime, sessions, `Engine` identity (#576) | 0, G | engine, realm | built (2026-11-21) |
 | 4 | Events, keyed sources, subscriptions, local verdicts and chains, one-book conditions, session events and plugin activation | 1, 3, G | engine, realm, codegen | built (#602–#607, split from #580) |
 | 6 | Typed stored places, lifetime and reset, portable transactions, engine outbox, tracked reads, maintained rules, shared test books and `engine.{engine}.changed` | 4, G | realm, engine, codegen | built (#630) |
-| 7 | Formula time and calendars, requirements, repeatable choices, variable events, deadlines and recurrence | 6, G | realm, engine, contract | building (open stack from #637) |
+| 7 | Formula time and calendars, requirements, repeatable choices, variable events, deadlines and recurrence, in slices [7a to 7j](node-7.md#delivery-and-evidence) | 6, G | realm, engine, contract | building (open stack from #637) |
 | 8 | Local and remote live values, formula changes, audiences and shared source demand | 6, G; finish 9a | engine, realm | built (#654, #670) |
 | 9a | Fixed destinations, claim and activation checks, retries and per-destination outcomes | 3, 4, 6, G | engine, realm, contract | built (#649) |
 | 9b | Guarded saved edits, receipts, undo, publication reports, actions and watches | 6, G; finish 8, 9a | realm, engine, contract | built (#657, #670, #671) |
@@ -175,7 +175,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 2 | Var editor: plain and formula toggle, formula text editor, `WatchFormula`, type picker, template editor | 1, P | roughly designed |
 | 4p | Creating event entries: one palette choice per allowed event ("On block break" creates `EventEntry<BlockBreak>`), or a type argument question during creation; until then a creator cannot author a trigger in the panel (node 4 PR, known issues; [events-and-handlers.md](events-and-handlers.md)) | 4, P | open |
 | 6p | Variable editor, `WatchGuards`, the refused row | 2, 6 | roughly designed |
-| 7p | Reaction and schedule editors. Check what remains after the Calendar Event picker in #677. | 2, 7 | partial (open #677) |
+| 7p | Requirement, deadline and schedule editors. Check what remains after the Calendar Event picker in #677. | 2, 7 | partial (open #677) |
 | 9p | Player targeting, consent, picks, watches, actions and individual outcomes shipped in #671. Check publication progress for the intended targets and integrate with P. | 9b, P, G | partial (#671) |
 | 10p | Domain value picker, per type editors, the Capture button | 2, 9p, 10C, G | roughly designed |
 | 12p | Remaining editor work after #629, including formula editing via 2. Verify grouping, nullable controls and item summaries against the merged inspector before scheduling | 2, 12 | open |

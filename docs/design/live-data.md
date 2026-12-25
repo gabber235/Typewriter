@@ -4,7 +4,7 @@ How Typewriter tracks state that lives on an engine (health, position, region, a
 
 ## Live data never notifies
 
-Engine state (a player's health, the block under their feet) has no change signal of its own. Typewriter never asks the engine to notify it. Instead, ordinary handlers turn live state into tracked values, and everything downstream (formulas, derives, reactions) recomputes from those tracked values automatically.
+Engine state (a player's health, the block under their feet) has no change signal of its own. Typewriter never asks the engine to notify it. Instead, ordinary handlers turn live state into tracked values, and everything downstream (formulas, derives, events) recomputes from those tracked values automatically.
 
 A change that has no event behind it is found by looking: a handler on an ordinary event such as `Tick` reads the state and returns the new value.
 
@@ -132,7 +132,7 @@ health.orNull                 // null when there is no value
 - **Everyone:** `health.all` is a list of the records, so each says whose it is: `health.all.any { it.protagonist != protagonist && it.value < 5 }`. It needs nobody in scope. While one value is still loading, the list has no answer. Every value in it is demanded. A `Mirror` has no `.all` yet: it is no type of the catalog, so a formula has no name for its records.
 - **Name:** a `Mirror<K, V>` reader is named after `V`, so `Mirror<Protagonist, Position>` gives `protagonist.position` and `Mirror<Npc, Position>` gives `npc.position`.
 - **Read only:** there is no `Settable`, since a mirror has one writer.
-- **Engine only:** a reader also takes `engine` from scope, so a formula on the realm, such as a `ReactionScope` field, gets a normal resolution error.
+- **Engine only:** a reader also takes `engine` from scope, so a formula on the realm, such as a durable event's `Changes`, gets a normal resolution error.
 - **No value** (decided 2026-11-04) is one rule, however it arose: the subject is offline, or a writer returned `null`. As with a handler's `Health` and `Health?`, the creator states which they mean:
 
   ```
@@ -273,7 +273,7 @@ suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>)
 }
 ```
 
-- A condition becoming true is the Boolean case. A trigger can fire whenever a formula's output changes and receives the old and new value. A reaction when a variable crosses a line is an event entry on `Changed<Variable>` or `Changed<Watched<T>>`, not a variable reaction.
+- A condition becoming true is the Boolean case. A trigger can fire whenever a formula's output changes and receives the old and new value. A stored change when a variable crosses a line belongs to a [Variable Event](node-7.md#durable-occurrences), which from slice 7f misses no crossing. A watch sees only what an observer sees.
 - `Added` fires once every input has a value. `Removed` fires when a watch ends or an input loses tracking, with `because = Tracking`, so a quit never looks like a real change:
 
   ```kotlin
@@ -534,7 +534,7 @@ An engine follows the union of the places its graph demands. It listens for push
 * Every five seconds an idle stream sends a numbered heartbeat. A gap, missed heartbeat, new stream or reconnect starts a fresh follow with current demand.
 * Snapshots and pushes include the engine epoch and the contiguous prefix of submissions the realm has decided. Overlay only later predictions. A reply resolves a waiting caller. Coverage removes a prediction. Either can arrive first, and a lost reply can be recovered by sending the same submission again.
 
-After a loss, several steps can arrive as one `Changed(old, new)`, and a value that returned to its old value shows no change. Live reactions already accept this. The realm preserves each journal occurrence for stored handlers and tracks current inputs for maintained rules ([stored-data.md](stored-data.md#offline-changes)).
+After a loss, several steps can arrive as one `Changed(old, new)`, and a value that returned to its old value shows no change. Live handlers already accept this. The realm preserves each journal occurrence for stored handlers and tracks current inputs for maintained rules ([stored-data.md](stored-data.md#offline-changes)).
 
 ## NATS JetStream
 

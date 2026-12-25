@@ -4,6 +4,8 @@ import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaFailureException
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
+import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
  * Arithmetic, comparison and conversion of numbers. Arithmetic is checked: overflow, division by zero, a result that
@@ -94,6 +96,57 @@ object NumberFormulas {
         if (isNaN() || this <= Int.MIN_VALUE - 1.0 || this >= Int.MAX_VALUE + 1.0) throw ArithmeticException("$this does not fit an Int.")
         return toInt()
     }
+
+    @TypewriterFormulaName("abs")
+    fun Int.magnitude(): Int = Math.absExact(this)
+
+    @TypewriterFormulaName("abs")
+    fun Long.magnitude(): Long = Math.absExact(this)
+
+    @TypewriterFormulaName("abs")
+    fun Double.magnitude(): Double = Math.abs(this)
+
+    /** The largest whole number not above this one. */
+    fun Double.floor(): Double = Math.floor(this)
+
+    /** The smallest whole number not below this one. */
+    fun Double.ceil(): Double = Math.ceil(this)
+
+    /** The nearest whole number; a half rounds away from zero, so 2.5 gives 3. */
+    fun Double.round(): Double = if (isFinite()) BigDecimal(this).setScale(0, RoundingMode.HALF_UP).toDouble() else finite(this)
+
+    /** How far this is on the way [from] a start [to] an end, from 0 to 1. */
+    fun Int.progress(
+        to: Int,
+        from: Int = 0,
+    ): Double = toLong().progress(to.toLong(), from.toLong())
+
+    /** How far this is on the way [from] a start [to] an end, from 0 to 1. */
+    fun Long.progress(
+        to: Long,
+        from: Long = 0,
+    ): Double {
+        requireForward(to > from)
+        return Math.subtractExact(coerceIn(from, to), from).toDouble() / Math.subtractExact(to, from)
+    }
+
+    /** How far this is on the way [from] a start [to] an end, from 0 to 1. */
+    fun Double.progress(
+        to: Double,
+        from: Double = 0.0,
+    ): Double {
+        requireForward(to > from)
+        return finite(finite(this - from) / finite(to - from)).coerceIn(0.0, 1.0)
+    }
+
+    /** The value at [progress] on the way from [start] to [end]; a progress outside 0 to 1 goes past them. */
+    fun lerp(
+        start: Double,
+        end: Double,
+        progress: Double,
+    ): Double = finite(start * (1 - progress) + end * progress)
+
+    private fun requireForward(forward: Boolean) = require(forward) { "Progress needs an end above its start." }
 
     private fun finite(value: Double): Double {
         if (!value.isFinite()) throw FormulaFailureException(FormulaFailure.NotFinite)

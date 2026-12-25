@@ -114,7 +114,7 @@ data object EveryTick : TickSubscription
 fun Tick<EveryTick>.animate(animating: Animating, chat: HasChat, history: ChatHistory) = ...
 ```
 
-A subscription is either a Kotlin object that is a Typewriter type (code; the event carries its subscription, so it is a catalog value like the event), an entry type (content: one subscription per published entry), or a list item type inside an entry (content: one subscription per published item, such as `Every`).
+A subscription is either a Kotlin object that is a Typewriter type (code; the event carries its subscription, so it is a catalog value like the event), an entry type (content: one subscription per published entry), or a list item type inside an entry (content: one subscription per published item).
 
 How it works:
 

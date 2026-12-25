@@ -2,7 +2,7 @@
 
 Stored data is everything Typewriter saves about the world of a realm: quest stages, coins, reputation, a running step, owed rewards, durable timers. There is one storage concept, `Stored`. It is the stored value from [the data storage vision](../vision/data-storage.md) with keys that decide what it is about and how long it lives.
 
-This file covers identities, stored values and their keys, change operations, transactions, creator variables and their reactions, `Due`, offline changes, and derives with a `Stored` result. For how handlers receive stored values as parameters, see [events-and-handlers.md](events-and-handlers.md). For live values that are never saved, see [live-data.md](live-data.md). For the formula language that reads and changes stored data, see [formula-language.md](formula-language.md). For type changes of stored data, see [migrations.md](migrations.md).
+This file covers identities, stored values and their keys, change operations, transactions, creator variables and their requirements, `Due`, offline changes, and derives with a `Stored` result. For how handlers receive stored values as parameters, see [events-and-handlers.md](events-and-handlers.md). For live values that are never saved, see [live-data.md](live-data.md). For the formula language that reads and changes stored data, see [formula-language.md](formula-language.md). For type changes of stored data, see [migrations.md](migrations.md).
 
 ## Identity
 
@@ -87,7 +87,7 @@ The keys are the owners. A stored value is removed automatically when any of its
 
 A stored value without keys is global and has no owner. That is the escape hatch for extension code that needs data with no natural lifetime.
 
-Stored values carry no time limit of their own. Time based behaviour is built from [reactions](#reactions) and [`Due`](#due).
+Stored values carry no time limit of their own. A value that ends stores its end. Work at a moment uses [durable occurrences](node-7.md#durable-occurrences) or [`Due`](#due).
 
 ### Purging a subject
 
@@ -219,13 +219,13 @@ when (val paid = Pay(protagonist, 10).ensure()) {
 }
 ```
 
-An `OnWrite` reaction with a guard makes every write to that variable guarded, also when the writer has no `require`. The text checker sees this from the variables a field writes. Kotlin code is compiled before a creator adds a reaction, so the engine sees it while predicting, from the variables the function wrote.
+A [requirement](#requirements) on a variable makes every write to that variable guarded, also when the writer has no `require`. The text checker sees this from the variables a field writes. Kotlin code is compiled before a creator adds a requirement, so the engine sees it from the variables the call can write, also when the prediction skipped that branch ([node-7.md](node-7.md#one-variable-one-final-check)).
 
 A `Triggerable` entry gets `refused` links, which fire when its changes are refused (decided 2026-11-04).
 
 An ordinary `attempt()` returns an `Attempt`. It can return `Local` after durable admission. Call `await()` on any attempt to get its decision. Both `ensure()` and a guarded `attempt()` return a `Decision`, either `Committed` or `Refused(message)`. Only the realm can confirm a commit. Kotlin checks for ignored results.
 
-Kotlin reaches a creator variable only as an argument, never by looking one up (decided 2026-11-04), and stored types declared in Kotlin have no reactions. So the guard is known from the signature and the arguments, without running the function or depending on which branch it takes.
+Kotlin reaches a creator variable only as an argument, never by looking one up (decided 2026-11-04), and stored types declared in Kotlin have no authored requirements. So the guard is known from the signature and the arguments, without running the function or depending on which branch it takes.
 
 ```kotlin
 AddCoins(entry.coins(context), 5).attempt()
@@ -241,11 +241,10 @@ fun guarded(field): Boolean =
         || check(field).calls.any { it.guarded }
         || writes(field).any { guardedVariable(it) }
 
-fun guardedVariable(variable): Boolean =
-    reactions(variable).filterIsInstance<OnWrite>().any { guarded(it.changes) }
+fun guardedVariable(variable): Boolean = requirements(variable).isNotEmpty()
 ```
 
-An edit reruns only what read the change, so adding a guard to an `OnWrite` reaction reaches every field that writes that variable, on any page. A reaction loop is a query cycle, reported as an error.
+An edit reruns only what read the change, so adding a requirement reaches every field that writes that variable, on any page.
 
 The panel gets the answers from the realm through a `WatchGuards` subscription per page and reads them as `expressions.changes.guarded`. The `refused` row (under `changes` in the inspector) and port (on the graph node) appear only when the field is guarded. When the guard goes away but `refused` links remain, the row stays with a warning, so no links silently disappear.
 
@@ -287,136 +286,31 @@ Storage uses the variable entry id, so a rename preserves the address. A referen
 
 A `VariableEventEntry` selects a variable. Its `VariableChanged<VariableEventEntry>` handler follows confirmed changes for each protagonist. First observation establishes the baseline without firing links.
 
-## Reactions
+## Requirements
 
-**Node 7, planned.** Node 6 supplies the transaction clock, durable work and ownership checks. Reactions, schedules and the timer source below still need implementation.
+**Node 7, planned.** A variable lists requirements on its final value, such as `require(value >= 0, "Insufficient funds")` or `require(value >= previous)`. They run once after a transaction's body, on the whole resulting value, for every writer. The rules for defaults, clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
 
-A reaction is behaviour attached to a variable. Reactions only change data; they never start interactions or touch the world.
-
-```kotlin
-interface Reaction<K, T> {
-    val changes: Var<Changes, ReactionScope<K, T>>
-}
-
-interface ReactionScope<K, T> { val keys: K; val value: Settable<T>; val previous: T? }
-```
-
-Each reaction kind is a type plus handlers in an extension.
-
-| Reaction | Runs | Typical use |
-| --- | --- | --- |
-| `OnWrite<K, T>` | Inside every write's own transaction. | Cap a value, guard with `require`, write a history variable, trim a list. |
-| `AfterWrite<K, T>(schedule, from)` | At the next time of `schedule: Var<Schedule, ReactionScope<K, T>>` after the first or last write (`from: Write`, `First` or `Last`). `changes` defaults to `clear`. | Timed values, cooldowns, auction ends. |
-| `Every<K, T>(schedule)` | For every stored key, on a `Schedule` (see [Due](#due)). | Daily resets. |
-
-Example changes formulas:
-
-```kotlin
-// OnWrite on coins: never negative.
-require(value >= 0, "coins cannot go negative")
-
-// AfterWrite(Interval(10.minutes), from = Last) on a buff: no formula, the default clears it.
-
-// Every(CronSchedule(midnight)) on savings: daily interest.
-value = value * 1.01
-```
-
-### How timed reactions fire
-
-Timed reactions run on the realm through `Due`, so there is one clock (decided 2026-11-04). The write and its timer commit in one transaction; one core stored only handler runs the reaction's changes when the timer elapses. Both reactions share one timer type and that handler; only the keys differ:
-
-| Reaction | Declaration | Keys | Handler runs |
-| --- | --- | --- | --- |
-| `AfterWrite` | The reaction's place, such as `coins.reactions[r7]` | `K`, the same keys as the value | Once: the keys are filled from the timer |
-| `Every` | The reaction's place | None | Once per stored value: the keys are free, so the parameter is a query |
-
-- On a write, `at = schedule.next(now)` commits with that write (decided 2026-11-04). `null` arms nothing, so a `Once` in the past never fires. `AfterWrite` never sets `repeat`; `Every` always does, and it takes a plain `Schedule` because it has no single key for a formula to read.
-- A reaction's own write does not arm its own timer, so `AfterWrite(from = Last)` with `value = 0` does not repeat forever.
-- Clearing a value removes its armed `AfterWrite` timer, so a timer never brings a cleared value back.
-- A refused timed reaction is dropped and reported, not retried: the same inputs would refuse again.
-
-A timer needs no record key (decided 2026-11-04). `K` exists only at runtime, so the variable declares each timer with the same builder as the value. The declaration is the reaction's place, so the entry is not a key field, and each book instance gets its own timers because it duplicates its entries:
-
-```kotlin
-// In Variable.dynamic(). The exact form is for the layer 7 plan.
-stored(name, keys = K, value = T, default)
-stored(afterWritePlace, keys = K, value = ReactionTimer, default = null)
-stored(everyPlace, keys = {}, value = ReactionTimer, default = null)
-
-data class ReactionTimer<K, T>(
-    override val at: Instant,
-    override val repeat: Schedule? = null,
-) : Due
-
-@Rule
-fun <K, T> Elapsed<ReactionTimer<K, T>>.run(value: VariableValue<K, T>) {
-    val _ = reaction.changes(ReactionScope(value)).attempt()
-}
-
-// Rows
-// coins               { protagonist: alex }
-// coins.reactions[r7] { protagonist: alex }  an AfterWrite timer
-// coins.reactions[r8] { }                    an Every timer
-```
-
-Kotlin entries see plain lists without item ids; the runtime gets the ids from `members(path)` and builds the place. A timer ends with its keys, or when publishing removes its reaction. `K` and `T` are not Kotlin types for a creator variable, so the handler is generic and `VariableValue` is one stored value, not the entry. The names `VariableValue` and `ReactionScope(value)`, and how the handler reaches `reaction`, are for the layer 7 plan. One handler serving both cases relies on how a dynamic `K` resolves, so the plan proves that first.
-
-A timer is a stored value, so a formula can read when it elapses, through the exports of `stored()` ([formula-language.md](formula-language.md#scope-and-exports)). Time left and next reset read the same way, which keeps what legacy offers as `time.expires` (`TimedFactEntry`, `CronFactEntry`, `CountdownFact`). How a formula names a reaction's timer is for the layer 7 plan.
-
-`Every` is a subscribed source, like `Tick<S>` (decided 2026-11-04). Nothing writes to the value when a creator publishes an `Every`, so the source arms its timer. It compares every published `Every` with its timer at startup and after each publish, and writes only differences, so a lost row heals and a schedule edit applies. The core event runtime already recomputes a source's keys on publish, one key per published `Every` ([events-and-handlers.md](events-and-handlers.md#subscribed-events)). An extension's own timed reaction can reuse `ReactionTimer` and the handler: a type, a way to arm, and nothing else.
-
-```kotlin
-class EverySource : Source<Elapsed<ReactionTimer<*, *>>, Every<*, *>> {
-    override fun open(sink: Sink<Elapsed<ReactionTimer<*, *>>>) = object : Serving<Every<*, *>> {
-        override fun changed(opened: Set<EventKey<Every<*, *>>>, closed: Set<EventKey<Every<*, *>>>) =
-            opened.forEach { key -> // at startup, and after each publish
-                val (place, every) = key.subscription
-                val _ = ArmEvery(place, every.schedule).attempt()
-            }
-        override fun close() {}
-    }
-}
-
-@Transaction
-context(tx: Transaction)
-fun armEvery(place: BoundPath<Every<*, *>>, schedule: Schedule) {
-    val timer = reactionTimer(place) // by place at runtime, no generated accessor
-    if (timer.get()?.repeat != schedule) {
-        timer.set(ReactionTimer(at = schedule.next(now), repeat = schedule))
-    }
-}
-```
-
-How a key names an `Every`'s place (`(place, every)`) and how the event names its subscription are for the layer 7 plan. A midnight between the content switch and the arming is skipped once. `AfterWrite` needs no source: it arms on the next write, and a schedule edit leaves armed timers at their old time.
-
-Each key is its own transaction, so a refusal or conflict affects only that key. The run is not one moment: at many keys, values change a little apart.
+There are no variable reactions (decided 2026-12-22). A value that follows from others is a definition. A change that belongs to a write goes in the same `Changes`. A later consequence is an event entry, and a value that ends at a time stores that time.
 
 ### Legacy timed data
 
-Legacy timed, cron, countdown, and per session data needs no special storage. Each becomes a variable: timed values and cron values use `AfterWrite` with an `Interval` or a `CronSchedule`, countdowns use `AfterWrite` with a `Once`, and per session values use a `Session` key, so they are removed when the session ends.
+Legacy timed, cron, countdown, and per session data needs no special storage. A timed value or countdown stores its end and compares it with `now`. A cron reset compares calendar dates, or uses a Calendar Event for shared content. Per session values use a `Session` key, so they are removed when the session ends.
 
 ## Due
 
-Part of the [node 7 design](#reactions). Test overdue recovery, cancellation and rescheduling with an injected clock at the realm boundary. The game harness observes the player in normal time.
+**Node 7, planned.** The Kotlin side of [durable occurrences](node-7.md#durable-occurrences), whose admission, cancellation and refusal rules apply here. Test overdue recovery, cancellation and rescheduling with an injected clock at the realm boundary. The game harness observes the player in normal time.
 
 `Due` is durable time: a stored value with a time (decided 2026-11-04). It is an ordinary `@Key` stored type plus a core source:
 
 ```kotlin
 interface Due : Stored {
     val at: Instant
-    val repeat: Schedule? get() = null
 }
 
 data class Elapsed<D : Due>(val due: D) : Event
-
-interface Schedule {
-    fun next(after: Instant): Instant? // null: never again
-}
-
-data class CronSchedule(val cron: CronExpression, val zone: ZoneId) : Schedule
-data class Interval(val every: Duration) : Schedule
-data class Once(val at: Instant) : Schedule
 ```
+
+A `Due` fires once. Without an `Elapsed` rule, the realm removes its row at that time, which is how a highlight ends itself. Recurrence belongs to a published [Calendar Event](node-7.md#durable-occurrences).
 
 KSP reads only signatures, so it finds a timer by its class and generates its `stored()` call and accessor like any stored type. Keys follow the normal [key rule](#keys), and writing again at the same keys replaces the timer. Fields other than keys are ordinary data, also carried to the handler:
 
@@ -439,21 +333,7 @@ fun Elapsed<RewardDue>.pay() {
 }
 ```
 
-A value that should only end at a time needs no handler, because firing removes the row and stores the time once:
-
-```kotlin
-data class Highlighting(
-    @Key val viewer: Protagonist,
-    val region: RegionEntry,
-    override val at: Instant,
-) : Due
-```
-
-`Schedule` is an open catalog type, so an extension can add a kind such as `RandomInterval(min, max)`, in a part the realm loads (decided 2026-11-04). `at` is saved, so a random time is picked once. How a `CronSchedule` treats a daylight saving change is for the layer 7 plan.
-
-The realm is the clock. One core source per `Due` type reads the earliest `at` across that type's declarations (the plan adds an index on `at`). Firing is one transaction: it removes the row, or sets `at = repeat.next(now)`, and adds a pending row per `Elapsed<D>` handler ([Offline changes](#offline-changes)). The pending row keeps the fired value, because the timer is already gone or moved on. Each handler then runs like any stored only reader: its writes and clearing its row are one transaction. A `Due` is a pending row with a time.
-
-Firing is an ordinary write, so `Removed<D>` or `Changed<D>` also fire. `Elapsed<D>` is what tells firing apart from cancelling.
+The realm is the clock. It keeps an index on `at` and wakes for the earliest one. Admission enqueues work with the fired value. The handler's writes, its work token and the removal of that `Due` row settle in one transaction, so replacing or clearing the row before then cancels the work.
 
 The realm reads `now` from a clock it is given, and a test can advance that clock (decided 2026-11-06 for [game verification](game-verification/README.md#obligations-on-typewriter)). The engine's clock is given to it the same way ([interactions.md](interactions.md#steps)). A test that waits on a timer advances the realm clock past `at` instead of waiting, and a future `Due` never counts as in flight work for its subject ([Who waits for a commit](#who-waits-for-a-commit)).
 
@@ -488,10 +368,9 @@ Every engine holding the protagonist sees `Added`, and the claim picks one winne
 
 Guarantees:
 
-- **Exactly once effect.** A pending row and the handler's writes clear together, so a crash reruns only what is not done.
-- **No overlap.** A handler still running when its `Due` fires again keeps its row and runs again, instead of running twice at once.
-- **Query handlers resume.** A query handler on a `Due` runs once per match; its pending row also holds its progress, so a crash resumes at the next match.
-- **Catch up.** Dues that passed while nothing ran fire once on startup, and the next `at` counts from `now`.
+- **Exactly once effect.** The handler's writes and its work token settle together, so a crash reruns only what is not done.
+- **One settlement rule** per `Due` type. Further consequences are ordinary stored events.
+- **Catch up.** Dues that passed while nothing ran fire once on startup.
 - **Lifetime.** A `Due` follows the normal [owners](#owners-and-lifetime) rule: it is removed when any key identity ends.
 - **Precision** is seconds and up. Below a second, use `Tick`.
 

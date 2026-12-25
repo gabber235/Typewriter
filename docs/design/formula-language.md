@@ -252,7 +252,6 @@ Core defines every context. Capability modules define none: engine values are ge
 | `MigrationScope` | Migration inputs ([migrations.md](migrations.md)) | `old` |
 | `CaptureContext` | A formula run on a player by [`Capture`](capture.md) | `protagonist`, `engine` |
 | `EventContext<E>` | The condition and cancel of an [event entry](events-and-handlers.md#event-entries) | `InteractionContext` plus `event: E` |
-| `ReactionScope<K, T>` | Variable reaction changes | `keys: K`, `value: Settable<T>`, `previous: T?` |
 
 In formulas the protagonist is named `protagonist`, matching the engine neutral identity.
 
@@ -407,6 +406,8 @@ fun <T> List<T>.sumOf(f: (T) -> Int): Int = fold(0) { total, item -> total + f(i
 ```
 
 Stdlib providers may call the existing Kotlin portable kernels (`sdk/typewriter-api/.../expression/operations/`, for example `PortableNumberKernel`, the regex matcher) as a library where their rules matter, such as regex step budgets. Text functions (`length`, `substring`, `indexOf`, and the like) count code points, as the portable text operations do, by calling the portable kernel instead of Kotlin's UTF-16 `String` members, so a creator gets the same answer in formulas and rules. Text positions inside formula source are a separate, internal matter and count UTF-16 units (see [WatchFormula](#watchformula)). Each catalog scalar is the Kotlin type KSP maps it from, and arithmetic is checked (see [Exceptions](#exceptions)).
+
+A provider declares an ordered value as `T : Comparable<T>`. Codegen turns that bound into `Ordered`, which the checker accepts for every scalar that has a `compareTo` of its own kind, so `max`, `clamp` and `sortedBy` work wherever `<` does.
 
 Units and formatting are ordinary providers through existing sugar (`5.seconds` is `val Int.seconds: Duration`, `format`). PlaceholderAPI is a provider function `context(engine: Engine) fun papi(name: String): String`, backed by a `Tick` mirror where it is used.
 
@@ -853,17 +854,17 @@ So rechecking a field gives the same result, and two calls in one formula differ
 | --- | --- | --- |
 | Chain field (`InteractionContext`) | The chain's seed record | New chain |
 | Member field (`MemberContext`) | The seed record plus the member | Per member |
-| `Changes` field, also a reaction's `changes` and `schedule` | The write's id | Every write |
+| `Changes` field | The write's id | Every write |
 | `Candidate` field | The event's `OccurrenceId` | Every event |
 | Function definition | The caller's stream | As the caller |
 | Watched formula | The subject | Per subject, then never |
 | `PublishScope`, `TypeScope`, a constant `Definition` | None: place only | Never |
 
 - **A fresh roll on purpose** is stored through a `Changes` field. Each write rolls again, also in a looping chain.
-- **Prediction and decision agree.** The engine's prediction and the realm's evaluation, with its retries, share one write id. A write the realm starts itself gets its id from the realm, so each key of an `Every` rolls its own number. A crash before the commit shows nothing, so a new roll there is harmless.
+- **Prediction and decision agree.** The engine's prediction and the realm's evaluation, with its retries, share one write id. A write the realm starts itself gets its id from the realm, so each key of a durable event rolls its own number. A crash before the commit shows nothing, so a new roll there is harmless.
 - **Engines agree.** One event on several engines has one `OccurrenceId`, so their `Candidate` fields roll alike.
 - **Places that never roll again** allow `random`, and the realm reports a warning finding on the formula. The roll is stable across publishes, and the preview shows the real value.
-- **Kotlin** transaction functions use `tx.random`, seeded like a `Changes` field. Its exact form is for the layer 7 plan, as is confirming that every local event has an `OccurrenceId` from its `Sink`.
+- **Kotlin** transaction functions use `tx.random`, seeded like a `Changes` field. Slice [7e](node-7.md#delivery-and-evidence) settles its exact form, and 7j gives every local event an `OccurrenceId` from its `Sink`.
 - **Not for secrets.** The numbers are predictable from the seed.
 
 ## Formula starts

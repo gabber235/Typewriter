@@ -66,6 +66,31 @@ val InterpreterTest by testSuite {
         Triple("[0..2_000_000_000: \"all\"][0..2_000_000_000]", nullable(string), "all"),
         Triple("\"a\" == \"a\"", boolean, true),
         Triple("Reward(gold = 5) == Reward(gold = 5)", boolean, true),
+        Triple("max(3, 7) + min(3, 7)", int, 10),
+        Triple("120.clamp(0, 100)", int, 100),
+        Triple("clamp(-5, 0, 100)", int, 0),
+        Triple("let n = -4\nn.abs", int, 4),
+        Triple("let n = 2.5\nn.round", double, 3.0),
+        Triple("let n = -2.5\nn.round", double, -3.0),
+        Triple("let n = -2.5\nn.floor", double, -3.0),
+        Triple("let n = -2.5\nn.ceil", double, -2.0),
+        Triple("let xp = 25\nxp.progress(100)", double, 0.25),
+        Triple("let xp = 250\nxp.progress(100)", double, 1.0),
+        Triple("let xp = 75\nxp.progress(100, from = 50)", double, 0.5),
+        Triple("1152921504606846980.progress(1152921504606847076, from = 1152921504606846976)", double, 0.04),
+        Triple("lerp(10, 20, 0.25)", double, 12.5),
+        Triple("[1, 2, 3].take(2)", listType(int), listOf(1, 2)),
+        Triple("[1, 2, 3].takeLast(5)", listType(int), listOf(1, 2, 3)),
+        Triple("[1, 2, 3].drop(1)", listType(int), listOf(2, 3)),
+        Triple("[2, 3, 1].sorted()", listType(int), listOf(1, 2, 3)),
+        Triple("[\"Bob\", \"Ann\"].sortedBy { it }", listType(string), listOf("Ann", "Bob")),
+        Triple("[2, 3, 1].sortedDescending()", listType(int), listOf(3, 2, 1)),
+        Triple("[21, 12, 11, 22].sortedBy { it / 10 }", listType(int), listOf(12, 11, 21, 22)),
+        Triple("[21, 12, 11, 22].sortedByDescending { it / 10 }", listType(int), listOf(21, 22, 12, 11)),
+        Triple("[21, 12, 11, 22].minByOrNull { it / 10 }", nullable(int), 12),
+        Triple("[21, 12, 11, 22].maxByOrNull { it / 10 }", nullable(int), 21),
+        Triple("[1].filter { it > 1 }.maxByOrNull { it }", nullable(int), null),
+        Triple("[1].filter { it > 1 }.sorted()", listType(int), emptyList<Int>()),
     )) {
         test("$source evaluates to $value") { run(source, expected) shouldBe Evaluation.Value(value) }
     }
@@ -101,6 +126,31 @@ val InterpreterTest by testSuite {
 
     test("a range longer than the steps left fails with StepLimit before its list is built") {
         run("(1..2000000000).toList()", listType(int)).failure shouldBe FormulaFailure.StepLimit
+    }
+
+    test("sorting works out each item's key once and stays within the step limit") {
+        // Mixed keys take over 500 comparisons, so a selector run per comparison would pass the limit.
+        val small = EvaluationLimits(maxSteps = 2_000)
+        run("(1..100).toList().sortedBy { it * 37 % 101 }.size", int, limits = small) shouldBe Evaluation.Value(100)
+        run("(1..1000).toList().sortedBy { it * 37 % 101 }.size", int, limits = small).failure shouldBe FormulaFailure.StepLimit
+    }
+
+    for ((source, expected, reason) in listOf(
+        Triple("5.clamp(10, 0)", int, "The minimum 10 is above the maximum 0."),
+        Triple("let xp = 5\nxp.progress(0)", double, "Progress needs an end above its start."),
+        Triple("[1].take(-1)", listType(int), "Cannot take -1 items."),
+        Triple("[1].takeLast(-1)", listType(int), "Cannot take -1 items."),
+        Triple("[1].drop(-1)", listType(int), "Cannot drop -1 items."),
+    )) {
+        test("$source fails because: $reason") { run(source, expected).failure shouldBe FormulaFailure.ProviderThrew(reason) }
+    }
+
+    test("the absolute value of the smallest Int fails with Overflow") {
+        run("let n = -2147483648\nn.abs", int).failure shouldBe FormulaFailure.Overflow
+    }
+
+    test("ordering treats -0.0 and 0.0 as a tie, as < does") {
+        run("let x = 0.0\n[1, 2].sortedBy { n -> n == 1 ? x : -x }", listType(int)) shouldBe Evaluation.Value(listOf(1, 2))
     }
 
     test("a lambda sees the bindings around it when it was written") {

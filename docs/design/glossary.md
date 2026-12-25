@@ -42,8 +42,6 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **After phase**: the phase of handlers returning `Unit`, a `Live` type, or a `Runtime` type; they run after the outcome was applied and may suspend. See [events-and-handlers.md](events-and-handlers.md#return-value-decides-the-phase).
 
-**`AfterWrite<K, T>`**: variable reaction that runs a duration after the first or last write (`from: Write`, `First` or `Last`). See [stored-data.md](stored-data.md#reactions).
-
 **`All<T>`**: handler parameter that resolves to every value of type `T`. See [events-and-handlers.md](events-and-handlers.md#parameters).
 
 **`Animating`**: dialogue `Live` value that exists only while a view animates, so the every tick draw has nothing to run otherwise. See [dialogue.md](dialogue.md#3-the-dialogue-package).
@@ -94,11 +92,13 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`BookConfiguration`**: the existing configuration system whose key rules apply to a book's `variables`. See [formula-language.md](formula-language.md#variables).
 
-**`BoundPath<T>`**: a place in authored content, such as where a capture or mode writes or which reaction a `Due` runs; its portable form is the `value_location` representation, so stored values can keep it, and it is an identity that ends when the place is gone. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
+**`BoundPath<T>`**: a place in authored content, such as where a capture or mode writes; its portable form is the `value_location` representation, so stored values can keep it, and it is an identity that ends when the place is gone. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
 
 **Bridge**: the conversion of one Typewriter value type to and from an engine's own type (`toPlatform`, `fromPlatform`), registered per engine kind. See [engines.md](engines.md#bridges).
 
 ## C
+
+**Calendar Event**: event entry that runs on a published recurrence, once for shared content. See [node-7.md](node-7.md#durable-occurrences).
 
 **`CameraAim`**: where a camera segment looks, apart from where it goes: `Keyframes`, `Ahead`, or `At(target)`. See [scenes.md](scenes.md#3-camera-kinds).
 
@@ -200,8 +200,6 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Creator type**: a `Definition` whose type is `Type`; exported types become type names and records get a constructor. See [formula-language.md](formula-language.md#definition).
 
-**`CronSchedule`**: core `Schedule` from a cron expression and a time zone. See [stored-data.md](stored-data.md#due).
-
 **`CommandEntry`**: the literal root of a content command, with an `available` formula, built from `LiteralEntry` and `ArgumentEntry<T>`. See [commands.md](commands.md#end-to-end-in-content).
 
 **`CueKeyframe`**: keyframe on a cue track whose links fire once when the playhead reaches or passes it, guarded by `CueFired`. See [scenes.md](scenes.md#8-skip-and-cues).
@@ -211,6 +209,8 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 **`CueTrackEntry`**: scene entry holding cue keyframes, each of which fires links once the playhead reaches it. See [scenes.md](scenes.md#8-skip-and-cues).
 
 ## D
+
+**Deadline Event**: event entry that runs once at the instant it reads from a stored variable, also with nobody online. See [node-7.md](node-7.md#durable-occurrences).
 
 **Decision phase**: the phase of handlers returning a `Verdict`; pure, never suspending, taking part in allow, deny, change, or pass. See [events-and-handlers.md](events-and-handlers.md#return-value-decides-the-phase).
 
@@ -240,7 +240,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Dry run**: a read only evaluation of a migration against real stored values on every edit. See [migrations.md](migrations.md#checks-while-editing).
 
-**`Due`**: durable time; a stored value with `at` and an optional `repeat`. When `at` passes, the realm removes the row or moves it to its next time and fires `Elapsed<D>`, whose handlers are stored only. See [stored-data.md](stored-data.md#due).
+**`Due`**: durable time in Kotlin; a stored value with `at`. When `at` passes, the realm fires `Elapsed<D>`, whose stored handler settles once and removes the row. See [stored-data.md](stored-data.md#due).
 
 **`dynamic()`**: the hook on every resource and entry type that tells the type system what its content means through builders. See [formula-language.md](formula-language.md#dynamic-what-content-means-to-the-type-system).
 
@@ -285,10 +285,6 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 **Event result** records `Done`, `Denied(reason)`, `Failed(reason)`, `NotHandled` or `Unknown` for one intended destination. See [routing](live-data.md#routing).
 
 **Event without a subject**: an event such as `Tick` whose handler parameters become a query, running once per match. See [events-and-handlers.md](events-and-handlers.md#events-without-a-subject).
-
-**`Every<K, T>`**: variable reaction that runs for every stored key on a `Schedule`. See [stored-data.md](stored-data.md#reactions).
-
-**`EverySource`**: core subscribed source that arms the `ReactionTimer` of every published `Every`, at startup and after each publish. See [stored-data.md](stored-data.md#how-timed-reactions-fire).
 
 **`EveryTick`**: core `TickSubscription` object for a handler that runs every tick. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
 
@@ -426,8 +422,6 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Interpreter**: the formula interpreter in the `formula` module, shared by realm and engines, that parses, binds, runs, and records reads. See [formula-language.md](formula-language.md#interpreter).
 
-**`Interval`**: core `Schedule` that fires a fixed duration after the given time. See [stored-data.md](stored-data.md#due).
-
 **`Island`**: example identity type that the `islands` group entry exports through `bind`. See [interactions.md](interactions.md#groupings-and-membership).
 
 ## J
@@ -540,11 +534,9 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`OfferedKey`**: hold naming the one key a player's press goes to now and the event it emits; not counted in clashes. See [dialogue.md](dialogue.md#6-the-key).
 
-**Offline changes**: stored data changing while its protagonist is offline; stored only handlers run on the realm, live reactions may be missed. See [stored-data.md](stored-data.md#offline-changes).
+**Offline changes**: stored data changing while its protagonist is offline; stored only handlers run on the realm, live handlers may miss it. See [stored-data.md](stored-data.md#offline-changes).
 
 **`onClash`**: step rule: `Drop` (default), `Queue`, or `Replace`. See [interactions.md](interactions.md#clashes).
-
-**`Once`**: core `Schedule` for one fixed time; a time in the past means never. See [stored-data.md](stored-data.md#due).
 
 **`OnClash`**: step rule for a start that meets a running step: `Drop`, `Queue`, or `Replace`. See [interactions.md](interactions.md#steps).
 
@@ -557,8 +549,6 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`onRejoin`**: step rule: `Drop` (default), `RestartStep`, or `RestartInteraction`. See [interactions.md](interactions.md#leaving-and-rejoining).
 
 **`OnRejoin`**: step rule for a protagonist who returns: `Drop`, `RestartStep`, or `RestartInteraction`. See [interactions.md](interactions.md#steps).
-
-**`OnWrite<K, T>`**: variable reaction that runs inside every write's own transaction. See [stored-data.md](stored-data.md#reactions).
 
 **`OptionDialogueEntry`**: step entry that shows a speaker, a text, and options, and chains to the chosen option. See [dialogue.md](dialogue.md#1-the-entry).
 
@@ -670,12 +660,6 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`resource.relay`**: relation family of relays; an endpoint in it accepts any resource, and a link through a relay is valid when every link it becomes after rewiring is valid. See [book-composition.md](book-composition.md#2-inlets-and-outlets).
 
-**Reaction**: behaviour attached to a variable that only changes data; kinds are `OnWrite`, `AfterWrite`, and `Every`. See [stored-data.md](stored-data.md#reactions).
-
-**`ReactionTimer<K, T>`**: the one `Due` type of timed reactions; the variable declares one per `AfterWrite` (with the value's keys) and per `Every` (with no keys) at the reaction's place. See [stored-data.md](stored-data.md#how-timed-reactions-fire).
-
-**`ReactionScope<K, T>`**: formula context interface for reaction changes, providing `keys`, `value`, and `previous`. See [formula-language.md](formula-language.md#formula-contexts).
-
 **`Ready`**: `Live` value saying a queued step may begin or replace now. See [interactions.md](interactions.md#the-queue).
 
 **Realm**: the backend that owns stored data, `Due`, publication, checks, and routing of what it owns. See [live-data.md](live-data.md#routing).
@@ -687,6 +671,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`Removed<T>`**: lifecycle event fired when a value is removed; for mirrors it cancels suspended handlers that resolved it. See [stored-data.md](stored-data.md#lifecycle-events).
 
 **`require(condition, message)`**: change operation guard; when false at commit the whole transaction fails. See [stored-data.md](stored-data.md#change-operations).
+
+**Requirement**: a condition on a variable's final value that every write must meet, reading `value` and `previous`. See [node-7.md](node-7.md#one-variable-one-final-check).
 
 **`ResourceType`**: what `typeOf` or `authoredTypeOf` answers for a resource: complete once every type parameter has an argument, partial with the fields already known while one is missing. See [formula-language.md](formula-language.md#bind).
 
@@ -707,8 +693,6 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **Scene**: a step that plays a scene page: tracks derive Holds at the frame of a shared `Playhead`. See [scenes.md](scenes.md).
 
 **`ScenePlaying`**: `Live` value saying a scene page plays for a member, with the step, context, and playhead its tracks read. See [scenes.md](scenes.md#1-the-step-and-the-playhead).
-
-**`Schedule`**: open catalog type that answers when a repeating `Due` fires next; `next(after)` returns `null` for never again. See [stored-data.md](stored-data.md#due).
 
 **`scope(target) { }`**: `dynamic()` builder saying what one own field's formulas, or my contents, can see. See [formula-language.md](formula-language.md#scope-and-exports).
 
@@ -834,7 +818,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Var<T, C>`**: the one formula field kind, a closed record of `Value` (a plain value) and `Computed` (a formula); `T` decides what the text may be and `C` what it sees. See [formula-language.md](formula-language.md#vart-c-the-one-field-kind).
 
-**`Variable<K, T>`**: creator declared stored data as a static entry with name, keys, type, default, and reactions. See [stored-data.md](stored-data.md#variables).
+**`Variable<K, T>`**: creator declared stored data as a static entry with name, keys, type, default, and requirements. See [stored-data.md](stored-data.md#variables).
 
 **Version layer**: a part of an extension or engine with `since`, loaded on that Minecraft release and newer, holding only what changed. See [engines.md](engines.md#version-layers).
 

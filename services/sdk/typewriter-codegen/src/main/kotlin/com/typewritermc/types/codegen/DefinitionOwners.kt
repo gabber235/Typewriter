@@ -10,6 +10,7 @@ import com.squareup.kotlinpoet.asClassName
 import com.squareup.kotlinpoet.ksp.toClassName
 import com.typewritermc.codegen.DefinitionReferences
 import com.typewritermc.codegen.referencedIds
+import com.typewritermc.formula.Ordered
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.codegen.emit.SdkRelation
 import com.typewritermc.types.ksp.KspTypeConversionResult
@@ -24,7 +25,8 @@ import skirout.editor.v1.type_catalog.TypeId
  * restating them.
  *
  * Owners are the generated definitions of declarations this compilation emits ([emittedHere]) or a dependency
- * already generated, the builtin collection objects of [StandardTypes], and the link definitions nested in relation
+ * already generated, the builtin collection objects of [StandardTypes], the
+ * bound [Ordered], and the link definitions nested in relation
  * endpoints. An id without an owner is a declaration problem: the deployed catalog would miss its definition too.
  */
 internal class DefinitionOwners(
@@ -57,6 +59,7 @@ internal class DefinitionOwners(
         owners[StandardTypes.set] = StandardTypes.Set::class.asClassName()
         owners[StandardTypes.map] = StandardTypes.Map::class.asClassName()
         owners[StandardTypes.intRange] = StandardTypes.IntRange::class.asClassName()
+        owners[Ordered.id] = Ordered::class.asClassName()
         referenced
             .filterNot(owners::containsKey)
             .forEach { id ->

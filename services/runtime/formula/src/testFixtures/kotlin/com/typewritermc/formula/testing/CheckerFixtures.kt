@@ -23,6 +23,7 @@ import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkFormula
 import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.NumberFormulasGeneratedFormulaProvider
+import com.typewritermc.formula.stdlib.OrderFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TextFormulasGeneratedFormulaProvider
 import com.typewritermc.types.ResourceDefinition
 import com.typewritermc.types.ResourceId
@@ -328,6 +329,7 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
     (
         CollectionFormulasGeneratedFormulaProvider().functions +
             NumberFormulasGeneratedFormulaProvider().functions +
+            OrderFormulasGeneratedFormulaProvider().functions +
             TextFormulasGeneratedFormulaProvider().functions +
             CoreFormulas.functions +
             listOf(
