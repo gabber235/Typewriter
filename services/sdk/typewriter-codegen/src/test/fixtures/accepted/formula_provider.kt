@@ -4,6 +4,7 @@ import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderLoader
+import com.typewritermc.formula.EvaluationTime
 import com.typewritermc.formula.FormulaCall
 import com.typewritermc.formula.NotProvided
 import com.typewritermc.formula.Ordered
@@ -28,6 +29,7 @@ import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
+import kotlin.time.Instant
 import kotlin.time.toDuration
 
 @TypewriterType(id = "a0000000000000000000000000000931")
@@ -59,11 +61,22 @@ object Sample {
         second: T,
     ): T = maxOf(first, second)
 
+    fun now(
+        @EvaluationTime at: Instant,
+    ): Instant = at
+
+    fun Instant.left(
+        @EvaluationTime now: Instant,
+        atLeast: Duration = Duration.ZERO,
+    ): Duration = maxOf(this - now, atLeast)
+
     private fun helper(): Int = 0
 }
 
 /** Hands values through unchanged: every value in this fixture is already its Kotlin form. */
 object KotlinValues : FormulaCall {
+    override val now: Instant = Instant.fromEpochMilliseconds(1_000)
+
     override fun intoKotlin(
         value: Any?,
         type: TypeTemplate,
@@ -95,7 +108,7 @@ fun main(args: Array<String>) {
             parentClassLoader = Gold::class.java.classLoader,
         ).use { deployment ->
             val functions = deployment.providers.contributions.formulas.associate { it.function.name to it.function }
-            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown", "larger")
+            functions.keys shouldBe setOf("plus", "count2", "greeting", "seconds", "doubled", "shown", "larger", "now", "left")
 
             fun call(
                 name: String,
@@ -142,6 +155,16 @@ fun main(args: Array<String>) {
             // It can read live values through the call, so only a running engine calls it.
             call("shown", 5, "!") shouldBe "5!"
             functions.filterValues { it.live != null }.keys shouldBe setOf("shown")
+
+            call("now") shouldBe KotlinValues.now
+            call("left", KotlinValues.now + 5.seconds, NotProvided) shouldBe 5.seconds
+            call("left", KotlinValues.now, 2.seconds) shouldBe 2.seconds
+            functions.getValue("left").signature shouldBe
+                FunctionTypeTemplate(
+                    context = listOf(FunctionParameterTemplate(name = "this", type = ScalarKind.TIMESTAMP.template)),
+                    parameters = listOf(FunctionParameterTemplate(name = "atLeast", type = ScalarKind.DURATION.template)),
+                    result = ScalarKind.DURATION.template,
+                )
 
             call("doubled", Gold(2)) shouldBe Gold(4)
             functions.getValue("doubled").signature.result shouldBe GoldDefinition.id.template()

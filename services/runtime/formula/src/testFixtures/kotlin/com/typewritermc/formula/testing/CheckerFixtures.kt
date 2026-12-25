@@ -25,6 +25,7 @@ import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvide
 import com.typewritermc.formula.stdlib.NumberFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.OrderFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TextFormulasGeneratedFormulaProvider
+import com.typewritermc.formula.stdlib.TimeFormulasGeneratedFormulaProvider
 import com.typewritermc.types.ResourceDefinition
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
@@ -80,6 +81,8 @@ val double: TypeUse = floatScalar(FloatWidth.SIXTY_FOUR).use
 val decimal: TypeUse = ScalarKind.DECIMAL.use
 val string: TypeUse = ScalarKind.TEXT.use
 val boolean: TypeUse = ScalarKind.BOOLEAN.use
+val instant: TypeUse = ScalarKind.TIMESTAMP.use
+val duration: TypeUse = ScalarKind.DURATION.use
 
 fun nullable(type: TypeUse): TypeUse = type.nullable()
 
@@ -331,6 +334,7 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
             NumberFormulasGeneratedFormulaProvider().functions +
             OrderFormulasGeneratedFormulaProvider().functions +
             TextFormulasGeneratedFormulaProvider().functions +
+            TimeFormulasGeneratedFormulaProvider().functions +
             CoreFormulas.functions +
             listOf(
                 provider("double", parameters = listOf("x" to int), result = int),
@@ -338,6 +342,9 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
                 provider("distanceTo", receiver = entityId.use(), result = int),
                 provider("tie", receiver = namedId.use(), result = int),
                 provider("tie", receiver = entityId.use(), result = int),
+                provider("heal", receiver = entityId.use(), parameters = listOf("by" to int), result = int),
+                provider("heal", receiver = npc, parameters = listOf("by" to long), result = int),
+                provider("heal", receiver = npc, parameters = listOf("by" to double), result = int),
                 provider("needsPlayer", receiver = player, result = int),
                 pulse,
             ) +

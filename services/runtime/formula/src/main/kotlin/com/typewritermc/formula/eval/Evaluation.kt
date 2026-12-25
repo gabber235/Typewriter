@@ -16,6 +16,8 @@ import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import java.time.Clock
+import kotlin.time.Instant
 
 /** What evaluating one formula gave. */
 sealed interface Evaluation<out T> {
@@ -77,6 +79,9 @@ data class EvaluationLimits(
     val maxSteps: Int = FormulaLimits.MAX_STEPS,
 )
 
+/** The time an evaluation that starts now runs at: whole milliseconds, as a stored moment keeps. */
+fun Clock.evaluationTime(): Instant = Instant.fromEpochMilliseconds(millis())
+
 /** What evaluation asks the world. In the realm every answer is a tracked read of the running query. */
 interface EvaluationEnvironment : EvaluationValues {
     /** The value of [field] on the resource [resource]: a Var or function typed field stays deferred until resolved. */
@@ -118,6 +123,9 @@ interface EvaluationEnvironment : EvaluationValues {
      * Ref as its target's name.
      */
     fun display(value: Any?): String
+
+    /** The time this evaluation runs at, in whole milliseconds. Throws [FailedEvaluation] with NoTime where there is none. */
+    val now: Instant
 
     /** Stops a run whose answer can no longer be used, such as a stale revision. */
     fun ensureCurrent()

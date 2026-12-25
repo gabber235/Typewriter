@@ -45,10 +45,12 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import skirout.editor.v1.stored.StoredPlace
+import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Instant
 
 /**
  * The one tracked graph of an engine deployment over what it runs: the applied publication's values and the sessions it
@@ -60,6 +62,7 @@ import kotlin.coroutines.EmptyCoroutineContext
  * value it read differs. A change of what the engine claims is one advance of the held sessions, and the followed
  * sessions of a protagonist are one advance each time its follow reports a change.
  */
+@Suppress("LongParameterList") // What one engine starts from, and the two clocks its answers and its demand follow.
 class EngineGraph(
     engine: Engine,
     claims: Map<Session, SessionClaim>,
@@ -67,9 +70,11 @@ class EngineGraph(
     listener: DemandListener = DemandListener { _, _ -> },
     producers: LiveProducers = LiveProducers.NONE,
     remote: RemoteState? = null,
+    private val clock: Clock = Clock.systemUTC(),
 ) : GraphReader {
     @Volatile
-    var state: EngineState = EngineState(engine, EngineContent.EMPTY, claims, producers = producers, remote = remote)
+    var state: EngineState =
+        EngineState(engine, EngineContent.EMPTY, claims, producers = producers, remote = remote, time = clock.second())
         private set
 
     /** The live values something reads, and those let go since the last advance, whose rows go with the next one. */
@@ -109,6 +114,7 @@ class EngineGraph(
                 override suspend fun <T> run(block: (QueryReads<EngineState>, QueryReads<EngineState>) -> T): T =
                     withContext(context) { awaitRead { reads -> block(reads, reads) } }
             },
+            clock,
         )
 
     /** The graph's current revision. */
@@ -289,6 +295,12 @@ class EngineGraph(
             advance(state.copy(providerVersions = versions), ids.mapTo(linkedSetOf(), ::ProviderVersion))
         }
 
+    /** Brings [EngineTime] up to date; within the same second it starts no revision. */
+    fun tick() =
+        mutate {
+            if (clock.second() != state.time) advance(state, emptySet())
+        }
+
     private fun advance(
         next: EngineState,
         changed: Set<InputKey<EngineState, *>>,
@@ -304,11 +316,14 @@ class EngineGraph(
         }
     }
 
+    /** Every step brings the time along, so an answer found again after any change is found at the present. */
     private fun step(
         next: EngineState,
-        changed: Set<InputKey<EngineState, *>>,
+        changes: Set<InputKey<EngineState, *>>,
     ) {
-        state = next.copy(moment = state.moment + 1)
+        val second = clock.second()
+        val changed = if (second == state.time) changes else changes + EngineTime
+        state = next.copy(moment = state.moment + 1, time = second)
         ahead = null
         notifications += anyChange
         anyChange.clear()
@@ -677,3 +692,5 @@ internal inline fun <T> answerOf(read: () -> T): RuleAnswer<T> {
         return RuleAnswer.Pending
     }
 }
+
+private fun Clock.second(): Instant = Instant.fromEpochSeconds(Math.floorDiv(millis(), 1_000L))

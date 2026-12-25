@@ -251,6 +251,22 @@ val FormulaEvaluationTest by testSuite {
         }
     }
 
+    test("Definitions that read each other get a cycle finding though they read the clock first, and a clock reader alone gets none") {
+        val page =
+            setup("evaluate-cycle-clock") {
+                formulaPage {
+                    formula("a", intUse, "if (now > now) 0 else b + 1")
+                    formula("b", intUse, "a + 1")
+                    formula("c", intUse, "if (now > now) 0 else 1")
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            errorCodesOn(demo.named("a")) shouldBe listOf("formula_failed")
+            errorCodesOn(demo.named("b")) shouldBe listOf("formula_failed")
+            errorCodesOn(demo.named("c")).shouldBeEmpty()
+        }
+    }
+
     test("a cycle through a lambda still recovers on each member") {
         val page =
             setup("evaluate-cycle-lambda") {

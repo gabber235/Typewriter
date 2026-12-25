@@ -613,7 +613,7 @@ Name rules:
 
 - **Fields are functions.** A record field is a function with no normal parameters whose first context parameter is the record: `name` on `Npc` is `name: context(npc: Npc) () -> String`. KSP types and content records both generate them.
 - **Calling versus referring is decided by the expected type.** Where a function type is expected, a name is the function value (`members.sumOf(book.reward)`); elsewhere it is a call with context filled from scope (`book.reward` in an `Int` field). There is no `::` syntax. `members.filter(.is_veteran)` is shorthand for `{ it.is_veteran }`.
-- **Overloads:** among same named functions the most specific context type wins (`distance(npc: Npc)` over `distance(entity: Entity)`); a tie is an ambiguity error with a quick fix. A generated function and a provider with the same context type stay the Open provider override question.
+- **Overloads:** among same named functions the most specific context type wins (`distance(npc: Npc)` over `distance(entity: Entity)`); among functions still equal, the one that takes each number literal as the type it has on its own wins, so `10.seconds / 3` divides by an `Int` though `Long` and `Double` fit too; a tie is an ambiguity error with a quick fix. A generated function and a provider with the same context type stay the Open provider override question.
 - **Domains:** after real members, any name on a `Domain<T>` calls `T`'s constructor with that name and records the use for the domain check ([domains.md](domains.md)). The checker reads no game data, so the call is pure and engines bind it without `KnownIds`.
 - **Type names:** catalog types by source name (the Kotlin class name, never the display name), content types by definition name through scope; scope hides the catalog; two catalog types with one name are an ambiguity error, qualified by extension (`citizens.Npc`). Scalars use Kotlin names (`Int`, `Long`, `Float`, `Double`, `Decimal`, `String`, `Boolean`, `Instant`, `Duration`) mapped to `ScalarKind`; the width table belongs to the interpreter value model.
 - **Qualified type names:** a qualifier is the declaring extension's artifact id with each part in camel case (`-`, `_`, `.` break words), leading parts optional: `typewritermc:conformance-base` gives `conformanceBase.Npc` and `typewritermc.conformanceBase.Npc`, `engine-core` gives `engineCore.Npc`. A short qualifier two extensions share is ambiguous only where written (the finding offers the full forms); a plain ambiguous name lists each type's shortest qualified form. In expressions a name in scope hides a qualifier; in type positions a qualifier always means an extension. An unknown qualifier is `formula_unknown_extension`; an extension without that type is `formula_unknown_type`.
@@ -840,6 +840,18 @@ Values during evaluation have one form per type, code or content: catalog scalar
 ## Time and randomness
 
 `now` is fixed per evaluation. In a `Changes` field the engine's prediction uses the engine's clock, and the realm's evaluation uses the realm's clock, also on each retry after a conflict. The committed value replaces the predicted one, so the stored time is the realm's ([stored-data.md](stored-data.md#transactions)).
+
+A formula has a time only where it runs:
+
+- **While it is written**, the realm has no time to give, so a formula that reads the clock gets no answer and no finding. The one exception is values that read each other: they do so at any moment, so they are found.
+- **An entry's field** takes the engine's time once per read. Everything that read evaluates sees the same one.
+- **A book's condition, an audience's criterion and a watched formula** are kept, so they read the time in whole seconds. The engine brings that up to date each second, only while one of them reads it.
+- **A `Changes` field** is predicted at the time its write was admitted, however often it is predicted again.
+- **A maintained stored result** takes the realm's time when an input changes. It is not worked out again as time passes; a stored deadline does that.
+
+What reads the clock is found by running it: an evaluation starts without a time, and only one that asks for it runs again with one. So a value that never looks at the clock keeps one result however often it is read.
+
+In Kotlin a formula function marks an `Instant` parameter with `@EvaluationTime`. Formulas do not see that parameter; each call receives the time of its evaluation. Times and durations count whole milliseconds. A result between two rounds to the nearest, and a day is always 24 hours.
 
 `random(...)` has one rule (decided 2026-11-04):
 

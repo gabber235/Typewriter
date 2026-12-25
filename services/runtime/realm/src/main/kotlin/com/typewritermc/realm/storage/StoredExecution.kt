@@ -10,7 +10,7 @@ import java.time.Instant
 internal fun StoredView.execute(
     codec: StoredCodec,
     call: DataValue,
-    now: Instant = Instant.now(),
+    now: Instant,
     execution: com.typewritermc.formula.execution.ExecutionValues? = null,
     occurrence: Boolean = false,
 ) {

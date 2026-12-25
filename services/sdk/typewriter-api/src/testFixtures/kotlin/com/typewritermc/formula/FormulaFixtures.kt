@@ -29,6 +29,8 @@ import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
+import kotlin.time.Duration
+import kotlin.time.Instant
 
 /** The standard types plus every type typewriter-api declares, Formula and Var among them. */
 val formulaCatalog: DefaultCheckedCatalog by lazy { generatedTypeCatalog("formula test") }
@@ -137,6 +139,8 @@ private fun Any?.fits(type: TypeTemplate): Boolean =
             is Double -> type == floatScalar(FloatWidth.SIXTY_FOUR).template
             is String -> type == ScalarKind.TEXT.template
             is Boolean -> type == ScalarKind.BOOLEAN.template
+            is Duration -> type == ScalarKind.DURATION.template
+            is Instant -> type == ScalarKind.TIMESTAMP.template
             is List<*> -> type.named?.definition == StandardTypes.list
             is Set<*> -> type.named?.definition == StandardTypes.set
             is Map<*, *> -> type.named?.definition == StandardTypes.map
@@ -157,6 +161,8 @@ private object KotlinValues : FormulaCall {
     ): Any? = value
 
     override fun display(value: Any?): String = value.toString()
+
+    override val now: Instant get() = error("This call has no time.")
 
     override fun resolve(value: Any?): Any? = value
 

@@ -4,6 +4,7 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.library.BookContext
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.stored.Committed
@@ -90,7 +91,7 @@ val StoredRuleRuntimeTest by testSuite {
                                 .Value(false),
                     )
 
-                fun records(open: Boolean?) =
+                fun records(open: Var<Boolean, BookContext>) =
                     mapOf(
                         skirout.kernel.v1.resource_id
                             .ResourceId(value = entryId.value) to
@@ -111,13 +112,10 @@ val StoredRuleRuntimeTest by testSuite {
                             encoder.record(
                                 com.typewritermc.library.BookDefinition.id
                                     .use(),
-                                book.copy(
-                                    condition =
-                                        if (open == null) Var.Computed(Formula("engine == engine")) else Var.Value(open),
-                                ),
+                                book.copy(condition = open),
                             ),
                     )
-                var open: Boolean? = false
+                var open: Var<Boolean, BookContext> = Var.Value(false)
                 storedDatabase("closed") { store ->
                     store.admit(codec.encode(player).ownerKey())
                     StoredRuleRuntime(store, lease as RealmCatalogLease, published = { _, _ ->
@@ -145,12 +143,12 @@ val StoredRuleRuntimeTest by testSuite {
                         runtime.install("closed")
                         withTimeout(5_000) { while (runtime.step()) Unit }
                         store.get(output) shouldBe null
-                        open = null
+                        open = Var.Computed(Formula("engine == engine"))
                         store.publication("engine")
                         runtime.install("engine")
                         withTimeout(5_000) { while (runtime.step()) Unit }
                         store.get(output) shouldBe null
-                        open = true
+                        open = Var.Computed(Formula("now >= now - 1.seconds"))
                         store.publication("open")
                         runtime.install("open")
                         withTimeout(5_000) { while (runtime.step()) Unit }

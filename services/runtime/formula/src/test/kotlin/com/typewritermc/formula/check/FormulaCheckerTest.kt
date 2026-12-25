@@ -66,6 +66,7 @@ val FormulaCheckerTest by testSuite {
         row("double", int, problem("formula_missing_argument")),
         row("distanceTo(npc)", int, type(int)),
         row("tie(npc)", int, problem("formula_ambiguous_function")),
+        row("npc.heal(3)", int, problem("formula_ambiguous_function")), // the Int one takes any Entity, so it is no equal
         row("unknown_thing", int, problem("formula_unknown_name", at = 0..13)),
         row("twin", int, problem("formula_ambiguous_name")),
         row("needsPlayer()", int, problem("formula_context_unfillable")),

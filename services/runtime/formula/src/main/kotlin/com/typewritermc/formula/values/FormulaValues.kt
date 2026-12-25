@@ -13,6 +13,7 @@ import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.formulaForm
+import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.completeTypeOf
@@ -27,6 +28,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import java.math.BigDecimal
+import kotlin.time.Instant
 
 /**
  * Builds evaluation values over the one schema walk. A value that does not fit its type stops the walk with
@@ -106,16 +108,47 @@ fun DataValue.toFormulaValue(
  * that hold other context share one result.
  */
 context(reads: QueryReads<ValueSource>)
-fun Deferred.value(context: Map<String, Any?> = emptyMap()): Any? = evaluated(at, context).orThrowDependency(at)
+fun Deferred.value(
+    context: Map<String, Any?> = emptyMap(),
+    time: (() -> Instant)? = null,
+): Any? = evaluated(at, context, time).orThrowDependency(at)
 
-/** What evaluating the value at [at] gives, with the [context] values the formula there declares. */
+/**
+ * What evaluating the value at [at] gives, with the [context] values the formula there declares. [time] is called only
+ * when something there reads the clock.
+ */
 context(reads: QueryReads<ValueSource>)
 fun evaluated(
     at: ValueLocation,
-    context: Map<String, Any?>,
+    context: Map<String, Any?> = emptyMap(),
+    time: (() -> Instant)? = null,
 ): Evaluation<Any?> {
-    if (context.isEmpty()) return reads.read(Evaluate(at))
-    val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return reads.read(Evaluate(at))
+    val inputs = declared(at, context)
+    return timed(time) { Evaluate(at, inputs, now = it) }
+}
+
+/**
+ * The answer of [key] without a time, or at [time] when it needs one, so what does not depend on the clock keeps one
+ * result however often it is read.
+ */
+context(reads: QueryReads<ValueSource>)
+fun timed(
+    time: (() -> Instant)?,
+    key: (Instant?) -> Query<ValueSource, Evaluation<Any?>>,
+): Evaluation<Any?> {
+    val timeless = reads.read(key(null))
+    if (time == null || (timeless as? Evaluation.Failed)?.reason != FormulaFailure.NoTime) return timeless
+    return reads.read(key(time()))
+}
+
+/** Of the [context] values, those the formula at [at] declares. */
+context(reads: QueryReads<ValueSource>)
+private fun declared(
+    at: ValueLocation,
+    context: Map<String, Any?>,
+): Map<String, Any?> {
+    if (context.isEmpty()) return context
+    val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return emptyMap()
     val used =
         if (site.inherits) {
             reads
@@ -126,14 +159,13 @@ fun evaluated(
         } else {
             emptySet()
         }
-    val declared = site.inputs(used)
-    return reads.read(Evaluate(at, declared.mapNotNull { slot -> slot.name.takeIf { it in context } }.associateWith { context[it] }))
+    return site.inputs(used).mapNotNull { slot -> slot.name.takeIf { it in context } }.associateWith { context[it] }
 }
 
 /**
  * The value of an evaluation a formula reads. A failure or a value that was not evaluated has its own finding at its
  * source, so the reader fails with Dependency, which reports nothing. A reader that is a member of a cycle never sees
- * the cycle's value: the graph gives it its own recovery value.
+ * the cycle's value: the graph gives it its own recovery value. A value that needs a time makes its reader need one.
  */
 fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
     when (this) {
@@ -142,8 +174,9 @@ fun Evaluation<Any?>.orThrowDependency(at: ValueLocation): Any? =
         }
 
         is Evaluation.Failed -> {
-            // No live value is not a fault of the value read, so every reader up the line sees it as it is.
-            throw FailedEvaluation(reason as? FormulaFailure.NoValue ?: FormulaFailure.Dependency(at.resource))
+            // No live value and no time are not faults of the value read, so every reader up the line sees them as they are.
+            val passes = reason is FormulaFailure.NoValue || reason == FormulaFailure.NoTime
+            throw FailedEvaluation(if (passes) reason else FormulaFailure.Dependency(at.resource))
         }
 
         Evaluation.NotEvaluated -> {

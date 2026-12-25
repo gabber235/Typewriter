@@ -8,6 +8,7 @@ import com.typewritermc.authoring.root
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
+import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.VariableBinding
@@ -16,12 +17,13 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.CheckFormula
-import com.typewritermc.formula.values.Evaluate
+import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.NamedAs
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
+import com.typewritermc.formula.values.evaluated
 import com.typewritermc.formula.values.isVar
 import com.typewritermc.formula.values.orThrowDependency
 import com.typewritermc.formula.values.storedAt
@@ -52,6 +54,8 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Instant
+import kotlin.time.toKotlinInstant
 
 /** An immutable publication. Only checked expressions and published defaults are cached across submissions. */
 @Suppress("LongParameterList")
@@ -67,6 +71,8 @@ class ExecutionValues(
     private val rowReader: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
     private val transaction: GuardedTransaction? = null,
     private val owners: Map<ResourceId, ResourceId> = emptyMap(),
+    /** When this run evaluates; without it, a formula that reads the clock has no answer. */
+    val now: Instant? = null,
 ) : ValueSource,
     ValueReads {
     @OptIn(GeneratedSdkApi::class)
@@ -78,7 +84,7 @@ class ExecutionValues(
         val tx = transaction ?: return super.storedValue(place, at, reads)
         val native = tx.read(Settable<Any>(place) { place.keys }) ?: return null
         val type = checkNotNull(reads.read(NamedAs(at.resource)))
-        return binding(type).toValueAny(native, SourceEvaluationEnvironment(reads))
+        return binding(type).toValueAny(native, environment(reads))
     }
 
     private val graph = TrackedGraph<ValueSource>(this)
@@ -116,9 +122,33 @@ class ExecutionValues(
     @Suppress("UNCHECKED_CAST")
     private fun binding(type: TypeUse) = bindings.bind((catalog.resolve(type) as Resolution.Ready).value) as NativeBinding<Any>
 
-    /** A run owns its graph and its tracked row callback. Cached publications never retain a transaction view. */
-    fun withStoredRows(read: (skirout.editor.v1.stored.StoredPlace) -> DataValue?): ExecutionValues =
-        ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, variables, read, owners = owners)
+    private fun environment(
+        reads: QueryReads<ValueSource>,
+        context: Map<String, Any?> = emptyMap(),
+    ) = SourceEvaluationEnvironment(reads, context, time)
+
+    private val time: (() -> Instant)? = now?.let { { it } }
+
+    /**
+     * One run at [now]. It owns its graph and its tracked row callback. Cached publications never retain a transaction view.
+     */
+    fun withStoredRows(
+        now: Instant?,
+        read: (skirout.editor.v1.stored.StoredPlace) -> DataValue?,
+    ): ExecutionValues =
+        ExecutionValues(
+            records,
+            exports,
+            catalog,
+            bindings,
+            functions,
+            typeNames,
+            typeExtensions,
+            variables,
+            read,
+            now = now,
+            owners = owners,
+        )
 
     fun read(
         at: ValueLocation,
@@ -136,20 +166,9 @@ class ExecutionValues(
                     inputs[slot.name]
                 }
             }
-            val environment = SourceEvaluationEnvironment(reads)
-            val context =
-                site
-                    ?.expected
-                    ?.context
-                    .orEmpty()
-                    .filter {
-                        it.name in checked?.reads?.context.orEmpty() ||
-                            (it.name == "protagonist" && it.name in inputs)
-                    }.associate { slot ->
-                        check(slot.name in inputs) { "Missing runtime context ${slot.name} at $at" }
-                        slot.name to binding(slot.type).toValueAny(inputs[slot.name], environment)
-                    }
-            when (val result = reads.read(Evaluate(at, context))) {
+            val environment = environment(reads)
+            val context = context(at, site, checked, inputs, environment)
+            when (val result = with(reads) { evaluated(at, context, time) }) {
                 is Evaluation.Value -> {
                     val held = if (declared.isVar()) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
                     binding(held).fromValueAny(environment.force(result.value), environment)
@@ -164,6 +183,26 @@ class ExecutionValues(
                 }
             }
         }
+
+    /** The [inputs] the formula of [site] reads, as evaluation values. */
+    private fun context(
+        at: ValueLocation,
+        site: FormulaSite?,
+        checked: CheckedFormula?,
+        inputs: Map<String, Any?>,
+        environment: SourceEvaluationEnvironment,
+    ): Map<String, Any?> =
+        site
+            ?.expected
+            ?.context
+            .orEmpty()
+            .filter {
+                it.name in checked?.reads?.context.orEmpty() ||
+                    (it.name == "protagonist" && it.name in inputs)
+            }.associate { slot ->
+                check(slot.name in inputs) { "Missing runtime context ${slot.name} at $at" }
+                slot.name to binding(slot.type).toValueAny(inputs[slot.name], environment)
+            }
 
     fun observe(
         at: ValueLocation,
@@ -274,9 +313,10 @@ class ExecutionValues(
                 variables,
                 transaction = tx,
                 owners = owners,
+                now = tx.now.toKotlinInstant(),
             )
         GraphWork.counted(record = {}) { work ->
-            var snapshot = SourceEvaluationEnvironment(view.graph.pin(work), locals)
+            var snapshot = view.environment(view.graph.pin(work), locals)
             val targets =
                 site.formula.references.mapNotNull { it.target }.distinct().filter { writable(it.toSkir()) }.associateWith { id ->
                     val at = checkNotNull(export(id.toSkir()))
@@ -289,7 +329,7 @@ class ExecutionValues(
                     ) { snapshot.exported(id) }
                 }
             checked.applyChanges(tx, targets, { snapshot }, locals, site.at) {
-                snapshot = SourceEvaluationEnvironment(TrackedGraph<ValueSource>(view).pin(work), locals)
+                snapshot = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
             }
         }
     }

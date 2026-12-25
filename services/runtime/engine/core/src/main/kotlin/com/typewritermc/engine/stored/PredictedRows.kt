@@ -13,33 +13,38 @@ import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
+import java.time.Instant
 
 internal fun StoredCodec.capture(
     write: Write,
     view: StoredView,
+    now: Instant,
     published: PublishedValues? = null,
-) = capture(encode(write), view, guarded = false, published)
+) = capture(encode(write), view, guarded = false, now, published)
 
 internal fun StoredCodec.capture(
     write: GuardedWrite,
     view: StoredView,
+    now: Instant,
     published: PublishedValues? = null,
-) = capture(encode(write), view, guarded = true, published)
+) = capture(encode(write), view, guarded = true, now, published)
 
 internal fun StoredCodec.probe(
     call: DataValue,
     view: StoredView,
+    now: Instant,
     published: PublishedValues? = null,
     read: (StoredPlace) -> Unit = {},
-): EvaluatedWrite = evaluate(call, evaluation(view.values, published, read))
+): EvaluatedWrite = evaluate(call, evaluation(view.values, now, published, read))
 
 internal fun StoredCodec.capture(
     call: DataValue,
     view: StoredView,
     guarded: Boolean,
+    now: Instant,
     published: PublishedValues? = null,
 ): EncodedStoredCall {
-    val result = probe(call, view, published)
+    val result = probe(call, view, now, published)
     val owners =
         identities(call) +
             result.expected.keys
@@ -77,7 +82,7 @@ internal fun StoredCodec.predicted(
         if (!submission.belongsTo(view)) continue
         var waiting = false
         val ledger =
-            evaluation(rows, published) { place ->
+            evaluation(rows, entry.admitted, published) { place ->
                 read(place)
                 if (unresolved.overlaps(place)) waiting = true
             }
@@ -101,9 +106,10 @@ private fun Set<StoredPlace>.overlaps(place: StoredPlace) = any { covers(it, pla
 
 internal fun StoredCodec.evaluation(
     rows: Map<StoredPlace, DataValue>,
+    now: Instant,
     published: PublishedValues? = null,
     read: (StoredPlace) -> Unit = {},
-) = ledger(published?.execution) { query ->
+) = ledger(published?.execution, now) { query ->
     read(query)
     rows[query]
 }

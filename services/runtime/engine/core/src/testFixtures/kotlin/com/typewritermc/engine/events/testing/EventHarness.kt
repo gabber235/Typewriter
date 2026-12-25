@@ -17,6 +17,7 @@ import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.session.SessionValue
 import com.typewritermc.engine.stored.EngineStoredData
+import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.ComputedRules
 import com.typewritermc.events.EnginePart
@@ -65,10 +66,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
-import java.time.Clock
 import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -79,7 +77,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
-import kotlin.time.toJavaDuration
 
 /**
  * An event runtime over hand written [parts] and the test event shapes, on [chains]' work. The engine holds one
@@ -87,7 +84,8 @@ import kotlin.time.toJavaDuration
  * would. Content is published with [publish]; [tick] ends a tick and waits until every chain it started ran; demand
  * that ended closes only once the test lets its grace pass with [afterGrace]. Without [ticked] the engine kind has no
  * ticks. With [stored] it has stored data that never connects. A decision inside a tick waits at most [answerWithin].
- * Its [evidence] stays within [limits], for whoever the parts permit, on a [clock] that moves only when the test says so.
+ * Its [evidence] stays within [limits], for whoever the parts permit. That and formulas read [clock], which moves only when
+ * the test says so.
  */
 class EventHarness(
     vararg parts: EnginePart,
@@ -97,6 +95,7 @@ class EventHarness(
     answerWithin: Duration = 5.milliseconds,
     limits: EvidenceLimits = EvidenceLimits(),
     writes: Submissions? = null,
+    val clock: TestClock = TestClock(),
 ) : AutoCloseable {
     val chains = ChainKit(ticked, writes ?: EmptyCoroutineContext)
     private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
@@ -109,9 +108,6 @@ class EventHarness(
     private val time = TestTimeSource()
     private val rules = RuleResults(parts.filterIsInstance<MaintainedRule<*, *>>(), parts.filterIsInstance<RuleResultPolicy>())
     private val results = rules.install(listOf(ComputedRules()) + parts.filterIsInstance<RuleResultHost>())
-
-    /** The wall clock of the evidence. */
-    val clock = ManualClock()
 
     /** What the runtime did, for whoever its parts let read it. */
     val evidence =
@@ -146,6 +142,7 @@ class EventHarness(
             stored?.let { EngineStoredData(deploymentContext(RuntimePlacement.PRIMARY_ENGINE, null), holding, it) },
             answerWithin,
             evidence = evidence,
+            clock = clock,
         )
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
@@ -214,25 +211,12 @@ class EventHarness(
         runtime.expire()
     }
 
+    /** The runtime looks at its clock, as it does each second. */
+    fun second() = runtime.tick()
+
     override fun close() {
         telemetry.use { chains.use { results.use { runtime.close() } } }
     }
-}
-
-/** A wall clock that moves only when the test says so. */
-class ManualClock : Clock() {
-    @Volatile
-    private var now: Instant = Instant.EPOCH
-
-    operator fun plusAssign(passed: Duration) {
-        now += passed.toJavaDuration()
-    }
-
-    override fun instant(): Instant = now
-
-    override fun getZone(): ZoneId = ZoneOffset.UTC
-
-    override fun withZone(zone: ZoneId): Clock = this
 }
 
 /** The demand grace of a harness engine. */

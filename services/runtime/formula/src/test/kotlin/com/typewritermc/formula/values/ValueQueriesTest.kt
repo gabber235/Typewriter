@@ -3,6 +3,7 @@ package com.typewritermc.formula.values
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.formula.Formula
+import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.execution.ExecutionValues
@@ -21,6 +22,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Instant
 
 val ValueQueriesTest by testSuite {
     val smith = ResourceId(value = "smith")
@@ -55,5 +57,27 @@ val ValueQueriesTest by testSuite {
         checkNotNull(values.replay(observed.evidence)).value shouldBe 5
         values.read(at, mapOf("chain" to 9)) shouldBe 10
         shouldThrow<IllegalStateException> { values.read(at) }
+    }
+
+    test("a formula that reads the clock has an answer only at a time, and one that does not is never asked for one") {
+        val source =
+            RecordSource(
+                mapOf(
+                    smith to
+                        sourceRecord(
+                            smithUse,
+                            Smith("Smith", Var.Computed(Formula("(now - (now - 5.seconds)) / 1.seconds >= 5.0 ? 5 : 0"))),
+                        ),
+                ),
+            )
+        val still = RecordSource(mapOf(smith to sourceRecord(smithUse, Smith("Smith", Var.Computed(Formula("2 + 3"))))))
+        val time = Instant.fromEpochMilliseconds(5_000)
+
+        TrackedGraph(source).read(Evaluate(smithMood)) shouldBe Evaluation.Failed(smithMood, FormulaFailure.NoTime)
+        GraphWork.counted(record = {}) { work ->
+            with(TrackedGraph<ValueSource>(source).pin(work)) { evaluated(smithMood, time = { time }) } shouldBe Evaluation.Value(5)
+            with(TrackedGraph<ValueSource>(still).pin(work)) { evaluated(smithMood, time = { error("Asked for a time.") }) } shouldBe
+                Evaluation.Value(5)
+        }
     }
 }

@@ -31,6 +31,7 @@ import com.typewritermc.engine.stored.EngineStoredData
 import com.typewritermc.engine.stored.sources
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.EngineStoredReads
+import com.typewritermc.engine.values.EngineTime
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.GraphReader
 import com.typewritermc.engine.values.HeldBookConditions
@@ -109,6 +110,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Clock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -189,6 +191,7 @@ class EventRuntime(
     private val delivery: EngineDelivery? = null,
     private val observation: EngineObservation? = null,
     private val evidence: EngineEvidence,
+    private val clock: Clock = Clock.systemUTC(),
 ) : AutoCloseable {
     private val window = VerdictWindow(ticks, answerWithin)
     private val dropped = DroppedEvents(openTelemetry)
@@ -216,6 +219,9 @@ class EventRuntime(
             ServedKeys(source, parts.handlers.filter { it.serves(source) }, shapes[source.event], bindings)
         }
 
+    /** Follows the clock while the graph demands its time, so content that never reads the clock wakes nothing. */
+    private var ticking: Job? = null
+
     /**
      * The engine graph this runtime reads entries, values, presence and its sources' keys from. It starts with no
      * claims: the first hold brings them, so each session arrives once.
@@ -228,6 +234,7 @@ class EventRuntime(
             DemandListener(::demandChanged),
             producers,
             observation?.initial(keys),
+            clock,
         )
     private val writers = LiveWriters(graph, producers) { EventAbout(subjectOf(it), identitiesOf(it)) }
     private val rechecks = Rechecks(graph)
@@ -378,6 +385,19 @@ class EventRuntime(
         rechecks.request()
     }
 
+    /** Brings what the graph keeps by the clock up to date. The runtime calls it each second while something reads it. */
+    fun tick() = change(graph::tick)
+
+    /** Ticks as each second of the clock begins. */
+    private suspend fun followClock() {
+        while (true) {
+            // An idle timer: waiting out the second does no work.
+            @Suppress("ForbiddenMethodCall/engineWaits")
+            delay(MILLIS_PER_SECOND - Math.floorMod(clock.millis(), MILLIS_PER_SECOND))
+            tick()
+        }
+    }
+
     /**
      * As [demandAnew] on the thread that owns the players. A formula that has to run first runs on the worker, and this
      * thread waits for it only as long as a decision may. A slower one opens its source's keys later, not the tick.
@@ -478,6 +498,8 @@ class EventRuntime(
         presence.close(closed.filterIsInstance<FollowedSessions>().mapTo(linkedSetOf()) { it.protagonist })
         observation?.demandChanged(opened, closed)
         if (writers.demandChanged(opened, closed)) rechecks.request()
+        if (EngineTime in opened) ticking = scope.launch { followClock() }
+        if (EngineTime in closed) ticking?.cancel()
         val sources = (opened + closed).filterIsInstance<Serves>().mapTo(linkedSetOf()) { it.source }
         sources.forEach { source ->
             val gained = opened.filterIsInstance<Serves>().filter { it.source == source }.mapTo(linkedSetOf()) { it.key }
@@ -500,6 +522,7 @@ class EventRuntime(
         reading.cancel()
         sessions.close()
         expiring.cancel()
+        ticking?.cancel()
         providerChanges.forEach(Job::cancel)
         observers.forEach(AutoCloseable::close)
         served.values.forEach { it.serving.close() }
@@ -1349,6 +1372,8 @@ class EventRuntime(
         val PUBLICATION_CHANGED = failed("publication_changed", "The engine does not run the requested publication.")
         val PUBLICATION_REPLACED =
             failed("publication_replaced", "Another publication replaced the event's while its rules ran. Some may have had an effect.")
+
+        const val MILLIS_PER_SECOND = 1_000L
 
         val log: Logger = Logger.getLogger(EventRuntime::class.java.name)
     }

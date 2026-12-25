@@ -7,18 +7,35 @@ import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.sessionOf
+import com.typewritermc.engine.values.BookApplies
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.TestClock
+import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.pagedBook
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.sequencePage
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.library.BookContext
+import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.util.logging.Handler
+import java.util.logging.LogRecord
+import java.util.logging.Logger
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** Content of a book whose condition does not hold for a protagonist acts as if it did not exist for that protagonist. */
 val BookConditionTest by testSuite {
@@ -153,4 +170,80 @@ val BookConditionTest by testSuite {
             ran.subjects shouldContainExactly listOf(alex)
         }
     }
+
+    test("a book opens when its time comes, without a publication") {
+        val said = plainSource(Said::class)
+        val ran = CandidatesRan(Said::class)
+        val clock = TestClock()
+        EventHarness(said, ran.handler, clock = clock).use { events ->
+            events.publish(clocked(clock.evaluationTime() + 2.seconds))
+            said.fire(Said(alex, "too early"))
+            ran.subjects shouldContainExactly emptyList()
+
+            clock += 2.seconds
+            events.second()
+            said.fire(Said(alex, "on time"))
+
+            ran.subjects shouldContainExactly listOf(alex)
+        }
+    }
+
+    test("a book whose condition keeps failing as time passes is logged once") {
+        val logged = mutableListOf<LogRecord>()
+        val log = Logger.getLogger(BookApplies::class.java.name)
+        val handler =
+            object : Handler() {
+                override fun publish(record: LogRecord) {
+                    logged += record
+                }
+
+                override fun flush() = Unit
+
+                override fun close() = Unit
+            }
+        val clock = TestClock()
+        log.addHandler(handler)
+        try {
+            EventHarness(clock = clock).use { events ->
+                val failing = Var.Computed<Boolean, BookContext>(formula("now >= now && 1 / 0 == 1"))
+                events.publish(
+                    FormulaPublication(*pagedBook("failing once", failing), saidEntry("greeting", page = "failing once page")).content(),
+                )
+                val book = BookApplies(ResourceIdentity(ResourceId("failing once")), alex)
+                events.observe(book).use {
+                    repeat(3) {
+                        clock += 1.seconds
+                        events.second()
+                        events.read(book) shouldBe false
+                    }
+                }
+            }
+        } finally {
+            log.removeHandler(handler)
+        }
+        logged.count { "failing once" in it.message } shouldBe 1
+    }
+
+    test("the runtime follows its clock by itself while a book reads it") {
+        val clock = TestClock()
+        EventHarness(clock = clock).use { events ->
+            events.publish(clocked(clock.evaluationTime() + 2.seconds))
+            val book = BookApplies(ResourceIdentity(ResourceId("seasonal")), alex)
+            events.read(book) shouldBe false
+            clock += 2.seconds
+
+            // Reading never moves the graph's time, so only the runtime's own tick can open the book.
+            withContext(Dispatchers.Default) {
+                withTimeout(10.seconds) { while (!events.read(book)) delay(20.milliseconds) }
+            }
+        }
+    }
 }
+
+/** An entry in a book that opens at [opening]. */
+private fun clocked(opening: Instant) =
+    FormulaPublication(
+        definition("opening", instant, Var.Value(opening)),
+        *pagedBook("seasonal", Var.Computed(formula("now >= opening", "opening"))),
+        saidEntry("greeting", page = "seasonal page"),
+    ).content()

@@ -151,6 +151,7 @@ class DeliveryEngine private constructor(
             delivery = delivery,
             observation = observation,
             evidence = evidence,
+            clock = sessions.store.clock(),
         )
 
     init {

@@ -6,11 +6,14 @@ import com.typewritermc.formula.syntax.Argument
 import com.typewritermc.formula.syntax.Call
 import com.typewritermc.formula.syntax.Expression
 import com.typewritermc.formula.syntax.Index
+import com.typewritermc.formula.syntax.Literal
 import com.typewritermc.formula.syntax.LiteralValue
 import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
 import com.typewritermc.formula.syntax.StringTemplate
 import com.typewritermc.formula.syntax.TemplatePart
+import com.typewritermc.formula.syntax.Unary
+import com.typewritermc.formula.syntax.UnaryOperator
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.floatScalar
 import com.typewritermc.types.function
@@ -87,6 +90,16 @@ private fun Checker.number(
         return Invalid(ERROR, span)
     }
     return Constant(constant, kind.use, span)
+}
+
+/** The type this number literal has where nothing is expected of it, or null for any other expression. */
+internal fun Expression.literalNumberType(): TypeUse? {
+    val negative = this is Unary && operator == UnaryOperator.Negate
+    return when (val value = ((if (negative) (this as Unary).value else this) as? Literal)?.value) {
+        is LiteralValue.Integer -> numberKind(BigDecimal.valueOf(value.value).signed(negative), null, whole = true).use
+        is LiteralValue.Decimal -> numberKind(value.value, null, whole = false).use
+        else -> null
+    }
 }
 
 private fun numberKind(

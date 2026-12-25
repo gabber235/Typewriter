@@ -3,7 +3,6 @@ package com.typewritermc.formula.stdlib
 import com.typewritermc.formula.TypewriterFormulaName
 import com.typewritermc.formula.TypewriterFormulaProvider
 import com.typewritermc.formula.stdlib.NumberFormulas.compare
-import kotlin.time.Instant
 
 /**
  * Functions over any values `<` can compare. Equal items keep the order of the list, and of equal extremes the first
@@ -11,9 +10,6 @@ import kotlin.time.Instant
  */
 @TypewriterFormulaProvider
 object OrderFormulas {
-    @TypewriterFormulaName("compareTo")
-    fun Instant.compare(other: Instant): Int = compareTo(other)
-
     /** The larger of two values. */
     fun <T : Comparable<T>> max(
         first: T,

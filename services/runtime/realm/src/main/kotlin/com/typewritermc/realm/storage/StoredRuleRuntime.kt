@@ -372,7 +372,18 @@ internal class StoredRuleRuntime private constructor(
                             emptyList()
                         } else {
                             listOf(
-                                StoredValuesRules(repository, retained, codec, parts, declarations, providers, states, keySpace, published),
+                                StoredValuesRules(
+                                    repository,
+                                    retained,
+                                    codec,
+                                    parts,
+                                    declarations,
+                                    providers,
+                                    states,
+                                    keySpace,
+                                    clock,
+                                    published,
+                                ),
                             )
                         },
                     declarations,

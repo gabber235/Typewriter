@@ -43,6 +43,7 @@ import com.typewritermc.events.EventDefinition
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
+import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
@@ -217,6 +218,7 @@ object AnnouncedNativeBindingFactory : NativeBindingFactory {
 /** The formula types `Int` and `String`, for a Definition's type argument. */
 val int: TypeUse = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use
 val text: TypeUse = ScalarKind.TEXT.use
+val instant: TypeUse = ScalarKind.TIMESTAMP.use
 
 /**
  * One resource of a publication: its id, its actual type, its Kotlin value, and the path inside it a formula naming it
@@ -341,19 +343,23 @@ val fixtureFormulas: EngineFormulas by lazy { FixtureCatalog.CORE.formulas }
 
 /**
  * The catalog a [FormulaPublication] compiles over: the core artifact and engine core as a deployment loads them, the
- * fixture event, and an extension's generated [types] with their [bindings], such as the entries a test of that
- * extension publishes.
+ * fixture event, and an extension's generated [types] with their [bindings] and formula [functions], such as the entries
+ * a test of that extension publishes.
  */
 class FixtureCatalog(
     types: List<GeneratedTypeProvider> = emptyList(),
     bindings: List<NativeBindingFactory> = emptyList(),
     uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
     rules: List<GeneratedRulesProvider> = emptyList(),
+    functions: List<FormulaFunction> = emptyList(),
 ) {
     internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses, rules) }
 
     /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
-    val formulas: EngineFormulas by lazy { EngineFormulas.of(assembly) }
+    val formulas: EngineFormulas by lazy {
+        val shared = EngineFormulas.of(assembly)
+        EngineFormulas((shared.functions.values.flatten() + functions).groupBy(FormulaFunction::name), shared.typeNames)
+    }
 
     /** The fields a creator starts from when adding a record of [selection]. */
     fun startingFields(selection: TypeSelection): Map<String, DataValue> {

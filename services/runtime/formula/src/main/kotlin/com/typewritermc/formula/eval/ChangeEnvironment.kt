@@ -7,6 +7,7 @@ import com.typewritermc.stored.Settable
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import kotlin.time.Instant
 
 class VariableBinding(
     val address: Settable<Any>,
@@ -40,6 +41,8 @@ internal class ChangeEnvironment(
     ) = base().isA(value, type)
 
     override fun display(value: Any?) = base().display(value)
+
+    override val now: Instant get() = base().now
 
     override fun ensureCurrent() = base().ensureCurrent()
 

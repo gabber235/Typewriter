@@ -40,9 +40,11 @@ import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.SaidDefinition
+import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.sequencePage
@@ -55,6 +57,7 @@ import com.typewritermc.events.configuration
 import com.typewritermc.events.readAt
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.values.OwnerChain
 import com.typewritermc.library.BookDefinition
 import com.typewritermc.library.BookPages
@@ -70,6 +73,8 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import skirout.editor.v1.type_catalog.ValuePath
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /** Published entries' formulas evaluate on the engine, over the publication applied now. */
 val EngineEvaluationTest by testSuite {
@@ -276,6 +281,34 @@ val EngineEvaluationTest by testSuite {
             )
 
         EngineValues().publish(publication).candidate<EventEntry<Said>>("greeting", hello).condition() shouldBe true
+    }
+
+    test("everything one read evaluates sees one time") {
+        val values =
+            EngineValues(TestClock(step = 1.minutes)).publish(
+                FormulaPublication(
+                    definition("moment", instant, Var.Computed<Instant, DefinitionScope>(formula("now"))),
+                    saidEntry("steady", Var.Computed<Boolean, EventContext<Said>>(formula("moment == now", "moment"))),
+                ),
+            )
+
+        values.candidate<EventEntry<Said>>("steady", hello).condition() shouldBe true
+    }
+
+    test("each read of an entry's formula takes the time it is read at") {
+        val clock = TestClock()
+        val values =
+            EngineValues(clock).publish(
+                FormulaPublication(
+                    definition("opening", instant, Var.Value(clock.evaluationTime() + 1.minutes)),
+                    saidEntry("opened", Var.Computed<Boolean, EventContext<Said>>(formula("now >= opening", "opening"))),
+                ),
+            )
+        val opened = values.candidate<EventEntry<Said>>("opened", hello)
+
+        opened.condition() shouldBe false
+        clock += 1.minutes
+        opened.condition() shouldBe true
     }
 
     test("a formula with a problem fails its read with the problem") {

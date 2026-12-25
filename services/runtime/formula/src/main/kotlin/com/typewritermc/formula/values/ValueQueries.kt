@@ -27,6 +27,7 @@ import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.time.Instant
 
 /**
  * The owners above a resource, nearest first: the one climb scopes share. It reads owners only, so a name changed in
@@ -98,11 +99,14 @@ data class CheckFormula(
  * function's body as a function value without running it, whose reads land on whoever calls it. The one boundary: every
  * evaluation failure becomes [Evaluation.Failed], so it is memoized and never escapes to a reader. A formula with
  * problems, an impure one, or one whose context [context] does not fill, as a realm leaves it empty, is not evaluated.
+ *
+ * Without [now], a formula that reads the clock fails with NoTime, and [timed] asks again with one.
  */
 data class Evaluate(
     val at: ValueLocation,
     val context: Map<String, Any?> = emptyMap(),
     val defaultsOf: NamedTypeUse? = null,
+    val now: Instant? = null,
 ) : Query<ValueSource, Evaluation<Any?>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): Evaluation<Any?> =
@@ -127,7 +131,7 @@ data class Evaluate(
             val parameters = site.expected.parameters.map { CheckedBinding.Named(it.name, it.type) }
             return Evaluation.Value(FunctionValue(checked.tree, parameters, locals, at))
         }
-        return with(SourceEvaluationEnvironment(reads, locals)) { checked.tree.evaluate(locals, at) }
+        return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } })) { checked.tree.evaluate(locals, at) }
     }
 
     /** The plain value stored at [at], through the walk. A plain Var gives its value, which keeps T in its value field. */
@@ -162,10 +166,10 @@ data class Evaluate(
         )
 }
 
-/** Capture a graph key, never the active read transaction, in a closure. */
+/** Capture a graph key, never the active read transaction, in a closure. Whoever uses it supplies the time. */
 internal data class DeferredQuery(
     val at: ValueLocation,
-    val query: Query<ValueSource, Evaluation<Any?>>,
+    val query: EvaluateConfiguration,
 )
 
 /** The inputs of reachable formulas, including lower sources only where inherited is read. */
@@ -214,9 +218,11 @@ data class ConfigurationDependencies(
     val terminal: ConfigurationContribution?,
 )
 
+/** What the sources of [cursor] give for its field. A source that reads the clock needs [now], as [Evaluate] does. */
 data class EvaluateConfiguration(
     val cursor: ConfigurationCursor,
     val context: Map<String, Any?> = emptyMap(),
+    val now: Instant? = null,
 ) : Query<ValueSource, Evaluation<Any?>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): Evaluation<Any?> {
@@ -225,7 +231,7 @@ data class EvaluateConfiguration(
         val style = cursor.sources.style.named ?: return Evaluation.NotEvaluated
         val fallback = reads.read(ConfigurationDefault(style, at))
         val owner = fallback?.owner ?: style
-        val result = reads.read(Evaluate(fallback?.at ?: at, context, defaultsOf = owner))
+        val result = reads.read(Evaluate(fallback?.at ?: at, context, defaultsOf = owner, now = now))
         return if (result is Evaluation.Failed) result.copy(defaultsOf = owner) else result
     }
 
@@ -239,9 +245,9 @@ data class EvaluateConfiguration(
             } else {
                 context
             }
-        val result = evaluated(source.at, suppliedContext)
+        val result = evaluated(source.at, suppliedContext, time)
         if (result !is Evaluation.Value || source.projection.segments.isEmpty()) return result
-        val environment = SourceEvaluationEnvironment(reads, context)
+        val environment = SourceEvaluationEnvironment(reads, context, time)
         return try {
             var value = result.value
             for (segment in source.projection.segments) {
@@ -255,6 +261,8 @@ data class EvaluateConfiguration(
             failure.origin ?: Evaluation.Failed(source.at, failure.reason)
         }
     }
+
+    private val time get() = now?.let { { it } }
 
     private val at get() = ValueLocation(resource = cursor.sources.section, path = cursor.field)
 
