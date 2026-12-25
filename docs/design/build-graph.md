@@ -19,13 +19,13 @@ At `0fa2ad2689` on `features/v1`, the [live gameplay and editing foundation](liv
 | --- | --- | --- |
 | **10A · recommended next** | Define space, text and identifiers. Build player position on the live values from 8. | All start needs have landed. Items, packets and holds can follow independently. |
 | 11 | Start manual groups, membership and group-keyed variables on the merged identity and delivery code. | The world-based demo needs 10A. |
-| 13 | Bind book variables, assign instance keys and test link rebinding and inherited settings against #629. | Reactions on book variables need 7. Thin copies belong to 13. |
-| 7 · in progress | The open stack covers formula operations and time (#637, #638, #640), requirements, choices and variable events (#641–#643, #655), deadlines, recurrence and live choices (#673–#676). | Integrate clock-driven formula rechecks with 8. Check the schedule editor in #677 before planning the rest of 7p. |
+| 13 | Bind book variables, assign instance keys and test link rebinding and inherited settings against #629. | Requirements and events on book variables need 7. Thin copies belong to 13. |
+| 7 · in progress | The open stack covers formula operations and time (#637, #638, #640), requirements, choices and variable events (#641–#643, #655), deadlines, recurrence and live choices (#673–#676). | The stack is not merged. Its clock-driven rechecks work with 8: in open #638, `OBSERVE-25` proves an audience that follows the clock across engines. Check the schedule editor in #677 before planning the rest of 7p. |
 | Panel | Player controls shipped in #671 alongside the engine work. | The redesign P still gates 2, 4p and the remaining 9p work. |
 
 ### What landed together
 
-- **8 and 9a.** Local values and audiences (#654) and fixed destinations (#649) underpin cross-engine observation (#670). A remote reader can open a source with no local handler. An uncertain reply after restart returns `Unknown`. Clock-based watches remain an integration task for 7.
+- **8 and 9a.** Local values and audiences (#654) and fixed destinations (#649) underpin cross-engine observation (#670). A remote reader can open a source with no local handler. An uncertain reply after restart returns `Unknown`. Clock-based watches come with 7 in open #638, where `OBSERVE-25` proves them for an audience on another engine.
 - **9b and 9p.** Guarded saves and undo (#657), publication reports (#670) and player controls (#671) cover the shared editing path. A panel pick does not implement an engine saving a captured value into a typed field (10C). Verify target-specific publication progress in 9p.
 - **19.** Decision history and cursor reads landed in #672. Inspection defaults to denied. Access policy and the X-ray UI remain open. Real Holds (15), shared recording and playback (18), camera controls (18b) and in-game tools (25) still need their own work.
 - **C.** [Authored collections](collections.md) landed in #651. The known-id picker in 10C must still account for non-resource values. Value collections and custom ordering remain proposals.
