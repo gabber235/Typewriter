@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientIn
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerPosition
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerPositionAndRotation
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerPositionAndLook
 import com.typewritermc.core.books.pages.Colors
 import com.typewritermc.core.entries.Ref
@@ -159,6 +160,11 @@ class LockInteractionBound(
             Play.Server.PLAYER_POSITION_AND_LOOK { event ->
                 val packet = WrapperPlayServerPlayerPositionAndLook(event)
                 packet.y += 500
+            }
+            // Since 26.3 the client answers a teleport with its position, which has the fake height in it.
+            Play.Client.TELEPORT_CONFIRM { event ->
+                val packet = WrapperPlayClientTeleportConfirm(event)
+                packet.y -= 500
             }
             Play.Client.PLAYER_POSITION { event ->
                 val packet = WrapperPlayClientPlayerPosition(event)
