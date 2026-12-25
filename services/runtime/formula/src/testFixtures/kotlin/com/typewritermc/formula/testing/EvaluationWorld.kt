@@ -21,10 +21,12 @@ import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.eval.refTo
+import com.typewritermc.formula.stableRandom
 import com.typewritermc.formula.stdlib.CalendarFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.NumberFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.OrderFormulasGeneratedFormulaProvider
+import com.typewritermc.formula.stdlib.RandomFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TextFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.TimeFormulasGeneratedFormulaProvider
 import com.typewritermc.time.DateDefinition
@@ -47,6 +49,7 @@ import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.math.BigDecimal
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
@@ -188,6 +191,7 @@ internal val evaluationFunctions: Map<String, List<FormulaFunction>> =
             TextFormulasGeneratedFormulaProvider().functions +
             TimeFormulasGeneratedFormulaProvider().functions +
             CalendarFormulasGeneratedFormulaProvider().functions +
+            RandomFormulasGeneratedFormulaProvider().functions +
             EvaluationFormulasGeneratedFormulaProvider().functions +
             CoreFormulas.functions
     ).groupBy(FormulaFunction::name)
@@ -226,6 +230,7 @@ class EvaluationWorld(
     private val resources: List<EvaluationResource> = evaluationResources,
     private val deferred: Map<Deferred, Any?> = evaluationDeferred,
     now: Instant = evaluationTime,
+    random: Random = stableRandom("evaluation"),
 ) {
     private fun resource(id: ResourceId): EvaluationResource = resources.first { it.id == id }
 
@@ -261,6 +266,8 @@ class EvaluationWorld(
     val evaluating: EvaluationEnvironment =
         object : CatalogEvaluationEnvironment(evaluationCatalog, evaluationBindings) {
             override val now: Instant = now
+
+            override val random: Random = random
 
             override fun evaluateDeferred(value: Deferred): Any? =
                 deferred.getValue(value).also {

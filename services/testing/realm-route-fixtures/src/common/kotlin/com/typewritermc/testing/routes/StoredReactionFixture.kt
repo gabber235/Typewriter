@@ -1,5 +1,6 @@
 package com.typewritermc.testing.routes
 
+import com.typewritermc.events.Event
 import com.typewritermc.events.Rule
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.Added
@@ -33,3 +34,23 @@ data class FixtureNotice(
 
 @Rule
 suspend fun Added<FixtureNotice>.notifyRecipient(): Write = CountOpening(value.recipient)
+
+/** What [player] drew when they were last given a [FixtureNotice]. */
+@TypewriterType(id = "a0000000000000000000000000000946")
+data class FixtureDraw(
+    @Key val player: Protagonist,
+    val number: Int,
+) : Stored
+
+@Transaction
+context(tx: WriteContext)
+fun drawNumber(player: Protagonist) = tx.set(fixtureDraw(player), FixtureDraw(player, tx.random.nextInt()))
+
+@Rule
+suspend fun Added<FixtureNotice>.drawForRecipient(): Write = DrawNumber(value.recipient)
+
+/** Something happened to [player]. */
+@TypewriterType(id = "a0000000000000000000000000000945")
+data class FixtureHappening(
+    val player: Protagonist,
+) : Event

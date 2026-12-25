@@ -116,6 +116,7 @@ private class ReadsBeyondContent(
 
     private fun called(function: FormulaFunction) {
         if (function.readsTime) found += CLOCK
+        if (function.rolls) found += ROLL
         if (function.live != null) found += "the live value `${function.name}`"
     }
 
@@ -178,5 +179,6 @@ private fun ValuePath.isBelow(prefix: ValuePath): Boolean =
     segments.size >= prefix.segments.size && segments.subList(0, prefix.segments.size) == prefix.segments
 
 private const val CLOCK = "the clock"
+private const val ROLL = "a random roll"
 private const val REQUIREMENT_READS = "requirement_reads_more"
 private const val DEFAULT_REFUSED = "default_refused"

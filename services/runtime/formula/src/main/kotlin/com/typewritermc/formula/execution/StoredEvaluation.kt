@@ -5,14 +5,14 @@ import com.typewritermc.stored.Place
 import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteEvaluation
+import com.typewritermc.stored.WriteRun
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
-import java.time.Instant
 
 /** A prediction and a realm decision share address resolution, value conversion and change execution. */
 fun StoredCodec.ledger(
     execution: ExecutionValues?,
-    now: Instant,
+    run: WriteRun,
     read: (StoredPlace) -> DataValue?,
 ): WriteEvaluation =
     WriteEvaluation(
@@ -24,7 +24,7 @@ fun StoredCodec.ledger(
                 }
             }
         },
-        now = now,
+        run = run,
         apply = { operation -> checkNotNull(execution).apply(this, operation) },
         accept = { write -> execution?.accept(this, write) },
     )

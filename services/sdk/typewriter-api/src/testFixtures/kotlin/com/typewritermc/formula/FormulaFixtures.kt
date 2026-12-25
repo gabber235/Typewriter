@@ -29,6 +29,7 @@ import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -163,6 +164,8 @@ private object KotlinValues : FormulaCall {
     override fun display(value: Any?): String = value.toString()
 
     override val now: Instant get() = error("This call has no time.")
+
+    override val random: Random get() = error("This call has no random stream.")
 
     override fun resolve(value: Any?): Any? = value
 

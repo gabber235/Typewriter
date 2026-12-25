@@ -41,6 +41,7 @@ import com.typewritermc.stored.RequirementScope
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteContext
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.functionUse
@@ -110,8 +111,8 @@ private suspend fun attempt(
         }
     val view = StoredView(rows, codec.identities(call).associateWith { "life" }, 0, true)
     return Attempted(
-        waits = codec.capture(call, view, values.execution.canRefuse(codec.inputs(call)), Instant.EPOCH, values).guarded,
-        result = codec.probe(call, view, Instant.EPOCH, values),
+        waits = codec.capture(call, view, values.execution.canRefuse(codec.inputs(call)), WriteRun.first(Instant.EPOCH), values).guarded,
+        result = codec.probe(call, view, WriteRun.first(Instant.EPOCH), values),
     )
 }
 
@@ -175,7 +176,10 @@ val RequirementsTest by testSuite {
 
         fun clear(held: Int) =
             codec
-                .ledger(values.execution, Instant.EPOCH) { values.execution.encode(xp.place.declaration as Declaration.Content, held) }
+                .ledger(
+                    values.execution,
+                    WriteRun.first(Instant.EPOCH),
+                ) { values.execution.encode(xp.place.declaration as Declaration.Content, held) }
                 .evaluate(
                     object : Write {
                         override fun WriteContext.run() = clear(xp)

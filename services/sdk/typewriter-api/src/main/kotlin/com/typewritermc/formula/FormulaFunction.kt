@@ -11,6 +11,7 @@ import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.random.Random
 import kotlin.time.Instant
 
 /**
@@ -32,13 +33,14 @@ class FormulaFunction(
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
     val live: LiveRead? get() = reads.live
-    val readsTime: Boolean get() = reads.time
+    val readsTime: Boolean get() = EvaluationInput.Time in reads.inputs
+    val rolls: Boolean get() = EvaluationInput.Random in reads.inputs
 
     /** For a live reader, the same read with null for no value: what `.orNull` after it calls. */
     val orNull: FormulaFunction? by lazy {
         if (live == null) return@lazy null
         val nullable = signature.copy(result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable())
-        FormulaFunction(name, typeParameters, nullable, defaulted, FunctionReads(LiveRead(), reads.time)) { arguments ->
+        FormulaFunction(name, typeParameters, nullable, defaulted, FunctionReads(LiveRead(), reads.inputs)) { arguments ->
             try {
                 invoke(arguments)
             } catch (failure: FormulaFailureException) {
@@ -54,14 +56,17 @@ class FormulaFunction(
 class FunctionReads(
     /** Set when it reads a live value, so its answer changes on its own and only a running engine has one. */
     val live: LiveRead? = null,
-    /** Whether it can answer otherwise at another moment. */
-    val time: Boolean = false,
+    /** What it takes from the evaluation itself, so it can answer otherwise at another moment or on another roll. */
+    val inputs: Set<EvaluationInput> = emptySet(),
 )
 
 /** How a function reads a live value. [all] reads the values of everyone at once: what `.all` after its name calls. */
 class LiveRead(
     val all: FormulaFunction? = null,
 )
+
+/** What a function takes from the evaluation calling it, beside its arguments. */
+enum class EvaluationInput { Time, Random }
 
 /** Passed for a parameter a call left out, so the generated call uses the Kotlin default. */
 data object NotProvided
@@ -99,6 +104,9 @@ interface FormulaCall : EvaluationValues {
 
     /** The time of the evaluation making this call, in whole milliseconds. Fails with [FormulaFailure.NoTime] where there is none. */
     val now: Instant
+
+    /** The random stream of the evaluation making this call. */
+    val random: Random
 
     /** How many steps the evaluation making this call has left; a call outside an evaluation has no bound. */
     val remainingSteps: Int get() = Int.MAX_VALUE

@@ -5,6 +5,7 @@ import com.typewritermc.authoring.root
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ValuePath
+import java.time.Instant
 
 @OptIn(GeneratedSdkApi::class)
 val WriteEvaluationTest by testSuite {
@@ -80,6 +81,24 @@ val WriteEvaluationTest by testSuite {
         result.refusal shouldBe Refused("Denied")
         result.changes shouldBe emptyMap()
         ledger.read(coins) shouldBe 42
+    }
+
+    test("a write rolls the same whenever it is evaluated, and another write rolls something else") {
+        fun rolled(run: WriteRun): List<Int> {
+            val rolls = mutableListOf<Int>()
+            WriteEvaluation(emptyMap(), run).evaluate(
+                object : Write {
+                    override fun WriteContext.run() {
+                        repeat(4) { rolls += random.nextInt() }
+                    }
+                },
+            )
+            return rolls
+        }
+        val first = rolled(WriteRun("first", Instant.EPOCH))
+        first.distinct() shouldBe first
+        rolled(WriteRun("first", Instant.EPOCH.plusSeconds(5))) shouldBe first
+        rolled(WriteRun("second", Instant.EPOCH)).intersect(first.toSet()) shouldBe emptySet()
     }
 
     test("a write is judged once per place, on its final value and in the order it first wrote them") {

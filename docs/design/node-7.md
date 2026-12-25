@@ -283,7 +283,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a to 7d.
+Built so far, each as a PR stacked on the one before: 7a to 7e.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour
@@ -336,9 +336,9 @@ expected. Recheck CI selection if a shared catalog or generator changes.
   ledger before adding them to the proposed view. Validate defaults with the same
   evaluator. Preview refusals without effects. A negative requirement example must
   be rejected even when the forbidden read is inside a helper.
-- In 7b move the clock sample inside the retry callback. In 7e thread admitted
-  engine, epoch and sequence from the durable outbox into prediction and the realm.
-  Keep guarded cancellation before dispatch free of sequence gaps. Check that the
+- In 7b move the clock sample inside the retry callback. In 7e the write
+  gets its own id when it is captured, stored and sent with it, because engine, epoch
+  and sequence are not known until dispatch. Check that the
   transaction sees one time and one run across all its fields. In 7j add the event ID at
   the sink boundary and preserve it in chain context. Never spend randomness while
   discovering field dependencies.

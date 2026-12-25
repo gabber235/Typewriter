@@ -57,6 +57,7 @@ import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.util.IdentityHashMap
 import java.util.concurrent.CancellationException
+import kotlin.random.Random
 import kotlin.time.Instant
 
 /**
@@ -535,6 +536,8 @@ private class Interpreter(
                 .onFailure { raised ->
                     if (raised is FailedEvaluation || raised is CancellationException || raised is NoAnswerYet) signal = signal ?: raised
                 }.getOrThrow()
+
+        override val random: Random get() = environment.random
 
         override val remainingSteps: Int get() = limits.maxSteps - steps
 

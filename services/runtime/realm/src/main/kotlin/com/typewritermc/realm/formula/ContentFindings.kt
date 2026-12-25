@@ -41,7 +41,8 @@ data class ContentFinding(
 /**
  * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
  * it breaks, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
- * each problem the checker found, each formula whose evaluation failed by itself, and each that needs a live value it decides. The checker stays silent on an
+ * each problem the checker found, each formula whose evaluation failed by itself, each that needs a live value it decides, and each that rolls where
+ * nothing rolls it again. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
  * since that source has its own finding.
  */
@@ -82,6 +83,8 @@ internal data class ContentFindings(
                 failures.ifEmpty { listOfNotNull(failureOf(evaluationOf(site.holder))) }.forEach {
                     add(ContentFinding("formula_failed", it, site.at))
                 }
+                // Something wrong at the same formula says more, such as a requirement that rolls.
+                if (none { it.at == site.at }) rolledOnce(site)?.let(::add)
             }
         }
 }

@@ -7,10 +7,10 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.DataValue
-import java.time.Instant
 
 val StoredExecutionTest by testSuite {
     test("unbound and unavailable transactions are refused without storing the selection") {
@@ -26,11 +26,11 @@ val StoredExecutionTest by testSuite {
                     val writer = StoredWriter(store)
                     val unbound = StoredSubmission("other", 1)
                     writer.submit(unbound, "published", emptyMap()) {
-                        execute(codec, call, Instant.EPOCH)
+                        execute(codec, call, WriteRun.first())
                     } shouldBe Refused("Missing owner lifetime")
                     val removed = StoredSubmission("other", 2)
                     writer.submit(removed, "published", owners) {
-                        execute(codec, DataValue.UNFILLED, Instant.EPOCH)
+                        execute(codec, DataValue.UNFILLED, WriteRun.first())
                     } shouldBe Refused("Stored operation is unavailable")
                     store.decision(removed) shouldBe Refused("Stored operation is unavailable")
                     val address = codec.wire(playtestContent(player).place).address()

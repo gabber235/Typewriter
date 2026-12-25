@@ -13,6 +13,7 @@ import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkChanges
 import com.typewritermc.formula.check.constantParts
+import com.typewritermc.formula.stableRandom
 import com.typewritermc.formula.testing.EvaluationResource
 import com.typewritermc.formula.testing.EvaluationWorld
 import com.typewritermc.formula.testing.evaluationSite
@@ -24,12 +25,15 @@ import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.Settable
 import com.typewritermc.stored.WriteEvaluation
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toTemplate
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import skirout.editor.v1.type_catalog.ValuePath
+import java.time.Instant
+import kotlin.random.nextInt
 
 @OptIn(GeneratedSdkApi::class)
 val ChangeFormulaTest by testSuite {
@@ -114,6 +118,24 @@ val ChangeFormulaTest by testSuite {
         val ledger = WriteEvaluation(emptyMap())
         ledger.evaluate(changes(spend)).refusal shouldBe null
         ledger.read(balance) shouldBe 1
+    }
+
+    test("Kotlin and every changes field of one write draw from one stream") {
+        val drawn = mutableListOf<Int>()
+        val roll = checked("coins = random(1, 1_000_000)")
+        val write =
+            object : GuardedWrite {
+                override fun GuardedTransaction.run() {
+                    drawn += random.nextInt(1..1_000_000)
+                    repeat(2) {
+                        roll.applyChanges(this, variables, { world.evaluating }, emptyMap(), evaluationSite)
+                        drawn += read(balance) as Int
+                    }
+                }
+            }
+        WriteEvaluation(emptyMap(), WriteRun("write", Instant.EPOCH)).evaluate(write).refusal shouldBe null
+        val stream = stableRandom("write")
+        drawn shouldBe List(3) { stream.nextInt(1..1_000_000) }
     }
 
     test("each item in a changes loop sees all preceding assignments") {

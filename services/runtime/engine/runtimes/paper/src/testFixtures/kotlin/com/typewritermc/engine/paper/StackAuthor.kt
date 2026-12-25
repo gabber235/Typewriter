@@ -135,6 +135,7 @@ internal class StackAuthor private constructor(
                 sequence = nextStoredSequence,
                 lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
                 call = storedCodec.encode(SelectPlaytestGate(protagonist, gate, selected)),
+                run = "$storedEpoch:$nextStoredSequence",
             )
         pendingStored = submission
         recoverStored(started)

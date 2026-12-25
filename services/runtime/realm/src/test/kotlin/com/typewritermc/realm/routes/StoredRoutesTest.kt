@@ -27,6 +27,7 @@ import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WriteRun
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -125,12 +126,12 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             admissions.expire(key)
             store.lifetime(sessionOwner) shouldBe null
             store.lifetime(owner.ownerKey()) shouldBe token
-            val attempts = mutableListOf<Instant>()
+            val attempts = mutableListOf<WriteRun>()
             var competing: (suspend () -> Unit)? = null
             val routes =
-                StoredRoutes(store, address, realm, this, secondPerRead()) { call, now ->
-                    attempts += now
-                    execute(codec, call, now)
+                StoredRoutes(store, address, realm, this, secondPerRead()) { call, run ->
+                    attempts += run
+                    execute(codec, call, run)
                     competing?.let { write ->
                         competing = null
                         write()
@@ -146,6 +147,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                         sequence = 0L,
                         lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
                         call = codec.encode(SelectPlaytestContent(player, "book")),
+                        run = "book",
                     )
                 var sent = false
                 val result =
@@ -185,6 +187,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                                 sequence = 0L,
                                 lifetimes = listOf(StoredLifetime(owner = owner, token = fresh)),
                                 call = codec.encode(SelectPlaytestContent(player, "late")),
+                                run = "late",
                             ),
                         ).toByteArray()
                 val id = SubmissionId(UUID.randomUUID(), 1)
@@ -195,7 +198,9 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                     store.commit(RealmSubmission("other", 1), other.result()) shouldBe StoredCommit.Decided(Committed)
                 }
                 sender.commit(id, late) shouldBe Committed
-                attempts.zipWithNext { first, second -> second > first } shouldBe listOf(true)
+                attempts.zipWithNext { first, second -> second.now > first.now } shouldBe listOf(true)
+                // Both attempts roll what the engine predicted.
+                attempts.map { it.id } shouldBe listOf("late", "late")
                 // A decided write that is sent again keeps its decision and never reads the clock.
                 sender.commit(id, late) shouldBe Committed
                 attempts.size shouldBe 2

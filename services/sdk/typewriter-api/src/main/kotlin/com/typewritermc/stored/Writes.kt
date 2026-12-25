@@ -9,6 +9,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Instant
+import java.util.UUID
+import kotlin.random.Random
 
 /** A persistent record. Its key fields identify and own one row. */
 @TypewriterRecordContract
@@ -66,8 +68,25 @@ class Settable<T : Any>
         internal val keysOf: (T) -> Keys,
     )
 
+/**
+ * One evaluation of a write. Its [id] is what the write rolls from, so every evaluation of the same write is given the
+ * same one, on whichever host. [now] is the time of this evaluation alone.
+ */
+data class WriteRun(
+    val id: String,
+    val now: Instant,
+) {
+    companion object {
+        /** The first evaluation of a new write. */
+        fun first(now: Instant = Instant.now()): WriteRun = WriteRun(UUID.randomUUID().toString(), now)
+    }
+}
+
 interface WriteContext {
     val now: Instant
+
+    /** Chance that stays the same when this write is predicted, tried again or sent again. */
+    val random: Random
 
     fun <T : Any> read(place: Settable<T>): T?
 

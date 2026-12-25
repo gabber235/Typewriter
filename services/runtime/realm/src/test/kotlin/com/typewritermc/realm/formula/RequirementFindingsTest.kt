@@ -72,9 +72,12 @@ val RequirementFindingsTest by testSuite {
                     variable("cap")
                     formula("doubled_cap", intUse, "cap * 2")
                     formula("this_hour", intUse, "now.hour")
+                    formula("die", functionUse(result = intUse), "random(1, 6)")
                     variable("direct", requirements = rule("value <= cap"))
                     variable("hidden", requirements = rule("value <= doubled_cap"))
                     variable("timed", requirements = rule("value <= this_hour"))
+                    variable("rolled", requirements = rule("value <= die()"))
+                    variable("thrown", requirements = rule("chance(0.5)"))
                 }
             }
         withSetup(page, catalog = routeFixtureCatalog) { demo ->
@@ -84,6 +87,10 @@ val RequirementFindingsTest by testSuite {
             problems(demo.named("hidden")) shouldBe cap
             problems(demo.named("timed")) shouldBe
                 listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not the clock.")
+            for (name in listOf("rolled", "thrown")) {
+                problems(demo.named(name)) shouldBe
+                    listOf("requirement_reads_more" to "A requirement can only read `value` and `previous`, not a random roll.")
+            }
         }
     }
 

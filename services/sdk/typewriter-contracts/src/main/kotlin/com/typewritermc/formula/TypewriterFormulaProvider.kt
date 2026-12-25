@@ -24,3 +24,12 @@ annotation class TypewriterFormulaName(
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.BINARY)
 annotation class EvaluationTime
+
+/**
+ * Marks a `kotlin.random.Random` parameter of a formula function that receives the random stream of the evaluation
+ * calling it. Formulas never pass it: it is left out of the signature. Every call of one evaluation draws the next numbers
+ * of one stream, and evaluating the same thing again draws the same ones, so a function takes its chance from nowhere else.
+ */
+@Target(AnnotationTarget.VALUE_PARAMETER)
+@Retention(AnnotationRetention.BINARY)
+annotation class EvaluationRandom
