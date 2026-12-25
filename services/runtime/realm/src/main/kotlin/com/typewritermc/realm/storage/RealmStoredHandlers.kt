@@ -1,5 +1,6 @@
 package com.typewritermc.realm.storage
 
+import com.typewritermc.authoring.root
 import com.typewritermc.events.EngineParts
 import com.typewritermc.events.Event
 import com.typewritermc.events.HandlerSubscription
@@ -12,6 +13,8 @@ import com.typewritermc.events.RuleUse
 import com.typewritermc.events.StoredHandler
 import com.typewritermc.identity.Identity
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.Due
+import com.typewritermc.stored.Elapsed
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
@@ -27,6 +30,12 @@ import com.typewritermc.stored.transition
 import kotlinx.serialization.json.JsonElement
 import skirout.editor.v1.stored.StoredDeclaration
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValuePath
+
+private const val DUE_PREFIX = "due:"
+
+/** Who waits for the time of a value that ends by itself: its own type. */
+internal val StoredAddress.dueSubscription: String get() = DUE_PREFIX + declaration
 
 /** A journal occurrence owns its original values. The work token and returned write commit together. */
 internal class RealmStoredHandlers(
@@ -39,9 +48,24 @@ internal class RealmStoredHandlers(
 ) : StoredWorkPolicy {
     private val shapes = parts.of(StoredShape::class)
     private val linker = RuleBindings(providers + storedRuleProviders(shapes))
-    private val plans = parts.of(StoredHandler::class).map(::link).associateBy { it.id }
+    private val plans: Map<String, Plan>
+    private val elapsed: Map<String, Plan>
 
-    override fun accepts(key: String) = key.startsWith(PREFIX)
+    init {
+        val (due, changed) = parts.of(StoredHandler::class).map(::link).partition { it.handler.event == Elapsed::class }
+        plans = changed.associateBy { it.id }
+        elapsed = due.associateBy { it.subscription.declaration }
+        for ((type, handlers) in due.groupBy { it.shape.type }) {
+            require(handlers.size == 1) { "Only one handler can end $type, but there are ${handlers.joinToString { it.id }}" }
+        }
+    }
+
+    override val deadlines =
+        shapes.filter { codec.isDue(it.declaration) }.mapTo(linkedSetOf()) { shape ->
+            codec.wire(Place(shape.declaration, emptyMap(), ValuePath.root)).address().dueSubscription
+        }
+
+    override fun accepts(key: String) = key.startsWith(PREFIX) || key.startsWith(DUE_PREFIX)
 
     @Suppress("UNCHECKED_CAST")
     private fun link(raw: StoredHandler<*>): Plan {
@@ -105,25 +129,63 @@ internal class RealmStoredHandlers(
         work: StoredWork,
         view: StoredView,
     ) {
+        work.deadline?.let { return elapse(work, it, view) }
         val plan = plans[work.key.removePrefix(PREFIX).substringBefore(':')] ?: return
         val address = work.after.keys.single()
-
-        fun record(value: JsonElement?) = value?.let { codec.record(DataValue.serializer.fromJson(it)) }
         val old = record(work.before[address])
         val new = record(work.after[address])
         val row = new ?: old ?: return
         val keys = plan.keys(row)
         val owner = keys.values.filterIsInstance<Identity>().singleOrNull()
         val event = plan.subscription.transition(owner, old, new) ?: return
+        run(plan, event, row, view, WriteRun(work.key, clock.instant()))
+    }
+
+    /**
+     * Ends the value whose time passed, together with what its handler writes. The handler may store it again for later.
+     * Unlike an ordinary event, an end cannot skip a handler that misses an input, because the value would be lost.
+     */
+    private suspend fun elapse(
+        work: StoredWork,
+        deadline: StoredDeadline,
+        view: StoredView,
+    ) {
+        val due = record(view.get(deadline.address)) as Due? ?: return
+        val run = WriteRun(work.key, maxOf(clock.instant(), deadline.at))
+        val declaration = StoredDeclaration.serializer.fromJsonCode(deadline.address.declaration) as StoredDeclaration.DeclaredWrapper
+        elapsed[declaration.value]?.let { plan ->
+            run(plan, Elapsed(plan.subscription, due), due, view, run) { input ->
+                view.require(false, "Required input ${input.name}: ${input.type} is missing")
+            }
+        }
+        val next = view.armed(deadline.address)
+        if (next == null) {
+            view.set(deadline.address, null)
+            view.arm(deadline.address, emptyMap())
+        } else {
+            view.require(next.values.all { it > run.now }, "A value that ended cannot be stored again for a time that has passed")
+        }
+    }
+
+    private fun record(value: JsonElement?) = value?.let { codec.record(DataValue.serializer.fromJson(it)) }
+
+    private suspend fun run(
+        plan: Plan,
+        event: Event,
+        row: Stored,
+        view: StoredView,
+        run: WriteRun,
+        missing: (RuleInput) -> Unit = {},
+    ) {
         val reads =
             object : StoredReads {
                 override suspend fun read(place: Place) = record(view.get(codec.wire(place).address()))
             }
-        val values = keys + mapOf(StoredReads.slot.name to reads, "row" to row)
-        val inputs = plan.inputs.resolveStored(values, view, providerStates) ?: return
+        val values = plan.keys(row) + mapOf(StoredReads.slot.name to reads, "row" to row)
+        val inputs = plan.inputs.resolveStored(values, view, providerStates, missing) ?: return
         val write = plan.handler.write(event, inputs) ?: return
         // The work keeps its key through every retry and restart, and each key of an event has work of its own.
-        execute(view, write, WriteRun(work.key, clock.instant()))
+        execute(view, write, run)
     }
 
     private suspend fun execute(

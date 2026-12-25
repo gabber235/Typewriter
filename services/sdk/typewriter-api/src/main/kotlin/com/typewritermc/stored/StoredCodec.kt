@@ -16,6 +16,7 @@ import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
+import com.typewritermc.types.declared
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.stored.StoredDeclaration
@@ -66,6 +67,11 @@ class StoredCodec(
     /** The Kotlin class of the values of type [id], or null when this deployment has none. */
     fun classOf(id: TypeDefinitionId): KClass<*>? =
         (catalog.resolve(id.use()) as? Resolution.Ready)?.let { bindings.bind(it.value).nativeClass }
+
+    /** Whether the values of [declaration] end at a time of their own. */
+    fun isDue(declaration: Declaration): Boolean =
+        declaration is Declaration.Declared &&
+            catalog.isReadableAs(TypeDefinitionId.declared(declaration.type).use(), DueDefinition.id.use())
 
     /** The variables and other resources [call] names, and the changes it carries, whichever branch would use them. */
     fun inputs(call: DataValue): StoredInputs {

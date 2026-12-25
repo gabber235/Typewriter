@@ -61,7 +61,6 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Instant
-import kotlin.time.toKotlinInstant
 
 /** An immutable publication. Only checked expressions and published defaults are cached across submissions. */
 @Suppress("LongParameterList")
@@ -332,7 +331,7 @@ class ExecutionValues(
         }
     }
 
-    private fun within(tx: GuardedTransaction) = run(tx.now.toKotlinInstant(), tx = tx)
+    private fun within(tx: GuardedTransaction) = run(tx.now, tx = tx)
 
     /**
      * Refuses [tx] unless every requirement on the variable [write] changed holds, in the order a creator sees them. The

@@ -250,6 +250,10 @@ internal class HandlerPlanProcessor(
                 "A transaction result requires a stored event."
             }
 
+            !function.returnsWrite() && receiver.declaration.qualifiedName?.asString() == ELAPSED -> {
+                "The realm runs a handler of Elapsed, so it must return a transaction."
+            }
+
             subscribed && subscription == null -> {
                 "A subscribed event's subscription must be a Typewriter type object or an entry type."
             }
@@ -859,7 +863,7 @@ internal class HandlerPlanProcessor(
     context(resolver: Resolver)
     private fun KSType.subscription(): Subscription? {
         val stored = "com.typewritermc.stored"
-        if (declaration.qualifiedName?.asString() in setOf("$stored.Added", "$stored.Changed", "$stored.Removed")) {
+        if (declaration.qualifiedName?.asString() in setOf("$stored.Added", "$stored.Changed", "$stored.Removed", "$stored.Elapsed")) {
             return storedSubscription()
         }
         val argument =
@@ -1042,5 +1046,6 @@ private const val LIVE_WRITER_EVENT = "A live writer takes an event a source rai
 
 private val OCCURRENCE_INPUTS = setOf(Api.Candidate, Api.EventOrigin, Api.Outcome).map { it.canonicalName }
 
+private const val ELAPSED = "com.typewritermc.stored.Elapsed"
 private val storedCall = ClassName("com.typewritermc.stored", "StoredCall")
 private val storedHandler = ClassName("com.typewritermc.events", "StoredHandler")

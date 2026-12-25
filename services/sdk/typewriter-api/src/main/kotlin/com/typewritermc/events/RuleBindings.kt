@@ -88,6 +88,8 @@ sealed interface RuleAnswer<out T> {
 data class RuleResolution(
     val answer: RuleAnswer<List<Any?>?>,
     val providers: Map<String, RuleAnswer<String>>,
+    /** The first required input that is absent, when [answer] is null for that reason. */
+    val missing: RuleInput?,
 )
 
 open class RuleLinkException(
@@ -183,7 +185,7 @@ class RuleBindings(
                 val previous = bound[slot.name]
                 val limit = minOf(slot.limit, previous?.limit ?: RuleUse.Maintained)
                 if (use > limit) throw RuleLinkException("${use.subject} input ${input.name} requires ${limit.capability}")
-                return BoundInput(previous?.source ?: Direct(slot.name), input.optional, input.type, limit)
+                return BoundInput(input, previous?.source ?: Direct(slot.name), limit)
             }
             return provided(input, path, use)
         }
@@ -230,10 +232,10 @@ class RuleBindings(
             if (linked.size == 1) {
                 val source = linked.single()
                 val limit = source.inputs.fold(source.provider.limit) { limit, supplied -> minOf(limit, supplied.limit) }
-                return BoundInput(source, input.optional, input.type, limit)
+                return BoundInput(input, source, limit)
             }
             if (failures.isNotEmpty()) throw (failures.firstOrNull { it !is UnavailableRuleInputException } ?: failures.first())
-            if (input.optional) return BoundInput(Absent, optional = true, type = input.type, limit = RuleUse.Maintained)
+            if (input.optional) return BoundInput(input, Absent, limit = RuleUse.Maintained)
             throw UnavailableRuleInputException("No provider or direct slot supplies ${input.name}: ${input.type}")
         }
 
@@ -266,7 +268,7 @@ class BoundRuleInputs internal constructor(
     /** Waits in place and retains the evidence from the exact successful attempt. */
     suspend fun awaitTracked(values: Map<String, Any?>): RuleResolution {
         val attempt = awaitReady(values)
-        return RuleResolution(attempt.answer, attempt.states.providers())
+        return attempt.resolution()
     }
 
     private suspend fun awaitReady(values: Map<String, Any?>): ResolutionAttempt {
@@ -290,7 +292,7 @@ class BoundRuleInputs internal constructor(
 
     suspend fun resolveTracked(values: Map<String, Any?>): RuleResolution {
         val attempt = attempt(values)
-        return RuleResolution(attempt.answer, attempt.states.providers())
+        return attempt.resolution()
     }
 
     private suspend fun attempt(values: Map<String, Any?>): ResolutionAttempt {
@@ -300,7 +302,8 @@ class BoundRuleInputs internal constructor(
         currentCoroutineContext().ensureActive()
         resolved.exceptionOrNull()?.rethrowExceptional()
         val answer = if (resolution.states.current()) answerOf(resolved.getOrThrow()) else RuleAnswer.Pending
-        return ResolutionAttempt(answer, resolution.states)
+        val missing = if (answer == RuleAnswer.Ready(null)) inputs.first(resolution::lacks).input else null
+        return ResolutionAttempt(answer, resolution.states, missing)
     }
 
     val providerIds: Set<String> get() = providers(inputs).mapTo(linkedSetOf()) { it.id }
@@ -336,12 +339,14 @@ class BoundRuleInputs internal constructor(
 }
 
 internal data class BoundInput(
+    val input: RuleInput,
     val source: BoundSource,
-    val optional: Boolean,
-    val type: KType,
     /** The least use this input still serves. */
     val limit: RuleUse,
-)
+) {
+    val optional: Boolean get() = input.optional
+    val type: KType get() = input.type
+}
 
 private val RuleProvider.limit: RuleUse
     get() =
@@ -392,6 +397,15 @@ private class Resolution(
 ) {
     val provided = mutableMapOf<Provided, Any?>()
     val states = ProviderReadState()
+
+    /** Whether this attempt found [bound] absent while it is required. */
+    fun lacks(bound: BoundInput): Boolean =
+        !bound.optional &&
+            when (val source = bound.source) {
+                is Direct -> direct[source.name] == null
+                is Provided -> provided[source] == null
+                Absent -> true
+            }
 }
 
 private class Preview(
@@ -403,7 +417,10 @@ private class Preview(
 private data class ResolutionAttempt(
     val answer: RuleAnswer<List<Any?>?>,
     val states: ProviderReadState,
-)
+    val missing: RuleInput?,
+) {
+    fun resolution() = RuleResolution(answer, states.providers(), missing)
+}
 
 /** A coherent read set for external boundaries, shared by suspended resolution and source snapshots. */
 private class ProviderReadState {

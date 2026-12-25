@@ -83,7 +83,8 @@ data class WriteRun(
 }
 
 interface WriteContext {
-    val now: Instant
+    /** The time of this evaluation. A moment to store is counted from here. */
+    val now: kotlin.time.Instant
 
     /** Chance that stays the same when this write is predicted, tried again or sent again. */
     val random: Random

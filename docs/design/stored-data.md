@@ -325,7 +325,7 @@ Legacy timed, cron, countdown, and per session data needs no special storage. A 
 
 ## Due
 
-**Node 7, planned.** The Kotlin side of [durable occurrences](node-7.md#durable-occurrences), whose admission, cancellation and refusal rules apply here. Test overdue recovery, cancellation and rescheduling with an injected clock at the realm boundary. The game harness observes the player in normal time.
+**Built in node 7g.** The Kotlin side of [durable occurrences](node-7.md#durable-occurrences), whose admission, cancellation and refusal rules apply here. [`DeadlinesTest`](../../services/runtime/realm/src/test/kotlin/com/typewritermc/realm/storage/DeadlinesTest.kt) proves them with an injected clock, and [`StoredRepositoryTest`](../../services/runtime/realm/src/test/kotlin/com/typewritermc/realm/storage/StoredRepositoryTest.kt) that they survive closing and reopening the database.
 
 `Due` is durable time: a stored value with a time (decided 2026-11-04). It is an ordinary `@Key` stored type plus a core source:
 
@@ -334,7 +334,10 @@ interface Due : Stored {
     val at: Instant
 }
 
-data class Elapsed<D : Due>(val due: D) : Event
+data class Elapsed<D : Due>(
+    override val subscription: StoredSubscription,
+    val due: D,
+) : SubscribedEvent<StoredSubscription>
 ```
 
 A `Due` fires once. Without an `Elapsed` rule, the realm removes its row at that time, which is how a highlight ends itself. Recurrence belongs to a published [Calendar Event](node-7.md#durable-occurrences).
@@ -360,7 +363,15 @@ fun Elapsed<RewardDue>.pay() {
 }
 ```
 
-The realm is the clock. It keeps an index on `at` and wakes for the earliest one. Admission enqueues work with the fired value. The handler's writes, its work token and the removal of that `Due` row settle in one transaction, so replacing or clearing the row before then cancels the work.
+The realm is the clock. It keeps an index on `at` and looks once a second for the ones that passed, the earliest first. Admission enqueues work for that one deadline. The handler's writes, its work token and the removal of that `Due` row settle in one transaction.
+
+- **Replacing or clearing** the row deletes its deadline and its work in the same transaction, so a handler that is already running can no longer settle.
+- **Changing other fields** and keeping `at` keeps the deadline. The handler sees the row as it is when it runs.
+- **Storing it again** from its own handler is allowed for a later time. A time that has passed is refused, so a handler cannot repeat itself without end.
+- **A refused handler** leaves the row and keeps the reason. Nothing tries it again until the row gets another `at`, or is cleared and stored again.
+- **A missing input refuses.** When a required parameter of the handler has no value, such as the wallet a job pays into, the row stays and the reason names that parameter. The input arriving later does not bring the end back. Returning null is the way to end the row without a write.
+
+KSP rejects an `Elapsed` handler that does not return a transaction, and a maintained rule that returns a `Due`, because the realm would put it back when it ends.
 
 The realm reads `now` from a clock it is given, and a test can advance that clock (decided 2026-11-06 for [game verification](game-verification/README.md#obligations-on-typewriter)). The engine's clock is given to it the same way ([interactions.md](interactions.md#steps)). A test that waits on a timer advances the realm clock past `at` instead of waiting, and a future `Due` never counts as in flight work for its subject ([Who waits for a commit](#who-waits-for-a-commit)).
 

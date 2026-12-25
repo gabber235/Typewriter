@@ -250,7 +250,7 @@ A formula that fails counts as a failed handler and is logged; for a verdict tha
   ```
 
   A member who leaves stops being iterated; `Removed` cancels a suspended run for that member.
-- **Unresolved means not applicable.** If any parameter cannot be resolved, the handler does not run. Zero values skip it; many values run it once per value. While a protagonist is away, its live handlers simply do not apply.
+- **Unresolved means not applicable.** If any parameter cannot be resolved, the handler does not run. Zero values skip it; many values run it once per value. While a protagonist is away, its live handlers simply do not apply. The exception is `Elapsed<D>`, whose row would be lost: a missing input [refuses it](stored-data.md#due).
 - **Unresolvable at build time is an error.** KSP rejects a handler whose parameters can never resolve (for example a protagonist trait on an event with neither a protagonist nor a group subject).
 
 Variants (Java chat versus a Bedrock form) are chosen by the step when it starts, by adding a different stored value. There is no "most specific handler wins" rule.

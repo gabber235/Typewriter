@@ -2,6 +2,7 @@ package com.typewritermc.realm.storage
 
 import com.typewritermc.events.BoundRuleInputs
 import com.typewritermc.events.RuleAnswer
+import com.typewritermc.events.RuleInput
 import com.typewritermc.events.RuleProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,14 +96,19 @@ internal class StoredProviderStates(
     }
 }
 
-/** A durable worker never treats a disconnected or raced resolution as actual absence. */
+/**
+ * A durable worker never treats a disconnected or raced resolution as actual absence. An input that is really absent
+ * while it is required is given to [missing].
+ */
 internal suspend fun BoundRuleInputs.resolveStored(
     values: Map<String, Any?>,
     view: StoredView,
     providers: StoredProviderStates,
+    missing: (RuleInput) -> Unit = {},
 ): List<Any?>? {
     val resolved = resolveTracked(values)
     providers.capture(view, resolved.providers)
+    resolved.missing?.let(missing)
     return when (val answer = resolved.answer) {
         RuleAnswer.Pending -> throw StoredPending(emptySet())
         is RuleAnswer.Ready -> answer.value

@@ -18,6 +18,7 @@ import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.joinToCode
 import com.squareup.kotlinpoet.ksp.toClassName
@@ -29,6 +30,7 @@ import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.rawAnnotation
 import com.typewritermc.events.codegen.EnginePartProviderProcessor
+import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 import skirout.editor.v1.type_catalog.ValuePath
 import java.util.UUID
@@ -67,8 +69,45 @@ internal class StoredProcessor(
     private fun KSClassDeclaration.validStoredRecord(id: String) =
         Uuid.parseOrNull(id) != null && typeParameters.isEmpty() && Modifier.DATA in modifiers
 
+    /** One key of a stored value in generated code: a parameter of its accessor, and how that and a row give the key. */
+    private class StoredKey(
+        val name: String,
+        val type: TypeName,
+        val argument: CodeBlock,
+        val field: CodeBlock,
+    )
+
+    /** [key] as generated code names it, or null after reporting that it is neither an identity nor a set of them. */
+    private fun storedKey(key: KSValueParameter): StoredKey? {
+        val value = key.type.resolve()
+        val group = value.declaration.qualifiedName?.asString() == "kotlin.collections.Set"
+        val identity =
+            if (group) {
+                value.arguments
+                    .singleOrNull()
+                    ?.type
+                    ?.resolve()
+            } else {
+                value
+            }
+        if (value.isMarkedNullable || identity?.isIdentity() != true) {
+            logger.error("A stored key must be an identity or a set of identities.", key)
+            return null
+        }
+        val name = key.fieldName()
+        val kind = owner.nestedClass(if (group) "Group" else "One")
+        val copy = if (group) ".toSet()" else ""
+        return StoredKey(
+            name,
+            value.toTypeName(),
+            argument = CodeBlock.of("%S to %T(%N%L)", name, kind, name, copy),
+            field = CodeBlock.of("%S to %T(row.%N%L)", name, kind, name, copy),
+        )
+    }
+
     fun record(type: KSClassDeclaration) {
-        if (!type.implements(stored) || !seen.add(type.qualifiedName?.asString() ?: return)) return
+        if (!type.implements(stored) || type.rawAnnotation(TypewriterRecordContract::class) != null) return
+        if (!seen.add(type.qualifiedName?.asString() ?: return)) return
         val id = type.rawAnnotation(TypewriterType::class)?.argument("id") as? String
         if (id == null || !type.validStoredRecord(id)) {
             logger.error("A stored value must be a concrete data class with a Typewriter type id.", type)
@@ -86,31 +125,10 @@ internal class StoredProcessor(
                         ?.asString() == "$PACKAGE.Key"
                 }
             }
-        val arguments = mutableListOf<CodeBlock>()
-        val fields = mutableListOf<CodeBlock>()
-        for (key in keys) {
-            val value = key.type.resolve()
-            val group = value.declaration.qualifiedName?.asString() == "kotlin.collections.Set"
-            val identity =
-                if (group) {
-                    value.arguments
-                        .singleOrNull()
-                        ?.type
-                        ?.resolve()
-                } else {
-                    value
-                }
-            if (value.isMarkedNullable || identity?.isIdentity() != true) {
-                logger.error("A stored key must be an identity or a set of identities.", key)
-                return
-            }
-            val field = key.fieldName()
-            val kind = owner.nestedClass(if (group) "Group" else "One")
-            accessor.addParameter(field, value.toTypeName())
-            val copy = if (group) ".toSet()" else ""
-            arguments += CodeBlock.of("%S to %T(%N%L)", field, kind, field, copy)
-            fields += CodeBlock.of("%S to %T(row.%N%L)", field, kind, field, copy)
-        }
+        val storedKeys = keys.map { storedKey(it) ?: return }
+        val arguments = storedKeys.map { it.argument }
+        val fields = storedKeys.map { it.field }
+        storedKeys.forEach { accessor.addParameter(it.name, it.type) }
         accessor.addStatement(
             "return %T(%T(%T(%S), mapOf(%L), %T.%M)) { row -> mapOf(%L) }",
             settable,

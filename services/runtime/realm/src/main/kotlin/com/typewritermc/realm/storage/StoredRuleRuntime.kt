@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValuePath
+import java.time.Clock
 import kotlin.reflect.KClass
 import kotlin.reflect.KType
 
@@ -48,7 +49,14 @@ internal class StoredRuleRuntime private constructor(
     private val registration: RuleResultRegistration,
     private val providerStates: StoredProviderStates,
     private val keySpace: StoredRuleKeySpace,
+    private val clock: Clock,
 ) : AutoCloseable {
+    private val deadlines = policies.flatMapTo(linkedSetOf()) { it.deadlines }
+
+    /** The last second in which every passed deadline was admitted. */
+    @Volatile
+    private var admitted: Long? = null
+
     private val catalog = catalog
     private val codec = StoredCodec(this.catalog.checked, this.catalog.nativeBindings)
     private val shapes = parts.of(StoredShape::class).associateBy { it.type.classifier }
@@ -124,7 +132,19 @@ internal class StoredRuleRuntime private constructor(
         return repository.installScans(publication, allScans.keys, allScans, receivers)
     }
 
-    suspend fun step(): Boolean = maintenance.step()
+    suspend fun step(): Boolean {
+        val admitted = admitDeadlines(DEADLINE_PAGE)
+        return maintenance.step() || admitted
+    }
+
+    /** Deadlines count in seconds, so one look a second is enough, also for one that was stored meanwhile. */
+    private fun admitDeadlines(limit: Int): Boolean {
+        val now = clock.instant()
+        if (deadlines.isEmpty() || now.epochSecond == admitted) return false
+        val passed = repository.admitDeadlines(deadlines, now, limit)
+        if (passed < limit) admitted = now.epochSecond
+        return passed > 0
+    }
 
     override fun close() {
         val closing: List<AutoCloseable> = policies.asReversed() + listOf(providerStates, registration, parts, catalog)
@@ -339,6 +359,9 @@ internal class StoredRuleRuntime private constructor(
 
     companion object {
         private const val SCAN_PREFIX = "stored-rule:"
+
+        /** The most passed deadlines one turn admits. */
+        private const val DEADLINE_PAGE = 128
         private const val REFRESH_PREFIX = "stored-refresh:"
 
         operator fun invoke(
@@ -346,7 +369,7 @@ internal class StoredRuleRuntime private constructor(
             catalog: RealmCatalogLease,
             published: (suspend (String, RealmCatalogLease) -> ExecutionValues)? = null,
             policies: List<StoredWorkPolicy> = emptyList(),
-            clock: java.time.Clock = java.time.Clock.systemUTC(),
+            clock: Clock = Clock.systemUTC(),
         ): StoredRuleRuntime {
             val retained = catalog.retain() as RealmCatalogLease
             val codec = StoredCodec(retained.checked, retained.nativeBindings)
@@ -392,6 +415,7 @@ internal class StoredRuleRuntime private constructor(
                     installed,
                     states,
                     keySpace,
+                    clock,
                 ).also { it.activate() }
             }.getOrElse { failure ->
                 providerStates?.let { runCatching { it.close() }.exceptionOrNull()?.let(failure::addSuppressed) }

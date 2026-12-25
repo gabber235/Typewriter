@@ -1,10 +1,9 @@
 package com.typewritermc.stored
 
 import com.typewritermc.formula.stableRandom
-import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
+import kotlin.time.Instant
 
 /** Facts for optimistic validation and the final values to install atomically. Null represents an absent row. */
 data class EvaluatedWrite(
@@ -34,7 +33,7 @@ class WriteEvaluation(
     constructor(snapshot: Map<Place, Any?>, run: WriteRun = WriteRun.first()) : this(snapshot::get, run)
 
     /** Whole milliseconds, as a stored moment keeps, so Kotlin and formulas of one write see the same time. */
-    private val now = run.now.truncatedTo(ChronoUnit.MILLIS)
+    private val now = Instant.fromEpochMilliseconds(run.now.toEpochMilli())
     private val proposed = mutableMapOf<Place, Any?>()
 
     private fun current(place: Place): Any? = proposed.getOrElsePresent(place) { load(place) }

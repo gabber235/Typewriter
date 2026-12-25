@@ -107,6 +107,7 @@ val RuleProviderStateTest by testSuite {
             )
         val resolution = bound.resolveTracked(emptyMap())
         resolution.answer shouldBe RuleAnswer.Ready(null)
+        resolution.missing shouldBe RuleInput("absent", typeOf<String>())
         resolution.providers shouldBe mapOf("absent" to RuleAnswer.Ready("absent-0"))
     }
 
