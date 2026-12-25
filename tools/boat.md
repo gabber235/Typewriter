@@ -58,7 +58,8 @@ experimental-features = nix-command flakes
 extra-substituters = https://gabber235.cachix.org https://devenv.cachix.org
 extra-trusted-public-keys = gabber235.cachix.org-1:sXlzXx2H2hsyx+SA4NkiXhAVD4q0IgnditjhCEsBgXQ= devenv.cachix.org-1:w1cLUi8dv3hnoSPGAuibQv+f9TZLr6cv/Hm9XgU50cw=
 EOF
-nix profile add nixpkgs#devenv
+package=$(.github/actions/devenv/devenv-package.sh)
+nix profile add "$package"
 devenv shell -- true'
 ```
 

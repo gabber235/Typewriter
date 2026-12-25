@@ -20,7 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
-      - run: nix profile add nixpkgs#devenv
+      - run: |
+          package=$(.github/actions/devenv/devenv-package.sh)
+          nix profile add "$package"
       - run: devenv update flutter-overlay
       - id: bump
         uses: peter-evans/create-pull-request@v7

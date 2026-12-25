@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 /// What `.github/actions/devenv/cache-policy.sh` answers for a run: whether its jobs save the tool
 /// caches.
@@ -40,6 +40,110 @@ fn only_a_seeding_job_of_the_default_branch_saves_the_tool_caches() {
     assert!(saves("push", "refs/heads/develop"));
     assert!(saves("schedule", "refs/heads/develop"));
     assert!(saves("workflow_dispatch", "refs/heads/develop"));
+}
+
+fn devenv_package(checkout: &Path) -> Output {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    Command::new("bash")
+        .arg(root.join(".github/actions/devenv/devenv-package.sh"))
+        .current_dir(checkout)
+        .output()
+        .unwrap()
+}
+
+const LOCKED_REV: &str = "674a2028661e550a97400c1cc992b9cca9a668a1";
+
+/// A lock whose root takes `nixpkgs` from the node `nixpkgs_2`, beside another input's `nixpkgs`.
+fn devenv_lock() -> serde_json::Value {
+    let node = |rev: &str| {
+        serde_json::json!({
+            "locked": { "type": "github", "owner": "NixOS", "repo": "nixpkgs", "rev": rev },
+            "original": { "type": "github", "owner": "NixOS", "repo": "nixpkgs", "ref": "nixpkgs-unstable" },
+        })
+    };
+    serde_json::json!({
+        "nodes": {
+            "nixpkgs": node("c6886d43ba48ee635b6fdd0959ce725b4d72efd2"),
+            "nixpkgs_2": node(LOCKED_REV),
+            "root": { "inputs": { "nixpkgs": "nixpkgs_2" } },
+        },
+        "root": "root",
+        "version": 7,
+    })
+}
+
+/// CI once installed the newest devenv, so a nixpkgs that could not build it failed every run.
+#[test]
+fn ci_installs_devenv_from_the_nixpkgs_the_shell_is_locked_to() {
+    let checkout = tempfile::tempdir().unwrap();
+    fs::write(
+        checkout.path().join("devenv.lock"),
+        devenv_lock().to_string(),
+    )
+    .unwrap();
+
+    let output = devenv_package(checkout.path());
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        format!("github:NixOS/nixpkgs/{LOCKED_REV}#devenv")
+    );
+}
+
+#[test]
+fn a_lock_that_pins_no_nixpkgs_commit_names_no_devenv() {
+    let changed = |change: fn(&mut serde_json::Value)| {
+        let mut lock = devenv_lock();
+        change(&mut lock);
+        Some(lock.to_string())
+    };
+    let locks = [
+        ("missing", None),
+        ("empty", Some(String::new())),
+        ("not JSON", Some("<<<<<<< HEAD".to_owned())),
+        (
+            "without the input",
+            changed(|lock| lock["nodes"]["root"]["inputs"] = serde_json::json!({})),
+        ),
+        (
+            "without its node",
+            changed(|lock| lock["nodes"]["root"]["inputs"]["nixpkgs"] = "gone".into()),
+        ),
+        (
+            "without an owner",
+            changed(|lock| lock["nodes"]["nixpkgs_2"]["locked"]["owner"] = serde_json::Value::Null),
+        ),
+        (
+            "with an empty repository",
+            changed(|lock| lock["nodes"]["nixpkgs_2"]["locked"]["repo"] = "".into()),
+        ),
+        (
+            "without a commit",
+            changed(|lock| lock["nodes"]["nixpkgs_2"]["locked"]["rev"] = serde_json::Value::Null),
+        ),
+        (
+            "with an empty commit",
+            changed(|lock| lock["nodes"]["nixpkgs_2"]["locked"]["rev"] = "".into()),
+        ),
+        (
+            "with a branch",
+            changed(|lock| lock["nodes"]["nixpkgs_2"]["locked"]["rev"] = "nixpkgs-unstable".into()),
+        ),
+    ];
+    for (name, lock) in locks {
+        let checkout = tempfile::tempdir().unwrap();
+        if let Some(lock) = lock {
+            fs::write(checkout.path().join("devenv.lock"), lock).unwrap();
+        }
+        let output = devenv_package(checkout.path());
+        assert_eq!(output.status.code(), Some(1), "{name}: {output:?}");
+        assert!(output.stdout.is_empty(), "{name}: {output:?}");
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            error.contains("::error::devenv.lock pins no nixpkgs commit"),
+            "{name}: {error}"
+        );
+    }
 }
 
 const PANEL_BUILDERS: [&str; 2] = [
