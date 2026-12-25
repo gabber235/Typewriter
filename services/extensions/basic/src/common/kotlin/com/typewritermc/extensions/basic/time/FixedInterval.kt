@@ -30,7 +30,7 @@ data class FixedInterval(
         return moment + (passed.coerceAtLeast(0) * every.inWholeMilliseconds).milliseconds
     }
 
-    private companion object {
+    internal companion object {
         val SHORTEST = 1.seconds
         val LONGEST = 36_500.days
     }

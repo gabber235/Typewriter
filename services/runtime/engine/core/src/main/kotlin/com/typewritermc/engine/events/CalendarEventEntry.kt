@@ -1,6 +1,7 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.discovery.Authoring
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequenceTriggers
@@ -9,6 +10,7 @@ import com.typewritermc.events.CalendarSubscriber
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Rule
 import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.expression.literal
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
@@ -50,4 +52,21 @@ data class CalendarMoment<S : Any>(
 @Rule
 suspend fun CalendarMoment<CalendarEventEntry>.start(entry: Candidate<CalendarEventEntry>) {
     entry.follow(refused?.let(::Refused) ?: Committed)
+}
+
+object CalendarEventInspector : Authoring {
+    val calendarEventView =
+        CalendarEventEntryDefinition.presentation {
+            name()
+            schedule {
+                label("Schedule")
+                description(literal("When the changes run, again and again."))
+                // No kinds are named, so a schedule another extension adds can be chosen too.
+                polymorphicInput {
+                    placeholder("Choose a schedule")
+                    searchHint("Search schedules")
+                }
+            }
+            remainingFields()
+        }
 }

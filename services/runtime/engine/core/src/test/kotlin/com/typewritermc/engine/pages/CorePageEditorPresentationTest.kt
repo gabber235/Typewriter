@@ -2,6 +2,8 @@ package com.typewritermc.engine.pages
 
 import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.TimelineEntryPlacementDefinition
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.root
 import com.typewritermc.discovery.GENERATED_PROVIDER_INDEX_PATH
 import com.typewritermc.discovery.GeneratedPresentationProvider
 import com.typewritermc.discovery.GeneratedProviderIndex
@@ -9,6 +11,7 @@ import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.ProviderOrigin
 import com.typewritermc.discovery.contributionKey
+import com.typewritermc.engine.events.CalendarEventEntryDefinition
 import com.typewritermc.engine.pages.testing.REMAINING_FIELDS
 import com.typewritermc.engine.pages.testing.corePageProviderInstance
 import com.typewritermc.engine.pages.testing.defaultPresentation
@@ -30,6 +33,7 @@ import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -40,6 +44,7 @@ import skirout.editor.v1.presentation.ResourcesLayout
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DeclarationOwner
 import skirout.editor.v1.type_catalog.TypeDefinition
+import skirout.editor.v1.type_catalog.ValuePath
 import java.util.Collections
 
 val CorePageEditorPresentationTest by testSuite {
@@ -61,6 +66,7 @@ val CorePageEditorPresentationTest by testSuite {
                 it.kind == GeneratedProviderKind.Presentation &&
                     (
                         it.providerClass.startsWith("com.typewritermc.engine.pages.") ||
+                            it.providerClass.startsWith("com.typewritermc.engine.events.") ||
                             it.providerClass.contains("PlacementSdkProvider_")
                     )
             }.associate { entry ->
@@ -114,6 +120,24 @@ val CorePageEditorPresentationTest by testSuite {
             placementRequest.presentationId?.namespace shouldBe placementSelection.descriptor.id.namespace
             placementRequest.presentationId?.name shouldBe placementSelection.descriptor.id.name
         }
+    }
+
+    test("a calendar event lets the creator choose among every kind of schedule that is installed") {
+        val checked = (catalog.resolve(CalendarEventEntryDefinition.use.use) as Resolution.Ready).value
+        val selected = registry.select(PresentationRole.INSPECTOR, checked).shouldBeInstanceOf<PresentationSelection.Selected>()
+        val schedule =
+            providers
+                .getValue(selected.descriptor)
+                .build(PresentationBuildBinding(checked.presentationTemplate(), PresentationRole.INSPECTOR))
+                .layout
+                .flattened()
+                .filterIsInstance<PresentationElement.PolymorphicInputWrapper>()
+                .single()
+                .value
+
+        schedule.control.binding.path shouldBe ValuePath.root.field("schedule")
+        // Naming kinds here would leave out those another extension adds.
+        schedule.concreteTypes.shouldBeEmpty()
     }
 
     listOf(

@@ -23,7 +23,9 @@ extension _PortableStructuredInputRendering
   ) {
     final current = childScope.read(control.control.binding);
     final actual = current?.authoredActualType;
-    final choices = control.concreteTypes.toList(growable: false);
+    final choices = control.concreteTypes.isEmpty
+        ? _knownConcreteTypes(control.control.binding, childScope)
+        : control.concreteTypes.toList(growable: false);
     final selectedIndex = choices.indexWhere((candidate) {
       return switch (candidate.concreteType) {
         skir.TypeUse_namedWrapper(:final value) => value == actual,
@@ -173,6 +175,60 @@ extension _PortableStructuredInputRendering
           ),
       ],
     );
+  }
+
+  /// Every record type the catalog knows for the open type declared at
+  /// [reference], by name, each shown by its own default presentation, so a
+  /// type another extension adds is a choice too. As when creating a value, a
+  /// type without fields is not offered; nor is one whose arguments are still
+  /// to be chosen.
+  List<skir.ConcreteTypePresentation> _knownConcreteTypes(
+    skir.BindingRef reference,
+    PortablePresentationScope childScope,
+  ) {
+    final catalog = childScope.catalog;
+    final declared = childScope.expectedType(reference).withoutNullableWrappers;
+    if (catalog == null || declared is! skir.TypeUse_namedWrapper) {
+      return const [];
+    }
+    final form = switch (catalog
+        .published(declared.value.definition)
+        ?.definition
+        .representation) {
+      skir.RepresentationTemplate_recordWrapper(:final value) => value.form,
+      _ => null,
+    };
+    if (form != skir.RecordForm.open) return const [];
+    final uses = [
+      for (final selection in catalog.concreteRecordSelections(
+        selectionOfUse(declared.value),
+      ))
+        if (catalog.completeUse(selection) case final complete?)
+          skir.TypeUse.wrapNamed(complete),
+    ].where((use) => catalog.isReadableAs(use, declared));
+    return [
+      for (final use in uses.sortedBy(catalog.typeUseName))
+        skir.ConcreteTypePresentation(
+          concreteType: use,
+          label: skir.ExpressionNode.wrapLiteral(
+            skir.DataValue.wrapStringValue(catalog.typeUseName(use)),
+          ),
+          presentation: skir.PresentationNode(
+            nodeId: "${node.nodeId}.value",
+            properties: skir.PresentationProperties.defaultInstance,
+            element: skir.PresentationElement.createDefaultPresentation(
+              control: _generatedControl(
+                skir.BindingRef(
+                  bindingId: configuredValueBindingId,
+                  path: editorRootPath,
+                ),
+              ),
+              presentationId: null,
+            ),
+            header: null,
+          ),
+        ),
+    ];
   }
 
   Widget _renderRecordInput(
