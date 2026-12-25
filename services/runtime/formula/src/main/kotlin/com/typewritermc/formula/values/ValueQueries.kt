@@ -7,6 +7,7 @@ import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedFormula
+import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.check
 import com.typewritermc.formula.check.checkChanges
 import com.typewritermc.formula.eval.Evaluation
@@ -77,21 +78,32 @@ data class CheckFormula(
     override fun compute(): CheckedFormula? {
         val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.at == at } ?: return null
         if (site.computedAtFunction) return null
-        return with(SourceFormulaEnvironment(at.takeIf { defaultsOf == null }, reads)) {
-            if (site.changes) {
-                val values = valuesOf(reads)
-                val writable =
-                    site.formula.references
-                        .mapNotNull { it.target }
-                        .filter { values.writable(it.toSkir()) }
-                        .toSet()
-                site.formula.checkChanges(writable, site.expected.context).formula
-            } else {
-                site.formula.check(site.expected)
-            }
-        }
+        return site.checked(at.takeIf { defaultsOf == null })
     }
 }
+
+/**
+ * Checks [formula], the stored one unless given, the way this position reads it: as changes where it holds changes,
+ * and as a value elsewhere. Names resolve from [place].
+ */
+context(reads: QueryReads<ValueSource>)
+fun FormulaSite.checked(
+    place: ValueLocation?,
+    formula: StoredFormula = this.formula,
+): CheckedFormula =
+    with(SourceFormulaEnvironment(place, reads)) {
+        if (changes) {
+            val values = valuesOf(reads)
+            val writable =
+                formula.references
+                    .mapNotNull { it.target }
+                    .filter { values.writable(it.toSkir()) }
+                    .toSet()
+            formula.checkChanges(writable, expected.context).formula
+        } else {
+            formula.check(expected)
+        }
+    }
 
 /**
  * The value at [at] with the [context] values its formula reads, keyed by both, after a formula's memo key

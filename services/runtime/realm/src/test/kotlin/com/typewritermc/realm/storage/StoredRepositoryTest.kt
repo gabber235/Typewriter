@@ -831,7 +831,7 @@ val StoredRepositoryTest by testSuite {
                     val view = store.view("publication", end.owners)
                     view.set(paid, JsonPrimitive((view.get(paid)?.jsonPrimitive?.int ?: 0) + 1))
                     view.set(address, null)
-                    view.arm(address, emptyMap())
+                    view.arm(address, mapOf("job" to null))
                     store.complete(end, view.result()) shouldBe true
                 }
             }

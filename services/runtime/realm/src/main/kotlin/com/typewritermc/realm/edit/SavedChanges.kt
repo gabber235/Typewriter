@@ -1,6 +1,5 @@
 package com.typewritermc.realm.edit
 
-import com.typewritermc.authoring.LocatedPortableValue
 import com.typewritermc.authoring.ValueReplacement
 import com.typewritermc.authoring.edit.insertionIndex
 import com.typewritermc.authoring.edit.itemsOrNull
@@ -8,7 +7,6 @@ import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.edit.withItems
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
-import com.typewritermc.authoring.locate
 import com.typewritermc.authoring.mapKey
 import com.typewritermc.authoring.mapValue
 import com.typewritermc.authoring.of
@@ -373,8 +371,6 @@ private fun List<ListItem>.placed(items: List<Pair<ListItem, ItemId?>>): List<Li
     }
     return result
 }
-
-private fun DataValue.valueAt(path: ValuePath): DataValue? = (locate(path) as? LocatedPortableValue.Value)?.value
 
 private fun AuthoringRecord.withRoot(replacement: ValueReplacement): AuthoringRecord? =
     ((replacement as? ValueReplacement.Replaced)?.value as? DataValue.RecordWrapper)?.let { copy(fields = it.value.fields) }

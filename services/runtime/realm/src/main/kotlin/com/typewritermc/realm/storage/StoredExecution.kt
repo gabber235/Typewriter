@@ -30,17 +30,7 @@ internal fun StoredView.execute(
         codec.ledger(execution, run) { place ->
             get(place.address())?.let { DataValue.serializer.fromJson(it) }
         }
-    val result =
-        try {
-            codec.evaluate(call, evaluation)
-        } catch (failure: IllegalArgumentException) {
-            require(false, failure.message ?: "Stored operation is unavailable")
-            return
-        } catch (failure: IllegalStateException) {
-            if (failure is CancellationException) throw failure
-            require(false, failure.message ?: "Stored operation is unavailable")
-            return
-        }
+    val result = answered { codec.evaluate(call, evaluation) } ?: return
     result.refusal?.let { require(false, it.message) }
     val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, result.changes) }
     result.changes.forEach { (place, value) ->
@@ -49,6 +39,7 @@ internal fun StoredView.execute(
         if (occurrence) requireExistingOwners(address) else requireSubmittedOwners(address)
         set(address, payload)
         armDue(codec, place, value)
+        execution?.let { armEvents(it, address, place, value) }
     }
     subscribed?.bind()
 }
@@ -61,7 +52,19 @@ private fun StoredView.armDue(
 ) {
     if (!codec.isDue(place.declaration)) return
     val address = codec.wire(place).address()
-    arm(address, listOfNotNull(value as Due?).associate { address.dueSubscription to it.at.toJavaInstant() })
+    arm(address, mapOf(address.dueSubscription to (value as Due?)?.at?.toJavaInstant()))
+}
+
+/** Every event that waits for a moment this variable says waits for what [value] says. One it cannot read refuses the write. */
+private fun StoredView.armEvents(
+    execution: ExecutionValues,
+    address: StoredAddress,
+    place: Place,
+    value: Any?,
+) {
+    val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return
+    val events = execution.waitingFor(variable).ifEmpty { return }
+    answered { events.associate { it.encoded to it.moment(execution, value) } }?.let { arm(address, it) }
 }
 
 /** The [changes] of variables that entries follow. Create it before the changes are set, and [bind] it after. */

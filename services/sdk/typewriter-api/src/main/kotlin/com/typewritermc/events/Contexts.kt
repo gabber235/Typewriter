@@ -20,3 +20,11 @@ interface VariableContext<T> : InteractionContext {
     val value: T
     val previous: T
 }
+
+/**
+ * What the changes of an entry about a deadline read: the value whose moment has passed, as it is when they run, beside
+ * the player it is kept for.
+ */
+interface DeadlineContext<T> : InteractionContext {
+    val value: T
+}

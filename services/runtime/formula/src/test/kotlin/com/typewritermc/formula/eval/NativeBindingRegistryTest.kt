@@ -31,7 +31,11 @@ import com.typewritermc.formula.testing.SettingsDefinition
 import com.typewritermc.formula.testing.binding
 import com.typewritermc.formula.testing.checkedUse
 import com.typewritermc.formula.testing.construct
+import com.typewritermc.formula.testing.listType
+import com.typewritermc.formula.testing.parcelUse
 import com.typewritermc.formula.testing.prizeUse
+import com.typewritermc.formula.testing.routeUse
+import com.typewritermc.formula.testing.stageUse
 import com.typewritermc.formula.testing.valuesResolving
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.StandardTypes
@@ -79,6 +83,31 @@ val NativeBindingRegistryTest by testSuite {
     test("a content record round trips through its portable binding") {
         val prize = RecordValue(prizeUse, mapOf("gold" to 5))
         binding(prizeUse).toValueAny(binding(prizeUse).fromValueAny(prize, plain), plain) shouldBe prize
+    }
+
+    test("a content record a formula built is stored, and reads back as the same record") {
+        fun parcel(
+            stage: String,
+            route: Any,
+        ) = RecordValue(
+            parcelUse,
+            mapOf(
+                "prize" to RecordValue(prizeUse, mapOf("gold" to 5)),
+                "stage" to NamedValue(checkNotNull(stageUse.named).definition.member(stage).use(), Unit),
+                "route" to route,
+            ),
+        )
+        val routes = checkNotNull(routeUse.named).definition
+        val pickup = parcel("Packed", NamedValue(routes.member("Pickup").use(), Unit))
+        val post = parcel("Sent", RecordValue(routes.member("Post").use(), mapOf("days" to 3)))
+
+        for ((type, value) in listOf(parcelUse to pickup, parcelUse to post, listType(parcelUse) to listOf(pickup, post))) {
+            @Suppress("UNCHECKED_CAST")
+            val codec = binding(type) as NativeBinding<Any?>
+            val stored = codec.encode(codec.fromValueAny(value, plain))
+            val complete = checkedUse(type).complete(stored).shouldBeInstanceOf<CompletenessResult.Complete>()
+            codec.toValueAny(codec.decode(complete.value), plain) shouldBe value
+        }
     }
 
     test("a Var field crosses as a Var.Value of its value, and back as its value") {

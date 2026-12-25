@@ -210,7 +210,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 ## D
 
-**Deadline Event**: event entry that runs once at the instant it reads from a stored variable, also with nobody online. See [node-7.md](node-7.md#durable-occurrences).
+**Deadline Event**: event entry that runs once at the instant it reads from a stored variable, also with nobody online. See [stored-data.md](stored-data.md#waiting-for-a-moment-in-a-variable).
 
 **Decision phase**: the phase of handlers returning a `Verdict`; pure, never suspending, taking part in allow, deny, change, or pass. See [events-and-handlers.md](events-and-handlers.md#return-value-decides-the-phase).
 

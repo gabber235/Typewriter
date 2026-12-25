@@ -467,13 +467,19 @@ class FormulaPageBuilder internal constructor(
     fun customType(
         name: String,
         build: TypeDefinitionBuilder.() -> Unit,
-    ): ResourceId = declared(name, declares { record(build = build) }) { typeUse to Type(it.use) }
+    ): ResourceId = customType(name, declares { record(build = build) })
+
+    /** A Definition named [name] holding the custom type [type] declares, such as a union. */
+    fun customType(
+        name: String,
+        type: ContentTypes,
+    ): ResourceId = declared(name, type) { typeUse to Type(it.use) }
 
     /** A Definition named [name] holding the type [of], an alias its users name by its value field. */
     fun alias(
         name: String,
         of: TypeUse,
-    ): ResourceId = declared(name, plainType(of)) { typeUse to Type(it.use) }
+    ): ResourceId = customType(name, plainType(of))
 
     /** A FixtureStaticEntry named [name] under [key], a real entry next to the Definitions. */
     fun smith(

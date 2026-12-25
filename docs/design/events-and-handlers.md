@@ -456,7 +456,7 @@ interface Triggerable : Linking {
 }
 ```
 
-`Linking` alone is an entry whose changes something else makes, such as a [variable event](stored-data.md#reacting-to-a-variable) on the realm. It starts its links from the result it is told: `entry.follow(result)`.
+`Linking` alone is an entry whose changes something else makes, such as a [variable event](stored-data.md#reacting-to-a-variable) or a [deadline event](stored-data.md#waiting-for-a-moment-in-a-variable) on the realm. It starts its links from the result it is told: `entry.follow(result)`.
 
 `changes` replaces legacy modifiers. `refused` links fire when the changes are refused; the triggers do not fire then, and the event result is `Failed(reason)` ([stored-data.md](stored-data.md#which-fields-are-guarded)). Two styles:
 

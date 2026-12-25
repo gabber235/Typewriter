@@ -2,6 +2,8 @@ package com.typewritermc.engine.stored
 
 import com.typewritermc.authoring.root
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.events.DeadlineEventEntry
+import com.typewritermc.engine.events.DeadlinePassed
 import com.typewritermc.engine.events.VariableChanged
 import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.events.Event
@@ -11,6 +13,7 @@ import com.typewritermc.events.RuleInput
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
+import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
@@ -87,7 +90,9 @@ internal fun EngineStoredData.sources(
                     }
                 }
         }
-    return listOf(source(Added::class), source(Changed::class), source(Removed::class), variableSource(scope, published))
+    return listOf(source(Added::class), source(Changed::class), source(Removed::class)) +
+        outcomeSource(scope, published, VariableChanged::class, VariableEventEntry::class, ::VariableChanged) +
+        outcomeSource(scope, published, DeadlinePassed::class, DeadlineEventEntry::class, ::DeadlinePassed)
 }
 
 internal fun StoredShape<*>.subjects(held: Set<Identity>): Set<Identity?> =
@@ -110,17 +115,20 @@ private fun StoredShape<*>.queries(key: EventKey<StoredSubscription>): Set<Place
     }
 }
 
-/** Tells a held player what the realm made of a change of the variable an entry follows. */
-private fun EngineStoredData.variableSource(
+/** Tells a held player what the realm made of the work it did for an entry of type [S]. */
+private fun <E : SubscribedEvent<*>, S : Entry> EngineStoredData.outcomeSource(
     scope: CoroutineScope,
     published: (ResourceIdentity<Entry>) -> Entry?,
-) = object : Source<VariableChanged<*>, VariableEventEntry<*>> {
-    override val event = VariableChanged::class
-    override val subscription = VariableEventEntry::class
+    seenAs: KClass<E>,
+    entries: KClass<S>,
+    seen: (S, Protagonist, String?) -> E,
+) = object : Source<E, S> {
+    override val event = seenAs
+    override val subscription = entries
 
-    override fun open(sink: Sink<VariableChanged<*>>) =
-        object : Serving<VariableEventEntry<*>> {
-            private val keys = ConcurrentHashMap.newKeySet<EventKey<VariableEventEntry<*>>>()
+    override fun open(sink: Sink<E>) =
+        object : Serving<S> {
+            private val keys = ConcurrentHashMap.newKeySet<EventKey<S>>()
             private val job = scope.launch { outcomes.collect(::tell) }
 
             private fun tell(outcome: StoredOutcome) {
@@ -128,14 +136,14 @@ private fun EngineStoredData.variableSource(
                 for (key in keys) {
                     val player = key.subject as? Protagonist ?: continue
                     if (key.subscription == entry && ownerKey(player) in outcome.owners) {
-                        sink.decide(VariableChanged(key.subscription, player, outcome.refused), null)
+                        sink.decide(seen(key.subscription, player, outcome.refused), null)
                     }
                 }
             }
 
             override fun changed(
-                opened: Set<EventKey<VariableEventEntry<*>>>,
-                closed: Set<EventKey<VariableEventEntry<*>>>,
+                opened: Set<EventKey<S>>,
+                closed: Set<EventKey<S>>,
             ) {
                 keys -= closed
                 keys += opened

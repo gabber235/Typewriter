@@ -24,6 +24,7 @@ import com.typewritermc.realm.operation.PreparationEvaluator
 import com.typewritermc.realm.publication.AuthoringAcceptance
 import com.typewritermc.realm.publication.CompiledArtifactProducerRegistry
 import com.typewritermc.realm.publication.CompiledRootStatuses
+import com.typewritermc.realm.publication.DeadlineReview
 import com.typewritermc.realm.publication.EngineImplementationSource
 import com.typewritermc.realm.publication.RealmPublicationCoordinator
 import com.typewritermc.realm.publication.RegisteredCompiledArtifactStore
@@ -153,6 +154,10 @@ internal class Realm(
             checks = checkRuntime
             val compiledContent = SurrealRegisteredCompiledContentRepository(connected)
             val compilation = CompiledArtifactProducerRegistry(listOf(ResourceGraphArtifactProducer))
+            val stored = StoredRepository(connected)
+            val execution =
+                com.typewritermc.realm.publication
+                    .PublishedExecution(compiledContent, host.sharedArtifacts)
             val publisher =
                 RealmPublicationCoordinator(
                     acceptance = AuthoringAcceptance(viewStore, checkRuntime),
@@ -165,6 +170,7 @@ internal class Realm(
                     engine = engine,
                     compilation = compilation,
                     results = compiledContent,
+                    deadlines = DeadlineReview(stored, execution),
                     findings = checkRuntime::findings,
                 )
             this.publication = publisher
@@ -184,10 +190,6 @@ internal class Realm(
             with(activeRegistrarScope) {
                 registrars.forEach { registrar -> registrar.register() }
             }
-            val execution =
-                com.typewritermc.realm.publication
-                    .PublishedExecution(compiledContent, host.sharedArtifacts)
-            val stored = StoredRepository(connected)
             val storedRules = catalogs.captureCurrent().use { StoredRuleRuntime(stored, it, published = execution::load) }
             storedRuntime = storedRules
             storedWorkers = maintainStored(stored, storedRules)

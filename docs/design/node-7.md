@@ -29,7 +29,8 @@ Declare a purse with default 0 and requirement `value >= 0` with the message “
 Declare Order(period, stage), initially an empty epoch range and Idle. Use a last
 free day (initially null) and a count of claimed goods (initially zero). Key all four
 variables by player. Set a positive price. Define freeToday(last, date) as
-`last == null || last < date`. Refusal follows the normal refused link or message.
+`last == null || (last ?: date) < date`, since a formula does not remember that
+`last` was compared with null. Refusal follows the normal refused link or message.
 No charge, deadline or allowance survives a refused order.
 
 ```kotlin
@@ -179,7 +180,8 @@ on the realm and which require a live player. Connecting a link never moves a wr
 1. **Variable Event.** Built, see [stored-data.md](stored-data.md#reacting-to-a-variable).
    A derived answer belongs in a definition. Keep atomic invariants in the
    originating Changes.
-2. **Deadline Event.** Select a variable and a pure expression from its value to
+2. **Deadline Event.** Built, see [stored-data.md](stored-data.md#waiting-for-a-moment-in-a-variable).
+   Select a variable and a pure expression from its value to
    an optional Instant. Apply the same deterministic restrictions as requirements,
    with value alone. No row or a null result means no deadline. The final row write
    updates its deadline atomically. Reject projection errors before committing.
@@ -189,6 +191,10 @@ on the realm and which require a live player. Connecting a link never moves a wr
    own source to disarm it. Reject an attempt by an elapsed handler to rearm itself
    immediately at another past instant. Reject cross-event cycles capable of
    repeatedly scheduling immediate work. An ordinary past deadline fires promptly.
+   Built as a refusal when the cycle closes, because stages that hand an order to each
+   other are fine while each waits for its time. Work carries the deadlines that led to
+   it since one was last armed for a future instant, each at most once. A write that arms
+   one of those for an instant that has passed is refused, also when that instant is `now`.
 3. **Calendar Event.** A published keyless subscription supplies the recurrence.
    No implicit loop over players. Use keyed deadlines for independent jobs.
 
@@ -270,7 +276,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a to 7f.
+Built so far, each as a PR stacked on the one before: 7a to 7h.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour
@@ -360,5 +366,8 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 
 ## Not proven
 
-- **Deadline Event (7h).** 7g made a `Due` a deadline subscription named after its type. Check that an
-  entry's subscription needs nothing else than another name and its own settlement.
+- **Deadline cost at scale (7g, 7h).** `realm-scale` measures editing and searching large books. It has no
+  stored values and no deadlines, so idle wakeups, backlog drain and delayed submissions are not measured.
+- **A cycle through an engine (7h).** The links of a Deadline Event can start an entry whose changes arm the same
+  deadline again. That write arrives as a new submission, which does not carry the deadlines behind it, so the
+  realm accepts it. With `now` it goes round about once a second while a player is there to start the links.

@@ -6,6 +6,8 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
+import com.typewritermc.events.DeadlineSubscriberDefinition
+import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
@@ -47,6 +49,7 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.fromValueAny
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
@@ -55,6 +58,7 @@ import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -133,15 +137,48 @@ class ExecutionValues(
 
     /** The entries that run for each change of a variable, by that variable. */
     val subscribers: Map<ResourceId, List<ResourceId>> by lazy {
+        byVariable(VariableSubscriberDefinition.id, VariableSubscriberFields.variable.path)
+    }
+
+    /** The entries that wait for a moment a variable says, by that variable. */
+    val waiting: Map<ResourceId, List<ResourceId>> by lazy {
+        byVariable(DeadlineSubscriberDefinition.id, DeadlineSubscriberFields.variable.path)
+    }
+
+    private fun byVariable(
+        type: TypeDefinitionId,
+        variable: ValuePath,
+    ): Map<ResourceId, List<ResourceId>> =
         records
-            .filterValues { catalog.isNominalSubtype(it.configuration.definition, VariableSubscriberDefinition.id) }
+            .filterValues { catalog.isNominalSubtype(it.configuration.definition, type) }
             .keys
             .sortedBy { it.value }
-            .groupBy { entry ->
-                (read(ValueLocation(resource = entry, path = VariableSubscriberFields.variable.path)) as? Ref<*, *>)?.target?.toSkir()
-            }.mapNotNull { (variable, entries) -> variable?.let { it to entries } }
+            .groupBy { entry -> (read(ValueLocation(resource = entry, path = variable)) as? Ref<*, *>)?.target?.toSkir() }
+            .mapNotNull { (followed, entries) -> followed?.let { it to entries } }
             .toMap()
-    }
+
+    /**
+     * The moment [entry] waits for while [variable] holds [value], or null when it waits for nothing. It reads this
+     * publication alone, so the same value always gives the same moment.
+     */
+    fun deadline(
+        entry: ResourceId,
+        variable: ResourceId,
+        value: Any,
+    ): Instant? =
+        read { reads ->
+            val type = checkNotNull(reads.read(NamedAs(variable)))
+            val at = ValueLocation(resource = entry, path = DeadlineSubscriberFields.deadline.path)
+            val environment = environment(reads)
+            when (val answer = reads.answerFor(at) { binding(type).toValueAny(value, environment) }) {
+                is Evaluation.Value -> environment.force(answer.value) as Instant?
+                is Evaluation.Failed -> error("The deadline of ${nameOf(entry)} could not be read: ${answer.reason}")
+                Evaluation.NotEvaluated -> error("The deadline of ${nameOf(entry)} could not be read: its formula has a problem")
+            }
+        }
+
+    /** The name a creator gave [resource], or its id when it has none. */
+    fun nameOf(resource: ResourceId): String = read { reads -> environment(reads).resourceName(resource.toResourceId()) }
 
     private val time: (() -> Instant)? = now?.let { { it } }
 

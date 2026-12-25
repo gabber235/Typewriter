@@ -4,9 +4,19 @@ import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.engine.events.changes
+import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.name
+import com.typewritermc.engine.pages.sequencePage
+import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.TextSpan
+import com.typewritermc.formula.Var
+import com.typewritermc.library.book
+import com.typewritermc.library.library
+import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.CountedHook
+import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.HookGate
 import com.typewritermc.realm.testing.commit
 import com.typewritermc.realm.testing.commitDefinition
@@ -50,6 +60,8 @@ import com.typewritermc.realm.testing.textUse
 import com.typewritermc.realm.testing.usagesOf
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.testing.routes.FixtureHappening
+import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.integer
@@ -98,6 +110,34 @@ val FormulaReferencesTest by testSuite {
     test("saving formula text fills a reference for each content name, at its span") {
         withSetup(page, catalog = catalog) { demo ->
             references(demo.total) shouldBe listOf(TextSpan(0, 11) to demo.baseReward, TextSpan(14, 19) to demo.bonus)
+        }
+    }
+
+    test("saving changes fills the references on both sides of an assignment") {
+        val named = linkedMapOf<String, ResourceId>()
+        val shop =
+            setup("references-changes") {
+                library {
+                    books.book("shop") {
+                        pages.staticPage("stock") {
+                            with(FormulaPageBuilder(elements, named)) {
+                                definition("price", intUse, 30)
+                                variable("purse")
+                            }
+                        }
+                        pages.sequencePage("counter") {
+                            elements
+                                .eventEntry<FixtureHappening>("buy", FixtureHappeningDefinition.id.use()) {
+                                    name("buy")
+                                    changes(Var.Computed(Formula("purse -= price")))
+                                }.id
+                                .toSkir()
+                        }
+                    }
+                }
+            }
+        withSetup(shop, catalog = routeFixtureCatalog) { buy ->
+            references(buy) shouldBe listOf(TextSpan(0, 5) to named["purse"], TextSpan(9, 14) to named["price"])
         }
     }
 
