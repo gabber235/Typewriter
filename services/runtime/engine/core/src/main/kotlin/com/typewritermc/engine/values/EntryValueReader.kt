@@ -3,12 +3,13 @@ package com.typewritermc.engine.values
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.events.ChainSeed
+import com.typewritermc.engine.events.seed
 import com.typewritermc.events.ConfigurationRoot
-import com.typewritermc.events.OccurrenceId
 import com.typewritermc.events.RecordRoot
 import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.Values
+import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
@@ -329,7 +330,7 @@ private fun RecordRoot.stored(path: ValuePath): DataValue? =
  * scope is of nothing that happens again.
  */
 private fun Values<*>?.run(): FormulaRun {
-    val id = if (this is Triggered) context.get(ChainSeed::class)?.chain else this?.context?.get(OccurrenceId::class)?.value
+    val id = if (this is Triggered) context.get(ChainSeed::class)?.chain else this?.context?.get(OccurrenceId::class)?.seed
     return id?.let(FormulaRun::Of) ?: FormulaRun.Once
 }
 

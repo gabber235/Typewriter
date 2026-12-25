@@ -6,9 +6,9 @@ import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.events.Emitter
 import com.typewritermc.events.InteractionContext
-import com.typewritermc.events.OccurrenceId
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.Values
+import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Identity
 import com.typewritermc.stored.Attempt

@@ -1,14 +1,13 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.events.Context
-import com.typewritermc.events.OccurrenceId
 import com.typewritermc.events.Triggered
+import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.stableId
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 /**
@@ -35,7 +34,7 @@ internal data class ChainSeed(
             occurrence: OccurrenceId,
             entry: ResourceIdentity<*>?,
             subject: Identity,
-        ) = ChainSeed(stableId(occurrence.value, entry?.toString().orEmpty(), subject.toString()))
+        ) = ChainSeed(stableId(occurrence.seed, entry?.toString().orEmpty(), subject.toString()))
     }
 }
 
@@ -49,9 +48,10 @@ internal val Context.carried: Set<Any> get() = all.filterNotTo(linkedSetOf()) { 
 fun Triggered<*>.random(): Random =
     stableRandom(checkNotNull(context.get(ChainSeed::class)) { "Only a step a chain started can draw." }.step)
 
-/** Names each event of one engine. One random name with a count behind it is unique without a new random name each time. */
-internal fun occurrenceIds(): () -> OccurrenceId {
-    val engine = UUID.randomUUID()
-    val started = AtomicLong()
-    return { OccurrenceId("$engine:${started.incrementAndGet()}") }
-}
+/** What the event with this id rolls from: the same on every engine it reaches, and another one for every event. */
+internal val OccurrenceId.seed: String
+    get() =
+        when (val from = source) {
+            is OccurrenceSource.Service -> stableId("service", from.id, run, id)
+            OccurrenceSource.RealmHost -> stableId("realm", run, id)
+        }

@@ -159,7 +159,7 @@ location including item IDs. Calls advance the stream. Re-evaluation restarts it
 Kotlin transaction code the same source. Allocate the submission identity before
 prediction and retain it through the outbox, conflicts and recovery. Distinguish
 event, chain, member and durable occurrence IDs, including each scheduled key and slot.
-Carry one event ID to remote handlers when 9a connects them. Use stable ordering for
+Remote handlers get the event ID that 9a carries. Use stable ordering for
 unordered candidates. No randomness in requirements. Warn for constant rolls, show the
 actual preview. No host RNG, hash iteration order or rerolls caused by retries.
 
@@ -170,7 +170,7 @@ with an explicit distinct or weighted draw, preserving changes and refused links
 repeat multiplicity, zero eligible outcomes and existing chain merging. A set of
 links alone cannot express repeated draws. Keep one tested selection implementation
 for data and links. Retire both old types with their callers. Node 8 adds watch
-subject seeds, 9a carries occurrence IDs remotely and 11 adds member seeds.
+subject seeds and 11 adds member seeds. Rolls use the occurrence IDs that 9a carries.
 
 ### Durable occurrences
 
@@ -352,7 +352,7 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 ## Handoffs and exclusions
 
 - Node 8 consumes clock reads for watched formulas and audiences. No polling all
-  players here. Node 9a transports occurrence identity. Node 10C needs the existing
+  players here. Node 9a carries occurrence identity, which rolls use. Node 10C needs the existing
   tracked reads. Node 11 supplies real guild subjects. Use global and player keys
   in current demos. Node 13 rebinds subscriptions per book instance and isolates timers.
 - Node 16 consumes the engine clock for elapsed step time. Node 18a consumes keyed

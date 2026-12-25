@@ -1,5 +1,7 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.delivery.testing.DeliveryEngine
+import com.typewritermc.engine.delivery.testing.shared
 import com.typewritermc.engine.events.testing.Duel
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.StepsReached
@@ -7,6 +9,7 @@ import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.verdict
+import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
@@ -23,14 +26,20 @@ import com.typewritermc.events.Param
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.pass
 import com.typewritermc.events.ruleType
+import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Session
+import com.typewritermc.identity.SessionId
+import com.typewritermc.services.libs.communicator.testing.KeyValueStore
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.seconds
 
 /** What an engine rolls: the same for one event or chain however often it is read, and again for the next. */
 val OccurrenceRollsTest by testSuite {
@@ -180,6 +189,86 @@ val OccurrenceRollsTest by testSuite {
             seen shouldHaveSize 3 * names.size
             seen.toSet() shouldHaveSize names.size
         }
+    }
+
+    /** Rules that keep what every coin gave for an event, and what a step it started drew. */
+    class Rolls {
+        val flips = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        val steps = CopyOnWriteArrayList<Pair<Boolean, Long>>()
+        val parts =
+            listOf(
+                after(Said::class, Param.Candidate(EventEntry::class.ruleType(), ofEvent = true)) { _, values -> flips += values.rolled() },
+                after(Said::class) { event, _ -> links(listOf("step")).fire(Context.EMPTY.with(event), event.protagonist) },
+                StepsReached { step -> steps += step.rolls() }.handler,
+            )
+    }
+    val flipped = FormulaPublication(saidEntry("step", coin), *coins.map { saidEntry(it, coin) }.toTypedArray()).content()
+
+    /** Checks that both engines rolled the same for each of [events] events, and each event apart from the others. */
+    fun agree(
+        here: Rolls,
+        there: Rolls,
+        events: Int,
+    ) {
+        here.flips shouldHaveSize events * (coins.size + 1)
+        there.flips shouldContainExactly here.flips
+        here.flips.chunked(coins.size + 1).toSet() shouldHaveSize events
+        here.steps shouldHaveSize events
+        there.steps shouldContainExactly here.steps
+        here.steps.map { it.second }.toSet() shouldHaveSize events
+    }
+
+    test("an event sent to another engine that holds its player rolls the same on both, and again for the next") {
+        val sessions = SessionHarness(KeyValueStore.Memory(testScope)).apply { createBucket() }
+        val here = Rolls()
+        val there = Rolls()
+        val first = DeliveryEngine.start(sessions, "engine-a", parts = here.parts)
+        val second = DeliveryEngine.start(sessions, "engine-b", parts = there.parts)
+        val session = sessions.player()
+        sessions.joined(first.engine, session)
+        sessions.joined(second.engine, Session(session.protagonist, SessionId("other")))
+        listOf(first, second).forEach { it.runtime.publish(flipped) }
+
+        repeat(2) {
+            first.runtime.emit(Said(session.protagonist, "hello"))
+            sessions.store.advance(2.seconds)
+        }
+
+        agree(here, there, events = 2)
+    }
+
+    test("an event another engine observes rolls the same there as where its source raised it, and again for the next") {
+        val sessions = SessionHarness(KeyValueStore.Memory(testScope)).apply { createBucket() }
+        val here = Rolls()
+        val there = Rolls()
+        val chat = plainSource(Said::class)
+        val source = DeliveryEngine.start(sessions, "engine-a", parts = here.parts + chat + shared(Said::class))
+        val reader = DeliveryEngine.start(sessions, "engine-b", parts = there.parts + shared(Said::class))
+        val session = sessions.player()
+        sessions.joined(source.engine, session)
+        sessions.joined(reader.engine, Session(session.protagonist, SessionId("panel")))
+        listOf(source, reader).forEach { it.runtime.publish(flipped) }
+        sessions.store.advance(SessionHarness.DEMAND_GRACE * 2)
+
+        repeat(2) {
+            chat.fire(Said(session.protagonist, "hello"))
+            sessions.store.advance(2.seconds)
+        }
+
+        agree(here, there, events = 2)
+    }
+
+    test("events with the same number roll apart when another engine, another run or the realm raised them") {
+        val engine = OccurrenceSource.Service("engine-a")
+        val raised =
+            listOf(
+                OccurrenceId(engine, "run 1", "local-1"),
+                OccurrenceId(engine, "run 2", "local-1"),
+                OccurrenceId(OccurrenceSource.Service("engine-b"), "run 1", "local-1"),
+                OccurrenceId(OccurrenceSource.RealmHost, "run 1", "local-1"),
+            )
+
+        raised.map { it.seed }.toSet() shouldHaveSize raised.size
     }
 }
 

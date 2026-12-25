@@ -442,7 +442,7 @@ Steps keep their context on the step (stored, so it survives server moves) and c
 
 ### The seed of a chain
 
-Every event gets an `OccurrenceId` from its `Sink`, or from the runtime when code emits it or a follow up raises it. It travels in the context of that event's handlers, never as an event field, and a chain keeps the one that started it. The first link a candidate fires turns it into the chain's seed: a stable id over the occurrence, the entry and the subject. From there:
+Every event gets an `OccurrenceId` from its `Sink`, or from the runtime when code emits it or a follow up raises it. It is the same id its [evidence](live-gameplay-and-editing.md) is recorded under, whether or not anybody inspects it, and an engine that receives or observes the event keeps it. It travels in the context of that event's handlers, never as an event field, and a chain keeps the one that started it. The first link a candidate fires turns it into the chain's seed: a stable id over the occurrence, the entry and the subject. From there:
 
 | What | Rolls |
 | --- | --- |

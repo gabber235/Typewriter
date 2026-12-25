@@ -52,7 +52,6 @@ import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
 import com.typewritermc.events.LiveWriter
 import com.typewritermc.events.MaintainedRule
-import com.typewritermc.events.OccurrenceId
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
@@ -79,7 +78,7 @@ import com.typewritermc.events.ruleType
 import com.typewritermc.evidence.EvidenceReasons
 import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.evidence.Inspection
-import com.typewritermc.evidence.OccurrenceId as EvidenceOccurrenceId
+import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.RunRefused
@@ -176,7 +175,8 @@ class ValueParts(
  * What it does with each occurrence and why it skips a rule goes to [evidence] as it happens. That reads nothing the
  * runtime did not read for itself, and never changes what follows.
  *
- * Each event gets its id from [occurrences] as it starts, which its entries and the chains it starts roll from.
+ * Each event is named as it is raised, and keeps its [OccurrenceId] on every engine it reaches. Its entries and the chains
+ * it starts roll from that name, whether or not anybody inspects it.
  * The composition root passes the host services explicitly so each runtime owns its observers.
  */
 @Suppress("LongParameterList")
@@ -194,7 +194,6 @@ class EventRuntime(
     private val observation: EngineObservation? = null,
     private val evidence: EngineEvidence,
     private val clock: Clock = Clock.systemUTC(),
-    private val occurrences: () -> OccurrenceId = occurrenceIds(),
 ) : AutoCloseable {
     private val window = VerdictWindow(ticks, answerWithin)
     private val dropped = DroppedEvents(openTelemetry)
@@ -300,7 +299,7 @@ class EventRuntime(
                 override fun subjectOf(event: Event) = this@EventRuntime.subjectOf(event)
 
                 override fun observed(
-                    id: EvidenceOccurrenceId,
+                    id: OccurrenceId,
                     event: Event,
                     origin: Origin?,
                 ) = this@EventRuntime.observed(id, event, origin)
@@ -593,11 +592,11 @@ class EventRuntime(
         lineage: Lineage,
     ) {
         val subject = subjectOf(event)
-        val context = occurring(event)
-        val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
-        if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage)
-        // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
         val raised = raised(event, lineage)
+        val context = occurring(event, raised)
+        val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
+        if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage, raised)
+        // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
         val here =
             holding.select(checkNotNull(subject), lineage.claimsOf(subject)) ?: return disconnected(event, subject, raised)
         if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject), raised)
@@ -611,13 +610,17 @@ class EventRuntime(
      */
     private fun startHere(event: Event) = emit(event, Lineage(here = subjectOf(event)))
 
-    /** What a chain about [event] carries when it starts: the event, and this happening of it. */
-    private fun occurring(event: Event): Context = Context.EMPTY.with(event).with(occurrences())
+    /** What a chain about [event] carries when it starts: the event, and which happening of it was [raised]. */
+    private fun occurring(
+        event: Event,
+        raised: OccurrenceEvidence,
+    ): Context = Context.EMPTY.with(event).with(raised.id)
 
     /** As [startHere], without waiting for a tick: [rechecks] finds a change of a live value after the tick it is about. */
     private fun tellNow(event: Event) {
         val lineage = Lineage(here = subjectOf(event))
-        queue(event, occurring(event), repeat = 0, lineage, raised(event, lineage), now = true)
+        val raised = raised(event, lineage)
+        queue(event, occurring(event, raised), repeat = 0, lineage, raised, now = true)
     }
 
     /**
@@ -632,9 +635,9 @@ class EventRuntime(
         context: Context,
         repeat: Int,
         lineage: Lineage,
+        raised: OccurrenceEvidence,
     ) {
         val subject = subjectOf(event)
-        val raised = raised(event, lineage)
         // What a leave starts about its subject runs whatever this engine holds, and nobody connects as an engine.
         if (subject == null || subject == lineage.here || subject == holding.engine) {
             return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()), raised)
@@ -737,7 +740,7 @@ class EventRuntime(
         event: Event,
         lineage: Lineage,
         raised: OccurrenceEvidence,
-        context: Context = occurring(event),
+        context: Context = occurring(event, raised),
     ): Handling? {
         val published = content
         val pin = lineage.publication?.let(::PublicationPin)
@@ -866,7 +869,7 @@ class EventRuntime(
      * of its subject this engine holds. Its live values and its outcome belong to that engine.
      */
     private fun observed(
-        id: EvidenceOccurrenceId,
+        id: OccurrenceId,
         event: Event,
         origin: Origin?,
     ) {
@@ -1084,7 +1087,8 @@ class EventRuntime(
                 }.forEach { linked ->
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
-                    start(TriggeredEvent(linked.id, linked.entry, subject), carried.with(seed.into(linked.id, repeat)), repeat, started)
+                    val begun = TriggeredEvent(linked.id, linked.entry, subject)
+                    start(begun, carried.with(seed.into(linked.id, repeat)), repeat, started, raised(begun, started))
                 }
         }
 
