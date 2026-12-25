@@ -28,6 +28,7 @@ import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
 import com.typewritermc.events.LiveRuleHost
 import com.typewritermc.events.MaintainedRule
+import com.typewritermc.events.OccurrenceId
 import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
@@ -86,6 +87,7 @@ import kotlin.time.TestTimeSource
  * ticks. With [stored] it has stored data that never connects. A decision inside a tick waits at most [answerWithin].
  * Its [evidence] stays within [limits], for whoever the parts permit. That and formulas read [clock], which moves only when
  * the test says so.
+ * Events are named in the order they happen, so a test rolls the same on every run.
  */
 class EventHarness(
     vararg parts: EnginePart,
@@ -118,6 +120,7 @@ class EventHarness(
             limits,
             clock,
         )
+    private val named = AtomicInteger()
     private val runtime =
         EventRuntime(
             EventParts(
@@ -143,6 +146,7 @@ class EventHarness(
             answerWithin,
             evidence = evidence,
             clock = clock,
+            occurrences = { OccurrenceId("event ${named.incrementAndGet()}") },
         )
 
     fun publish(vararg entries: PublishedEntry<*>) = runtime.publish(TestContent(entries.toList()))
