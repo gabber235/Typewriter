@@ -3,6 +3,7 @@ package com.typewritermc.realm.storage
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
@@ -66,12 +67,15 @@ internal class VariableEvents(
         val variable = (StoredDeclaration.serializer.fromJsonCode(address.declaration) as StoredDeclaration.ContentWrapper).value
         if (entry !in published.subscribers[variable.resource].orEmpty()) return
         val run = WriteRun(work.key, clock.instant())
-        val execution = published.seenBy(view, clock.evaluationTime())
+        val now = clock.evaluationTime()
+        // The book is asked about the player, while the entry rolls for this change.
+        val asked = published.seenBy(view, now)
+        val execution = published.seenBy(view, now, FormulaRun.Of(work.key))
         val change = Change(variable, address, work)
         val changes =
             view.answered {
                 val inputs = execution.inputs(change)
-                val applies = "protagonist" !in inputs || StoredFieldReads(execution, view).bookApplies(entry, inputs)
+                val applies = "protagonist" !in inputs || StoredFieldReads(asked, view).bookApplies(entry, inputs)
                 if (applies && execution.field(entry, VariableSubscriberFields.condition.path, inputs) == true) {
                     execution.field(entry, VariableSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
                 } else {

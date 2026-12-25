@@ -2,6 +2,7 @@ package com.typewritermc.formula
 
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.HexFormat
 import kotlin.random.Random
 
 /**
@@ -9,7 +10,12 @@ import kotlin.random.Random
  * every host and after a restart, and other names give unrelated ones. Anyone who knows the names can work the numbers
  * out, so it is not for secrets.
  */
-fun stableRandom(vararg identity: String): Random {
+fun stableRandom(vararg identity: String): Random = SplitMix(ByteBuffer.wrap(digestOf(identity)).getLong())
+
+/** One short name for whatever [identity] names, made as [stableRandom] is: the same names always give the same one. */
+fun stableId(vararg identity: String): String = HexFormat.of().formatHex(digestOf(identity), 0, ID_BYTES)
+
+private fun digestOf(identity: Array<out String>): ByteArray {
     val digest = MessageDigest.getInstance("SHA-256")
     identity.forEach { part ->
         val bytes = part.toByteArray()
@@ -17,8 +23,10 @@ fun stableRandom(vararg identity: String): Random {
         digest.update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
         digest.update(bytes)
     }
-    return SplitMix(ByteBuffer.wrap(digest.digest()).getLong())
+    return digest.digest()
 }
+
+private const val ID_BYTES = 16
 
 /** SplitMix64, whose bits are fixed by its definition. The generators Kotlin and Java seed may change with their version. */
 private class SplitMix(

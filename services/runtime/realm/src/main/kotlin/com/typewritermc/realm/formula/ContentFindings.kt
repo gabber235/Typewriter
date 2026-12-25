@@ -11,9 +11,11 @@ import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.Evaluate
+import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
+import com.typewritermc.formula.values.asked
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.realm.authoring.EngineCoverageOf
 import com.typewritermc.realm.authoring.RealmQuery
@@ -141,15 +143,27 @@ internal data class EntryFindings(
 }
 
 /**
- * What the formula at [holder] gives while it is written. One that reads the clock has no moment to answer for, so
- * whether it fails is unknown; values that read each other do so at any moment, so a sample one finds them.
+ * What the formula at [holder] gives while it is written. One that reads the clock has no moment to answer for, and one
+ * that rolls anew each time no event or chain, so whether it fails is unknown; values that read each other do so at any
+ * moment and for any roll, so a sample of both finds them.
  */
 context(reads: RealmReads)
 internal fun evaluationOf(holder: ValueLocation): Evaluation<Any?> {
-    val timeless = reads.read(Evaluate(holder))
-    if ((timeless as? Evaluation.Failed)?.reason != FormulaFailure.NoTime) return timeless
-    val sampled = reads.read(Evaluate(holder, now = SAMPLE_MOMENT))
-    return if ((sampled as? Evaluation.Failed)?.reason is FormulaFailure.Cycle) sampled else timeless
+    val written = reads.read(Evaluate(holder)).unlessKept(holder)
+    if (!written.waits) return written
+    val sampled = asked({ SAMPLE_MOMENT }, FormulaRun.Once) { now, run -> Evaluate(holder, now = now, run = run) }
+    return if ((sampled as? Evaluation.Failed)?.reason is FormulaFailure.Cycle) sampled else written
+}
+
+private val Evaluation<Any?>.waits: Boolean
+    get() = (this as? Evaluation.Failed)?.reason.let { it == FormulaFailure.NoTime || it == FormulaFailure.NoRun }
+
+/** This answer, or for a formula at [holder] that is asked once and kept, the one with the roll it keeps. */
+context(reads: RealmReads)
+private fun Evaluation<Any?>.unlessKept(holder: ValueLocation): Evaluation<Any?> {
+    if ((this as? Evaluation.Failed)?.reason != FormulaFailure.NoRun) return this
+    val site = reads.read(FormulasOf(holder.resource)).firstOrNull { it.holder == holder } ?: return this
+    return if (rollsAgain(site)) this else asked(null, FormulaRun.Once) { _, run -> Evaluate(holder, run = run) }
 }
 
 /**
@@ -175,7 +189,8 @@ private val SAMPLE_MOMENT = Instant.fromEpochSeconds(0)
 /** What a creator reads about a failed evaluation, or null when it did not fail by itself. */
 internal fun failureOf(evaluation: Evaluation<Any?>): String? =
     when (val reason = (evaluation as? Evaluation.Failed)?.reason) {
-        null, is FormulaFailure.Unfilled, is FormulaFailure.Dependency, is FormulaFailure.NoValue, FormulaFailure.NoTime -> null
+        null, is FormulaFailure.Unfilled, is FormulaFailure.Dependency, is FormulaFailure.NoValue -> null
+        FormulaFailure.NoTime, FormulaFailure.NoRun -> null
         is FormulaFailure.ProviderThrew -> "This formula failed: ${reason.message}"
         FormulaFailure.Overflow -> "This formula failed: a number got too large."
         FormulaFailure.DivisionByZero -> "This formula failed: it divides by zero."

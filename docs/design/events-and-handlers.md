@@ -407,7 +407,6 @@ Firing a link emits an ordinary `TriggeredEvent<E>(resource, entry, identity)` e
 
 ```kotlin
 entry.triggers.fire()
-entry.triggers.random(seed).fire()
 chosen.link.fire()
 ```
 
@@ -435,28 +434,57 @@ Forwarding is declared by the trigger type: the extension marks it forwardable.
 Context is a typed bag of produced records that always passes along the chain. It only grows.
 
 - **Entry records** are keyed by producing entry plus type (`smith_question.chosen.index`, short form `chosen.index` when only one is reachable). They are add only.
-- **Global records** are keyed by type only and describe the chain as a whole (random seed, interacting entity instance). They may be replaced (newest wins), never removed.
+- **Global records** are keyed by type only and describe the chain as a whole (its [seed](#the-seed-of-a-chain), the interacting entity instance). They may be replaced (newest wins), never removed.
 
 An entry declares what it produces through `produces { }` in its `dynamic()` ([formula-language.md](formula-language.md)); a Kotlin entry gets that call generated from its declaration. `fire` only accepts the declared record types and adds them to the context, and later formulas in the chain read them with checking and autocomplete (`chat.message`). When several paths reach an entry, a record is non null if every path provides it, otherwise nullable (`chat?.message`).
 
 Steps keep their context on the step (stored, so it survives server moves) and can add to it while running.
+
+### The seed of a chain
+
+Every event gets an `OccurrenceId` from its `Sink`, or from the runtime when code emits it or a follow up raises it. It is the same id its [evidence](live-gameplay-and-editing.md) is recorded under, whether or not anybody inspects it, and an engine that receives or observes the event keeps it. It travels in the context of that event's handlers, never as an event field, and a chain keeps the one that started it. The first link a candidate fires turns it into the chain's seed: a stable id over the occurrence, the entry and the subject. From there:
+
+| What | Rolls |
+| --- | --- |
+| Two entries on one event, or one entry for two players | Apart |
+| Fields read along one chain, also after a loop | The same |
+| `random()` in a handler, such as the draw of a gate | Again at each step |
+| One link fired several times by one step | Each start apart |
+| Equal starts of two events in one tick | They merge into one chain, which rolls as the first |
+
+The seed takes no part in the merge, so giving chains their own rolls does not split chains that merged before. The realm rolls the condition of a stored event from the key of its work.
 
 ### `Triggerable` and `complete`
 
 Entries that apply changes and fire links implement the core trait:
 
 ```kotlin
-interface Linking {
-    val triggers: ...
+interface Refusable {
     val refused: ...
 }
 
-interface Triggerable : Linking {
+interface Linking : Refusable {
+    val triggers: ...
+}
+
+interface Changing : Refusable {
     val changes: Var<Changes, InteractionContext>
 }
+
+interface Triggerable : Linking, Changing
 ```
 
 `Linking` alone is an entry whose changes something else makes, such as a [variable event](stored-data.md#reacting-to-a-variable), a [deadline event](stored-data.md#waiting-for-a-moment-in-a-variable) or a [calendar event](stored-data.md#running-on-a-schedule) on the realm. It starts its links from the result it is told: `entry.follow(result)`.
+
+`Changing` alone is an entry that picks where the chain goes, so it has no plain triggers. It hands over its pick: `complete(selected)` makes the changes and then starts what was selected, once for each time a link is in there. The random gate is one:
+
+| Random gate | Does |
+| --- | --- |
+| `links` | Each link with its weight. For each pick, the chance of a link is its weight out of the total weight of the links that can still be picked. A weight of 0 or less is never picked. |
+| `draw` | `Distinct` picks each link at most once, so each next pick is among the links that are left. `Repeated` picks among all of them each time, and starts a link once for each time it is picked. |
+| `amount` | How many it picks. Fewer when nothing is left to pick. A `Repeated` draw picks at most 512 (`MAX_REPEATED_PICKS`), which bounds the work when a formula gives a runaway amount. Asking for more is not refused. |
+
+The changes are made once for each time the gate runs, however many links it picks. With nothing to pick, they are still made and the chain ends. The gate picks with the same `weightedRandomOrNull` that formulas use, so there is one implementation of a weighted choice.
 
 `changes` replaces legacy modifiers. `refused` links fire when the changes are refused; the triggers do not fire then, and the event result is `Failed(reason)` ([stored-data.md](stored-data.md#which-fields-are-guarded)). Two styles:
 
@@ -475,7 +503,7 @@ Extra update fields (dialogue options) are applied the same way: `option.changes
 
 One shared entry serves almost every event (decided 2026-11-04 in the layer 10 rough design). An extension writes the event and its source; the entry, its editor, the filter, cancel, and the chain record come along. The filter is one boolean formula over the event, which is what the vision asks in place of criteria and how [items are already recognized](minecraft-types.md#recognizing-items). Filter fields generated from an event's fields do not work: only 13 of the 30 legacy events have no filter or a plain equal.
 
-`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension, with its `IntervalEventEntry` on `Tick` and its `SimpleMessageActionEntry`, `SimpleActionEntry`, `RandomTriggerGateEntry` and `WeightedRandomTriggerGateEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
+`EventEntry` and `CancelableEventEntry` run on the engine, over `PlayerJoin`, `PlayerChat` and `BlockBreak` from the basic extension, with its `IntervalEventEntry` on `Tick` and its `SimpleMessageActionEntry`, `SimpleActionEntry` and `RandomGateEntry`; what is not built yet is in [Event entries not proven](#event-entries-not-proven).
 
 ### End to end
 
@@ -607,7 +635,7 @@ Of the 30 legacy events, 24 use the shared entry. `PlayerDamaged`, `PlayerKillPl
 
 | Layer | Events | Actions |
 | --- | --- | --- |
-| 4 Events | `PlayerJoin`, `PlayerQuit`, `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `GroupTrigger`, `RandomTriggerGate`, `WeightedRandomTriggerGate` |
+| 4 Events | `PlayerJoin`, `PlayerQuit`, `PlayerChat` (legacy `ChatContainsText` is its entry with a condition on `event.message`), `BlockBreak` | `Simple`, `SimpleMessage`, `GroupTrigger`, `RandomGate` (legacy `RandomTriggerGate` and `WeightedRandomTriggerGate`) |
 | 5 Commands | `RunCommand`, `FireTrigger`, `DetectCommandRan` | `ConsoleCommand`, `PlayerCommand` |
 | 6 Stored data | | `BulkFactsReset`, `FactsPreset` |
 | 7 Time | | `Delayed`, `Repeat` |

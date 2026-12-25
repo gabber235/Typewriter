@@ -112,13 +112,15 @@ fun FormulaSite.checked(
  * evaluation failure becomes [Evaluation.Failed], so it is memoized and never escapes to a reader. A formula with
  * problems, an impure one, or one whose context [context] does not fill, as a realm leaves it empty, is not evaluated.
  *
- * Without [now], a formula that reads the clock fails with NoTime, and [timed] asks again with one.
+ * Without [now], a formula that reads the clock fails with NoTime, and without [run] one that rolls anew where it runs
+ * fails with NoRun. [asked] asks again with what is missing.
  */
 data class Evaluate(
     val at: ValueLocation,
     val context: Map<String, Any?> = emptyMap(),
     val defaultsOf: NamedTypeUse? = null,
     val now: Instant? = null,
+    val run: FormulaRun? = null,
 ) : Query<ValueSource, Evaluation<Any?>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): Evaluation<Any?> =
@@ -143,7 +145,8 @@ data class Evaluate(
             val parameters = site.expected.parameters.map { CheckedBinding.Named(it.name, it.type) }
             return Evaluation.Value(FunctionValue(checked.tree, parameters, locals, at))
         }
-        return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } }, at)) { checked.tree.evaluate(locals, at) }
+        val rolls = if (site.runs) run else FormulaRun.Once
+        return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } }, at, rolls)) { checked.tree.evaluate(locals, at) }
     }
 
     /** The plain value stored at [at], through the walk. A plain Var gives its value, which keeps T in its value field. */
@@ -230,11 +233,12 @@ data class ConfigurationDependencies(
     val terminal: ConfigurationContribution?,
 )
 
-/** What the sources of [cursor] give for its field. A source that reads the clock needs [now], as [Evaluate] does. */
+/** What the sources of [cursor] give for its field. A source may need [now] or [run], as [Evaluate] does. */
 data class EvaluateConfiguration(
     val cursor: ConfigurationCursor,
     val context: Map<String, Any?> = emptyMap(),
     val now: Instant? = null,
+    val run: FormulaRun? = null,
 ) : Query<ValueSource, Evaluation<Any?>> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): Evaluation<Any?> {
@@ -243,7 +247,7 @@ data class EvaluateConfiguration(
         val style = cursor.sources.style.named ?: return Evaluation.NotEvaluated
         val fallback = reads.read(ConfigurationDefault(style, at))
         val owner = fallback?.owner ?: style
-        val result = reads.read(Evaluate(fallback?.at ?: at, context, defaultsOf = owner, now = now))
+        val result = reads.read(Evaluate(fallback?.at ?: at, context, defaultsOf = owner, now = now, run = run))
         return if (result is Evaluation.Failed) result.copy(defaultsOf = owner) else result
     }
 
@@ -257,9 +261,9 @@ data class EvaluateConfiguration(
             } else {
                 context
             }
-        val result = evaluated(source.at, suppliedContext, time)
+        val result = evaluated(source.at, suppliedContext, time, run)
         if (result !is Evaluation.Value || source.projection.segments.isEmpty()) return result
-        val environment = SourceEvaluationEnvironment(reads, context, time)
+        val environment = SourceEvaluationEnvironment(reads, context, time, run = run)
         return try {
             var value = result.value
             for (segment in source.projection.segments) {

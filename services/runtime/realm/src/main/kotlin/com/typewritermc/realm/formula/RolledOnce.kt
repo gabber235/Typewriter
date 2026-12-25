@@ -3,6 +3,8 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.events.DeadlineSubscriberDefinition
+import com.typewritermc.events.StoredVariableDefinition
 import com.typewritermc.formula.check.CheckedExpression
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
@@ -11,8 +13,13 @@ import com.typewritermc.formula.check.ResourceRead
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.runs
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.library.BookDefinition
+import com.typewritermc.live.DecidesLiveDefinition
+import com.typewritermc.live.WatchedEntryDefinition
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.PathSegment
@@ -21,12 +28,13 @@ import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * The warning that the formula at [site] rolls where nothing makes it roll again, or null. Only changes roll anew, for
- * each write. A function's body rolls for whoever calls it, so the caller is warned.
+ * The warning that the formula at [site] rolls where nothing makes it roll again, or null. Changes roll anew for each
+ * write, and a field of an entry for each event or chain. A function's body rolls for whoever calls it, so the caller is
+ * warned.
  */
 context(reads: RealmReads)
 internal fun rolledOnce(site: FormulaSite): ContentFinding? {
-    if (site.changes || site.body) return null
+    if (site.changes || site.body || rollsAgain(site)) return null
     val checked = reads.read(CheckFormula(site.at))?.takeIf { it.problems.isEmpty() } ?: return null
     if (!checked.tree.rolls(mutableSetOf())) return null
     return ContentFinding(
@@ -36,6 +44,28 @@ internal fun rolledOnce(site: FormulaSite): ContentFinding? {
         severity = DiagnosticSeverity.WARNING,
     )
 }
+
+/**
+ * Whether each event or chain runs the formula at [site] anew. One that reads nothing of where it runs is the same for
+ * everyone, and what is asked about a player or a stored value alone keeps its answer.
+ */
+context(reads: RealmReads)
+internal fun rollsAgain(site: FormulaSite): Boolean {
+    if (!site.runs) return false
+    val authored = tracked()
+    val type = authored.configuredType(site.at.resource) ?: return false
+    return KEPT.none { authored.typeCatalog.isNominalSubtype(type, it) }
+}
+
+/** The types whose formulas are asked about a player or a stored value, never by an event or a chain. */
+private val KEPT =
+    listOf(
+        BookDefinition.id,
+        DecidesLiveDefinition.id,
+        WatchedEntryDefinition.id,
+        StoredVariableDefinition.id,
+        DeadlineSubscriberDefinition.id,
+    )
 
 /** Whether evaluating this can roll. [fields] are the fields read of its value, so a function kept in one is found. */
 context(reads: RealmReads)

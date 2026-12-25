@@ -175,6 +175,8 @@ class ValueParts(
  * What it does with each occurrence and why it skips a rule goes to [evidence] as it happens. That reads nothing the
  * runtime did not read for itself, and never changes what follows.
  *
+ * Each event is named as it is raised, and keeps its [OccurrenceId] on every engine it reaches. Its entries and the chains
+ * it starts roll from that name, whether or not anybody inspects it.
  * The composition root passes the host services explicitly so each runtime owns its observers.
  */
 @Suppress("LongParameterList")
@@ -590,11 +592,11 @@ class EventRuntime(
         lineage: Lineage,
     ) {
         val subject = subjectOf(event)
-        val context = Context.EMPTY.with(event)
-        val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
-        if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage)
-        // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
         val raised = raised(event, lineage)
+        val context = occurring(event, raised)
+        val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
+        if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage, raised)
+        // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
         val here =
             holding.select(checkNotNull(subject), lineage.claimsOf(subject)) ?: return disconnected(event, subject, raised)
         if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject), raised)
@@ -608,16 +610,24 @@ class EventRuntime(
      */
     private fun startHere(event: Event) = emit(event, Lineage(here = subjectOf(event)))
 
+    /** What a chain about [event] carries when it starts: the event, and which happening of it was [raised]. */
+    private fun occurring(
+        event: Event,
+        raised: OccurrenceEvidence,
+    ): Context = Context.EMPTY.with(event).with(raised.id)
+
     /** As [startHere], without waiting for a tick: [rechecks] finds a change of a live value after the tick it is about. */
     private fun tellNow(event: Event) {
         val lineage = Lineage(here = subjectOf(event))
-        queue(event, Context.EMPTY.with(event), repeat = 0, lineage, raised(event, lineage), now = true)
+        val raised = raised(event, lineage)
+        queue(event, occurring(event, raised), repeat = 0, lineage, raised, now = true)
     }
 
     /**
      * Queues [event] on this engine only, with the chain's [context] beside it, and drops it when this engine does not
-     * hold its subject. A start fired into an entry merges into an equal start with an equal context still parked,
-     * except that [repeat], the count of earlier equal starts in the same fire, keeps each repeat a run of its own.
+     * hold its subject. A start fired into an entry merges into an equal start still parked whose context carries the
+     * same, and rolls as that one does, except that [repeat], the count of earlier equal starts in the same fire, keeps
+     * each repeat a run of its own.
      * [lineage] is what the chain that starts it hands on.
      */
     private fun start(
@@ -625,9 +635,9 @@ class EventRuntime(
         context: Context,
         repeat: Int,
         lineage: Lineage,
+        raised: OccurrenceEvidence,
     ) {
         val subject = subjectOf(event)
-        val raised = raised(event, lineage)
         // What a leave starts about its subject runs whatever this engine holds, and nobody connects as an engine.
         if (subject == null || subject == lineage.here || subject == holding.engine) {
             return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()), raised)
@@ -673,7 +683,7 @@ class EventRuntime(
         raised: OccurrenceEvidence,
         now: Boolean = false,
     ) {
-        val key = if (event is TriggeredEvent<*>) listOf(event, context, repeat, lineage.publication, lineage.claims) else null
+        val key = if (event is TriggeredEvent<*>) listOf(event, context.carried, repeat, lineage.publication, lineage.claims) else null
         val subject = subjectOf(event)
         val run: suspend () -> Unit = execute@{
             if (subject != null && !holding.stillHolds(lineage.claims)) return@execute disconnected(event, subject, raised)
@@ -730,7 +740,7 @@ class EventRuntime(
         event: Event,
         lineage: Lineage,
         raised: OccurrenceEvidence,
-        context: Context = Context.EMPTY.with(event),
+        context: Context = occurring(event, raised),
     ): Handling? {
         val published = content
         val pin = lineage.publication?.let(::PublicationPin)
@@ -989,7 +999,7 @@ class EventRuntime(
         lineage: Lineage,
         report: Report? = null,
     ) = withContext(
-        ChainEmitter(handling.published, lineage.copy(causes = handling.evidence.asCause()), handling.evidence) +
+        ChainEmitter(handling.published, lineage.copy(causes = handling.evidence.asCause()), handling.evidence, handling.context) +
             (handling.pin ?: EmptyCoroutineContext),
     ) {
         followUps(handling, decision, report)
@@ -1019,12 +1029,14 @@ class EventRuntime(
 
     /**
      * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
-     * the publication the chain started with. Everything it starts gets the chain's [lineage].
+     * the publication the chain started with. Everything it starts gets the chain's [lineage], and rolls from what
+     * [running] carries when a handler fires with a context that does not say.
      */
     internal inner class ChainEmitter(
         val published: EngineContent,
         private val lineage: Lineage,
         private val evidence: OccurrenceEvidence,
+        private val running: Context,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
             val plan =
@@ -1059,6 +1071,9 @@ class EventRuntime(
         ) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
+            val occurrence = context.get(OccurrenceId::class) ?: checkNotNull(running.get(OccurrenceId::class))
+            val seed = context.get(ChainSeed::class) ?: running.get(ChainSeed::class) ?: ChainSeed.of(occurrence, null, subject)
+            val carried = context.with(occurrence)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
             targets
                 .mapNotNull { target ->
@@ -1072,7 +1087,8 @@ class EventRuntime(
                 }.forEach { linked ->
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
-                    start(TriggeredEvent(linked.id, linked.entry, subject), context, repeat, started)
+                    val begun = TriggeredEvent(linked.id, linked.entry, subject)
+                    start(begun, carried.with(seed.into(linked.id, repeat)), repeat, started, raised(begun, started))
                 }
         }
 

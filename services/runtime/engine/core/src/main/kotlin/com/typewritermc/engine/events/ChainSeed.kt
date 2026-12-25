@@ -1,0 +1,57 @@
+package com.typewritermc.engine.events
+
+import com.typewritermc.events.Context
+import com.typewritermc.events.Triggered
+import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.evidence.OccurrenceSource
+import com.typewritermc.formula.stableId
+import com.typewritermc.formula.stableRandom
+import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
+import kotlin.random.Random
+
+/**
+ * What a chain rolls from, as its [Context] carries it. [chain] stays the same along the chain, so a field gives the same
+ * however often the chain passes it. [step] is another one for every start, so an entry that draws for itself draws anew
+ * when the chain comes back to it.
+ */
+internal data class ChainSeed(
+    val chain: String,
+    val step: String = chain,
+) {
+    /** The seed of the start of [target]. Each start after the first of one link is a chain of its own from there. */
+    fun into(
+        target: ResourceIdentity<*>,
+        repeat: Int,
+    ): ChainSeed {
+        val next = stableId(step, target.toString(), repeat.toString())
+        return ChainSeed(if (repeat == 0) chain else next, next)
+    }
+
+    companion object {
+        /** The seed of the chain that [occurrence] starts for [subject], through [entry] when one started it. */
+        fun of(
+            occurrence: OccurrenceId,
+            entry: ResourceIdentity<*>?,
+            subject: Identity,
+        ) = ChainSeed(stableId(occurrence.seed, entry?.toString().orEmpty(), subject.toString()))
+    }
+}
+
+/** What this carries apart from what it rolls from. Starts that carry the same are equal, whichever event each came from. */
+internal val Context.carried: Set<Any> get() = all.filterNotTo(linkedSetOf()) { it is OccurrenceId || it is ChainSeed }
+
+/**
+ * What this step draws from: the same numbers for the same step of the same event, and others each time a chain starts
+ * the entry again. Every call starts over, so draw everything a step needs from one.
+ */
+fun Triggered<*>.random(): Random =
+    stableRandom(checkNotNull(context.get(ChainSeed::class)) { "Only a step a chain started can draw." }.step)
+
+/** What the event with this id rolls from: the same on every engine it reaches, and another one for every event. */
+internal val OccurrenceId.seed: String
+    get() =
+        when (val from = source) {
+            is OccurrenceSource.Service -> stableId("service", from.id, run, id)
+            OccurrenceSource.RealmHost -> stableId("realm", run, id)
+        }

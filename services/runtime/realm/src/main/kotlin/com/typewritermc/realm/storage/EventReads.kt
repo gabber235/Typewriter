@@ -1,6 +1,7 @@
 package com.typewritermc.realm.storage
 
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.StoredCodec
@@ -20,11 +21,12 @@ internal fun ExecutionValues.field(
     inputs: Map<String, Any?>,
 ): Any? = read(ValueLocation(resource = entry, path = path), inputs)
 
-/** This publication as the event that runs with [view] reads it at [now]. */
+/** This publication as the event that runs with [view] reads it at [now], with fields that roll from [rolls]. */
 internal fun ExecutionValues.seenBy(
     view: StoredView,
     now: Instant,
-): ExecutionValues = withStoredRows(now) { place -> view.fieldRow(place.address())?.let(DataValue.serializer::fromJson) }
+    rolls: FormulaRun = FormulaRun.Once,
+): ExecutionValues = withStoredRows(now, rolls) { place -> view.fieldRow(place.address())?.let(DataValue.serializer::fromJson) }
 
 /** Makes the [changes] of an event of [published], once for this [run]. */
 internal fun StoredView.make(

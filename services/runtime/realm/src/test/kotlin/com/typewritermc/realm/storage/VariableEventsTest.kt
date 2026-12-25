@@ -52,6 +52,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
@@ -129,6 +130,7 @@ private suspend fun hunting(
     name: String,
     trophies: List<Requirement<Int>> = emptyList(),
     start: Var<Int, DefinitionScope> = Var.Value(40),
+    rewarded: String = "previous < 100 and value >= 100",
     book: BookSetup.(Map<String, ResourceId>) -> Unit = {},
     body: suspend (Hunt) -> Unit,
 ) {
@@ -203,7 +205,7 @@ private suspend fun hunting(
                                 .variableEventEntry<Int>("hundred", intUse) {
                                     this.name("hundred")
                                     variable = stored.first
-                                    condition(Var.Computed(Formula("previous < 100 and value >= 100")))
+                                    condition(Var.Computed(Formula(rewarded)))
                                     changes(Var.Computed(Formula("everyone += value\ntrophies += 1")))
                                 }.id
                                 .toSkir()
@@ -264,6 +266,17 @@ val VariableEventsTest by testSuite {
                 shared("rounds") shouldBe 100
                 drain()
                 held("trophies") shouldBe 1
+            }
+        }
+    }
+
+    test("a condition that rolls does so again for every change") {
+        hunting("lucky", rewarded = "chance(0.5)") { hunt ->
+            hunt.onRealm {
+                val changes = 32
+                repeat(changes) { act("hunt") }
+                drain()
+                (held("trophies") as Int) shouldBeInRange 1..<changes
             }
         }
     }

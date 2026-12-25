@@ -86,6 +86,7 @@ import kotlin.time.TestTimeSource
  * ticks. With [stored] it has stored data that never connects. A decision inside a tick waits at most [answerWithin].
  * Its [evidence] stays within [limits], for whoever the parts permit. That and formulas read [clock], which moves only when
  * the test says so.
+ * Its evidence names events in the order they happen, so a test rolls the same on every run.
  */
 class EventHarness(
     vararg parts: EnginePart,

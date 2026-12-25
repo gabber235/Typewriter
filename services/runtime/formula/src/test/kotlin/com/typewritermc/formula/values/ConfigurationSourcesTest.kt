@@ -264,7 +264,7 @@ val ConfigurationSourcesTest by testSuite {
             val reads = graph.pin(GraphWork())
             (graph.read(EvaluateConfiguration(cursor)) as Evaluation.Failed).reason shouldBe
                 com.typewritermc.formula.FormulaFailure.NoTime
-            with(reads) { timed({ time }) { EvaluateConfiguration(cursor, now = it) } } shouldBe Evaluation.Value(42)
+            with(reads) { asked({ time }, run = null) { now, _ -> EvaluateConfiguration(cursor, now = now) } } shouldBe Evaluation.Value(42)
         }
 
         val score = functionUse(parameters = listOf("level" to int), result = int)

@@ -1,6 +1,7 @@
 package com.typewritermc.live
 
 import com.typewritermc.authoring.BoundPath
+import com.typewritermc.elements.Entry
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Identity
 import com.typewritermc.stored.Key
@@ -39,3 +40,9 @@ data class Watched<T>(
     @Key val subject: Identity,
     val value: T,
 ) : Live
+
+/**
+ * An entry with a formula that a handler watches through [Watched]. What that formula gives is kept for each player
+ * instead of asked again for each event, so a roll in it stays, and the creator is warned.
+ */
+interface WatchedEntry : Entry

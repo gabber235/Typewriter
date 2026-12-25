@@ -138,6 +138,8 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`Changes`**: the value type of an update field; an ordered list of change lines, a transaction written in formula text, that the entry commits with `attempt()`. See [stored-data.md](stored-data.md#changes-fields).
 
+**`Changing`**: core trait for entries that make their own `changes` before the chain goes on; alone, the entry picks its links itself, as the random gate does. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
+
 **`ChatHistory`**: `Runtime` holding a player's recent chat, including blocked messages, built on `HasChat`'s primitives. See [dialogue.md](dialogue.md#2-core-chat).
 
 **`ChatHold`**: hold with no data that says this chat is held; it blocks other chat. See [dialogue.md](dialogue.md#2-core-chat).
@@ -466,7 +468,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Link query**: a link field in formula mode, returning references at publish (`page.elements.filter { it is StepEntry }`). See [formula-language.md](formula-language.md#link-fields-as-queries).
 
-**`Linking`**: core trait for entries with `triggers` and `refused` links, started from the result of changes made elsewhere. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
+**`Linking`**: core trait for entries that go on through all their `triggers`, or their `refused` links when the changes were refused. See [events-and-handlers.md](events-and-handlers.md#triggerable-and-complete).
 
 **`Live`**: an immutable mirror of engine state, keyed by identities, never saved, maintained only while demanded. See [live-data.md](live-data.md#live-mirrors).
 
@@ -533,6 +535,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`observations` KV bucket**: per realm NATS KV bucket through which a reader on one engine demands a mirror and producers on other engines publish its values. See [live-data.md](live-data.md#demand-across-engines).
 
 **Occurrence**: one real happening that may reach several sources; sources of the same meaning join it. See [events-and-handlers.md](events-and-handlers.md#occurrences-and-dedupe).
+
+**`OccurrenceId`**: the id a `Sink` gives one event, kept in the context of its handlers and chains; `Candidate` fields and the seed of a chain roll from it. See [events-and-handlers.md](events-and-handlers.md#the-seed-of-a-chain).
 
 **`OfferedKey`**: hold naming the one key a player's press goes to now and the event it emits; not counted in clashes. See [dialogue.md](dialogue.md#6-the-key).
 
@@ -841,6 +845,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`WatchValues`**: how a tab reads a mirror or stored value: one watch on the panel engine, with values as `DataValue`. See [panel-engine-communication.md](panel-engine-communication.md) (question 15).
 
 **`Watched<T>`**: the mirror of a watched formula, keyed by its field and subject; its `Changed` is a real change and is what formula starts use. See [live-data.md](live-data.md#formula-changes).
+
+**`WatchedEntry`**: an entry with a formula a handler watches; the answer is kept for a player, so a roll in it stays and the creator is warned. See [formula-language.md](formula-language.md#time-and-randomness).
 
 **`WatchFormula`**: realm subscription that streams diagnostics, type, completions, and hover per keystroke. See [formula-language.md](formula-language.md#watchformula).
 

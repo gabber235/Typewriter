@@ -18,6 +18,7 @@ import com.typewritermc.time.Recurrence
     com.typewritermc.identity.Identity::class,
     com.typewritermc.live.Live::class,
     com.typewritermc.live.DecidesLive::class,
+    com.typewritermc.live.WatchedEntry::class,
     com.typewritermc.stored.Stored::class,
     com.typewritermc.stored.StoredCall::class,
     com.typewritermc.stored.Write::class,

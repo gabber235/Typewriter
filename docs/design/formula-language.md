@@ -900,9 +900,10 @@ So rechecking a field gives the same result, and two calls in one formula differ
 
 - **A fresh roll on purpose** is stored through a `Changes` field. Each write rolls again, also in a looping chain.
 - **Prediction and decision agree.** The engine makes the write's id when it captures the write and sends it along, so the first look at what the write reads, each prediction, a restart and the realm's tries all roll the same. A handler the realm runs takes the key of its stored work, which survives retries and restarts, so each key of a durable event rolls its own number.
-- **Engines agree.** One event on several engines has one `OccurrenceId`, so their `Candidate` fields roll alike.
-- **Places that never roll again** allow `random`, and the realm reports a `rolled_once` warning on the formula, also when it calls a function that rolls. Until 7j gives chains and events their run, those are such places too. The roll is stable across publishes, and the preview shows the real value.
-- **Kotlin** transaction functions use `tx.random`, the same stream the `Changes` they apply draw from. 7j gives every local event an `OccurrenceId` from its `Sink`.
+- **Engines agree.** An event keeps its `OccurrenceId` on every engine it is sent to or observed by, so their `Candidate` fields and the chains it starts roll alike. What a rule emits is a new event on each engine that runs the rule, and rolls anew.
+- **Places that never roll again** allow `random`, and the realm reports a `rolled_once` warning on the formula, also when it calls a function that rolls. The roll is stable across publishes, and the preview shows the real value. What an entry keeps for a player counts as such a place too: a watched formula (its entry type is a `WatchedEntry`), a stored variable's formulas and an audience's criterion. Until node 8 gives them their subject they roll from their place alone.
+- **Nothing rolls while it is written.** The realm has no run to give a field that rolls per chain or event, so it gets no answer and no finding, as with the time.
+- **Kotlin** transaction functions use `tx.random`, the same stream the `Changes` they apply draw from. A handler on `Triggered<E>` uses `random()`, which rolls again at every step of the chain, so a loop back into a random gate can end by chance ([events-and-handlers.md](events-and-handlers.md#the-seed-of-a-chain)).
 - **Not for secrets.** The numbers are predictable from the seed. They come from SplitMix64 over a SHA-256 of the seed. A test pins what each kind of draw makes of them, so a Kotlin upgrade that changes one is noticed.
 
 ## Formula starts

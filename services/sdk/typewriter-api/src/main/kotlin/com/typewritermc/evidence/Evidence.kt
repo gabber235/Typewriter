@@ -21,6 +21,9 @@ sealed interface OccurrenceSource {
  * One occurrence of an event. An event sent to another engine keeps it there, so what both engines did with it joins by
  * this id and never by comparing clocks. Only the [source] is proven: [run], one run of the engine that raised it, and
  * [id] within it are its own word, so an id never joins one of another source.
+ *
+ * The id stays in the context of all that follows from the event, so what the event decides by chance comes out the same
+ * for every rule that asks, on each engine it reaches, and anew for the next event.
  */
 data class OccurrenceId(
     val source: OccurrenceSource,
