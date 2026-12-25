@@ -74,8 +74,8 @@ dependencies {
     compileOnlyApi("net.kyori:adventure-text-serializer-legacy:$adventureVersion")
     compileOnlyApi("net.kyori:adventure-text-serializer-gson:$adventureVersion")
 
-    compileOnlyApi("com.github.retrooper:packetevents-api:2.14.0")
-    compileOnlyApi("com.github.retrooper:packetevents-spigot:2.14.0")
+    compileOnlyApi("com.github.retrooper:packetevents-api:2.15.1")
+    compileOnlyApi("com.github.retrooper:packetevents-spigot:2.15.1")
 
     compileOnly("me.clip:placeholderapi:2.12.2")
     compileOnlyApi("org.geysermc.geyser:api:2.9.5-SNAPSHOT")
