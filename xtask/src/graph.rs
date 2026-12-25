@@ -24,7 +24,7 @@ use clap::ValueEnum;
 
 use crate::e2e::{Shard, Suite};
 use crate::junit;
-use crate::lock::{GradleTasks, HeavyLock};
+use crate::lock::{HeavyLock, study};
 use crate::process::{self, Group};
 use crate::results::{self, Attempt, AttemptPolicy, Failure, Outcome, RunEnd, TestCase, TestRun};
 use crate::skirout::base::harness::v1::test_run::Runner;
@@ -799,10 +799,84 @@ pub fn print(ctx: &Context, steps: &[&Step]) {
     }
 }
 
+/// A narrower inner loop for uncommitted edits. The requested graph never changes.
+fn focus(steps: &[&Step], paths: &[std::path::PathBuf]) -> Option<String> {
+    if paths.is_empty() {
+        return None;
+    }
+    // The harness affects every area at submission. Its own tests are the
+    // smallest first check while iterating on a harness-only change.
+    let relevant = if paths.iter().any(|path| path.starts_with("xtask/src"))
+        && paths.iter().all(|path| {
+            path.starts_with("xtask/src")
+                || (!path.starts_with(DOCS_SITE) && path.extension().is_some_and(|ext| ext == "md"))
+        }) {
+        select(&[Area::Xtask])
+    } else {
+        affected(select(&[]), paths)
+    };
+    let mut names = Vec::new();
+    for step in relevant {
+        if step.area != Area::Quality && !names.contains(&step.area.name()) {
+            names.push(step.area.name());
+        }
+    }
+    if !steps
+        .iter()
+        .any(|s| s.heavy && !names.contains(&s.area.name()))
+        || names
+            .iter()
+            .any(|name| !steps.iter().any(|s| s.area.name() == *name))
+    {
+        return None;
+    }
+    names.push("quality");
+    Some(format!("cargo xtask check {}", names.join(" ")))
+}
+
+pub fn advice(ctx: &Context, steps: &[&Step]) {
+    if std::env::var_os("CI").is_some() || !steps.iter().any(|s| s.heavy) {
+        return;
+    }
+    if let Ok(paths) = review::changed_paths(ctx, "HEAD")
+        && let Some(hint) = focus(steps, &paths)
+    {
+        eprintln!(
+            "For a first pass on uncommitted edits, try `{hint}`. This plan is unchanged. Verify the whole diff before submission."
+        );
+    }
+}
+
 /// Runs `steps`, printing one line per finished step and a short summary for each failure. An
 /// interrupt stops every running step and every step still waiting for the heavy lock.
 pub fn run(ctx: &Context, steps: &[&'static Step]) -> Result<()> {
     process::install_interrupt_handler();
+    advice(ctx, steps);
+    let started = Instant::now();
+    let counters = std::sync::Mutex::new(study::Check {
+        id: study::run_id().to_owned(),
+        elapsed_ms: 0,
+        heavy_ms: 0,
+        light_ms: 0,
+        passed: false,
+        steps: Vec::new(),
+    });
+    let outcome = run_graph(ctx, steps, &counters);
+    if let Ok(mut check) = counters.into_inner() {
+        check.elapsed_ms = crate::lock::millis(started.elapsed());
+        check.passed = outcome.is_ok();
+        if let Err(error) = check.record() {
+            eprintln!("Queue history unavailable: {error:#}");
+        }
+    }
+    outcome
+}
+
+fn run_graph(
+    ctx: &Context,
+    steps: &[&'static Step],
+    counters: &std::sync::Mutex<study::Check>,
+) -> Result<()> {
     let logs = ctx.root.join(".xtask/logs");
     fs::create_dir_all(&logs).with_context(|| format!("cannot create {}", logs.display()))?;
     let commit = ctx
@@ -810,7 +884,20 @@ pub fn run(ctx: &Context, steps: &[&'static Step]) -> Result<()> {
         .output_text()?
         .trim()
         .to_owned();
-    let run = |step: &Step| run_step(ctx, step, &logs, &commit);
+    let run = |step: &Step| {
+        let start = Instant::now();
+        let passed = run_step(ctx, step, &logs, &commit);
+        if let Ok(mut check) = counters.lock() {
+            let elapsed = crate::lock::millis(start.elapsed());
+            if step.heavy {
+                check.heavy_ms += elapsed;
+                check.steps.push(step.name.to_owned());
+            } else {
+                check.light_ms = check.light_ms.max(elapsed);
+            }
+        }
+        passed
+    };
     let generators = generators(steps);
     if !generators.is_empty()
         && !generate::is_up_to_date(ctx, &generators)?
@@ -877,8 +964,9 @@ fn run_step(ctx: &Context, step: &Step, logs: &Path, commit: &str) -> bool {
         let outcome = execute(ctx, step, &log);
         if let Some(lock) = &mut lock {
             lock.record_outcome(outcome.is_ok());
-            let log = fs::read_to_string(&log).ok();
-            lock.record_gradle(log.and_then(|log| GradleTasks::of(&log)));
+            if let Ok(text) = fs::read_to_string(&log) {
+                lock.record_build(&text);
+            }
         }
         outcome
     });
@@ -1373,5 +1461,29 @@ mod tests {
         let run = results::read(&root.path(".xtask/results/steps/test-passes.json")).unwrap();
         assert!(passed);
         assert_eq!(run.cases[0].attempts[0].outcome, Outcome::Passed);
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use super::*;
+
+    #[test]
+    fn suggests_the_latest_edit_with_quality_without_changing_the_requested_steps() {
+        let all = select(&[]);
+        assert_eq!(
+            focus(&all, &["xtask/src/lock.rs".into(), "tools/queue.md".into()]).as_deref(),
+            Some("cargo xtask check xtask quality")
+        );
+        let hint = focus(&all, &[std::path::PathBuf::from("services/example.kt")]);
+        assert_eq!(hint.as_deref(), Some("cargo xtask check services quality"));
+        assert_eq!(focus(&all, &["skir-src/shared.skir".into()]), None);
+        assert_eq!(
+            focus(
+                &select(&[Area::Services, Area::Quality]),
+                &["services/foo.kt".into()]
+            ),
+            None
+        );
     }
 }

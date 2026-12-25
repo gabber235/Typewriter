@@ -1,41 +1,32 @@
 ---
 name: typewriter-dev-loop
-description: Runs Typewriter's stacks and end to end suites and finds out why a run failed. Use to run or repeat a suite, reproduce a CI failure, find logs, traces and screenshots, or start the panel or Paper in the main checkout.
+description: Use while iterating on a Typewriter change, deciding what to verify next, or investigating a failed check or end-to-end run.
 ---
 
-# Typewriter dev loop
+# Typewriter development loop
 
-`cargo xtask stack run` and `cargo xtask e2e` start and stop everything themselves. Their `--help` lists the
-stacks and suites.
+## Get an answer from the smallest useful check
 
-- Read the results of a failed run before you run it again.
-- To run the panel suite exactly as CI splits it, use `cargo xtask e2e panel-web --as-ci`. It runs every
-  shard, each on a fresh stack. To reproduce one CI job, such as `panel-web-2-of-2`, use `--shard 2/2`.
-- To look for a scenario that depends on another, add `--shuffle`. It prints the seed, and
-  `--shuffle=<seed>` repeats that order, also with `--shard`, `--as-ci` or `--only`.
-- Never start game tests through Gradle. They need the stack's environment.
-- Never run the `full` suite in an agent worktree. It deploys to a cluster.
+Before you queue work, name the behaviour you expect to change and what would prove it. Start with a failing test at the lowest layer that can observe that behaviour. For a regression in one fixture, reproduce it there before running the whole suite.
 
-## Where to look
+After each edit, check only the areas it can affect, plus `quality`. Treat xtask’s suggestion as a starting point. It sees uncommitted paths and can miss dependencies or earlier commits. If the suggested check cannot catch the failure you are investigating, choose one that can.
 
-A shard's `<suite>` is its CI job's name, such as `panel-web-2-of-2`.
+## Spend a queue turn once
 
-| Look for | In |
-|---|---|
-| Outcome of each case | `.xtask/results/<suite>/test_run.json` |
-| Screenshots, logs and spans of a failed panel case | `.xtask/results/<suite>/attempts/<n>/.../failures/<case>/` |
-| Logs of Paper, the pool and the clients | `.xtask/results/<suite>/logs/<n>/` |
-| Traces of a suite | `.xtask/state/e2e/<suite>/traces.jsonl` |
-| How long each heavy build queued and ran and how much memory it took, with the Gradle cache hits of a check | `~/.local/state/typewriter/heavy.jsonl`, one line per turn, all worktrees |
-| Logs and traces of `stack run` | `.xtask/state/stack/logs/` and `telemetry/traces.jsonl` |
+Look for an existing run of the same change before starting another. Decide whether to use [Boat](../../../tools/boat.md) before joining the local queue. Once queued, keep the ticket and use the wait to review the diff or inspect earlier results. Never cancel and resubmit for a better position or run the same check elsewhere.
 
-A successful reply only means the request was accepted. Follow the trace to the work that came after it.
+A [queue simulation](../../../tools/queue.md) estimates what might have happened. It gives no permission to bypass the lock, overlap builds or skip coverage.
 
-## Main checkout only
+## Learn from a failure before retrying
 
-- **Backend:** `cargo xtask deploy local`.
-- **Paper:** the IntelliJ configurations in `.run/`, never the command line. Run only one Realm.
-- **Services without a Paper restart:** `cargo xtask heavy -- ./gradlew :engine-paper:stagePaperArtifacts`
-  in `services/`.
-- **Panel:** `cargo xtask heavy -- flutter run -d chrome --web-port=2350
-  --dart-define-from-file=config/local.json` in `panel/`. Signing in only works on port 2350.
+Read the first failing case and its logs. Preserve the evidence you need before another run overwrites it. If a request was accepted, follow its trace to the effect the test expected.
+
+Reproduce the conditions that matter. Keep the failing shard and seed when order could matter. If a case passes alone, restore its neighbours before calling it flaky. Change one condition at a time and explain what the next run will distinguish.
+
+Let xtask own stack setup and teardown. Game tests need the stack environment. Never run the full deployment suite in an agent worktree.
+
+## Finish with evidence
+
+Compare the whole diff against the PR base. Match every affected area and `quality` to a passing result that still covers its inputs. Run any gaps together once the focused checks pass. After a fix, repeat only the affected checks.
+
+Report what passed, what remains unverified and where to find the first failure. When reporting speed, include time spent waiting and rerunning. Keep local feedback time separate from time to green CI.

@@ -79,6 +79,17 @@ impl Place {
         })
     }
 
+    /// A snapshot for the waiter, excluding suspended and abandoned tickets.
+    pub(super) fn ahead(&self) -> Result<usize> {
+        let mut count = 0;
+        for ticket in tickets(&self.folder)? {
+            if ticket < self.ticket && waits(&self.folder.join(ticket.name()))? {
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
     /// Whether no live run is ahead. Removes the tickets ahead whose runs have ended.
     pub(super) fn is_next(&self) -> Result<bool> {
         self.file.set_modified(SystemTime::now())?;
@@ -128,6 +139,7 @@ mod tests {
     fn places_are_served_in_the_order_they_were_taken() {
         let dir = tempfile::tempdir().unwrap();
         let places: Vec<Place> = (0..12).map(|_| Place::join(dir.path()).unwrap()).collect();
+        assert_eq!(places[11].ahead().unwrap(), 11);
         for place in places {
             assert!(place.is_next().unwrap());
         }
