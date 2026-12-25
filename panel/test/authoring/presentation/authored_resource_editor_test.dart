@@ -943,6 +943,100 @@ void main() {
     expect(find.bySemanticsLabel("Presentation error"), findsNothing);
   });
 
+  testWidgets(
+    "a control listing no kinds offers every kind the catalog knows",
+    (tester) async {
+      final event = typeUse("Event");
+      final resource = skir.ResourceId(value: "event");
+      final descriptor = inspectorDescriptor("event", event.definition);
+      final types = [
+        declaredRecord(
+          "Event",
+          fields: {"note": skir.ScalarKind.text, "schedule": "Schedule"},
+        ),
+        declaredRecord("Schedule", open: true),
+        for (final kind in ["Daily", "Hourly", "Moonrise", "Sunset"])
+          declaredRecord(
+            kind,
+            fields: {"at": skir.ScalarKind.text},
+            parents: ["Schedule"],
+          ),
+        declaredRecord("Unrelated"),
+      ];
+      final catalog = CheckedEditorCatalog(
+        (authoredCatalog(types).snapshot.toMutable()
+              ..presentations = [descriptor]
+              ..presentationMaterials = [
+                inspectorMaterial(descriptor, [
+                  presentationNode(
+                    "schedule",
+                    skir.PresentationElement.wrapPolymorphicInput(
+                      (skir.PolymorphicControl.mutable()
+                            ..control = fieldControl("schedule"))
+                          .toFrozen(),
+                    ),
+                  ),
+                  presentationNode(
+                    "remaining",
+                    skir.PresentationElement.wrapRemainingFields(
+                      skir.RemainingFieldsElement.defaultInstance,
+                    ),
+                  ),
+                ]),
+              ])
+            .toFrozen(),
+      );
+      final saved = namedRecordOf(typeUse("Daily"), {"at": textValue("nine")});
+      final panel = await tester.pumpPanel(
+        adaServing(
+          authoredDoc([
+            authoredRecord(resource, {
+              "note": textValue("Keep me"),
+              "schedule": saved,
+            }, type: event),
+          ], catalog: catalog).document,
+        ),
+      );
+      final workspace = await panel.openEditing();
+      await panel.showAbove(
+        Scaffold(
+          body: SingleChildScrollView(
+            child: AuthoredResourceInspection(
+              resource: resource,
+              workspace: workspace,
+              commands: panel.world.requireRealm.commands,
+              commitPolicy: EditorCommitPolicy.applyResource,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      skir.DataValue? field(String name) =>
+          workspace.document.resource(resource)!.authoredField(name);
+
+      await panel.tapOn(find.text("Daily"));
+      for (final kind in ["Daily", "Hourly", "Moonrise", "Sunset"]) {
+        expect(panel.search.result(kind).isShown, isTrue, reason: kind);
+      }
+      expect(panel.search.result("Unrelated").isShown, isFalse);
+      await panel.press(LogicalKeyboardKey.escape);
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(panel.search.result("Hourly").isShown, isFalse);
+      expect(field("schedule"), saved);
+      expect(workspace.hasPendingWork, isFalse);
+
+      await panel.tapOn(find.text("Daily"));
+      await panel.search.result("Moonrise").tap();
+      await panel.field("at").submit("full moon");
+
+      expect(
+        field("schedule"),
+        namedRecordOf(typeUse("Moonrise"), {"at": textValue("full moon")}),
+      );
+      expect(field("note"), textValue("Keep me"));
+    },
+  );
+
   for (final showTitleEditor in [true, false]) {
     testWidgets(
       "only Title shows its error with editor present: $showTitleEditor",

@@ -289,6 +289,11 @@ interface NullableControl<ValueScope> : Control {
 }
 
 interface PolymorphicControl<V> : Control {
+    /**
+     * Lets the creator choose the concrete type of a value, and edit it. With forms, only those are offered. Without any,
+     * a value of an open type offers every record type the catalog knows for it, also one another extension adds, each in
+     * its own default presentation.
+     */
     fun polymorphicInput(configure: PolymorphicInputScope<V>.() -> Unit = {})
 }
 
