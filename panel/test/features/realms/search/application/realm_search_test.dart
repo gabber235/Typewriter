@@ -25,12 +25,12 @@ void main() {
       ]),
     );
     addTearDown(topology.dispose);
-    final source = RealmsSearchSource(topology);
+    final source = realmsSearchSource(topology);
     addTearDown(source.dispose);
     source.initialize(
       SearchQueryContext(normalizedQuery: "stories", selectors: const []),
     );
-    final snapshot = await source.snapshots.first;
+    final snapshot = await _settled(source);
 
     expect(snapshot.status, SearchSourceStatus.ready);
     expect(
@@ -48,12 +48,12 @@ void main() {
       AsyncError(StateError("Topology unreachable"), StackTrace.empty),
     );
     addTearDown(topology.dispose);
-    final source = RealmsSearchSource(topology);
+    final source = realmsSearchSource(topology);
     addTearDown(source.dispose);
     source.initialize(
       SearchQueryContext(normalizedQuery: "stories", selectors: const []),
     );
-    final snapshot = await source.snapshots.first;
+    final snapshot = await _settled(source);
 
     expect(snapshot.status, SearchSourceStatus.error);
     expect(snapshot.errorSummaries.single.sourceLabel, "Realms");
@@ -97,3 +97,6 @@ void main() {
     expect(command.evaluate(target), isA<SearchCommandEnabled>());
   });
 }
+
+Future<SearchSourceSnapshot> _settled(SearchSource source) => source.snapshots
+    .firstWhere((snapshot) => snapshot.status != SearchSourceStatus.loading);
