@@ -35,8 +35,6 @@ final class AppliedEditorField {
   final skir.EffectiveFieldTemplate template;
   final skir.FieldDefault? fallback;
   final skir.TypeUse? type;
-
-  bool get isAvailable => type != null;
 }
 
 final class AppliedEndpointBinding {
@@ -56,15 +54,6 @@ final class AppliedEndpointBinding {
 /// Whether a resource fits a [skir.ResourceMatch]: yes, no, or not until a
 /// creator chooses more arguments.
 enum ResourceFit { yes, no, undecided }
-
-extension ResourceMatchDefinition on skir.ResourceMatch {
-  /// The definition this match names, or null for every resource.
-  skir.TypeDefinitionId? get definition => switch (this) {
-    skir.ResourceMatch_typeWrapper(:final value) => value.definition,
-    skir.ResourceMatch_definitionWrapper(:final value) => value,
-    _ => null,
-  };
-}
 
 extension ResourceMatchTemplateDefinition on skir.ResourceMatchTemplate {
   /// The definition this template names, or null for every resource and for
@@ -507,9 +496,6 @@ final class CheckedEditorCatalog {
     return applications;
   }
 
-  List<skir.TypeRecommendation> get recommendations =>
-      snapshot.recommendations.toList(growable: false);
-
   Set<skir.TypeDefinitionId> nominalDefinitions(skir.TypeSelection selection) {
     final definition = selected(selection);
     if (definition == null) return const {};
@@ -561,15 +547,6 @@ final class CheckedEditorCatalog {
         )
         .toList(growable: false);
   }
-
-  List<AppliedEndpointBinding> endpointBindingsAt(
-    skir.TypeSelection selection,
-    skir.ValuePath path,
-  ) => endpointBindings(selection)
-      .where(
-        (binding) => _patternMatchesPath(binding.template.relativePath, path),
-      )
-      .toList(growable: false);
 
   skir.NamedTypeUse? namedUse(skir.TypeUse? type) => _namedValueUse(type);
 
@@ -781,15 +758,6 @@ final class CheckedEditorCatalog {
       switch (template.definition) {
         final definition? => skir.ResourceMatch.wrapDefinition(definition),
         null => skir.ResourceMatch.anyResource,
-      };
-
-  bool selectionMatches(skir.TypeSelection actual, skir.TypeUse? expected) =>
-      switch (completeUse(actual)) {
-        final value? when expected != null => isReadableAs(
-          skir.TypeUse.wrapNamed(value),
-          expected,
-        ),
-        _ => false,
       };
 
   /// Checks nominal readability and nullable widening for valid type uses.
@@ -1297,36 +1265,6 @@ final class CheckedEditorCatalog {
 }
 
 const _maximumCheckedTypeDepth = 512;
-
-bool _patternMatchesPath(
-  skir.RelativeFieldPattern pattern,
-  skir.ValuePath path,
-) {
-  final expected = pattern.segments.toList(growable: false);
-  final actual = path.segments.toList(growable: false);
-  if (expected.length != actual.length) return false;
-  for (var index = 0; index < expected.length; index++) {
-    final matches = switch ((expected[index], actual[index])) {
-      (
-        skir.FieldPatternSegment_fieldWrapper(value: final field),
-        skir.PathSegment_fieldWrapper(value: final segment),
-      ) =>
-        field.name == segment.name,
-      (final pattern, skir.PathSegment_itemWrapper())
-          when pattern == skir.FieldPatternSegment.items =>
-        true,
-      (final pattern, final segment)
-          when pattern == skir.FieldPatternSegment.keys =>
-        segment == skir.PathSegment.mapKey,
-      (final pattern, final segment)
-          when pattern == skir.FieldPatternSegment.values =>
-        segment == skir.PathSegment.mapValue,
-      _ => false,
-    };
-    if (!matches) return false;
-  }
-  return true;
-}
 
 /// Whether a type argument choice was admitted into the pending selection.
 @freezed

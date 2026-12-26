@@ -32,9 +32,6 @@ final class AuthoringResourceRepository {
   var _transportGeneration = 0;
   Future<void>? _binding;
 
-  bool isScopedTo(skir.RecordId organizationId, skir.RecordId realmId) =>
-      organization == organizationId && realm == realmId;
-
   Future<void> start() async {
     if (_started) {
       await _binding;

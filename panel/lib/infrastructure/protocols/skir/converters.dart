@@ -9,13 +9,6 @@ extension SkirColorExtension on skir.Color {
   }
 }
 
-/// Converts a Flutter color into the signed ARGB value required by Skir.
-extension FlutterColorToSkirExtension on Color {
-  skir.Color toSkirColor() {
-    return skir.Color(argb: toARGB32().toSigned(32));
-  }
-}
-
 /// Exposes the route form and query literal form of a Skir record identity.
 extension RecordIdExtension on skir.RecordId {
   /// The opaque string key used by routes and resource references.
@@ -43,10 +36,6 @@ skir.ResourceId newResourceId() => skir.ResourceId(
       _resourceAlphabet.codeUnitAt(_resourceRandom.nextInt(36)),
   ]),
 );
-
-extension ResourceIdExtension on skir.ResourceId {
-  String get id => value;
-}
 
 String _formatRecordIdKey(skir.RecordIdKey key) {
   return switch (key) {

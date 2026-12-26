@@ -299,8 +299,4 @@ class RealmPublication extends _$RealmPublication {
       controller.onCancel = () => driver.removeListener(changed);
     });
   }
-
-  Future<List<skir.CompiledResourceStatus>> states(
-    skir.CompilationStatusSelection selection,
-  ) => _driver.repository.states(selection);
 }

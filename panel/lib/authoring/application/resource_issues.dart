@@ -214,13 +214,6 @@ abstract class ResourceIssues with _$ResourceIssues {
             finding.locations.any((at) => at.resource == resource),
       )
       .toList();
-  List<ResourceIssue> savedFor(skir.ResourceId resource) => findings
-      .where(
-        (finding) =>
-            finding.saved &&
-            finding.locations.any((at) => at.resource == resource),
-      )
-      .toList();
 }
 
 /// Diagnostics one check shows: its findings plus a failed outcome's

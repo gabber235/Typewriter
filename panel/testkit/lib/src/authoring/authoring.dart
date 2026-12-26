@@ -1,6 +1,7 @@
 library;
 
 export "application/application.dart";
+export "authored_fields.dart";
 export "document_builder.dart";
 export "document_facts.dart";
 export "inspector_fixture.dart";

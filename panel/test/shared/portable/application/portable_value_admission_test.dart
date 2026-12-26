@@ -80,20 +80,11 @@ void main() {
     final payload = skir.DataValue.wrapStringValue("opening");
 
     expect(checked.admitsPortableValue(expected, payload), isFalse);
-    final admitted = checked.admitPortablePayloadAt(
-      selectionOfUse(skir.NamedTypeUse(definition: page, arguments: const [])),
-      skir.ValuePath(segments: [skir.PathSegment.createField(name: "chapter")]),
-      payload,
+    final named = skir.DataValue.createNamed(
+      actualType: skir.NamedTypeUse(definition: chapter, arguments: const []),
+      payload: payload,
     );
-
-    expect(
-      admitted,
-      skir.DataValue.createNamed(
-        actualType: skir.NamedTypeUse(definition: chapter, arguments: const []),
-        payload: payload,
-      ),
-    );
-    expect(checked.admitsPortableValue(expected, admitted!), isTrue);
+    expect(checked.admitsPortableValue(expected, named), isTrue);
   });
 
   test("rejects an application whose argument violates its bound", () {

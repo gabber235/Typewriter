@@ -484,16 +484,10 @@ _PageFixture _pageFixture({required bool empty}) {
       secondLocation: _fieldPath("owner"),
     ),
   ];
-  final draft = AuthoringEdit.fromState(
-    skir.AuthoringState(
-      window: skir.AdmissionWindow(epoch: "fixture", position: 1),
-      absent: const [],
-      confirmedObservation: skir.AuthoringObservationId(value: "fixture:saved"),
-      generation: generation,
-      resources: resources,
-      links: links,
-      findings: const [],
-    ),
+  final draft = AuthoringEdit(
+    generation: generation,
+    resources: resources,
+    links: links,
     catalog: catalog,
   );
   return _PageFixture(

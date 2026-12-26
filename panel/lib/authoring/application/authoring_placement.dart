@@ -4,15 +4,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "authoring_placement.freezed.dart";
 
-final elementValuePath = editorRootPath;
-
 // The placement type ids mirror the `@TypewriterType` ids declared in
 // services/sdk/typewriter-api/src/main/kotlin/com/typewritermc/authoring/Placement.kt.
 // The catalog names a resource type's placement field but not these types.
-final placementRootTypeRef = skir.TypeDefinitionId(
-  typeId: skir.TypeId.createDeclared(value: "d134aec7caa54a288ab42275756cfe8d"),
-  revision: 1,
-);
 final graphPlacementTypeRef = skir.TypeDefinitionId(
   typeId: skir.TypeId.createDeclared(value: "578f0d42bc964b1fab52c8de5e02f9c5"),
   revision: 1,

@@ -86,8 +86,6 @@ final class AuthoringSelectableResource
   @override
   String get name => appearance.label;
 
-  Color get color => appearance.accentColor;
-
   @override
   List<SelectionCapability> get capabilities => const [];
 

@@ -79,10 +79,6 @@ extension SelectionCapabilitySelectionX on Iterable<Selectable> {
   bool allHaveCapability<T extends SelectionCapability>() =>
       isNotEmpty && every((s) => s.capabilities.any((o) => o is T));
 
-  /// Whether at least one item exposes a capability of type [T].
-  bool anyHaveCapability<T extends SelectionCapability>() =>
-      any((s) => s.capabilities.any((o) => o is T));
-
   /// Collects capabilities of type [T] in selection order.
   Iterable<T> collectCapabilities<T extends SelectionCapability>() =>
       expand((s) => s.capabilities.whereType<T>());
@@ -91,10 +87,6 @@ extension SelectionCapabilitySelectionX on Iterable<Selectable> {
   Iterable<(Selectable, T)>
   collectCapabilitiesWithSelectables<T extends SelectionCapability>() =>
       expand((s) => s.capabilities.whereType<T>().map((o) => (s, o)));
-
-  /// Whether no item exposes a capability of type [T].
-  bool noneHaveCapabilities<T extends SelectionCapability>() =>
-      !anyHaveCapability<T>();
 }
 
 /// Filters registered operations to those valid for [selected].

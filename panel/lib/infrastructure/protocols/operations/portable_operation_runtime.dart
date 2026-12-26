@@ -231,10 +231,6 @@ final class PortableDecimal implements Comparable<PortableDecimal> {
     ).normalized();
   }
 
-  /// This value raised to the nonnegative [exponent], exactly.
-  PortableDecimal power(int exponent) =>
-      PortableDecimal(unscaled.pow(exponent), scale * exponent).normalized();
-
   /// The square root rounded to [precision] significant digits, half even.
   /// This value must not be negative.
   PortableDecimal sqrt({int precision = 34}) {

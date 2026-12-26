@@ -314,3 +314,9 @@ void main() {
     );
   });
 }
+
+extension on ResourceIssues {
+  /// The findings on [resource] that the saved content has.
+  Iterable<ResourceIssue> savedFor(skir.ResourceId resource) =>
+      about(resource).where((issue) => issue.saved);
+}

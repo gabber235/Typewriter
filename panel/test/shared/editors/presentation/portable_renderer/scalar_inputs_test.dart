@@ -289,7 +289,7 @@ void main() {
         links: const [],
         findings: const [],
       );
-      final draft = AuthoringEdit.fromState(snapshot, catalog: checked);
+      final draft = snapshot.edit(catalog: checked);
       skir.DataValue? written;
       final reference = skir.BindingRef(
         bindingId: _rootBinding,

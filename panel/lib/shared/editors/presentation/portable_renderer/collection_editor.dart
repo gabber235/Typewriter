@@ -87,7 +87,6 @@ abstract class _CollectionEditorContinuation
   const _CollectionEditorContinuation._();
 
   bool get effectiveInline => layout == CollectionEntryLayout.inline;
-  bool get hasSourceHeader => layout == CollectionEntryLayout.sourceHeader;
 
   Widget renderStandalone(BuildContext context) => renderSafely(context, null);
 

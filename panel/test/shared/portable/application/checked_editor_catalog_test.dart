@@ -112,9 +112,7 @@ void main() {
 
     expect(fields.map((field) => field.template.key), ["title", "payload"]);
     expect(fields.first.type, skir.TypeUse.wrapScalar(skir.ScalarKind.text));
-    expect(fields.first.isAvailable, isTrue);
     expect(fields.last.type, isNull);
-    expect(fields.last.isAvailable, isFalse);
     expect(
       fixture.catalog
           .knownApplications(selection)

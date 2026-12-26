@@ -20,7 +20,6 @@ export "authored_presentation_host.dart";
 export "authored_resource_commands.dart";
 export "authoring_placement.dart";
 export "authoring_relation_index.dart";
-export "authoring_resource_mutation.dart";
 export "authoring_selectable_resource.dart";
 export "authoring_selection_operations.dart";
 export "authoring_session.dart";

@@ -214,17 +214,6 @@ abstract class PortableInvocationContext with _$PortableInvocationContext {
     expressionReads: [...expressionReads, ...reads],
   );
 
-  PortableInvocationContext withBinding(
-    skir.ExpressionBindingId id,
-    PortableExpressionBinding binding,
-  ) => PortableInvocationContext(
-    bindings: {...bindings, id: binding},
-    catalogGeneration: catalogGeneration,
-    queries: queries,
-    resourceDiagnostics: resourceDiagnostics,
-    expressionReads: expressionReads,
-  );
-
   PortableInvocationContext withBindings(
     Map<skir.ExpressionBindingId, PortableExpressionBinding> values,
   ) => PortableInvocationContext(

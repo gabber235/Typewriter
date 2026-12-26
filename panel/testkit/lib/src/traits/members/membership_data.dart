@@ -1,6 +1,7 @@
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/src/shared/portable/skir_colors.dart";
 
 /// The role `organization_role:[id]`, named [name] or else [id], drawn in
 /// [color].

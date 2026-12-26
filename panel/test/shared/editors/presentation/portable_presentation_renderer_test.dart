@@ -2283,13 +2283,32 @@ void main() {
     final branch = AuthoringEdit.fromDocument(
       fixture.document.workspace.document,
     );
-    replacePortableLinkCollection(
-      draft: branch,
-      catalog: fixture.catalog,
-      resource: RendererWorkspace.resource,
-      field: "links",
-      expected: [fixture.target],
-      proposed: const [],
+    final link = branch
+        .resource(RendererWorkspace.resource)!
+        .authoredField("links")!
+        .authoredItems!
+        .singleWhere((item) => item.id == RendererWorkspace.knownLinkItem)
+        .value
+        .authoredLink!;
+    branch.disconnect(
+      skir.LinkOccurrence(
+        id: skir.LinkOccurrenceId(
+          endpoint: link.endpoint,
+          location: skir.ValueLocation(
+            resource: RendererWorkspace.resource,
+            path: skir.ValuePath(
+              segments: [
+                skir.PathSegment.createField(name: "links"),
+                skir.PathSegment.createItem(
+                  id: RendererWorkspace.knownLinkItem,
+                ),
+              ],
+            ),
+          ),
+        ),
+        source: RendererWorkspace.resource,
+        target: link.target,
+      ),
     );
     final remaining = branch
         .resource(RendererWorkspace.resource)!

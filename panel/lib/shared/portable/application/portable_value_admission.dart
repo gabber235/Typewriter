@@ -39,29 +39,6 @@ extension PortableValueAdmission on CheckedEditorCatalog {
       unfinished: inspection.unfinished,
     );
   }
-
-  skir.DataValue? admitPortablePayloadAt(
-    skir.TypeSelection root,
-    skir.ValuePath path,
-    skir.DataValue payload,
-  ) {
-    final expected = valueTypeAt(root, path);
-    if (expected == null) return null;
-    final actual = switch (payload) {
-      final value
-          when value == skir.DataValue.unfilled ||
-              value == skir.DataValue.null_ =>
-        value,
-      _ => switch (namedUse(expected)) {
-        final named? => skir.DataValue.createNamed(
-          actualType: named,
-          payload: payload,
-        ),
-        null => payload,
-      },
-    };
-    return admitsPortableValue(expected, actual) ? actual : null;
-  }
 }
 
 /// One traversal owns structural admission and completeness locations.

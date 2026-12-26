@@ -52,36 +52,6 @@ class OrganizationMembers extends _$OrganizationMembers {
     );
   }
 
-  /// Preserves protected roles while normalizing an editor's assignable role
-  /// choice. If the choice would leave a member without roles, returns the
-  /// organization's default role instead of emitting an invalid request.
-  Future<List<skir.OrganizationRole>> ensureCorrectRoles(
-    skir.RecordId memberId,
-    List<skir.OrganizationRole> newRoles,
-  ) async {
-    final oldRoles =
-        state.requireValue
-            .firstWhereOrNull((m) => m.userId == memberId)
-            ?.roles ??
-        [];
-
-    final roles = {
-      ...oldRoles.where((r) => !r.assignable),
-      ...newRoles.where((r) => r.assignable),
-    };
-
-    if (roles.isEmpty) {
-      final availableRoles = await ref.read(organizationRolesProvider.future);
-      final defaultRoles = availableRoles
-          .where((role) => role.defaultRole)
-          .toList();
-      assert(defaultRoles.isNotEmpty, "No default roles available.");
-      return defaultRoles;
-    }
-
-    return roles.toList();
-  }
-
   @override
   bool updateShouldNotify(
     AsyncValue<List<skir.OrganizationMember>> previous,

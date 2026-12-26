@@ -15,10 +15,6 @@ abstract class EditorDiagnostic with _$EditorDiagnostic {
     @Default(skir.DiagnosticSeverity.error) skir.DiagnosticSeverity severity,
     @Default({}) Map<String, String> details,
   }) = _EditorDiagnostic;
-  const EditorDiagnostic._();
-
-  EditorDiagnostic at(skir.ValuePath prefix) =>
-      copyWith(path: path == null ? prefix : prefix.followedBy(path!));
 }
 
 extension EditorValuePathOperations on skir.ValuePath {
@@ -44,9 +40,6 @@ extension EditorValuePathOperations on skir.ValuePath {
       skir.PathSegment.createField(name: name),
     ],
   );
-
-  skir.ValuePath followedBy(skir.ValuePath suffix) =>
-      skir.ValuePath(segments: [...segments, ...suffix.segments]);
 
   bool isAtOrBelow(skir.ValuePath ancestor) {
     if (segments.length < ancestor.segments.length) return false;

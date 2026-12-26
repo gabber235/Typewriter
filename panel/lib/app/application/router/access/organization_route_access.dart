@@ -47,8 +47,6 @@ final class OrganizationRouteAccess implements RouteAccessModule {
   _state;
   bool _disposed = false;
 
-  OrganizationRouteAccessState get state => _state.current;
-
   /// Publishes a new coherent principal and membership observation.
   void setState(OrganizationRouteAccessState state) =>
       _state.transitionTo(state);

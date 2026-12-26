@@ -75,46 +75,6 @@ skir.DataValue? admitPortableNumericInput({
   };
 }
 
-/// Admits intermediate typing states as well as complete numeric values.
-/// A true result does not imply [admitPortableNumericInput] can commit the text.
-bool acceptsPortableNumericInput({
-  required skir.DataValue? current,
-  required skir.TypeUse? expected,
-  required String text,
-}) {
-  final scalar = _numericScalar(current, expected);
-  final partial = switch (scalar) {
-    skir.ScalarKind_integerWrapper(:final value) =>
-      value.width.kind.name.startsWith("unsigned")
-          ? RegExp(r"^\d*$").hasMatch(text)
-          : RegExp(r"^-?\d*$").hasMatch(text),
-    skir.ScalarKind_floatWrapper() => RegExp(
-      r"^[+-]?(?:(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d*)?)?$",
-    ).hasMatch(text),
-    _ when scalar == skir.ScalarKind.decimal => RegExp(
-      r"^-?(?:\d*(?:\.\d*)?)?$",
-    ).hasMatch(text),
-    _ => false,
-  };
-  if (!partial) return false;
-  if (text.isEmpty || text == "-" || text == "+") return true;
-  if (text.endsWith(".") ||
-      text.endsWith("e") ||
-      text.endsWith("E") ||
-      text.endsWith("e+") ||
-      text.endsWith("e-") ||
-      text.endsWith("E+") ||
-      text.endsWith("E-")) {
-    return true;
-  }
-  return admitPortableNumericInput(
-        current: current,
-        expected: expected,
-        text: text,
-      ) !=
-      null;
-}
-
 String? portableNumericInputText({
   required skir.DataValue? current,
   required skir.TypeUse? expected,
