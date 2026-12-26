@@ -10,7 +10,12 @@ Bun.plugin({
   setup(build) {
     build.module("glob", () => ({
       loader: "object",
-      exports: { glob: async (...input: unknown[]) => (await glob(...input)).reverse() },
+      exports: {
+        glob: async (...input: unknown[]) => {
+          console.log("reversed file walk");
+          return (await glob(...input)).reverse();
+        },
+      },
     }));
   },
 });

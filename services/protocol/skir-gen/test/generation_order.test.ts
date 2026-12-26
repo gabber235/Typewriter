@@ -8,8 +8,8 @@ import { repository } from "./support.js";
 const workspace = mkdtempSync(join(tmpdir(), "skir-order-"));
 afterAll(() => rmSync(workspace, { recursive: true }));
 
-/** Runs the repository's `skir gen` into its own directory and returns every generated file. */
-async function generate(name: string, preload: readonly string[] = []): Promise<Record<string, string>> {
+/** Runs the repository's `skir gen` into its own directory and returns what it printed and generated. */
+async function generate(name: string, preload: readonly string[] = []) {
   const root = join(workspace, name);
   cpSync(repository("skir.yml"), join(root, "skir.yml"));
   cpSync(repository("skir-src"), join(root, "skir-src"), { recursive: true });
@@ -24,7 +24,7 @@ async function generate(name: string, preload: readonly string[] = []): Promise<
   ]);
   expect({ status, output: status === 0 ? "" : output + errors }).toEqual({ status: 0, output: "" });
   const files = globSync("**/skirout/**/*.*", { cwd: root }).sort();
-  return Object.fromEntries(files.map((file) => [file, readFileSync(join(root, file), "utf8")]));
+  return { output, files: Object.fromEntries(files.map((file) => [file, readFileSync(join(root, file), "utf8")])) };
 }
 
 // Skir finds its files in an order that changes between runs and machines. Output that followed it
@@ -34,6 +34,7 @@ test("skir gen writes the same files whatever order it finds the Skir sources in
     generate("found"),
     generate("reversed", ["--preload", join(import.meta.dir, "reversed_file_walk.ts")]),
   ]);
-  expect(Object.keys(found).length).toBeGreaterThan(0);
-  expect(reversed).toEqual(found);
+  expect(reversed.output).toContain("reversed file walk");
+  expect(Object.keys(found.files).length).toBeGreaterThan(0);
+  expect(reversed.files).toEqual(found.files);
 }, 30_000);

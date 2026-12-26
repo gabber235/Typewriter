@@ -252,7 +252,7 @@ mod tests {
         );
         report.fail("failed");
         report.otel(vec![format!("span secret {}", "x".repeat(LINE_LIMIT + 10))]);
-        report.event("guest log");
+        report.event("fixture event");
 
         let rendered = report.finish();
         let otel_start = rendered.find("OpenTelemetry spans:").unwrap();
