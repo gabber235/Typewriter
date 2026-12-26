@@ -10,16 +10,18 @@ Future<void> showKeyboardShortcuts(BuildContext context) =>
 /// Every command of the panel with the keys it has right now.
 ///
 /// It only reads [commandGroups] and the key bindings that also install the
-/// keys, so it cannot show a key that does something else.
-class KeyboardShortcutsDialog extends StatelessWidget {
+/// keys, so it cannot show a key that does something else. An opened command
+/// explains itself and lets the user change its keys.
+class KeyboardShortcutsDialog extends ConsumerWidget {
   const KeyboardShortcutsDialog({super.key});
 
   /// The narrowest content that fits two columns of groups.
   static const _twoColumns = 720.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     void close() => Navigator.of(context).pop();
+    final hasCustomKeys = ref.watch(customKeysProvider).isNotEmpty;
     return ManagedActionSet(
       shortcuts: [
         ActionShortcut(
@@ -47,6 +49,21 @@ class KeyboardShortcutsDialog extends StatelessWidget {
             ),
           ],
         ),
+        actions: [
+          if (hasCustomKeys)
+            TextButton.icon(
+              onPressed: () => showConfirmationDialogue(
+                context: context,
+                title: "Reset all keys?",
+                content: "Every shortcut gets its default keys again.",
+                confirmText: "Reset",
+                confirmIcon: Fa6Solid.arrow_rotate_left,
+                onConfirm: ref.read(customKeysProvider.notifier).resetAll,
+              ),
+              icon: const Icon(Icons.restart_alt_rounded, size: 18),
+              label: const Text("Reset all keys"),
+            ),
+        ],
         content: SizedBox(
           width: 920,
           child: LayoutBuilder(
@@ -142,7 +159,8 @@ class _CommandGroupSection extends StatelessWidget {
   }
 }
 
-/// One command. Pressing it shows or hides what the command does.
+/// One command. Pressing it shows or hides what the command does and the
+/// controls to change its keys.
 class _CommandRow extends HookWidget {
   const _CommandRow(
     this.command, {
@@ -163,7 +181,7 @@ class _CommandRow extends HookWidget {
     final texts = Theme.of(context).textTheme;
     final quiet = context.colors.contentSecondary;
     final limit = nested ? null : command.limitLabel;
-    return Semantics(
+    final header = Semantics(
       expanded: explained.value,
       child: Material(
         type: MaterialType.transparency,
@@ -222,16 +240,37 @@ class _CommandRow extends HookWidget {
                 ),
                 if (limit != null)
                   Text(limit, style: texts.labelSmall?.copyWith(color: quiet)),
-                if (explained.value)
-                  Text(
-                    command.description,
-                    style: texts.bodySmall?.copyWith(color: quiet),
-                  ),
               ],
             ),
           ),
         ),
       ),
+    );
+    if (!explained.value) return header;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            context.spacing.space2 + (nested ? context.spacing.space5 : 0),
+            0,
+            context.spacing.space2,
+            context.spacing.space3,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.spacing.space2,
+            children: [
+              Text(
+                command.description,
+                style: texts.bodySmall?.copyWith(color: quiet),
+              ),
+              CommandKeysEditor(command),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

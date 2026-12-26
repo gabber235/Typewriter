@@ -74,4 +74,127 @@ void main() {
       reason: "The same key closes it instead of opening a second one",
     );
   });
+
+  group("changing a key", () {
+    Future<PanelDriver> open(WidgetTester tester, Command command) async {
+      final panel = await tester.pumpPanel(
+        const [],
+        at: const PanelLocation.component(KeyboardShortcutsDialog()),
+      );
+      await tester.ensureVisible(find.text(command.label).first);
+      await panel.tapOn(find.text(command.label).first);
+      return panel;
+    }
+
+    testWidgets("a free key works at once and is kept on the device", (
+      tester,
+    ) async {
+      final panel = await open(tester, ItemCommands.create);
+
+      await panel.tapOn(find.byTooltip("Change N"));
+      expect(panel.shows("Press the new key"), isTrue);
+      await panel.press(LogicalKeyboardKey.keyG);
+
+      const g = [KeyChord(LogicalKeyboardKey.keyG)];
+      final bindings = panel.container.read(keyBindingsProvider);
+      expect(bindings.chordsOf(ItemCommands.create), g);
+      expect(
+        panel.world.deviceStorage.items[CustomKeys.storageKey],
+        jsonEncode({"create": g}),
+      );
+      expect(find.byTooltip("Change G"), findsOneWidget);
+    });
+
+    testWidgets("a taken key asks before it is taken over", (tester) async {
+      final panel = await open(tester, ItemCommands.create);
+      KeyBindings bindings() => panel.container.read(keyBindingsProvider);
+      const d = KeyChord(LogicalKeyboardKey.keyD);
+
+      await panel.tapOn(find.text("Add key"));
+      await panel.press(LogicalKeyboardKey.keyD);
+      expect(panel.shows("Delete uses this key now. It keeps"), isTrue);
+      expect(bindings().custom, isEmpty);
+
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(bindings().custom, isEmpty);
+      expect(find.byType(KeyboardShortcutsDialog), findsOneWidget);
+
+      // The focus is back on the button, so Enter starts again.
+      await panel.press(LogicalKeyboardKey.enter);
+      await panel.press(LogicalKeyboardKey.keyD);
+      await panel.press(LogicalKeyboardKey.enter);
+
+      expect(bindings().chordsOf(ItemCommands.create), contains(d));
+      expect(bindings().chordsOf(ItemCommands.delete), hasLength(3));
+    });
+
+    testWidgets("accepting keeps what changed while the question was open", (
+      tester,
+    ) async {
+      final panel = await open(tester, ItemCommands.create);
+      const e = KeyChord(LogicalKeyboardKey.keyE);
+      await panel.tapOn(find.text("Add key"));
+      await panel.press(LogicalKeyboardKey.keyD);
+
+      final other = panel.container
+          .read(keyBindingsProvider)
+          .without(ItemCommands.showDetails, e);
+      panel.container.read(customKeysProvider.notifier).use(other);
+      await panel.settle();
+      await panel.press(LogicalKeyboardKey.enter);
+
+      final bindings = panel.container.read(keyBindingsProvider);
+      expect(bindings.chordsOf(ItemCommands.create), hasLength(2));
+      expect(bindings.chordsOf(ItemCommands.showDetails), isEmpty);
+    });
+
+    testWidgets("Tab leaves the listener and keeps its new place", (
+      tester,
+    ) async {
+      final panel = await open(tester, ItemCommands.create);
+      await panel.tapOn(find.text("Add key"));
+
+      await panel.press(LogicalKeyboardKey.tab);
+
+      expect(panel.shows("Press the new key"), isFalse);
+      expect(Focus.of(tester.element(find.text("Add key"))).hasFocus, isFalse);
+    });
+
+    testWidgets("a refused key says why and waits for another", (tester) async {
+      final panel = await open(tester, ItemCommands.create);
+
+      await panel.tapOn(find.text("Add key"));
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(
+        panel.shows("Activate needs this key, and it always stays the same."),
+        isTrue,
+      );
+
+      await panel.press(LogicalKeyboardKey.keyG);
+      expect(find.byTooltip("Change G"), findsOneWidget);
+    });
+
+    testWidgets("a command can have no key, and resetting all brings it back", (
+      tester,
+    ) async {
+      final panel = await open(tester, ItemCommands.create);
+
+      await panel.tapOn(find.byTooltip("Remove N"));
+      expect(panel.shows("No key"), isTrue);
+
+      await panel.tapOn(find.text("Reset all keys"));
+      await panel.tapOn(find.text("Reset").last);
+      expect(panel.container.read(keyBindingsProvider).custom, isEmpty);
+      expect(panel.shows("No key"), isFalse);
+    });
+
+    testWidgets("a key that always stays the same offers no change", (
+      tester,
+    ) async {
+      final panel = await open(tester, ItemCommands.activate);
+
+      expect(panel.shows("This key always stays the same."), isTrue);
+      expect(find.text("Add key"), findsNothing);
+    });
+  });
 }

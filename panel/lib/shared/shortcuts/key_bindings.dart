@@ -11,8 +11,41 @@ final class BoundChord {
 }
 
 /// The keys every command has right now.
+///
+/// A key the user chose counts before every default key: the default leaves its
+/// command for as long as the choice stands. Only the choices are kept, so a
+/// default returns by itself, and a default of a later version never clashes.
 final class KeyBindings {
-  const KeyBindings();
+  const KeyBindings([this.custom = const {}]);
+
+  /// The keys the user chose, by [Command.id]. An empty list means no key.
+  final Map<String, List<KeyChord>> custom;
+
+  bool isCustom(Command command) => custom.containsKey(command.id);
+
+  /// The keys of [command] the user may replace, without the ones that stay.
+  List<KeyChord> editableChordsOf(Command command) => switch (command.keys) {
+    final EditableKeys keys => switch (custom[command.id]) {
+      final chosen? => keys.complete(chosen),
+      null => _untaken(command, keys.complete(keys.defaults)),
+    },
+    _ => const [],
+  };
+
+  /// The [defaults] of [command] that no other command was given.
+  List<KeyChord> _untaken(Command command, List<KeyChord> defaults) {
+    if (custom.isEmpty) return defaults;
+    final chosen = [
+      for (final other in allCommands)
+        if (custom[other.id] case final chords?
+            when other.worksAlongside(command))
+          if (other.keys case final EditableKeys keys) ...keys.complete(chords),
+    ];
+    return [
+      for (final chord in defaults)
+        if (!chosen.any(chord.overlaps)) chord,
+    ];
+  }
 
   /// The keys of [command], the most important first.
   List<KeyChord> chordsOf(Command command) => [
@@ -21,8 +54,9 @@ final class KeyBindings {
 
   /// The keys of [command] with what each of them means.
   List<BoundChord> boundChordsOf(Command command) => switch (command.keys) {
-    EditableKeys(:final defaults, :final always) => [
-      for (final chord in [...defaults, ...always]) BoundChord(chord),
+    EditableKeys(:final always) => [
+      for (final chord in [...editableChordsOf(command), ...always])
+        BoundChord(chord),
     ],
     FixedKeys(:final chords) => [for (final chord in chords) BoundChord(chord)],
     final DirectionKeys keys => _directions(command, keys),
@@ -50,8 +84,8 @@ final class KeyBindings {
       return [for (final chord in chords) chord.shown];
     }
     final (arrows, letters) = (
-      chords.where((chord) => _arrows.contains(chord.key)),
-      chords.whereNot((chord) => _arrows.contains(chord.key)),
+      chords.where((chord) => KeyBindings.arrows.contains(chord.key)),
+      chords.whereNot((chord) => KeyBindings.arrows.contains(chord.key)),
     );
     return [
       for (final group in [arrows, letters])
@@ -62,7 +96,8 @@ final class KeyBindings {
     ];
   }
 
-  static final _arrows = {
+  /// The arrow keys, which always mean a direction.
+  static final arrows = {
     LogicalKeyboardKey.arrowLeft,
     LogicalKeyboardKey.arrowDown,
     LogicalKeyboardKey.arrowUp,
@@ -70,8 +105,8 @@ final class KeyBindings {
   };
 
   /// Follows the direction keys, except where a combination already belongs to
-  /// a command of its own. Control with K opens search outside Apple
-  /// platforms, for example.
+  /// a command of its own or to the browser. Control with K opens search
+  /// outside Apple platforms, for example.
   List<BoundChord> _directions(Command command, DirectionKeys keys) {
     final taken = [
       for (final other in allCommands)
@@ -82,7 +117,7 @@ final class KeyBindings {
       for (final direction in allCommands.whereType<DirectionCommand>())
         if (keys.includes(direction.direction))
           for (final chord in _directionChords(direction, keys))
-            if (!taken.any(chord.overlaps))
+            if (!chord.isReserved && !taken.any(chord.overlaps))
               BoundChord(chord, direction.direction),
     ];
   }
@@ -105,37 +140,20 @@ final class KeyBindings {
     ];
   }
 
-  /// The commands that already answer [chord] at a moment [command] works too.
-  ///
-  /// Two keys that can both not be changed are designed to be shared, such as
-  /// Page Up for scrolling and for a big step in a slider.
-  List<Command> clashesOf(Command command, KeyChord chord) {
-    final fixed = _isFixed(command, chord);
-    return [
-      for (final other in allCommands)
-        if (command.worksAlongside(other) &&
-            !_followsDirections(command, other) &&
-            chordsOf(other).any(
-              (taken) =>
-                  chord.overlaps(taken) && !(fixed && _isFixed(other, taken)),
-            ))
-          other,
-    ];
-  }
-
-  bool _isFixed(Command command, KeyChord chord) => switch (command.keys) {
-    EditableKeys(:final always) => always.contains(chord),
-    FixedKeys() || DirectionKeys() || NumberKeys() => true,
+  /// The keys of [command] that nobody can take. Letters that stand for a
+  /// direction are not among them: those make room for other commands.
+  Iterable<KeyChord> fixedChordsOf(Command command) => switch (command.keys) {
+    EditableKeys(:final always) => always,
+    DirectionKeys() => chordsOf(
+      command,
+    ).where((chord) => arrows.contains(chord.key)),
+    FixedKeys() || NumberKeys() => chordsOf(command),
   };
-
-  bool _followsDirections(Command a, Command b) =>
-      a is DirectionCommand && b.keys is DirectionKeys ||
-      b is DirectionCommand && a.keys is DirectionKeys;
 }
 
 /// The keys in use, for everything that installs or shows them.
 @Riverpod(keepAlive: true)
-KeyBindings keyBindings(Ref ref) => const KeyBindings();
+KeyBindings keyBindings(Ref ref) => KeyBindings(ref.watch(customKeysProvider));
 
 /// The mode the panel is in, which decides whether a [ModeCommand] works.
 ///

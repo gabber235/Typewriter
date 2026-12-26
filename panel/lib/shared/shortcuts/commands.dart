@@ -38,9 +38,25 @@ sealed class Command {
     if (identical(this, other)) return false;
     final (mode, otherMode) = (_mode, other._mode);
     if (mode != null && otherMode != null && mode != otherMode) return false;
-    final (place, otherPlace) = (_place, other._place);
-    return place == null || otherPlace == null || place == otherPlace;
+    return !placeExcludes(other);
   }
+
+  /// Whether the user can never be where both commands work.
+  bool placeExcludes(Command other) => switch ((_place, other._place)) {
+    (final place?, final otherPlace?) => !place.overlaps(otherPlace),
+    _ => false,
+  };
+
+  /// Whether typing could set this command off with a plain letter, as its
+  /// default keys show by avoiding those.
+  bool get avoidsTyping =>
+      _place == CommandPlace.search ||
+      switch (keys) {
+        EditableKeys(:final defaults) => defaults.none(
+          (chord) => chord.writesText,
+        ),
+        _ => false,
+      };
 
   /// Where or when this command works, or null when that is everywhere.
   String? get limitLabel => _mode?.label ?? _place?.label;
@@ -190,11 +206,11 @@ enum CommandMode {
   final String label;
 }
 
-/// A part of the panel some commands are limited to. Commands of different
-/// places may share a key.
+/// A part of the panel some commands are limited to. Commands of places that
+/// never [overlaps] may share a key.
 enum CommandPlace {
   list("In a list"),
-  page("On a page"),
+  board("On a page or graph"),
   timeline("In a timeline"),
   search("In search"),
   sidePanel("In a side panel"),
@@ -204,6 +220,21 @@ enum CommandPlace {
   const CommandPlace(this.label);
 
   final String label;
+
+  /// Whether the user can be in both places at once, since one can hold the
+  /// other. [RegisteredActionShortcuts] asserts this for every place that is
+  /// really on screen.
+  bool overlaps(CommandPlace other) =>
+      this == other || _inside.contains(other) || other._inside.contains(this);
+
+  Set<CommandPlace> get _inside => switch (this) {
+    sidePanel => {list, board, timeline, search, picker, field},
+    list => {search, picker, field},
+    picker => {field},
+    search => {field},
+    board => {timeline},
+    timeline || field => const {},
+  };
 }
 
 /// How a command gets its keys.
@@ -213,10 +244,22 @@ sealed class CommandKeys {
 
 /// Keys the user may replace. The [always] keys stay beside them.
 final class EditableKeys extends CommandKeys {
-  const EditableKeys(this.defaults, {this.always = const []});
+  const EditableKeys(
+    this.defaults, {
+    this.always = const [],
+    this.alsoWith = const {},
+  });
 
   final List<KeyChord> defaults;
   final List<KeyChord> always;
+
+  /// Modifiers every key also works with, such as Shift for bigger steps.
+  final Set<HeldKey> alsoWith;
+
+  /// The [chords] with the modifiers they also work with.
+  List<KeyChord> complete(List<KeyChord> chords) => [
+    for (final chord in chords) chord.alsoWith(alsoWith),
+  ];
 }
 
 /// Keys that are shown but cannot be changed.

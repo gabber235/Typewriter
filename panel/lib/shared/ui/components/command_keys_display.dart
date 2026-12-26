@@ -42,14 +42,19 @@ class CommandKeysList extends ConsumerWidget {
         ],
       );
     }
+    final hints = bindings.hintsOf(command);
+    if (hints.isEmpty) {
+      return Text(
+        "No key",
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: context.colors.contentSecondary),
+      );
+    }
     return Wrap(
       alignment: WrapAlignment.end,
       spacing: context.spacing.space4,
       runSpacing: context.spacing.space2,
-      children: [
-        for (final hint in bindings.hintsOf(command))
-          ShortcutDisplay(shortcut: hint),
-      ],
+      children: [for (final hint in hints) ShortcutDisplay(shortcut: hint)],
     );
   }
 }

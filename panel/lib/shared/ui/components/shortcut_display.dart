@@ -110,7 +110,7 @@ class LogicalKeyBoardDisplay extends StatelessWidget {
 ///
 /// An empty list renders nothing. A single shortcut renders without a timer;
 /// multiple shortcuts advance after each [interval] and animate the replacement.
-class RotatingShortcuts extends HookWidget {
+class RotatingShortcuts extends StatelessWidget {
   const RotatingShortcuts({
     required this.shortcuts,
     this.size = 12.0,
@@ -141,6 +141,31 @@ class RotatingShortcuts extends HookWidget {
       );
     }
 
+    return _Rotation(
+      shortcuts: shortcuts,
+      size: size,
+      style: style,
+      interval: interval,
+    );
+  }
+}
+
+/// Its own widget, since the user can change how many keys there are.
+class _Rotation extends HookWidget {
+  const _Rotation({
+    required this.shortcuts,
+    required this.size,
+    required this.style,
+    required this.interval,
+  });
+
+  final List<ShortcutActivator> shortcuts;
+  final double size;
+  final KeyStyle style;
+  final Duration interval;
+
+  @override
+  Widget build(BuildContext context) {
     final index = useState(0);
     useTimer(interval, (_) {
       index.value = (index.value + 1) % shortcuts.length;
