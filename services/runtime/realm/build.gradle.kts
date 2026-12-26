@@ -126,6 +126,11 @@ tasks.processResources {
     dependsOn(verifyPatchIndex, verifyRealmSchemaIndex)
 }
 
+// The SDK ships four Android variants that a JVM Realm cannot load. Bundling them exceeds the loader's blob limit.
+tasks.named<Jar>("shadowJar") {
+    exclude("natives/android_*/libsurrealdb.so")
+}
+
 val verifyLoaderManagedArtifact =
     tasks.register("verifyLoaderManagedArtifact") {
         group = "verification"
