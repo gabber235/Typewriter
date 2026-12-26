@@ -115,7 +115,6 @@ export "package:riverpod/riverpod.dart";
 // ignore: invalid_export_of_internal_element
 export "package:riverpod_annotation/riverpod_annotation.dart";
 export "package:rxdart/rxdart.dart";
-export "package:searchlight/searchlight.dart" hide Query, SearchResult, Token;
 export "package:timezone/data/latest_all.dart" show initializeTimeZones;
 export "package:timezone/timezone.dart"
     show LocationNotFoundException, getLocation;

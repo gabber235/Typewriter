@@ -10,6 +10,5 @@ export "models.dart";
 export "search_access.dart";
 export "search_controller.dart";
 export "search_interaction.dart";
-export "search_refresher.dart";
 export "search_source.dart";
 export "source/source.dart";
