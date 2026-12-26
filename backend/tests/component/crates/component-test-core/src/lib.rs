@@ -150,13 +150,6 @@ impl<F> TestContext<F> {
             .downcast()
             .ok()
     }
-    /// Adds a bounded diagnostic event that is included when the case fails.
-    pub fn diagnostic(&mut self, message: impl Into<String>) {
-        if self.transcript.len() == 256 {
-            self.transcript.pop_front();
-        }
-        self.transcript.push_back(message.into());
-    }
 }
 
 /// Client for requests entering the fixture's primary workload.

@@ -107,7 +107,7 @@ export default defineConfig({
 		processor: unified({
 			remarkPlugins: [remarkDirective, remarkAside],
 			// mode: "all" | "first-per-page" | "first-per-section"
-			// "first-per-page" links each term only once per page — with a growing
+			// "first-per-page" links each term only once per page. With a growing
 			// glossary, linking every occurrence turned term-dense pages into a wall
 			// of underlines.
 			rehypePlugins: [

@@ -22,6 +22,8 @@ okio = "3.19.0"
 # kotlinx serialization at 1.11 with kotlin-serialize.
 nats = "typewriter-kotlin-2.5-1c98363e9036"
 cryptography = "0.6.0"
+# Held: Java SDK 3.0.0 embeds SurrealDB 4.0.2, where concurrent scans can miss rows. SDK 2.2.0 embeds
+# 3.3.5, the release the server runs. Lift it once a release fixes surrealdb/surrealdb#7765.
 surrealdb-server = "3.3.5"
 surrealdb-embedded = "3.3.5"
 surrealdb-java-sdk = "2.2.0"
