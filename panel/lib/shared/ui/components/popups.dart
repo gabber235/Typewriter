@@ -217,6 +217,9 @@ Future<bool> showConfirmationDialogue({
 /// Unlike calling [showDialog] directly, the builder can access the existing
 /// Riverpod container and the panel's global shortcuts. The returned future
 /// carries the route result, or null when no result was supplied.
+///
+/// The dialog covers the whole panel but stays inside it, also when the panel
+/// itself is shown inside another app, such as Widgetbook.
 Future<T?> showAdvancedDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -224,7 +227,6 @@ Future<T?> showAdvancedDialog<T>({
   Color? barrierColor,
   String? barrierLabel,
   bool useSafeArea = true,
-  bool useRootNavigator = true,
   RouteSettings? routeSettings,
   Offset? anchorPoint,
   TraversalEdgeBehavior? traversalEdgeBehavior,
@@ -235,8 +237,10 @@ Future<T?> showAdvancedDialog<T>({
   // Read once: the dialog outlives [context] while it closes, such as when
   // the dialog's action removed the resource it was opened from.
   final container = ProviderScope.containerOf(context);
+  final navigator = _panelNavigatorOf(context);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
   return showDialog<T>(
-    context: context,
+    context: navigator.context,
     builder: (ctx) => UncontrolledProviderScope(
       container: container,
       child: Consumer(
@@ -246,7 +250,9 @@ Future<T?> showAdvancedDialog<T>({
             child: GlobalModeShortcut(
               child: ManagedActionSet(
                 shortcuts: ref.watch(dialogShortcutsProvider),
-                child: Responsive(child: builder(context)),
+                child: Responsive(
+                  child: themes.wrap(Builder(builder: builder)),
+                ),
               ),
             ),
           );
@@ -257,7 +263,7 @@ Future<T?> showAdvancedDialog<T>({
     barrierColor: barrierColor,
     barrierLabel: barrierLabel,
     useSafeArea: useSafeArea,
-    useRootNavigator: useRootNavigator,
+    useRootNavigator: false,
     routeSettings: routeSettings,
     anchorPoint: anchorPoint,
     traversalEdgeBehavior: traversalEdgeBehavior,
@@ -265,4 +271,19 @@ Future<T?> showAdvancedDialog<T>({
     requestFocus: requestFocus,
     animationStyle: animationStyle,
   );
+}
+
+/// The outermost navigator of the panel around [context].
+///
+/// Everything of the panel is below its provider scope, so a navigator without
+/// one belongs to an app around the panel.
+NavigatorState _panelNavigatorOf(BuildContext context) {
+  var navigator = Navigator.of(context);
+  while (true) {
+    final outer = navigator.context.findAncestorStateOfType<NavigatorState>();
+    final scope = outer?.context
+        .findAncestorWidgetOfExactType<UncontrolledProviderScope>();
+    if (outer == null || scope == null) return navigator;
+    navigator = outer;
+  }
 }
