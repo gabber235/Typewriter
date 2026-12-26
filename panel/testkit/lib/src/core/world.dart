@@ -122,6 +122,7 @@ final class World {
         nats.override,
         if (_builder.organizationDoubles) ...organizations.overrides,
         appearance.override,
+        deviceStorageProvider.overrideWithValue(deviceStorage),
         if (!_builder.liveAnimations) const FakeRive().override,
         ...?realm?.overrides,
         ..._builder.overrides,
@@ -210,6 +211,9 @@ final class World {
 
   /// The stored theme preference.
   final FakeAppearance appearance;
+
+  /// What the panel keeps on this device, such as the keys the user chose.
+  final deviceStorage = FakeLocalStorage();
 
   /// The Realm a trait seeded, or null.
   final FakeRealm? realm;

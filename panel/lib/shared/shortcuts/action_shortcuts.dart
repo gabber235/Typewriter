@@ -263,12 +263,52 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
       }
     }
 
+    assert(_placesOverlap(context), "Checks CommandPlace.overlaps.");
     return Shortcuts(
       key: regKey,
       shortcuts: keys,
-      child: Actions(actions: actions, child: child),
+      child: Actions(
+        actions: actions,
+        child: kDebugMode
+            ? _CommandsAbove({
+                ...?_CommandsAbove.of(context),
+                for (final action in shortcuts) action.command,
+              }, child: child)
+            : child,
+      ),
     );
   }
+
+  /// Fails when two commands answer at the same moment although their places
+  /// say they never do. The user could then give both the same key.
+  bool _placesOverlap(BuildContext context) {
+    final here = [for (final action in shortcuts) action.command];
+    for (final command in here) {
+      for (final other in [...?_CommandsAbove.of(context), ...here]) {
+        assert(
+          command == other || !command.placeExcludes(other),
+          "${command.id} and ${other.id} work at the same moment. Let "
+          "CommandPlace.overlaps say so.",
+        );
+      }
+    }
+    return true;
+  }
+}
+
+/// The commands that answer around this widget.
+class _CommandsAbove extends InheritedWidget {
+  const _CommandsAbove(this.commands, {required super.child});
+
+  final Set<Command> commands;
+
+  /// Reads without following: these commands only serve a debug check, which
+  /// runs again whenever the commands inside change.
+  static Set<Command>? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_CommandsAbove>()?.commands;
+
+  @override
+  bool updateShouldNotify(_CommandsAbove oldWidget) => false;
 }
 
 class _ActionIntent extends Intent {

@@ -104,12 +104,15 @@ abstract final class ItemCommands {
     description:
         "Delete, remove or decline the item. "
         "Hold Shift to skip the question.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.delete, optionalShift: true),
-      KeyChord(LogicalKeyboardKey.backspace, optionalShift: true),
-      KeyChord(LogicalKeyboardKey.keyD, optionalShift: true),
-      KeyChord(LogicalKeyboardKey.keyX, optionalShift: true),
-    ]),
+    keys: EditableKeys(
+      [
+        KeyChord(LogicalKeyboardKey.delete),
+        KeyChord(LogicalKeyboardKey.backspace),
+        KeyChord(LogicalKeyboardKey.keyD),
+        KeyChord(LogicalKeyboardKey.keyX),
+      ],
+      alsoWith: {HeldKey.shift},
+    ),
   );
   static const unlink = ItemCommand(
     id: "unlink",
@@ -142,7 +145,7 @@ abstract final class ItemCommands {
     id: "add_to_selection",
     label: "Add to selection",
     description: "Select this item too and keep the others selected.",
-    place: CommandPlace.page,
+    place: CommandPlace.board,
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.enter, shift: true),
       KeyChord(LogicalKeyboardKey.space, shift: true),
@@ -221,38 +224,28 @@ abstract final class BoardCommands {
     id: "zoom_in",
     label: "Zoom in",
     description: "Look closer.",
-    keys: EditableKeys([
-      KeyChord(
-        LogicalKeyboardKey.equal,
-        optionalShift: true,
-        optionalPrimary: true,
-      ),
-      KeyChord(
-        LogicalKeyboardKey.add,
-        optionalShift: true,
-        optionalPrimary: true,
-      ),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.equal), KeyChord(LogicalKeyboardKey.add)],
+      alsoWith: {HeldKey.shift, HeldKey.primary},
+    ),
   );
   static const zoomOut = ItemCommand(
     id: "zoom_out",
     label: "Zoom out",
     description: "See more at once.",
-    keys: EditableKeys([
-      KeyChord(
-        LogicalKeyboardKey.minus,
-        optionalShift: true,
-        optionalPrimary: true,
-      ),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.minus)],
+      alsoWith: {HeldKey.shift, HeldKey.primary},
+    ),
   );
   static const zoomReset = ItemCommand(
     id: "zoom_reset",
     label: "Reset zoom",
     description: "Go back to the normal size and center the view.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.digit0, optionalPrimary: true),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.digit0)],
+      alsoWith: {HeldKey.primary},
+    ),
   );
 
   static const group = CommandGroup("Pages and timelines", [
@@ -410,18 +403,20 @@ abstract final class FieldCommands {
     id: "move_edge_left",
     label: "Move edge left",
     description: "Move the edge of the side panel you are in to the left.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.comma, optionalShift: true),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.comma)],
+      alsoWith: {HeldKey.shift},
+    ),
   );
   static const moveEdgeRight = ItemCommand(
     place: CommandPlace.sidePanel,
     id: "move_edge_right",
     label: "Move edge right",
     description: "Move the edge of the side panel you are in to the right.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.period, optionalShift: true),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.period)],
+      alsoWith: {HeldKey.shift},
+    ),
   );
   static const togglePicker = ItemCommand(
     place: CommandPlace.picker,
