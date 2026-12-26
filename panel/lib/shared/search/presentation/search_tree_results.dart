@@ -311,9 +311,8 @@ class SearchNewOrderNotice extends ConsumerWidget {
 
 /// Displays one source error summary above the result groups.
 ///
-/// Warning and error severities select distinct admonition treatments. The
-/// resizing header keeps long messages compact until the user needs their full
-/// content.
+/// The resizing header keeps long messages compact until the user needs their
+/// full content.
 class SearchErrorSummarySliver extends StatelessWidget {
   const SearchErrorSummarySliver({required this.error, super.key});
 
@@ -325,11 +324,6 @@ class SearchErrorSummarySliver extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2.0),
       child: _NoticeMessage(label: error.sourceLabel, message: error.message),
     );
-    final Widget admition = switch (error.severity) {
-      SearchErrorSeverity.warning => Admonition.warning(child: childBuilder()),
-      SearchErrorSeverity.error => Admonition.danger(child: childBuilder()),
-    };
-
     return SliverPadding(
       padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
       sliver: SliverResizingHeader(
@@ -337,7 +331,7 @@ class SearchErrorSummarySliver extends StatelessWidget {
           child: LabeledMessage(label: error.sourceLabel),
         ),
         maxExtentPrototype: Admonition.danger(child: childBuilder()),
-        child: admition,
+        child: Admonition.danger(child: childBuilder()),
       ),
     );
   }

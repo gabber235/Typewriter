@@ -127,8 +127,6 @@ final class PaletteSession extends ChangeNotifier {
   var _open = true;
   var _disposed = false;
 
-  /// The words and filters of the current search.
-  SearchQueryReading get reading => _reading;
   var _reading = SearchQueryReading.parse("", definitions: const []);
 
   var _active = 0;

@@ -4,13 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "editor_diagnostic.freezed.dart";
 
-enum EditorDiagnosticCode {
-  invalidPath,
-  invalidRevision,
-  invalidValue,
-  mutationConflict,
-  permissionDenied,
-}
+enum EditorDiagnosticCode { invalidPath, invalidValue, mutationConflict }
 
 @freezed
 abstract class EditorDiagnostic with _$EditorDiagnostic {

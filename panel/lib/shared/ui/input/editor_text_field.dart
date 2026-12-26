@@ -1,7 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Selects which focus boundary receives focus when the field is built.
-enum EditorTextFieldAutoFocus { none, textField, surroundingField }
+enum EditorTextFieldAutoFocus { none, textField }
 
 /// Provides the shared text editing behavior used by presentation controls.
 ///
@@ -257,7 +257,6 @@ class EditorTextField extends HookWidget {
 
     return InputFieldContainer(
       controller: inputFieldController,
-      autofocus: autofocus == EditorTextFieldAutoFocus.surroundingField,
       actions: actions,
       inputActions: textFieldActions,
       surroundingActions: surroundingActions,

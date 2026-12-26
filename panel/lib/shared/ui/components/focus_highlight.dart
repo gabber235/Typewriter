@@ -7,10 +7,6 @@ FocusType _primaryFocus(FocusNode node) {
   return node.hasPrimaryFocus ? FocusType.focus : FocusType.none;
 }
 
-FocusType _childFocus(FocusNode node) {
-  return node.hasFocus ? FocusType.focus : FocusType.none;
-}
-
 FocusType _childPrimaryFocus(FocusNode node) {
   return node.hasPrimaryFocus
       ? FocusType.primaryFocus
@@ -23,9 +19,6 @@ FocusType _childPrimaryFocus(FocusNode node) {
 enum FocusHighlighting {
   /// Only highlight when it has primary focus, otherwise don't highlight at all.
   onlyPrimary(_primaryFocus),
-
-  /// Highlights this node or its descendants using the same focus style.
-  onlyChild(_childFocus),
 
   /// Highlights when this node or one of its descendants has focus.
   primaryAndChild(_childPrimaryFocus);

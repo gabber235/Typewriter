@@ -18,9 +18,4 @@ abstract class GraphEdge with _$GraphEdge {
   }) = _GraphEdge;
 
   const GraphEdge._();
-
-  /// Whether [element] is either endpoint of this edge.
-  bool connectsTo(GraphElement element) {
-    return source == element.id || target == element.id;
-  }
 }

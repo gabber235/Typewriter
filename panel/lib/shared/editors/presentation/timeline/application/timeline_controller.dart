@@ -81,21 +81,11 @@ class InfiniteFrameConstraint implements FrameConstraint {
 /// pointer movement is interpreted from the gesture origin. The controller
 /// owns these drafts temporarily. Committing or cancelling clears that state.
 sealed class TimelinePreview {
-  const TimelinePreview({
-    required this.id,
-    required this.mode,
-    required this.originalStartFrame,
-    required this.originalEndFrame,
-    required this.startFrame,
-    required this.endFrame,
-  });
-
-  final TimelineIdentifier id;
-  final TimelineInteractionMode mode;
-  final int originalStartFrame;
-  final int originalEndFrame;
-  final int startFrame;
-  final int endFrame;
+  TimelineIdentifier get id;
+  int get originalStartFrame;
+  int get originalEndFrame;
+  int get startFrame;
+  int get endFrame;
 
   TimelinePreview update(int frameDelta);
 }
@@ -125,9 +115,6 @@ class MoveTimelinePreview implements TimelinePreview {
   final int originalStartFrame;
   @override
   final int originalEndFrame;
-
-  @override
-  TimelineInteractionMode get mode => TimelineInteractionMode.move;
 
   final FrameRange frameRange;
 
@@ -180,9 +167,6 @@ class ResizeStartTimelinePreview implements TimelinePreview {
   @override
   final int originalEndFrame;
 
-  @override
-  TimelineInteractionMode get mode => TimelineInteractionMode.resizeStart;
-
   final FrameRange startFrameRange;
 
   @override
@@ -221,9 +205,6 @@ class ResizeEndTimelinePreview implements TimelinePreview {
   final int originalStartFrame;
   @override
   final int originalEndFrame;
-
-  @override
-  TimelineInteractionMode get mode => TimelineInteractionMode.resizeEnd;
 
   final FrameRange endFrameRange;
 

@@ -13,9 +13,6 @@ class NormalMode extends InteractionMode
   const NormalMode();
 
   @override
-  String get name => "Normal";
-
-  @override
   CommandMode get commandMode => CommandMode.normal;
 
   @override

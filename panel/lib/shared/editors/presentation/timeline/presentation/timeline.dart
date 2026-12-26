@@ -468,24 +468,6 @@ class Timeline extends HookConsumerWidget {
                                     },
                                   ),
 
-                              TimelineCenterFocusedIntent:
-                                  CallbackAction<TimelineCenterFocusedIntent>(
-                                    onInvoke: (intent) {
-                                      final primaryFocusedId =
-                                          SelectableScope.primaryFocusedId();
-                                      if (primaryFocusedId == null) return;
-                                      final identifier = TimelineIdentifier(
-                                        primaryFocusedId.id,
-                                      );
-                                      final element =
-                                          placement.placementById[identifier];
-                                      if (element != null) {
-                                        controller.centerOn(viewport, element);
-                                      }
-                                      return null;
-                                    },
-                                  ),
-
                               TimelineCommitIntent:
                                   CallbackAction<TimelineCommitIntent>(
                                     onInvoke: (intent) {

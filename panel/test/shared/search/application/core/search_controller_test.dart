@@ -10,15 +10,7 @@ void main() {
       final source = FakeSearchSource();
       final visible = ValueNotifier(false);
       final controller = SearchController(
-        session: searchSession(
-          source,
-          scope: PredicateSearchScope(
-            dependencies: [visible],
-            evaluate: (result, query) => visible.value
-                ? const SearchResultVisibility.visible()
-                : const SearchResultVisibility.hidden(),
-          ),
-        ),
+        session: searchSession(source, scope: _VisibleWhile(visible)),
         baseSelectors: const [],
       );
       addTearDown(controller.dispose);
@@ -273,4 +265,22 @@ void main() {
       expect(controller.selectedIds, ["b"]);
     });
   });
+}
+
+/// Shows every result only while [visible] is true.
+final class _VisibleWhile implements SearchScope {
+  const _VisibleWhile(this.visible);
+
+  final ValueNotifier<bool> visible;
+
+  @override
+  Iterable<Listenable> get dependencies => [visible];
+
+  @override
+  SearchResultVisibility evaluate(
+    SearchResult result,
+    SearchQueryContext query,
+  ) => visible.value
+      ? const SearchResultVisibility.visible()
+      : const SearchResultVisibility.hidden();
 }

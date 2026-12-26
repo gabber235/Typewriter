@@ -37,10 +37,6 @@ class TimelineViewport {
     return max(visibleStartFrame, frame + overscanFrames);
   }
 
-  int get visibleFrameCount {
-    return visibleEndFrame - visibleStartFrame;
-  }
-
   double frameToPixel(int frame) {
     return frame * pixelsPerFrame;
   }
@@ -49,38 +45,12 @@ class TimelineViewport {
     return frameToPixel(frame) + pixelsPerFrame / 2;
   }
 
-  int pixelToFrame(double pixel) {
-    return ((horizontalOffset + pixel) / pixelsPerFrame).round();
-  }
-
   Rect get visibleBounds {
     return Rect.fromLTRB(
       frameToPixel(visibleStartFrame),
       verticalOffset - overscanExtent,
       frameToPixel(visibleEndFrame),
       verticalOffset + planeHeight + overscanExtent,
-    );
-  }
-
-  TimelineViewport copyWith({
-    double? headerWidth,
-    double? planeWidth,
-    double? planeHeight,
-    double? horizontalOffset,
-    double? verticalOffset,
-    double? pixelsPerFrame,
-    int? overscanFrames,
-    double? overscanExtent,
-  }) {
-    return TimelineViewport(
-      headerWidth: headerWidth ?? this.headerWidth,
-      planeWidth: planeWidth ?? this.planeWidth,
-      planeHeight: planeHeight ?? this.planeHeight,
-      horizontalOffset: horizontalOffset ?? this.horizontalOffset,
-      verticalOffset: verticalOffset ?? this.verticalOffset,
-      pixelsPerFrame: pixelsPerFrame ?? this.pixelsPerFrame,
-      overscanFrames: overscanFrames ?? this.overscanFrames,
-      overscanExtent: overscanExtent ?? this.overscanExtent,
     );
   }
 }

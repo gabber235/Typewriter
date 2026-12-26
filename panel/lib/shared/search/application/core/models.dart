@@ -126,9 +126,9 @@ abstract class SearchGuidance with _$SearchGuidance {
 }
 
 /// Severity presented for a source diagnostic.
-enum SearchErrorSeverity { warning, error }
+enum SearchErrorSeverity { error }
 
-/// A source scoped warning or error rendered above the result tree.
+/// A source scoped error rendered above the result tree.
 ///
 /// [lostAccess] is set when the source may no longer show what it found.
 @freezed
@@ -343,36 +343,9 @@ abstract class SearchResult with _$SearchResult {
 /// Controller instruction emitted after a command completes.
 @freezed
 abstract class SearchSurfaceEffect with _$SearchSurfaceEffect {
-  const factory SearchSurfaceEffect.updateQuery({required String updateQuery}) =
-      SearchSurfaceUpdateQuery;
-
   const factory SearchSurfaceEffect.refresh() = SearchSurfaceRefresh;
 
   const factory SearchSurfaceEffect.close() = SearchSurfaceClose;
-}
-
-/// Resolves multiple controller effects into one deterministic instruction.
-///
-/// Query updates take precedence over refresh, refresh takes precedence over
-/// close, and an empty set closes the search surface.
-extension SearchSurfaceEffects on Set<SearchSurfaceEffect> {
-  SearchSurfaceEffect merge() {
-    if (isEmpty) {
-      return SearchSurfaceEffect.close();
-    }
-
-    final updates = whereType<SearchSurfaceUpdateQuery>().toList();
-    if (updates.isNotEmpty) {
-      return updates.first;
-    }
-
-    final refreshes = any((e) => e is SearchSurfaceRefresh);
-    if (refreshes) {
-      return SearchSurfaceEffect.refresh();
-    }
-
-    return SearchSurfaceEffect.close();
-  }
 }
 
 /// An application side effect returned by a command for its surface host.

@@ -84,7 +84,6 @@ class SearchController<T> extends ChangeNotifier
   ) => _sourceController.completeSelector(request);
 
   List<SearchResult> _selectedResults = const [];
-  List<SearchResult> get selectedResults => _selectedResults;
 
   final Set<String> _selectedIds = {};
   List<String> get selectedIds => List.unmodifiable(_selectedIds);
@@ -403,7 +402,6 @@ class SearchController<T> extends ChangeNotifier
   );
 
   String? _queryPending;
-  var _userPendingQueryAppliedAfterCommand = false;
 
   void updateQuery(String query) {
     if (commandState is SearchCommandRunning) {
@@ -486,7 +484,6 @@ class SearchController<T> extends ChangeNotifier
     if (_queryPending != null && commandState is! SearchCommandRunning) {
       final pendingQuery = _queryPending!;
       _queryPending = null;
-      _userPendingQueryAppliedAfterCommand = true;
       updateQuery(pendingQuery);
     }
     notifyListeners();
@@ -494,17 +491,9 @@ class SearchController<T> extends ChangeNotifier
 
   Future<void> _onCommandEffect(SearchSurfaceEffect effect) async {
     switch (effect) {
-      case SearchSurfaceUpdateQuery(:final updateQuery):
-        if (_queryPending != null || _userPendingQueryAppliedAfterCommand) {
-          _userPendingQueryAppliedAfterCommand = false;
-          return;
-        }
-        _sourceController.updateQuery(updateQuery);
       case SearchSurfaceRefresh():
-        _userPendingQueryAppliedAfterCommand = false;
         _sourceController.triggerQuery();
       case SearchSurfaceClose():
-        _userPendingQueryAppliedAfterCommand = false;
         await _onCloseRequested?.call();
     }
   }

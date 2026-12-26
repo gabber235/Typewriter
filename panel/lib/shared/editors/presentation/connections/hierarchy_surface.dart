@@ -52,8 +52,6 @@ final class _RenderHierarchySurface extends RenderBox
   List<_ResolvedStrokePath> _strokes = const [];
   List<String> _diagnostics = const [];
 
-  List<_ResolvedStrokePath> get debugStrokes => _strokes;
-
   void update({
     required _ResolvedHierarchyLayout layout,
     required TextDirection textDirection,

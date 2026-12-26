@@ -77,7 +77,6 @@ class InputFieldContainer extends HookConsumerWidget {
     this.borderRadius,
     this.onInputFocus,
     this.onDismiss,
-    this.autofocus = false,
     super.key,
   });
 
@@ -105,9 +104,6 @@ class InputFieldContainer extends HookConsumerWidget {
   /// Called when a dismiss intent is handled while the input is focused.
   /// Dismissing leaves the field but keeps what was typed.
   final VoidCallback? onDismiss;
-
-  /// Whether the surrounding focus should request focus automatically.
-  final bool autofocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -174,7 +170,6 @@ class InputFieldContainer extends HookConsumerWidget {
           ],
           child: Focus(
             focusNode: surroundingNode,
-            autofocus: autofocus,
             debugLabel: "SurroundingInputFieldContainer",
             descendantsAreTraversable: false,
             includeSemantics: false,

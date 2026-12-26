@@ -103,7 +103,7 @@ void main() {
             SearchErrorSummary(
               id: "alpha",
               message: "Alpha was incomplete",
-              severity: SearchErrorSeverity.warning,
+              severity: SearchErrorSeverity.error,
             ),
           ],
         ),

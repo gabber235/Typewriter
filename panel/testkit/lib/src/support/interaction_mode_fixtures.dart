@@ -6,9 +6,6 @@ class CountingMode extends InteractionMode with ModeShortcut {
   int runs = 0;
 
   @override
-  String get name => "Counting";
-
-  @override
   CommandMode get commandMode => CommandMode.normal;
 
   @override
@@ -25,9 +22,6 @@ class CountingMode extends InteractionMode with ModeShortcut {
 /// A mode that shows its own display in the mode widget.
 class DisplayTestMode extends InteractionMode with ModeDisplay {
   @override
-  String get name => "TestWithDisplay";
-
-  @override
   CommandMode get commandMode => CommandMode.normal;
 
   @override
@@ -39,17 +33,11 @@ class DisplayTestMode extends InteractionMode with ModeDisplay {
 /// A mode that offers no display, so the mode widget shows nothing.
 class PlainTestMode extends InteractionMode {
   @override
-  String get name => "TestWithoutDisplay";
-
-  @override
   CommandMode get commandMode => CommandMode.normal;
 }
 
 /// A mode that shows "Editing" and ends on Escape.
 class EditingTestMode extends InteractionMode with ModeDisplay, ModeShortcut {
-  @override
-  String get name => "Edit";
-
   @override
   CommandMode get commandMode => CommandMode.normal;
 

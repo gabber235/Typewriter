@@ -1,7 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-part "timeline_data.g.dart";
-
 /// Canonical input for one timeline view and indexes used during interaction.
 ///
 /// Callers build this projection from editor data. The timeline never owns the
@@ -120,8 +118,6 @@ class TimelineIdentifier {
   }
 }
 
-@JsonSerializable(createFactory: false)
-@TimelineIdentifierJsonConverter()
 /// One independently labelled row containing top level timeline elements.
 ///
 /// [header] is a presentation callback. [elements] is the immutable projection
@@ -134,11 +130,8 @@ class TimelineTrack {
   });
 
   final TimelineIdentifier id;
-  @JsonKey(includeToJson: false)
   final WidgetBuilder header;
   final List<TimelineElement> elements;
-
-  Map<String, dynamic> toJson() => _$TimelineTrackToJson(this);
 }
 
 /// Builds one timeline element from its projected geometry and interaction data.
@@ -176,18 +169,9 @@ sealed class TimelineElement {
 
   int get frameDuration => endFrame - startFrame;
 
-  bool overlaps(TimelineElement other) {
-    return endFrame >= other.startFrame && startFrame <= other.endFrame;
-  }
-
   TimelineElement applyPreview(TimelinePreview? preview);
-
-  Map<String, dynamic> toJson();
 }
 
-@JsonSerializable(createFactory: false)
-@TimelineIdentifierJsonConverter()
-@ColorConverter()
 /// A resizable interval whose children are constrained to its duration.
 class TimelineSegment extends TimelineElement {
   TimelineSegment({
@@ -210,7 +194,6 @@ class TimelineSegment extends TimelineElement {
   @override
   final int endFrame;
   @override
-  @JsonKey(includeToJson: false)
   final TimelineElementBuilder builder;
   final List<TimelineElement> children;
 
@@ -230,14 +213,8 @@ class TimelineSegment extends TimelineElement {
       color: color,
     );
   }
-
-  @override
-  Map<String, dynamic> toJson() => _$TimelineSegmentToJson(this);
 }
 
-@JsonSerializable(createFactory: false)
-@TimelineIdentifierJsonConverter()
-@ColorConverter()
 /// A point cue that can move but cannot be resized.
 class TimelineKeyframe extends TimelineElement {
   const TimelineKeyframe({
@@ -250,14 +227,11 @@ class TimelineKeyframe extends TimelineElement {
 
   final int frame;
   @override
-  @JsonKey(includeToJson: false)
   final TimelineElementBuilder builder;
 
   @override
-  @JsonKey(includeToJson: false)
   int get startFrame => frame;
   @override
-  @JsonKey(includeToJson: false)
   int get endFrame => frame;
 
   @override
@@ -274,13 +248,8 @@ class TimelineKeyframe extends TimelineElement {
       color: color,
     );
   }
-
-  @override
-  Map<String, dynamic> toJson() => _$TimelineKeyframeToJson(this);
 }
 
-@JsonSerializable(createFactory: false)
-@TimelineIdentifierJsonConverter()
 /// Layout input that retains an element's nested lane structure and preview state.
 class TimelineTrackBlock {
   const TimelineTrackBlock({
@@ -295,32 +264,19 @@ class TimelineTrackBlock {
   final TimelinePreviewState previewState;
   final int height;
   final List<TimelineTrackBlockPlacement> children;
-
-  Map<String, dynamic> toJson() => _$TimelineTrackBlockToJson(this);
 }
 
-@JsonSerializable(createFactory: false)
 class TimelineTrackBlockPlacement {
   const TimelineTrackBlockPlacement({required this.block, required this.lane});
   final TimelineTrackBlock block;
   final int lane;
-  @JsonKey(includeToJson: false)
   TimelineIdentifier get trackId => block.trackId;
-  @JsonKey(includeToJson: false)
   TimelineElement get element => block.element;
-  @JsonKey(includeToJson: false)
   TimelinePreviewState get previewState => block.previewState;
-  @JsonKey(includeToJson: false)
   int get height => block.height;
-  @JsonKey(includeToJson: false)
   List<TimelineTrackBlockPlacement> get children => block.children;
-
-  Map<String, dynamic> toJson() => _$TimelineTrackBlockPlacementToJson(this);
 }
 
-@JsonSerializable(createFactory: false)
-@TimelineIdentifierJsonConverter()
-@RectConverter()
 /// A visible element with pixel geometry derived from layout and viewport state.
 class TimelinePlacedElement {
   const TimelinePlacedElement({
@@ -339,14 +295,8 @@ class TimelinePlacedElement {
   final Rect? childrenRect;
   final TimelinePreviewState previewState;
 
-  @JsonKey(includeToJson: false)
   bool get isPreview => previewState != TimelinePreviewState.none;
-  @JsonKey(includeToJson: false)
   bool get isPrimaryPreview => previewState == TimelinePreviewState.active;
-  @JsonKey(includeToJson: false)
-  bool get isRelatedPreview => previewState == TimelinePreviewState.related;
-
-  Map<String, dynamic> toJson() => _$TimelinePlacedElementToJson(this);
 }
 
 /// Visual relationship to the element currently being edited.
@@ -382,20 +332,4 @@ class TimelineElementBuildData {
   TimelineElement get element => placed.element;
   bool get isPreview => placed.isPreview;
   bool get isPrimaryPreview => placed.isPrimaryPreview;
-  bool get isRelatedPreview => placed.isRelatedPreview;
-}
-
-/// Serializes timeline identifiers as their stable string ids.
-class TimelineIdentifierJsonConverter
-    extends JsonConverter<TimelineIdentifier, String> {
-  const TimelineIdentifierJsonConverter();
-  @override
-  TimelineIdentifier fromJson(String json) {
-    return TimelineIdentifier(json);
-  }
-
-  @override
-  String toJson(TimelineIdentifier object) {
-    return object.id;
-  }
 }

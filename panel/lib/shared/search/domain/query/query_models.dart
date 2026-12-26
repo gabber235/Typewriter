@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 part "query_models.freezed.dart";
 
 /// Placement of an operator in the query grammar.
-enum QueryOperatorType { prefix, group, postfix }
+enum QueryOperatorType { prefix, group }
 
 /// Supported textual and symbolic query operators.
 enum QueryOperator {
@@ -19,17 +19,6 @@ enum QueryOperator {
       .where((type) => types == null || types.contains(type.type))
       .expand((type) => type.tokens)
       .toList(growable: false);
-
-  static List<String> tokensForType(QueryOperatorType type) {
-    return values
-        .where((t) => t.type == type)
-        .expand((type) => type.tokens)
-        .toList(growable: false);
-  }
-
-  static List<String> get prefixTokens => tokensForType(.prefix);
-  static List<String> get groupTokens => tokensForType(.group);
-  static List<String> get postfixTokens => tokensForType(.postfix);
 }
 
 /// Severity presented to the query editor.
@@ -42,9 +31,7 @@ enum QueryIssueCode {
 
   unexpectedToken,
   unclosedQuote,
-  unclosedParenthesis,
   multiplicityViolation,
-  unknownSelector,
 }
 
 /// A diagnostic tied to a query range when the parser can identify one.

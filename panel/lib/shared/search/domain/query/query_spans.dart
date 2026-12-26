@@ -15,9 +15,6 @@ class QueryRange {
     : assert(start >= 0),
       assert(end >= start);
 
-  /// Number of source code units in the range.
-  int get length => end - start;
-
   /// Whether [offset] lies inside the range or at its editing boundary.
   bool containsOffset(int offset) => offset >= start && offset <= end;
 
@@ -35,7 +32,6 @@ class QueryRange {
   int get hashCode => Object.hashAll([start, end]);
 
   QueryRange operator +(int offset) => QueryRange(start + offset, end + offset);
-  QueryRange operator -(int offset) => QueryRange(start - offset, end - offset);
 
   QueryRange expandTo(QueryRange other) {
     return QueryRange(min(start, other.start), max(end, other.end));

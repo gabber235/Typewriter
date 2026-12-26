@@ -133,16 +133,6 @@ class RenderGraphSurface extends RenderBox
   @visibleForTesting
   List<GraphPlacedEdge> get visibleEdges => graphLayout.edgesFor(visibleIds);
 
-  @visibleForTesting
-  ({int stride, double fadingOpacity, double radius}) get dotPattern {
-    final pattern = _dotPattern;
-    return (
-      stride: pattern.stride,
-      fadingOpacity: pattern.fadingOpacity,
-      radius: pattern.radius,
-    );
-  }
-
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! GraphSurfaceParentData) {

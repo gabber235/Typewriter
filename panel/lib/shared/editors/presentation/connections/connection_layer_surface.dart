@@ -156,13 +156,6 @@ final class _RenderConnectionLayerSurface extends RenderProxyBox {
   PortablePresentationScope _scope;
   TextDirection _textDirection;
   ValueChanged<_ConnectionOverlay> _onOverlayChanged;
-  _ConnectionResolution _lastResolution = const _ConnectionResolution(
-    strokes: [],
-    markers: [],
-    diagnostics: [],
-  );
-
-  _ConnectionResolution get debugResolution => _lastResolution;
 
   void update({
     required PresentationValueEnvironment colors,
@@ -197,7 +190,6 @@ final class _RenderConnectionLayerSurface extends RenderProxyBox {
       localAnchors: anchors.local,
       exportedAnchors: anchors.exported,
     );
-    _lastResolution = resolution;
     _collectStrokeSurface()?.strokes = resolution.strokes;
 
     final markerSurfaces = _collectMarkerSurfaces();

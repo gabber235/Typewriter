@@ -18,8 +18,3 @@ class TimelineResizeIntent extends Intent {
 class TimelineCommitIntent extends Intent {
   const TimelineCommitIntent();
 }
-
-/// Requests viewport centering on the primary focused element.
-class TimelineCenterFocusedIntent extends Intent {
-  const TimelineCenterFocusedIntent();
-}

@@ -16,9 +16,6 @@ class InsertMode extends InteractionMode with ModeDisplay, ModeShortcut {
   final String id;
 
   @override
-  String get name => "Insert";
-
-  @override
   CommandMode get commandMode => CommandMode.typing;
 
   @override

@@ -27,7 +27,15 @@ void main() {
           .layout();
 
       final applied = controller.resetZoom(
-        defaultTimelineViewport.copyWith(planeWidth: 0),
+        const TimelineViewport(
+          headerWidth: 200,
+          planeWidth: 0,
+          planeHeight: 800,
+          horizontalOffset: 0,
+          verticalOffset: 0,
+          pixelsPerFrame: 10,
+          overscanFrames: 0,
+        ),
         layout,
         minPixelsPerFrame: 0.01,
         maxPixelsPerFrame: 56,
@@ -63,7 +71,7 @@ void main() {
           .layout();
 
       final applied = controller.resetZoom(
-        defaultTimelineViewport.copyWith(planeWidth: 1200),
+        defaultTimelineViewport,
         layout,
         minPixelsPerFrame: 0.01,
         maxPixelsPerFrame: 56,
@@ -83,7 +91,7 @@ void main() {
           .layout();
 
       final applied = controller.resetZoom(
-        defaultTimelineViewport.copyWith(planeWidth: 1200),
+        defaultTimelineViewport,
         layout,
         minPixelsPerFrame: 0.01,
         maxPixelsPerFrame: 56,
@@ -105,7 +113,7 @@ void main() {
           .layout();
 
       final applied = controller.resetZoom(
-        defaultTimelineViewport.copyWith(planeWidth: 1200),
+        defaultTimelineViewport,
         layout,
         minPixelsPerFrame: 0.01,
         maxPixelsPerFrame: 56,
@@ -192,7 +200,7 @@ void main() {
 
       final finished = controller.finishInteractionSession();
       expect(finished, hasLength(1));
-      expect(finished.first.mode, TimelineInteractionMode.resizeEnd);
+      expect(finished.first, isA<ResizeEndTimelinePreview>());
       expect(finished.first.startFrame, 8);
       expect(finished.first.endFrame, 8);
       expect(firstTimelinePreview(controller), isNull);
@@ -283,7 +291,7 @@ void main() {
 
         expect(finished, hasLength(1));
         expect(finished.first.id, finalPreview?.id);
-        expect(finished.first.mode, TimelineInteractionMode.move);
+        expect(finished.first, isA<MoveTimelinePreview>());
         expect(finished.first.startFrame, 5);
         expect(finished.first.endFrame, 11);
         expect(firstTimelinePreview(controller), isNull);

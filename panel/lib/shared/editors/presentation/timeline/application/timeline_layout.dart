@@ -1,7 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-part "timeline_layout.g.dart";
-
 /// Assigns timeline blocks to nonoverlapping lanes.
 ///
 /// Layout is pure derived state. Nested children consume lanes below their
@@ -258,8 +256,6 @@ class _LaneOccupancy {
 
   final List<List<_FrameRange>> _rangesByLane = [];
 
-  int get laneCount => _rangesByLane.length;
-
   int claimFirstAvailableBlock({
     required int startFrame,
     required int endFrame,
@@ -412,7 +408,6 @@ class TimelineLayoutResult {
       {};
 }
 
-@JsonSerializable(createFactory: false)
 /// Lane geometry inputs for one track before viewport culling.
 class TimelineTrackLayout {
   const TimelineTrackLayout({
@@ -424,6 +419,4 @@ class TimelineTrackLayout {
   final TimelineTrack track;
   final int laneCount;
   final List<TimelineTrackBlockPlacement> placements;
-
-  Map<String, dynamic> toJson() => _$TimelineTrackLayoutToJson(this);
 }

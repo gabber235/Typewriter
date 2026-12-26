@@ -9,9 +9,6 @@ class TimelineMoveMode extends InteractionMode
   const TimelineMoveMode();
 
   @override
-  String get name => "Timeline Move";
-
-  @override
   CommandMode get commandMode => CommandMode.move;
 
   @override
@@ -50,9 +47,6 @@ class TimelineResizeMode extends InteractionMode
         DirectionalInteractionMode {
   const TimelineResizeMode({required this.mode});
   final TimelineInteractionMode mode;
-
-  @override
-  String get name => "Timeline Resize";
 
   @override
   CommandMode get commandMode => CommandMode.resize;

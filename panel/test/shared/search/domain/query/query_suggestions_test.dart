@@ -335,9 +335,8 @@ void main() {
         .whereType<OperatorSuggestion>()
         .toList();
     final tokens = operatorSuggestions.map((s) => s.operatorToken).toList();
-    expect(tokens, containsAll(QueryOperator.prefixTokens));
-    expect(tokens, isNot(contains(anyOf(QueryOperator.groupTokens))));
-    expect(tokens, isNot(contains(anyOf(QueryOperator.postfixTokens))));
+    expect(tokens, containsAll(QueryOperator.allTokens([.prefix])));
+    expect(tokens, isNot(contains(anyOf(QueryOperator.allTokens([.group])))));
   });
 
   test("only prefix operator suggestions after prefix operator", () {
@@ -353,9 +352,8 @@ void main() {
         .whereType<OperatorSuggestion>()
         .toList();
     final tokens = operatorSuggestions.map((s) => s.operatorToken).toList();
-    expect(tokens, containsAll(QueryOperator.prefixTokens));
-    expect(tokens, isNot(contains(anyOf(QueryOperator.groupTokens))));
-    expect(tokens, isNot(contains(anyOf(QueryOperator.postfixTokens))));
+    expect(tokens, containsAll(QueryOperator.allTokens([.prefix])));
+    expect(tokens, isNot(contains(anyOf(QueryOperator.allTokens([.group])))));
   });
 
   test(
@@ -376,9 +374,8 @@ void main() {
           .whereType<OperatorSuggestion>()
           .toList();
       final tokens = operatorSuggestions.map((s) => s.operatorToken).toList();
-      expect(tokens, containsAll(QueryOperator.prefixTokens));
-      expect(tokens, isNot(contains(anyOf(QueryOperator.groupTokens))));
-      expect(tokens, isNot(contains(anyOf(QueryOperator.postfixTokens))));
+      expect(tokens, containsAll(QueryOperator.allTokens([.prefix])));
+      expect(tokens, isNot(contains(anyOf(QueryOperator.allTokens([.group])))));
     },
   );
 

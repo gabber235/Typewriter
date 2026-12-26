@@ -356,14 +356,13 @@ List<SearchCommand> mockSampleCommands(
   MockSearchSource source, {
   bool finish = true,
 }) => [
-  SearchCommand.custom(
+  _AnySampleCommand(
     id: const SearchCommandId("sample.open"),
     presentation: const SearchCommandPresentation(
       label: "Open",
       icon: MaterialSymbols.open_in_new_rounded,
     ),
-    evaluate: (_) => const SearchCommandState.enabled(),
-    execute: (_, _) async => const SearchCommandResult.completed(),
+    onExecute: (_) async => const SearchCommandResult.completed(),
   ),
   SearchCommand.single<MockSample>(
     id: const SearchCommandId("sample.move"),
@@ -383,14 +382,13 @@ List<SearchCommand> mockSampleCommands(
       );
     },
   ),
-  SearchCommand.custom(
+  _AnySampleCommand(
     id: const SearchCommandId("sample.copyName"),
     presentation: SearchCommandPresentation(
       label: "Copy name",
       icon: MaterialSymbols.content_copy_rounded,
     ),
-    evaluate: (_) => const SearchCommandState.enabled(),
-    execute: (_, target) async {
+    onExecute: (target) async {
       if (!finish) await Completer<void>().future;
       final name = (target.primary.payload as MockSample).name;
       await Clipboard.setData(ClipboardData(text: name));
@@ -400,6 +398,35 @@ List<SearchCommand> mockSampleCommands(
     },
   ),
 ];
+
+/// A command for a sample of any kind.
+class _AnySampleCommand implements SearchCommand {
+  const _AnySampleCommand({
+    required this.id,
+    required this.presentation,
+    required this.onExecute,
+  });
+
+  @override
+  final SearchCommandId id;
+  @override
+  final SearchCommandPresentation presentation;
+  final Future<SearchCommandResult> Function(SearchCommandTarget target)
+  onExecute;
+
+  @override
+  Iterable<Listenable> get dependencies => const [];
+
+  @override
+  SearchCommandState evaluate(SearchCommandTarget target) =>
+      const SearchCommandState.enabled();
+
+  @override
+  Future<SearchCommandResult> execute(
+    SearchCommandExecutionContext context,
+    SearchCommandTarget target,
+  ) => onExecute(target);
+}
 
 /// Asks which page [entry] moves to.
 PaletteRequest<String> _pageQuestion(MockSample entry) => PaletteRequest(

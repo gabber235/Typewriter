@@ -10,9 +10,6 @@ class GraphMoveMode extends InteractionMode
   const GraphMoveMode();
 
   @override
-  String get name => "Graph Move";
-
-  @override
   CommandMode get commandMode => CommandMode.move;
 
   @override
@@ -50,9 +47,6 @@ class GraphResizeMode extends InteractionMode
         ResizeModeDisplay,
         ModeShortcut,
         DirectionalInteractionMode {
-  @override
-  String get name => "Graph Resize";
-
   @override
   CommandMode get commandMode => CommandMode.resize;
 

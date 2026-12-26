@@ -180,7 +180,7 @@ void main() {
             SearchErrorSummary(
               id: "partial",
               message: "Web unavailable",
-              severity: SearchErrorSeverity.warning,
+              severity: SearchErrorSeverity.error,
             ),
           ],
         ),
