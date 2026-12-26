@@ -30,6 +30,7 @@ import com.typewritermc.types.EndpointSlot
 import com.typewritermc.types.Ref
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.TypewriterGeneratedEndpoint
+import com.typewritermc.types.TypewriterKotlinOnly
 import com.typewritermc.types.TypewriterString
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.functionTemplate
@@ -682,11 +683,12 @@ private fun KSClassDeclaration.sealedParent(): KSClassDeclaration? =
 /**
  * The sealed subtypes of this declaration in an order that depends on the source alone, never on how KSP lists them:
  * nested ones in source order, then the others in this file in source order, then those of other files by package,
- * file name and line. The order is part of the catalog shape, and an enum's first case is its default.
+ * file name and line. The order is part of the catalog shape, and an enum's first case is its default. A case only
+ * Kotlin sees ([TypewriterKotlinOnly]) is left out.
  */
 private fun KSClassDeclaration.casesInDeclarationOrder(): Sequence<KSClassDeclaration> {
     val nested = declarations.filterIsInstance<KSClassDeclaration>().toList()
-    return getSealedSubclasses().sortedWith(
+    return getSealedSubclasses().filter { it.rawAnnotation(TypewriterKotlinOnly::class) == null }.sortedWith(
         compareBy(
             { case -> nested.indexOf(case).takeIf { it >= 0 } ?: Int.MAX_VALUE },
             { case -> case.containingFile != containingFile },
@@ -731,6 +733,7 @@ private fun KSClassDeclaration.collectionIdentity(): TypeDefinitionId? =
         this isOneOf KnownTypes.maps -> StandardTypes.map
         this isType Api.Patch -> StandardTypes.Patch.id
         this isType KnownTypes.intRange -> StandardTypes.intRange
+        this isType Api.BoundPath -> StandardTypes.BoundPath.id
         else -> null
     }
 

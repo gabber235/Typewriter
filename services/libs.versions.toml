@@ -46,6 +46,10 @@ fabric-loader = "0.20.1"
 fabric-api = "0.166.2+26.3"
 minecraft = "26.3"
 paper-build = "255"
+# The oldest server Typewriter supports: Paper refuses a plugin that asks for a newer one, and
+# `cargo xtask e2e oldest-paper` runs this one.
+oldest-minecraft = "1.21.4"
+oldest-paper-build = "232"
 
 [libraries]
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }

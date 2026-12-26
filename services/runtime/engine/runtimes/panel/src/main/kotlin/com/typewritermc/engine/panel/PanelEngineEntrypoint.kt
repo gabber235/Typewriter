@@ -1,6 +1,7 @@
 package com.typewritermc.engine.panel
 
 import com.typewritermc.discovery.RuntimeRegistrar
+import com.typewritermc.engine.authoring.FieldEdits
 import com.typewritermc.engine.events.EventRuntime
 import com.typewritermc.engine.runtime.EngineDeployment
 import com.typewritermc.engine.session.SessionTimings
@@ -25,6 +26,13 @@ val panelModule =
                 get(),
                 get<HostedRuntimeHost>().messaging,
                 get<HostedRuntimeIdentity>().realmId,
+                FieldEdits(
+                    get<HostedRuntimeHost>().messaging,
+                    get<HostedRuntimeIdentity>().realmId,
+                    get<HostedRuntimeIdentity>().serviceId,
+                    scope = get(),
+                    work = get<HostedRuntimeHost>().work,
+                ),
             )
         } bind RuntimeRegistrar::class
         single { ViewExposures(get(), live = getAll(), picks = getAll(), shapes = getAll()) }

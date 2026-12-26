@@ -2,6 +2,7 @@ package com.typewritermc.authoring.edit
 
 import com.typewritermc.services.libs.utils.sha256Hex
 import skirout.editor.v1.authoring.CommitPreparedEditRequest
+import skirout.editor.v1.authoring.FieldEditAsk
 import skirout.editor.v1.authoring.UndoAuthoringCommitRequest
 
 /*
@@ -11,6 +12,13 @@ import skirout.editor.v1.authoring.UndoAuthoringCommitRequest
 
 fun CommitPreparedEditRequest.digest(): String =
     CommitPreparedEditRequest.serializer
+        .toBytes(this)
+        .toByteArray()
+        .sha256Hex()
+
+/** Of what the user asked, without the value a server gave for it, so the user can name it and a second value is a resend. */
+fun FieldEditAsk.digest(): String =
+    FieldEditAsk.serializer
         .toBytes(this)
         .toByteArray()
         .sha256Hex()

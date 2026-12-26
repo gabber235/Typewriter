@@ -1,5 +1,7 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.engine.paper.item.PaperItems
+import com.typewritermc.engine.paper.item.PaperStacks
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.identity.minecraftSession
 import de.infix.testBalloon.framework.core.testSuite
@@ -17,6 +19,7 @@ val SessionListenerTest by testSuite {
 
     test("session observers see the new provider snapshot before projecting source demand") {
         val listener = SessionListener(silentPlugin())
+        val items = PaperItems(silentServer(), emptyList())
         lateinit var provider: PaperProtagonists
         val states = mutableListOf<RuleAnswer<String>>()
         listener
@@ -25,7 +28,7 @@ val SessionListenerTest by testSuite {
                     states += provider.state.value
                 }
             }.use {
-                provider = PaperProtagonists(silentPlugin(), listener)
+                provider = PaperProtagonists(silentPlugin(), listener, items, PaperStacks(items))
                 listener.connect(minecraftSession(steve), login)
 
                 states shouldBe listOf(provider.state.value)

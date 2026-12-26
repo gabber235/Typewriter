@@ -2,6 +2,8 @@ package com.typewritermc.engine.paper
 
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.engine.events.TickEnds
+import com.typewritermc.engine.paper.item.PaperItems
+import com.typewritermc.engine.paper.item.PaperStacks
 import com.typewritermc.engine.runtime.EngineDeployment
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.identity.OnlineSessions
@@ -26,6 +28,9 @@ val paperModule =
         single { SessionListener(get()) } binds arrayOf(OnlineSessions::class, RuntimeRegistrar::class)
         single { PaperEvents(get()) } onClose { it?.close() }
         single { PaperTickEnds(get()) } bind TickEnds::class
+        // Both forget in the tick of the reload, so no later look at an item mixes in what one kept from before it.
+        single { PaperItems(get<Plugin>().server, getAll()).also { get<PaperEvents>().onReload(it::forgetDefaults) } }
+        single { PaperStacks(get<PaperItems>()).also { get<PaperEvents>().onReload(it::forget) } }
     }
 
 /** Stages a Paper engine deployment. */

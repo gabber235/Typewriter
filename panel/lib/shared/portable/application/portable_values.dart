@@ -193,6 +193,10 @@ skir.DataValue _admitPortable(
           ? invalid("Links need an endpoint and a target resource.")
           : value,
     skir.DataValue_typeUseWrapper() => value,
+    skir.DataValue_valueLocationWrapper(value: final location) =>
+      location.resource.value.trim().isEmpty
+          ? invalid("A place needs a resource.")
+          : value,
     _ => invalid("Unknown value variant."),
   };
 }
@@ -232,6 +236,7 @@ String portableExpressionDisplayText(skir.DataValue value) {
     skir.DataValue_recordWrapper() => "record",
     skir.DataValue_linkWrapper(:final value) => value.target.resource.value,
     skir.DataValue_typeUseWrapper() => "type",
+    skir.DataValue_valueLocationWrapper() => "place",
     _ => "",
   };
 }
@@ -306,6 +311,10 @@ String _canonical(skir.DataValue value, int depth) {
     ]),
     skir.DataValue_typeUseWrapper(:final value) => _framed("type", [
       _typeUseKey(value, depth + 1),
+    ]),
+    skir.DataValue_valueLocationWrapper(:final value) => _framed("location", [
+      value.resource.value,
+      _pathKey(value.path),
     ]),
     _ => "unknown",
   };

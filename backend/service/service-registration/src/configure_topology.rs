@@ -3,7 +3,8 @@
 //! The organization topology owner sends a configuration with the host's current `revision`.
 //! The transaction validates the host and assignments, changes desired resources atomically, and
 //! increments `topology_revision.desired` whenever the configuration is accepted. The returned
-//! change is published to both organization topology watchers and the host execution watcher.
+//! change is published to the organization topology watchers, the host execution watcher and the
+//! hosts of the Realms that gained or lost an engine.
 //! Runtime activation is separate and arrives through `host_execution::handle_report`.
 
 use otel_wasi::ResultWithSlug;
@@ -23,12 +24,9 @@ use wasmcloud_utils::{
         ConfigureServiceHostResponse_IncompatibleEngineError,
         ConfigureServiceHostResponse_InvalidConfigurationError,
         ConfigureServiceHostResponse_RealmNotFoundError, EngineRealmSelection,
-        HostConfigurationChange, OrganizationTopologyChanged, WatchHostExecutionResponse,
-        WatchHostExecutionResponse_Desired,
+        HostConfigurationChange, OrganizationTopologyChanged,
     },
     skir_transaction_outcome,
-    skir_utils::RecordIdKeyIdentity,
-    skir_variant,
 };
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +38,8 @@ enum ConfigureTopologyOutcome {
         engine: Option<EngineInstanceViewRecord>,
         removed_realm: Option<RecordId>,
         removed_engine: Option<RecordId>,
+        /// The services whose Realm gained or lost this host's engine.
+        realm_services: Vec<RecordId>,
     },
     ConflictError {
         host: ServiceHostRecord,
@@ -127,7 +127,7 @@ pub async fn handle_configure(
     .error_with_slug("service-host-configure-result-parse-failed")?;
 
     let outcome = wasmcloud_utils::skir_domain_result!(ConfigureServiceHostResponse, outcome);
-    let change = skir_transaction_outcome!(
+    let (change, realm_services) = skir_transaction_outcome!(
         ConfigureServiceHostResponse,
         outcome,
         success ConfigureTopologyOutcome::Configured {
@@ -136,14 +136,15 @@ pub async fn handle_configure(
             engine,
             removed_realm,
             removed_engine,
-        } => HostConfigurationChange {
+            realm_services,
+        } => (HostConfigurationChange {
             host: host.into(),
             realm: realm.map(Into::into),
             engine: engine.map(Into::into),
             removed_resources: [removed_engine, removed_realm]
                 .into_iter().flatten().map(Into::into).collect(),
             ..Default::default()
-        },
+        }, realm_services),
         errors {
             ConfigureTopologyOutcome::ConflictError { host, realm, engine } => {
                 actual: HostConfigurationChange {
@@ -162,18 +163,20 @@ pub async fn handle_configure(
         }
     );
 
-    publish_configuration(org_id, &change).await?;
+    publish_configuration(org_id, &change, realm_services).await?;
     Ok(ConfigureServiceHostResponse::Success(Box::new(change)))
 }
 
-/// Publishes the committed configuration to both topology consumers.
+/// Publishes the committed configuration to every topology consumer.
 ///
 /// The organization event carries the complete change, including removed resources. The host
 /// event carries only the desired assignment and its new desired topology revision, which is the
-/// revision the runtime must later report.
+/// revision the runtime must later report. The hosts of `realm_services` learn which engines are
+/// attached to their Realms now, while their own topology revision stays the same.
 async fn publish_configuration(
     organization_id: &str,
     change: &HostConfigurationChange,
+    realm_services: Vec<RecordId>,
 ) -> Result<(), otel_wasi::Error> {
     wasmcloud_utils::transport_routes::OrganizationTopologyWatchRoute::delivery(
         &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
@@ -182,14 +185,12 @@ async fn publish_configuration(
         change.clone(),
     )))
     .await?;
-    let service_id = change.host.service_id.key.raw_identity()?;
-    wasmcloud_utils::transport_routes::HostExecutionWatchRoute::delivery(
-        &wasmcloud_utils::transport::ServiceScope::try_from(service_id)?,
-    )
-    .publish(skir_variant!(WatchHostExecutionResponse::Desired {
-        topology_revision: change.host.topology_revision.desired,
-        realm: change.realm.clone(),
-        engine: change.engine.clone(),
-    }))
-    .await
+    let configured = RecordId::from(&change.host.service_id);
+    crate::host_execution::publish_desired(&configured).await?;
+    for service in realm_services {
+        if service != configured {
+            crate::host_execution::publish_desired(&service).await?;
+        }
+    }
+    Ok(())
 }

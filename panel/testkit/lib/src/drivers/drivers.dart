@@ -11,6 +11,8 @@ export "authoring/resources_driver.dart";
 export "component_driver.dart";
 export "dialog_driver.dart";
 export "editing/apply_controls_driver.dart";
+export "editing/formula_completion_driver.dart";
+export "editing/formula_explanation_driver.dart";
 export "editing/search_input_driver.dart";
 export "finders.dart";
 export "graph/graph_driver.dart";

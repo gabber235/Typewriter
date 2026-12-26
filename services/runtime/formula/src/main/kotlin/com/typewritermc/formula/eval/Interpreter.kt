@@ -1,5 +1,7 @@
 package com.typewritermc.formula.eval
 
+import com.typewritermc.discovery.ReportedAnswer
+import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.formula.FormulaCall
 import com.typewritermc.formula.FormulaFailure
@@ -27,6 +29,7 @@ import com.typewritermc.formula.check.Guard
 import com.typewritermc.formula.check.If
 import com.typewritermc.formula.check.Invalid
 import com.typewritermc.formula.check.Invoke
+import com.typewritermc.formula.check.KeyLiteral
 import com.typewritermc.formula.check.Lambda
 import com.typewritermc.formula.check.LetLine
 import com.typewritermc.formula.check.ListOf
@@ -40,6 +43,7 @@ import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
+import com.typewritermc.identity.Engine
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
@@ -182,7 +186,7 @@ private class Interpreter(
             }
         }
 
-    /** A node that tests or builds a value's shape: a type test, a cast, a collection, or a part that did not check. */
+    /** A node that tests or builds a value's shape: a type test, a cast, a collection, a value written out, or a part that did not check. */
     private fun shape(
         node: CheckedExpression,
         locals: Map<String, Any?>,
@@ -192,6 +196,7 @@ private class Interpreter(
             is SafeCast -> safeCast(node, locals)
             is ListOf -> listValue(node, locals)
             is MapOf -> mapValue(node, locals)
+            is KeyLiteral -> boundary { environment.binding(node.type).toValueAny(node.value, environment) }
             is Invalid -> throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
             else -> error("Every checked node has an evaluation; ${node::class.simpleName} has none.")
         }
@@ -527,6 +532,12 @@ private class Interpreter(
         override fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = keeping { environment.live(key) }
 
         override fun <T : Live> liveAll(declaration: String): List<T> = keeping { environment.liveAll(declaration) }
+
+        override fun fact(
+            about: ReportedKey,
+            value: Any,
+            engine: Engine,
+        ): ReportedAnswer? = keeping { environment.fact(about, value, engine) }
 
         override val now: Instant get() = keeping { environment.now }
 

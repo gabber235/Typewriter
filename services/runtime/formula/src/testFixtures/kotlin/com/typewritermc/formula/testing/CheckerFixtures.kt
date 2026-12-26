@@ -17,10 +17,10 @@ import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
+import com.typewritermc.formula.check.FormulaNames
 import com.typewritermc.formula.check.NameMeaning
 import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.StoredFormula
-import com.typewritermc.formula.check.StoredReference
 import com.typewritermc.formula.check.checkFormula
 import com.typewritermc.formula.stdlib.CollectionFormulasGeneratedFormulaProvider
 import com.typewritermc.formula.stdlib.NumberFormulasGeneratedFormulaProvider
@@ -177,6 +177,7 @@ private val tallyId = typeId("Tally")
 private val goneId = typeId("Gone")
 private val guildId = typeId("Guild")
 private val anyGuildId = typeId("AnyGuild")
+private val shopId = typeId("Shop")
 
 val npc: TypeUse = npcId.use()
 val player: TypeUse = playerId.use()
@@ -185,6 +186,9 @@ val reward: TypeUse = rewardId.use()
 val door: TypeUse = doorId.use()
 val payment: TypeUse = paymentId.use()
 val smithType: TypeUse = smithId.use()
+
+/** A record with a function field, `price(level)`. */
+val shop: TypeUse = shopId.use()
 
 /** A link to a guild whatever its key type, as `Ref<E, Guild<*>>` lowers. */
 val anyGuildType: TypeUse = anyGuildId.use()
@@ -273,6 +277,7 @@ private val testCatalog =
                     parents = listOf(ResourceDefinition.id),
                 ),
                 record(energyId, listOf("amount" to int)),
+                record(shopId, listOf("price" to function("level" to int, result = int))),
                 record(tallyId, listOf("count" to varType(int), "extras" to listType(varType(int)))),
                 guild,
                 anyGuild,
@@ -392,7 +397,8 @@ val checkerResources: List<WorldResource> =
 class CheckerWorld(
     private val resources: List<WorldResource> = checkerResources,
     private val deleted: Set<ResourceId> = emptySet(),
-) : FormulaEnvironment {
+) : FormulaEnvironment,
+    FormulaNames {
     private val present get() = resources.filterNot { it.id in deleted }
 
     override fun resolve(use: TypeUse): Resolution<CheckedType> = testCatalog.resolve(use)
@@ -416,6 +422,14 @@ class CheckerWorld(
     override fun typeValue(target: ResourceId): TypeUse? = present.firstOrNull { it.id == target }?.typeValue
 
     override fun isMissing(id: TypeDefinitionId): Boolean = id == goneId
+
+    override fun scopeNames(): Set<String> = present.mapTo(linkedSetOf(), WorldResource::name)
+
+    override fun functionNames(): Set<String> = testFunctions.keys
+
+    override fun typeNames(): Set<String> = catalogNames.keys
+
+    override fun nameOf(resource: ResourceId): String? = present.firstOrNull { it.id == resource }?.name
 }
 
 /**
@@ -448,7 +462,8 @@ fun checkWithTargetsGone(
     return checkBound(bound, expected, CheckerWorld(deleted = gone))
 }
 
-private fun bind(
+/** [source] as a commit stores it: each name with exactly one candidate references it. */
+fun bind(
     source: String,
     expected: TypeUse?,
     world: FormulaEnvironment,
@@ -457,7 +472,7 @@ private fun bind(
     val references =
         unbound.names
             .filter { it.meaning == NameMeaning.Unknown || it.meaning == NameMeaning.Provider || it.meaning == NameMeaning.CatalogType }
-            .mapNotNull { answer -> answer.candidates.singleOrNull()?.let { StoredReference(answer.span, it) } }
+            .mapNotNull { it.binding }
     return StoredFormula(source, references)
 }
 

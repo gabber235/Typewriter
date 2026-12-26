@@ -6,6 +6,8 @@ import com.google.devtools.ksp.symbol.KSType
 import com.google.devtools.ksp.symbol.KSTypeParameter
 import com.google.devtools.ksp.symbol.Modifier
 import com.squareup.kotlinpoet.ANY
+import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
+import com.squareup.kotlinpoet.STAR
 import com.squareup.kotlinpoet.STRING
 import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.asClassName
@@ -118,8 +120,12 @@ internal sealed interface FieldShape {
         override val native: TypeName,
     ) : FieldShape
 
-    /** A checked contribution is read as a whole native value, without exposing its implementation fields. */
-    data class Contribution(
+    /**
+     * A value of the SDK's own class, such as a checked contribution or the address of a field. It is read whole as
+     * [erased], without exposing its implementation fields.
+     */
+    data class Whole(
+        val erased: TypeName,
         override val template: TypeTemplate,
         override val native: TypeName,
     ) : FieldShape
@@ -168,8 +174,8 @@ private fun classifyNamed(
     val declaration = type.declaration as KSClassDeclaration
     val arguments = type.arguments.map { requireNotNull(it.type) { "Star projections are not authorable." }.resolve() }
     return when {
-        declaration isType Api.Patch -> {
-            FieldShape.Contribution(template.template, native)
+        declaration isType Api.Patch || declaration isType Api.BoundPath -> {
+            FieldShape.Whole(declaration.toClassName().parameterizedBy(STAR), template.template, native)
         }
 
         declaration isType Ref::class.asClassName() -> {

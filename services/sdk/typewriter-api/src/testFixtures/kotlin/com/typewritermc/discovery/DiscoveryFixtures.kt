@@ -240,7 +240,7 @@ internal fun providerArtifact(
     if (corruptClass) classBytes[classBytes.lastIndex] = (classBytes.last() + 1).toByte()
     JarOutputStream(Files.newOutputStream(path)).use { archive ->
         archive.putNextEntry(JarEntry(GENERATED_PROVIDER_INDEX_PATH))
-        archive.write("${kind.key}\t$providerName\t$sourcePart\n".encodeToByteArray())
+        archive.write("${kind.key}\t$providerName\t$sourcePart\tfixture:providers\n".encodeToByteArray())
         archive.closeEntry()
         archive.putNextEntry(JarEntry(classPath))
         archive.write(classBytes)

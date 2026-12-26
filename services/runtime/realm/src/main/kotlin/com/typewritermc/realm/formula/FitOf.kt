@@ -43,8 +43,9 @@ internal data class MisfitsOf(
 }
 
 /**
- * The one reporter of fit, for every record, code or content: one finding per misfit worth showing and one per value its
- * Kotlin type refuses. Each blocks publish. The graph keeps a result for every resource, so the two share one.
+ * The one reporter of fit, for every record, code or content: one finding per misfit worth showing, one per value its
+ * Kotlin type refuses, and one per value that a game server lacks or cannot take. Each blocks publish, except a
+ * value that some server never reported on, which only warns. The graph keeps a result for every resource, so they share one.
  */
 internal data class FitOf(
     override val resource: ResourceId,
@@ -64,7 +65,8 @@ internal data class FitOf(
                 val related = uses.filter { misfit in causes && it.unavailableType == misfit.unavailableType && it != misfit }
                 misfit.toFinding(related.map { it.problem.location })
             }
-        return misfits + refusedValues(resource)
+        val stored = storedValues(resource)
+        return misfits + stored.refused + serverFindings(resource, stored.onServers)
     }
 }
 

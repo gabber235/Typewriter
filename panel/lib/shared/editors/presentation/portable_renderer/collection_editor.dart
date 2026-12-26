@@ -349,9 +349,8 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
           ? null
           : prepared.scope.authoredAliases.resolve(control.binding);
       if (owner != null) {
-        return collectionContinuation(
-          prepared.scope,
-          prepared.available,
+        return formulaContinuation(
+          prepared,
           owner: owner,
           sourceOwner: owner,
         ).renderStandalone(context);
@@ -375,9 +374,8 @@ extension _CollectionEditorPreparation on PortablePresentationNodeRenderer {
   }) {
     try {
       final prepared = prepareNode();
-      return collectionContinuation(
-        prepared.scope,
-        prepared.available,
+      return formulaContinuation(
+        prepared,
         owner: owner,
         sourceOwner: sourceOwner,
       );

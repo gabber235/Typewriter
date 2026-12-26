@@ -48,6 +48,7 @@ import com.typewritermc.protocol.transport.generated.editorCatalogFetch
 import com.typewritermc.protocol.transport.generated.editorCatalogWatch
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.catalog.installTestCatalog
+import com.typewritermc.realm.edit.FieldEditAuthority
 import com.typewritermc.realm.publication.CompiledArtifactProducerRegistry
 import com.typewritermc.realm.publication.CompiledRootStatuses
 import com.typewritermc.realm.publication.PublicationFixture
@@ -63,6 +64,7 @@ import com.typewritermc.realm.testing.links
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.text
 import com.typewritermc.realm.testing.value
+import com.typewritermc.realm.testing.viewStore
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.services.libs.communicator.address.MessageAddress
 import com.typewritermc.services.libs.communicator.client.Communicator
@@ -79,6 +81,7 @@ import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
 import com.typewritermc.testing.routes.FixtureCapabilities
 import com.typewritermc.testing.routes.FixtureMessage
+import com.typewritermc.testing.routes.echoCapability
 import com.typewritermc.testing.routes.fixtureGraphEntry
 import com.typewritermc.testing.routes.fixtureGraphPage
 import com.typewritermc.testing.routes.fixtureTimelineEntry
@@ -186,7 +189,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The authoring routes of this Realm on the wire, committing through its own admission. */
 internal fun RealmFixture.authoringRoutes(findings: () -> List<FindingSet> = { emptyList() }) =
-    RouteFixture { address, _ -> communicatorRoutes { AuthoringRoutes(owner, views, findings, address = address).register(this) } }
+    RouteFixture { address, communicator ->
+        val fieldEdits = FieldEditAuthority("realm_host", { null }, communicator)
+        communicatorRoutes { AuthoringRoutes(owner, views, findings, fieldEdits, address = address).register(this) }
+    }
 
 internal suspend fun RouteFixture.state(generation: CatalogGeneration) =
     call(RealmRouteScope::authoringStateQuery, QueryAuthoringStateRequest(generation = generation, scope = AuthoringScope.WHOLE))
@@ -341,7 +347,11 @@ internal fun capabilities(block: suspend Capabilities.() -> Unit) =
             catalogs.replace(routeFixtureCatalog.incarnation(GENERATION))
             catalogs.captureCurrent().use { lease ->
                 val definitions = RealmCapabilityRegistry(lease.capabilities).definitions
-                val computation = definitions.filterIsInstance<CapabilityDefinition.ComputationWrapper>().single().value
+                val computation =
+                    definitions
+                        .filterIsInstance<CapabilityDefinition.ComputationWrapper>()
+                        .map { it.value }
+                        .single { it.capabilityId == echoCapability.id }
                 val command = definitions.filterIsInstance<CapabilityDefinition.CommandWrapper>().single().value
                 val encoder = CatalogEncoder(lease.checked, lease.nativeBindings)
                 val message = { value: String -> encoder.encode(computation.requestType, FixtureMessage(value)) }
@@ -354,12 +364,14 @@ internal fun capabilities(block: suspend Capabilities.() -> Unit) =
                         payload = message("hello"),
                         expectedResultType = null,
                     )
-                Capabilities(
-                    source = RealmCapabilityInvocationSource(catalogs),
-                    message = message,
-                    echo = request(computation.capabilityId).copy(expectedResultType = computation.resultType.toTemplate()),
-                    announce = request(command.capabilityId),
-                ).block()
+                viewStore(catalogs.captureCurrent(), emptyMap()).use { views ->
+                    Capabilities(
+                        source = RealmCapabilityInvocationSource(catalogs, views),
+                        message = message,
+                        echo = request(computation.capabilityId).copy(expectedResultType = computation.resultType.toTemplate()),
+                        announce = request(command.capabilityId),
+                    ).block()
+                }
             }
         }
     }

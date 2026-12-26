@@ -1,5 +1,6 @@
 package com.typewritermc.formula.check
 
+import com.typewritermc.discovery.LiteralName
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.syntax.parseExpression
@@ -47,6 +48,21 @@ interface FormulaEnvironment {
 
     /** Whether [id] is a content type that is gone. The checker treats it as its error type, with no finding of its own. */
     fun isMissing(id: TypeDefinitionId): Boolean
+
+    /**
+     * Every output a chain can bring along to where the formula runs. Asked for as a whole, since a name can also be that
+     * of a field of one, and only once a name needs it.
+     */
+    fun outputs(): List<FormulaOutput> = emptyList()
+
+    /** The name of every output [producer] declares, whether or not a chain brings it along to where the formula runs. */
+    fun outputNames(producer: ResourceId): Set<String> = emptySet()
+
+    /** The values formulas write out after [domain] and [name], as `minecraft.block`, or null when there are none. */
+    fun literal(
+        domain: String,
+        name: String,
+    ): LiteralName? = null
 }
 
 /** The value an exported resource gives and the execution inputs that reading it requires. */
@@ -63,14 +79,23 @@ data class FormulaProblem(
     val message: String,
 )
 
-/** The inputs a formula needs. Stored data remains a runtime input even when its key has no context roles. */
+/**
+ * The inputs a formula needs. Stored data remains a runtime input even when its key has no context roles. [context] also
+ * holds the slot of each of the [outputs] and [engines] it reads. With [reported] it reads what a server last reported.
+ */
 data class FormulaReads(
     val context: Set<String>,
     val providers: Set<String>,
     val stored: Boolean = false,
     val live: Boolean = false,
+    val outputs: Set<FormulaOutput> = emptySet(),
+    val engines: Set<FunctionParameterUse> = emptySet(),
+    val reported: Boolean = false,
 ) {
-    val isPure: Boolean get() = context.isEmpty() && !stored && !live
+    /** The slots the outputs and engines are read through, which no position declares itself. */
+    val undeclaredSlots: List<FunctionParameterUse> get() = outputs.map { it.slot } + engines
+
+    val isPure: Boolean get() = context.isEmpty() && !stored && !live && !reported
 
     companion object {
         val None: FormulaReads = FormulaReads(emptySet(), emptySet())
@@ -90,9 +115,18 @@ sealed interface NameMeaning {
         val id: ResourceId,
     ) : NameMeaning
 
-    /** A stored reference a delete emptied. Silent here: the reference has its own finding. */
+    /** What an entry gives a chain, or a field of it, through a stored reference; never through text. */
+    data class Output(
+        val name: OutputName,
+    ) : NameMeaning
+
+    /**
+     * A stored reference a delete emptied, which with an [output] named what the deleted entry gave. Silent here: the
+     * reference has its own finding.
+     */
     data class Deleted(
         val text: String,
+        val output: String? = null,
     ) : NameMeaning
 
     /** A case of the expected closed record, or of a `when` subject's. */
@@ -107,15 +141,23 @@ sealed interface NameMeaning {
 
 /**
  * What one name in the source means. [name] is the name as looked up, without the backticks a quoted name is written
- * with. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, which binding
- * reads; they stay empty for a name with a filled reference or a local meaning.
+ * with. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, and [outputs]
+ * what the entries before it offer for it, which binding reads; both stay empty for a name with a filled reference or a
+ * local meaning.
  */
 data class NameAnswer(
     val span: TextSpan,
     val name: String,
     val meaning: NameMeaning,
     val candidates: List<ResourceId>,
-)
+    val outputs: List<OutputName> = emptyList(),
+) {
+    /** The reference that binds this name, or null while nothing or more than one thing is offered for it. */
+    val binding: StoredReference?
+        get() =
+            (candidates.map { StoredReference(span, it) } + outputs.map { StoredReference(span, it.producer, it.output) })
+                .singleOrNull()
+}
 
 /** A checked formula: the tree the interpreter runs, its type, its problems, what it reads and what its names mean. */
 data class CheckedFormula(

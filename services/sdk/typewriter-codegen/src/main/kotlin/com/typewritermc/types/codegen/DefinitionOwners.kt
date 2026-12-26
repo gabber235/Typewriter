@@ -59,6 +59,7 @@ internal class DefinitionOwners(
         owners[StandardTypes.set] = StandardTypes.Set::class.asClassName()
         owners[StandardTypes.map] = StandardTypes.Map::class.asClassName()
         owners[StandardTypes.intRange] = StandardTypes.IntRange::class.asClassName()
+        owners[StandardTypes.BoundPath.id] = StandardTypes.BoundPath::class.asClassName()
         owners[Ordered.id] = Ordered::class.asClassName()
         referenced
             .filterNot(owners::containsKey)

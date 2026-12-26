@@ -1,6 +1,7 @@
 library;
 
 export "authored_presentation_index.dart";
+export "bound_paths.dart";
 export "checked_editor_catalog.dart";
 export "color_library.dart";
 export "edit_owner.dart";
@@ -39,6 +40,7 @@ export "portable_editor_diagnostics.dart";
 export "portable_event_action.dart";
 export "portable_expression.dart";
 export "portable_live_views.dart";
+export "portable_position.dart";
 export "portable_presentation_diagnostic.dart";
 export "portable_presentation_document.dart";
 export "portable_scalar_admission.dart";

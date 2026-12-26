@@ -7,6 +7,7 @@
 #   1Password vault, so only scheduled and dispatched runs start it.
 # - The desktop panel suite: the web suite's scenarios in the desktop app.
 # - The realm's scale gates.
+# - The loader and item codecs on the oldest supported Paper release.
 #
 # A failed scheduled job opens an issue, since no pull request shows it.
 name: Nightly
@@ -96,6 +97,34 @@ jobs:
         uses: ./.github/actions/devenv-save
       - if: failure() && github.event_name == 'schedule'
         run: gh issue create --title "Desktop panel suite failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  oldest-paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'features/v1' || github.ref }}
+      - uses: ./.github/actions/devenv
+        with:
+          caches: gradle frame-vectors sccache
+          profile: e2e
+      - run: devenv --profile e2e shell -- cargo xtask e2e oldest-paper
+      - if: failure()
+        run: devenv --profile e2e shell -- cargo xtask evidence stage
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-oldest-paper
+          path: .xtask/public/
+          retention-days: 7
+          if-no-files-found: ignore
+      - if: always()
+        uses: ./.github/actions/devenv-save
+      - if: failure() && github.event_name == 'schedule'
+        run: gh issue create --title "Oldest Paper check failed $(date -I)" --body "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
         env:
           GH_TOKEN: ${{ github.token }}
 

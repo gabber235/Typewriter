@@ -76,7 +76,7 @@ internal class StoredWriter(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun proposal(
         request: Retry,
-        publication: String,
+        publication: String?,
         proposed: Map<StoredAddress, JsonElement?>,
     ): StoredEvaluation? {
         val operation = request.operation
@@ -100,7 +100,7 @@ internal class StoredWriter(
 
     /** Evaluate over preceding proposals. A conflict or a different decision invalidates every remaining proposal. */
     private suspend fun runChain(chain: List<Retry>) {
-        val publication = checkNotNull(repository.publication()) { "No active stored publication" }
+        val publication = repository.publication()
         val proposed = linkedMapOf<StoredAddress, JsonElement?>()
         val evaluations = mutableListOf<Pair<Retry, StoredEvaluation>>()
         for (request in chain) {
@@ -140,7 +140,7 @@ internal class StoredWriter(
 
     suspend fun submit(
         submission: StoredSubmission,
-        publication: String,
+        publication: String?,
         owners: Map<String, String>,
         evaluate: suspend StoredView.() -> Unit,
     ): Decision {

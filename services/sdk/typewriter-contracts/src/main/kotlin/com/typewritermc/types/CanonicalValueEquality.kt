@@ -138,6 +138,10 @@ private fun DataValue.scalarKey(): String =
             "duration:$duration"
         }
 
+        is DataValue.ValueLocationWrapper -> {
+            listOf(value.resource.value, ValuePath.serializer.toJsonCode(value.path)).framed("location")
+        }
+
         else -> {
             unknownVariant(this)
         }

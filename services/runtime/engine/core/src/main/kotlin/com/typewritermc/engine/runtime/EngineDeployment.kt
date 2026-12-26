@@ -1,20 +1,22 @@
 package com.typewritermc.engine.runtime
 
 import com.typewritermc.discovery.CatalogAssemblyContext
+import com.typewritermc.discovery.CollectedDynamics
 import com.typewritermc.discovery.DeploymentFacts
+import com.typewritermc.discovery.DescribedProviders
 import com.typewritermc.discovery.DiscoveryDomains
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.discovery.assemble
 import com.typewritermc.engine.events.CompiledContent
+import com.typewritermc.engine.events.PublishedChains
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.PublishedValues
-import com.typewritermc.imprint.COMMON_SOURCE_PART
+import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.HostedRuntimeEntrypoint
 import com.typewritermc.loader.api.RuntimePlacement
-import com.typewritermc.loader.api.SourcePartDisposition
 import com.typewritermc.loader.api.StagedHostedRuntime
 import com.typewritermc.services.libs.telemetry.serviceTelemetry
 import com.typewritermc.stored.StoredCodec
@@ -22,6 +24,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.koin.core.module.Module
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import java.util.logging.Level
+import java.util.logging.Logger
 
 /**
  * Stages one deployment of an engine kind. Each engine kind declares its runtime entrypoint by delegating here with
@@ -43,27 +47,7 @@ class EngineDeployment(
         require(implementation.placement == context.identity.placement) {
             "Engine runtime implementation placement does not match the hosted runtime."
         }
-        val artifacts =
-            listOf(
-                GeneratedProviderArtifact(
-                    artifact = context.artifacts.runtimeArtifact.manifest.id,
-                    path = context.artifacts.runtimeArtifact.path,
-                ),
-            ) +
-                context.artifacts.extensions.mapNotNull { extension ->
-                    val acceptedParts =
-                        extension.sourceParts.mapNotNullTo(linkedSetOf()) { sourcePart ->
-                            val eligible = sourcePart.disposition as? SourcePartDisposition.Eligible
-                            sourcePart.name.takeIf { eligible != null && context.identity.placement in eligible.placements }
-                        }
-                    acceptedParts.takeIf(Set<String>::isNotEmpty)?.let {
-                        GeneratedProviderArtifact(
-                            artifact = extension.id,
-                            path = extension.path,
-                            acceptedSourceParts = it + COMMON_SOURCE_PART,
-                        )
-                    }
-                }
+        val artifacts = context.providerArtifacts()
         val deployment =
             GeneratedProviderLoader().load(
                 artifacts = artifacts,
@@ -75,10 +59,22 @@ class EngineDeployment(
         val deploymentScope = engineScope(context.host.work, context.host.openTelemetry.serviceTelemetry("engine"))
         var wiring: EngineWiring? = null
         return try {
+            val providers = deployment.providers
+            val running = artifacts.filter { it.runningSourceParts?.isEmpty() != true }
             val assembly =
-                deployment.providers.contributions.assemble(
-                    CatalogAssemblyContext(CatalogGeneration(value = executionCatalogIdentity(artifacts))),
+                providers.contributions.assemble(
+                    CatalogAssemblyContext(CatalogGeneration(value = executionCatalogIdentity(running))),
                 )
+            // Only events cross to another engine. Content and values keep to what this engine runs.
+            val events =
+                if (providers.described == DescribedProviders()) {
+                    assembly
+                } else {
+                    (providers.contributions + providers.described.contributions).assemble(
+                        CatalogAssemblyContext(CatalogGeneration(value = executionCatalogIdentity(artifacts))),
+                    )
+                }
+            events.dynamics.reportFailures(log)
             val engine =
                 EngineWiring(
                     context,
@@ -86,26 +82,38 @@ class EngineDeployment(
                     StoredCodec(assembly.checked, assembly.bindings),
                     assembly.bindings,
                     kind,
-                    deployment.providers.engineParts,
+                    providers.engineParts + providers.described.engineParts.mapNotNull { it.asEventDescription() },
+                    eventCodec = StoredCodec(events.checked, events.bindings),
                 ).also {
                     wiring =
                         it
                 }
             val formulas = EngineFormulas.of(assembly)
+            val primary = context.identity.placement == RuntimePlacement.PRIMARY_ENGINE
+            var leftOut = emptySet<LeftOutContent>()
             val runtime =
                 ReloadableEngineRuntime(
                     deployment = deployment,
                     registrars = engine.coreRegistrars + deployment.providers.registrars.map { it.registrar } + engine.registrars,
                     parentScope = deploymentScope,
                     // Only a primary engine runs the compiled content of its own implementation.
-                    requiredImplementation =
-                        implementation.fingerprint().takeIf { context.identity.placement == RuntimePlacement.PRIMARY_ENGINE },
+                    requiredImplementation = implementation.fingerprint().takeIf { primary },
                     contentGateway =
-                        ResourceGraphContentGateway(assembly.checked, assembly.bindings, assembly.relations) { admitted ->
+                        ResourceGraphContentGateway(
+                            assembly.checked,
+                            assembly.bindings,
+                            assembly.relations,
+                            if (primary) ContentSupport.COMPLETE else ContentSupport.PER_BOOK,
+                        ) { admitted ->
+                            (admitted.leftOut - leftOut).report(log)
+                            leftOut = admitted.leftOut.toSet()
+                            val chains =
+                                PublishedChains(admitted.graph, assembly.dynamics.chains, admitted.catalog, admitted.bindings)
                             engine.events.publish(
                                 CompiledContent(
                                     admitted.graph,
-                                    admitted.values(formulas, assembly.configurationUses),
+                                    admitted.values(formulas, assembly.configurationUses, chains.available),
+                                    chains,
                                     admitted.publication.value,
                                 ),
                             )
@@ -141,6 +149,19 @@ private class ScopedEngineRuntime(
     }
 }
 
+private val log: Logger = Logger.getLogger(EngineDeployment::class.java.name)
+
+/**
+ * Logs each registration load dropped. The realm shows the same failures to creators, but an engine can hold other
+ * extensions than the realm that publishes to it, and its rules then fail far from the registration that is missing.
+ */
+internal fun CollectedDynamics.reportFailures(log: Logger) =
+    failures.forEach { failure ->
+        val owned = failure.provider
+        val provider = "${owned.provider::class.java.name} of ${owned.origin.artifact.value}"
+        log.log(Level.WARNING, "Dropped a registration of $provider: ${failure.cause.message} (${failure.code})", failure.cause)
+    }
+
 private fun executionCatalogIdentity(artifacts: List<GeneratedProviderArtifact>): String =
     artifacts.joinToString(separator = ",") { it.artifact.value }
 
@@ -160,8 +181,12 @@ val EXECUTION_CATALOG_KINDS =
         GeneratedProviderKind.Dynamic,
     )
 
-/** The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]). */
+/**
+ * The values of this publication, as the engine graph reads them, with what formulas call and name ([formulas]) and the
+ * [outputs] chains carry through it.
+ */
 private fun AdmittedPublication.values(
     formulas: EngineFormulas,
     uses: List<com.typewritermc.discovery.OwnedConfigurationUse>,
-): PublishedValues = PublishedValues(graph.values, catalog, bindings, formulas, contentTypes, uses)
+    outputs: PublishedOutputs,
+): PublishedValues = PublishedValues(this, formulas, uses, outputs)

@@ -18,7 +18,10 @@ internal fun dynamicPlans(
     leases: MutableList<ProviderLease>,
 ): List<CheckPlan> {
     providers.dynamics().forEach { owned -> leases += providers.retain(owned.origin) }
-    return dynamics.failures.map { failure -> registrationFailure(failure.provider.ruleOrigin, failure.code, failure.cause) }
+    // One provider can have several registrations rejected, and each is a finding of its own.
+    return dynamics.failures.groupBy { it.provider.ruleOrigin }.flatMap { (origin, rejected) ->
+        rejected.mapIndexed { index, failure -> registrationFailure(origin, failure.code, failure.cause, index) }
+    }
 }
 
 /**

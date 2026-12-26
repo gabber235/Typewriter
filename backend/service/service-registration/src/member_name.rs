@@ -1,6 +1,7 @@
-//! What a service may call a member of its organization.
+//! Who is a member of a service's organization, and what the service may call them.
 
 use otel_wasi::ResultWithSlug;
+use serde::Deserialize;
 use wasmcloud_utils::{
     database::{RecordId, read_query},
     skir::base::service::v1::topology::{
@@ -11,18 +12,25 @@ use wasmcloud_utils::{
     transport::ServiceScope,
 };
 
+/// A member, whose login may have no name.
+#[derive(Debug, Deserialize)]
+struct MemberRecord {
+    name: Option<String>,
+}
+
 /// Returns the name of a member of the organization the calling service belongs to.
 ///
 /// The organization comes from the authenticated service subject and never from the request. A user
-/// outside it, a member without a name and an unbound service all give `NotFound`, so the answer
-/// does not tell whether a user exists.
+/// outside it and an unbound service both give `NotFound`, so the answer does not tell whether a
+/// user exists. A member without a name is still found, because a service may rely on the answer to
+/// know who is a member.
 #[tracing::instrument(skip_all)]
 pub async fn handle(
     scope: ServiceScope,
     request: GetMemberNameRequest,
 ) -> Result<GetMemberNameResponse, otel_wasi::Error> {
     wasmcloud_utils::validate_record_ids!(GetMemberNameResponse, request.user_id, "user");
-    let name: Option<String> = read_query!(
+    let member: Option<MemberRecord> = read_query!(
         r#"
         LET $organization = array::first(SELECT VALUE organization FROM $service_id);
 
@@ -30,7 +38,7 @@ pub async fn handle(
             NONE
         } ELSE {
             array::first(
-                SELECT VALUE in.name FROM member_of WHERE in = $user_id AND out = $organization
+                SELECT in.name AS name FROM member_of WHERE in = $user_id AND out = $organization
             )
         };
         "#,
@@ -46,8 +54,8 @@ pub async fn handle(
     .parse()
     .error_with_slug("member-name-decode-failed")?;
 
-    Ok(match name {
-        Some(name) => skir_variant!(GetMemberNameResponse::Found { name }),
+    Ok(match member {
+        Some(MemberRecord { name }) => skir_variant!(GetMemberNameResponse::Found { name }),
         None => skir_variant!(GetMemberNameResponse::NotFoundError {}),
     })
 }

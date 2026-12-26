@@ -21,6 +21,7 @@
 
 pub(crate) mod failures;
 mod game;
+mod oldest_paper;
 mod times;
 
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
@@ -263,6 +264,9 @@ pub enum Suite {
     /// The framework's own game requirements (`gameTest` source sets in `services/playtest`), on
     /// the same pool without the stack.
     Playtest,
+    /// Typewriter on the oldest Paper it supports, inside the stack and without a Minecraft client:
+    /// its engine there checks the item codecs against that server's own. No pull request runs it.
+    OldestPaper,
 }
 
 impl Suite {
@@ -274,6 +278,7 @@ impl Suite {
             Self::Full => "full",
             Self::Game => "game",
             Self::Playtest => "playtest",
+            Self::OldestPaper => "oldest-paper",
         }
     }
 
@@ -336,6 +341,7 @@ pub fn run(ctx: &Context, args: &E2eArgs) -> Result<()> {
         Suite::Full => scenarios::<CiCluster>(ctx, args, shard, seed, Device::Chrome),
         Suite::Game => game::run(ctx, args, game::GameSuite::Game),
         Suite::Playtest => game::run(ctx, args, game::GameSuite::Playtest),
+        Suite::OldestPaper => oldest_paper::run(ctx, args),
     });
     match seed {
         Some(seed) => ran.with_context(|| format!("{suite} ran shuffled with --shuffle={seed}")),

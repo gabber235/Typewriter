@@ -7,7 +7,6 @@ import com.typewritermc.events.EventKey
 import com.typewritermc.events.Serving
 import com.typewritermc.events.Sink
 import com.typewritermc.events.Source
-import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.PlayerChat
 import com.typewritermc.extensions.basic.events.PlayerJoin
 import com.typewritermc.extensions.basic.events.Tick
@@ -15,7 +14,6 @@ import com.typewritermc.extensions.basic.events.TickSchedule
 import com.typewritermc.extensions.basic.events.TickSubscription
 import io.papermc.paper.event.player.AsyncChatEvent
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import kotlin.reflect.KClass
 
@@ -31,16 +29,6 @@ class PlayerChatSource(
         AsyncChatEvent::class,
         PlayerChat::class,
         convert = { PlayerChat(player.protagonist, PlainTextComponentSerializer.plainText().serialize(message())) },
-    )
-
-/** Reports every block a player breaks; a denied break leaves the block. */
-class BlockBreakSource(
-    paper: PaperEvents,
-) : Source<BlockBreak, Unit> by paper.source(
-        BlockBreakEvent::class,
-        BlockBreak::class,
-        { player },
-        convert = { BlockBreak(player.protagonist, block.type.key.asString()) },
     )
 
 /**

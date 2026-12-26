@@ -13,6 +13,10 @@ sealed class EngineEventResult with _$EngineEventResult {
     List<skir.DestinationOutcome> destinations,
   ) = EngineEventDelivered;
 
+  /// What became of the one field the event asked a server to fill.
+  const factory EngineEventResult.edited(skir.FieldEditOutcome outcome) =
+      EngineEventEdited;
+
   /// Nobody holds the subject of the event, so nothing ran.
   const factory EngineEventResult.notHandled() = EngineEventNotHandled;
 
@@ -138,25 +142,54 @@ class EngineEvents {
     skir.DataValue event, {
     skir.EventTarget target = skir.EventTarget.single,
     String? publication,
-  }) async {
+  }) {
     final occurrence = const Uuid().v4();
+    return _act(
+      (gateway) => skir.EmitEventRequest.createEmit(
+        gateway: gateway.id,
+        occurrence: occurrence,
+        tab: skir.SessionId(value: tab),
+        event: event,
+        target: target,
+        publication: publication,
+        deadline: gateway.now().add(_deadline),
+      ),
+    );
+  }
+
+  /// Asks one server for the value of the field [ask] names, which the panel
+  /// engine then saves for this user.
+  ///
+  /// As with [send], only the same request is sent again while its result is
+  /// out, and a changed gateway gets the ask only when no earlier attempt can
+  /// have arrived. After an [EngineEventUnknown] or an uncertain outcome a
+  /// value may have been saved or may still be. Read what became of the ask,
+  /// and never send it again, since that could ask the server for a second
+  /// value.
+  Future<EngineEventResult> edit(
+    skir.FieldEditAsk ask, {
+    skir.EventTarget target = skir.EventTarget.single,
+    String? publication,
+  }) => _act(
+    (gateway) => skir.EmitEventRequest.createEdit(
+      gateway: gateway.id,
+      tab: skir.SessionId(value: tab),
+      target: target,
+      publication: publication,
+      deadline: gateway.now().add(_deadline),
+      ask: ask,
+    ),
+  );
+
+  Future<EngineEventResult> _act(
+    skir.EmitEventRequest Function(_Gateway gateway) click,
+  ) async {
     // A gateway that changed before anything was sent to it is opened once
     // more. One that keeps changing is not up.
     for (var opening = 0; opening < 2; opening++) {
       final gateway = _gateway ??= await _open();
       if (gateway == null) return const EngineEventResult.unreachable();
-      final result = await _emit(
-        gateway,
-        skir.EmitEventRequest.createEmit(
-          gateway: gateway.id,
-          occurrence: occurrence,
-          tab: skir.SessionId(value: tab),
-          event: event,
-          target: target,
-          publication: publication,
-          deadline: gateway.now().add(_deadline),
-        ),
-      );
+      final result = await _emit(gateway, click(gateway));
       if (result != null) return result;
       if (identical(_gateway, gateway)) _gateway = null;
     }
@@ -203,6 +236,8 @@ class EngineEvents {
       switch (response) {
         case skir.EmitEventResponse_deliveredWrapper(:final value):
           return EngineEventResult.delivered(value.toList());
+        case skir.EmitEventResponse_editedWrapper(:final value):
+          return EngineEventResult.edited(value);
         case skir.EmitEventResponse_refusedErrorWrapper(:final value):
           final forgotten =
               value.kind == skir.EmitRefusal_kind.gatewayChangedConst ||
@@ -314,6 +349,7 @@ extension EngineEventFeedback on EngineEventResult {
           destinations,
           selected,
         ),
+        EngineEventEdited(:final outcome) => _edited(outcome),
         EngineEventNotHandled() => _failed(
           "not_handled",
           "Nobody received this. The player may have left",
@@ -327,6 +363,34 @@ extension EngineEventFeedback on EngineEventResult {
           "No game server can be reached. Nothing was sent",
         ),
         EngineEventUnknown() => _failed("unknown", _unknown),
+      };
+
+  PortablePresentationWriteResult _edited(skir.FieldEditOutcome outcome) =>
+      switch (outcome) {
+        skir.FieldEditOutcome_committedWrapper() =>
+          const PortablePresentationWriteResult.applied(),
+        skir.FieldEditOutcome_conflictWrapper() => _failed(
+          "conflict",
+          "Someone changed the field meanwhile, so their value stays. Check it "
+              "and try again",
+        ),
+        skir.FieldEditOutcome_rejectedWrapper() => _failed(
+          "rejected",
+          "The field does not take the value the server gave",
+        ),
+        skir.FieldEditOutcome_unavailableWrapper(:final value) => _failed(
+          "unavailable",
+          value.message,
+        ),
+        skir.FieldEditOutcome_deniedWrapper(:final value) => _failed(
+          "denied",
+          value.message,
+        ),
+        skir.FieldEditOutcome_failedWrapper(:final value) => _failed(
+          "failed",
+          value.message,
+        ),
+        _ => _failed("unknown", _unknown),
       };
 
   static const _unknown =

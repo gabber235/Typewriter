@@ -9,6 +9,8 @@ import com.typewritermc.engine.events.DeadlineEventEntryDefinition
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.values.testing.FixtureCatalog
+import com.typewritermc.extensions.basic.entries.sequence.actions.BurnPlayerActionEntryDefinition
+import com.typewritermc.extensions.basic.entries.sequence.actions.BurnPlayerAuthoring
 import com.typewritermc.extensions.basic.entries.sequence.actions.LinkDraw
 import com.typewritermc.extensions.basic.entries.sequence.actions.LinkDrawDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.RandomGateEntryDefinition
@@ -18,6 +20,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedLinkDe
 import com.typewritermc.extensions.basic.entries.sequence.events.IntervalEventEntryDefinition
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
 import com.typewritermc.extensions.basic.events.TickSubscriptionDefinition
+import com.typewritermc.types.duration
 import com.typewritermc.types.integer
 import com.typewritermc.types.member
 import com.typewritermc.types.unwrapNamed
@@ -28,6 +31,7 @@ import io.kotest.matchers.shouldNotBe
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeSelection
+import kotlin.time.Duration.Companion.seconds
 
 /** An entry added in the editor starts with working values, so a creator only fills in what is theirs to decide. */
 val EntryCreationTest by testSuite {
@@ -35,6 +39,7 @@ val EntryCreationTest by testSuite {
         FixtureCatalog(
             types =
                 listOf(
+                    BurnPlayerActionEntryDefinition,
                     IntervalEventEntryDefinition,
                     LinkDrawDefinition,
                     PlayerChatDefinition,
@@ -45,7 +50,7 @@ val EntryCreationTest by testSuite {
                     WeightedLinkDefinition,
                 ),
             rules =
-                with(SequenceEntryAuthoring) { listOf(interval, message, randomGate, weightedLink) },
+                with(SequenceEntryAuthoring) { listOf(interval, message, randomGate, weightedLink) } + BurnPlayerAuthoring.burn,
         )
 
     fun create(
@@ -82,6 +87,10 @@ val EntryCreationTest by testSuite {
         create(SimpleMessageActionEntryDefinition.id).literal("message") shouldBe DataValue.StringValueWrapper("")
     }
 
+    test("a burn lasts a second until the creator says how long") {
+        create(BurnPlayerActionEntryDefinition.id).literal("duration") shouldBe DataValue.duration(1.seconds)
+    }
+
     test("an event entry reacts to every occurrence and cancels none") {
         val chat = PlayerChatDefinition.id.use()
         val event = create(EventEntryDefinition.id, TypeSelection.of(EventEntryDefinition.id, mapOf(0 to chat)))
@@ -100,6 +109,7 @@ val EntryCreationTest by testSuite {
         val entries =
             listOf(
                 SimpleActionEntryDefinition.id,
+                BurnPlayerActionEntryDefinition.id,
                 RandomGateEntryDefinition.id,
                 IntervalEventEntryDefinition.id,
                 VariableEventEntryDefinition.id,

@@ -29,6 +29,9 @@ interface EngineContent {
     /** The values of this publication, which the engine graph reads entry values and formulas from; null for none. */
     val values: PublishedValues? get() = null
 
+    /** How chains pass this publication's entries and what they carry there; null for content without declared types. */
+    val chains: PublishedChains? get() = null
+
     /** The id of this publication, or null for content that was never published. */
     val publication: String? get() = null
 

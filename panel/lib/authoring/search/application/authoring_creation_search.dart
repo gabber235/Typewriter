@@ -89,29 +89,38 @@ final class AuthoringCreationSearchSource implements SearchSource {
       final configuration = catalog.beginSelection(type);
       if (!_query.matchesCreationType(catalog, configuration)) continue;
       if (!_query.matchesCreationScopes(catalog, configuration)) continue;
-      final label = catalog.typeSelectionName(configuration);
-      if (term.isNotEmpty && !label.toLowerCase().contains(term)) continue;
-      options.add(
-        AuthoringCreationOption(
-          type: type,
-          configuration: configuration,
-          label: label,
-          display: catalog.selectionDisplay(configuration),
-          query: _query,
-          disabledReason: !catalog.isFullyChosen(configuration)
-              ? "This type requires concrete type arguments"
-              : switch (document.creationContext(
-                  configuration,
-                  _query.selectorValues,
-                )) {
-                  CreationScopeUnmatched(:final scopes) =>
-                    scopes.unmatchedMessage(catalog),
-                  CreationScoped() => null,
-                },
-        ),
-      );
+      for (final choice in catalog.creationChoices(type)) {
+        if (term.isNotEmpty && !choice.matches(term)) continue;
+        options.add(
+          AuthoringCreationOption(
+            type: type,
+            configuration: choice.configuration,
+            label: choice.label,
+            display: choice.display,
+            query: _query,
+            disabledReason: !catalog.isFullyChosen(choice.configuration)
+                ? "This type requires concrete type arguments"
+                : switch (document.creationContext(
+                    choice.configuration,
+                    _query.selectorValues,
+                  )) {
+                    CreationScopeUnmatched(:final scopes) =>
+                      scopes.unmatchedMessage(catalog),
+                    CreationScoped() => null,
+                  },
+          ),
+        );
+      }
     }
-    options.sort((left, right) => left.label.compareTo(right.label));
+    // Options about the same argument share a label, and their description
+    // starts with what is created.
+    options.sort((left, right) {
+      final byLabel = left.label.compareTo(right.label);
+      if (byLabel != 0) return byLabel;
+      return (left.display?.description ?? "").compareTo(
+        right.display?.description ?? "",
+      );
+    });
     _snapshots.add(
       SearchSourceSnapshot.ready(
         nodes: [

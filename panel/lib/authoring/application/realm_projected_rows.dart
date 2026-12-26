@@ -115,6 +115,8 @@ extension on skir.ExpressionNode {
     skir.ExpressionNode_lambdaWrapper(:final value) => value.body.inputs,
     skir.ExpressionNode_literalWrapper() ||
     skir.ExpressionNode_localWrapper() ||
+    // A place reads nothing, and Realm evaluates no filter that names one.
+    skir.ExpressionNode_boundPathWrapper() ||
     skir.ExpressionNode_unknown() => const [],
   };
 }

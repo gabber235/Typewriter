@@ -1,5 +1,6 @@
 package com.typewritermc.formula.check
 
+import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.formulaForm
 import com.typewritermc.formula.syntax.Argument
@@ -102,6 +103,12 @@ internal fun Expression.literalNumberType(): TypeUse? {
     }
 }
 
+/** The type a written text, template or number has where nothing is expected of it, or null for any other expression. */
+internal fun Expression.writtenType(): TypeUse? {
+    val text = this is StringTemplate || (this as? Literal)?.value is LiteralValue.Text
+    return if (text) TEXT else literalNumberType()
+}
+
 private fun numberKind(
     value: BigDecimal,
     expected: ScalarKind?,
@@ -180,6 +187,7 @@ private fun Checker.callName(
     span: TextSpan,
     scope: Scope,
 ): CheckedExpression {
+    caret?.reach(callee, expected) { CaretPlace.Value(scope) }
     val looked = lookup(callee, null, scope)
     val named = if (looked is Named.Nothing) caseCallee(callee, expected) ?: looked else looked
     return when (named) {
@@ -200,11 +208,20 @@ private fun Checker.callMember(
 ): CheckedExpression {
     qualifiedType(callee, scope)?.let { return construct(it, arguments, span, scope) }
     val target = synthOnce(callee.target, scope)
+    caret?.reach(callee.name, expected) { CaretPlace.Member(target, callee.safe, scope) }
     if (target.type == ERROR) return construct(ERROR, arguments, span, scope)
-    val field =
-        fieldType(target.type.nonNull(), callee.name.text, callee.name.span)
-            ?: return callNamed(callee.name.text, target, CallSite(arguments, expected, span, scope, callee.safe), callee.name)
-    val read = FieldRead(target, callee.name.text, callee.safe, field, callee.span)
+    val field = fieldType(target.type.nonNull(), callee.name.text, callee.name.span)
+    val read =
+        if (field != null) {
+            if (target.type.isNullable && !callee.safe) {
+                readsNull(target)
+                return construct(ERROR, arguments, span, scope)
+            }
+            FieldRead(target, callee.name.text, callee.safe, field, callee.span)
+        } else {
+            (target as? ResourceRead)?.let { entry -> outputMember(entry.id, callee.name) }
+                ?: return callNamed(callee.name.text, target, CallSite(arguments, expected, span, scope, callee.safe), callee.name)
+        }
     return invokeValue(read, arguments, expected, callee.safe, span, scope)
 }
 
@@ -234,6 +251,10 @@ private fun Checker.invokeValue(
         report(callee.span, "formula_not_callable", "This is a ${shown(callee.type)}, not a function")
         return construct(ERROR, arguments, span, scope)
     }
+    if (callee.type.isNullable && !safe) {
+        readsNull(callee)
+        return construct(ERROR, arguments, span, scope)
+    }
     return invoke(callee, function, CallSite(arguments, expected, span, scope, safe))
 }
 
@@ -260,8 +281,8 @@ internal fun Checker.callNamed(
     } else {
         report(span, "formula_type_mismatch", "`${operator ?: name}` does not apply to ${shown(receiver.type)}")
     }
-    arguments.filterIsInstance<CallArgument.Written>().forEach { infer(it.value, null, scope) }
-    return Invalid(ERROR, span)
+    val checked = arguments.filterIsInstance<CallArgument.Written>().map { infer(it.value, null, scope) }
+    return Invalid(ERROR, span, if (member == null) listOf(receiver) + checked else checked)
 }
 
 internal fun Checker.index(
@@ -313,43 +334,62 @@ private fun Checker.checked(
 /** The type every one of [types] fits, the error type when they disagree, or null when there are none. */
 private fun Checker.joinAll(types: List<TypeUse>): TypeUse? = types.reduceOrNull { a, b -> join(a, b) ?: ERROR }
 
-/** `"a${x}b"` is `template(["a", x.interpolate(), "b"])`, with the `template` the expected type picks. */
+/** The `template` that makes a [wanted] and the type of its parts, or null when no string template makes one. */
+private fun Checker.templateOf(wanted: TypeUse): Pair<FormulaFunction, TypeUse>? {
+    val results = environment.functions("template").map { it to it.signature.result.applied(emptyMap()) }
+    val making = results.filter { (_, result) -> result != null && fits(result, wanted) }
+    // Where text fits as it is, no other type makes something else of it.
+    val function = (making.firstOrNull { (_, result) -> result == TEXT } ?: making.firstOrNull())?.first ?: return null
+    val parameter = function.signature.parameters.singleOrNull() ?: return null
+    val parts = parameter.type as? TypeTemplate.NamedWrapper ?: return null
+    val argument = parts.value.arguments.singleOrNull() ?: return null
+    val part = argument.applied(emptyMap()) ?: return null
+    return function to part
+}
+
+/** A text without holes where a string template makes the [expected] type, or null where it is only text. */
+internal fun Checker.writtenText(
+    node: Literal,
+    expected: TypeUse?,
+    scope: Scope,
+): CheckedExpression? {
+    val text = node.value as? LiteralValue.Text ?: return null
+    val wanted = expected?.nonNull()?.takeUnless { it == ERROR || fits(TEXT, it) } ?: return null
+    if (templateOf(wanted) == null) return null
+    return template(StringTemplate(listOf(TemplatePart.Text(text.value, node.span)), node.span), expected, scope)
+}
+
+/**
+ * `"a${x}b"` is `template(["a", x.interpolate(), "b"])`, with the `template` the expected type picks. Where its parts
+ * are not text, the text the creator wrote enters as `"a".markup()`, so the template can tell it from a value.
+ */
 internal fun Checker.template(
     node: StringTemplate,
     expected: TypeUse?,
     scope: Scope,
 ): CheckedExpression {
-    val wanted = expected?.nonNull()?.takeUnless { it == ERROR } ?: TEXT
-    val function =
-        environment.functions("template").firstOrNull {
-            it.signature.result
-                .applied(emptyMap())
-                ?.let { result -> fits(result, wanted) } ==
-                true
-        }
-    val partType =
-        (
-            function
-                ?.signature
-                ?.parameters
-                ?.singleOrNull()
-                ?.type as? TypeTemplate.NamedWrapper
-        )?.value?.arguments?.singleOrNull()?.applied(
-            emptyMap(),
-        )
-    if (function == null || partType == null) {
+    // Where no template makes the expected type this is text, and whoever expected the type reports the mismatch.
+    val wanted = expected?.nonNull()?.takeUnless { it == ERROR || fits(TEXT, it) || templateOf(it) == null } ?: TEXT
+    val template = templateOf(wanted)
+    if (template == null) {
         report(node.span, "formula_type_mismatch", "No string template makes a ${shown(wanted)}")
-        for (part in node.parts) if (part is TemplatePart.Hole) synthOnce(part.value, scope)
-        return Invalid(ERROR, node.span)
+        return Invalid(ERROR, node.span, node.parts.filterIsInstance<TemplatePart.Hole>().map { synthOnce(it.value, scope) })
     }
+    val (function, partType) = template
     val parts =
         node.parts.map { part ->
             when (part) {
-                is TemplatePart.Text -> Constant(part.text, TEXT, part.span)
-                is TemplatePart.Hole -> hole(part, partType, scope)
+                is TemplatePart.Text -> {
+                    val text = Constant(part.text, TEXT, part.span)
+                    if (partType == TEXT) text else intoPart("markup", text, partType, scope)
+                }
+
+                is TemplatePart.Hole -> {
+                    hole(part, partType, scope)
+                }
             }
         }
-    if (parts.any { it.type == ERROR }) return Invalid(ERROR, node.span)
+    if (parts.any { it.type == ERROR }) return Invalid(ERROR, node.span, parts)
     trace.providers += function.name
     return FunctionCall(
         function,
@@ -361,7 +401,10 @@ internal fun Checker.template(
     )
 }
 
-/** `${value}` is `value.interpolate()`, and `${value:format}` is `value.format("format").interpolate()`. */
+/**
+ * `${value}` is `value.interpolate()`, and `${value:format}` is `value.format("format").interpolate()`. A value whose
+ * type has no `interpolate` for this template enters as the creator text every value has.
+ */
 private fun Checker.hole(
     hole: TemplatePart.Hole,
     partType: TypeUse,
@@ -372,6 +415,54 @@ private fun Checker.hole(
     if (format != null && value.type != ERROR) {
         value = callNamed("format", value, CallSite(listOf(CallArgument.Given(Constant(format, TEXT, hole.span))), null, hole.span, scope))
     }
-    if (value.type == ERROR) return Invalid(ERROR, hole.span)
-    return callNamed("interpolate", value, CallSite(emptyList(), partType, hole.span, scope))
+    if (value.type == ERROR) return Invalid(ERROR, hole.span, listOf(value))
+    val type = value.type.nonNull()
+    val ownPart =
+        when {
+            partType == TEXT -> {
+                true
+            }
+
+            type == TEXT -> {
+                false
+            }
+
+            else -> {
+                partFunctions("interpolate", partType).any { function ->
+                    val receiver = function.signature.context.first()
+                    unify(receiver.type, type, mutableMapOf())
+                }
+            }
+        }
+    if (ownPart) return intoPart("interpolate", value, partType, scope)
+    return intoPart("interpolate", intoPart("interpolate", value, TEXT, scope), partType, scope)
+}
+
+/** Every function [name] that turns a value into a [part]. */
+private fun Checker.partFunctions(
+    name: String,
+    part: TypeUse,
+): List<FormulaFunction> =
+    environment.functions(name).filter { function ->
+        function.signature.context.isNotEmpty() &&
+            function.signature.result
+                .applied(emptyMap())
+                ?.let { fits(it, part) } == true
+    }
+
+/** [value] as a [part] of a template, through the function [name] that makes one. */
+private fun Checker.intoPart(
+    name: String,
+    value: CheckedExpression,
+    part: TypeUse,
+    scope: Scope,
+): CheckedExpression {
+    if (value.type == ERROR) return value
+    val functions = partFunctions(name, part)
+    if (functions.isEmpty()) {
+        report(value.span, "formula_type_mismatch", "`$name` makes no ${shown(part)} of ${shown(value.type)}")
+        return Invalid(ERROR, value.span, listOf(value))
+    }
+    val made = callFunctions(functions, value, CallSite(emptyList(), part, value.span, scope))
+    return if (made is FunctionCall) made.copy(implicit = true) else made
 }

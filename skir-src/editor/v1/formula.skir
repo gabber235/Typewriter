@@ -1,0 +1,137 @@
+// What the formula editor asks the Realm while a creator types. The Realm reads the text as saving it would, over the
+// caller's working observation, so a name means here what it means once it is saved. Every position counts UTF-16
+// code units, the string index of Dart and Kotlin.
+
+import {
+  AuthoringInvalid,
+  CatalogChanged,
+} from "editor/v1/authoring.skir";
+import {
+  OperationWorkingContext,
+  StaleAuthoringObservation,
+} from "editor/v1/resource_operations.skir";
+import {
+  CatalogGeneration,
+  ValueLocation,
+} from "editor/v1/type_catalog.skir";
+import { InternalError } from "kernel/v1/errors.skir";
+
+/// From start up to, but not including, end.
+struct FormulaTextSpan(84160001) {
+  start: int32 = 0;
+  end: int32 = 1;
+}
+
+enum FormulaCompletionKind(84160002) {
+  value = 1;
+  function = 2;
+  type = 3;
+  keyword = 4;
+  local = 5;
+}
+
+/// One thing to write: insert takes the place of replace in the source the caller sent. replace
+/// covers the word at the caret, and the dot before it where only a safe read reaches a member.
+/// detail says the type of what it writes, where that helps to choose.
+struct FormulaCompletion(84160003) {
+  label: string = 0;
+  kind: FormulaCompletionKind = 1;
+  detail: string? = 2;
+  insert: string = 3;
+  replace: FormulaTextSpan = 4;
+}
+
+/// The best completions first. Empty where nothing can be written, such as in a comment.
+struct FormulaCompletions(84160004) {
+  items: [FormulaCompletion] = 0;
+}
+
+/// at is the formula itself, whose source the caller shows as source with the caret at caret. The
+/// text need not be in context yet, and a formula nobody wrote yet is completed as an empty one. stale_observation_error
+/// and catalog_changed_error require a refresh of the saved state before asking again.
+method CompleteFormula(
+  struct {
+    generation: CatalogGeneration = 0;
+    context: OperationWorkingContext = 1;
+    at: ValueLocation = 2;
+    source: string = 3;
+    caret: int32 = 4;
+  }
+): enum {
+  completions: FormulaCompletions = 1;
+  stale_observation_error: StaleAuthoringObservation = 2;
+  catalog_changed_error: CatalogChanged = 3;
+  invalid_error: AuthoringInvalid = 4;
+  internal_error: InternalError = 5;
+} = 941601;
+
+/// Where a reference the Realm keeps stands: stored in the formula's source, shown in the text it
+/// is read as. Both cover the name alone, with its backticks.
+struct FormulaDisplayName(84160005) {
+  stored: FormulaTextSpan = 0;
+  shown: FormulaTextSpan = 1;
+}
+
+/// The text a creator reads and edits: the formula's source, with every name the Realm keeps a
+/// reference for written as its target is named now. names holds those in the order of the text.
+struct FormulaDisplay(84160006) {
+  text: string = 0;
+  names: [FormulaDisplayName] = 1;
+}
+
+/// at is the formula itself. Text that is only in context is answered as it is, without names: its
+/// author wrote the names they see. A creator edits the display. Text alone does not say which
+/// names they left alone once two elements swapped names, so an editor writes the whole formula
+/// value: its references stand where those names are in the new text, beside one without a target
+/// that spans from 0 to 0 and marks them as stated. The Realm keeps what those names mean and binds
+/// every other afresh. It never takes a target the saved formula does not already refer to.
+method DisplayFormula(
+  struct {
+    generation: CatalogGeneration = 0;
+    context: OperationWorkingContext = 1;
+    at: ValueLocation = 2;
+  }
+): enum {
+  display: FormulaDisplay = 1;
+  stale_observation_error: StaleAuthoringObservation = 2;
+  catalog_changed_error: CatalogChanged = 3;
+  invalid_error: AuthoringInvalid = 4;
+  internal_error: InternalError = 5;
+} = 941602;
+
+/// Something wrong with the text at span. code is stable, message is for the creator.
+struct FormulaTextProblem(84160007) {
+  span: FormulaTextSpan = 0;
+  code: string = 1;
+  message: string = 2;
+}
+
+/// The text at span gives a value of type. from names the entry it comes from, where it is
+/// something an entry gives those after it.
+struct FormulaTextPart(84160008) {
+  span: FormulaTextSpan = 0;
+  type: string = 1;
+  from: string? = 2;
+}
+
+/// parts can lie in each other; the shortest one around a place says what stands there.
+struct FormulaExplanation(84160009) {
+  problems: [FormulaTextProblem] = 0;
+  parts: [FormulaTextPart] = 1;
+}
+
+/// What is wrong with source and what its parts are, read as CompleteFormula reads it.
+method ExplainFormula(
+  struct {
+    generation: CatalogGeneration = 0;
+    context: OperationWorkingContext = 1;
+    at: ValueLocation = 2;
+    source: string = 3;
+  }
+): enum {
+  explanation: FormulaExplanation = 1;
+  stale_observation_error: StaleAuthoringObservation = 2;
+  catalog_changed_error: CatalogChanged = 3;
+  invalid_error: AuthoringInvalid = 4;
+  internal_error: InternalError = 5;
+} = 941603;

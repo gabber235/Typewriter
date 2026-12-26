@@ -524,6 +524,7 @@ internal fun AuthoringView.changesFrom(before: AuthoringView): Set<InputKey<Real
             .forEach { addAll(valueChanges(it, before.resources[it], resources[it])) }
         if (resources.keys != before.resources.keys) add(ResourceIdsInput)
         addAll(coverageChanges(before))
+        addAll(serverChanges(before))
         (linkSlices.keys + before.linkSlices.keys)
             .filter { linkSlices[it] !== before.linkSlices[it] }
             .forEach { resource ->

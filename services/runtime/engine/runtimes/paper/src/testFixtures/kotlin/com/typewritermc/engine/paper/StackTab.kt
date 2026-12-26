@@ -1,5 +1,6 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.authoring.boundPaths
 import com.typewritermc.engine.delivery.toWire
 import com.typewritermc.events.Event
 import com.typewritermc.identity.Identity
@@ -15,12 +16,14 @@ import com.typewritermc.stored.StoredCodec
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import skirout.editor.v1.authoring.FieldEditAsk
 import skirout.editor.v1.event.EmitEventRequest
 import skirout.editor.v1.event.EmitEventResponse
 import skirout.editor.v1.event.EmitRefusal
 import skirout.editor.v1.event.EventTarget
 import skirout.editor.v1.type_catalog.FieldValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.view.ViewRefusal
 import skirout.editor.v1.view.WatchViewResponse
 import skirout.editor.v1.view.WatchedValues
@@ -49,6 +52,7 @@ class StackTab internal constructor(
     private val realm: String,
     private val userId: String,
     private val codec: StoredCodec,
+    private val author: StackAuthor,
 ) {
     val id: String = UUID.randomUUID().toString()
     private val actor = RealmActorRouteScope(organization, realm, userId)
@@ -91,6 +95,40 @@ class StackTab internal constructor(
                 publication = null,
                 deadline = opened.value.now.plus(LIMIT.toJavaDuration()),
             )
+        return answerTo(click, waitForTab)
+    }
+
+    /**
+     * Asks the server of [event]'s player to fill the one field [event] names, as the author who sees what is saved there
+     * now, and gives what became of the field.
+     */
+    suspend fun fill(event: Event): EmitEventResponse {
+        val opened = request(EmitEventRequest.OPEN) as EmitEventResponse.OpenedWrapper
+        val asked = codec.encode(event)
+        val into = asked.boundPaths().single().location
+        val click =
+            EmitEventRequest.createEdit(
+                gateway = opened.value.gateway,
+                tab = SessionId(value = id),
+                target = EventTarget.SINGLE,
+                publication = null,
+                deadline = opened.value.now.plus(LIMIT.toJavaDuration()),
+                ask = FieldEditAsk(key = UUID.randomUUID().toString(), basis = author.seen(into), event = asked),
+            )
+        return answerTo(click, waitForTab = true)
+    }
+
+    /** The value of [type] the Realm holds at [at] now, published or not. */
+    suspend fun saved(
+        at: ValueLocation,
+        type: TypeDefinitionId,
+    ): Any = codec.decode(type, checkNotNull(author.saved(at)) { "The Realm holds no value at $at" })
+
+    /** The final answer to [click], which joins itself each time it is sent again. */
+    private suspend fun answerTo(
+        click: EmitEventRequest,
+        waitForTab: Boolean,
+    ): EmitEventResponse {
         val started = TimeSource.Monotonic.markNow()
         while (true) {
             val answer = request(click)

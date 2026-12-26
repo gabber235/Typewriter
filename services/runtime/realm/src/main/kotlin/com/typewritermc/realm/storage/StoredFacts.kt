@@ -98,7 +98,8 @@ internal data class StoredSubmission(
 }
 
 internal data class StoredEvaluation(
-    val publication: String,
+    /** The publication it was evaluated in, or null in a realm that has none yet. */
+    val publication: String?,
     val owners: Map<String, String>,
     val expected: Map<StoredAddress, JsonElement?>,
     val membership: Map<StoredQuery, Set<StoredAddress>>,
@@ -158,10 +159,14 @@ internal sealed interface StoredCommit {
 /** Reads retain their first observed value and become expectations at the short atomic commit boundary. */
 internal class StoredView(
     private val repository: StoredRepository,
-    val publication: String,
+    /** The publication this reads in, or null in a realm that has none yet. */
+    val selected: String?,
     owners: Map<String, String>,
     private val proposed: Map<StoredAddress, JsonElement?> = emptyMap(),
 ) {
+    /** The publication, for work that only a published realm has. */
+    val publication: String get() = checkNotNull(selected) { "No active stored publication" }
+
     private val expected = linkedMapOf<StoredAddress, JsonElement?>()
     private val membership = linkedMapOf<StoredQuery, Set<StoredAddress>>()
     private val changes = linkedMapOf<StoredAddress, JsonElement?>()
@@ -360,7 +365,7 @@ internal class StoredView(
     ): Boolean {
         val proof = repository.proof(key) ?: return false
         if (proof.executable != executable || proof.answers.keys != setOf(address)) return false
-        val probe = StoredView(repository, publication, owners.toMap())
+        val probe = StoredView(repository, selected, owners.toMap())
         if (proof.fields.isNotEmpty() && execution == null) return false
         val reader =
             execution?.let { values ->
@@ -427,7 +432,7 @@ internal class StoredView(
     @Synchronized
     fun result() =
         StoredEvaluation(
-            publication,
+            selected,
             owners.toMap(),
             expected.toMap(),
             membership.toMap(),

@@ -2,7 +2,7 @@
 
 `services/` is one Gradle multiproject build. `build-logic` and `imprint` are the only included builds because Gradle needs both while configuring normal projects.
 
-Services compile and run on Java 21. The game verification parts (`services/playtest`: pool, Paper plugin, client mod) build and run on Java 25; the test JVM that runs `src/gameTest` stays on Java 21. Paper API compilation targets Minecraft 1.21.4, the minimum supported server version.
+Services compile and run on Java 21. The game verification parts (`services/playtest`: pool, Paper plugin, client mod) build and run on Java 25; the test JVM that runs `src/gameTest` stays on Java 21. Paper code compiles against the newest Paper API and runs on every server from `oldest-minecraft` in `libs.versions.toml`, so whatever that release lacks must be asked for behind a check.
 The development server uses the Paper build pinned as `paper-build` in `libs.versions.toml`, with its own Java 25 launcher. Its newer runtime does not raise the
 minimum Java or Paper API version for the plugin.
 
@@ -47,6 +47,21 @@ Verify the Loader distribution:
 
 ```shell
 ./gradlew :loader-distribution:verifyDistribution
+```
+
+Verify the plugin and its item codecs on the oldest supported Paper:
+
+```shell
+cargo xtask e2e oldest-paper
+```
+
+It starts the stack and runs that Paper on Java 21 with the Typewriter loader. A test only extension
+(`testing/oldest-paper`) checks the item codecs inside the running engine and stops the server. No Minecraft client joins,
+since the harness's client only speaks to the newest release. Nothing else runs it, and its module is in the build only
+with `-Ptypewriter.oldestPaper=true`, so check a change to the module itself with:
+
+```shell
+cargo xtask heavy -- ./services/gradlew -p services -Ptypewriter.oldestPaper=true :oldest-paper:check
 ```
 
 For direct Gradle work, generate the service contracts and fixtures from the repository root.

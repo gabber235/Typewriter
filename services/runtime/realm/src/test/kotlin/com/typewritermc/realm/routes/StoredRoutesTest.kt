@@ -10,6 +10,8 @@ import com.typewritermc.engine.stored.playtestContent
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.RealmServiceRouteScope
+import com.typewritermc.realm.session.EngineOwners
 import com.typewritermc.realm.session.SessionAdmissions
 import com.typewritermc.realm.storage.StoredAddress
 import com.typewritermc.realm.storage.StoredCommit
@@ -26,6 +28,7 @@ import com.typewritermc.services.libs.communicator.router.RouterResult
 import com.typewritermc.services.libs.communicator.router.communicatorRoutes
 import com.typewritermc.services.libs.communicator.testing.NatsTestServer
 import com.typewritermc.services.libs.communicator.testing.onBroker
+import com.typewritermc.services.libs.filetransfer.blob.InMemoryBlobEndpoint
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
@@ -45,9 +48,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
+import skirout.editor.v1.stored.KeptCall
 import skirout.editor.v1.stored.PurgeKind
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.time.Instant
@@ -74,11 +79,19 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
         onBroker(broker().url) {
             val telemetry = TelemetryTestHarness.create()
 
-            suspend fun client() = Communicator(transport("_INBOX.${UUID.randomUUID()}."), telemetry.telemetry, ContextPropagators.noop())
+            // A service hears replies only on the inbox of its own name, and the realm answers no other.
+            suspend fun client(service: String) =
+                Communicator(transport("_INBOX.$service."), telemetry.telemetry, ContextPropagators.noop())
             val address = RealmRouteScope("organization", "realm")
-            val realm = client()
-            val sender = NatsStoredTransport(client(), address, "writer")
-            val observer = NatsStoredTransport(client(), address, "reader")
+            val realm = client("realm_host")
+
+            suspend fun connected(
+                service: String,
+                engine: String,
+            ) = NatsStoredTransport(client(service), RealmServiceRouteScope(address.organizationId, address.realmId, service), engine)
+            val sender = connected("writer_host", "writer")
+            val observer = connected("reader_host", "reader")
+            val impostor = connected("reader_host", "writer")
             val catalog = RealmCatalog(artifacts = listOf(RealmCatalog.engineCore)).activate("stored")
             val codec = StoredCodec(catalog.lease.checked, catalog.lease.nativeBindings)
             val player = Protagonist(PrincipalId("minecraft", "player"))
@@ -122,7 +135,8 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             val engine = com.typewritermc.identity.Engine(com.typewritermc.identity.EngineId("writer"))
             val sessionOwner = codec.encode(session).ownerKey()
             checkNotNull(store.lifetime(sessionOwner))
-            checkNotNull(store.lifetime(codec.encode(engine).ownerKey()))
+            // Only the topology admits an engine, so a session record left behind brings back none.
+            store.lifetime(codec.encode(engine).ownerKey()) shouldBe null
             val initial = checkNotNull(store.lifetime(owner.ownerKey()))
             store.purge(owner.ownerKey(), true, initial) shouldBe true
             SessionAdmissions(store) { codec.encode(it).ownerKey() }.accept(key, held(connection))
@@ -136,8 +150,11 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
             store.lifetime(owner.ownerKey()) shouldBe token
             val attempts = mutableListOf<WriteRun>()
             var competing: (suspend () -> Unit)? = null
+            val owners =
+                EngineOwners({ mapOf("writer" to "writer_host", "reader" to "reader_host") }) { codec.encode(it).ownerKey() }
+            val storage = InMemoryBlobEndpoint()
             val routes =
-                StoredRoutes(store, address, realm, this, secondPerRead()) { call, run ->
+                StoredRoutes(store, address, realm, this, owners, storage, secondPerRead()) { call, run, _ ->
                     attempts += run
                     execute(codec, call, run)
                     competing?.let { write ->
@@ -154,9 +171,12 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                         epoch = "",
                         sequence = 0L,
                         lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
-                        call = codec.encode(SelectPlaytestContent(player, "book")),
+                        call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "book"))),
                         run = "book",
                     )
+                impostor.commit(SubmissionId(UUID.randomUUID(), 1), StoredSubmission.serializer.toBytes(request).toByteArray()) shouldBe
+                    Refused(FOREIGN_ENGINE)
+                attempts.size shouldBe 0
                 var sent = false
                 val result =
                     withTimeout(15.seconds) {
@@ -196,7 +216,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                                 epoch = "",
                                 sequence = 0L,
                                 lifetimes = listOf(StoredLifetime(owner = owner, token = fresh)),
-                                call = codec.encode(SelectPlaytestContent(player, "late")),
+                                call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "late"))),
                                 run = "late",
                             ),
                         ).toByteArray()
@@ -214,6 +234,28 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 // A decided write that is sent again keeps its decision and never reads the clock.
                 sender.commit(id, late) shouldBe Committed
                 attempts.size shouldBe 2
+
+                // A call kept in the storage is decided like any other, and its decision outlives what was kept.
+                val bytes = DataValue.serializer.toBytes(codec.encode(SelectPlaytestContent(player, "kept"))).toByteArray()
+                val kept = storage.put(bytes)
+                val large =
+                    StoredSubmission.serializer
+                        .toBytes(
+                            request.copy(
+                                lifetimes = listOf(StoredLifetime(owner = owner, token = fresh)),
+                                call = SubmittedCall.KeptWrapper(KeptCall(digest = kept.digest.value, size = kept.size)),
+                            ),
+                        ).toByteArray()
+                val keptId = SubmissionId(UUID.randomUUID(), 1)
+
+                fun content() = store.get(place.address())?.let { codec.record(DataValue.serializer.fromJson(it)) }
+                sender.commit(keptId, large) shouldBe Committed
+                content() shouldBe PlaytestContent(player, "kept")
+                storage.remove(kept.digest)
+                sender.commit(keptId, large) shouldBe Committed
+                // Without it nothing is decided but the refusal, and what was stored stays whole.
+                sender.commit(SubmissionId(UUID.randomUUID(), 1), large) shouldBe Refused(REPORT_GONE)
+                content() shouldBe PlaytestContent(player, "kept")
 
                 // What came of an occurrence reaches every engine that holds someone it is about, with its reason.
                 val following = listOf(observer, sender).map { CompletableDeferred<Unit>() to it }

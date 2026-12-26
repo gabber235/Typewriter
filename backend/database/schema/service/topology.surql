@@ -70,6 +70,9 @@ DEFINE FIELD OVERWRITE revision ON realm_instance TYPE int
         };
         RETURN TRUE;
     };
+-- Grows whenever an engine is attached to this Realm or leaves it, so its host can drop a list that arrives late.
+DEFINE FIELD OVERWRITE engines_revision ON realm_instance TYPE int
+    DEFAULT 1;
 DEFINE FIELD OVERWRITE target_engine ON realm_instance TYPE object
     ASSERT fn::service::valid_engine_target($value);
 DEFINE FIELD OVERWRITE target_engine.engine_id ON realm_instance TYPE string;

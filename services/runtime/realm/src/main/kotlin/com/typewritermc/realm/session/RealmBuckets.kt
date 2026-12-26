@@ -3,15 +3,10 @@ package com.typewritermc.realm.session
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.generated.ObservationsBucket
 import com.typewritermc.protocol.transport.generated.SessionsBucket
+import com.typewritermc.realm.storage.Retries
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucket
 import com.typewritermc.services.libs.communicator.kv.KeyValueBucketDeclaration
 import com.typewritermc.services.libs.communicator.kv.KeyValueOpen
-import com.typewritermc.services.libs.telemetry.ErrorSlug
-import com.typewritermc.services.libs.telemetry.ServiceTelemetry
-import com.typewritermc.services.libs.telemetry.SluggedException
-import com.typewritermc.services.libs.telemetry.mainSpan
-import com.typewritermc.services.libs.utils.RetryPolicy
-import kotlinx.coroutines.delay
 
 /**
  * Creates the buckets the Realm's engines keep their sessions and observations in through each messaging session, since
@@ -21,26 +16,13 @@ import kotlinx.coroutines.delay
  */
 internal class RealmBuckets(
     private val realmId: String,
-    private val telemetry: ServiceTelemetry,
-    private val retryPolicy: RetryPolicy,
+    private val retries: Retries,
     private val admissions: SessionAdmissions,
 ) {
     suspend fun ensure(session: HostedMessagingSession) {
-        var retry = 0L
-        while (true) {
-            try {
-                telemetry.mainSpan(
-                    name = "realm.buckets.ensure",
-                    unhandledFailureSlug = ErrorSlug.of("realm-buckets-failed"),
-                ) {
-                    session.create(ObservationsBucket.declaration(realmId))
-                    admissions.follow(session.create(SessionsBucket.declaration(realmId)))
-                }
-                return
-            } catch (_: SluggedException) {
-                // The span recorded the failure; mainSpan rethrows ordinary failures as SluggedException only.
-                delay(retryPolicy.delayFor(retry++, 0.5))
-            }
+        retries.until("realm.buckets.ensure", "realm-buckets-failed") {
+            session.create(ObservationsBucket.declaration(realmId))
+            admissions.follow(session.create(SessionsBucket.declaration(realmId)))
         }
     }
 

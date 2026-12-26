@@ -104,7 +104,7 @@ private fun Checker.ambiguousType(
 }
 
 /** The fewest last parts of [extension] that no other of [every] ends with, or all of them. */
-private fun shortest(
+internal fun shortest(
     extension: ExtensionName,
     every: Set<ExtensionName>,
 ): String {
@@ -132,12 +132,13 @@ internal fun Checker.qualifiedType(
     val qualifier = names.dropLast(1).map { it.text }
     val name = names.last().text
     if (environment.extensions().none { it.answers(qualifier) } && environment.catalogTypeNamed(name).isEmpty()) return null
+    caret?.reach(names.last()) { CaretPlace.QualifiedType(qualifier) }
     answer(root, NameMeaning.CatalogType, environment.inScope(root.text))
     return catalogType(qualifier, name, member.span)
 }
 
 /** The names of `a.b.c`, or null when [expression] is anything else, such as a call or a `?.` read. */
-private fun chain(expression: Expression): List<Name>? =
+internal fun chain(expression: Expression): List<Name>? =
     when (expression) {
         is Name -> listOf(expression)
         is Member -> if (expression.safe) null else chain(expression.target)?.plus(expression.name)

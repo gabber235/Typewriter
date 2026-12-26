@@ -170,7 +170,8 @@ private fun RealmFixture.local(
     empty: Boolean = false,
 ) = layer(name, scope, GraphPlacementDefinition, GraphPlacementDefinition.patch { if (!empty) x(4) })
 
-private fun <T> RealmFixture.layer(
+/** The edits that save the set [name], which gives [patch] to the [style] in its [scope]. */
+internal fun <T> RealmFixture.layer(
     name: String,
     scope: ConfigurationScope,
     style: ConcreteRecord<T>,

@@ -3,8 +3,12 @@ package com.typewritermc.formula.values
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
+import com.typewritermc.discovery.ReportedAnswer
+import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.RecordValue
+import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.CatalogEvaluationEnvironment
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
@@ -12,6 +16,7 @@ import com.typewritermc.formula.eval.refTo
 import com.typewritermc.formula.execution.variablePlace
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.stableRandom
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.live.Live
@@ -25,7 +30,9 @@ import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import kotlin.random.Random
 import kotlin.time.Instant
@@ -34,7 +41,7 @@ import kotlin.time.Instant
  * What evaluation asks a source, built per query run, so every read lands on the running query: a field through its
  * stored value, a name through its export's evaluation, and a deferred value through Evaluate at its location, keyed by
  * the [context] values the formula there declares. [time] gives the one time everything here is evaluated at, and is
- * called only when something reads the clock; without it, what reads the clock has no answer. [place] is where the formula
+ * called only when something reads the clock; without it, what reads the clock has no answer. The place is where the formula
  * running here stands and [run] what runs it, which decide what it rolls; without a run, what rolls has no answer.
  */
 class SourceEvaluationEnvironment private constructor(
@@ -42,8 +49,8 @@ class SourceEvaluationEnvironment private constructor(
     private val values: ValueReads,
     private val context: Map<String, Any?>,
     private val time: (() -> Instant)?,
-    private val place: ValueLocation?,
-    private val run: FormulaRun?,
+    private val rolls: Rolls,
+    private val naming: Boolean = false,
 ) : CatalogEvaluationEnvironment(values.catalog, values.bindings) {
     constructor(
         reads: QueryReads<ValueSource>,
@@ -51,7 +58,14 @@ class SourceEvaluationEnvironment private constructor(
         time: (() -> Instant)? = null,
         place: ValueLocation? = null,
         run: FormulaRun? = null,
-    ) : this(reads, valuesOf(reads), context, time, place, run)
+    ) : this(reads, valuesOf(reads), context, time, Rolls(place, run))
+
+    private class Rolls(
+        val place: ValueLocation?,
+        val run: FormulaRun?,
+    )
+
+    private val run = rolls.run
 
     override fun resolve(value: Any?): Any? =
         if (value is DeferredQuery) {
@@ -63,12 +77,67 @@ class SourceEvaluationEnvironment private constructor(
             super.resolve(value)
         }
 
-    override fun evaluateDeferred(value: Deferred): Any? = with(reads) { value.value(context, time, run) }
+    override fun evaluateDeferred(value: Deferred): Any? {
+        if (!naming) return with(reads) { value.value(context, time, run) }
+        val failed =
+            when (val outcome = with(reads) { evaluated(value.at, context, time, run, value.defaultsOf) }) {
+                is Evaluation.Value -> return outcome.value
+                is Evaluation.Failed -> outcome
+                Evaluation.NotEvaluated -> Evaluation.Failed(value.at, FormulaFailure.Dependency(value.at.resource))
+            }
+        throw FailedEvaluation(failed.reason, origin = failed)
+    }
+
+    /**
+     * [value], which was read at [at], with every part of it evaluated in this one context. A part that fails fails the
+     * whole, and the answer names where that part sits, unlike a formula that reads it, which only depends on it.
+     */
+    fun complete(
+        value: Any?,
+        at: ValueLocation,
+    ): Evaluation<Any?> = answered(at) { naming().force(value) }
+
+    /**
+     * What lies at [path] inside [value], a value of [type] a formula at [at] gave, completed as [complete] does. What it
+     * passes on the way is evaluated one level only. Null when that value has no such part, as a stored one that lacks
+     * it: a list a formula gives has no item ids, so no path leads into one.
+     */
+    fun part(
+        type: TypeUse,
+        value: Any?,
+        path: List<PathSegment>,
+        at: ValueLocation,
+    ): Evaluation<GivenPart?> =
+        answered(at) {
+            val parts = naming()
+            var part = GivenPart(type, value)
+            for (segment in path) {
+                val name = (segment as? PathSegment.FieldWrapper)?.value?.name ?: return@answered null
+                val record = parts.resolve(part.value) as? RecordValue ?: return@answered null
+                val field = checked(record.type).schema.fields.firstOrNull { it.key == name } ?: return@answered null
+                if (name !in record.fields) return@answered null
+                part = GivenPart(readType(field.type), record.fields[name])
+            }
+            GivenPart(part.type, parts.force(part.value))
+        }
+
+    /** This environment, whose failures name the part of a value that failed. */
+    internal fun naming(): SourceEvaluationEnvironment = SourceEvaluationEnvironment(reads, values, context, time, rolls, naming = true)
+
+    private inline fun <T> answered(
+        at: ValueLocation,
+        read: () -> T,
+    ): Evaluation<T> =
+        try {
+            Evaluation.Value(read())
+        } catch (failed: FailedEvaluation) {
+            failed.origin ?: Evaluation.Failed((failed.reason as? FormulaFailure.Duplicate)?.at ?: at, failed.reason)
+        }
 
     override val now: Instant get() = time?.invoke() ?: throw FailedEvaluation(FormulaFailure.NoTime)
 
     override val random: Random by lazy {
-        val from = ValueLocation.serializer.toJsonCode(checkNotNull(place) { "Only a formula at a place can roll" })
+        val from = ValueLocation.serializer.toJsonCode(checkNotNull(rolls.place) { "Only a formula at a place can roll" })
         when (run) {
             null -> throw FailedEvaluation(FormulaFailure.NoRun)
             FormulaRun.Once -> stableRandom(from)
@@ -121,7 +190,19 @@ class SourceEvaluationEnvironment private constructor(
 
     override fun <T : Live> liveAll(declaration: String): List<T> = values.liveAll(declaration)
 
+    override fun fact(
+        about: ReportedKey,
+        value: Any,
+        engine: Engine,
+    ): ReportedAnswer? = values.facts(about, engine, reads)?.let { ReportedAnswer(it[value]) }
+
     override fun ensureCurrent() = reads.ensureCurrent()
 
     private fun dependency(at: ValueLocation) = FailedEvaluation(FormulaFailure.Dependency(at.resource))
 }
+
+/** One part of a value a formula gave, with the type its record says it reads as there. */
+class GivenPart(
+    val type: TypeUse,
+    val value: Any?,
+)

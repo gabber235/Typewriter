@@ -34,6 +34,9 @@ abstract class PortablePresentationBinding with _$PortablePresentationBinding {
     required skir.DataValue value,
     @Default(false) bool editable,
     skir.ValueLocation? location,
+
+    /// Where the value is saved that a host edits a separate draft of.
+    skir.ValueLocation? savedAt,
   }) = _PortablePresentationBinding;
 }
 
@@ -250,6 +253,15 @@ abstract class PortablePresentationCapabilities
       skir.DataValue payload,
     )?
     invokeCommand,
+
+    /// Asks the Realm for what the computation [capabilityId] gives for a
+    /// payload. Asking is no edit, so a read only presentation offers it too.
+    Future<skir.ComputationResult> Function({
+      required skir.CapabilityId capabilityId,
+      required skir.DataValue payload,
+      required skir.TypeTemplate expectedResultType,
+    })?
+    compute,
     Stream<skir.RealmPresentationSearchUpdate> Function(
       skir.RealmPresentationSearchRequest request,
     )?
@@ -267,10 +279,19 @@ abstract class PortablePresentationCapabilities
     Future<PortablePresentationWriteResult> Function(skir.DataValue event)?
     emitEvent,
 
-    /// Tells whether [emitEvent] would do something with an event now, and again
-    /// whenever that changes, until its listener cancels. A control asks only
-    /// while it is shown, and asks anew when it gets another function. Without
-    /// it no event can be sent.
+    /// Asks a server for the value of the saved field an event names, and saves
+    /// it there for this user. That is an edit, so only a presentation that may
+    /// be edited offers it.
+    Future<PortablePresentationWriteResult> Function(
+      skir.DataValue event,
+      skir.ValueLocation into,
+    )?
+    fillField,
+
+    /// Tells whether [emitEvent] or [fillField] would do something with an event
+    /// now, and again whenever that changes, until its listener cancels. A
+    /// control asks only while it is shown, and asks anew when it gets another
+    /// function. Without it no event can be sent.
     Stream<ActionAvailability> Function(skir.DataValue event)? watchEvent,
 
     /// Reads and follows the running game. Reading is no edit, so a read only

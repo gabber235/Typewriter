@@ -48,6 +48,9 @@ class Backend(
 ) : AutoCloseable {
     val events = mutableListOf<String>()
 
+    /** The revision of the topology the next opened watch starts with. */
+    var topologyRevision = 1L
+
     /** What ran in the source's host as each request reached this backend, each item by its name and subjects. */
     val inFlightAtRequests = mutableListOf<Set<Pair<String, Set<WorkSubject>?>>>()
     private var work: InFlightWork? = null
@@ -82,7 +85,13 @@ class Backend(
                 .render(HOST_SCOPE),
             -> {
                 events += "watch"
-                val initial = WatchHostExecutionResponse.createDesired(topologyRevision = 1, realm = realmInstance(), engine = null)
+                val initial =
+                    WatchHostExecutionResponse.createDesired(
+                        topologyRevision = topologyRevision,
+                        realm = realmInstance(),
+                        engine = null,
+                        realmEngines = null,
+                    )
                 InboundMessage(
                     request.address,
                     HOST_SCOPE.hostExecutionWatch.initial.replies.codec

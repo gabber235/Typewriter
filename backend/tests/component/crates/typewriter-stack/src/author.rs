@@ -47,6 +47,7 @@ struct Minted {
     creds: String,
     /// The prefix of the author's reply inboxes; a client creates its inboxes below it.
     inbox: String,
+    /// The same for its stored requests. It ends with the service the author sends them as.
     stored_inbox: String,
     /// The owner's subject token, which the author's commit subject names.
     user: String,
@@ -142,7 +143,7 @@ impl Author {
             .map_err(|error| anyhow!("{error}"))?
             .grant(RealmServiceRole::RealmParticipant, &mut participant);
         for route in ["stored.follow", "stored.commit"] {
-            let suffix = format!(".realm.{route}");
+            let suffix = format!(".realm.{route}.service.{}", self.service()?);
             let subject = participant
                 .publish
                 .iter()
@@ -242,6 +243,9 @@ mod tests {
 
     use crate::test_support::AuthoredBroker;
 
+    /// The service the author of an [`AuthoredBroker`] sends its stored requests as.
+    const SERVICE: &str = "game_author_fedcba9876543210fedcba9876543210";
+
     #[tokio::test]
     async fn the_author_edits_publishes_and_acts_as_a_tab_in_its_organizations_realm() {
         let stack = AuthoredBroker::start().await;
@@ -251,8 +255,8 @@ mod tests {
             format!("{realm}.edit.commit.user.user_ada"),
             format!("{realm}.publication.query"),
             format!("{realm}.publish"),
-            "service.to.r1.organization.acme.realm.stored.follow".to_owned(),
-            "service.to.r1.organization.acme.realm.stored.commit".to_owned(),
+            format!("service.to.r1.organization.acme.realm.stored.follow.service.{SERVICE}"),
+            format!("service.to.r1.organization.acme.realm.stored.commit.service.{SERVICE}"),
             "service.to.r1.organization.acme.realm.event.emit.user.user_ada".to_owned(),
             "service.to.r1.organization.acme.realm.view.watch.user.user_ada".to_owned(),
             "typewriter.presence.organization.acme.user.user_ada".to_owned(),
@@ -331,9 +335,10 @@ mod tests {
             "service.to.r1.organization.globex.realm.editor.authoring.edit.commit.user.user_ada",
             "service.to.r1.organization.acme.realm.editor.authoring.edit.commit.user.user_bob",
             "cloud.to.user.user_ada.organization.acme.topology.configure",
-            "service.to.r1.organization.acme.realm.stored.purge",
-            "service.to.r2.organization.acme.realm.stored.commit",
-            "service.to.r1.organization.globex.realm.stored.follow",
+            "service.to.r1.organization.acme.realm.stored.purge.service.game_author_fedcba9876543210fedcba9876543210",
+            "service.to.r1.organization.acme.realm.stored.commit.service.engine_one",
+            "service.to.r2.organization.acme.realm.stored.commit.service.game_author_fedcba9876543210fedcba9876543210",
+            "service.to.r1.organization.globex.realm.stored.follow.service.game_author_fedcba9876543210fedcba9876543210",
             "service.to.r1.organization.acme.realm.event.emit.user.user_bob",
             "service.to.r1.organization.acme.realm.view.watch.user.user_bob",
             "typewriter.presence.organization.acme.user.user_bob",

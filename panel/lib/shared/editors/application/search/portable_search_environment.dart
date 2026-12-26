@@ -69,6 +69,7 @@ final class PortableSearchEnvironment {
     this.watchRealm,
     this.candidateHost,
     this.collectionHost,
+    this.reportedHost,
     this.material,
     this.subject,
     this._bindings = const {},
@@ -89,6 +90,7 @@ final class PortableSearchEnvironment {
   watchRealm;
   final PortableCandidateHost? candidateHost;
   final PortableProjectedRowsHost? collectionHost;
+  final PortableReportedRowsHost? reportedHost;
   final skir.PresentationMaterial? material;
 
   /// The subject of [material], whose type arguments close the templates of
@@ -124,6 +126,7 @@ final class PortableSearchEnvironment {
     watchRealm: watchRealm,
     candidateHost: candidateHost,
     collectionHost: collectionHost,
+    reportedHost: reportedHost,
     material: material,
     subject: subject,
     bindings: {..._bindings, ...bindings},

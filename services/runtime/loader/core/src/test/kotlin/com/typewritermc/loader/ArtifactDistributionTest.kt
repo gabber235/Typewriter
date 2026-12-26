@@ -28,11 +28,12 @@ import com.typewritermc.loader.deployment.DeploymentGeneration
 import com.typewritermc.loader.deployment.DeploymentSnapshot
 import com.typewritermc.loader.deployment.RealmDeploymentSelection
 import com.typewritermc.loader.deployment.projectFor
+import com.typewritermc.loader.rollout.ListedEngine
 import com.typewritermc.loader.rollout.RealmId
 import com.typewritermc.loader.rollout.deploymentSelectionOrNull
 import com.typewritermc.loader.rollout.testing.presence
 import com.typewritermc.loader.rollout.toChildRuntimeState
-import com.typewritermc.loader.rollout.toDesiredHostExecution
+import com.typewritermc.loader.rollout.toHostTopology
 import com.typewritermc.loader.rollout.toSkir
 import com.typewritermc.loader.shared.FileSharedArtifactRepository
 import com.typewritermc.loader.shared.SharedArtifactService
@@ -79,11 +80,13 @@ import skirout.service.v1.rollout.ProjectionReference
 import skirout.service.v1.rollout.RealmHostPresence
 import skirout.service.v1.rollout.RolloutAttempt
 import skirout.service.v1.rollout.RuntimeVersion
+import skirout.service.v1.topology.AttachedEngine
 import skirout.service.v1.topology.ChildRuntimeState
 import skirout.service.v1.topology.ChildRuntimeStatus
 import skirout.service.v1.topology.EngineInstance
 import skirout.service.v1.topology.EngineTarget
 import skirout.service.v1.topology.OwnerHost
+import skirout.service.v1.topology.RealmEngines
 import skirout.service.v1.topology.RealmInfo
 import skirout.service.v1.topology.RealmInstance
 import skirout.service.v1.topology.WatchHostExecutionResponse
@@ -94,6 +97,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.typewritermc.loader.rollout.RealmEngines as HostedRealmEngines
 import java.time.Duration as JavaDuration
 
 val ArtifactDistributionTest by testSuite {
@@ -502,11 +506,22 @@ val ArtifactDistributionTest by testSuite {
             )
         val panel = ArtifactRequirement(ArtifactId("typewritermc:panel"), VersionConstraint("^1"))
 
-        val desired =
+        fun attached(
+            engine: String,
+            service: String,
+            name: String,
+        ) = AttachedEngine(engineId = record("engine_instance", engine), serviceId = record("service", service), name = name)
+        val listed =
+            RealmEngines(
+                revision = 3,
+                engines = listOf(attached("engine", "service-id", "Combined"), attached("survival", "other", "Survival")),
+            )
+        val topology =
             WatchHostExecutionResponse
-                .createDesired(topologyRevision = 1, realm = realm, engine = engine)
-                .toDesiredHostExecution(panel, ServiceId("service-id"))
+                .createDesired(topologyRevision = 1, realm = realm, engine = engine, realmEngines = listed)
+                .toHostTopology(panel, ServiceId("service-id"))
 
+        val desired = topology?.execution
         val assignment = desired?.assignment
         assignment?.realmId shouldBe RealmId("realm")
         assignment?.roles shouldBe RuntimePlacement.entries.toSet()
@@ -517,13 +532,20 @@ val ArtifactDistributionTest by testSuite {
         assignment?.engineIdOf(RuntimePlacement.REALM) shouldBe null
         desired?.revision?.value shouldBe 1
         desired?.revision?.serviceId shouldBe ServiceId("service-id")
+        topology?.engines shouldBe
+            HostedRealmEngines(
+                RealmId("realm"),
+                revision = 3,
+                engines = mapOf("engine" to ListedEngine("service-id", "Combined"), "survival" to ListedEngine("other", "Survival")),
+            )
         val removal =
             WatchHostExecutionResponse
-                .createDesired(topologyRevision = 2, realm = null, engine = null)
-                .toDesiredHostExecution(panel, ServiceId("service-id"))
-        removal?.assignment shouldBe null
-        removal?.revision?.value shouldBe 2
-        removal?.revision?.serviceId shouldBe ServiceId("service-id")
+                .createDesired(topologyRevision = 2, realm = null, engine = null, realmEngines = null)
+                .toHostTopology(panel, ServiceId("service-id"))
+        removal?.execution?.assignment shouldBe null
+        removal?.execution?.revision?.value shouldBe 2
+        removal?.execution?.revision?.serviceId shouldBe ServiceId("service-id")
+        removal?.engines shouldBe null
     }
 
     test("participant health maps to backend execution state") {

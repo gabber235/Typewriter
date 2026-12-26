@@ -36,35 +36,36 @@ components:
   auth-callout: backend/access/auth-callout/deploy/base
 
 routes:
+  # The broker binds the sender's service, so the realm knows which engine may write under which name.
   - name: stored_commit
-    scope: realm
+    scope: realm_service
     callers: [{ role: realm_participant }]
     server: { role: realm_coordinator }
     flow:
       kind: unary
       method: "editor/v1/stored.skir:CommitStored"
       operation: stored.commit
-      request: stored.commit
+      request: stored.commit.service.{service}
 
   - name: stored_follow
-    scope: realm
+    scope: realm_service
     callers: [{ role: realm_participant }]
     server: { role: realm_coordinator }
     flow:
       kind: unary
       method: "editor/v1/stored.skir:FollowStored"
       operation: stored.follow
-      request: stored.follow
+      request: stored.follow.service.{service}
 
   - name: stored_purge
-    scope: realm
+    scope: realm_service
     callers: [{ role: realm_participant }]
     server: { role: realm_coordinator }
     flow:
       kind: unary
       method: "editor/v1/stored.skir:PurgeStored"
       operation: stored.purge
-      request: stored.purge
+      request: stored.purge.service.{service}
 
   - name: engine_changed
     scope: realm
@@ -659,6 +660,18 @@ routes:
       operation: editor.authoring.edit.commit
       request: editor.authoring.edit.commit.service.{service}
 
+  # What a server gave for a field a panel user asked it to fill. Only the realm's host may send it, since its panel
+  # engine checked the user, whom the request names.
+  - name: authoring_field_commit
+    scope: realm_service
+    callers: [{ role: realm_coordinator }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/authoring.skir:CommitFieldEdit"
+      operation: editor.authoring.field.commit
+      request: editor.authoring.field.commit.service.{service}
+
   - name: authoring_edit_undo
     scope: realm_actor
     callers: [{ role: organization_member }]
@@ -728,6 +741,36 @@ routes:
       method: "editor/v1/collection.skir:ReadCollection"
       operation: editor.collection.read
       request: editor.collection.read
+
+  - name: formula_complete
+    scope: realm
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/formula.skir:CompleteFormula"
+      operation: editor.formula.complete
+      request: editor.formula.complete
+
+  - name: formula_display
+    scope: realm
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/formula.skir:DisplayFormula"
+      operation: editor.formula.display
+      request: editor.formula.display
+
+  - name: formula_explain
+    scope: realm
+    callers: [{ role: organization_member }]
+    server: { role: realm_coordinator }
+    flow:
+      kind: unary
+      method: "editor/v1/formula.skir:ExplainFormula"
+      operation: editor.formula.explain
+      request: editor.formula.explain
 
   - name: authoring_changed
     scope: realm

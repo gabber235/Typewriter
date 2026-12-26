@@ -110,8 +110,14 @@ fun contentTypesOf(declarations: List<TypeDefinition>): ContentTypes =
         }
     }
 
+/** The definition of Var, whose arguments are its value type and the function type its formulas are the body of. */
+internal val VAR_DEFINITION: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID)
+
 /** The case of Var that holds a value as written. */
-private val VAR_VALUE_CASE: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID).member("Value")
+internal val VAR_VALUE_CASE: TypeDefinitionId = VAR_DEFINITION.member("Value")
+
+/** The case of Var that holds a formula. */
+internal val VAR_COMPUTED_CASE: TypeDefinitionId = VAR_DEFINITION.member("Computed")
 
 /** The plain type_use the field [field] holds, through Var.Value when it is one; null for any other value. */
 fun AuthoringRecord.heldTypeAt(field: String): TypeUse? {

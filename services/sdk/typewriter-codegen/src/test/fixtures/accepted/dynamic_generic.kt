@@ -11,14 +11,21 @@ import com.typewritermc.formula.BindParameter
 import com.typewritermc.formula.DynamicBuilder
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.DynamicProvider
+import com.typewritermc.formula.OutputsBuilder
 import com.typewritermc.formula.TypewriterDynamicProvider
+import com.typewritermc.identity.Engine
 import com.typewritermc.imprint.ArtifactId
+import com.typewritermc.stored.Reported
+import com.typewritermc.stored.ReportedChoices
 import com.typewritermc.types.Resource
 import com.typewritermc.types.TypewriterType
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.kernel.v1.resource_id.ResourceId
 import java.nio.file.Path
+import kotlin.reflect.KClass
+import kotlin.reflect.KProperty1
 
 @TypewriterType(id = "a0000000000000000000000000000951")
 data class Holder<T>(
@@ -52,6 +59,51 @@ class ExportRecordingDynamics : Dynamics {
     override fun <D> bind(
         parameter: BindParameter<D>,
         bind: BindBuilder.(D) -> Unit,
+    ) = Unit
+
+    override fun chains(relation: RelationId) = Unit
+
+    override fun begins(definition: TypeDefinitionId) = Unit
+
+    override fun produces(
+        links: FieldPath,
+        outputs: OutputsBuilder.() -> Unit,
+    ) = Unit
+
+    override fun refuses(links: FieldPath) = Unit
+
+    override fun reported(reported: Reported<*, *, *>) = Unit
+
+    override fun choices(choices: ReportedChoices<*, *, *>) = Unit
+
+    override fun <V : Any, K : Any, F : Any> fits(
+        type: KClass<V>,
+        reported: Reported<K, *, F>,
+        key: (V) -> K,
+        field: KProperty1<V, *>?,
+        problem: (V, F) -> String?,
+    ) = Unit
+
+    override fun <V : Any, K : Any, F : Any> warns(
+        type: KClass<V>,
+        reported: Reported<K, *, F>,
+        key: (V) -> K,
+        field: KProperty1<V, *>?,
+        problem: (V, F) -> String?,
+    ) = Unit
+
+    override fun <V : Any, F : Any> fitsServer(
+        type: KClass<V>,
+        reported: Reported<Engine, *, F>,
+        field: KProperty1<V, *>?,
+        problem: (V, F) -> String?,
+    ) = Unit
+
+    override fun <K : Any> literals(
+        domain: String,
+        name: String,
+        type: KClass<K>,
+        read: (String) -> K,
     ) = Unit
 }
 

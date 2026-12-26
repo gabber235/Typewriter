@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
 import skirout.kernel.v1.record_id.RecordId
 import skirout.kernel.v1.record_id.RecordIdKey
 import skirout.service.v1.rollout.ParticipantPhase
@@ -43,6 +44,7 @@ import skirout.service.v1.topology.WatchHostExecutionRequest
 import skirout.service.v1.topology.WatchHostExecutionResponse
 import java.time.Clock
 import java.time.Instant
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -59,7 +61,7 @@ class BackendArtifactHostAssignmentSource(
     private val work: WorkSource,
 ) : ArtifactHostAssignmentSource {
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun assignments(): Flow<DesiredHostExecution> =
+    override fun assignments(): Flow<HostTopology> =
         service.states
             .flatMapLatest { snapshot ->
                 val ready = snapshot.state as? RegistrarState.Ready ?: return@flatMapLatest emptyFlow()
@@ -72,6 +74,7 @@ class BackendArtifactHostAssignmentSource(
                     val address = ServiceRouteScope(ready.session.identity.serviceId.value)
                     val registrationContract = address.serviceHostRegister
                     val executionContract = address.hostExecutionWatch
+                    var latest: HostTopology? = null
                     while (true) {
                         val registration = communicator.request(registrationContract, address, registrationRequest())
                         val registered =
@@ -85,22 +88,34 @@ class BackendArtifactHostAssignmentSource(
                             delay(1.seconds)
                             continue
                         }
-                        communicator
-                            .watch(
-                                executionContract,
-                                address,
-                                WatchHostExecutionRequest(),
-                            ).collect { result ->
-                                val message = (result as? CommunicationResult.Success)?.value ?: return@collect
-                                val response =
-                                    when (message) {
-                                        is WatchMessage.Initial -> message.value
-                                        is WatchMessage.Update -> message.value
-                                    }
-                                response
-                                    .toDesiredHostExecution(panelEngine, ready.session.identity.serviceId)
-                                    ?.let { emit(it) }
-                            }
+                        do {
+                            // An update is sent once and can get lost, so the watch opens again now and then to read the
+                            // whole topology anew: no player's work waits on it.
+                            @Suppress("ForbiddenMethodCall/loaderWaits")
+                            val ended =
+                                withTimeoutOrNull(REREAD) {
+                                    communicator
+                                        .watch(
+                                            executionContract,
+                                            address,
+                                            WatchHostExecutionRequest(),
+                                        ).collect { result ->
+                                            val message = (result as? CommunicationResult.Success)?.value ?: return@collect
+                                            val response =
+                                                when (message) {
+                                                    is WatchMessage.Initial -> message.value
+                                                    is WatchMessage.Update -> message.value
+                                                }
+                                            response
+                                                .toHostTopology(panelEngine, ready.session.identity.serviceId)
+                                                ?.after(latest)
+                                                ?.let {
+                                                    latest = it
+                                                    emit(it)
+                                                }
+                                        }
+                                }
+                        } while (ended == null)
                         // A pause before the assignment watch opens again: no player's work waits on it.
                         @Suppress("ForbiddenMethodCall/loaderWaits")
                         delay(1.seconds)
@@ -118,13 +133,17 @@ class BackendArtifactHostAssignmentSource(
                     HostEntrypoint.STANDALONE -> emptyList()
                 },
         )
+
+    private companion object {
+        val REREAD = 1.minutes
+    }
 }
 
 /** Converts the backend topology projection into a host intent, preserving an empty desired assignment. */
-internal fun WatchHostExecutionResponse.toDesiredHostExecution(
+internal fun WatchHostExecutionResponse.toHostTopology(
     panelEngine: ArtifactRequirement,
     serviceId: ServiceId,
-): DesiredHostExecution? {
+): HostTopology? {
     val desired = (this as? WatchHostExecutionResponse.DesiredWrapper)?.value ?: return null
     val realm = desired.realm
     val engine = desired.engine
@@ -149,7 +168,17 @@ internal fun WatchHostExecutionResponse.toDesiredHostExecution(
                 engineInstance = engine?.engineId?.stringKey(),
             )
         }
-    return DesiredHostExecution(ExecutionRevision(serviceId, desired.topologyRevision), assignment)
+    val engines =
+        realm?.let { hosted ->
+            desired.realmEngines?.let { listed ->
+                RealmEngines(
+                    RealmId(hosted.realmId.stringKey()),
+                    listed.revision,
+                    listed.engines.associate { it.engineId.stringKey() to ListedEngine(it.serviceId.stringKey(), it.name) },
+                )
+            }
+        }
+    return HostTopology(DesiredHostExecution(ExecutionRevision(serviceId, desired.topologyRevision), assignment), engines)
 }
 
 /** Reports completed local execution transitions and tolerates stale backend revisions. */

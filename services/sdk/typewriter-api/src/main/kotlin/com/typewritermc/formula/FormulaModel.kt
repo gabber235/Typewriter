@@ -7,9 +7,11 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
 import com.typewritermc.types.RelationDeletePolicy
 import com.typewritermc.types.Resource
+import com.typewritermc.types.TypewriterKotlinOnly
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.VAR_TYPE_ID
 import kotlinx.serialization.Serializable
+import skirout.editor.v1.type_catalog.DataValue
 
 /** A range of a formula's source text, in UTF-16 code units, end exclusive. */
 @Serializable
@@ -31,12 +33,17 @@ interface ContentReferencesContract {
     interface Target : Many<Resource>
 }
 
-/** A name in a formula's source at [at] that resolved to [target]. A rename of the target rewrites nothing. */
+/**
+ * A name in a formula's source at [at] that resolved to [target]. A rename of the target rewrites nothing. With an
+ * [output] the name does not mean the target itself but what it gives the chain under that name: the text is the name of
+ * the output or of a field of it, and it stays as written whatever the target is called.
+ */
 @Serializable
 @TypewriterType(id = FORMULA_REFERENCE_TYPE_ID)
 data class FormulaReference(
     val at: TextSpan,
     val target: Ref<ContentReferences.Source, Resource>,
+    val output: String? = null,
 )
 
 /**
@@ -69,6 +76,22 @@ sealed interface Var<T, C> {
     data class Computed<T, C>(
         val formula: Formula,
     ) : Var<T, C>
+
+    /**
+     * A value written plainly except for some parts, which formulas give. It has no whole [T] until a run evaluates it,
+     * since a formula has no place in, say, a number's slot, so it only keeps what is stored. The catalog knows it as a
+     * [Value]. Read it through a scope for its value, or by its path for one plain part.
+     */
+    @TypewriterKotlinOnly
+    class Mixed<T, C> internal constructor(
+        internal val authored: DataValue,
+    ) : Var<T, C> {
+        override fun equals(other: Any?): Boolean = other is Mixed<*, *> && authored == other.authored
+
+        override fun hashCode(): Int = authored.hashCode()
+
+        override fun toString(): String = "Mixed(authored=$authored)"
+    }
 }
 
 /** The context of a Definition's formulas: it names nothing, so they are pure by construction. */

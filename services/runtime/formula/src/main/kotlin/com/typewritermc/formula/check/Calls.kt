@@ -14,6 +14,8 @@ import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
 import com.typewritermc.formula.syntax.NameBinding
 import com.typewritermc.formula.syntax.Shorthand
+import com.typewritermc.formula.syntax.StringTemplate
+import com.typewritermc.formula.syntax.TemplatePart
 import com.typewritermc.formula.syntax.Unary
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.named
@@ -26,8 +28,8 @@ import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 
-// Calls: each candidate checks in a trace of its own, and the one that fits with the most specific context types
-// wins. A call solves its own type parameters from its receiver, its arguments and the expected type.
+// Calls: each candidate checks in a trace of its own, and the most specific one that fits wins, as Overloads.kt ranks
+// them. A call solves its own type parameters from its receiver, its arguments and the expected type.
 
 /** What a call can call: a formula function's signature, or a function value's type with no type parameters. */
 internal class Signature(
@@ -80,31 +82,42 @@ internal data class CallSite(
     val safe: Boolean = false,
 )
 
-/** One candidate checked against a call: the argument per slot, the solved type parameters and the result. */
+/**
+ * One candidate checked against a call: the argument per slot, the slot [placed] for each argument the call wrote (-1
+ * for one with no place), the solved type parameters and the result.
+ */
 internal class Trial(
     val arguments: List<CheckedExpression?>,
+    val placed: List<Int>,
     val solved: Map<ParameterKey, TypeUse>,
-    val contextTypes: List<TypeUse>,
     val result: TypeUse,
     val trace: Trace,
     val receiverFits: Boolean,
 )
 
-/** What one candidate's check has placed and solved so far. */
+/**
+ * What one pass over a candidate has placed and solved so far. The arguments of the slots in [first] are checked before
+ * anything else solves a type parameter.
+ */
 private class CallState(
     val signature: Signature,
+    val first: List<Int> = emptyList(),
 ) {
     val slots = signature.slots
     val solved = mutableMapOf<ParameterKey, TypeUse>()
     val assigned = arrayOfNulls<CallArgument>(slots.size)
     val checked = arrayOfNulls<CheckedExpression>(slots.size)
     var receiverFits = true
+
+    /** The slots whose argument did not fit what was solved before it, in the order they were checked. */
+    val misfits = mutableListOf<Int>()
 }
 
 /**
- * Checks [call] of [signature] in a trace of its own: [receiver] fills the first context slot, named arguments their
- * slot, extra positional arguments the context slots in order and the rest the parameters, and what is left of the
- * context fills from scope by type.
+ * Checks [call] of [signature]. An argument can be wider than what an earlier one, the receiver or the expected type made
+ * of a type parameter, as `someone` is in `pick(npc, someone)`. The call is then checked again with such arguments first,
+ * so the order they are written in does not matter. The widest one moves forward each time, which bounds the passes. When
+ * no order fits, the first pass explains why.
  */
 internal fun Checker.attempt(
     signature: Signature,
@@ -112,21 +125,62 @@ internal fun Checker.attempt(
     receiverType: TypeUse?,
     call: CallSite,
 ): Trial {
+    var state = CallState(signature)
+    val written = pass(state, receiver, receiverType, call)
+    repeat(call.arguments.size) {
+        if (state.misfits.isEmpty()) return written
+        state = CallState(signature, first = state.misfits + state.first.filterNot { it in state.misfits })
+        val reordered = pass(state, receiver, receiverType, call)
+        if (reordered.trace.problems.isEmpty()) return if (holds(state, reordered, receiverType, call.expected)) reordered else written
+    }
+    return written
+}
+
+/**
+ * Whether [trial] stands with its type parameters as they ended up. A type argument is invariant, so a list of Npc bound
+ * before `T` became an Entity does not fit a `List<T>` any more. A null alone gives a type parameter no type.
+ */
+private fun Checker.holds(
+    state: CallState,
+    trial: Trial,
+    receiverType: TypeUse?,
+    expected: TypeUse?,
+): Boolean {
+    if (trial.solved.values.any(TypeUse::mentionsError)) return false
+    if (expected != null && !fits(trial.result, expected)) return false
+    return trial.arguments.withIndex().all { (index, argument) ->
+        val given = (if (index == 0) receiverType else null) ?: argument?.type ?: return@all true
+        val wanted = state.slots[index].type.applied(trial.solved)
+        wanted != null && fits(given, wanted)
+    }
+}
+
+/**
+ * Checks [call] once, in a trace of its own: [receiver] fills the first context slot, named arguments their
+ * slot, extra positional arguments the context slots in order and the rest the parameters, and what is left of the
+ * context fills from scope by type.
+ */
+private fun Checker.pass(
+    state: CallState,
+    receiver: CheckedExpression?,
+    receiverType: TypeUse?,
+    call: CallSite,
+): Trial {
     val (arguments, expected, span, scope) = call
-    val state = CallState(signature)
+    val signature = state.signature
     val trace =
         forked {
-            if (receiver != null) bindReceiver(state, receiver, receiverType ?: receiver.type)
             assign(state, receiver != null, arguments)
+            for (index in state.first) checkArgument(state, index, scope)
+            if (receiver != null) bindReceiver(state, receiver, receiverType ?: receiver.type)
             solve(state, expected, scope)
             complete(state, receiver != null, span, scope)
             checkBounds(signature.typeParameters, state.solved, span)
         }
-    val contextTypes = signature.context.map { it.type.applied(state.solved) ?: ERROR }
     return Trial(
         state.checked.toList(),
+        arguments.map { argument -> state.assigned.indexOfFirst { it === argument } },
         state.solved,
-        contextTypes,
         signature.result.applied(state.solved) ?: ERROR,
         trace,
         state.receiverFits,
@@ -196,7 +250,7 @@ private fun Checker.assign(
     }
 }
 
-/** Checks the arguments by [ArgumentRank], with the expected type after the rigid ones. */
+/** Checks the arguments that are left by [ArgumentRank], with the expected type after the rigid ones. */
 private fun Checker.solve(
     state: CallState,
     expected: TypeUse?,
@@ -204,18 +258,49 @@ private fun Checker.solve(
 ) {
     val (first, later) =
         state.assigned.indices
-            .filter { state.assigned[it] != null }
+            .filter { state.assigned[it] != null && it !in state.first }
             .map { it to rank(state.assigned[it]!!, state.slots[it].type) }
             .sortedBy { (_, rank) -> rank }
             .partition { (_, rank) -> rank == ArgumentRank.Rigid }
-    for ((index, _) in first) state.checked[index] = argument(state.assigned[index]!!, state.slots[index].type, state.solved, scope)
+    for ((index, _) in first) checkArgument(state, index, scope)
     val signature = state.signature
-    if (expected != null && signature.result.applied(state.solved) == null) {
-        // A bounded parameter is never null, so a nullable target must not make it so: `max(1, 2)` for an Int? is an Int.
-        val bounded = signature.typeParameters.any { it.key == signature.result.parameter && it.bounds.isNotEmpty() }
-        unify(signature.result, if (bounded) expected.nonNull() else expected, state.solved)
+    if (expected != null && signature.result.applied(state.solved) == null) solveFromExpected(signature, expected, state.solved)
+    for ((index, _) in later) checkArgument(state, index, scope)
+}
+
+/** Checks the argument at the slot [index]. A function takes its types from the other arguments, so it is never a misfit. */
+private fun Checker.checkArgument(
+    state: CallState,
+    index: Int,
+    scope: Scope,
+) {
+    val slot = state.slots[index].type
+    val constrained = slot !is TypeTemplate.FunctionWrapper && slot.parameterKeys().any { it in state.solved }
+    val problems = trace.problems.size
+    state.checked[index] = argument(state.assigned[index]!!, slot, state.solved, scope)
+    if (constrained && trace.problems.size > problems) state.misfits += index
+}
+
+/**
+ * Solves the type parameters of the result from the [expected] type. A bounded parameter is never null, so a nullable
+ * target must not make it so: `max(1, 2)` for an Int? is an Int. A target outside the bounds is no answer for it
+ * either, while a value of the parameter may still fit there, so then the arguments solve it when they can.
+ */
+private fun Checker.solveFromExpected(
+    signature: Signature,
+    expected: TypeUse,
+    solved: MutableMap<ParameterKey, TypeUse>,
+) {
+    val result = (signature.result as? TypeTemplate.NullableWrapper)?.value?.value ?: signature.result
+    val bounded = signature.typeParameters.firstOrNull { it.key == result.parameter && it.bounds.isNotEmpty() }
+    if (bounded == null) {
+        unify(signature.result, expected, solved)
+        return
     }
-    for ((index, _) in later) state.checked[index] = argument(state.assigned[index]!!, state.slots[index].type, state.solved, scope)
+    val wanted = expected.nonNull()
+    val argumentsSolveIt = signature.slots.any { bounded.key in it.type.parameterKeys() }
+    if (argumentsSolveIt && !bounded.bounds.all { meets(wanted, it, solved) }) return
+    unify(result, wanted, solved)
 }
 
 /** Fills the context slots left open from scope, then reports missing parameters and type parameters left unsolved. */
@@ -229,7 +314,7 @@ private fun Checker.complete(
     val contextCount = signature.context.size
     for (index in 0 until contextCount) {
         if (state.checked[index] != null || state.assigned[index] != null || (index == 0 && hasReceiver)) continue
-        state.checked[index] = fill(state.slots[index], state.solved, span, scope)
+        state.checked[index] = fill(state.slots[index], state, span, scope)
     }
     for (index in contextCount until state.slots.size) {
         if (state.assigned[index] == null && state.slots[index].name !in signature.defaulted) {
@@ -251,25 +336,15 @@ private fun Checker.checkBounds(
     for (parameter in typeParameters) {
         val actual = solved[parameter.key] ?: continue
         for (bound in parameter.bounds) {
-            if (bound.named?.definition == Ordered.id) {
-                if (!ordered(actual)) report(span, "formula_type_bound", "${shown(actual)} values have no order")
-                continue
-            }
-            val wanted = bound.applied(solved) ?: continue
-            if (!fits(actual, wanted)) {
-                report(span, "formula_type_bound", "`${parameter.name}` must be a ${shown(wanted)}, but here it is a ${shown(actual)}")
-            }
-        }
-    }
-}
-
-/** Whether [type] has a `compareTo` for its own kind, so `<` works on it. Its Kotlin type is then Comparable too. */
-private fun Checker.ordered(type: TypeUse): Boolean {
-    val expanded = environment.expand(type)
-    if (expanded == ERROR) return true
-    return environment.functions("compareTo").any { function ->
-        (function.signature.context + function.signature.parameters).let { slots ->
-            slots.size == 2 && slots.all { it.type.applied(emptyMap()) == expanded }
+            if (meets(actual, bound, solved)) continue
+            val wanted = bound.applied(solved)
+            val message =
+                if (wanted == null || bound.named?.definition == Ordered.id) {
+                    "${shown(actual)} values have no order"
+                } else {
+                    "`${parameter.name}` must be a ${shown(wanted)}, but here it is a ${shown(actual)}"
+                }
+            report(span, "formula_type_bound", message)
         }
     }
 }
@@ -297,6 +372,7 @@ private fun rank(
     val written = argument.value
     val literal = (if (written is Unary) written.value else written) as? Literal
     return when {
+        written is StringTemplate -> ArgumentRank.Literal
         literal != null -> if (literal.value is LiteralValue.Integer) ArgumentRank.IntegerLiteral else ArgumentRank.Literal
         written is ListLiteral || written is MapLiteral -> ArgumentRank.CollectionLiteral
         isFlexible(written) -> ArgumentRank.Flexible
@@ -356,18 +432,19 @@ private fun Checker.cannotInfer(argument: CallArgument): CheckedExpression {
     return Invalid(ERROR, argument.span)
 }
 
-/** A context slot no argument fills: the one value of its type at the innermost level that has one. */
+/** A context slot no argument fills: the one value of its type at the innermost level that has one, or the engine to ask. */
 private fun Checker.fill(
     slot: FunctionParameterTemplate,
-    solved: Map<ParameterKey, TypeUse>,
+    state: CallState,
     span: TextSpan,
     scope: Scope,
 ): CheckedExpression? {
-    val type = slot.type.applied(solved)
+    val type = slot.type.applied(state.solved)
     if (type == null) {
         report(span, "formula_cannot_infer", "The type of `${slot.name}` cannot be inferred here")
         return null
     }
+    if (type == ENGINE) return engineFor(slot, state.checked.filterNotNull(), span, scope)
     val level = scope.levelsMatching { fits(it, type) }.firstOrNull()
     if (level == null) {
         report(span, "formula_context_unfillable", "This needs a ${shown(type)} as `${slot.name}`, and none is in scope")
@@ -387,8 +464,9 @@ private fun Checker.fill(
 }
 
 /**
- * Calls one of [functions] as [call]: every candidate is tried, and among those that fit, the one with the most
- * specific context types wins, then the one that takes each number literal at its own type. [operator] names the operator a call stands for, which a failure then names.
+ * Calls one of [functions] as [call]: every candidate is tried, and among those that fit, the most specific wins, then
+ * the one that takes each written number and text at its own type. [operator] names the operator a call stands for, which a
+ * failure then names.
  */
 internal fun Checker.callFunctions(
     functions: List<FormulaFunction>,
@@ -399,15 +477,17 @@ internal fun Checker.callFunctions(
     val (arguments, expected, span, scope, safe) = call
     val nullRead = receiver != null && receiver.type.isNullable && !safe
     val candidates = if (nullRead) functions.filter { it.takesNullReceiver } else functions
-    if (blocked(receiver, arguments, nullRead && candidates.isEmpty(), scope)) return Invalid(ERROR, span)
+    val rigid = arguments.filterIsInstance<CallArgument.Written>().flatMap { rigidParts(it.value) }.map { synthOnce(it, scope) }
+    val operands = listOfNotNull(receiver) + arguments.filterIsInstance<CallArgument.Given>().map { it.node } + rigid
+    blocked(receiver, rigid, arguments, nullRead && candidates.isEmpty(), scope)?.let { return Invalid(ERROR, span, operands + it) }
     val receiverType = if (nullRead) receiver?.type else receiver?.type?.nonNull()
     val wanted = if (safe) expected?.nonNull() else expected
     val trials = candidates.map { it to attempt(it.callSignature, receiver, receiverType, call.copy(expected = wanted)) }
-    val (function, trial) = choose(trials, arguments, operator, receiverType, span) ?: return Invalid(ERROR, span)
+    val (function, trial) = choose(trials, arguments, operator, receiverType, span) ?: return Invalid(ERROR, span, operands)
     absorb(trial.trace)
-    if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span)
+    if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span, operands + trial.written(span))
     trace.providers += function.name
-    readsLive(function, span)
+    readsWith(function, span)
     val result = if (safe && receiver?.type?.isNullable == true) trial.result.orNull() else trial.result
     return FunctionCall(function, trial.solved, trial.arguments, safe, result, span)
 }
@@ -422,34 +502,51 @@ private val FormulaFunction.takesNullReceiver: Boolean
         return typeParameters.any { it.key == receiver.value && it.bounds.isEmpty() }
     }
 
+/** The checked arguments a call at [span] wrote. One filled from scope stands at the call itself, where nobody wrote it. */
+private fun Trial.written(span: TextSpan): List<CheckedExpression> = arguments.filterNotNull().filter { it.span != span }
+
 /**
- * True when an operand already failed or a nullable receiver is read without `?.` by a call that cannot take null
- * ([nullRead]); the call then adds no problem of its own.
+ * Stops a call when its [receiver] or a [rigid] operand already failed, or when a nullable receiver is read without `?.`
+ * by a call that cannot take null ([nullRead]); the call then adds no problem of its own. Gives the other arguments it
+ * checked, or null when nothing stops the call.
  */
 private fun Checker.blocked(
     receiver: CheckedExpression?,
+    rigid: List<CheckedExpression>,
     arguments: List<CallArgument>,
     nullRead: Boolean,
     scope: Scope,
-): Boolean {
-    val written = arguments.filterIsInstance<CallArgument.Written>()
-    val rigid = written.filterNot { isFlexible(it.value) }.map { synthOnce(it.value, scope) }
+): List<CheckedExpression>? {
     if (receiver?.type == ERROR || rigid.any { it.type == ERROR }) {
-        for (argument in written.filter { isFlexible(it.value) && !isFunctionLike(it.value) }) infer(argument.value, null, scope)
-        return true
+        return arguments
+            .filterIsInstance<CallArgument.Written>()
+            .filter { isFlexible(it.value) && !isFunctionLike(it.value) }
+            .map { infer(it.value, null, scope) }
     }
     if (receiver != null && nullRead) {
-        report(receiver.span, "formula_nullable_read", "This may be null; use `?.` or `?:`")
-        return true
+        readsNull(receiver)
+        return emptyList()
     }
-    return false
+    return null
 }
 
-/** A live value exists on an engine, while the realm runs changes, so changes cannot read one. */
-private fun Checker.readsLive(
+/** What of the argument [value] has the same type wherever it stands. Of a template that is what its holes show. */
+private fun rigidParts(value: Expression): List<Expression> =
+    when {
+        value is StringTemplate -> value.parts.filterIsInstance<TemplatePart.Hole>().map { it.value }
+        isFlexible(value) -> emptyList()
+        else -> listOf(value)
+    }
+
+/**
+ * Notes what [function] reads beside its arguments. A live value exists on an engine, while the realm runs changes, so
+ * changes cannot read one.
+ */
+private fun Checker.readsWith(
     function: FormulaFunction,
     span: TextSpan,
 ) {
+    if (function.reported) trace.reported = true
     if (function.live == null) return
     trace.live = true
     if (writable !=
@@ -499,18 +596,10 @@ private fun Checker.choose(
     return null
 }
 
-/** The candidates no other is more specific than, by context types. */
-private fun Checker.mostSpecific(candidates: List<Pair<FormulaFunction, Trial>>): List<Pair<FormulaFunction, Trial>> {
-    fun Trial.atMost(other: Trial) =
-        contextTypes.size == other.contextTypes.size && contextTypes.zip(other.contextTypes).all { (a, b) -> fits(a, b) }
-    return candidates.filter { (_, trial) ->
-        candidates.none { (_, other) -> other.atMost(trial) && !trial.atMost(other) }
-    }
-}
-
 /**
- * The candidate that takes every number literal of [arguments] at the type it has on its own, when exactly one does, so
- * `10.seconds / 3` divides by an Int although a Long and a Double fit too.
+ * The candidate that takes every number and text written in [arguments] at the type it has on its own, when exactly one
+ * does, so `10.seconds / 3` divides by an Int although a Long and a Double fit too. A text that no candidate takes as
+ * text decides nothing.
  */
 private fun literalMatch(
     candidates: List<Pair<FormulaFunction, Trial>>,
@@ -518,12 +607,17 @@ private fun literalMatch(
 ): Pair<FormulaFunction, Trial>? {
     val literals =
         arguments.filterIsInstance<CallArgument.Written>().mapNotNull { written ->
-            written.value.literalNumberType()?.let { written.value.span to it }
+            written.value.writtenType()?.let { written.value.span to it }
         }
-    return candidates.singleOrNull { (_, trial) ->
-        literals.all { (span, type) -> trial.arguments.any { it != null && it.span == span && it.type == type } }
-    }
+    val deciding = literals.filter { (span, type) -> type != TEXT || candidates.any { it.second.takes(span, type) } }
+    return candidates.singleOrNull { (_, trial) -> deciding.all { (span, type) -> trial.takes(span, type) } }
 }
+
+/** Whether the argument written at [span] became a [type] here. */
+private fun Trial.takes(
+    span: TextSpan,
+    type: TypeUse,
+): Boolean = arguments.any { it != null && it.span == span && it.type == type }
 
 /** Calls the function value [callee] of [type] as [call]. */
 internal fun Checker.invoke(
@@ -534,7 +628,7 @@ internal fun Checker.invoke(
     val (span, safe) = call.span to call.safe
     val trial = attempt(type.callSignature, null, null, call)
     absorb(trial.trace)
-    if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span)
+    if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span, listOf(callee) + trial.written(span))
     return Invoke(callee, trial.arguments.map { it ?: Invalid(ERROR, span) }, safe, if (safe) type.result.orNull() else type.result, span)
 }
 
@@ -564,7 +658,7 @@ internal fun Checker.functionValue(
     val result = function.signature.result.applied(solved) ?: return Invalid(ERROR, name.span).also { cannotInferAt(name.span) }
     checkBounds(function.typeParameters, solved, name.span)
     trace.providers += function.name
-    readsLive(function, name.span)
+    readsWith(function, name.span)
     val type = TypeUse.createFunction(context = expected.context, parameters = expected.parameters, result = result)
     return FunctionReference(function, solved, type, name.span)
 }
@@ -576,7 +670,7 @@ internal fun Checker.cannotInferAt(span: TextSpan) {
 /** Expressions whose type depends on where they stand, so a call checks them again for each candidate. */
 internal fun isFlexible(expression: Expression): Boolean =
     when (expression) {
-        is Literal, is Name, is Member, is Lambda, is Shorthand, is ListLiteral, is MapLiteral -> true
+        is Literal, is Name, is Member, is Lambda, is Shorthand, is ListLiteral, is MapLiteral, is StringTemplate -> true
         is Unary -> expression.value is Literal
         is Call -> expression.arguments.isEmpty() && expression.trailing == null
         else -> false

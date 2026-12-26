@@ -89,6 +89,7 @@ fun ScalarKind.requireValid(): ScalarKind =
         when (this) {
             ScalarKind.UNIT, ScalarKind.BOOLEAN, ScalarKind.TEXT, ScalarKind.BYTES,
             ScalarKind.DECIMAL, ScalarKind.TIMESTAMP, ScalarKind.DURATION, ScalarKind.TYPE,
+            ScalarKind.VALUE_LOCATION,
             -> Unit
 
             is ScalarKind.IntegerWrapper -> require(value.width != IntegerWidth.UNKNOWN) { "Unknown integer width." }

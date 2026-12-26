@@ -1,12 +1,14 @@
 package com.typewritermc.realm.routes
 
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.boundPaths
 import com.typewritermc.authoring.edit.digest
 import com.typewritermc.authoring.requireValid
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.protocol.transport.generated.authoringEditUndo
+import com.typewritermc.protocol.transport.generated.authoringFieldCommit
 import com.typewritermc.protocol.transport.generated.authoringHistoryQuery
 import com.typewritermc.protocol.transport.generated.authoringServiceEditCommit
 import com.typewritermc.protocol.transport.generated.authoringServiceEditUndo
@@ -21,14 +23,18 @@ import com.typewritermc.realm.authoring.counting
 import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.edit.AuthoringRepository
 import com.typewritermc.realm.edit.EditAttempt
+import com.typewritermc.realm.edit.FieldEditAuthority
 import com.typewritermc.realm.edit.invalidRequest
 import com.typewritermc.realm.operation.DefaultTypeArgumentOperations
 import com.typewritermc.realm.operation.TypeArgumentOperations
 import com.typewritermc.realm.operation.requireValid
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.types.catalog.of
+import com.typewritermc.types.requirePortable
 import com.typewritermc.types.requireValid
 import skirout.editor.v1.authoring.AuthoringScope
+import skirout.editor.v1.authoring.CommitFieldEditRequest
+import skirout.editor.v1.authoring.CommitFieldEditResponse
 import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditSubmission
@@ -62,6 +68,7 @@ internal class AuthoringRoutes(
     private val repository: AuthoringRepository,
     private val views: AuthoringViewStore,
     private val findings: () -> List<FindingSet>,
+    private val fieldEdits: FieldEditAuthority,
     private val typeArguments: TypeArgumentOperations = DefaultTypeArgumentOperations(views),
     private val address: RealmRouteScope,
 ) {
@@ -70,6 +77,7 @@ internal class AuthoringRoutes(
             unary(address.authoringStateQuery) { call -> query(call.request) }
             unary(address.authoringEditCommit) { call -> commit(user(call.address.userId), call.request) }
             unary(address.authoringServiceEditCommit) { call -> commit(service(call.address.serviceId), call.request) }
+            unary(address.authoringFieldCommit) { call -> commitField(call.address.serviceId, call.request) }
             unary(address.authoringEditUndo) { call -> undo(user(call.address.userId), call.request) }
             unary(address.authoringServiceEditUndo) { call -> undo(service(call.address.serviceId), call.request) }
             unary(address.authoringSubmissionQuery) { call -> submission(user(call.address.userId), call.request) }
@@ -103,6 +111,29 @@ internal class AuthoringRoutes(
                 return CommitPreparedEditResponse.InvalidErrorWrapper(invalidSubmission(invalid))
             }
         return repository.commit(edit, attempt)
+    }
+
+    /** Once [host] is the one that runs this realm, it speaks for the user its panel engine proved. */
+    private suspend fun commitField(
+        host: String,
+        request: CommitFieldEditRequest,
+    ): CommitFieldEditResponse {
+        fieldEdits.refusalOf(host)?.let { return CommitFieldEditResponse.ForbiddenErrorWrapper(it) }
+        val valid =
+            try {
+                request.requireValid()
+            } catch (invalid: IllegalArgumentException) {
+                return CommitFieldEditResponse.InvalidErrorWrapper(
+                    invalidRequest("invalid_edit", invalid.message ?: "The filled field is invalid."),
+                )
+            }
+        val attempt =
+            try {
+                EditAttempt.filling(service(host), valid)
+            } catch (invalid: IllegalArgumentException) {
+                return CommitFieldEditResponse.InvalidErrorWrapper(invalidSubmission(invalid))
+            }
+        return repository.commitField(valid, attempt, fieldEdits.standing(valid.user, valid.engine))
     }
 
     private suspend fun undo(
@@ -183,6 +214,23 @@ internal class AuthoringRoutes(
         }
     }
 }
+
+private fun CommitFieldEditRequest.requireValid(): CommitFieldEditRequest =
+    copy(
+        ask =
+            ask.copy(
+                basis =
+                    ask.basis.copy(
+                        catalog = ask.basis.catalog.requireValid(),
+                        expectations = ask.basis.expectations.map { it.requireValid() },
+                    ),
+                event =
+                    ask.event.requirePortable().also {
+                        require(it.boundPaths().size == 1) { "The event of a filled field names exactly one field." }
+                    },
+            ),
+        value = value.requirePortable(),
+    )
 
 private fun AuthoringScope.requireKnown() =
     require(this == AuthoringScope.WHOLE || this is AuthoringScope.ResourcesWrapper) { "The scope is unknown to this realm." }

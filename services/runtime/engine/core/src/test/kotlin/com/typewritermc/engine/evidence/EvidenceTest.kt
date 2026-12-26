@@ -5,9 +5,12 @@ import com.typewritermc.engine.delivery.testing.LostReply
 import com.typewritermc.engine.delivery.testing.shared
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.Event_startHandler
+import com.typewritermc.engine.events.eventOutput
+import com.typewritermc.engine.events.refuse
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.GuardEntry
 import com.typewritermc.engine.events.testing.Knock
+import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.Poke
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.after
@@ -148,6 +151,8 @@ val EvidenceTest by testSuite {
                 after(Said::class, Param.Value("counted", typeOf<Int>())) { _, _ -> },
                 Permits(),
                 held = setOf(player),
+                // The chains of both messages record at the same time otherwise, and evidence drops what it is too busy for.
+                workers = 1,
             ).use { events ->
                 events.publish(
                     FormulaPublication(saidEntry("on hello", greeting, next = listOf("reward")), saidEntry("reward", never)).content(),
@@ -181,7 +186,6 @@ val EvidenceTest by testSuite {
         merged.causes shouldBe sources.toSet()
         reward.filter { it.step == EvidenceStep.Started || it.step == EvidenceStep.Finished }.map { it.causes }.toSet() shouldBe
             setOf(sources.toSet())
-        reward.forEach { println("reward: ${it.occurrence.id} ${it.step} from ${it.causes.map { cause -> cause.id }}") }
     }
 
     test("a queued event names the publication used for execution even when the editor published between ticks") {
@@ -642,6 +646,24 @@ val EvidenceTest by testSuite {
             val ran = listOf(EvidenceStep.Started, EvidenceStep.Submitted, EvidenceStep.Finished)
             before.records.filter { it.step in ran && it.rule != null }.map { it.step } shouldBe ran + ran
             after.records.map { it.step to it.reason } shouldBe listOf(EvidenceStep.Committed to null, EvidenceStep.Refused to null)
+        }
+    }
+
+    test("a refused entry is told with how far it was, and never with the text for the player") {
+        val said = plainSource(Said::class)
+        val event = eventOutput(Said::class).of(Said(player, "go"))
+        val reached = StepsReached { step -> if (step.event.entry.name == "crossing") step.refuse("player may not cross", event) }
+        EventHarness(said, Event_startHandler(), reached.handler, LivePlayers(player), Permits(), held = setOf(player)).use { events ->
+            events.publish(FormulaPublication(saidEntry("start", next = listOf("crossing")), saidEntry("crossing", never)).content())
+            events.page(playerLane)
+            said.fire(Said(player, "go"))
+            repeat(2) { events.tick() }
+
+            events
+                .page(playerLane)
+                .records
+                .filter { it.step == EvidenceStep.Refused }
+                .map { it.entry to it.reason } shouldBe listOf(ResourceId("crossing") to EvidenceReasons.ACTION_REFUSED)
         }
     }
 

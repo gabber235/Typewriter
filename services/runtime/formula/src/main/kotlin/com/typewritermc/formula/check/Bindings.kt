@@ -29,7 +29,7 @@ internal fun Checker.ifExpression(
         when (val written = node.condition) {
             is LetCondition -> {
                 val value = infer(written.value, null, scope)
-                val (binding, bound) = bind(written.binding, value.type.nonNull(), scope)
+                val (binding, bound) = bind(written.binding, value.type.nonNull(), scope, origins = originsOf(value, scope))
                 Triple(value, binding, bound)
             }
 
@@ -111,20 +111,21 @@ private fun Checker.let(
         report(line.value.span, "formula_let_else_needs_nullable", "`let ... else` needs a value that may be null")
     }
     val type = declared ?: if (line.otherwise != null) value.type.nonNull() else value.type
-    val (binding, next) = bind(line.binding, type, scope, typeChecked = declared != null)
+    val (binding, next) = bind(line.binding, type, scope, typeChecked = declared != null, origins = originsOf(value, scope))
     return LetLine(binding, value, otherwise) to next
 }
 
-/** What [binding] binds when it receives a value of [type], and the scope with those names. */
+/** What [binding] binds when it receives a value of [type] that came from [origins], and the scope with those names. */
 internal fun Checker.bind(
     binding: Binding,
     type: TypeUse,
     scope: Scope,
     typeChecked: Boolean = false,
+    origins: Lazy<Origins> = lazyOf(Origins.UNKNOWN),
 ): Pair<CheckedBinding, Scope> =
     when (binding) {
-        is NameBinding -> bindName(binding, type, scope, typeChecked)
-        is Destructuring -> destructure(binding, type, scope)
+        is NameBinding -> bindName(binding, type, scope, typeChecked, origins)
+        is Destructuring -> destructure(binding, type, scope, origins)
     }
 
 private fun Checker.bindName(
@@ -132,6 +133,7 @@ private fun Checker.bindName(
     type: TypeUse,
     scope: Scope,
     typeChecked: Boolean,
+    origins: Lazy<Origins>,
 ): Pair<CheckedBinding, Scope> {
     val declared = if (typeChecked) null else binding.type?.let { lower(it, scope) }
     if (declared != null && !fits(type, declared)) {
@@ -139,7 +141,8 @@ private fun Checker.bindName(
     }
     val bound = declared ?: type
     if (binding.name.text == "_") return CheckedBinding.Ignored to scope
-    return CheckedBinding.Named(binding.name.text, bound) to scope.with(Bound(binding.name.text, bound, NameMeaning.Local))
+    val name = binding.name.text
+    return CheckedBinding.Named(name, bound) to scope.with(Bound(name, bound, NameMeaning.Local, origins = origins))
 }
 
 /** `(a, b)` binds a record's fields in their declared order. */
@@ -147,6 +150,7 @@ private fun Checker.destructure(
     binding: Destructuring,
     type: TypeUse,
     scope: Scope,
+    origins: Lazy<Origins>,
 ): Pair<CheckedBinding, Scope> {
     val fields = if (type == ERROR) null else schema(recordBehind(type))?.fields
     if (fields == null && type != ERROR) {
@@ -159,7 +163,7 @@ private fun Checker.destructure(
     val parts =
         binding.parts.mapIndexed { index, part ->
             val field = fields?.getOrNull(index)
-            val (checked, next) = bind(part, field?.let { normalize(readType(it.type)) } ?: ERROR, current)
+            val (checked, next) = bind(part, field?.let { normalize(readType(it.type)) } ?: ERROR, current, origins = origins)
             current = next
             (field?.key ?: "") to checked
         }

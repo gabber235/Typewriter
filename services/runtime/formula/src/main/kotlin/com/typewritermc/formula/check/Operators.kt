@@ -96,7 +96,7 @@ private fun Checker.compare(
     scope: Scope,
 ): CheckedExpression {
     val comparison = callNamed("compareTo", left, CallSite(listOf(right), INT, span, scope), operator = operator.symbol)
-    return if (comparison.type == ERROR) Invalid(ERROR, span) else Compare(comparison, operator, BOOLEAN, span)
+    return if (comparison.type == ERROR) Invalid(ERROR, span, listOf(comparison)) else Compare(comparison, operator, BOOLEAN, span)
 }
 
 /** `0 < x < 10`: each neighbouring pair holds, and every operand is worked out once, however many pairs read it. */
@@ -136,7 +136,7 @@ private fun Checker.equality(
     val second = infer(right, first.type.takeUnless { it == NULL }?.orNull(), scope)
     if (!comparable(first.type, second.type)) {
         report(span, "formula_type_mismatch", "A ${shown(first.type)} is never equal to a ${shown(second.type)}")
-        return Invalid(ERROR, span)
+        return Invalid(ERROR, span, listOf(first, second))
     }
     return Equals(first, second, negated, BOOLEAN, span)
 }

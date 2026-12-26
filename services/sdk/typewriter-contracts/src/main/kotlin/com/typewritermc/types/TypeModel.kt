@@ -82,6 +82,13 @@ fun TypeDisplay.toWire(): skirout.editor.v1.catalog.TypeDisplay =
                 .Color(argb = color.argb.toInt()),
     )
 
+/**
+ * Marks a case of a sealed type that only Kotlin code sees. The catalog does not declare it, so no stored value names it.
+ */
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.BINARY)
+annotation class TypewriterKotlinOnly
+
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.BINARY)
 annotation class TypewriterRecordContract

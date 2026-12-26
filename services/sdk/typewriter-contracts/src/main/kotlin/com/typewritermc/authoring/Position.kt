@@ -1,12 +1,17 @@
 package com.typewritermc.authoring
 
+import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.ResourceType
+import com.typewritermc.types.catalog.VAR_COMPUTED_CASE
+import com.typewritermc.types.catalog.VAR_DEFINITION
+import com.typewritermc.types.catalog.VAR_VALUE_CASE
 import com.typewritermc.types.field
 import com.typewritermc.types.fieldMap
+import com.typewritermc.types.function
 import com.typewritermc.types.items
 import com.typewritermc.types.named
 import com.typewritermc.types.payload
@@ -18,6 +23,7 @@ import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkResolvedRepresentation
 import skirout.editor.v1.type_catalog.ListItem
@@ -38,12 +44,18 @@ import skirout.kernel.v1.resource_id.ResourceId
  * A position in a stored value: the type its schema [declared] there, the [value] stored there (unfilled when nothing
  * is), where it sits, and how many positions lie above it. Every walk over a stored value reaches its positions by
  * [open]ing them, so one rule decides what lies below a position and whether its value fits there.
+ *
+ * Below the plain value of a `Var` any part may hold a formula instead, which reads that Var's context, [enclosing]
+ * here. Such a part is [computed]: it reads as a computed `Var` of its schema type, and [declared] says so. Null
+ * [enclosing] means no Var holds this position, so its value stays as the schema declares it.
  */
 data class Position(
     val declared: TypeUse,
     val value: DataValue,
     val at: ValueLocation,
     val depth: Int = 0,
+    val enclosing: List<FunctionParameterUse>? = null,
+    val computed: Boolean = false,
 ) {
     /** The type the value here has: a stored named value's own type, else the declared one. */
     val actual: TypeUse get() = (value as? DataValue.NamedWrapper)?.actualType?.use ?: declared
@@ -51,12 +63,60 @@ data class Position(
     /** Whether this position lies deeper than any authored value may nest, so nothing reads it or what lies below. */
     val tooDeep: Boolean get() = depth > MAX_AUTHORED_VALUE_DEPTH
 
-    internal fun below(
+    /**
+     * The position one step below this one, whose schema declares [declared] and which holds [value]. The value of a
+     * plain Var takes no formula of its own, since the Var around it already has one, and a position that declares a
+     * function or a Var takes its formulas its own way.
+     */
+    fun below(
         declared: TypeUse,
         value: DataValue,
         at: ValueLocation,
-    ) = Position(declared, value, at, depth + 1)
+    ): Position {
+        val holder = actual.named?.definition
+        val enclosing =
+            when (holder) {
+                VAR_VALUE_CASE -> contextOfVar
+                VAR_COMPUTED_CASE, FORMULA_USE.definition -> null
+                else -> enclosing
+            }
+        val computed = enclosing != null && holder != VAR_VALUE_CASE && value.isComputed && declared.takesFormula
+        return Position(
+            declared = if (computed) declared.varReading(enclosing.orEmpty()) else declared,
+            value = value,
+            at = at,
+            depth = depth + 1,
+            enclosing = enclosing,
+            computed = computed,
+        )
+    }
+
+    /** What the formulas of the Var here read: as its schema declares it, else as its value says. */
+    private val contextOfVar: List<FunctionParameterUse>?
+        get() {
+            val use = declared.expected.named?.takeIf { it.definition == VAR_DEFINITION } ?: actual.named
+            return use
+                ?.arguments
+                ?.getOrNull(1)
+                ?.function
+                ?.context
+        }
 }
+
+/** Whether this is a stored `Var.Computed`, whatever its position declares. */
+private val DataValue.isComputed: Boolean
+    get() = (this as? DataValue.NamedWrapper)?.actualType?.definition == VAR_COMPUTED_CASE
+
+/** Whether a part of a plain Var declared as this may hold a formula in place of its value. */
+private val TypeUse.takesFormula: Boolean
+    get() {
+        val held = if (this is TypeUse.NullableWrapper) value.value else this
+        return held !is TypeUse.FunctionWrapper && held.named?.definition != VAR_DEFINITION
+    }
+
+/** The Var of this type whose formulas read [context]. */
+private fun TypeUse.varReading(context: List<FunctionParameterUse>): TypeUse =
+    VAR_DEFINITION.use(listOf(this, TypeUse.createFunction(context = context, parameters = emptyList(), result = this)))
 
 /** How the value at a position stands against the type its position declares. */
 sealed interface Standing {
@@ -366,6 +426,26 @@ private fun items(
         is DataValue.SetValueWrapper -> Opened.Items(position, representation, CollectionKind.SET, payload.items, payload, judge)
         else -> null
     }
+
+/**
+ * Where a formula gives a part of the value at [position] instead of the value itself, [position] among them. A Var
+ * declared inside the value answers for its own parts, so those do not count.
+ */
+fun CheckedCatalog.computedParts(position: Position): List<ValueLocation> = buildList { addComputedParts(position, this) }
+
+private fun CheckedCatalog.addComputedParts(
+    position: Position,
+    found: MutableList<ValueLocation>,
+) {
+    if (position.computed) {
+        found += position.at
+        return
+    }
+    val opened = open(position) as? Opened.Branch ?: return
+    for (child in opened.children) {
+        if (child.computed || child.declared.takesFormula) addComputedParts(child, found)
+    }
+}
 
 /** How a stored value of [own] type, [named] when it carries that type, stands where [expected] is declared. */
 private fun CheckedCatalog.standing(

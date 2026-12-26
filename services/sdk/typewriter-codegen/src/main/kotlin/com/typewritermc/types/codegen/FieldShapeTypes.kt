@@ -91,7 +91,7 @@ internal val FieldShape.configurationScope: TypeName
                 names.configurationScope.parameterizedOrSelf(arguments.map(FieldShape::native))
             }
 
-            is FieldShape.Parameter, is FieldShape.Contribution -> {
+            is FieldShape.Parameter, is FieldShape.Whole -> {
                 Api.GenericValueConfigurationScope.parameterizedBy(configurationValue)
             }
 
@@ -164,7 +164,7 @@ internal val FieldShape.expressionScope: TypeName
                 names.expressions.parameterizedOrSelf(arguments.map(FieldShape::native))
             }
 
-            is FieldShape.Parameter, is FieldShape.Contribution -> {
+            is FieldShape.Parameter, is FieldShape.Whole -> {
                 Api.GenericValueExpressions.parameterizedBy(configurationValue)
             }
 
@@ -230,7 +230,7 @@ internal val FieldShape.presentationControl: TypeName
                 }
             }
 
-            is FieldShape.Parameter, is FieldShape.Contribution -> {
+            is FieldShape.Parameter, is FieldShape.Whole -> {
                 Api.Control
             }
 
@@ -262,7 +262,7 @@ internal val FieldShape.representationKind: RepresentationKind
             is FieldShape.Sequence -> if (kind == CollectionKind.LIST) RepresentationKind.LIST else RepresentationKind.SET
             is FieldShape.Mapping -> RepresentationKind.MAP
             is FieldShape.Enumeration -> RepresentationKind.ENUMERATION
-            is FieldShape.Record, is FieldShape.Parameter, is FieldShape.Contribution, is FieldShape.Function -> RepresentationKind.RECORD
+            is FieldShape.Record, is FieldShape.Parameter, is FieldShape.Whole, is FieldShape.Function -> RepresentationKind.RECORD
         }
 
 private val FieldShape.Sequence.draftContainer
@@ -275,8 +275,8 @@ internal fun FieldShape.draftType(draftVariables: List<TypeVariableName>): TypeN
             value.draftType(draftVariables).copy(nullable = true)
         }
 
-        is FieldShape.Contribution -> {
-            Api.Patch.parameterizedBy(com.squareup.kotlinpoet.STAR)
+        is FieldShape.Whole -> {
+            erased
         }
 
         is FieldShape.Parameter -> {
@@ -320,11 +320,11 @@ internal fun FieldShape.draftType(draftVariables: List<TypeVariableName>): TypeN
 context(_: TypeParameterBindings, _: DefinitionReferences)
 internal fun FieldShape.draftProjection(): CodeBlock =
     when (this) {
-        is FieldShape.Contribution -> {
+        is FieldShape.Whole -> {
             CodeBlock.of(
                 "%M<%T>(%L)",
                 Api.nativeReadProjection,
-                Api.Patch.parameterizedBy(com.squareup.kotlinpoet.STAR),
+                erased,
                 template.appliedUseCode(),
             )
         }

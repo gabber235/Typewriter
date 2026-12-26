@@ -1,0 +1,203 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/src/authoring/application/catalog_fixtures.dart";
+import "package:typewriter_testkit/src/authoring/document_builder.dart";
+import "package:typewriter_testkit/src/doubles/realm_library.dart";
+import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
+import "package:typewriter_testkit/src/shared/portable/presentation_catalog.dart";
+import "package:typewriter_testkit/src/shared/portable/values.dart";
+
+/// The published types a value that can be computed needs: `Var` with its two
+/// cases, and the `Formula` a computed one holds.
+List<skir.PublishedType> get formulaTypes => [
+  declaredRecord(
+    skir.varDefinition,
+    parameters: _varParameters,
+    cases: [
+      for (final id in [skir.varValueCase, skir.varComputedCase])
+        _applied(id, to: skir.varDefinition),
+    ],
+  ),
+  declaredRecord(
+    skir.varValueCase,
+    parameters: _varParameters,
+    parents: [_applied(skir.varDefinition, to: skir.varValueCase)],
+    fields: {"value": _parameter(skir.varValueCase, 0)},
+  ),
+  declaredRecord(
+    skir.varComputedCase,
+    parameters: _varParameters,
+    parents: [_applied(skir.varDefinition, to: skir.varComputedCase)],
+    fields: {"formula": skir.formulaUse.definition},
+  ),
+  declaredRecord(
+    skir.formulaUse.definition,
+    fields: {"source": skir.ScalarKind.text},
+  ),
+];
+
+/// The `Var` of [type] whose formulas read the whole number `chain`.
+skir.NamedTypeUse chainVar(skir.TypeUse type) => type.varReading([
+  skir.FunctionParameterUse(
+    name: "chain",
+    type: skir.TypeUse.wrapScalar(
+      skir.ScalarKind.createInteger(width: skir.IntegerWidth.signedThirtyTwo),
+    ),
+  ),
+]);
+
+/// [value] as the plain form of [chainVar] of [type].
+skir.DataValue plainChainVar(skir.TypeUse type, skir.DataValue value) =>
+    namedRecordOf(
+      skir.NamedTypeUse(
+        definition: skir.varValueCase,
+        arguments: chainVar(type).arguments,
+      ),
+      {"value": value},
+    );
+
+/// The formula [source] in the place of a [type], reading what [chainVar]
+/// does, with the stored [references] it names when given.
+skir.DataValue chainFormula(
+  skir.TypeUse type,
+  String source, {
+  skir.DataValue? references,
+}) => namedRecordOf(
+  skir.NamedTypeUse(
+    definition: skir.varComputedCase,
+    arguments: chainVar(type).arguments,
+  ),
+  {
+    "formula": namedRecordOf(skir.formulaUse, {
+      "source": textValue(source),
+      "references": ?references,
+    }),
+  },
+);
+
+/// The references a formula stores: what each place of its source, from start
+/// up to end, names, or null where a delete took it. An [output] is what every
+/// one of them gives a chain.
+skir.DataValue formulaReferences(
+  Map<(int, int), String?> targets, {
+  String? output,
+}) => skir.DataValue.createListValue(
+  items: [
+    for (final MapEntry(key: (start, end), value: target) in targets.entries)
+      skir.ListItem(
+        id: skir.ItemId(value: "reference:$start"),
+        value: _record({
+          "at": _record({
+            "start": skir.DataValue.wrapInteger("$start"),
+            "end": skir.DataValue.wrapInteger("$end"),
+          }),
+          "target": target == null
+              ? skir.DataValue.unfilled
+              : skir.DataValue.createLink(
+                  endpoint: skir.EndpointId(value: "references"),
+                  target: skir.LinkTarget(
+                    resource: skir.ResourceId(value: target),
+                    opposite: null,
+                  ),
+                ),
+          "output": output == null ? skir.DataValue.null_ : textValue(output),
+        }),
+      ),
+  ],
+);
+
+/// What [formula] states its creator left alone, as places of its text with
+/// what they name, or null when it states nothing.
+Map<(int, int), String?>? statedNames(skir.DataValue formula) {
+  final names = <(int, int), String?>{
+    for (final item
+        in formula.authoredField("references")?.authoredItems ??
+            const <skir.ListItem>[])
+      _placeOf(item.value): item.value
+          .authoredField("target")
+          ?.authoredLink
+          ?.target
+          .resource
+          .value,
+  };
+  if (!names.containsKey((0, 0))) return null;
+  return names..remove((0, 0));
+}
+
+(int, int) _placeOf(skir.DataValue reference) {
+  final at = reference.authoredField("at");
+  return (
+    at!.authoredField("start")!.authoredInteger!.toInt(),
+    at.authoredField("end")!.authoredInteger!.toInt(),
+  );
+}
+
+skir.DataValue _record(Map<String, skir.DataValue> fields) =>
+    skir.DataValue.createRecord(
+      fields: [
+        for (final MapEntry(:key, :value) in fields.entries)
+          skir.FieldValue(name: key, value: value),
+      ],
+    );
+
+/// The type of what the `amount` of a [computedReward] is.
+final rewardAmountType = skir.TypeUse.wrapScalar(
+  skir.ScalarKind.createFloat(width: skir.FloatWidth.sixtyFour),
+);
+
+/// A saved `reward` whose `amount` is computed by [source], with the stored
+/// [references] of its names when given, and which its inspector can edit.
+AuthoringDocument computedReward(String source, {skir.DataValue? references}) {
+  final reward = typeUse("Reward");
+  final descriptor = inspectorDescriptor("reward", reward.definition);
+  final types = [
+    ...formulaTypes,
+    declaredRecord(
+      "Reward",
+      fields: {
+        "amount": skir.TypeUse.wrapNamed(chainVar(rewardAmountType))
+            .portableTemplate,
+      },
+    ),
+  ];
+  final catalog = CheckedEditorCatalog(
+    (authoredCatalog(
+            types,
+            generation: realmDocument().generation.value,
+          ).snapshot.toMutable()
+          ..presentations = [descriptor]
+          ..presentationMaterials = [
+            inspectorMaterial(descriptor, [
+              presentationNode(
+                "remaining",
+                skir.PresentationElement.wrapRemainingFields(
+                  skir.RemainingFieldsElement.defaultInstance,
+                ),
+              ),
+            ]),
+          ])
+        .toFrozen(),
+  );
+  return authoredDoc([
+    authoredRecord("reward", {
+      "amount": chainFormula(rewardAmountType, source, references: references),
+    }, type: reward),
+  ], catalog: catalog).document;
+}
+
+const _varParameters = <String, List<Object>>{"T": [], "F": []};
+
+skir.TypeTemplate _parameter(skir.TypeDefinitionId owner, int index) =>
+    skir.TypeTemplate.wrapParameter(
+      skir.ParameterKey(owner: owner, index: index),
+    );
+
+/// [id] applied to the parameters of [to].
+skir.NamedTypeTemplate _applied(
+  skir.TypeDefinitionId id, {
+  required skir.TypeDefinitionId to,
+}) => skir.NamedTypeTemplate(
+  definition: id,
+  arguments: [for (var index = 0; index < 2; index++) _parameter(to, index)],
+);

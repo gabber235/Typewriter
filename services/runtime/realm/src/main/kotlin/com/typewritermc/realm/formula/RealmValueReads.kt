@@ -1,20 +1,24 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.realm.authoring.OwnerOf
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaExtensions
 import com.typewritermc.realm.authoring.formulaTypeNames
+import com.typewritermc.realm.authoring.relations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ResourceType
+import com.typewritermc.types.definition
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -41,6 +45,8 @@ internal class RealmValueReads(
 
     override val typeExtensions: Set<ExtensionName> by lazy { with(reads) { formulaExtensions } }
 
+    override val literals: LiteralNames get() = with(reads) { extensions.literals }
+
     override fun owner(resource: ResourceId): ResourceId? = reads.read(OwnerOf(resource))
 
     override fun record(resource: ResourceId): AuthoringRecord? = authored.record(resource)
@@ -54,6 +60,25 @@ internal class RealmValueReads(
         at: ValueLocation,
         name: String,
     ): List<ResourceId> = reads.read(NameAt(at, name))
+
+    override fun outputs(
+        entry: ResourceId,
+        changes: Boolean,
+    ): List<FormulaOutput> = if (isChained(entry)) reads.read(ReadableOutputs(entry, changes)) else emptyList()
+
+    override fun outputNames(entry: ResourceId): Set<String> = reads.read(OutputNamesOf(entry))
+
+    /** Whether [resource] is of a type chains pass. Any other keeps chains out of what its formulas depend on. */
+    private fun isChained(resource: ResourceId): Boolean {
+        val type = record(resource)?.configuration?.definition ?: return false
+        return with(reads) {
+            val leading = extensions.chains.relations
+            relations
+                .filter { it.id in leading }
+                .flatMap { listOfNotNull(it.first.resource.definition, it.second.resource.definition) }
+                .any { it == type || catalog.isNominalSubtype(type, it) }
+        }
+    }
 
     override fun exportOf(resource: ResourceId): CompiledExport? = reads.read(DynamicOf(resource)).export
 }

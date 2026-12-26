@@ -142,6 +142,57 @@ final class AuthoringResourceRepository {
     return response;
   }
 
+  Future<skir.CompleteFormulaResponse> completeFormula(
+    skir.CompleteFormulaRequest request,
+  ) async {
+    session.checkActive();
+    final operation = request.operation(
+      organizationId: organization,
+      realmId: realm,
+    );
+    final response = await session.transport.request(
+      operation.subject,
+      operation.requestBytes,
+      operation.responseSerializer,
+    );
+    session.checkActive();
+    return response;
+  }
+
+  Future<skir.DisplayFormulaResponse> displayFormula(
+    skir.DisplayFormulaRequest request,
+  ) async {
+    session.checkActive();
+    final operation = request.operation(
+      organizationId: organization,
+      realmId: realm,
+    );
+    final response = await session.transport.request(
+      operation.subject,
+      operation.requestBytes,
+      operation.responseSerializer,
+    );
+    session.checkActive();
+    return response;
+  }
+
+  Future<skir.ExplainFormulaResponse> explainFormula(
+    skir.ExplainFormulaRequest request,
+  ) async {
+    session.checkActive();
+    final operation = request.operation(
+      organizationId: organization,
+      realmId: realm,
+    );
+    final response = await session.transport.request(
+      operation.subject,
+      operation.requestBytes,
+      operation.responseSerializer,
+    );
+    session.checkActive();
+    return response;
+  }
+
   Future<skir.PreviewTypeArgumentChangeResponse> previewTypeArgumentChange(
     skir.PreviewTypeArgumentChangeRequest request,
   ) async {
@@ -182,6 +233,43 @@ final class AuthoringResourceRepository {
     resources: {
       for (final resource in commit.edit.editedResources)
         (organization, realm, resource),
+    },
+    rejectionMessage: (response) => response.rejectionMessage,
+  );
+
+  Future<skir.QueryAuthoringHistoryResponse> readHistory(
+    skir.QueryAuthoringHistoryRequest request,
+  ) async {
+    session.checkActive();
+    final operation = request.operation(
+      organizationId: organization,
+      realmId: realm,
+    );
+    final response = await session.transport.request(
+      operation.subject,
+      operation.requestBytes,
+      operation.responseSerializer,
+    );
+    session.checkActive();
+    return response;
+  }
+
+  /// Reverses one commit, which changed [resources]. A repeat is answered as
+  /// one of [prepareCommit] is.
+  PreparedCommit<skir.UndoAuthoringCommitResponse> prepareUndo(
+    skir.UndoAuthoringCommitRequest request, {
+    required Set<skir.ResourceId> resources,
+  }) => session.transport.prepare(
+    request.operation(
+      userId: session.requireUserId(),
+      organizationId: organization,
+      realmId: realm,
+    ),
+    submissionId: request.submission.key,
+    replay: SubmissionReplay.identicalRequest,
+    label: "Undo a Realm change",
+    resources: {
+      for (final resource in resources) (organization, realm, resource),
     },
     rejectionMessage: (response) => response.rejectionMessage,
   );

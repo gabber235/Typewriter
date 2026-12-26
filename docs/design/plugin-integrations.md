@@ -31,6 +31,9 @@ typewriter {
 - The plugin name is the name Paper reports for it.
 - `api(...)` goes on the compile only classpath of each part that uses the plugin, and of each part that includes such
   a part. No other part, common included, compiles against it, and no part bundles it.
+- The extension's tests get every part with the engines, capabilities and implementation dependencies it declares, but no
+  plugin API and nothing a part adds as compile only, such as Paper's API. The server provides those, and they may need
+  a newer Java than the tests run on. A test that needs one declares it with `testImplementation`.
 - Repositories stay in the build's `repositories {}` block.
 - The manifest records, per part, the plugins it needs (name and optional version range), including the ones it
   inherits through `includes`. An extension gives each plugin one range.

@@ -26,7 +26,8 @@ use wasmcloud_utils::{
 /// Removes the addressed organization's binding from a service.
 ///
 /// Success clears both `organization` and `registration`, then publishes the two organization
-/// projections affected by that visibility and ownership change. The response is canonical for
+/// projections affected by that visibility and ownership change. The host of the Realm its engine
+/// was attached to learns that the engine left. The response is canonical for
 /// the committed command and carries no service payload because the binding has ended. Missing or
 /// differently owned services return `ServiceNotFoundError` without changing state.
 #[tracing::instrument(skip(request))]
@@ -45,7 +46,7 @@ pub async fn handle_unbind(
     let organization_id = RecordId::new("organization", org_id);
 
     let result = transaction_query!(
-        Option<bool>,
+        Option<Vec<RecordId>>,
         r#"
         BEGIN TRANSACTION;
         RETURN {
@@ -57,7 +58,7 @@ pub async fn handle_unbind(
             UPDATE ONLY $service_id SET
                 organization = NONE,
                 registration = NONE;
-            RETURN true;
+            RETURN fn::service::service_engine_changed($service_id);
         };
         COMMIT TRANSACTION;
         "#,
@@ -71,7 +72,7 @@ pub async fn handle_unbind(
     .error_with_slug("service-unbind-result-parse-failed")?;
     let result = wasmcloud_utils::skir_domain_result!(UnbindServiceResponse, result);
 
-    let Some(true) = result else {
+    let Some(realm_services) = result else {
         otel_wasi::main_attribute!("service.outcome" = "not_found");
         return Ok(skir_variant!(UnbindServiceResponse::ServiceNotFoundError));
     };
@@ -86,7 +87,12 @@ pub async fn handle_unbind(
             PublicationEffect::Refresh(ProjectionRefresh::Services {
                 organization: org_id.to_owned(),
             }),
-        ],
+        ]
+        .into_iter()
+        .chain(crate::publication::realm_engines(
+            realm_services,
+            &request.service_id,
+        )),
     )
     .publish_with(&PublicationExecutor {
         refresher: crate::publication::ServiceProjectionRefresher,

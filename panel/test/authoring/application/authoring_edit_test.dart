@@ -270,6 +270,124 @@ void main() {
     expect(saved.valueAt(titleAt), skir.DataValue.wrapStringValue("changed"));
   });
 
+  test(
+    "a formula is replaced with the links it held, a link itself is not",
+    () {
+      final number = skir.TypeUse.wrapScalar(
+        skir.ScalarKind.createFloat(width: skir.FloatWidth.sixtyFour),
+      );
+      final target = skir.ResourceId(value: "resource:2");
+      final link = skir.DataValue.createLink(
+        endpoint: skir.EndpointId(value: "reference.source"),
+        target: skir.LinkTarget(resource: target, opposite: null),
+      );
+      final reference = skir.ItemId(value: "first");
+      final yaw = valueAt("resource:1", ["yaw"]);
+      final saved = authoredDoc(
+        [
+          authoredRecord("resource:1", {
+            "yaw": chainFormula(
+              number,
+              "Speed",
+              references: skir.DataValue.createListValue(
+                items: [skir.ListItem(id: reference, value: link)],
+              ),
+            ),
+            "home": link,
+          }),
+          authoredRecord(target, const {}),
+        ],
+        links: [
+          skir.LinkProjection(
+            contract: skir.RelationId(value: "reference"),
+            first: yaw.resource,
+            second: target,
+            firstLocation: skir.ValuePath(
+              segments: [
+                ...valueAt("", ["yaw", "formula", "references"]).path.segments,
+                skir.PathSegment.createItem(id: reference),
+              ],
+            ),
+            secondLocation: null,
+          ),
+        ],
+      );
+      final edit = saved.edit;
+
+      expect(
+        edit.set(valueAt("resource:1", ["home"]), skir.DataValue.unfilled),
+        const PortablePathUnavailable<skir.AuthoringRecord>(
+          "Link values must be changed through relation operations",
+        ),
+      );
+      expect(edit.links, saved.links);
+
+      expect(
+        edit.set(yaw, skir.DataValue.wrapFloat(90)),
+        isA<PortablePathValue<skir.AuthoringRecord>>(),
+      );
+      expect(edit.read(yaw), PortablePathValue(skir.DataValue.wrapFloat(90)));
+      expect(edit.links, isEmpty);
+    },
+  );
+
+  test(
+    "a removed row takes the links of its formula, a moved row keeps them",
+    () {
+      final target = skir.ResourceId(value: "resource:2");
+      final reference = skir.ItemId(value: "reference");
+      skir.ItemId row(String id) => skir.ItemId(value: id);
+      skir.ListItem bound(String id) => skir.ListItem(
+        id: row(id),
+        value: namedRecordOf(skir.formulaUse, {
+          "source": textValue("Speed"),
+          "references": skir.DataValue.createListValue(
+            items: [
+              skir.ListItem(
+                id: reference,
+                value: skir.DataValue.createLink(
+                  endpoint: skir.EndpointId(value: "reference.source"),
+                  target: skir.LinkTarget(resource: target, opposite: null),
+                ),
+              ),
+            ],
+          ),
+        }),
+      );
+      skir.LinkProjection linkIn(String id) => skir.LinkProjection(
+        contract: skir.RelationId(value: "reference"),
+        first: itemsAt.resource,
+        second: target,
+        firstLocation: skir.ValuePath(
+          segments: [
+            ...itemsAt.path.segments,
+            skir.PathSegment.createItem(id: row(id)),
+            skir.PathSegment.createField(name: "references"),
+            skir.PathSegment.createItem(id: reference),
+          ],
+        ),
+        secondLocation: null,
+      );
+      final edit = authoredDoc(
+        [
+          authoredRecord("resource:1", {
+            "items": skir.DataValue.createListValue(
+              items: [bound("first"), bound("second")],
+            ),
+          }),
+          authoredRecord(target, const {}),
+        ],
+        links: [linkIn("first"), linkIn("second")],
+      ).edit..move(itemsAt, row("first"), row("second"));
+      expect(edit.links, [linkIn("first"), linkIn("second")]);
+
+      edit
+        ..remove(itemsAt, row("first"))
+        ..requireValid();
+      expect(edit.links, [linkIn("second")]);
+    },
+  );
+
   test("isolated edit forks never mutate the session baseline", () {
     final draft = listRecord.edit;
     final first = draft.fork();

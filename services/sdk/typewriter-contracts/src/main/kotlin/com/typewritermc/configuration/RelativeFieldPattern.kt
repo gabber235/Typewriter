@@ -87,10 +87,10 @@ fun ResolvedRepresentation.kind(): RepresentationKind? =
         }
     }
 
-/** The representation kind of this scalar, or null for a type value, which has no portable representation. */
+/** The representation kind of this scalar, or null for a type or an address, which no configuration tells apart. */
 fun ScalarKind.representationKind(): RepresentationKind? =
     when (this) {
-        ScalarKind.TYPE -> null
+        ScalarKind.TYPE, ScalarKind.VALUE_LOCATION -> null
         ScalarKind.UNIT -> RepresentationKind.UNIT
         ScalarKind.BOOLEAN -> RepresentationKind.BOOLEAN
         ScalarKind.TEXT -> RepresentationKind.TEXT

@@ -1,6 +1,9 @@
 package com.typewritermc.formula.eval
 
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.NamedValue
+import com.typewritermc.formula.testing.CoinsDefinition
+import com.typewritermc.formula.testing.EvaluationResource
 import com.typewritermc.formula.testing.EvaluationWorld
 import com.typewritermc.formula.testing.boolean
 import com.typewritermc.formula.testing.decimal
@@ -17,6 +20,7 @@ import com.typewritermc.formula.testing.rewardUse
 import com.typewritermc.formula.testing.run
 import com.typewritermc.formula.testing.setType
 import com.typewritermc.formula.testing.string
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -284,6 +288,32 @@ val InterpreterTest by testSuite {
         run("\"\${1.0} \${wait} \${maybe} \${[1, 2]} \${smith}\"", string) shouldBe Evaluation.Value("1 PT1M30S null [1, 2] smith")
     }
 
+    test("a template of another type tells its written text from its holes, and a value it has no part for enters as creator text") {
+        for ((template, text) in listOf(
+            "\"a\${\"b\"}c\"" to "<a>(b)<c>",
+            "\"\${1.0} \${maybe} \${[1, 2]}\"" to "(1)< >(null)< >([1, 2])",
+            "\"a\"" to "<a>",
+            "\"\"" to "<>",
+        )) {
+            run("let notice: Notice = $template\nnotice.text", string) shouldBe Evaluation.Value(text)
+        }
+        run("let inner: Notice = \"a\"\nlet outer: Notice = \"b\${inner}\"\nouter.text", string) shouldBe Evaluation.Value("<b>[<a>]")
+    }
+
+    test("a template passed to a function becomes the type its parameter takes, and stays text where the function takes text too") {
+        for ((source, text) in listOf(
+            "board(\"\${1}: \", [\"a\${2}\", \"b\"])" to "1: <a>(2)<b>",
+            "board(notices = [\"a\${2}\"], title = \"\")" to "<a>(2)",
+            "let notice: Notice = same(\"a\${2}\")\nnotice.text" to "<a>(2)",
+            "same(\"a\${2}\")" to "a2",
+            "announce(\"a\${2}\")" to "text a2",
+            "announce(\"a\")" to "text a",
+            "let notice: Notice = \"a\"\nannounce(notice)" to "notice <a>",
+        )) {
+            run(source, string) shouldBe Evaluation.Value(text)
+        }
+    }
+
     test("a lambda a provider calls recursing past depth 256 fails with RecursionLimit") {
         run("let f(n: Int): Int = withZero { f(n + 1) }\nf(0)", int).failure shouldBe FormulaFailure.RecursionLimit
     }
@@ -302,6 +332,18 @@ val InterpreterTest by testSuite {
         run("let r: Float = 0.5\nr is Float", boolean) shouldBe Evaluation.Value(true)
         run("Measure(ratio = 0.5) == storedMeasure", boolean) shouldBe Evaluation.Value(true)
         run("half(0.5)", float) shouldBe Evaluation.Value(0.25f)
+    }
+
+    test("a value written out by name equals the stored value of its type it names, and no other") {
+        val coins = CoinsDefinition.id.use()
+        val world =
+            EvaluationWorld(
+                listOf(EvaluationResource("purse", coins, NamedValue(coins, 5)), EvaluationResource("lost", nullable(coins), null)),
+            )
+
+        run("purse == mint.coins.five", boolean, world) shouldBe Evaluation.Value(true)
+        run("purse == mint.coins.six", boolean, world) shouldBe Evaluation.Value(false)
+        run("lost == mint.coins.five", boolean, world) shouldBe Evaluation.Value(false)
     }
 
     test("a Decimal literal keeps every digit it is written with") {

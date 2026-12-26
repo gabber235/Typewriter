@@ -1,6 +1,7 @@
 package com.typewritermc.loader.rollout
 
 import com.typewritermc.loader.api.EngineCoverage
+import com.typewritermc.loader.api.GameServer
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.artifact.PublicationBlobRetention
@@ -35,14 +36,18 @@ interface RuntimeHost :
 /**
  * The views of one assignment's host: each takes its own session from the current connection and its own
  * [sharedArtifacts], given its runtime's work and the host's [connection], so both count in [work] as its runtime's; it
- * follows every connection [follow] hands it until it closes. Every view sees the same [engineCoverage].
+ * follows every connection [follow] hands it until it closes. Every view sees the same [engineCoverage],
+ * [attachedEngines] and [gameServers].
  */
+@Suppress("LongParameterList") // What every view of one host shares.
 internal class SessionRuntimeHosts(
     override val work: HostWork,
     private val sharedArtifacts: (WorkSource, StateFlow<HostedConnection?>) -> SharedArtifactAccess,
     private val openTelemetry: OpenTelemetry,
     private val publicationRetention: PublicationBlobRetention?,
     private val engineCoverage: StateFlow<EngineCoverage> = EngineCoverage.unknown,
+    private val attachedEngines: StateFlow<Map<String, String>?> = MutableStateFlow(null),
+    private val gameServers: StateFlow<Map<String, GameServer>?> = MutableStateFlow(null),
 ) : RuntimeHosts {
     // One lock orders follow against open and close, so no view keeps a session the host already replaced.
     private val lock = Any()
@@ -77,6 +82,8 @@ internal class SessionRuntimeHosts(
         override val openTelemetry: OpenTelemetry get() = this@SessionRuntimeHosts.openTelemetry
         override val publicationRetention get() = this@SessionRuntimeHosts.publicationRetention
         override val engineCoverage get() = this@SessionRuntimeHosts.engineCoverage
+        override val attachedEngines get() = this@SessionRuntimeHosts.attachedEngines
+        override val gameServers get() = this@SessionRuntimeHosts.gameServers
 
         fun follow(current: HostedConnection?) {
             session.value = current?.session(work)

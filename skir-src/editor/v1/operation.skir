@@ -17,32 +17,32 @@ import {
 
 /// Stable identity owned by the declaring object, independent of display labels and catalog generation.
 /// declaration is the fully qualified name of the operation object.
-struct ResourceOperationId(84160001) {
+struct ResourceOperationId(84170001) {
   artifact: string = 0;
   source_part: string = 1;
   declaration: string = 2;
 }
 
 /// The resources an operation applies to and how many it accepts at once.
-struct OperationTargets(84160002) {
+struct OperationTargets(84170002) {
   subject: ResourceMatch = 0;
   cardinality: OperationCardinality = 1;
 }
 
 /// Menu sections, in display order.
-enum OperationGroup(84160003) {
+enum OperationGroup(84170003) {
   edit = 1;
   organize = 2;
   destructive = 3;
 }
 
-struct OperationConfirmation(84160004) {
+struct OperationConfirmation(84170004) {
   title: string = 0;
   message: string = 1;
   confirmation_label: string = 2;
 }
 
-struct OperationPresentation(84160005) {
+struct OperationPresentation(84170005) {
   label: string = 0;
   description: string = 1;
   icon: string = 2;
@@ -57,12 +57,12 @@ struct OperationPresentation(84160005) {
   shortcut: OperationShortcut? = 8;
 }
 
-struct OperationInputDefinition(84160006) {
+struct OperationInputDefinition(84170006) {
   type: TypeUse = 0;
   presentation: PresentationId? = 1;
 }
 
-struct ResourceOperationDefinition(84160007) {
+struct ResourceOperationDefinition(84170007) {
   id: ResourceOperationId = 0;
   presentation: OperationPresentation = 1;
   targets: OperationTargets = 2;
@@ -74,40 +74,40 @@ struct ResourceOperationDefinition(84160007) {
 
 /// hidden omits an affordance, disabled retains its explanation, and enabled permits attempting
 /// dispatch. Availability is evaluated against current working facts and must be rechecked at preparation.
-enum OperationAvailability(84160008) {
+enum OperationAvailability(84170008) {
   hidden = 1;
   disabled: string = 2;
   enabled = 3;
 }
 
-struct ResolvedResourceOperation(84160009) {
+struct ResolvedResourceOperation(84170009) {
   definition: ResourceOperationDefinition = 0;
   availability: OperationAvailability = 1;
 }
 
 /// Applicable operations ordered by group, then order, then identity.
-struct ResolvedResourceOperations(84160010) {
+struct ResolvedResourceOperations(84170010) {
   operations: [ResolvedResourceOperation] = 0;
 }
 
-enum OperationCardinality(84160011) {
+enum OperationCardinality(84170011) {
   single = 1;
   selection = 2;
 }
 
 /// Inspector presence of an operation.
-enum OperationInspector(84160012) {
+enum OperationInspector(84170012) {
   hidden = 1;
   button: ButtonVariant = 2;
 }
 
 /// The input field a drop fills with the resource dropped onto, and the hover hint.
-struct OperationDrop(84160013) {
+struct OperationDrop(84170013) {
   input: ValuePath = 0;
   hint: string = 1;
 }
 
 /// Keyboard gestures an operation can claim.
-enum OperationShortcut(84160014) {
+enum OperationShortcut(84170014) {
   delete = 1;
 }

@@ -40,7 +40,7 @@ typealias NpcPosition = Mirror<Npc, Position>
 
 Each combination of type arguments is a live type of its own. A bare value keeps its own record, and KSP refuses a mirror of one, because `Health` and `Hunger` would both be `Mirror<Protagonist, Double>`. So does a value used twice (main and off hand are both `Item`) and a mirror with several keys (`InRegion`).
 
-- **The alias declares the mirror to formulas.** Its reader is generated beside the alias, still named after `V`. The alias belongs in the common source part of an extension, since the Realm checks formulas and loads no other part. An alias in another part is an error.
+- **The alias declares the mirror to formulas.** Its reader is generated beside the alias, still named after `V`. The Realm checks formulas, so the alias must stand in a part the Realm loads. That is the common part, and a capability part when an engine of the deployment bundles the capability. The Realm never loads an engine part, nor a part that needs a plugin. Only the common part is on every Realm, so an extension declares its alias there, and an alias in any other part of it is an error. An alias over a type of a capability is declared by the capability itself, as `PlayerTargetBlock` is.
 - **A writer returns the alias**, in whatever part it runs. A rule that returns a bare `Mirror<K, V>` is an error that gives the alias to declare, so a mirror cannot be written that no formula can read.
 
 ### Writers

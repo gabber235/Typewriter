@@ -7,16 +7,17 @@ import com.typewritermc.authoring.root
 import com.typewritermc.authoring.with
 import com.typewritermc.checking.CheckInput
 import com.typewritermc.configuration.field
-import com.typewritermc.discovery.GeneratedProviderKind
-import com.typewritermc.discovery.GeneratedTypeProvider
+import com.typewritermc.formula.ContentReferences
+import com.typewritermc.formula.FormulaDefinition
 import com.typewritermc.formula.FormulaReferenceDefinition
+import com.typewritermc.formula.TextSpanDefinition
 import com.typewritermc.realm.authoring.INT_USE
 import com.typewritermc.realm.authoring.LIST_USE
 import com.typewritermc.realm.authoring.TEST_TYPE
 import com.typewritermc.realm.authoring.listItemAt
 import com.typewritermc.realm.authoring.record
-import com.typewritermc.testkit.generatedProviders
 import com.typewritermc.types.FORMULA_USE
+import com.typewritermc.types.ResourceDefinition
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.fields
 import com.typewritermc.types.functionTemplate
@@ -215,10 +216,14 @@ val RealmCheckInputsTest by testSuite {
             )
         val definitions =
             StandardTypes.definitions +
-                generatedProviders<GeneratedTypeProvider>(GeneratedProviderKind.Type)
-                    .map(GeneratedTypeProvider::definition)
-                    .filter { it.id != TEST_TYPE }
-                    .distinctBy(TypeDefinition::id) + root
+                listOf(
+                    ResourceDefinition.definition,
+                    ContentReferences.Source.Definition.definition,
+                    FormulaDefinition.definition,
+                    FormulaReferenceDefinition.definition,
+                    TextSpanDefinition.definition,
+                    root,
+                )
 
         val (result) =
             evaluate(

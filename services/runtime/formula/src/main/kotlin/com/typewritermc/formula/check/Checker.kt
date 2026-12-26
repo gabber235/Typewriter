@@ -43,8 +43,13 @@ internal class Trace {
     val names = mutableListOf<NameAnswer>()
     val context = mutableSetOf<String>()
     val providers = mutableSetOf<String>()
+    val outputs = mutableSetOf<FormulaOutput>()
+
+    /** The slots of the engines it reads. */
+    val engines = mutableSetOf<FunctionParameterUse>()
     var stored = false
     var live = false
+    var reported = false
 
     /** Expressions checked once and shared by every candidate that used them; counted once, by whichever is kept. */
     val shared = LinkedHashSet<Shared>()
@@ -54,8 +59,11 @@ internal class Trace {
         names += other.names
         context += other.context
         providers += other.providers
+        outputs += other.outputs
+        engines += other.engines
         stored = stored || other.stored
         live = live || other.live
+        reported = reported || other.reported
         shared += other.shared
     }
 }
@@ -77,8 +85,10 @@ internal class Checker(
     private val context: List<FunctionParameterUse>,
     private val parameters: List<FunctionParameterUse>,
     val writable: Set<com.typewritermc.types.ResourceId>? = null,
+    val caret: Caret? = null,
 ) {
     val referenceAt: Map<TextSpan, StoredReference> = references.associateBy { it.at }
+    val outputs: List<FormulaOutput> by lazy(LazyThreadSafetyMode.NONE) { environment.outputs() }
     var trace = Trace()
     val schemas = mutableMapOf<TypeUse, AppliedSchema?>()
 
@@ -105,7 +115,16 @@ internal class Checker(
             tree = tree,
             type = type,
             problems = problems,
-            reads = FormulaReads(all.context.toSet(), all.providers.toSet(), all.stored, all.live),
+            reads =
+                FormulaReads(
+                    all.context.toSet(),
+                    all.providers.toSet(),
+                    all.stored,
+                    all.live,
+                    all.outputs.toSet(),
+                    all.engines.toSet(),
+                    all.reported,
+                ),
             names = all.names.distinctBy { it.span }.sortedBy { it.span.start },
         )
     }
@@ -118,14 +137,20 @@ internal class Checker(
         into.names += from.names
         into.context += from.context
         into.providers += from.providers
+        into.outputs += from.outputs
+        into.engines += from.engines
         into.stored = into.stored || from.stored
         into.live = into.live || from.live
+        into.reported = into.reported || from.reported
         for (shared in from.shared) {
             if (shared.counted) continue
             shared.counted = true
             collect(shared.trace, into)
         }
     }
+
+    /** Whether the place this formula stands in gives it a context value called [slot]. */
+    fun declares(slot: String): Boolean = context.any { it.name == slot }
 
     /** Resource keys bind to the formula owner's declared context roles, independently of local name shadowing. */
     fun referenceInputs(
@@ -236,9 +261,9 @@ internal class Checker(
         scope: Scope,
     ): CheckedExpression =
         when (expression) {
-            is Literal -> literal(expression.value, expression.span, expected, negative = false)
+            is Literal -> writtenText(expression, expected, scope) ?: literal(expression.value, expression.span, expected, negative = false)
             is Name -> name(expression, expected, scope)
-            is Member -> qualifiedTypeValue(expression, scope) ?: memberRead(expression, expected, scope)
+            is Member -> writtenOut(expression, expected, scope) ?: memberRead(expression, expected, scope)
             is Call -> call(expression, expected, scope)
             is Index -> index(expression, expected, scope)
             is StringTemplate -> template(expression, expected, scope)
@@ -316,6 +341,7 @@ private val scalarNames: Map<ScalarKind, String> =
         ScalarKind.DURATION to "Duration",
         ScalarKind.UNIT to "Unit",
         ScalarKind.TYPE to "Type",
+        ScalarKind.VALUE_LOCATION to "Place",
         (INT as TypeUse.ScalarWrapper).value to "Int",
         (LONG as TypeUse.ScalarWrapper).value to "Long",
         com.typewritermc.types.floatScalar(FloatWidth.THIRTY_TWO) to "Float",

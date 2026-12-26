@@ -58,6 +58,20 @@ extension _PortableStructuredInputRendering
       );
     }
 
+    // There is nothing to choose, so the value itself is edited right here.
+    if (choices.length == 1 && nested != null) {
+      return _controlFrame(
+        control.control,
+        childScope,
+        _configuredCollectionBody(
+          selected!.presentation!,
+          nested,
+          control.appearance,
+        ),
+        renderPrefix: true,
+      );
+    }
+
     final enabled =
         childScope.enabled &&
         !childScope.readOnly &&
@@ -139,6 +153,9 @@ extension _PortableStructuredInputRendering
                       ),
                       onPressed: enabled
                           ? () async {
+                              if (choices.length == 1) {
+                                return choose(choices.single);
+                              }
                               final chosen = await showTypeSearch(
                                 context,
                                 searchHint: _operationText(
@@ -177,8 +194,10 @@ extension _PortableStructuredInputRendering
     );
   }
 
-  /// Every record type the catalog knows for the open type declared at
-  /// [reference], by name, each shown by its own default presentation, so a
+  /// The kinds a value at [reference] can be. A field of one kind alone has
+  /// only that one, also in the presentation of its open type, which shows it
+  /// too. Otherwise every record type the catalog knows for the type declared
+  /// at [reference], by name, each shown by its own default presentation, so a
   /// type another extension adds is a choice too. As when creating a value, a
   /// type without fields is not offered; nor is one whose arguments are still
   /// to be chosen.
@@ -191,21 +210,15 @@ extension _PortableStructuredInputRendering
     if (catalog == null || declared is! skir.TypeUse_namedWrapper) {
       return const [];
     }
-    final form = switch (catalog
-        .published(declared.value.definition)
-        ?.definition
-        .representation) {
-      skir.RepresentationTemplate_recordWrapper(:final value) => value.form,
-      _ => null,
-    };
-    if (form != skir.RecordForm.open) return const [];
-    final uses = [
-      for (final selection in catalog.concreteRecordSelections(
-        selectionOfUse(declared.value),
-      ))
-        if (catalog.completeUse(selection) case final complete?)
-          skir.TypeUse.wrapNamed(complete),
-    ].where((use) => catalog.isReadableAs(use, declared));
+    final uses = catalog.hasKinds(declared.value.definition)
+        ? [
+            for (final selection in catalog.concreteRecordSelections(
+              selectionOfUse(declared.value),
+            ))
+              if (catalog.completeUse(selection) case final complete?)
+                skir.TypeUse.wrapNamed(complete),
+          ].where((use) => catalog.isReadableAs(use, declared))
+        : [declared];
     return [
       for (final use in uses.sortedBy(catalog.typeUseName))
         skir.ConcreteTypePresentation(

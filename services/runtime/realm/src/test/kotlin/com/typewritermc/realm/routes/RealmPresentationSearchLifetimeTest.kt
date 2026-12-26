@@ -652,7 +652,7 @@ internal fun searchCatalog(
 ): RealmCatalogIncarnation {
     val provider = FixtureSearchProvider::class.java
     val classFile = provider.name.replace('.', '/') + ".class"
-    val index = GeneratedProviderIndexEntry(GeneratedProviderKind.Capability, provider.name, COMMON_SOURCE_PART)
+    val index = GeneratedProviderIndexEntry(GeneratedProviderKind.Capability, provider.name, COMMON_SOURCE_PART, "search-fixture")
     directory.resolve(classFile).createParentDirectories().writeBytes(
         requireNotNull(provider.classLoader.getResourceAsStream(classFile)).use { it.readBytes() },
     )

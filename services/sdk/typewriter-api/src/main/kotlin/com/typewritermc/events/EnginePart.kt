@@ -8,13 +8,15 @@ import kotlin.reflect.KClass
  * the parts of the source parts it loaded, so a Paper part only reaches Paper.
  *
  * ```kotlin
- * class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak, Unit> by
- *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) { BlockBreak(player.protagonist) }
+ * class BlockBreakSource(paper: PaperEvents, stacks: PaperStacks) : Source<BlockBreak, Unit> by
+ *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) {
+ *         BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player))
+ *     }
  * ```
  *
  * The engine builds a part from its one public constructor, asking for each parameter by its class; a parameter no
- * engine part or engine service provides fails the engine's start, naming the part and the type. A part without state
- * may be an `object`, which the engine uses as it is.
+ * engine part or engine service provides fails the engine's start, naming the part and the type, even when the
+ * parameter has a default. A part without state may be an `object`, which the engine uses as it is.
  */
 interface EnginePart
 

@@ -41,21 +41,25 @@ enum LoadingIconButtonStyle {
     required Widget icon,
     required FutureOr<void> Function()? onPressed,
     LoadingButtonController? controller,
+    FocusNode? focusNode,
   }) => switch (this) {
     standard => LoadingIconButton(
       icon: icon,
       onPressed: onPressed,
       controller: controller,
+      focusNode: focusNode,
     ),
     filled => LoadingIconButton.filled(
       icon: icon,
       onPressed: onPressed,
       controller: controller,
+      focusNode: focusNode,
     ),
     outlined => LoadingIconButton.outlined(
       icon: icon,
       onPressed: onPressed,
       controller: controller,
+      focusNode: focusNode,
     ),
   };
 }

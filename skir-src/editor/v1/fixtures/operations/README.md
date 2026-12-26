@@ -10,6 +10,7 @@ One expected result per case. Kotlin and Dart run the same cases. Expected value
 | `operations/<group>.json` | Cases for one operation group of `operations.yaml` (`text`, `number`, ...) |
 | `operations/structural.json` | Structural forms, the call rule, budgets and evaluator failures |
 | `../portable_pattern_conformance.json` | Pattern expansion and rule outcome cases (see below) |
+| `../recursive_var_conformance.json` | Where a formula may replace a part of a `Var`'s plain value (see below) |
 
 Each operation file is `{ "cases": [ ... ] }`. Unknown keys fail on both hosts.
 
@@ -171,3 +172,17 @@ A finding is `{ "code", "message", "severity", "primary", "related" }`. Its targ
 is the subject; any other expands from the owner. Targets are distinct. The first is `primary`, the rest are
 `related`; with no targets the subject is `primary`. A failed outcome's `primary` is the first failure location,
 or the subject when there is none. Diagnostic ids and origins are host specific and not compared.
+
+## Recursive Var fixture
+
+`../recursive_var_conformance.json` is `{ "type": <TypeUse>, "typeDefinitions": [...], "cases": [...] }`. Every case
+is one value of `type`, checked against a catalog that holds only `typeDefinitions`.
+
+| Key | Meaning |
+| --- | --- |
+| `id` | Unique in the file |
+| `value` | The compact value |
+| `problems` | The compact locations of the misfits, in walk order, with `holder` as the resource; `[]` when the value is admitted |
+
+A field a value leaves out is unfinished, which is never a misfit. Codes are host specific and not compared. The
+`Formula` declared here leaves out `references`, which no case needs.

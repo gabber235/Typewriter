@@ -37,6 +37,125 @@ extension ResourceOwnershipRelation on skir.RelationContract {
   bool get ownsResources => families.contains(skir.resourceOwnershipFamily);
 }
 
+/// One thing a person can create. An entry about an event is created as that
+/// event, such as "On block break", so [label] and [display] come from the
+/// type argument, and [kind] names the type that is created.
+@freezed
+abstract class CreationChoice with _$CreationChoice {
+  const factory CreationChoice({
+    required skir.TypeSelection configuration,
+    required String label,
+    required String kind,
+    skir.TypeDisplay? display,
+  }) = _CreationChoice;
+
+  const CreationChoice._();
+
+  /// Whether a person typing [term] in lower case looks for this choice.
+  bool matches(String term) =>
+      label.toLowerCase().contains(term) || kind.toLowerCase().contains(term);
+}
+
+/// The choices found so far by catalog identity.
+final _creationChoices =
+    Expando<Map<skir.TypeDefinitionId, List<CreationChoice>>>();
+
+extension CreationChoices on CheckedEditorCatalog {
+  /// What a person can choose from to create a [type]: the type itself, or one
+  /// choice per type argument when its bound says which types those are. An
+  /// argument is offered only when its type describes itself, since a type
+  /// without a description, such as an event the panel sends to read a
+  /// position, is not meant for creators. A type that takes any argument stays
+  /// one unfinished choice.
+  List<CreationChoice> creationChoices(skir.TypeDefinitionId type) =>
+      (_creationChoices[this] ??= {})[type] ??= List.unmodifiable(
+        _findCreationChoices(type),
+      );
+
+  /// What a person can choose from to create an [expected], which may be
+  /// abstract or miss its type argument.
+  List<CreationChoice> concreteCreationChoices(skir.TypeSelection expected) => [
+    for (final concrete in concreteRecordSelections(expected))
+      ...creationChoices(concrete.definition),
+  ];
+
+  /// How [configuration] is named and shown while it is created.
+  CreationChoice creationChoice(skir.TypeSelection configuration) {
+    final kind = typeDefinitionName(configuration.definition);
+    final argument = switch (_boundedParameter(configuration.definition)) {
+      final parameter? => namedUse(
+        configuration.chosenAt(parameter),
+      )?.definition,
+      null => null,
+    };
+    final display = argument == null ? null : typeDisplay(argument);
+    if (argument == null || display == null) {
+      return CreationChoice(
+        configuration: configuration,
+        label: typeSelectionName(configuration),
+        kind: kind,
+        display: selectionDisplay(configuration),
+      );
+    }
+    final name = typeDefinitionName(argument);
+    return CreationChoice(
+      configuration: configuration,
+      label: name,
+      kind: kind,
+      display: skir.TypeDisplay(
+        name: name,
+        // Two types can take the same argument, so the row says which it is.
+        description: "$kind. ${display.description}",
+        icon: display.icon,
+        color: display.color,
+      ),
+    );
+  }
+
+  List<CreationChoice> _findCreationChoices(skir.TypeDefinitionId type) {
+    final pending = beginSelection(type);
+    final parameter = _boundedParameter(type);
+    final choices = [
+      if (parameter != null)
+        for (final candidate in snapshot.types)
+          if (_isDescribedRecord(candidate))
+            if (completeUse(selectionOfDefinition(candidate.definition.id))
+                case final argument?)
+              if (chooseArgument(
+                    pending,
+                    parameter,
+                    skir.TypeUse.wrapNamed(argument),
+                  )
+                  case TypeArgumentAccepted(:final selection))
+                creationChoice(selection),
+    ];
+    return choices.isEmpty ? [creationChoice(pending)] : choices;
+  }
+
+  /// The position of the only parameter of [type] a creator fills, when a
+  /// bound limits it.
+  int? _boundedParameter(skir.TypeDefinitionId type) {
+    final open = [
+      for (final (index, parameter)
+          in (published(type)?.definition.parameters ??
+                  const <skir.TypeParameter>[])
+              .indexed)
+        if (!parameter.derived) (index: index, bounds: parameter.bounds),
+    ];
+    return switch (open) {
+      [(:final index, :final bounds)] when bounds.isNotEmpty => index,
+      _ => null,
+    };
+  }
+
+  bool _isDescribedRecord(skir.PublishedType type) =>
+      type.status == skir.DeclarationStatus.ready &&
+      type.definition.representation
+          is skir.RepresentationTemplate_recordWrapper &&
+      type.definition.representation.isInstantiable &&
+      type.display.description.trim().isNotEmpty;
+}
+
 /// The realm's structure as the catalog declares it: one root type owning the
 /// section types, and ownership relations below them. Nothing here names a
 /// library type; every fact comes from relation families and the published

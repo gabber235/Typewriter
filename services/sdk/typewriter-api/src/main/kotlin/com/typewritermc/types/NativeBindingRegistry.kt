@@ -1,10 +1,16 @@
 package com.typewritermc.types
 
 import com.typewritermc.authoring.Assignment
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.CompleteValue
 import com.typewritermc.authoring.CompletenessResult
+import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.Patch
+import com.typewritermc.authoring.Position
+import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.computedParts
+import com.typewritermc.authoring.of
 import com.typewritermc.formula.NamedValue
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.Var
@@ -32,6 +38,7 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.typed_value.PortableValue
 import java.math.BigDecimal
 import java.math.BigInteger
@@ -270,7 +277,9 @@ class FactoryNativeBindingRegistry(
             }
 
             is TypeUse.NamedWrapper -> {
-                patchBinding(actual, use.value) ?: varBinding(actual, use.value) ?: rangeBinding(actual, use.value)
+                patchBinding(actual, use.value) ?: varBinding(actual, use.value) ?: varValueBinding(actual, use.value)
+                    ?: rangeBinding(actual, use.value)
+                    ?: boundPathBinding(actual, use.value)
                     ?: collectionBinding(actual, use.value)
                     ?: namedBinding(actual, use.value)
             }
@@ -345,6 +354,12 @@ class FactoryNativeBindingRegistry(
         return VarNativeBinding(actual, PolymorphicNativeBinding(actual, use, catalog, this), value) { binding(resolve(value)) }
     }
 
+    /** The plain case of a Var, whose stored data may hold formulas where its Kotlin class has no place for them. */
+    private fun varValueBinding(
+        actual: CheckedType,
+        use: NamedTypeUse,
+    ): NativeBinding<*>? = if (use.definition == VAR_VALUE) VarValueNativeBinding(actual, namedBinding(actual, use), catalog) else null
+
     /** IntRange is Kotlin's own class, with no generated binding: it crosses as an IntRange wherever it appears. */
     private fun rangeBinding(
         actual: CheckedType,
@@ -353,6 +368,12 @@ class FactoryNativeBindingRegistry(
         if (use.definition != StandardTypes.intRange) return null
         return IntRangeNativeBinding(use, actual) { binding(resolve(integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use)) }
     }
+
+    /** The SDK's own class again: its type argument is what the field takes, so the value needs only the location. */
+    private fun boundPathBinding(
+        actual: CheckedType,
+        use: NamedTypeUse,
+    ): NativeBinding<*>? = if (use.definition == StandardTypes.BoundPath.id) BoundPathNativeBinding(use, actual) else null
 
     private fun appliedArguments(use: NamedTypeUse): com.typewritermc.authoring.AppliedNativeArguments =
         com.typewritermc.authoring.AppliedNativeArguments(
@@ -759,7 +780,7 @@ private class VarNativeBinding(
     override val signature: String get() = "var(${checked.use.canonicalText})"
     override val actualType: TypeUse get() = checked.use
 
-    override fun encode(value: Any): DataValue = stored.encode(value)
+    override fun encode(value: Any): DataValue = if (value is Var.Mixed<*, *>) value.authored else stored.encode(value)
 
     override fun decode(value: CompleteValue): Any = stored.decode(value)
 
@@ -783,6 +804,37 @@ private class VarNativeBinding(
         }
 }
 
+/** A `Var.Value` through [plain], its generated binding, or a `Var.Mixed` of the same stored data when a formula gives a part of it. */
+private class VarValueNativeBinding(
+    override val checked: CheckedType,
+    private val plain: NativeBinding<*>,
+    private val catalog: CheckedCatalog,
+) : NativeBinding<Any?>,
+    CheckedNativeBinding {
+    override val provider: NativeBindingId get() = plain.provider
+    override val signature: String get() = plain.signature
+    override val actualType: TypeUse get() = plain.actualType
+    override val nativeClass: kotlin.reflect.KClass<*>? get() = plain.nativeClass
+    override val opaque: Boolean get() = plain.opaque
+
+    override fun encode(value: Any?): DataValue = if (value is Var.Mixed<*, *>) value.authored else plain.encodeAny(value)
+
+    override fun decode(value: CompleteValue): Any? {
+        val parts = catalog.computedParts(Position(checked.use, value.value, ValueLocation.of(NATIVE_VALUE)))
+        return if (parts.isEmpty()) plain.decodeAny(value) else Var.Mixed<Any?, Any?>(value.value)
+    }
+
+    override fun fromValue(
+        value: Any?,
+        values: EvaluationValues,
+    ): Any? = plain.fromValueAny(value, values)
+
+    override fun toValue(
+        value: Any?,
+        values: EvaluationValues,
+    ): Any? = plain.toValueAny(value, values)
+}
+
 /**
  * The stored scalar of a Kotlin value, chosen by its class: the inverse of [scalarValue] for every scalar kind, so any
  * value [scalarValue] returns comes back as the stored value it was read from. A value of no scalar class fails.
@@ -797,6 +849,7 @@ fun scalarData(value: Any?): DataValue =
         is kotlin.time.Instant -> DataValue.timestamp(value)
         is kotlin.time.Duration -> DataValue.duration(value)
         is Type -> DataValue.TypeUseWrapper(value.use)
+        is ValueLocation -> DataValue.ValueLocationWrapper(value)
         else -> numberData(value) ?: throw IllegalArgumentException("${value::class.simpleName} is not a scalar.")
     }
 
@@ -846,18 +899,6 @@ fun DataValue.scalarValue(kind: ScalarKind): Any? =
             (this as DataValue.BytesWrapper).value.toByteArray()
         }
 
-        is ScalarKind.IntegerWrapper -> {
-            (this as DataValue.IntegerWrapper).bigInteger.toNativeInteger(kind.value.width)
-        }
-
-        is ScalarKind.FloatWrapper -> {
-            (this as DataValue.FloatWrapper).value.atWidth(kind.value.width)
-        }
-
-        ScalarKind.DECIMAL -> {
-            BigDecimal((this as DataValue.DecimalWrapper).value)
-        }
-
         ScalarKind.TIMESTAMP -> {
             (this as DataValue.TimestampWrapper).instant
         }
@@ -868,6 +909,29 @@ fun DataValue.scalarValue(kind: ScalarKind): Any? =
 
         ScalarKind.TYPE -> {
             Type((this as DataValue.TypeUseWrapper).value)
+        }
+
+        ScalarKind.VALUE_LOCATION -> {
+            (this as DataValue.ValueLocationWrapper).value
+        }
+
+        else -> {
+            numericValue(kind)
+        }
+    }
+
+private fun DataValue.numericValue(kind: ScalarKind): Any =
+    when (kind) {
+        is ScalarKind.IntegerWrapper -> {
+            (this as DataValue.IntegerWrapper).bigInteger.toNativeInteger(kind.value.width)
+        }
+
+        is ScalarKind.FloatWrapper -> {
+            (this as DataValue.FloatWrapper).value.atWidth(kind.value.width)
+        }
+
+        ScalarKind.DECIMAL -> {
+            BigDecimal((this as DataValue.DecimalWrapper).value)
         }
 
         else -> {
@@ -952,6 +1016,10 @@ private class ScalarNativeBinding(
 
             ScalarKind.TYPE -> {
                 DataValue.TypeUseWrapper((value as Type).use)
+            }
+
+            ScalarKind.VALUE_LOCATION -> {
+                DataValue.ValueLocationWrapper(value as ValueLocation)
             }
 
             else -> {
@@ -1145,6 +1213,51 @@ private class IntRangeNativeBinding(
         value: IntRange,
         values: EvaluationValues,
     ): Any? = RecordValue(actualType, mapOf("first" to value.first, "last" to value.last))
+}
+
+@OptIn(GeneratedSdkApi::class)
+private class BoundPathNativeBinding(
+    private val application: NamedTypeUse,
+    override val checked: CheckedType,
+) : NativeBinding<BoundPath<*>>,
+    CheckedNativeBinding {
+    override val actualType: TypeUse = application.use
+    override val provider: NativeBindingId = FRAMEWORK_NATIVE_BINDING
+    override val signature: String = "boundPath(${application.arguments.single().canonicalText})"
+    override val nativeClass: kotlin.reflect.KClass<*> = BoundPath::class
+    private val expected = application.arguments.single()
+
+    override fun encode(value: BoundPath<*>): DataValue =
+        DataValue.named(application, DataValue.ValueLocationWrapper(value.location.also { requireExpected(value) }))
+
+    override fun decode(value: CompleteValue): BoundPath<*> =
+        try {
+            (value.value as DataValue.NamedWrapper).boundPath()
+        } catch (invalid: IllegalArgumentException) {
+            throw NativeBindingException("invalid_location", invalid.message.orEmpty()).initCause(invalid)
+        }
+
+    override fun fromValue(
+        value: Any?,
+        values: EvaluationValues,
+    ): BoundPath<*> {
+        val named = values.resolve(value) as? NamedValue ?: values.fail("Expected a ${actualType.canonicalText}.")
+        return boundPath<Any?>(named.value as ValueLocation, expected)
+    }
+
+    override fun toValue(
+        value: BoundPath<*>,
+        values: EvaluationValues,
+    ): Any? = NamedValue(actualType, value.location.also { requireExpected(value) })
+
+    private fun requireExpected(path: BoundPath<*>) {
+        if (path.expected != expected) {
+            throw NativeBindingException(
+                "wrong_field_type",
+                "$path takes ${path.expected.canonicalText}, not ${expected.canonicalText}.",
+            )
+        }
+    }
 }
 
 private class ListNativeBinding(
@@ -1349,6 +1462,10 @@ fun NativeBinding<*>.toValueAny(
 }
 
 private val VAR_DEFINITION: TypeDefinitionId = TypeDefinitionId.declared(VAR_TYPE_ID)
+private val VAR_VALUE: TypeDefinitionId = VAR_DEFINITION.member("Value")
+
+/** Where a value handed to a binding stands: it belongs to no resource. */
+private val NATIVE_VALUE = ResourceId("native")
 
 private fun NativeBinding<*>.decodeAuthoredAny(value: DataValue): Any? =
     if (this is AuthoredNativeBinding) decodeAuthored(value) else decodeAny(complete(this, value))

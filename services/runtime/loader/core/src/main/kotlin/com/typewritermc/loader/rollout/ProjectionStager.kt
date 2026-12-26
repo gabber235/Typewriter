@@ -16,7 +16,7 @@ import com.typewritermc.loader.api.RuntimeHealth
 import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.SourcePartDisposition
 import com.typewritermc.loader.api.work.WorkRuntime
-import com.typewritermc.loader.artifact.DeploymentArtifact
+import com.typewritermc.loader.artifact.ArtifactCoordinate
 import com.typewritermc.loader.artifactSpan
 import com.typewritermc.loader.deployment.HostDeploymentProjection
 import com.typewritermc.loader.deployment.ProjectedRuntime
@@ -127,16 +127,24 @@ class ProjectionStager(
             projection.extensions.associate { extension ->
                 extension.artifact.coordinate.id to artifacts.fetch(extension.artifact.digest)
             }
+        // The Realm offers what the primary engine declares, also when only other hosts run that engine.
+        val engine = projection.publicationTarget.engine
+        val enginePath =
+            if (projection.runtimes.any { it.placement == RuntimePlacement.REALM }) artifacts.fetch(engine.digest) else null
+        val catalogPaths = (runtimePaths.values + listOfNotNull(enginePath)).distinct()
         val manifestByPath =
-            (runtimePaths.values + extensionPaths.values)
+            (catalogPaths + extensionPaths.values)
                 .distinct()
                 .associateWith(ImprintArchive::require)
         runtimePaths.forEach { (runtime, path) ->
-            validateManifest(runtime.artifact, path, manifestByPath.getValue(path))
+            validateManifest(runtime.artifact.coordinate, runtime.artifact.kind, path, manifestByPath.getValue(path))
+        }
+        enginePath?.let { path ->
+            validateManifest(ArtifactCoordinate(engine.id, engine.version), ArtifactKind.ENGINE, path, manifestByPath.getValue(path))
         }
         projection.extensions.forEach { extension ->
             val path = extensionPaths.getValue(extension.artifact.coordinate.id)
-            validateManifest(extension.artifact, path, manifestByPath.getValue(path))
+            validateManifest(extension.artifact.coordinate, extension.artifact.kind, path, manifestByPath.getValue(path))
         }
         val loaded = mutableListOf<LoadedHostedRuntime>()
         val runtimeHosts = mutableListOf<RuntimeHost>()
@@ -147,7 +155,7 @@ class ProjectionStager(
                     projection.artifactPackage(
                         runtime,
                         runtimePath,
-                        runtimePaths.values.toList(),
+                        catalogPaths,
                         extensionPaths,
                         manifestByPath,
                     )
@@ -194,9 +202,7 @@ class ProjectionStager(
                         ?: error("Hosted runtime ${runtime.artifact.coordinate.id} has a non hosted manifest."),
                 ),
             catalogArtifacts =
-                catalogArtifacts
-                    .distinct()
-                    .map { path -> HostedArtifact(path, manifestByPath.getValue(path)) },
+                catalogArtifacts.map { path -> HostedArtifact(path, manifestByPath.getValue(path)) },
             extensions =
                 extensions.map { extension ->
                     val path = extensionPaths.getValue(extension.artifact.coordinate.id)
@@ -212,25 +218,26 @@ class ProjectionStager(
         )
 
     private fun validateManifest(
-        artifact: DeploymentArtifact,
+        artifact: ArtifactCoordinate,
+        kind: ArtifactKind,
         path: Path,
         manifest: ImprintManifest,
     ) {
-        require(manifest.id == artifact.coordinate.id) {
-            "Artifact ${path.fileName} manifest id ${manifest.id} differs from ${artifact.coordinate.id}."
+        require(manifest.id == artifact.id) {
+            "Artifact ${path.fileName} manifest id ${manifest.id} differs from ${artifact.id}."
         }
-        require(manifest.version == artifact.coordinate.version) {
-            "Artifact ${path.fileName} manifest version ${manifest.version} differs from ${artifact.coordinate.version}."
+        require(manifest.version == artifact.version) {
+            "Artifact ${path.fileName} manifest version ${manifest.version} differs from ${artifact.version}."
         }
-        val kind =
+        val actual =
             when (manifest) {
                 is com.typewritermc.imprint.RealmManifest -> ArtifactKind.REALM
                 is com.typewritermc.imprint.EngineManifest -> ArtifactKind.ENGINE
                 is com.typewritermc.imprint.CapabilityManifest -> ArtifactKind.CAPABILITY
                 is com.typewritermc.imprint.ExtensionManifest -> ArtifactKind.EXTENSION
             }
-        require(kind == artifact.kind) {
-            "Artifact ${path.fileName} manifest kind $kind differs from ${artifact.kind}."
+        require(actual == kind) {
+            "Artifact ${path.fileName} manifest kind $actual differs from $kind."
         }
     }
 
