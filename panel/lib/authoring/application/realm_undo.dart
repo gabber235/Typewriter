@@ -79,17 +79,25 @@ final class RealmUndo {
 
   Future<String?> _withEditing(HistoryStep step) async {
     if (!_ref.mounted) return null;
-    // Keeps the workspace while no editor of this Realm is open.
+    // A save can outlive the editor that started it. History also needs
+    // its provider while the request reads pages and prepares the reversal.
+    final alive = _ref.keepAlive();
+    final history = _ref.listen(realmHistoryProvider(_scope), (_, _) {});
     final lease = _ref.listen(realmEditingProvider(_scope), (_, _) {});
     try {
-      return await _take(step, lease.read());
+      return await _take(step, lease.read(), history.read());
     } finally {
       lease.close();
+      history.close();
+      alive.close();
     }
   }
 
-  Future<String?> _take(HistoryStep step, RealmEditing editing) async {
-    final history = _ref.read(realmHistoryProvider(_scope));
+  Future<String?> _take(
+    HistoryStep step,
+    RealmEditing editing,
+    RealmHistory history,
+  ) async {
     final work = _ref.read(localWorkControllerProvider);
     if (editing.state.confirmed == null) await editing.refreshConfirmed();
     if (!await editing.saveAutomatic()) {

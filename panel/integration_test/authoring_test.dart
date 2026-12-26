@@ -61,6 +61,7 @@ void main() {
       await panel.submit("value", "Welcome");
       await panel.expectVisible("Use player name");
       await panel.expectVisible("Show to player");
+      final originalX = await panel.fieldValue("X coordinate");
       await panel.submit("X coordinate", "2");
       await panel.restart();
       await panel.open("Acme", "Realm");
@@ -68,6 +69,18 @@ void main() {
       expect(await panel.fieldValue("X coordinate"), "2");
       await panel.expectVisible("Greeting", outside: "Inspector");
       await panel.capture("entry-placed");
+      await panel.press("Undo");
+      await panel.until(
+        "the placement is undone",
+        () async => await panel.fieldValue("X coordinate") == originalX,
+      );
+      await panel.capture("after-undo");
+      await panel.press("Redo");
+      await panel.until(
+        "the placement is restored",
+        () async => await panel.fieldValue("X coordinate") == "2",
+      );
+      await panel.capture("after-redo");
     },
   );
 
