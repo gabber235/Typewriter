@@ -13,7 +13,7 @@ runs:
     - if: >-
         env.DEVENV_SAVE_CACHES == 'true' && contains(env.DEVENV_CACHES, 'gradle')
         && env.DEVENV_GRADLE_KEY != '' && env.DEVENV_GRADLE_HIT != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: |
           ~/.gradle/caches/modules-2
@@ -22,7 +22,7 @@ runs:
     - if: >-
         env.DEVENV_SAVE_CACHES == 'true' && contains(env.DEVENV_CACHES, 'gradle-outputs')
         && env.DEVENV_GRADLE_OUTPUTS_KEY != '' && env.DEVENV_GRADLE_OUTPUTS_HIT != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ~/.gradle/caches/build-cache-1
         key: ${{ env.DEVENV_GRADLE_OUTPUTS_KEY }}
@@ -37,7 +37,7 @@ runs:
         stamped=$(sha256sum .xtask/builds/*.stamp | sha256sum | cut -c 1-32)
         echo "key=finished-builds-$RUNNER_OS-$stamped" >> "$GITHUB_OUTPUT"
     - if: steps.cargo-builds.outputs.key != ''
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: .xtask/builds
         key: ${{ steps.cargo-builds.outputs.key }}
@@ -55,7 +55,7 @@ runs:
           echo "::warning::The panel's compiled builders were not saved, so pull requests compile them"
         fi
     - if: steps.panel-builders.outputs.sealed == 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: |
           panel/.dart_tool/build/entrypoint

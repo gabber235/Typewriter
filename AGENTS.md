@@ -56,4 +56,4 @@
 
 - Name branches `<type>/<topic>`. The PR title becomes the squash commit.
 - Keep a PR in draft while you iterate, since marking it ready starts the end to end suites.
-- Pin sibling repositories by Git revision, never by local path. Infrastructure's pin follows `v3`.
+- Pin sibling repositories by Git revision, never by local path. Infrastructure's pin follows `main`.

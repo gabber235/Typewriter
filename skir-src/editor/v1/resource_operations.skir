@@ -314,6 +314,4 @@ method ResolveDropCandidates(
   ResolveDropCandidatesRequest
 ): ResolveDropCandidatesResult = 941903;
 
-method InspectResource(
-  InspectResourceRequest
-): InspectResourceResult = 941904;
+method InspectResource(InspectResourceRequest): InspectResourceResult = 941904;

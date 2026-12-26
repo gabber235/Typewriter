@@ -26,7 +26,7 @@ impl ProjectionRefresher for ServiceProjectionRefresher {
         match refresh {
             ProjectionRefresh::Services { organization } => {
                 let values = crate::watch::snapshot(&organization).await?;
-                OrganizationServicesWatchRoute::delivery(&OrganizationScope::try_from(
+                OrganizationServicesWatchRoute::delivery(&OrganizationScope::from_tokens(
                     organization.as_str(),
                 )?)
                 .publish(OrganizationServicesChanged::Replace(values))
@@ -34,7 +34,7 @@ impl ProjectionRefresher for ServiceProjectionRefresher {
             }
             ProjectionRefresh::Topology { organization } => {
                 let value = crate::watch_topology::snapshot(&organization).await?;
-                OrganizationTopologyWatchRoute::delivery(&OrganizationScope::try_from(
+                OrganizationTopologyWatchRoute::delivery(&OrganizationScope::from_tokens(
                     organization.as_str(),
                 )?)
                 .publish(OrganizationTopologyChanged::Replace(Box::new(value)))
@@ -55,7 +55,7 @@ async fn refresh_binding(service: RecordId) -> Result<(), otel_wasi::Error> {
         .error_with_slug("service-binding-snapshot-parse-failed")?;
     if let Some(organization) = organization {
         let service_id = service.key.raw_identity()?;
-        ServiceBindingQueryRoute::delivery(&ServiceScope::try_from(service_id)?)
+        ServiceBindingQueryRoute::delivery(&ServiceScope::from_tokens(service_id)?)
             .publish(ServiceBoundNotification {
                 organization_id: organization.id.key.raw_identity()?.to_owned(),
                 organization_name: Some(organization.name),

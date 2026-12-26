@@ -275,11 +275,15 @@ pub(crate) fn connection_session() -> Result<ConnectionSession> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).context("generating a connection session")?;
     let session: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    ConnectionSession::try_from(session.as_str()).map_err(|error| anyhow!("{error}"))
+    session
+        .parse::<ConnectionSession>()
+        .map_err(|error| anyhow!("{error}"))
 }
 
 pub fn token_of(value: &str) -> Result<SubjectToken> {
-    SubjectToken::try_from(value).map_err(|error| anyhow!("`{value}` is no subject token: {error}"))
+    value
+        .parse::<SubjectToken>()
+        .map_err(|error| anyhow!("`{value}` is no subject token: {error}"))
 }
 
 /// The subject token of a record, its string key, as the panel derives it.

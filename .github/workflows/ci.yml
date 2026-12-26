@@ -57,7 +57,7 @@ jobs:
       build-stack: ${{ steps.plan.outputs.build-stack }}
     steps:
       # One commit: xtask fetches the history down to the merge base with BASE_SHA itself.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       # Every other job waits for this one, so the shell it pushes to the Nix cache is theirs to pull.
@@ -107,7 +107,7 @@ jobs:
         job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       # One commit: the quality gate fetches the history down to the merge base itself.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/devenv
@@ -132,7 +132,7 @@ jobs:
       - if: env.SEEDS == 'true' && matrix.job.job == 'services'
         run: echo "DEVENV_PANEL_BUILT=true" >> "$GITHUB_ENV"
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logs-check-${{ matrix.job.job }}
           path: .xtask/logs/
@@ -157,7 +157,7 @@ jobs:
       matrix:
         part: [components, binary]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # The suites' compiler wrapper, though it starts empty: a build's stamp records RUSTC_WRAPPER,
       # so a suite would build again what a job without it built.
       - uses: ./.github/actions/devenv
@@ -168,7 +168,7 @@ jobs:
       - run: |
           devenv --profile e2e shell -- cargo xtask stack build ${{ matrix.part }}
           tar -cf "$RUNNER_TEMP/stack-${{ matrix.part }}.tar" .xtask/builds
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: stack-${{ matrix.part }}
           path: ${{ runner.temp }}/stack-${{ matrix.part }}.tar
@@ -193,7 +193,7 @@ jobs:
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.suites) }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/devenv
@@ -203,7 +203,7 @@ jobs:
       # This run's own stack builds. xtask's stamps check them like restored ones: a build whose
       # inputs or contents differ builds again.
       - if: needs.stack.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: stack-*
           path: ${{ runner.temp }}/stack
@@ -219,7 +219,7 @@ jobs:
       - if: failure()
         run: devenv --profile e2e shell -- cargo xtask evidence stage
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logs-e2e-${{ matrix.suite.name }}
           path: |

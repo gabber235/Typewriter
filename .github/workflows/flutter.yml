@@ -18,14 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
       - run: |
           package=$(.github/actions/devenv/devenv-package.sh)
           nix profile add "$package"
       - run: devenv update flutter-overlay
       - id: bump
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: build/flutter
           title: "build(panel): track newest Flutter"

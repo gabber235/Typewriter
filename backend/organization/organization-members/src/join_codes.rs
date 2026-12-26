@@ -137,7 +137,7 @@ pub async fn handle_generate(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationJoinCodesWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(org_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(org_id)?,
     )
     .persist(event.clone())
     .await?;
@@ -282,7 +282,7 @@ pub async fn handle_revoke(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationJoinCodesWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(org_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(org_id)?,
     )
     .persist(event.clone())
     .await?;

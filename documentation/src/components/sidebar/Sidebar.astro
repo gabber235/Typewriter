@@ -576,7 +576,7 @@ const sidebarWithBadges = await processSidebarBadges(
     const getSidebar = () => document.getElementById("starlight__sidebar");
     const getBackdrop = () => document.getElementById("sidebar-backdrop");
     const getToggle = () =>
-      document.querySelector<HTMLElement>("starlight-menu-button");
+      document.querySelector<HTMLElement>("[data-sidebar-toggle]");
 
     let isOpen = false;
     let touchStartY = 0;

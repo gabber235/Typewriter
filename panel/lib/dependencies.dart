@@ -89,7 +89,7 @@ export "package:localstorage/localstorage.dart";
 export "package:material_color_utilities/material_color_utilities.dart"
     hide Direction;
 export "package:material_ui/material_ui.dart"
-    hide Page, SearchController, Title;
+    hide LoadingIndicator, Page, SearchController, Title;
 export "package:nats_core/nats_core.dart"
     hide
         NatsClosed,
@@ -108,22 +108,14 @@ export "package:petitparser/petitparser.dart"
 export "package:pub_semver/pub_semver.dart";
 export "package:responsive_framework/responsive_framework.dart" hide Breakpoint;
 export "package:rive/rive.dart"
-    hide
-        Animation,
-        Factory,
-        File,
-        PaintingStyle,
-        PathFillType,
-        RenderImage,
-        RiveSemanticsMixin,
-        RiveSemanticsWidget;
+    hide Animation, Factory, File, PaintingStyle, PathFillType, RenderImage;
 export "package:riverpod/misc.dart";
 export "package:riverpod/riverpod.dart";
 // Generated Riverpod parts require the annotation library support types.
 // ignore: invalid_export_of_internal_element
 export "package:riverpod_annotation/riverpod_annotation.dart";
 export "package:rxdart/rxdart.dart";
-export "package:searchlight/searchlight.dart" hide SearchResult;
+export "package:searchlight/searchlight.dart" hide Query, SearchResult, Token;
 export "package:timezone/data/latest_all.dart" show initializeTimeZones;
 export "package:timezone/timezone.dart"
     show LocationNotFoundException, getLocation;

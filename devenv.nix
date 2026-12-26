@@ -131,7 +131,7 @@ in
   languages.rust = {
     enable = true;
     channel = "stable";
-    version = "1.100.0";
+    version = "1.101.0";
     targets = [ "wasm32-wasip2" ];
     components = [
       "rustc"
@@ -141,6 +141,10 @@ in
       "rust-src"
     ];
   };
+
+  # languages.rust brings the C tools its crates link with. The only C++ here is Flutter's generated
+  # runners, so the editor server stays out.
+  languages.c.lsp.enable = false;
 
   # Hook rules live in xtask (xtask/src/hooks); devenv installs the hooks on shell entry.
   # Absolute toolchain paths make commits from an IDE outside the shell work too: RUSTC keeps

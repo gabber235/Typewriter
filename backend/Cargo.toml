@@ -21,7 +21,7 @@ members = [
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.101.0"
 repository = "https://github.com/gabber235/Typewriter"
 
 [workspace.dependencies]
@@ -37,20 +37,18 @@ url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 skir-client = "0.1"
-surrealdb-component-sdk = { git = "https://github.com/Seamlezz/surrealdb-wasi-component", rev = "6357b6d0bcc065f152f202f34f2f58525d1a961a" }
+surrealdb-component-sdk = { git = "https://github.com/Seamlezz/surrealdb-wasi-component", rev = "f888fdf5261fd18fce75ac7bdfebdb59766cd126" }
 nats-permissions = { path = "access/nats-permissions" }
 wasmcloud-component = "0.2.0"
 wasmcloud-utils = { path = "wasmcloud-utils" }
 wasmcloud-utils-macros = { path = "wasmcloud-utils-macros" }
 
-opentelemetry = "0.32"
-otel-wasi = { git = "https://github.com/Seamlezz/otel-wasi", rev = "fbaa862ce09198e8076d58bd814916b97153d70c" }
+opentelemetry = "0.33"
+otel-wasi = { git = "https://github.com/Seamlezz/otel-wasi", rev = "434c84a1eb1e5a7131ebbe991231282d2dc93cf6" }
 tracing = "0.1"
 
-wit-bindgen = { version = "0.63", features = [
-    "async-spawn",
-    "inter-task-wakeup",
-] }
+# Its default features include the wakeups between tasks that the backend relies on.
+wit-bindgen = { version = "0.64", features = ["async-spawn"] }
 
 convert_case = "0.12"
 proc-macro2 = "1"
@@ -72,8 +70,3 @@ fn_params_excessive_bools = "deny"
 
 [workspace.lints.rust]
 dead_code = "deny"
-
-[workspace.metadata.dylint]
-libraries = [
-    { git = "https://github.com/Seamlezz/otel-wasi", pattern = "otel-wasi-dylint" },
-]

@@ -1,3 +1,4 @@
+import "package:searchlight/searchlight.dart" as searchlight show Query;
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
@@ -105,7 +106,11 @@ final class OrganizationsSearchSource(
       throw Exception("Unknown hit id: ${hit.id}");
     }
 
-    final result = _index.search(term: context.normalizedQuery, limit: 10);
+    final text = context.normalizedQuery;
+    final result = _index.search(
+      query: text.isEmpty ? null : searchlight.Query.parse(text),
+      limit: 10,
+    );
     final hits = result.hits
         .map(createSearchResult)
         .map((r) => SearchNode.result(result: r))
@@ -150,6 +155,5 @@ final class OrganizationsSearchSource(
   @override
   void dispose() {
     _searchRefresher.dispose();
-    _index.dispose();
   }
 }

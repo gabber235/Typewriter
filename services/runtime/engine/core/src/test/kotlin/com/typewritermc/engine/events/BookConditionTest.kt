@@ -45,8 +45,16 @@ val BookConditionTest by testSuite {
 
     listOf(
         Triple("an entry runs as a candidate only for the protagonists its book applies to", samOnly, listOf<Identity>(sam)),
-        Triple("an entry of a book with the default condition runs for everyone", Var.Value(true), listOf<Identity>(alex, sam)),
-        Triple("an entry of a book whose condition fails to evaluate runs for nobody", Var.Computed(formula("missing")), emptyList()),
+        Triple(
+            "an entry of a book with the default condition runs for everyone",
+            Var.Value<Boolean, BookContext>(true),
+            listOf<Identity>(alex, sam),
+        ),
+        Triple(
+            "an entry of a book whose condition fails to evaluate runs for nobody",
+            Var.Computed<Boolean, BookContext>(formula("missing")),
+            emptyList(),
+        ),
     ).forEach { (name, condition, expected) ->
         test(name) {
             val said = plainSource(Said::class)

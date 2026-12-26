@@ -92,11 +92,11 @@ runs:
     # of the runner's disk a job used.
     - shell: bash
       run: df -h /
-    - uses: cachix/install-nix-action@v31
+    - uses: cachix/install-nix-action@v32
     # Reads gabber235.cachix.org (the Rust toolchain and every other path a trusted run
     # built) and the public devenv cache. Pushing is the explicit step below, with a token only
     # trusted runs can read.
-    - uses: cachix/cachix-action@v17
+    - uses: cachix/cachix-action@v18
       with:
         name: gabber235
         extraPullNames: devenv
@@ -156,7 +156,7 @@ runs:
     # or profile starts empty instead of restoring artifacts it would rebuild anyway; a new
     # Cargo.lock starts from the same toolchain's last.
     - if: steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           ~/.cargo/registry/index
@@ -166,7 +166,7 @@ runs:
         key: xtask-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('xtask/Cargo.lock') }}
         restore-keys: xtask-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
     - if: steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/.cargo/registry/index
@@ -181,7 +181,7 @@ runs:
     # compressed. Not part of xtask's cache: the plan job saves that one first and never generates.
     # The writer's own crate is left out; a fresh checkout's file times rebuild it anyway.
     - if: contains(inputs.caches, 'frame-vectors') && steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: |
           .xtask/frame-vectors-target/debug
@@ -189,7 +189,7 @@ runs:
         key: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/Cargo.lock') }}
         restore-keys: frame-vectors-${{ runner.os }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
     - if: contains(inputs.caches, 'frame-vectors') && steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           .xtask/frame-vectors-target/debug
@@ -209,13 +209,13 @@ runs:
     # replaced until a lock file changes, so only a job that succeeded, and so compiled everything,
     # saves one: `actions/cache` skips a failed job.
     - if: contains(inputs.caches, 'sccache') && steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.cache/sccache
         key: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/**/Cargo.lock') }}
         restore-keys: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
     - if: contains(inputs.caches, 'sccache') && steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/sccache
         key: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-${{ hashFiles('backend/**/Cargo.lock') }}
@@ -223,7 +223,7 @@ runs:
     # `lookup-only` downloads nothing. The keys are the ones above.
     - id: find-sccache
       if: inputs.finds-sccache == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         lookup-only: true
         path: ~/.cache/sccache
@@ -278,7 +278,7 @@ runs:
     # too. It builds in the e2e profile (ci.yml), since the stack binary's stamp records
     # PKG_CONFIG_PATH, which that profile extends; the components fit either shell.
     - if: contains(inputs.caches, 'cargo-builds')
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: .xtask/builds
         key: finished-builds-${{ runner.os }}-
@@ -293,7 +293,7 @@ runs:
     # Gradle's downloaded dependencies and distribution, keyed by the build files that pin them.
     - id: gradle-cache
       if: contains(inputs.caches, 'gradle')
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/.gradle/caches/modules-2
@@ -315,7 +315,7 @@ runs:
     # Each attempt saves its own entry, so a rerun of a failed job keeps what it adds.
     - id: gradle-outputs-cache
       if: contains(inputs.caches, 'gradle-outputs')
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.gradle/caches/build-cache-1
         key: gradle-build-cache-${{ runner.os }}-${{ steps.trust.outputs.commit }}-${{ github.run_attempt }}
@@ -343,13 +343,13 @@ runs:
 
     # The packages of the panel, its testkit and its widgetbook.
     - if: contains(inputs.caches, 'flutter') && steps.trust.outputs.save-caches == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ~/.pub-cache
         key: pub-${{ runner.os }}-${{ hashFiles('panel/**/pubspec.lock') }}
         restore-keys: pub-${{ runner.os }}-
     - if: contains(inputs.caches, 'flutter') && steps.trust.outputs.save-caches != 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/.pub-cache
         key: pub-${{ runner.os }}-${{ hashFiles('panel/**/pubspec.lock') }}
@@ -363,7 +363,7 @@ runs:
         KEY: panel-builders-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('devenv.nix', 'devenv.yaml', 'devenv.lock', 'nix/**') }}-${{ hashFiles('panel/build.yaml', 'panel/pubspec.yaml', 'panel/pubspec.lock', 'panel/testkit/build.yaml', 'panel/testkit/pubspec.yaml', 'panel/testkit/pubspec.lock') }}
       run: echo "DEVENV_PANEL_BUILDERS_KEY=$KEY" >> "$GITHUB_ENV"
     - if: contains(inputs.caches, 'panel-builders') && github.event_name == 'pull_request'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           panel/.dart_tool/build/entrypoint

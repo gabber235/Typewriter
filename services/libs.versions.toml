@@ -1,51 +1,50 @@
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 ksp = "2.3.14"
 ktlint = "1.8.0"
-ktlint-gradle = "14.2.0"
-detekt = "2.0.0-alpha.6"
+ktlint-gradle = "15.0.1"
+detekt = "2.0.0-alpha.8"
 foojay = "1.0.0"
 koin-bom = "4.2.2"
-logback = "1.6.7"
+logback = "1.6.10"
 mordant = "3.1.1"
-opentelemetry = "1.68.0"
+opentelemetry = "1.69.1"
 opentelemetry-semconv = "1.45.0"
 # The Paper API of the server the Paper engine runs on: minecraft and paper-build.
-paper = "26.3.build.255-stable"
+paper = "26.3.build.278-stable"
 semver = "3.1.0"
-kotlinpoet = "2.4.0"
+kotlinpoet = "2.5.0"
 
-skir = "1.0.17"
-okio = "3.18.2"
+skir = "1.1.9"
+okio = "3.19.0"
 
 # A git tag of the natskt fork that settings.gradle.kts builds from source; the fork holds
 # kotlinx serialization at 1.11 with kotlin-serialize.
-nats = "typewriter-round-trip-5f126be5df69"
+nats = "typewriter-kotlin-2.5-1c98363e9036"
 cryptography = "0.6.0"
-surrealdb-server = "3.3.0"
-surrealdb-embedded = "4.0.2"
-surrealdb-java-sdk = "3.0.0"
+surrealdb-server = "3.3.5"
+surrealdb-embedded = "3.3.5"
+surrealdb-java-sdk = "2.2.0"
 
 # Held: from 1.12.0 the default Json refuses nesting past 400, and skir client decodes through it
 # below the 576 levels BoundedDecoding admits.
 kotlin-serialize = "1.11.0"
 kotlin-coroutines = "1.11.0"
 kotlin-collections-immutable = "0.5.2"
-jline = "4.7.0"
+jline = "4.7.1"
 clikt = "5.2.1"
 gradle-buildconfig = "6.1.2"
 
-# Held: the 1.2.0 Gradle plugin drops exclude patterns from tasks without include patterns.
-test-balloon = "1.1.0"
-kotest = "6.2.7"
-kctfork = "0.15.0"
+test-balloon = "1.2.1"
+kotest = "6.3.0"
+kctfork = "0.16.0"
 
-run-task = "3.1.0"
-fabric-loom = "1.19.4"
+run-task = "3.2.0"
+fabric-loom = "1.20.2"
 fabric-loader = "0.20.1"
-fabric-api = "0.166.2+26.3"
+fabric-api = "0.170.0+26.3"
 minecraft = "26.3"
-paper-build = "255"
+paper-build = "278"
 
 [libraries]
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }
