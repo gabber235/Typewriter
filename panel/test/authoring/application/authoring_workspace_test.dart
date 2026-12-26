@@ -428,7 +428,7 @@ void main() {
       group: first.group,
       apply: (edit) => edit.set(at, skir.DataValue.wrapStringValue("Final")),
     );
-    final saving = editing.save(first.group);
+    final saving = editing.workspace.save(first.group);
     await Future<void>.delayed(Duration.zero);
     final request = realm.saves.single.edit;
     expect(realm.document.facts.conflicts(request.expectations), isEmpty);
@@ -811,7 +811,7 @@ void main() {
         "50",
         policy: EditorCommitPolicy.applyResource,
       ) as EditStaged;
-      final saving = workspace.save(moved.group);
+      final saving = workspace.workspace.save(moved.group);
       await Future<void>.delayed(Duration.zero);
       expect(realm.saves, hasLength(1));
       realm.saves.single.confirm();
@@ -862,7 +862,7 @@ void main() {
         workspace.state.groups[second.group]!.phase,
         isA<EditGroupAwaitingDependency>(),
       );
-      await workspace.save(second.group);
+      await workspace.workspace.save(second.group);
       expect(realm.saves, isEmpty);
       form.discard();
       expect(
@@ -1373,7 +1373,7 @@ void main() {
           result,
           changedName ? isA<EditStageRejected>() : isA<EditStaged>(),
         );
-        if (result is EditStaged) workspace.discard(result.group);
+        if (result is EditStaged) workspace.workspace.discard(result.group);
       }
     },
   );
@@ -1464,9 +1464,9 @@ void main() {
         "Second",
         policy: EditorCommitPolicy.applyResource,
       ) as EditStaged;
-      final saving = workspace.save(first.group);
+      final saving = workspace.workspace.save(first.group);
       await Future<void>.delayed(Duration.zero);
-      unawaited(workspace.save(second.group));
+      unawaited(workspace.workspace.save(second.group));
       expect(realm.saves, hasLength(1));
       realm.saves.last.confirm();
       await Future<void>.delayed(Duration.zero);

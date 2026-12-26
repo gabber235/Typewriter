@@ -157,10 +157,7 @@ final class _InspectorSections extends HookWidget {
                       section: section,
                       field: field,
                       openResource: openResource,
-                      enabled:
-                          error == null &&
-                          !binding.blocked &&
-                          workspace.state.available,
+                      enabled: error == null && !binding.blocked,
                       waiting: !done,
                       onChange: () => reveal(section.id),
                     ),
@@ -177,7 +174,7 @@ final class _InspectorSections extends HookWidget {
             alignment: AlignmentDirectional.centerStart,
             child: _NewConfigurationButton(
               styles: {for (final style in styles) style: title(style)},
-              onCreate: ready && !binding.blocked && workspace.state.available
+              onCreate: ready && !binding.blocked
                   ? (style, request) => binding.changeConfiguration(
                       commands,
                       style,

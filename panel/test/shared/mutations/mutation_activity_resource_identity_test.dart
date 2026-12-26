@@ -30,7 +30,8 @@ void main() {
       editorRootPath.field("name"),
       skir.DataValue.wrapStringValue("local draft"),
     );
-    expect(await source.flush(), isA<MutationUncertain>());
+    await source.save();
+    expect(source.phase, isA<EditGroupUncertain<ValueEditDocument>>());
 
     final panel = await tester.pumpPanel(const [], at: saveActivityOf(work));
     await panel.activity.open("Needs attention");

@@ -107,10 +107,7 @@ class _ResourceDropTargetState extends ConsumerState<ResourceDropTarget> {
     super.dispose();
   }
 
-  bool _canMutate() =>
-      mounted &&
-      (widget.canMutate?.call() ??
-          ref.read(realmEditingProvider(widget.scope)).state.available);
+  bool _canMutate() => mounted && (widget.canMutate?.call() ?? true);
 
   bool _eligible(GraphDragPayload<ResourceDrag> offered) =>
       offered.canHover && offered.value.scope == widget.scope && _canMutate();

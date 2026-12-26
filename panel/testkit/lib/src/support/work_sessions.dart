@@ -147,7 +147,8 @@ Future<ScopedWorkSession> rejectedWork(
     draft: "unsupported",
     commit: (_) async => MutationInvalid(diagnostics),
   );
-  expect(await source.flush(), isA<MutationInvalid>());
+  await source.save();
+  expect(source.phase, isA<EditGroupRejected<ValueEditDocument>>());
   return work;
 }
 

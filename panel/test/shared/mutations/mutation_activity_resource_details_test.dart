@@ -138,9 +138,10 @@ void main() {
         }),
       ),
     );
-    final flush = source.flush();
+    final saving = source.save();
     await tester.pump(const Duration(seconds: 10));
-    expect(await flush, isA<MutationUnavailable>());
+    await saving;
+    expect(source.phase, isA<EditGroupRepeatedContention<ValueEditDocument>>());
     final panel = await tester.pumpPanel(const [], at: saveActivityOf(work));
     await panel.activity.open("Needs attention");
 

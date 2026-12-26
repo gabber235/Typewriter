@@ -97,7 +97,7 @@ class AuthoredResourcesInteractions extends StatelessWidget {
       return ResourceDropTarget.at(
         scope: authoringScope,
         destination: DropDestination.linkField(location),
-        canMutate: () => !bound.blocked && bound.workspace.state.available,
+        canMutate: () => !bound.blocked,
         builder: (context, hover) =>
             ResourceDropHighlight(hover: hover, child: control),
       );

@@ -87,9 +87,7 @@ final class _AuthoredResourceInspectionState
     final needsReview = _binding.phase?.needsReview ?? false;
     final editor = _editor(
       widget.role,
-      enabled:
-          widget.workspace.state.available &&
-          _binding.document.entry(widget.resource) != null,
+      enabled: _binding.document.entry(widget.resource) != null,
       readOnly: !_binding.control.canEdit,
     );
 

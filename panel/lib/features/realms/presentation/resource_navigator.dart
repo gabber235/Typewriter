@@ -94,9 +94,7 @@ class _AuthoredResourceNavigatorState
       onStatus: binding.reportStatus,
       openResource: open,
       routedResource: widget.routedResource,
-      enabled:
-          workspace.state.available &&
-          binding.document.entry(widget.resource) != null,
+      enabled: binding.document.entry(widget.resource) != null,
       readOnly: !binding.control.canEdit,
     );
     if (!widget.showHeader) return navigator;

@@ -217,7 +217,6 @@ abstract class EditingState<S> with _$EditingState<S> {
     S? working,
     @Default({}) Map<EditGroupId, EditGroup<S>> groups,
     Object? failure,
-    @Default(true) bool available,
   }) = _EditingState<S>;
 }
 

@@ -34,11 +34,11 @@ void main() {
 
     source.update(title, skir.DataValue.wrapStringValue("New"));
     expect(commits, isEmpty);
-    expect(source.saveState(title).phase, EditorSavePhase.pending);
-    expect(source.saveState(editorRootPath).phase, EditorSavePhase.pending);
-    expect(source.saveState(editorRootPath).path, title);
+    expect(source.phase, isA<EditGroupDirty<ValueEditDocument>>());
+    expect(source.phase, isA<EditGroupDirty<ValueEditDocument>>());
+    expect(source.unsavedPaths, {title});
 
-    await source.flush();
+    await source.save();
     expect(commits.single.changedPaths, {title});
     expect(
       commits.single.mutations.single,
@@ -51,7 +51,7 @@ void main() {
           ),
     );
     expect(source.document.revision, 2);
-    expect(source.saveState(title).phase, EditorSavePhase.saved);
+    expect(source.hasWork, isFalse);
     source.dispose();
   });
 
@@ -81,7 +81,7 @@ void main() {
       );
 
       source.update(title, skir.DataValue.wrapStringValue("New"));
-      await source.flush();
+      await source.save();
 
       expect(scheduler.delays, const [
         Duration(milliseconds: 250),
@@ -110,16 +110,16 @@ void main() {
     );
 
     source.update(title, skir.DataValue.wrapStringValue("Yours"));
-    await source.flush();
+    await source.save();
 
     expect(calls, 1);
     expect(
       source.value(title).valueOrNull,
       skir.DataValue.wrapStringValue("Yours"),
     );
-    expect(source.saveState(title).phase, EditorSavePhase.conflict);
+    expect(source.phase, isA<EditGroupConflict<ValueEditDocument>>());
 
-    source.useRemote(title);
+    source.discard();
     expect(
       source.value(title).valueOrNull,
       skir.DataValue.wrapStringValue("Theirs"),
@@ -150,7 +150,7 @@ void main() {
 
     source.update(title, skir.DataValue.wrapStringValue("Yours"));
     source.update(color, skir.DataValue.wrapStringValue("Blue"));
-    await source.flush();
+    await source.save();
 
     expect(commits, hasLength(2));
     expect(commits.last.changedPaths, {color});
@@ -162,8 +162,8 @@ void main() {
       source.value(title).valueOrNull,
       skir.DataValue.wrapStringValue("Yours"),
     );
-    expect(source.saveState(title).phase, EditorSavePhase.conflict);
-    expect(source.saveState(color).phase, EditorSavePhase.saved);
+    expect(source.phase, isA<EditGroupConflict<ValueEditDocument>>());
+    expect(source.unsavedPaths, {title});
 
     expect(
       source.document.confirmedValue,
@@ -191,7 +191,7 @@ void main() {
       );
 
       source.update(title, skir.DataValue.wrapStringValue("New"));
-      final flush = source.flush();
+      final saving = source.save();
       source.acceptRemote(
         revision: 3,
         value: titleAndColorValue(title: "Old", color: "Blue"),
@@ -202,7 +202,7 @@ void main() {
           value: titleAndColorValue(title: "New", color: "Red"),
         ),
       );
-      await flush;
+      await saving;
 
       expect(commits, hasLength(1));
       expect(source.document.revision, 3);
@@ -214,7 +214,7 @@ void main() {
         source.value(editorRootPath).valueOrNull,
         titleAndColorValue(title: "Old", color: "Blue"),
       );
-      expect(source.saveState(title).phase, EditorSavePhase.saved);
+      expect(source.hasWork, isFalse);
       source.dispose();
     },
   );
@@ -224,7 +224,7 @@ void main() {
     final source = titleAndColorSource(commit: (_) => pending.future);
 
     source.update(title, skir.DataValue.wrapStringValue("New"));
-    final flush = source.flush();
+    final saving = source.save();
     source.acceptRemote(
       revision: 2,
       value: titleAndColorValue(title: "New", color: "Red"),
@@ -235,10 +235,10 @@ void main() {
         value: titleAndColorValue(title: "New", color: "Red"),
       ),
     );
-    await flush;
+    await saving;
 
     expect(source.document.revision, 2);
-    expect(source.saveState(title).phase, EditorSavePhase.saved);
+    expect(source.hasWork, isFalse);
     source.dispose();
   });
 
@@ -249,7 +249,7 @@ void main() {
       final source = titleAndColorSource(commit: (_) => pending.future);
 
       source.update(title, skir.DataValue.wrapStringValue("New"));
-      final flush = source.flush();
+      final saving = source.save();
       source.acceptRemote(
         revision: 2,
         value: titleAndColorValue(title: "Old", color: "Blue"),
@@ -260,7 +260,7 @@ void main() {
           value: titleAndColorValue(title: "New", color: "Red"),
         ),
       );
-      await flush;
+      await saving;
 
       expect(source.document.revision, 2);
       expect(
@@ -275,7 +275,7 @@ void main() {
         source.document.diagnostics.map((diagnostic) => diagnostic.message),
         contains("Different values share the same revision"),
       );
-      expect(source.saveState(title).phase, EditorSavePhase.failed);
+      expect(source.phase, isA<EditGroupRejected<ValueEditDocument>>());
       source.dispose();
     },
   );
@@ -301,11 +301,10 @@ void main() {
     source.update(color, skir.DataValue.wrapStringValue("Blue"));
     scheduler.tasks.last.execute();
     await committed.future;
-    await source.flush(paths: {color});
+    await eventually(() => expect(source.unsavedPaths, {title}));
 
     expect(commits.single.changedPaths, {color});
-    expect(source.saveState(title).phase, EditorSavePhase.pending);
-    expect(source.saveState(color).phase, EditorSavePhase.saved);
+    expect(source.phase, isA<EditGroupDirty<ValueEditDocument>>());
     source.dispose();
   });
 
@@ -326,17 +325,17 @@ void main() {
     );
 
     source.update(title, skir.DataValue.wrapStringValue("First"));
-    await source.flush();
-    expect(source.saveState(title).phase, EditorSavePhase.failed);
-    expect(source.saveState(editorRootPath).phase, EditorSavePhase.failed);
+    await source.save();
+    expect(source.phase, isA<EditGroupRejected<ValueEditDocument>>());
+    expect(source.phase, isA<EditGroupRejected<ValueEditDocument>>());
 
     fail = false;
     source.update(title, skir.DataValue.wrapStringValue("Second"));
-    expect(source.saveState(title).phase, EditorSavePhase.pending);
+    expect(source.phase, isA<EditGroupDirty<ValueEditDocument>>());
 
-    await source.flush();
-    expect(source.saveState(title).phase, EditorSavePhase.saved);
-    expect(source.saveState(editorRootPath).phase, EditorSavePhase.saved);
+    await source.save();
+    expect(source.hasWork, isFalse);
+    expect(source.hasWork, isFalse);
     source.dispose();
   });
 
@@ -362,11 +361,10 @@ void main() {
     scheduler.tasks.single.execute();
     await firstCommit.future;
     await pumpEventQueue();
-    await source.flush(paths: {color});
     expect(calls, 1);
-    expect(source.saveState(title).phase, EditorSavePhase.failed);
+    expect(source.phase, isA<EditGroupRejected<ValueEditDocument>>());
 
-    await source.flush(paths: {title});
+    await source.save();
     expect(calls, 2);
     source.dispose();
   });
@@ -399,7 +397,7 @@ void main() {
 
     scheduler.tasks.last.execute();
     await committed.future;
-    await source.flush();
+    await source.save();
 
     expect(commits, hasLength(1));
     expect(
@@ -447,12 +445,12 @@ void main() {
     );
 
     source.update(title, skir.DataValue.wrapStringValue("New"));
-    final flush = source.flush();
+    final saving = source.save();
     final retry = await scheduler.scheduledAt(1);
     source.acceptRemoteDeletion();
 
     await eventually(() => expect(retry.cancelled, isTrue));
-    expect(await flush, isA<MutationUnavailable>());
+    await saving;
     expect(calls, 1);
     source.dispose();
   });
@@ -473,7 +471,7 @@ void main() {
     source.update(title, skir.DataValue.wrapStringValue("New"));
     await interaction.commit();
     await interaction.commit();
-    await source.flush();
+    await source.save();
 
     expect(interaction.active, isFalse);
     expect(calls, 1);
@@ -534,7 +532,7 @@ void main() {
     );
 
     source.update(title, skir.DataValue.wrapStringValue("New"));
-    await source.flush();
+    await source.save();
 
     expect(scheduler.delays, const [
       Duration(milliseconds: 250),
@@ -547,14 +545,20 @@ void main() {
       source.value(title).valueOrNull,
       skir.DataValue.wrapStringValue("New"),
     );
-    expect(source.saveState(title).phase, EditorSavePhase.repeatedContention);
-    final contention = source.saveState(title).contention!;
-    expect(contention.kind, EditorContentionKind.versionMismatch);
-    expect(contention.attempts, 4);
-    expect(contention.retryLimit, 3);
-    expect(contention.expectedVersion, 4);
-    expect(contention.observedVersion, 5);
-    expect(contention.paths, {title});
+    expect(source.phase, isA<EditGroupRepeatedContention<ValueEditDocument>>());
+    expect(
+      source.phase,
+      isA<EditGroupRepeatedContention<ValueEditDocument>>()
+          .having((phase) => phase.attempts, "attempts", 4)
+          .having(
+            (phase) => phase.evidence,
+            "evidence",
+            isA<ValueConflictEvidence>()
+                .having((seen) => seen.expectedVersion, "expected version", 4)
+                .having((seen) => seen.observedVersion, "observed version", 5),
+          ),
+    );
+    expect(source.unsavedPaths, {title});
     source.dispose();
   });
 
@@ -563,7 +567,7 @@ void main() {
 
     final source = titleAndColorSource(commit: (_) => pending.future);
     source.update(title, skir.DataValue.wrapStringValue("New"));
-    final flush = source.flush();
+    final saving = source.save();
     source.acceptRemoteDeletion();
 
     pending.complete(
@@ -573,7 +577,7 @@ void main() {
       ),
     );
 
-    expect(await flush, isA<MutationUnavailable>());
+    await saving;
     await Future<void>.delayed(Duration.zero);
     expect(source.readOnly, isTrue);
     source.dispose();
@@ -590,7 +594,7 @@ void main() {
       },
     )..addListener(() => notifications++);
     source.update(title, skir.DataValue.wrapStringValue("New"));
-    final flush = source.flush();
+    final saving = source.save();
 
     await pumpEventQueue();
     final notificationsAtDispose = notifications;
@@ -603,7 +607,7 @@ void main() {
       ),
     );
 
-    expect(await flush, isA<MutationUnavailable>());
+    await saving;
     expect(commits, 1);
     expect(notifications, notificationsAtDispose);
     expect(source.document.revision, 1);
@@ -623,12 +627,7 @@ void main() {
 
     source.acceptRemoteDeletion();
 
-    await eventually(
-      () => expect(
-        source.saveState(editorRootPath).phase,
-        EditorSavePhase.deletedElsewhere,
-      ),
-    );
+    await eventually(() => expect(source.deletedElsewhere, isTrue));
     source.dispose();
   });
 

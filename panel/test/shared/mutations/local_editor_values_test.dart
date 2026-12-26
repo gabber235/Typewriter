@@ -51,7 +51,7 @@ void main() {
       reason: "the remote color survives, the drafted name wins",
     );
 
-    source.discardDraft();
+    source.discard();
     expect(workspace.state.editorValues, isEmpty);
   });
 }

@@ -38,18 +38,20 @@ void main() {
       );
       addTearDown(source.dispose);
       source.update(_title, skir.DataValue.wrapStringValue("Submitted"));
-      expect(await source.flush(), isA<MutationUncertain>());
+      await source.save();
+      expect(source.phase, isA<EditGroupUncertain<ValueEditDocument>>());
       source.update(_title, skir.DataValue.wrapStringValue("New draft"));
 
-      expect(await source.flush(), isA<MutationUncertain>());
-      source.discardDraft();
+      await source.save();
+      expect(source.phase, isA<EditGroupUncertain<ValueEditDocument>>());
+      source.discard();
       // Nothing the workspace still runs sends the save again or settles it.
       await pumpEventQueue();
       expect(
         source.value(_title).valueOrNull,
         skir.DataValue.wrapStringValue("Submitted"),
       );
-      expect(source.saveState(editorRootPath).canRetry, isFalse);
+      expect(source.workspace.canRetry(source.groupId), isFalse);
       expect(sends, 1);
     },
   );
@@ -81,10 +83,12 @@ void main() {
       await interaction.commit();
 
       expect(sends, 0);
-      expect(await source.flush(), isA<MutationInvalid>());
+      await source.save();
+      expect(source.phase, isA<EditGroupRejected<ValueEditDocument>>());
       expect(sends, 0);
       source.update(_title, skir.DataValue.wrapStringValue("Complete"));
-      expect(await source.flush(), isA<MutationSuccess>());
+      await source.save();
+      expect(source.hasWork, isFalse);
       expect(sends, 1);
     },
   );
@@ -120,7 +124,7 @@ void main() {
         returned.editor(target("org1")).value(_title).valueOrNull,
         skir.DataValue.wrapStringValue("Retained"),
       );
-      await source.flush();
+      await source.save();
       expect(source.hasWork, isFalse);
     },
   );

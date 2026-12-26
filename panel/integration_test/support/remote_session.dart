@@ -248,7 +248,7 @@ final class RemoteSession {
     if (staged is! EditStaged) {
       throw TestFailure("$username could not stage \"$label\": $staged");
     }
-    await editing.save(staged.group);
+    await editing.workspace.save(staged.group);
     await until(
       "$username's \"$label\" is saved",
       () => !editing.hasPendingWork,

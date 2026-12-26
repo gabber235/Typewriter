@@ -79,8 +79,7 @@ final class ResourceOperationRunner {
       (_router.navigationRevision == _navigation ||
           _navigating && _router.navigationRevision == _navigation + 1);
 
-  bool get mutationAllowed =>
-      isCurrent && workspace.state.available && (canMutate?.call() ?? true);
+  bool get mutationAllowed => isCurrent && (canMutate?.call() ?? true);
 
   Future<void> navigate(
     skir.ResourceId resource,

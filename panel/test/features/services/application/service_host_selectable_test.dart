@@ -245,7 +245,10 @@ void main() {
       final owner = panel.appliedEditor
         ..update(_realmPath, hostWorkload("RealmHosted", {"target": ""}));
 
-      expect(await panel.apply(owner), isA<MutationInvalid>());
+      expect(
+        await panel.apply(owner),
+        isA<EditGroupRejected<ValueEditDocument>>(),
+      );
       expect(panel.world.nats.requestsTo(_configureSubject), isEmpty);
     });
 
@@ -280,7 +283,7 @@ void main() {
       expect(owner.draftDiagnostics, isEmpty);
       expect(panel.world.nats.requestsTo(_configureSubject), isEmpty);
 
-      expect(await panel.apply(owner), isA<MutationSuccess>());
+      expect(await panel.apply(owner), isNull);
 
       expect(panel.world.nats.requestsTo(_configureSubject), hasLength(1));
       expect(
@@ -309,15 +312,21 @@ void main() {
         owner.draftDiagnostics.map((issue) => issue.path),
         contains(_enginePath.field("realm")),
       );
-      expect(await panel.apply(owner), isA<MutationInvalid>());
+      expect(
+        await panel.apply(owner),
+        isA<EditGroupRejected<ValueEditDocument>>(),
+      );
 
       owner
         ..update(_realmPath, hostWorkload("RealmHosted", {"target": "paper@*"}))
         ..update(_realmPath, hostWorkload("RealmDisabled"));
-      expect(await panel.apply(owner), isA<MutationInvalid>());
+      expect(
+        await panel.apply(owner),
+        isA<EditGroupRejected<ValueEditDocument>>(),
+      );
       expect(panel.world.nats.requestsTo(_configureSubject), isEmpty);
 
-      owner.discardDraft();
+      owner.discard();
       expect(owner.hasWork, isFalse);
     });
 
@@ -410,7 +419,7 @@ void main() {
           "realm": compatible.realmId.id,
         }),
       );
-      expect(await panel.apply(owner), isA<MutationSuccess>());
+      expect(await panel.apply(owner), isNull);
 
       expect(
         sent.lastOrNull?.execution.primaryEngine?.realm,

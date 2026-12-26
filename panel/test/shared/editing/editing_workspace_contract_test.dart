@@ -43,9 +43,7 @@ void main() {
     ),
     inspectActiveSave: (owner, group) {
       final value = ValueEditing.fromWorkspace(owner, group);
-      final status = value.saveState(editorRootPath);
-      expect(status.phase, EditorSavePhase.saving);
-      expect(status.diagnostics, isEmpty);
+      expect(value.phase, isA<EditGroupSaving<ValueEditDocument>>());
     },
   );
   editingWorkspaceContract<AuthoringDocument, RealmPreparedEdit>(

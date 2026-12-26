@@ -52,7 +52,6 @@ final class MutationSubmission<T> extends ChangeNotifier {
   /// Whether the request is on its way: being sent now, or unanswered and
   /// scheduled to be sent again on its own.
   bool get delivering => sending || _resend != null;
-  bool get unsettled => sending || _result is! SubmissionConfirmed<T>;
   bool get canReplay =>
       !sending &&
       _integrationError == null &&

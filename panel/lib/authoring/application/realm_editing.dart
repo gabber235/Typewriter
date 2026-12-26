@@ -28,7 +28,6 @@ final class RealmEditing implements Listenable {
   EditingState<AuthoringDocument> get state => workspace.state;
   AuthoringDocument get document => workspace.document;
   bool get hasPendingWork => workspace.hasPendingWork;
-  bool get isPreparing => workspace.isPreparing;
 
   /// Captures both sides without awaiting, so an autosave cannot split the pair.
   OperationWorkspaceCapture captureOperationContext() {
@@ -200,14 +199,7 @@ final class RealmEditing implements Listenable {
 
   void acceptConfirmed(AuthoringDocument observation) =>
       workspace.acceptConfirmed(observation);
-  void acceptFailure(Object error) => workspace.acceptFailure(error);
-  Future<void> save(EditGroupId id) => workspace.save(id);
-  Future<void> retry(EditGroupId id) => workspace.retry(id);
-  bool discard(EditGroupId id) => workspace.discard(id);
   bool disposeEmptyGroup(EditGroupId id) => workspace.disposeEmptyGroup(id);
-  bool canSave(EditGroupId id) => workspace.canSave(id);
-  bool canRetry(EditGroupId id) => workspace.canRetry(id);
-  bool canDiscard(EditGroupId id) => workspace.canDiscard(id);
   bool hasWorkFor(skir.ResourceId resource) => workspace.hasWorkFor(resource);
   Future<void> refreshConfirmed() => workspace.refreshConfirmed();
   @override

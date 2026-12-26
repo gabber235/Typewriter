@@ -196,7 +196,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
   bool canEdit(EditGroupId id) {
     final group = _groups[id];
     return !_closed &&
-        _state.available &&
         _state.working != null &&
         _state.confirmed != null &&
         model.sameContract(confirmed, document) &&
@@ -426,9 +425,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
   /// Hands over a failure to read the saved values; see [observe].
   void acceptFailure(Object error) => _add(_Input.failed(error));
 
-  /// Hands over that the editor contract is unavailable; see [observe].
-  void acceptUnavailable(Object error) => _add(_Input.unavailable(error));
-
   void _add(_Input<S> input) {
     if (!_closed) _inbox.add(input);
   }
@@ -436,7 +432,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
   void _receive(_Input<S> input) => switch (input) {
     _Observed(:final observation) => _admitConfirmed(observation),
     _Failed(:final error) => _fail(error),
-    _Unavailable(:final error) => _markUnavailable(error),
   };
 
   /// Admits a canonical observation and rebases pending local intent.
@@ -480,18 +475,8 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
       observation = admission.observation;
     }
     if (identical(observation, known) && _state.failure == null) return;
-    _state = _state.copyWith(
-      confirmed: observation,
-      failure: null,
-      available: true,
-    );
+    _state = _state.copyWith(confirmed: observation, failure: null);
     _rebuild();
-  }
-
-  void _markUnavailable(Object error) {
-    if (_closed) return;
-    _state = _state.copyWith(available: false, failure: error);
-    _notify();
   }
 
   void _fail(Object error) {
@@ -981,7 +966,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
   bool _canCapture(EditGroupId id) {
     final group = _groups[id];
     return !_closed &&
-        _state.available &&
         group != null &&
         (group.phase is EditGroupDirty<S> ||
             group.phase is EditGroupConflict<S> &&
@@ -992,7 +976,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
   bool canSave(EditGroupId id) =>
       _canCapture(id) ||
       !_closed &&
-          _state.available &&
           _groups[id]?.phase is EditGroupAwaitingDependency<S> &&
           _operations.any((operation) => operation.group == id);
   bool canRetry(EditGroupId id) =>
@@ -1268,7 +1251,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
         .where((operation) => operation.group == id)
         .toList();
     if (_closed ||
-        !_state.available ||
         owner == null ||
         selected.isEmpty ||
         owner.frozen.isNotEmpty ||
@@ -1338,7 +1320,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
         .toList();
     if (_closed ||
         _saving != null ||
-        !_state.available ||
         owner == null ||
         selected.isEmpty ||
         owner.frozen.isNotEmpty ||
@@ -1493,24 +1474,6 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
       if (_groups[other]?.phase is EditGroupDirty<S>) unawaited(save(other));
     }
     return true;
-  }
-
-  bool discardMatching(EditGroupId id, bool Function(E) matches) {
-    final owner = _groups[id];
-    if (_closed || owner == null) return false;
-    final removed = _operations
-        .where(
-          (operation) =>
-              operation.group == id &&
-              !owner.frozen.contains(operation.id) &&
-              matches(operation.edit),
-        )
-        .map((operation) => operation.id)
-        .toSet();
-    _operations.removeWhere((operation) => removed.contains(operation.id));
-    if (owner.frozen.isEmpty) owner.phase = const EditGroupPhase.dirty();
-    _rebuild();
-    return removed.isNotEmpty;
   }
 
   void replacePending(
@@ -1868,7 +1831,4 @@ sealed class _Input<S> with _$Input<S> {
 
   /// The saved values could not be read.
   const factory _Input.failed(Object error) = _Failed<S>;
-
-  /// The editor contract is unavailable, not only the saved values.
-  const factory _Input.unavailable(Object error) = _Unavailable<S>;
 }

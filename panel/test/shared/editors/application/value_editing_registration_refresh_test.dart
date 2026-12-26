@@ -53,7 +53,10 @@ void main() {
 
       expect(rebuilt.workspace, same(source.workspace));
       await eventually(
-        () => expect(source.contractReconciliationPending, isTrue),
+        () => expect(
+          source.phase,
+          isA<EditGroupContractChanged<ValueEditDocument>>(),
+        ),
       );
       expect(source.readOnly, isTrue);
       expect(
@@ -63,18 +66,6 @@ void main() {
       expect(
         source.value(_description).valueOrNull,
         skir.DataValue.wrapStringValue("Remote one"),
-      );
-
-      expect(source.reconcilePendingContract(), isTrue);
-      expect(source.contractReconciliationPending, isFalse);
-      expect(source.readOnly, isFalse);
-      expect(
-        source.value(_title).valueOrNull,
-        skir.DataValue.wrapStringValue("Draft"),
-      );
-      expect(
-        source.value(_description).valueOrNull,
-        skir.DataValue.wrapStringValue("Remote two"),
       );
     },
   );
@@ -92,10 +83,13 @@ void main() {
       document: _remoteTwo,
     ).acquire(workspace);
     await eventually(
-      () => expect(source.contractReconciliationPending, isTrue),
+      () => expect(
+        source.phase,
+        isA<EditGroupContractChanged<ValueEditDocument>>(),
+      ),
     );
 
-    expect(source.discardDraftAndAcceptPendingContract(), isTrue);
+    expect(source.discard(), isTrue);
     expect(source.hasWork, isFalse);
     expect(
       source.value(_title).valueOrNull,
@@ -104,36 +98,6 @@ void main() {
     expect(
       source.value(_description).valueOrNull,
       skir.DataValue.wrapStringValue("Remote two"),
-    );
-  });
-
-  test("unavailable contract preserves draft until retry succeeds", () async {
-    final workspace = testWorkSession();
-    final target = resourceTarget(_key, contract: "one", document: _remoteOne);
-    final resource = target.persistence as ScriptedValuePersistence;
-    final source = target.acquire(workspace);
-    holdValueLease(workspace, _key);
-    source
-      ..update(_title, skir.DataValue.wrapStringValue("Draft"))
-      ..markContractUnavailable("Catalog unavailable");
-
-    await eventually(() => expect(source.contractUnavailable, isTrue));
-    expect(source.readOnly, isTrue);
-    expect(
-      source.value(_title).valueOrNull,
-      skir.DataValue.wrapStringValue("Draft"),
-    );
-
-    resource.load = () async => FakeContractEditorSnapshot(
-      "one",
-      source.document.copyWith(revision: 2, readOnly: false, diagnostics: []),
-    );
-    expect(await source.retryContractRefresh(), isTrue);
-    expect(source.contractUnavailable, isFalse);
-    expect(source.readOnly, isFalse);
-    expect(
-      source.value(_title).valueOrNull,
-      skir.DataValue.wrapStringValue("Draft"),
     );
   });
 
@@ -187,11 +151,14 @@ void main() {
         skir.DataValue.wrapStringValue("Draft"),
       );
 
+      await source.save();
       expect(
-        await source.flush(),
-        isA<MutationInvalid>().having(
-          (invalid) => [
-            for (final diagnostic in invalid.diagnostics) diagnostic.message,
+        source.phase,
+        isA<EditGroupRejected<ValueEditDocument>>().having(
+          (phase) => [
+            for (final diagnostic
+                in (phase.cause! as EditPreparationFailure).diagnostics)
+              diagnostic.message,
           ],
           "messages",
           ["Current validation"],
@@ -199,7 +166,8 @@ void main() {
       );
       expect(newSends, 0);
       reject = false;
-      expect(await source.flush(), isA<MutationSuccess>());
+      await source.save();
+      expect(source.hasWork, isFalse);
       expect(oldSends, 0);
       expect(newSends, 1);
     },
@@ -218,7 +186,7 @@ void main() {
         return response.future;
       },
     ).hold(workspace)..update(_title, skir.DataValue.wrapStringValue("First"));
-    final pending = source.flush();
+    final pending = source.save();
     final captured = await sent.future;
     resourceTarget(
       _key,
@@ -230,10 +198,12 @@ void main() {
     ).acquire(workspace);
     response.complete(MutationSuccess(revision: 2, value: captured.rootValue));
 
-    expect(await pending, isA<MutationSuccess>());
+    await pending;
+    expect(source.hasWork, isFalse);
     expect(newSends, 0);
     source.update(_title, skir.DataValue.wrapStringValue("Second"));
-    expect(await source.flush(), isA<MutationSuccess>());
+    await source.save();
+    expect(source.hasWork, isFalse);
     expect(newSends, 1);
   });
 

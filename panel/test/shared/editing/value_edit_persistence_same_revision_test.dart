@@ -40,22 +40,22 @@ void main() {
     );
     source.update(_title, skir.DataValue.wrapStringValue("Red"));
 
-    expect(await source.flush(), isA<MutationUnavailable>());
+    await source.save();
     expect(source.document.confirmedValue, titleValue("Green"));
     expect(
       source.value(_title).valueOrNull,
       skir.DataValue.wrapStringValue("Red"),
     );
     expect(source.hasWork, isTrue);
-    expect(source.saveState(_title).phase, EditorSavePhase.conflict);
+    expect(source.phase, isA<EditGroupConflict<ValueEditDocument>>());
     expect(sends, 0);
 
-    source.discardDraft();
+    source.discard();
     expect(source.document.confirmedValue, titleValue("Green"));
     expect(
       source.value(_title).valueOrNull,
       skir.DataValue.wrapStringValue("Green"),
     );
-    expect(source.saveState(_title).phase, EditorSavePhase.idle);
+    expect(source.hasWork, isFalse);
   });
 }
