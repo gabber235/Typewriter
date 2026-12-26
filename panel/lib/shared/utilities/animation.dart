@@ -9,15 +9,6 @@ extension AnimationExtension on Animate {
     begin: 1,
     end: 1.05,
   );
-
-  /// Applies the small rotation used to signal a hovered element.
-  Animate hoverRotate(bool isHovered) => rotate(
-    duration: 300.ms,
-    delay: isHovered ? 50.ms : 0.ms,
-    curve: Curves.easeInOutQuad,
-    begin: 0,
-    end: 0.005,
-  );
 }
 
 /// Adds curve composition to Flutter tweens.

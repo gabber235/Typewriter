@@ -57,9 +57,6 @@ class SortedLogicalKeyActivator
   List<LogicalKeyboardKey> get orderedKeys =>
       List<LogicalKeyboardKey>.unmodifiable(_orderedKeys);
 
-  /// Returns a copy of the logical keys (order not guaranteed).
-  Set<LogicalKeyboardKey> get keys => Set<LogicalKeyboardKey>.from(_keySet);
-
   void _validateUnique() {
     assert(
       _orderedKeys.length == _orderedKeys.toSet().length,
@@ -204,7 +201,4 @@ extension ShortcutActivatorX on ShortcutActivator {
     SortedLogicalKeyActivator(:final orderedKeys) => orderedKeys.toList(),
     _ => throw UnsupportedError("Unsupported shortcut type $runtimeType"),
   };
-
-  /// The number of keys represented by this activator.
-  int get length => keys.length;
 }

@@ -66,12 +66,6 @@ class Selection extends _$Selection {
   }
 }
 
-/// Whether at least one identifier is selected.
-@riverpod
-bool hasSelection(Ref ref) {
-  return ref.watch(selectionProvider).isNotEmpty;
-}
-
 /// Whether [selectable] is in the canonical selection.
 @riverpod
 bool isSelected(Ref ref, SelectableIdentifier selectable) {

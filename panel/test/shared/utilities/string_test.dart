@@ -57,28 +57,6 @@ void main() {
       });
     });
 
-    group("asInt", () {
-      test("parses valid integer string", () {
-        expect("42".asInt, 42);
-      });
-
-      test("parses negative integer", () {
-        expect("-10".asInt, -10);
-      });
-
-      test("returns null for invalid string", () {
-        expect("abc".asInt, isNull);
-      });
-
-      test("returns null for empty string", () {
-        expect("".asInt, isNull);
-      });
-
-      test("returns null for floating point", () {
-        expect("3.14".asInt, isNull);
-      });
-    });
-
     group("nullIfEmpty", () {
       test("returns null for empty string", () {
         expect("".nullIfEmpty, isNull);
@@ -90,20 +68,6 @@ void main() {
 
       test("returns whitespace string unchanged", () {
         expect(" ".nullIfEmpty, " ");
-      });
-    });
-
-    group("join", () {
-      test("returns other when base is empty", () {
-        expect("".join("world"), "world");
-      });
-
-      test("joins with dot separator", () {
-        expect("hello".join("world"), "hello.world");
-      });
-
-      test("handles empty other", () {
-        expect("hello".join(""), "hello.");
       });
     });
   });

@@ -4,9 +4,8 @@
 /// expose one unambiguous namespace. Skir remains a separate named import.
 library;
 
-import "dart:async" show AsyncError, Future;
+import "dart:async" show AsyncError;
 
-import "package:http/http.dart" show read;
 import "package:material_ui/material_ui.dart"
     show ElevatedButton, FilledButton, OutlinedButton, TextButton;
 import "package:nats_core/nats_core.dart"
@@ -14,10 +13,9 @@ import "package:nats_core/nats_core.dart"
         NatsClosed,
         NatsConnected,
         NatsConnecting,
-        NatsMessage,
         NatsReconnecting,
         NatsSubscription;
-import "package:petitparser/petitparser.dart" show Parser, any, anyOf;
+import "package:petitparser/petitparser.dart" show Parser, any;
 import "package:responsive_framework/responsive_framework.dart" show Breakpoint;
 import "package:rive/rive.dart" show Factory, File;
 
@@ -53,9 +51,7 @@ export "package:cupertino_ui/cupertino_ui.dart"
 export "package:dart_casing/dart_casing.dart";
 export "package:dartastic_opentelemetry/dartastic_opentelemetry.dart"
     hide Client, Service, View;
-export "package:dotted_border/dotted_border.dart";
 export "package:duration/duration.dart";
-export "package:expandable_page_view/expandable_page_view.dart";
 export "package:flutter/foundation.dart";
 export "package:flutter/gestures.dart";
 export "package:flutter/rendering.dart" hide Selectable;
@@ -112,9 +108,7 @@ export "package:oidc/oidc.dart";
 export "package:oidc_default_store/oidc_default_store.dart";
 export "package:okcolor/models/extensions.dart";
 export "package:petitparser/debug.dart";
-export "package:petitparser/petitparser.dart"
-    hide Context, any, anyOf, epsilon, ref;
-export "package:pub_semver/pub_semver.dart";
+export "package:petitparser/petitparser.dart" hide Context, any, anyOf, ref;
 export "package:responsive_framework/responsive_framework.dart" hide Breakpoint;
 export "package:rive/rive.dart"
     hide
@@ -150,8 +144,6 @@ typedef CoreNatsConnecting = NatsConnecting;
 
 typedef CoreNatsReconnecting = NatsReconnecting;
 
-typedef CoreNatsMessage = NatsMessage;
-
 typedef CoreNatsSubscription = NatsSubscription;
 
 typedef ResponsiveBreakpoint = Breakpoint;
@@ -168,19 +160,6 @@ typedef RiveFactory = Factory;
 
 typedef RiveFile = File;
 
-/// Matches one of the supplied characters in a query parser.
-const Parser<String> Function(
-  String chars, {
-  String? message,
-  bool ignoreCase,
-  bool unicode,
-})
-anyOfCharacters = anyOf;
-
 /// Matches a single character in a query parser.
 const Parser<String> Function({String message, bool unicode}) anyCharacter =
     any;
-
-/// Reads an HTTP response without colliding with provider read methods.
-const Future<String> Function(Uri url, {Map<String, String>? headers})
-httpRead = read;

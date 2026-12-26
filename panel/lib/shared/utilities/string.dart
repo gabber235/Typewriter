@@ -17,15 +17,7 @@ extension StringX on String {
     return split(".").map(Casing.titleCase).join(" | ").titleCase();
   }
 
-  int? get asInt => int.tryParse(this);
-
   String? get nullIfEmpty => isEmpty ? null : this;
-
-  /// Appends a dot separated path, omitting the separator when this is empty.
-  String join(String other) {
-    if (isEmpty) return other;
-    return "$this.$other";
-  }
 
   /// Replaces [prefix] only when it occurs at the start of this string.
   String replacePrefix(

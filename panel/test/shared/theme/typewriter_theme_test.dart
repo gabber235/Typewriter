@@ -66,13 +66,19 @@ void main() {
           );
           expect(
             style.overlayColor!.resolve({WidgetState.hovered}),
-            brand.withValues(alpha: theme.states.hoverOpacity),
+            brand.withValues(
+              alpha: theme.extension<TypewriterStateTokens>()!.hoverOpacity,
+            ),
           );
         }
         expect(outlined.side!.resolve(enabled)!.color, action);
         expect(
           outlined.side!.resolve(disabled)!.color,
-          brand.withValues(alpha: theme.states.disabledContainerOpacity),
+          brand.withValues(
+            alpha: theme
+                .extension<TypewriterStateTokens>()!
+                .disabledContainerOpacity,
+          ),
         );
         for (final style in [
           theme.filledButtonTheme.style!,
@@ -119,7 +125,7 @@ void main() {
           Brightness.dark => const Color(0xFF70C6FF),
         };
         expect(theme.colors.focusRing, ring);
-        expect(theme.states.focusRing, ring);
+        expect(theme.extension<TypewriterStateTokens>()!.focusRing, ring);
         expect(theme.colors.border, isNot(ring));
       });
 
@@ -155,7 +161,7 @@ void main() {
       });
 
       test("state precedence and disabled behavior are stable", () {
-        final states = theme.states;
+        final states = theme.extension<TypewriterStateTokens>()!;
         final color = theme.colors.brand;
         expect(
           states.layer(color, {WidgetState.disabled, WidgetState.pressed}),

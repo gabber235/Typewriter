@@ -27,9 +27,7 @@ dependencies:
       ref: 20f25dac81b97ce5f42179ae0cf60e6e7b770c6a
       path: packages/nats_jetstream
   dartastic_opentelemetry: ^1.1.0-beta.17
-  dotted_border: ^3.1.0
   duration: ^4.0.3
-  expandable_page_view: ^1.3.1
   flutter_animate: ^4.5.2
   flutter_hooks: ^0.21.4
   flutter_reorderable_grid_view: ^5.10.0
@@ -49,7 +47,6 @@ dependencies:
   oidc_default_store: ^2.0.0
   okcolor: ^1.1.0
   petitparser: ^7.1.0
-  pub_semver: ^2.2.1
   responsive_framework: ^1.5.1
   rive: ^0.14.11
   riverpod_annotation: 4.0.8

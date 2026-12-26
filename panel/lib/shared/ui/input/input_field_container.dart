@@ -1,8 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Decides whether a key event should be consumed before it reaches the input.
-typedef KeyEventBlocker = bool Function(BuildContext context, KeyEvent event);
-
 /// Coordinates the inner and surrounding focus nodes used by an input field.
 ///
 /// The creator must dispose the controller. The default constructor owns both

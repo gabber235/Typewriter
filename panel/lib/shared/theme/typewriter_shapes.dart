@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Shared corner radii and shapes for panel components.
 ///
 /// The three radius levels are theme extensions so widgets use one coherent
-/// shape vocabulary. [pill] and [circle] cover controls whose geometry is
+/// shape vocabulary. [pill] covers controls whose geometry is
 /// semantic rather than part of the radius scale.
 @immutable
 class TypewriterShapes extends ThemeExtension<TypewriterShapes> {
@@ -25,7 +25,6 @@ class TypewriterShapes extends ThemeExtension<TypewriterShapes> {
   RoundedRectangleBorder get largeShape =>
       RoundedRectangleBorder(borderRadius: largeBorderRadius);
   StadiumBorder get pill => const StadiumBorder();
-  CircleBorder get circle => const CircleBorder();
 
   @override
   TypewriterShapes copyWith({double? small, double? medium, double? large}) =>

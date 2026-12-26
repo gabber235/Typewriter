@@ -1,8 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Builds one item in a selector content surface.
-typedef SelectorItemBuilder<T> = Widget Function(T item);
-
 /// Builds selector contents and closes the owning popup through [onSelect].
 typedef SelectorContentBuilder<T> = Widget Function(
   List<T> items,

@@ -1,4 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/src/shared/sample_colors.dart";
 
 const List<String> _roleSuggestionValues = ["admin", "editor", "viewer"];
 const List<String> _statusSuggestionValues = ["active", "archived", "draft"];
@@ -10,13 +11,13 @@ final List<QuerySelectorDefinition> mockQuerySelectors = [
     key: "#",
     multiplicity: QueryMultiplicity.single,
     value: QuerySelectorValue.enumValue(_typeSuggestionValues),
-    color: safeColors[4],
+    color: sampleColors[4],
   ),
   KeyValueSelectorDefinition(
     id: "user",
     key: "@",
     value: QuerySelectorValue.enumValue(_roleSuggestionValues),
-    color: safeColors[6],
+    color: sampleColors[6],
   ),
   KeyValueSelectorDefinition(id: "free", key: "~"),
   KeyValueSelectorDefinition(
@@ -28,26 +29,26 @@ final List<QuerySelectorDefinition> mockQuerySelectors = [
     id: "id",
     key: "id:",
     multiplicity: QueryMultiplicity.single,
-    color: safeColors[7],
+    color: sampleColors[7],
   ),
   KeyValueSelectorDefinition(
     id: "role",
     key: "role:",
     value: QuerySelectorValue.enumValue(_roleSuggestionValues),
-    color: safeColors[6],
+    color: sampleColors[6],
   ),
   KeyValueSelectorDefinition(
     id: "status",
     key: "status:",
     value: QuerySelectorValue.enumValue(_statusSuggestionValues),
-    color: safeColors[8],
+    color: sampleColors[8],
   ),
   KeyValueSelectorDefinition(
     id: "type",
     key: "type:",
     multiplicity: QueryMultiplicity.single,
     value: QuerySelectorValue.enumValue(_typeSuggestionValues),
-    color: safeColors[4],
+    color: sampleColors[4],
   ),
 ];
 

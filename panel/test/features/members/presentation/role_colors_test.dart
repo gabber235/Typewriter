@@ -6,7 +6,7 @@ import "package:typewriter_testkit/testing.dart";
 
 void main() {
   final roles = [
-    for (final (index, color) in safeColors.indexed)
+    for (final (index, color) in sampleColors.indexed)
       role("role$index", name: "Role $index", color: color),
   ];
 
@@ -94,10 +94,10 @@ void main() {
       final protected = role(
         "owner",
         name: "Owner",
-        color: safeColors.first,
+        color: sampleColors.first,
         assignable: false,
       );
-      final unselected = role("guest", name: "Guest", color: safeColors.last);
+      final unselected = role("guest", name: "Guest", color: sampleColors.last);
       await tester.pumpPanel(
         [if (isDark) dark],
         at: PanelLocation.component(

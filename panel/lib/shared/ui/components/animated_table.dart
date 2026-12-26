@@ -8,12 +8,6 @@ typedef AnimatedTableRowBuilder = TableRow Function(
   Animation<double> animation,
 );
 
-/// Builds a row that remains available while its removal animation reverses.
-typedef AnimatedTableRemovedRowBuilder = TableRow Function(
-  BuildContext context,
-  Animation<double> animation,
-);
-
 /// Builds the transition applied independently to each cell or empty state.
 typedef AnimatedTableTransitionBuilder = Widget Function(
   BuildContext context,

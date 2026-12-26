@@ -134,7 +134,7 @@ class _SimpleNode<D extends GraphDragData> extends HookWidget {
               style: TextStyle(
                 color: color,
                 letterSpacing: 1.5,
-                fontVariations: [extraBoldWeight],
+                fontVariations: [const FontVariation("wght", 800)],
               ),
             ),
           ),

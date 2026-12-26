@@ -5,30 +5,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 part "join_codes.freezed.dart";
 part "join_codes.g.dart";
 
-/// Local expiry of an organization owned invitation code.
-///
-/// The service owns creation, expiration, consumption, and revocation. A null
-/// [skir.JoinCode.expiresAt] is the explicit never expires state, not an
-/// unknown timestamp. An empty auto accept role list means the code follows
-/// the approval flow.
-extension JoinCodeExpiry on skir.JoinCode {
-  /// Time remaining at read time, clamped to zero after expiration.
-  Duration? get remainingDuration {
-    if (expiresAt == null) return null;
-    final remaining = expiresAt!.difference(clock.now());
-    return remaining.isNegative ? Duration.zero : remaining;
-  }
-
-  /// Whether the service timestamp has passed according to the local clock.
-  bool get isExpired {
-    if (expiresAt == null) return false;
-    return remainingDuration == Duration.zero;
-  }
-
-  /// Whether this code has the explicit no expiration policy.
-  bool get neverExpires => expiresAt == null;
-}
-
 /// The two expiration policies accepted by join code generation.
 ///
 /// [never] creates a code without an expiry. [duration] is validated by the
@@ -126,16 +102,4 @@ List<skir.JoinCode> _reduceJoinCodes(
         current.where((code) => code.code != value).toList(),
     };
   });
-}
-
-/// Derives the number of currently usable codes from the live projection.
-///
-/// Loading and error states intentionally report zero because this value is a
-/// navigation badge, not an authority for whether generation or revocation is
-/// allowed. Display time filters the authoritative projection without writing
-/// to its sequence state.
-@riverpod
-int joinCodeCount(Ref ref) {
-  final codes = ref.watch(visibleOrganizationJoinCodesProvider);
-  return codes.maybeWhen(data: (data) => data.length, orElse: () => 0);
 }

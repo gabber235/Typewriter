@@ -7,9 +7,6 @@
 /// edited.
 library;
 
-import "skirout/editor/v1/authoring.dart"
-    show ArgumentLocation, ArgumentLocation_mutable, ArgumentLocation_orMutable;
-
 export "package:skir_client/skir_client.dart" hide Service;
 
 export "../operations/portable_operation_runtime.dart" hide ByteString;
@@ -66,8 +63,3 @@ export "skirout/service/v1/registration.dart";
 export "skirout/service/v1/service.dart";
 export "skirout/service/v1/status.dart";
 export "skirout/service/v1/topology.dart";
-
-/// Authoring argument placement, distinct from diagnostic argument locations.
-typedef AuthoringArgumentLocation = ArgumentLocation;
-typedef AuthoringArgumentLocationMutable = ArgumentLocation_mutable;
-typedef AuthoringArgumentLocationOrMutable = ArgumentLocation_orMutable;

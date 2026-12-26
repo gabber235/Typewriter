@@ -1,21 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Accent palette for user selectable labels.
-///
-/// Choose a foreground with [ColorExtension.on] when using these as backgrounds.
-const safeColors = <Color>[
-  Colors.pinkAccent,
-  Colors.redAccent,
-  Colors.orange,
-  Colors.amber,
-  Color(0xFF5fc062),
-  Color(0xFF02c486),
-  Color(0xFF09b2fe),
-  Colors.blueAccent,
-  Color(0xFF967bfa),
-  Colors.purpleAccent,
-];
-
 double _contrastRatio(Color first, Color second) {
   final firstLuminance = first.computeLuminance() + 0.05;
   final secondLuminance = second.computeLuminance() + 0.05;
