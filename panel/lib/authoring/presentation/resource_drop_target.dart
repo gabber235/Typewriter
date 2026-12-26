@@ -398,63 +398,49 @@ class DropChooser extends StatelessWidget {
   final ValueChanged<DropOffer?> onChoose;
 
   @override
-  Widget build(BuildContext context) => Shortcuts(
-    // Web platform defaults map arrow keys to scrolling, so the chooser binds
-    // them to focus traversal itself.
-    shortcuts: const {
-      SingleActivator(LogicalKeyboardKey.escape): DismissIntent(),
-      SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(
-        TraversalDirection.down,
+  Widget build(BuildContext context) => RegisteredActionShortcuts(
+    shortcuts: [
+      ActionShortcut(
+        command: NavigationCommands.dismiss,
+        priority: 0,
+        onInvoke: (_) => onChoose(null),
       ),
-      SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(
-        TraversalDirection.up,
-      ),
-    },
-    child: Actions(
-      actions: {
-        DismissIntent: CallbackAction<DismissIntent>(
-          onInvoke: (_) {
-            onChoose(null);
-            return null;
-          },
-        ),
-      },
-      child: FocusTraversalGroup(
-        child: Material(
-          elevation: 8,
-          borderRadius: context.shapes.mediumBorderRadius,
-          clipBehavior: Clip.antiAlias,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 200, maxWidth: 320),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    context.spacing.space3,
-                    context.spacing.space2,
-                    context.spacing.space3,
-                    context.spacing.space1,
-                  ),
-                  child: Text(
-                    "Drop to",
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: context.colors.contentDisabled),
-                  ),
+    ],
+    child: FocusTraversalGroup(
+      child: Material(
+        elevation: 8,
+        borderRadius: context.shapes.mediumBorderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 200, maxWidth: 320),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  context.spacing.space3,
+                  context.spacing.space2,
+                  context.spacing.space3,
+                  context.spacing.space1,
                 ),
-                for (final (index, offer) in offers.indexed)
-                  MenuItemButton(
-                    autofocus: index == 0,
-                    leadingIcon: offer.icon.isEmpty
-                        ? null
-                        : Icones(offer.icon, size: 18),
-                    onPressed: () => onChoose(offer),
-                    child: Text(offer.label),
-                  ),
-                SizedBox(height: context.spacing.space1),
-              ],
-            ),
+                child: Text(
+                  "Drop to",
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: context.colors.contentDisabled),
+                ),
+              ),
+              for (final (index, offer) in offers.indexed)
+                MenuItemButton(
+                  autofocus: index == 0,
+                  leadingIcon: offer.icon.isEmpty
+                      ? null
+                      : Icones(offer.icon, size: 18),
+                  onPressed: () => onChoose(offer),
+                  child: Text(offer.label),
+                ),
+              SizedBox(height: context.spacing.space1),
+            ],
           ),
         ),
       ),

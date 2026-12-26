@@ -62,26 +62,20 @@ class BulkMemberActions extends HookConsumerWidget {
       shortcuts: [
         if (bulkRoles.value.isNotEmpty && !isApplying.value)
           ActionShortcut(
-            id: "apply_bulk_member_roles",
+            command: ItemCommands.mainAction,
             label: "Apply roles",
-            description: "Apply roles to selected members",
-            activators: const [SingleActivator(LogicalKeyboardKey.keyA)],
             priority: 2,
             onInvoke: (_) => applyRoles(),
           ),
-        ActionShortcut.intent(
-          id: "remove_bulk_members_key",
+        ActionShortcut(
+          command: ItemCommands.delete,
           label: "Remove members",
-          description: "Remove selected members",
-          intent: DeleteIntent,
           priority: 2,
           onInvoke: (_) => onRemove(),
         ),
-        ActionShortcut.intent(
-          id: "clear_bulk_members",
+        ActionShortcut(
+          command: NavigationCommands.dismiss,
           label: "Clear selection",
-          description: "Clear selected members",
-          intent: DismissIntent,
           priority: 2,
           onInvoke: (_) => onClearSelection(),
         ),

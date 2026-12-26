@@ -16,15 +16,13 @@ Widget contextMenuRegionUseCase(BuildContext context) {
             label: "Open",
             icon: const Icon(Icons.open_in_new),
             onPressed: () {},
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.enter)],
+            command: ItemCommands.mainAction,
           ),
           MenuItem(
-            label: "Duplicate",
+            label: "Copy",
             icon: const Icon(Icons.copy),
             onPressed: () {},
-            shortcuts: const [
-              SingleActivator(LogicalKeyboardKey.keyD, meta: true),
-            ],
+            command: ItemCommands.copy,
           ),
           MenuItem.submenu(
             label: "Move to",
@@ -41,7 +39,7 @@ Widget contextMenuRegionUseCase(BuildContext context) {
             icon: const Icon(Icons.delete_outline),
             color: Colors.red,
             onPressed: () {},
-            shortcuts: const [SingleActivator(LogicalKeyboardKey.delete)],
+            command: ItemCommands.delete,
           ),
         ],
         child: const Card(

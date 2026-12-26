@@ -55,46 +55,36 @@ class MemberTabletCard extends HookConsumerWidget {
           headerBuilder: (context, animation) {
             return ManagedActionSet(
               shortcuts: [
-                ActionShortcut.intent(
-                  id: "select_member_${member.userId}",
+                ActionShortcut(
+                  command: ItemCommands.activate,
                   label: "Select member",
-                  description: "Toggle selection for this member",
-                  intent: ActivateIntent,
                   priority: 1,
                   onInvoke: (_) => onSelectionChanged(!isSelected),
                 ),
-                ActionShortcut.intent(
-                  id: "select_all_members_${member.userId}",
+                ActionShortcut(
+                  command: ItemCommands.selectAll,
                   label: "Select all members",
-                  description: "Select all visible members",
-                  intent: ActivateAllIntent,
                   priority: 1,
                   onInvoke: (_) => onSelectAll(),
                 ),
                 if (hasSelection)
-                  ActionShortcut.intent(
-                    id: "clear_member_selection_${member.userId}",
+                  ActionShortcut(
+                    command: NavigationCommands.dismiss,
                     label: "Clear selection",
-                    description: "Clear selected members",
-                    intent: DismissIntent,
                     priority: 1,
                     onInvoke: (_) {
                       onClearSelection();
                     },
                   ),
                 ActionShortcut(
-                  id: "expand_member_${member.userId}",
+                  command: ItemCommands.showDetails,
                   label: "Toggle details",
-                  description: "Toggle member details",
-                  activators: const [SingleActivator(LogicalKeyboardKey.space)],
                   priority: 1,
                   onInvoke: (_) => expansibleController.toggle(),
                 ),
-                ActionShortcut.intent(
-                  id: "remove_member_key_${member.userId}",
+                ActionShortcut(
+                  command: ItemCommands.delete,
                   label: "Remove member",
-                  description: "Remove this member",
-                  intent: DeleteIntent,
                   priority: 1,
                   onInvoke: (_) => hasSelection && isSelected
                       ? onRemoveSelection()

@@ -60,7 +60,6 @@ class Selector extends HookConsumerWidget {
     required this.focusNode,
     this.onFocusChange,
     this.onDoubleTap,
-    this.shortcuts = const {},
     super.key,
   });
 
@@ -81,10 +80,6 @@ class Selector extends HookConsumerWidget {
 
   /// Optional callback for a double tap without changing selection semantics.
   final VoidCallback? onDoubleTap;
-
-  /// Item specific intents that take precedence over closed menu traversal.
-  /// Descendant controls and an open menu retain their closer shortcut scopes.
-  final Map<ShortcutActivator, Intent> shortcuts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -213,63 +208,64 @@ class Selector extends HookConsumerWidget {
               ),
               child: SelectableScope(
                 id: selectableId,
-                child: FocusableActionDetector(
-                  focusNode: focusNode,
-                  shortcuts: {
-                    ...shortcuts,
-                    const SingleActivator(LogicalKeyboardKey.contextMenu):
-                        const SelectorContextMenuIntent(),
-                    const SingleActivator(LogicalKeyboardKey.f10, shift: true):
-                        const SelectorContextMenuIntent(),
-                  },
-                  onShowHoverHighlight: (hover) => isHovered.value = hover,
-                  mouseCursor: SystemMouseCursors.click,
-                  actions: {
-                    SelectorContextMenuIntent:
-                        CallbackAction<SelectorContextMenuIntent>(
-                          onInvoke: (_) {
-                            final anchor = anchorKey.currentContext
-                                ?.findRenderObject();
-                            if (anchor is RenderBox && anchor.attached) {
-                              activateContext(
-                                anchor.localToGlobal(
-                                  anchor.size.center(Offset.zero),
-                                ),
-                              );
-                            }
-                            return null;
-                          },
-                        ),
-                    ActivateIntent: CallbackAction(onInvoke: (_) => activate()),
-                    ActivateAllIntent: CallbackAction(
+                child: RegisteredActionShortcuts(
+                  shortcuts: [
+                    ActionShortcut(
+                      command: ItemCommands.openMenu,
+                      priority: 0,
+                      onInvoke: (_) {
+                        final anchor = anchorKey.currentContext
+                            ?.findRenderObject();
+                        if (anchor is RenderBox && anchor.attached) {
+                          activateContext(
+                            anchor.localToGlobal(
+                              anchor.size.center(Offset.zero),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    ActionShortcut(
+                      command: ItemCommands.addToSelection,
+                      priority: 0,
                       onInvoke: (_) => activate(isMultiSelect: true),
                     ),
-                  },
-                  child: PixelScaleTransition(
-                    pixelScale: TweenSequence<double>([
-                      TweenSequenceItem<double>(
-                        tween: Tween<double>(
-                          begin: 0,
-                          end: 15,
-                        ).curved(Curves.easeInOutCubicEmphasized),
-                        weight: .5,
+                  ],
+                  child: FocusableActionDetector(
+                    focusNode: focusNode,
+                    onShowHoverHighlight: (hover) => isHovered.value = hover,
+                    mouseCursor: SystemMouseCursors.click,
+                    actions: {
+                      ActivateIntent: CallbackAction(
+                        onInvoke: (_) => activate(),
                       ),
-                      TweenSequenceItem<double>(
-                        tween: Tween<double>(
-                          begin: 15,
-                          end: 0,
-                        ).curved(Curves.easeInOut),
-                        weight: .5,
+                    },
+                    child: PixelScaleTransition(
+                      pixelScale: TweenSequence<double>([
+                        TweenSequenceItem<double>(
+                          tween: Tween<double>(
+                            begin: 0,
+                            end: 15,
+                          ).curved(Curves.easeInOutCubicEmphasized),
+                          weight: .5,
+                        ),
+                        TweenSequenceItem<double>(
+                          tween: Tween<double>(
+                            begin: 15,
+                            end: 0,
+                          ).curved(Curves.easeInOut),
+                          weight: .5,
+                        ),
+                      ]).animate(focusAnimation),
+                      child: HookBuilder(
+                        builder: (context) {
+                          return builder(
+                            isSelected,
+                            isFocused.value,
+                            isHovered.value,
+                          );
+                        },
                       ),
-                    ]).animate(focusAnimation),
-                    child: HookBuilder(
-                      builder: (context) {
-                        return builder(
-                          isSelected,
-                          isFocused.value,
-                          isHovered.value,
-                        );
-                      },
                     ),
                   ),
                 ),

@@ -34,84 +34,79 @@ class _MultiselectDropdownView<T extends Object> extends StatelessWidget {
         childFocusNode: controller.focusNode,
         onClose: controller.surroundingFocusNode.requestFocus,
         crossAxisUnconstrained: false,
-        child: Actions(
-          actions: {
-            _NextIntent: CallbackAction<_NextIntent>(
+        child: RegisteredActionShortcuts(
+          shortcuts: [
+            ActionShortcut(
+              command: NavigationCommands.next,
+              priority: 0,
               onInvoke: (_) => controller.next(),
             ),
-            _PreviousIntent: CallbackAction<_PreviousIntent>(
+            ActionShortcut(
+              command: NavigationCommands.previous,
+              priority: 0,
               onInvoke: (_) => controller.previous(),
             ),
-            _EnterIntent: CallbackAction<_EnterIntent>(
-              onInvoke: (_) {
-                controller.enter();
-                return null;
+            ActionShortcut.direction(
+              command: FieldCommands.highlightResult,
+              priority: 0,
+              onDirection: (_, direction) => direction == TraversalDirection.up
+                  ? controller.previous()
+                  : controller.next(),
+            ),
+            ActionShortcut(
+              command: FieldCommands.useResult,
+              priority: 0,
+              onInvoke: (_) => controller.enter(),
+            ),
+            // The menu around the field would take these to move its focus.
+            ActionShortcut.direction(
+              command: FieldCommands.moveCaret,
+              priority: 0,
+              onDirection: (_, direction) {
+                final field = controller.focusNode.context;
+                if (field == null) return;
+                Actions.invoke(
+                  field,
+                  ExtendSelectionByCharacterIntent(
+                    forward: direction == TraversalDirection.right,
+                    collapseSelection: true,
+                  ),
+                );
               },
             ),
-          },
-          child: Shortcuts(
-            shortcuts: {
-              for (final shortcut in shortcutsFor(PreviousFocusIntent))
-                shortcut: _PreviousIntent(),
-              for (final shortcut in shortcutsFor(NextFocusIntent))
-                shortcut: _NextIntent(),
-              for (final shortcut in shortcutsForIntent<DirectionalFocusIntent>(
-                (intent) => intent.direction == TraversalDirection.up,
-              ))
-                shortcut: _PreviousIntent(),
-              for (final shortcut in shortcutsForIntent<DirectionalFocusIntent>(
-                (intent) => intent.direction == TraversalDirection.down,
-              ))
-                shortcut: _NextIntent(),
-              SingleActivator(LogicalKeyboardKey.enter): _EnterIntent(),
-              SingleActivator(
-                LogicalKeyboardKey.arrowLeft,
-              ): ExtendSelectionByCharacterIntent(
-                forward: false,
-                collapseSelection: true,
-              ),
-              SingleActivator(
-                LogicalKeyboardKey.arrowRight,
-              ): ExtendSelectionByCharacterIntent(
-                forward: true,
-                collapseSelection: true,
-              ),
-            },
-            child: TextField(
-              key: controller.anchorKey,
-              focusNode: controller.focusNode,
-              controller: controller.textController,
-              enabled: dropdown.enabled,
-              // Prevent selecting all text when focus is reparented on rebuild.
-              selectAllOnFocus: false,
-              inputFormatters: [
-                FilteringTextInputFormatter.singleLineFormatter,
-              ],
-              decoration: InputDecoration(
-                hintText: dropdown.placeholder,
-                suffixIcon: Padding(
-                  padding: controller.isCollapsed
-                      ? EdgeInsets.zero
-                      : EdgeInsets.all(context.spacing.space1),
-                  child: Icon(
-                    controller.menuController.isOpen
-                        ? Icons.arrow_drop_up
-                        : Icons.arrow_drop_down,
-                  ),
+          ],
+          child: TextField(
+            key: controller.anchorKey,
+            focusNode: controller.focusNode,
+            controller: controller.textController,
+            enabled: dropdown.enabled,
+            // Prevent selecting all text when focus is reparented on rebuild.
+            selectAllOnFocus: false,
+            inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+            decoration: InputDecoration(
+              hintText: dropdown.placeholder,
+              suffixIcon: Padding(
+                padding: controller.isCollapsed
+                    ? EdgeInsets.zero
+                    : EdgeInsets.all(context.spacing.space1),
+                child: Icon(
+                  controller.menuController.isOpen
+                      ? Icons.arrow_drop_up
+                      : Icons.arrow_drop_down,
                 ),
-                isCollapsed: false,
-                isDense: false,
-                visualDensity: VisualDensity.comfortable,
-                contentPadding: EdgeInsets.all(context.spacing.space3),
               ),
-              keyboardType: TextInputType.text,
-              style: Theme.of(context).textTheme.bodyMedium!
-                  .copyWith(height: 1.7),
-              maxLines: null,
-              onEditingComplete: controller.enter,
-              onChanged: (_) => controller.menuController.open(),
-              onTap: dropdown.enabled ? controller.menuController.open : null,
+              isCollapsed: false,
+              isDense: false,
+              visualDensity: VisualDensity.comfortable,
+              contentPadding: EdgeInsets.all(context.spacing.space3),
             ),
+            keyboardType: TextInputType.text,
+            style: Theme.of(context).textTheme.bodyMedium!
+                .copyWith(height: 1.7),
+            maxLines: null,
+            onEditingComplete: controller.enter,
+            onChanged: (_) => controller.menuController.open(),
+            onTap: dropdown.enabled ? controller.menuController.open : null,
           ),
         ),
       ),

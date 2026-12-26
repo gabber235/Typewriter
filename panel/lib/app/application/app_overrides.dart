@@ -10,6 +10,9 @@ List<Override> appOverrides() => [
   interactionSuspendedProvider.overrideWith(
     (ref) => ref.watch(realmInteractionProvider).suspended,
   ),
+  activeCommandModeProvider.overrideWith(
+    (ref) => ref.watch(currentInteractionModeProvider).commandMode,
+  ),
   dialogShortcutsProvider.overrideWith(
     (ref) => ref.watch(selectionClearingShortcutsProvider),
   ),

@@ -24,7 +24,9 @@ class AppRequiredWidgets extends HookWidget {
           child: GlobalPaneNavigator(
             child: GlobalActionsManager(
               child: GlobalModeShortcut(
-                child: GlobalOperationShortcuts(child: Shimmer(child: child)),
+                child: ShortcutOverviewKey(
+                  child: GlobalOperationShortcuts(child: Shimmer(child: child)),
+                ),
               ),
             ),
           ),
@@ -32,4 +34,31 @@ class AppRequiredWidgets extends HookWidget {
       ),
     );
   }
+}
+
+/// Opens the overview of all keyboard shortcuts with its key, on any page.
+class ShortcutOverviewKey extends ConsumerWidget {
+  const ShortcutOverviewKey({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      RegisteredActionShortcuts(
+        shortcuts: [
+          ActionShortcut(
+            command: GeneralCommands.showShortcuts,
+            priority: -12,
+            onInvoke: (ref) {
+              // This sits above the navigator, which a dialog needs.
+              final page = ref
+                  .read(appRouterProvider)
+                  .navigatorKey
+                  .currentContext;
+              if (page != null) unawaited(showKeyboardShortcuts(page));
+            },
+          ),
+        ],
+        child: child,
+      );
 }

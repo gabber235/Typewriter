@@ -260,14 +260,9 @@ final class PortableSearchInput extends HookWidget {
             shortcuts: [
               if (editable && !editing.value && summaryFocus.hasPrimaryFocus)
                 ActionShortcut(
-                  id: "activate_search_input",
+                  command: ItemCommands.activate,
                   label: "Search",
                   description: "Edit the selected value",
-                  activators: [
-                    const SingleActivator(LogicalKeyboardKey.enter),
-                    const SingleActivator(LogicalKeyboardKey.numpadEnter),
-                    const SingleActivator(LogicalKeyboardKey.space),
-                  ],
                   priority: 100,
                   onInvoke: (_) => openSearch(),
                 ),
@@ -512,24 +507,13 @@ final class _PortableSearchSurface extends ConsumerWidget {
               onQueryDismiss: controller.close,
               selectAllOnFocus: true,
               textFieldActions: [
-                for (final direction in [-1, 1])
-                  ActionShortcut(
-                    id: direction < 0
-                        ? "previous_search_result"
-                        : "next_search_result",
-                    label: direction < 0 ? "Previous result" : "Next result",
-                    description: "Highlight a result without applying it",
-                    priority: 100,
-                    activators: [
-                      SingleActivator(
-                        direction < 0
-                            ? LogicalKeyboardKey.arrowUp
-                            : LogicalKeyboardKey.arrowDown,
-                      ),
-                    ],
-                    show: false,
-                    onInvoke: (_) => navigate(direction),
-                  ),
+                ActionShortcut.direction(
+                  command: FieldCommands.highlightResult,
+                  priority: 100,
+                  show: false,
+                  onDirection: (_, direction) =>
+                      navigate(direction == TraversalDirection.up ? -1 : 1),
+                ),
               ],
               queryStyle: style.valueStyle,
               queryAlignment: style.alignment,

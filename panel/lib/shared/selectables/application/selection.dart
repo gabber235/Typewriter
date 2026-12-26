@@ -31,8 +31,7 @@ class Selection extends _$Selection {
   /// order in which items were added.
   void select(SelectableIdentifier selectable, {bool? isMultiSelect}) {
     final selected = state.contains(selectable);
-    final multiSelect =
-        isMultiSelect ?? HardwareKeyboard.instance.isShiftPressed;
+    final multiSelect = isMultiSelect ?? HeldCommands.selectMore.isHeld;
 
     state = switch ((selected, multiSelect)) {
       (true, true) => state.where((s) => s != selectable).toList(),

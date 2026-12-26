@@ -1,21 +1,20 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-const _keys = [
-  LogicalKeyboardKey.keyA,
-  LogicalKeyboardKey.keyB,
-  LogicalKeyboardKey.keyC,
-  LogicalKeyboardKey.keyE,
-  LogicalKeyboardKey.keyF,
+const _commands = [
+  ItemCommands.showDetails,
+  ItemCommands.create,
+  FieldCommands.togglePicker,
+  FieldCommands.favoriteColor,
+  ItemCommands.copy,
 ];
 
-/// The action "Action [i]" of priority [i], bound to its own letter key
-/// (A, B, C, E or F for 0 to 4), running [onInvoke].
+/// The action "Action [i]" of priority [i], each on a command of its own,
+/// running [onInvoke]. Action 0 answers E and action 1 answers N.
 ActionShortcut numberedAction(int i, {ActionInvoke? onInvoke}) {
   return ActionShortcut(
-    id: "action_$i",
+    command: _commands[i],
     label: "Action $i",
     description: "Action $i description",
-    activators: [SingleActivator(_keys[i])],
     priority: i,
     onInvoke: onInvoke,
   );

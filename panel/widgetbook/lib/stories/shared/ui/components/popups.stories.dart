@@ -8,7 +8,7 @@ import "package:widgetbook_workspace/support/story.dart";
 enum _Confirmation {
   removeMember("Remove member"),
   revokeCode("Revoke join code"),
-  unbind("Unbind resource"),
+  unbind("Unlink resource"),
   longText("Long text");
 
   const _Confirmation(this.label);
@@ -31,12 +31,12 @@ enum _Confirmation {
     ),
     unbind => showConfirmationDialogue(
       context: context,
-      title: "Unbind The Lost Village?",
+      title: "Unlink The Lost Village?",
       titleColor: Colors.orange,
       body: const Admonition.warning(
         child: Text("Pages placed in this Book keep their content."),
       ),
-      confirmText: "Unbind",
+      confirmText: "Unlink",
       confirmColor: Colors.orange,
     ),
     longText => showConfirmationDialogue(

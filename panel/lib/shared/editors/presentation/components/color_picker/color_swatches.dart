@@ -4,7 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// The caller owns [colors]. Selection, deletion, and reordering are reported
 /// through their callbacks. The grid also exposes arrow key navigation, Enter
-/// or Space selection, Delete removal, and primary modifier reordering.
+/// or Space selection, Delete removal, and reordering with
+/// [FieldCommands.moveEarlier] and [FieldCommands.moveLater].
 class ColorSwatchGrid extends StatefulWidget {
   const ColorSwatchGrid({
     required this.label,
@@ -46,47 +47,40 @@ class _ColorSwatchGridState extends State<ColorSwatchGrid> {
     if (event is! KeyDownEvent || widget.colors.isEmpty) {
       return KeyEventResult.ignored;
     }
-    final key = event.logicalKey;
-    final primary =
-        HardwareKeyboard.instance.isControlPressed ||
-        HardwareKeyboard.instance.isMetaPressed;
-    var target = _focusedIndex;
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      target--;
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      target++;
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      target -= columns;
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      target += columns;
-    } else if (key == LogicalKeyboardKey.home) {
-      target = 0;
-    } else if (key == LogicalKeyboardKey.end) {
-      target = widget.colors.length - 1;
-    } else if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.space) {
+    if (ItemCommands.activate.read(event) != null) {
       if (widget.enabled) widget.onSelected(widget.colors[_focusedIndex]);
-      return KeyEventResult.handled;
-    } else if (key == LogicalKeyboardKey.delete &&
-        widget.onRemoved != null &&
-        widget.enabled) {
-      widget.onRemoved!(widget.colors[_focusedIndex]);
-      _moveFocus(_focusedIndex - 1);
-      return KeyEventResult.handled;
+    } else if (FieldCommands.changeValue.read(event)?.argument
+        case final TraversalDirection direction) {
+      _moveFocus(
+        _focusedIndex +
+            switch (direction) {
+              TraversalDirection.left => -1,
+              TraversalDirection.right => 1,
+              TraversalDirection.up => -columns,
+              TraversalDirection.down => columns,
+            },
+      );
+    } else if (FieldCommands.first.read(event) != null) {
+      _moveFocus(0);
+    } else if (FieldCommands.last.read(event) != null) {
+      _moveFocus(widget.colors.length - 1);
     } else {
       return KeyEventResult.ignored;
     }
-
-    target = target.clamp(0, widget.colors.length - 1);
-    if (primary && widget.onReordered != null && widget.enabled) {
-      final reordered = [...widget.colors];
-      final value = reordered.removeAt(_focusedIndex);
-      reordered.insert(target, value);
-      widget.onReordered!(reordered);
-    }
-
-    _moveFocus(target);
     return KeyEventResult.handled;
+  }
+
+  void _remove() {
+    widget.onRemoved!(widget.colors[_focusedIndex]);
+    _moveFocus(_focusedIndex - 1);
+  }
+
+  void _reorder(int from, int to) {
+    if (to < 0 || to >= widget.colors.length) return;
+    final reordered = [...widget.colors];
+    reordered.insert(to, reordered.removeAt(from));
+    widget.onReordered!(reordered);
+    _moveFocus(to);
   }
 
   @override
@@ -114,20 +108,12 @@ class _ColorSwatchGridState extends State<ColorSwatchGrid> {
                   : () => widget.onRemoved!(argb),
               onMoveEarlier: widget.onReordered == null || index == 0
                   ? null
-                  : () {
-                      final values = [...widget.colors];
-                      values.insert(index - 1, values.removeAt(index));
-                      widget.onReordered!(values);
-                    },
+                  : () => _reorder(index, index - 1),
               onMoveLater:
                   widget.onReordered == null ||
                       index == widget.colors.length - 1
                   ? null
-                  : () {
-                      final values = [...widget.colors];
-                      values.insert(index + 1, values.removeAt(index));
-                      widget.onReordered!(values);
-                    },
+                  : () => _reorder(index, index + 1),
             ),
         ];
         Widget grid(List<Widget> values) => GridView.count(
@@ -152,11 +138,33 @@ class _ColorSwatchGridState extends State<ColorSwatchGrid> {
           label: widget.label,
           container: true,
           explicitChildNodes: true,
-          child: Focus(
-            focusNode: _focusNode,
-            onFocusChange: (_) => setState(() {}),
-            onKeyEvent: (node, event) => _handleKey(node, event, columns),
-            child: child,
+          child: RegisteredActionShortcuts(
+            shortcuts: [
+              if (widget.enabled && widget.onRemoved != null)
+                ActionShortcut(
+                  command: ItemCommands.delete,
+                  priority: 0,
+                  onInvoke: (_) => _remove(),
+                ),
+              if (widget.enabled && widget.onReordered != null) ...[
+                ActionShortcut(
+                  command: FieldCommands.moveEarlier,
+                  priority: 0,
+                  onInvoke: (_) => _reorder(_focusedIndex, _focusedIndex - 1),
+                ),
+                ActionShortcut(
+                  command: FieldCommands.moveLater,
+                  priority: 0,
+                  onInvoke: (_) => _reorder(_focusedIndex, _focusedIndex + 1),
+                ),
+              ],
+            ],
+            child: Focus(
+              focusNode: _focusNode,
+              onFocusChange: (_) => setState(() {}),
+              onKeyEvent: (node, event) => _handleKey(node, event, columns),
+              child: child,
+            ),
           ),
         );
       },

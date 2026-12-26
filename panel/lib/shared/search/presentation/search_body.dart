@@ -110,15 +110,7 @@ class SearchBody extends HookConsumerWidget {
                       textFieldActions: [
                         ...?textFieldActions,
                         ActionShortcut(
-                          id: "submit_search_result",
-                          label: "Select result",
-                          description: "Apply the highlighted search result",
-                          activators: [
-                            const SingleActivator(LogicalKeyboardKey.enter),
-                            const SingleActivator(
-                              LogicalKeyboardKey.numpadEnter,
-                            ),
-                          ],
+                          command: FieldCommands.useResult,
                           priority: 1500,
                           show: false,
                           onInvoke: (_) => submit(),

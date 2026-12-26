@@ -559,19 +559,12 @@ class _SearchTreeResultRow extends HookConsumerWidget {
                     commandsBusy || resolved.state is! SearchCommandEnabled
                     ? null
                     : () => execute(resolved.command.id),
-                shortcuts: [?resolved.command.presentation.shortcut],
               ),
           ],
           child: ManagedActionSet(
             shortcuts: [
               ActionShortcut(
-                id: "search_tree_results_activate",
-                label: "",
-                description: "",
-                activators: [
-                  SingleActivator(LogicalKeyboardKey.enter),
-                  SingleActivator(LogicalKeyboardKey.numpadEnter),
-                ],
+                command: FieldCommands.useResult,
                 priority: 0,
                 show: false,
                 onInvoke:

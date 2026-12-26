@@ -82,7 +82,7 @@ SearchResultRowContext searchRowContext({
   focused: true,
   loading: loading,
   onTap: onTap ?? () {},
-  shortcutActivator: AdaptiveSingleActivator(
+  shortcutActivator: const SingleActivator(
     LogicalKeyboardKey.digit1,
     control: true,
   ),

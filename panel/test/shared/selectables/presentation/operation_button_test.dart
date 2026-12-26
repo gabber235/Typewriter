@@ -88,33 +88,24 @@ void main() {
     "outlined": OperationButton.outlinedIcon,
   };
   for (final MapEntry(key: variant, value: button) in variants.entries) {
-    for (final available in [true, false]) {
-      testWidgets(
-        "$variant button ${available ? "shows" : "omits"} the operation "
-        "shortcut when it is ${available ? "" : "un"}available",
-        (tester) async {
-          final panel = await tester.pumpPanel(
-            const [],
-            at: PanelLocation.component(
-              button(
-                operation: ShortcutTestOperation(
-                  activators: [
-                    if (available)
-                      const SingleActivator(LogicalKeyboardKey.keyR),
-                  ],
-                ),
-                icon: const Icon(Icons.bolt),
-                label: const Text("Run"),
-                onPressed: () {},
-              ),
-            ),
-          );
-
-          expect(panel.shows("Run"), isTrue);
-          expect(panel.shows("R"), available);
-        },
+    testWidgets("$variant button shows the key of its operation", (
+      tester,
+    ) async {
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          button(
+            operation: const ShortcutTestOperation(),
+            icon: const Icon(Icons.bolt),
+            label: const Text("Run"),
+            onPressed: () {},
+          ),
+        ),
       );
-    }
+
+      expect(panel.shows("Run"), isTrue);
+      expect(panel.shows("E"), isTrue);
+    });
   }
 
   testWidgets("narrow button keeps its shortcut without overflowing", (
@@ -127,9 +118,7 @@ void main() {
         SizedBox(
           width: 150,
           child: OperationButton.filledIcon(
-            operation: const ShortcutTestOperation(
-              activators: [SingleActivator(LogicalKeyboardKey.keyR)],
-            ),
+            operation: const ShortcutTestOperation(),
             icon: const Icon(Icons.bolt),
             label: const Text(label),
             onPressed: () {},
@@ -139,7 +128,7 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(panel.shows("R"), isTrue);
+    expect(panel.shows("E"), isTrue);
     expect(find.bySemanticsLabel(RegExp("^$label")), findsOneWidget);
   });
 }

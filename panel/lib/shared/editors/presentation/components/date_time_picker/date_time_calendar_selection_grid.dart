@@ -63,21 +63,22 @@ class _DateTimeCalendarSelectionGridState
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      _moveFocus(_focusedIndex - 1);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      _moveFocus(_focusedIndex + 1);
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      _moveFocus(_focusedIndex - widget.columns);
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      _moveFocus(_focusedIndex + widget.columns);
-    } else if (key == LogicalKeyboardKey.home) {
+    if (FieldCommands.changeValue.read(event)?.argument
+        case final TraversalDirection direction) {
+      _moveFocus(
+        _focusedIndex +
+            switch (direction) {
+              TraversalDirection.left => -1,
+              TraversalDirection.right => 1,
+              TraversalDirection.up => -widget.columns,
+              TraversalDirection.down => widget.columns,
+            },
+      );
+    } else if (FieldCommands.first.read(event) != null) {
       _moveFocus(0);
-    } else if (key == LogicalKeyboardKey.end) {
+    } else if (FieldCommands.last.read(event) != null) {
       _moveFocus(widget.items.length - 1);
-    } else if (key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.space) {
+    } else if (ItemCommands.activate.read(event) != null) {
       widget.onSelected(widget.items[_focusedIndex].value);
     } else {
       return KeyEventResult.ignored;

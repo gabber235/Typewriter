@@ -290,37 +290,28 @@ class ColorPickerField extends HookConsumerWidget {
           surroundingActions: [
             if (enabled && showCopyAction && currentColor != null)
               ActionShortcut(
-                id: "color_copy",
+                command: ItemCommands.copy,
                 label: "Copy Color",
-                description: "Copy the current color",
-                activators: [
-                  AdaptiveSingleActivator(
-                    LogicalKeyboardKey.keyC,
-                    control: true,
-                  ),
-                ],
                 priority: 1000,
                 onInvoke: (_) => copyColor(),
               ),
             if (editable && currentColor != null)
               ActionShortcut(
-                id: "color_toggle_favorite",
+                command: FieldCommands.favoriteColor,
                 label: isFavorite ? "Remove Favorite" : "Add Favorite",
                 description: isFavorite
                     ? "Remove the current color from favorites"
                     : "Add the current color to favorites",
-                activators: [AdaptiveSingleActivator(LogicalKeyboardKey.keyF)],
                 priority: 1001,
                 onInvoke: (_) => toggleFavorite(),
               ),
             if (enabled)
               ActionShortcut(
-                id: "color_toggle_picker",
+                command: FieldCommands.togglePicker,
                 label: open.value ? "Close Picker" : "Open Picker",
                 description: open.value
                     ? "Close the color picker"
                     : "Open the color picker",
-                activators: [AdaptiveSingleActivator(LogicalKeyboardKey.keyP)],
                 priority: 1002,
                 onInvoke: (_) => toggle(),
               ),

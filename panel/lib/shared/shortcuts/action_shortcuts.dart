@@ -6,59 +6,92 @@ part "action_shortcuts.g.dart";
 /// Callback invoked by an action with the caller's Riverpod [WidgetRef].
 typedef ActionInvoke = FutureOr<void> Function(WidgetRef ref);
 
-/// A user action that can be invoked by a shortcut and optionally shown in the
-/// global action row.
-///
-/// Use the activator constructor for local keys that are not part of the panel
-/// map. Use [ActionShortcut.intent] when the action should share the panel's
-/// canonical key map. An action is callable only when it has both a callback
-/// and at least one activator. IDs are global within the current provider and
-/// higher priority wins in the visible registry when mounted sets share an ID.
-/// Keyboard dispatch follows Flutter's nearest shortcut and action scopes.
-@freezed
-abstract class ActionShortcut with _$ActionShortcut {
-  @Assert("id != \"\"", "ID must not be empty.")
-  const factory ActionShortcut({
-    required String id,
-    required String label,
-    required String description,
-    required List<ShortcutActivator> activators,
-    required int priority,
-    Widget? icon,
-    ActionInvoke? onInvoke,
-    @Default(true) bool show,
-    @Default(true) bool registerShortcut,
-    GlobalKey? owner,
-  }) = ActivatorActionShortcut;
+/// Callback invoked by an action whose keys each mean a direction.
+typedef DirectionInvoke = FutureOr<void> Function(
+  WidgetRef ref,
+  TraversalDirection direction,
+);
 
-  @Assert("id != \"\"", "ID must not be empty.")
-  const factory ActionShortcut.intent({
-    required String id,
-    required String label,
-    required String description,
-    required Type intent,
+/// Callback invoked by an action whose keys are the digits. The first digit
+/// gives zero.
+typedef NumberInvoke = FutureOr<void> Function(WidgetRef ref, int index);
+
+/// What a [Command] does here, and optionally how the action row shows it.
+///
+/// The [command] owns the keys, the name and the description, so a widget
+/// cannot bind a key the shortcut overview does not know. Give a [label] only
+/// where a more exact word helps, such as "Revoke join code" for deleting.
+/// Within one registry the greater [priority] wins when mounted sets offer the
+/// same command. Keyboard dispatch follows Flutter's nearest shortcut scope.
+@Freezed(copyWith: true)
+sealed class ActionShortcut with _$ActionShortcut {
+  const factory ActionShortcut({
+    required Command command,
     required int priority,
+    String? label,
+    String? description,
     Widget? icon,
     ActionInvoke? onInvoke,
     @Default(true) bool show,
-    @Default(true) bool registerShortcut,
     GlobalKey? owner,
-  }) = IntentActionShortcut;
+  }) = PlainActionShortcut;
+
+  /// Answers a command with [DirectionKeys].
+  const factory ActionShortcut.direction({
+    required Command command,
+    required int priority,
+    required DirectionInvoke onDirection,
+    String? label,
+    String? description,
+    Widget? icon,
+    @Default(true) bool show,
+    GlobalKey? owner,
+  }) = DirectionActionShortcut;
+
+  /// Answers a command with [NumberKeys]. Digits from [count] on do nothing.
+  const factory ActionShortcut.number({
+    required Command command,
+    required int priority,
+    required NumberInvoke onNumber,
+    required int count,
+    String? label,
+    String? description,
+    Widget? icon,
+    @Default(true) bool show,
+    GlobalKey? owner,
+  }) = NumberActionShortcut;
 
   const ActionShortcut._();
 
-  /// Whether this action has enough information to be invoked.
-  bool get canInvoke {
-    return onInvoke != null && shortcuts.isNotEmpty;
-  }
+  String get shownLabel => label ?? command.label;
 
-  List<ShortcutActivator> get shortcuts {
-    return switch (this) {
-      ActivatorActionShortcut(:final activators) => activators,
-      IntentActionShortcut(:final intent) => shortcutsFor(intent),
-      ActionShortcut() => [],
-    };
-  }
+  /// The command's own description would say too much beside a more exact
+  /// [label], so that label stands in for it.
+  String get shownDescription => description ?? label ?? command.description;
+
+  /// What pressing the action itself, instead of its key, runs. Null when it
+  /// needs a key to know the direction or the number.
+  ActionInvoke? get pressInvoke => switch (this) {
+    PlainActionShortcut(:final onInvoke) => onInvoke,
+    DirectionActionShortcut() || NumberActionShortcut() => null,
+  };
+
+  /// What pressing [bound] runs, or null when nothing answers it.
+  ActionInvoke? _invokeFor(BoundChord bound) => switch (this) {
+    PlainActionShortcut(:final onInvoke) => onInvoke,
+    DirectionActionShortcut(:final onDirection) => switch (bound.argument) {
+      final TraversalDirection direction => (ref) => onDirection(
+        ref,
+        direction,
+      ),
+      _ => null,
+    },
+    NumberActionShortcut(:final onNumber, :final count) =>
+      switch (bound.argument) {
+        final int index when index < count => (ref) => onNumber(ref, index),
+        _ => null,
+      },
+  };
 }
 
 /// Riverpod registry of mounted action sets and their winning actions.
@@ -70,14 +103,14 @@ abstract class ActionShortcut with _$ActionShortcut {
 @riverpod
 class ActionShortcuts extends _$ActionShortcuts {
   @override
-  Map<String, ActionShortcut> build() => {};
+  Map<Command, ActionShortcut> build() => {};
 
   /// Replaces the entries owned by [key] and merges the supplied actions.
   ///
-  /// When IDs collide, the action with the greater [ActionShortcut.priority]
+  /// When commands collide, the action with the greater [ActionShortcut.priority]
   /// remains registered. Equal priorities favor the new registration.
   void register(GlobalKey key, List<ActionShortcut> shortcuts) {
-    final updated = Map<String, ActionShortcut>.from(state)
+    final updated = Map<Command, ActionShortcut>.from(state)
       // We know every shortcut that was managed by this global key is now invalid.
       ..removeWhere((id, shortcut) => shortcut.owner == key);
 
@@ -88,9 +121,9 @@ class ActionShortcuts extends _$ActionShortcuts {
 
     for (final shortcut in shortcuts) {
       final withOwner = shortcut.copyWith(owner: key);
-      final current = updated[withOwner.id];
+      final current = updated[withOwner.command];
       if (current == null || withOwner.priority >= current.priority) {
-        updated[withOwner.id] = withOwner;
+        updated[withOwner.command] = withOwner;
       }
     }
 
@@ -105,7 +138,7 @@ class ActionShortcuts extends _$ActionShortcuts {
   /// Removes registered actions whose owning widget has unmounted.
   void sweep() {
     if (state.isEmpty) return;
-    final updated = Map<String, ActionShortcut>.from(state)
+    final updated = Map<Command, ActionShortcut>.from(state)
       ..removeWhere(
         (id, shortcut) =>
             shortcut.owner != null && shortcut.owner!.currentContext == null,
@@ -115,8 +148,8 @@ class ActionShortcuts extends _$ActionShortcuts {
 
   @override
   bool updateShouldNotify(
-    Map<String, ActionShortcut> previous,
-    Map<String, ActionShortcut> next,
+    Map<Command, ActionShortcut> previous,
+    Map<Command, ActionShortcut> next,
   ) {
     return !mapEquals(previous, next);
   }
@@ -171,11 +204,10 @@ class ManagedActionSet extends HookConsumerWidget {
   }
 }
 
-/// Installs callable actions in Flutter's [Shortcuts] and [Actions] layers.
+/// Installs [shortcuts] with the keys their commands have right now.
 ///
-/// The widget registers only actions with callbacks and enabled registration.
-/// Intent actions reuse [typewriterShortcuts], while activator actions define
-/// their own local key map.
+/// A [ModeCommand] gets its keys only while its mode is on. When two of the
+/// [shortcuts] answer the same key, the greater priority wins.
 class RegisteredActionShortcuts extends HookConsumerWidget {
   const RegisteredActionShortcuts({
     required this.shortcuts,
@@ -188,81 +220,60 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final regKey = useGlobalKey(debugLabel: "ShortcutActionSet");
-    final callableShortcuts = useMemoized(
-      () => shortcuts.where((s) => s.canInvoke && s.registerShortcut).toList(),
-      [shortcuts],
-    );
+    final bindings = ref.watch(keyBindingsProvider);
+    final mode = ref.watch(activeCommandModeProvider);
+    final keys = <ShortcutActivator, Intent>{};
+    final actions = <Type, Action<Intent>>{
+      _ActionIntent: CallbackAction<_ActionIntent>(
+        onInvoke: (intent) => intent.invoke(ref),
+      ),
+    };
+
+    // Flutter runs the first activator that matches, so the greater priority
+    // goes first where two actions answer the same key.
+    final byPriority = [...shortcuts];
+    mergeSort(byPriority, compare: (a, b) => b.priority.compareTo(a.priority));
+    for (final action in byPriority) {
+      final command = action.command;
+      assert(
+        allCommands.contains(command),
+        "${command.id} is missing from commandGroups.",
+      );
+      assert(
+        action is! NumberActionShortcut ||
+            action.count <= (command.keys as NumberKeys).count,
+        "${command.id} has fewer digits than choices.",
+      );
+      if (command case ModeCommand(mode: final own) when own != mode) continue;
+      for (final bound in bindings.boundChordsOf(command)) {
+        final invoke = action._invokeFor(bound);
+        if (invoke == null) continue;
+        final intent = command.intent;
+        if (intent != null) {
+          actions.putIfAbsent(
+            intent.type,
+            () => intent.action(() => invoke(ref)),
+          );
+        }
+        for (final activator in bound.chord.activators(
+          repeats: command.repeats,
+        )) {
+          keys[activator] = intent?.intent ?? _ActionIntent(invoke);
+        }
+      }
+    }
 
     return Shortcuts(
       key: regKey,
-      shortcuts: {
-        for (final action
-            in callableShortcuts.whereType<ActivatorActionShortcut>())
-          for (final activator in action.activators)
-            activator: _ActionIntent(action),
-        for (final action
-            in callableShortcuts.whereType<IntentActionShortcut>())
-          for (final activator in action.shortcuts)
-            activator: typewriterShortcuts[activator]!,
-      },
-      child: Actions(
-        actions: {
-          _ActionIntent: CallbackAction<_ActionIntent>(
-            onInvoke: (intent) {
-              return intent.action.onInvoke!.call(ref);
-            },
-          ),
-          for (final action
-              in callableShortcuts.whereType<IntentActionShortcut>())
-            action.intent: action.createCallbackAction(ref),
-        },
-        child: child,
-      ),
+      shortcuts: keys,
+      child: Actions(actions: actions, child: child),
     );
   }
 }
 
 class _ActionIntent extends Intent {
-  const _ActionIntent(this.action);
-  final ActionShortcut action;
-}
-
-final _intentActionFactories =
-    <Type, Action<Intent> Function(ActionInvoke onInvoke, WidgetRef ref)>{
-      ActivateIntent: (onInvoke, ref) =>
-          CallbackAction<ActivateIntent>(onInvoke: (_) => onInvoke(ref)),
-      ActivateAllIntent: (onInvoke, ref) =>
-          CallbackAction<ActivateAllIntent>(onInvoke: (_) => onInvoke(ref)),
-      CancelIntent: (onInvoke, ref) =>
-          CallbackAction<CancelIntent>(onInvoke: (_) => onInvoke(ref)),
-      DeleteIntent: (onInvoke, ref) =>
-          CallbackAction<DeleteIntent>(onInvoke: (_) => onInvoke(ref)),
-      DismissIntent: (onInvoke, ref) =>
-          CallbackAction<DismissIntent>(onInvoke: (_) => onInvoke(ref)),
-      FirstItemIntent: (onInvoke, ref) =>
-          CallbackAction<FirstItemIntent>(onInvoke: (_) => onInvoke(ref)),
-      LastItemIntent: (onInvoke, ref) =>
-          CallbackAction<LastItemIntent>(onInvoke: (_) => onInvoke(ref)),
-      PrimaryActionIntent: (onInvoke, ref) =>
-          CallbackAction<PrimaryActionIntent>(onInvoke: (_) => onInvoke(ref)),
-      OpenRealmInboxIntent: (onInvoke, ref) =>
-          CallbackAction<OpenRealmInboxIntent>(onInvoke: (_) => onInvoke(ref)),
-      ChoosePlayerIntent: (onInvoke, ref) =>
-          CallbackAction<ChoosePlayerIntent>(onInvoke: (_) => onInvoke(ref)),
-      FollowPlayerIntent: (onInvoke, ref) =>
-          CallbackAction<FollowPlayerIntent>(onInvoke: (_) => onInvoke(ref)),
-      OpenSearchIntent: (onInvoke, ref) =>
-          CallbackAction<OpenSearchIntent>(onInvoke: (_) => onInvoke(ref)),
-    };
-
-extension on IntentActionShortcut {
-  Action<Intent> createCallbackAction(WidgetRef ref) {
-    final factory = _intentActionFactories[intent];
-    if (factory == null) {
-      throw UnsupportedError("No callback action factory for $intent.");
-    }
-    return factory(onInvoke!, ref);
-  }
+  const _ActionIntent(this.invoke);
+  final ActionInvoke invoke;
 }
 
 /// Publishes [shortcuts] in the visible action registry independently of focus.

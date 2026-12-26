@@ -59,28 +59,22 @@ class ContextMenuRegion extends HookWidget {
       // before its entries.
       semanticLabel: contextMenuSemanticLabel,
       childFocusNode: childFocusNode,
-      builder: builder,
-      child: child,
+      builder: builder == null
+          ? null
+          : (context, controller, child) =>
+                _ModeDirections(child: builder!(context, controller, child)),
+      child: child == null ? null : _ModeDirections(child: child!),
     );
 
-    final menu = Shortcuts(
-      shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.contextMenu):
-            SelectorContextMenuIntent(),
-        SingleActivator(LogicalKeyboardKey.f10, shift: true):
-            SelectorContextMenuIntent(),
-      },
-      child: Actions(
-        actions: {
-          SelectorContextMenuIntent: CallbackAction<SelectorContextMenuIntent>(
-            onInvoke: (_) {
-              controller.open();
-              return null;
-            },
-          ),
-        },
-        child: anchor,
-      ),
+    final menu = RegisteredActionShortcuts(
+      shortcuts: [
+        ActionShortcut(
+          command: ItemCommands.openMenu,
+          priority: 0,
+          onInvoke: (_) => controller.open(),
+        ),
+      ],
+      child: anchor,
     );
 
     if (enableGestures) {
@@ -150,12 +144,7 @@ class ContextMenuRegion extends HookWidget {
         case TargetPlatform.macOS:
           // Only open the menu on these platforms if the control button is down
           // when the tap occurs.
-          if (HardwareKeyboard.instance.logicalKeysPressed.contains(
-                LogicalKeyboardKey.controlLeft,
-              ) ||
-              HardwareKeyboard.instance.logicalKeysPressed.contains(
-                LogicalKeyboardKey.controlRight,
-              )) {
+          if (isControlClick) {
             if (onContextTap != null) {
               onContextTap(details);
             } else {
@@ -276,8 +265,8 @@ class ContextMenuRegion extends HookWidget {
             spacing: context.spacing.space2,
             children: [
               Expanded(child: Text(menuItem.label, maxLines: 1)),
-              if (menuItem.shortcuts.isNotEmpty) ...[
-                RotatingShortcuts(shortcuts: menuItem.shortcuts),
+              if (menuItem.command case final command?) ...[
+                CommandKeysDisplay(command),
               ],
             ],
           ),
@@ -285,6 +274,27 @@ class ContextMenuRegion extends HookWidget {
       ),
       MenuItem _ => const SizedBox.shrink(),
     };
+  }
+}
+
+/// Keeps the direction keys of the interaction mode working below a
+/// [MenuAnchor], which binds the arrows to moving the focus for itself.
+class _ModeDirections extends ConsumerWidget {
+  const _ModeDirections({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(currentInteractionModeProvider);
+    final suspended = ref.watch(interactionSuspendedProvider);
+    return RegisteredActionShortcuts(
+      shortcuts: [
+        if (mode is ModeShortcut && !suspended)
+          ...mode.getShortcuts().whereType<DirectionActionShortcut>(),
+      ],
+      child: child,
+    );
   }
 }
 
@@ -301,7 +311,9 @@ abstract class MenuItem with _$MenuItem {
     Widget? icon,
     Color? color,
     VoidCallback? onPressed,
-    @Default([]) List<ShortcutActivator> shortcuts,
+
+    /// The command that does the same from the keyboard, to show its keys.
+    Command? command,
   }) = _MenuItem;
 
   @Assert("label != \"\"", "Label must not be empty.")

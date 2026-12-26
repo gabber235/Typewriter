@@ -33,7 +33,10 @@ class ActionRow extends HookConsumerWidget {
         spacing: spacing,
         children: [
           for (final action in actions)
-            _ActionShortcutButton(key: ValueKey(action.id), action: action),
+            _ActionShortcutButton(
+              key: ValueKey(action.command),
+              action: action,
+            ),
         ],
       ),
     );
@@ -188,7 +191,7 @@ class _ActionShortcutButton extends HookConsumerWidget {
     final controller = useLoadingButtonController();
     useListenable(controller);
     useEffect(() {
-      final invoke = action.onInvoke;
+      final invoke = action.pressInvoke;
       controller.bind(
         onPressed: invoke == null ? null : () => invoke(ref),
         onError: (error) {
@@ -201,7 +204,7 @@ class _ActionShortcutButton extends HookConsumerWidget {
       return null;
     }, [controller, action]);
     final loading = controller.isLoading;
-    final hasInvoke = action.canInvoke && !loading;
+    final hasInvoke = action.pressInvoke != null && !loading;
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: context.spacing.space2,
@@ -218,12 +221,10 @@ class _ActionShortcutButton extends HookConsumerWidget {
           )
         else if (action.icon != null)
           action.icon!,
-        Flexible(child: Text(action.label, overflow: TextOverflow.ellipsis)),
-        RotatingShortcuts(
-          shortcuts: action.shortcuts,
-          size: 9,
-          interval: 5.seconds,
+        Flexible(
+          child: Text(action.shownLabel, overflow: TextOverflow.ellipsis),
         ),
+        CommandKeysDisplay(action.command, size: 9),
       ],
     );
 
@@ -249,13 +250,13 @@ class _ActionShortcutButton extends HookConsumerWidget {
     );
 
     if (!hasInvoke) {
-      return Tooltip(message: action.description, child: pill);
+      return Tooltip(message: action.shownDescription, child: pill);
     }
 
     return Material(
       shape: const StadiumBorder(),
       child: Tooltip(
-        message: action.description,
+        message: action.shownDescription,
         child: Semantics(
           button: true,
           child: InkWell(

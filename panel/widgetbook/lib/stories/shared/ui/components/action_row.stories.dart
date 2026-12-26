@@ -7,14 +7,13 @@ import "package:widgetbook_workspace/support/story.dart";
 ActionShortcut _action(
   String label,
   IconData icon,
-  int priority, {
-  List<ShortcutActivator> activators = const [],
+  int priority,
+  Command command, {
   bool slow = false,
 }) => ActionShortcut(
-  id: label.snakeCase(),
+  command: command,
   label: label,
   description: label,
-  activators: activators,
   priority: priority,
   icon: Icon(icon),
   onInvoke: slow
@@ -32,22 +31,18 @@ Widget actionRowUseCase(BuildContext context) {
       "Save",
       Icons.save_outlined,
       3,
-      activators: const [SingleActivator(LogicalKeyboardKey.keyS, meta: true)],
+      ItemCommands.mainAction,
       slow: true,
     ),
+    _action("Copy", Icons.copy, 2, ItemCommands.copy),
     _action(
-      "Duplicate",
-      Icons.copy,
-      2,
-      activators: const [SingleActivator(LogicalKeyboardKey.keyD, meta: true)],
+      "Show details",
+      Icons.info_outline,
+      1,
+      ItemCommands.showDetails,
+      slow: true,
     ),
-    _action("Export selection", Icons.ios_share, 1, slow: true),
-    _action(
-      "Delete",
-      Icons.delete_outline,
-      0,
-      activators: const [SingleActivator(LogicalKeyboardKey.delete)],
-    ),
+    _action("Delete", Icons.delete_outline, 0, ItemCommands.delete),
   ];
   return Story(
     context.knobs.traits("Window", {

@@ -21,19 +21,15 @@ class BulkJoinCodeActions extends StatelessWidget {
 
     return ManagedActionSet(
       shortcuts: [
-        ActionShortcut.intent(
-          id: "revoke_bulk_join_codes_key",
+        ActionShortcut(
+          command: ItemCommands.delete,
           label: "Revoke join codes",
-          description: "Revoke selected join codes",
-          intent: DeleteIntent,
           priority: 2,
           onInvoke: (_) => onRevoke(),
         ),
-        ActionShortcut.intent(
-          id: "clear_bulk_join_codes",
+        ActionShortcut(
+          command: NavigationCommands.dismiss,
           label: "Clear selection",
-          description: "Clear selected join codes",
-          intent: DismissIntent,
           priority: 2,
           onInvoke: (_) => onClearSelection(),
         ),

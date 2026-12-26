@@ -224,11 +224,9 @@ class _PendingJoinRequestTile extends StatelessWidget {
       ),
       child: ManagedActionSet(
         shortcuts: [
-          ActionShortcut.intent(
-            id: "revoke_join_request",
+          ActionShortcut(
+            command: ItemCommands.delete,
             label: "Revoke request",
-            description: "Cancel the join request",
-            intent: DeleteIntent,
             priority: 2,
             onInvoke: (_) => onCancel(),
           ),

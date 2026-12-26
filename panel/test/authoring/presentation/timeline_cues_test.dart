@@ -63,5 +63,7 @@ void main() {
       expect(saved.frames(outro.cueId), (40, 50));
       expect(saved.frames(music.cueId), (0, 30));
     });
+    // The inspector reads the saved cue again.
+    await panel.settle();
   });
 }

@@ -19,23 +19,7 @@ void main() {
     expect(find.byType(ResourceIcon), findsNWidgets(3));
   });
 
-  testWidgets("result navigation does not depend on platform focus shortcuts", (
-    tester,
-  ) async {
-    final originalShortcuts = Map<ShortcutActivator, Intent>.of(
-      typewriterShortcuts,
-    );
-    addTearDown(() {
-      typewriterShortcuts
-        ..clear()
-        ..addAll(originalShortcuts);
-    });
-    typewriterShortcuts[const SingleActivator(LogicalKeyboardKey.arrowDown)] =
-        const ScrollIntent(direction: AxisDirection.down);
-    typewriterShortcuts[const SingleActivator(LogicalKeyboardKey.arrowUp)] =
-        const ScrollIntent(direction: AxisDirection.up);
-    typewriterShortcuts[const SingleActivator(LogicalKeyboardKey.enter)] =
-        const ButtonActivateIntent();
+  testWidgets("arrows pick a result and Enter uses it", (tester) async {
     final fixture = SearchInputScenario();
     final panel = await fixture.show(tester);
     await panel.searchInput.open();

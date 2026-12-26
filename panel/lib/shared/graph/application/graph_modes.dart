@@ -13,48 +13,22 @@ class GraphMoveMode extends InteractionMode
   String get name => "Graph Move";
 
   @override
+  CommandMode get commandMode => CommandMode.move;
+
+  @override
   Widget buildDisplay(BuildContext context) {
     return const ModeDisplayChip(label: "Move", color: Colors.deepPurple);
   }
 
   @override
-  List<ActionShortcut> getShortcuts() {
-    return [
-      for (final MapEntry(key: keys, value: direction)
-          in movementShortcuts.entries)
-        for (final key in keys)
-          ActionShortcut(
-            id: "graph_move_${key.debugName?.snakeCase}",
-            label: "Move Node ${direction.name.titleCase()}",
-            description: "Move selected node ${direction.name.toLowerCase()}",
-            activators: [SingleActivator(key)],
-            priority: 20,
-            show: false,
-            onInvoke: (ref) => invokeCurrentModeDirection(ref, direction),
-          ),
-      ActionShortcut(
-        id: "graph_move",
-        label: "Move",
-        description: "Move the selected nodes",
-        activators: [
-          SortedLogicalKeyActivator.fromList([
-            LogicalKeyboardKey.arrowLeft,
-            LogicalKeyboardKey.arrowDown,
-            LogicalKeyboardKey.arrowUp,
-            LogicalKeyboardKey.arrowRight,
-          ]),
-          SortedLogicalKeyActivator.fromList([
-            LogicalKeyboardKey.keyH,
-            LogicalKeyboardKey.keyJ,
-            LogicalKeyboardKey.keyK,
-            LogicalKeyboardKey.keyL,
-          ]),
-        ],
-        priority: 20,
-      ),
-      escapeToNormalAction(),
-    ];
-  }
+  List<ActionShortcut> getShortcuts() => [
+    const ActionShortcut.direction(
+      command: BoardCommands.moveItems,
+      priority: 20,
+      onDirection: invokeCurrentModeDirection,
+    ),
+    escapeToNormalAction(),
+  ];
 
   @override
   Intent intentForDirection(TraversalDirection direction) =>
@@ -72,6 +46,9 @@ class GraphResizeMode extends InteractionMode
   String get name => "Graph Resize";
 
   @override
+  CommandMode get commandMode => CommandMode.resize;
+
+  @override
   Widget buildDisplay(BuildContext context) {
     return const ModeDisplayChip(
       label: "Resize",
@@ -80,43 +57,14 @@ class GraphResizeMode extends InteractionMode
   }
 
   @override
-  List<ActionShortcut> getShortcuts() {
-    return [
-      for (final MapEntry(key: keys, value: direction)
-          in movementShortcuts.entries)
-        for (final key in keys)
-          ActionShortcut(
-            id: "graph_resize_${key.debugName?.snakeCase}",
-            label: "Resize Node ${direction.name.titleCase()}",
-            description: "Resize selected node ${direction.name.toLowerCase()}",
-            activators: [SingleActivator(key)],
-            priority: 0,
-            show: false,
-            onInvoke: (ref) => invokeCurrentModeDirection(ref, direction),
-          ),
-      ActionShortcut(
-        id: "graph_resize",
-        label: "Resize",
-        description: "Resize the selected nodes",
-        activators: [
-          SortedLogicalKeyActivator.fromList([
-            LogicalKeyboardKey.arrowLeft,
-            LogicalKeyboardKey.arrowDown,
-            LogicalKeyboardKey.arrowUp,
-            LogicalKeyboardKey.arrowRight,
-          ]),
-          SortedLogicalKeyActivator.fromList([
-            LogicalKeyboardKey.keyH,
-            LogicalKeyboardKey.keyJ,
-            LogicalKeyboardKey.keyK,
-            LogicalKeyboardKey.keyL,
-          ]),
-        ],
-        priority: -1,
-      ),
-      escapeToNormalAction(),
-    ];
-  }
+  List<ActionShortcut> getShortcuts() => [
+    const ActionShortcut.direction(
+      command: BoardCommands.resizeItems,
+      priority: 20,
+      onDirection: invokeCurrentModeDirection,
+    ),
+    escapeToNormalAction(),
+  ];
 
   @override
   Intent intentForDirection(TraversalDirection direction) =>

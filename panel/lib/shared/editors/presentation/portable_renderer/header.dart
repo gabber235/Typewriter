@@ -479,26 +479,19 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                     },
                   },
           };
-          final checkbox = Shortcuts(
-            shortcuts: const {
-              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-              SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-            },
-            child: Builder(
-              builder: (checkboxContext) => Checkbox(
-                value: checkedValue,
-                semanticLabel: labelValue,
-                visualDensity: VisualDensity.compact,
-                onChanged: enabled
-                    ? (_) => _invokeAction(
-                        context,
-                        checkboxContext,
-                        value.action,
-                        value.confirmation,
-                      )
-                    : null,
-              ),
+          final checkbox = Builder(
+            builder: (checkboxContext) => Checkbox(
+              value: checkedValue,
+              semanticLabel: labelValue,
+              visualDensity: VisualDensity.compact,
+              onChanged: enabled
+                  ? (_) => _invokeAction(
+                      context,
+                      checkboxContext,
+                      value.action,
+                      value.confirmation,
+                    )
+                  : null,
             ),
           );
           resolved.add(

@@ -12,67 +12,38 @@ List<ActionShortcut> _useQueryBarShortcuts({
   return useMemoized(
     () => [
       if (popupSuggestionsVisible) ...[
-        ActionShortcut.intent(
-          id: "query_bar_accept_first_suggestion",
+        ActionShortcut(
+          command: FieldCommands.useResult,
           label: "Accept suggestion",
-          description: "Accept the first suggestion",
-          intent: ActivateIntent,
           priority: 2000,
-          show: true,
           onInvoke: (_) => acceptSuggestion(),
         ),
-        ActionShortcut(
-          id: "query_bar_navigate_suggestions_popup",
+        ActionShortcut.direction(
+          command: FieldCommands.highlightResult,
           label: "Switch suggestions",
-          description: "Switch between the suggestions popup",
-          activators: [
-            ...shortcutsFor(PreviousFocusIntent),
-            ...shortcutsFor(NextFocusIntent),
-            ...shortcutsForIntent<DirectionalFocusIntent>(
-              (intent) => intent.direction == TraversalDirection.up,
-            ),
-            ...shortcutsForIntent<DirectionalFocusIntent>(
-              (intent) => intent.direction == TraversalDirection.down,
-            ),
-          ],
-          show: true,
           priority: 1999,
+          onDirection: (_, direction) => switch (direction) {
+            TraversalDirection.up => selectPreviousSuggestion(),
+            TraversalDirection.down => selectNextSuggestion(),
+            _ => null,
+          },
         ),
         ActionShortcut(
-          id: "query_bar_previous_suggestion",
-          label: "",
-          description: "",
-          activators: [
-            ...shortcutsFor(PreviousFocusIntent),
-            ...shortcutsForIntent<DirectionalFocusIntent>(
-              (intent) => intent.direction == TraversalDirection.up,
-            ),
-          ],
+          command: NavigationCommands.previous,
+          show: false,
+          priority: -1,
           onInvoke: (_) => selectPreviousSuggestion(),
-          show: false,
-          priority: -1,
         ),
         ActionShortcut(
-          id: "query_bar_next_suggestion",
-          label: "",
-          description: "",
-          activators: [
-            ...shortcutsFor(NextFocusIntent),
-            ...shortcutsForIntent<DirectionalFocusIntent>(
-              (intent) => intent.direction == TraversalDirection.down,
-            ),
-          ],
-          onInvoke: (_) => selectNextSuggestion(),
+          command: NavigationCommands.next,
           show: false,
           priority: -1,
+          onInvoke: (_) => selectNextSuggestion(),
         ),
-        ActionShortcut.intent(
-          id: "query_bar_dismiss_suggestions_popup",
+        ActionShortcut(
+          command: NavigationCommands.dismiss,
           label: "Dismiss suggestions",
-          description: "Dismiss the suggestions popup",
-          intent: DismissIntent,
           priority: 1998,
-          show: true,
           onInvoke: (_) => dismissSuggestions(),
         ),
       ],

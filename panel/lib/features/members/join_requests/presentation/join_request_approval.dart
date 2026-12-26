@@ -29,11 +29,9 @@ class JoinRequestApproval extends StatelessWidget {
     return ManagedActionSet(
       shortcuts: [
         if (selectedRoles.isNotEmpty)
-          ActionShortcut.intent(
-            id: "confirm_${request.requestId}",
+          ActionShortcut(
+            command: ItemCommands.mainAction,
             label: "Confirm",
-            description: "Confirm adding member",
-            intent: PrimaryActionIntent,
             priority: 1,
             onInvoke: (ref) => onConfirm(),
           ),

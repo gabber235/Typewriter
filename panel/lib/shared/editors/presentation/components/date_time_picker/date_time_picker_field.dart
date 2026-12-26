@@ -202,10 +202,14 @@ class DateTimePickerField extends HookConsumerWidget {
                 },
               ),
             },
-            child: CallbackShortcuts(
-              bindings: {
-                AdaptiveSingleActivator(LogicalKeyboardKey.keyP): toggle,
-              },
+            child: RegisteredActionShortcuts(
+              shortcuts: [
+                ActionShortcut(
+                  command: FieldCommands.togglePicker,
+                  priority: 0,
+                  onInvoke: (_) => toggle(),
+                ),
+              ],
               child: FocusScope(
                 node: pickerScope,
                 child: SizedBox(
@@ -271,26 +275,18 @@ class DateTimePickerField extends HookConsumerWidget {
           surroundingActions: [
             if (enabled && currentValue != null)
               ActionShortcut(
-                id: "date_time_copy",
+                command: ItemCommands.copy,
                 label: "Copy Value",
-                description: "Copy the visible date and time value",
-                activators: [
-                  AdaptiveSingleActivator(
-                    LogicalKeyboardKey.keyC,
-                    control: true,
-                  ),
-                ],
                 priority: 1000,
                 onInvoke: (_) => copyValue(),
               ),
             if (enabled && showPicker)
               ActionShortcut(
-                id: "date_time_toggle_picker",
+                command: FieldCommands.togglePicker,
                 label: open.value ? "Close Picker" : "Open Picker",
                 description: open.value
                     ? "Close the date and time picker"
                     : "Open the date and time picker",
-                activators: [AdaptiveSingleActivator(LogicalKeyboardKey.keyP)],
                 priority: 1001,
                 onInvoke: (_) => toggle(),
               ),

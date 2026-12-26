@@ -57,23 +57,26 @@ class _ColorAreaState extends State<ColorArea> {
     if (event is! KeyDownEvent || !widget.enabled) {
       return KeyEventResult.ignored;
     }
-    final step = HardwareKeyboard.instance.isShiftPressed ? 0.05 : 0.01;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      _adjust(saturation: -step);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      _adjust(saturation: step);
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      _adjust(value: step);
-    } else if (key == LogicalKeyboardKey.arrowDown) {
-      _adjust(value: -step);
-    } else if (key == LogicalKeyboardKey.pageUp) {
+    final step = HeldCommands.biggerSteps.isHeld ? 0.05 : 0.01;
+    if (FieldCommands.changeValue.read(event)?.argument
+        case final TraversalDirection direction) {
+      switch (direction) {
+        case TraversalDirection.left:
+          _adjust(saturation: -step);
+        case TraversalDirection.right:
+          _adjust(saturation: step);
+        case TraversalDirection.up:
+          _adjust(value: step);
+        case TraversalDirection.down:
+          _adjust(value: -step);
+      }
+    } else if (FieldCommands.bigStepUp.read(event) != null) {
       _adjust(value: 0.1);
-    } else if (key == LogicalKeyboardKey.pageDown) {
+    } else if (FieldCommands.bigStepDown.read(event) != null) {
       _adjust(value: -0.1);
-    } else if (key == LogicalKeyboardKey.home) {
+    } else if (FieldCommands.first.read(event) != null) {
       widget.onChanged(widget.color.withSaturation(0));
-    } else if (key == LogicalKeyboardKey.end) {
+    } else if (FieldCommands.last.read(event) != null) {
       widget.onChanged(widget.color.withSaturation(1));
     } else {
       return KeyEventResult.ignored;

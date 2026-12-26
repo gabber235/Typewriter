@@ -223,6 +223,15 @@ class DesktopInspector extends HookConsumerWidget {
         );
         final minSize = min(kInspectorMinSize, maxSize);
         final effectiveSize = size.clamp(minSize, maxSize);
+        // The edge is on the left of the inspector, so moving it left widens it.
+        void moveEdge(int direction) {
+          final step = HeldCommands.biggerSteps.isHeld
+              ? kInspectorResizeLargeStep
+              : kInspectorResizeSmallStep;
+          ref
+              .read(inspectorSizeProvider.notifier)
+              .size((effectiveSize - direction * step).clamp(minSize, maxSize));
+        }
 
         return Row(
           children: [
@@ -257,71 +266,14 @@ class DesktopInspector extends HookConsumerWidget {
             ManagedActionSet(
               shortcuts: [
                 ActionShortcut(
-                  id: "inspector-shrink",
-                  label: "Shrink Inspector",
-                  description: "Shrink the inspector size",
-                  activators: [
-                    const SingleActivator(LogicalKeyboardKey.greater),
-                    const SingleActivator(
-                      LogicalKeyboardKey.greater,
-                      shift: true,
-                    ),
-                    const SingleActivator(LogicalKeyboardKey.period),
-                    const SingleActivator(
-                      LogicalKeyboardKey.period,
-                      shift: true,
-                    ),
-                  ],
+                  command: FieldCommands.moveEdgeLeft,
                   priority: -1,
-                  onInvoke: (ref) {
-                    final step = HardwareKeyboard.instance.isShiftPressed
-                        ? kInspectorResizeLargeStep
-                        : kInspectorResizeSmallStep;
-                    final newSize = (effectiveSize - step).clamp(
-                      max<double>(0.0, minSize),
-                      maxSize,
-                    );
-                    ref.read(inspectorSizeProvider.notifier).size(newSize);
-                  },
-                  show: false,
+                  onInvoke: (_) => moveEdge(-1),
                 ),
                 ActionShortcut(
-                  id: "inspector-expand",
-                  label: "Expand Inspector",
-                  description: "Expand the inspector size",
-                  activators: [
-                    const SingleActivator(LogicalKeyboardKey.less),
-                    const SingleActivator(LogicalKeyboardKey.less, shift: true),
-                    const SingleActivator(LogicalKeyboardKey.comma),
-                    const SingleActivator(
-                      LogicalKeyboardKey.comma,
-                      shift: true,
-                    ),
-                  ],
+                  command: FieldCommands.moveEdgeRight,
                   priority: -1,
-                  onInvoke: (ref) {
-                    final step = HardwareKeyboard.instance.isShiftPressed
-                        ? kInspectorResizeLargeStep
-                        : kInspectorResizeSmallStep;
-                    final newSize = (effectiveSize + step).clamp(
-                      max<double>(0.0, minSize),
-                      maxSize,
-                    );
-                    ref.read(inspectorSizeProvider.notifier).size(newSize);
-                  },
-                  show: false,
-                ),
-                ActionShortcut(
-                  id: "inspector-resize",
-                  label: "Resize Inspector",
-                  description: "Resize the inspector size",
-                  activators: [
-                    const SingleActivator(LogicalKeyboardKey.period),
-                    const SingleActivator(LogicalKeyboardKey.comma),
-                    const SingleActivator(LogicalKeyboardKey.greater),
-                    const SingleActivator(LogicalKeyboardKey.less),
-                  ],
-                  priority: -1,
+                  onInvoke: (_) => moveEdge(1),
                 ),
               ],
               child: Padding(

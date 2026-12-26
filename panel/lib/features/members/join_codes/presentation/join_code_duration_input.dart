@@ -68,24 +68,13 @@ class DurationInput extends HookWidget {
             suffix: inlinePresets ? _presets(context) : null,
           ),
           surroundingActions: [
-            for (final (index, duration) in _presetDurations.indexed)
-              ActionShortcut(
-                id: "preset-duration-$index",
-                label: "Preset ${prettify(duration)}",
-                description: "Set experation to ${prettify(duration)}",
-                activators: [
-                  SingleActivator(
-                    LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + index),
-                  ),
-                  SingleActivator(
-                    LogicalKeyboardKey(
-                      LogicalKeyboardKey.numpad1.keyId + index,
-                    ),
-                  ),
-                ],
-                onInvoke: (_) => onDurationChanged(duration),
-                priority: 10,
-              ),
+            ActionShortcut.number(
+              command: FieldCommands.choosePreset,
+              priority: 10,
+              count: _presetDurations.length,
+              onNumber: (_, index) =>
+                  onDurationChanged(_presetDurations[index]),
+            ),
           ],
           deserialize: prettify,
           serialize: (value) => parseDuration(value, separator: " "),

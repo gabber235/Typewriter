@@ -191,14 +191,8 @@ class ShortcutDisplay extends StatelessWidget {
       children: [
         for (final key in shortcut.keys)
           LogicalKeyBoardDisplay(keyBoardKey: key, size: size, style: style),
-        switch (shortcut) {
-          CharacterActivator(:final character) => _KeyDisplay(
-            size: size,
-            style: style,
-            child: Text(character),
-          ),
-          _ => SizedBox(),
-        },
+        if (shortcut case CharacterActivator(:final character))
+          _KeyDisplay(size: size, style: style, child: Text(character)),
       ],
     );
   }

@@ -236,11 +236,8 @@ void main() {
       var containingActivations = 0;
       final bar = await tester.showQueryBar(
         textFieldActions: [
-          ActionShortcut.intent(
-            id: "containing_input_activate",
-            label: "Activate input",
-            description: "Activate the containing input",
-            intent: ActivateIntent,
+          ActionShortcut(
+            command: ItemCommands.activate,
             priority: 1,
             onInvoke: (_) => containingActivations++,
           ),

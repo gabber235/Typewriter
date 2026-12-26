@@ -18,7 +18,6 @@ abstract class SearchCommandPresentation with _$SearchCommandPresentation {
     @Default(0) int priority,
     String? icon,
     Color? color,
-    ShortcutActivator? shortcut,
   }) = _SearchCommandPresentation;
 }
 

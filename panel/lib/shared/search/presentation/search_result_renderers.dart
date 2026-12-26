@@ -52,25 +52,15 @@ typedef SearchResultPreviewBuilder = Widget Function(
   SearchResultPreviewContext context,
 );
 
-/// Returns the Control plus digit shortcut for visible result positions one
+/// Returns the key of [FieldCommands.openResult] for visible result positions one
 /// through nine. Other positions have no shortcut.
 ShortcutActivator? searchResultShortcutActivator(int? shortcutNumber) {
   if (shortcutNumber == null || shortcutNumber < 1 || shortcutNumber > 9) {
     return null;
   }
-  final key = switch (shortcutNumber) {
-    1 => LogicalKeyboardKey.digit1,
-    2 => LogicalKeyboardKey.digit2,
-    3 => LogicalKeyboardKey.digit3,
-    4 => LogicalKeyboardKey.digit4,
-    5 => LogicalKeyboardKey.digit5,
-    6 => LogicalKeyboardKey.digit6,
-    7 => LogicalKeyboardKey.digit7,
-    8 => LogicalKeyboardKey.digit8,
-    9 => LogicalKeyboardKey.digit9,
-    _ => throw StateError("Invalid shortcut number"),
-  };
-  return AdaptiveSingleActivator(key, control: true);
+  return const KeyBindings()
+      .chordsOf(FieldCommands.openResult)[shortcutNumber - 1]
+      .shown;
 }
 
 /// Fallback row shown when a source type has no registered row renderer.

@@ -1,0 +1,272 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// Something a user can do with the keyboard.
+///
+/// Every command stands in [commandGroups], and that list is what gives it its
+/// keys: a widget only says which command it answers and what then happens.
+/// The shortcut overview, the key hints and the working keys all come from the
+/// same command, so they cannot disagree.
+sealed class Command {
+  const Command({
+    required this.id,
+    required this.label,
+    required this.description,
+    required this.keys,
+    this.intent,
+    this.repeats = true,
+  });
+
+  /// Never changes, since saved keys refer to it.
+  final String id;
+  final String label;
+
+  /// What the command is for, in one or two plain sentences.
+  final String description;
+  final CommandKeys keys;
+
+  /// The Flutter intent this command stands for, when Flutter's own widgets
+  /// have to answer it. Other commands reach the action that
+  /// offers them directly.
+  final CommandFlutterIntent? intent;
+
+  /// Whether holding the key runs the command again and again.
+  final bool repeats;
+
+  /// Whether both commands can answer at the same moment, so that they may not
+  /// share a key.
+  bool worksAlongside(Command other) {
+    if (identical(this, other)) return false;
+    final (mode, otherMode) = (_mode, other._mode);
+    if (mode != null && otherMode != null && mode != otherMode) return false;
+    final (place, otherPlace) = (_place, other._place);
+    return place == null || otherPlace == null || place == otherPlace;
+  }
+
+  /// Where or when this command works, or null when that is everywhere.
+  String? get limitLabel => _mode?.label ?? _place?.label;
+
+  CommandMode? get _mode => switch (this) {
+    ModeCommand(:final mode) => mode,
+    _ => null,
+  };
+
+  CommandPlace? get _place => switch (this) {
+    ItemCommand(:final place) || EnterModeCommand(:final place) => place,
+    _ => null,
+  };
+}
+
+/// Works wherever the user is.
+final class GlobalCommand extends Command {
+  const GlobalCommand({
+    required super.id,
+    required super.label,
+    required super.description,
+    required super.keys,
+    super.intent,
+    super.repeats,
+  });
+}
+
+/// Works on the item the user is on, only in [place] when one is given.
+final class ItemCommand extends Command {
+  const ItemCommand({
+    required super.id,
+    required super.label,
+    required super.description,
+    required super.keys,
+    this.place,
+    super.intent,
+    super.repeats,
+  });
+
+  final CommandPlace? place;
+}
+
+/// Starts [mode].
+final class EnterModeCommand extends Command {
+  const EnterModeCommand({
+    required this.mode,
+    required super.id,
+    required super.label,
+    required super.description,
+    required super.keys,
+    this.place,
+  });
+
+  final CommandMode mode;
+  final CommandPlace? place;
+}
+
+/// Works only while [mode] is on, whatever widget offers it.
+final class ModeCommand extends Command {
+  const ModeCommand({
+    required this.mode,
+    required super.id,
+    required super.label,
+    required super.description,
+    required super.keys,
+    super.repeats,
+  });
+
+  final CommandMode mode;
+}
+
+/// Names the key for one direction. Commands with [DirectionKeys] follow it.
+final class DirectionCommand extends Command {
+  const DirectionCommand({
+    required this.direction,
+    required super.id,
+    required super.label,
+    required super.description,
+    required super.keys,
+  });
+
+  final TraversalDirection direction;
+}
+
+/// The Flutter intent a [Command] stands for, with its static type, so a widget
+/// can answer it the way Flutter looks it up.
+///
+/// Write the type out, as in `CommandFlutterIntent<ActivateIntent>`. Without it
+/// Dart infers [Intent], which no action is looked up by.
+final class CommandFlutterIntent<I extends Intent> {
+  const CommandFlutterIntent(this.intent);
+
+  final I intent;
+
+  Type get type => I;
+
+  Action<I> action(VoidCallback onInvoke) => CallbackAction<I>(
+    onInvoke: (_) {
+      onInvoke();
+      return null;
+    },
+  );
+}
+
+/// Changes what a key or a click does while [key] is held.
+final class HeldCommand extends Command {
+  const HeldCommand({
+    required this.key,
+    required super.id,
+    required super.label,
+    required super.description,
+  }) : super(keys: const FixedKeys([]));
+
+  final HeldKey key;
+
+  bool get isHeld => key.isHeld;
+}
+
+/// A modifier key a [HeldCommand] listens to.
+enum HeldKey {
+  shift,
+  primary;
+
+  bool get isHeld => switch (this) {
+    shift => HardwareKeyboard.instance.isShiftPressed,
+    // A browser reports a pinch on a trackpad as a scroll with Control.
+    primary =>
+      HardwareKeyboard.instance.isMetaPressed ||
+          HardwareKeyboard.instance.isControlPressed,
+  };
+
+  LogicalKeyboardKey get shown => switch (this) {
+    shift => LogicalKeyboardKey.shift,
+    primary => isApple ? LogicalKeyboardKey.meta : LogicalKeyboardKey.control,
+  };
+}
+
+/// The interaction modes commands belong to.
+enum CommandMode {
+  normal("Normal mode"),
+  typing("While typing"),
+  move("Move mode"),
+  resize("Resize mode");
+
+  const CommandMode(this.label);
+
+  final String label;
+}
+
+/// A part of the panel some commands are limited to. Commands of different
+/// places may share a key.
+enum CommandPlace {
+  list("In a list"),
+  page("On a page"),
+  timeline("In a timeline"),
+  search("In search"),
+  sidePanel("In a side panel"),
+  picker("On a color or date"),
+  field("In a field");
+
+  const CommandPlace(this.label);
+
+  final String label;
+}
+
+/// How a command gets its keys.
+sealed class CommandKeys {
+  const CommandKeys();
+}
+
+/// Keys the user may replace. The [always] keys stay beside them.
+final class EditableKeys extends CommandKeys {
+  const EditableKeys(this.defaults, {this.always = const []});
+
+  final List<KeyChord> defaults;
+  final List<KeyChord> always;
+}
+
+/// Keys that are shown but cannot be changed.
+final class FixedKeys extends CommandKeys {
+  const FixedKeys(this.chords);
+
+  final List<KeyChord> chords;
+}
+
+/// The four direction keys, together with the given modifiers.
+///
+/// They follow the keys of the [DirectionCommand]s, or only the arrows when
+/// [arrowsOnly]. An [axis] leaves out the directions across it.
+final class DirectionKeys extends CommandKeys {
+  const DirectionKeys({
+    this.control = false,
+    this.alt = false,
+    this.optionalShift = false,
+    this.arrowsOnly = false,
+    this.axis,
+  });
+
+  final bool control;
+  final bool alt;
+  final bool optionalShift;
+  final bool arrowsOnly;
+  final Axis? axis;
+
+  bool includes(TraversalDirection direction) => switch (direction) {
+    TraversalDirection.up || TraversalDirection.down => axis != Axis.horizontal,
+    TraversalDirection.left ||
+    TraversalDirection.right => axis != Axis.vertical,
+  };
+}
+
+/// The digits 1 to [count].
+final class NumberKeys extends CommandKeys {
+  const NumberKeys({this.primary = false, this.count = 9})
+    : assert(count > 0 && count <= 9, "Only the digits 1 to 9 have a key.");
+
+  final bool primary;
+
+  /// The most choices there can be. The overview shows this many keys.
+  final int count;
+}
+
+/// Commands shown together in the overview.
+final class CommandGroup {
+  const CommandGroup(this.label, this.commands);
+
+  final String label;
+  final List<Command> commands;
+}

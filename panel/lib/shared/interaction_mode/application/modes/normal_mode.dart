@@ -16,6 +16,9 @@ class NormalMode extends InteractionMode
   String get name => "Normal";
 
   @override
+  CommandMode get commandMode => CommandMode.normal;
+
+  @override
   Widget buildDisplay(BuildContext context) {
     return ModeDisplayChip(
       label: "Normal",
@@ -28,46 +31,13 @@ class NormalMode extends InteractionMode
   }
 
   @override
-  List<ActionShortcut> getShortcuts() {
-    return [
-      for (final MapEntry(key: keys, value: direction)
-          in movementShortcuts.entries)
-        for (final key in keys)
-          ActionShortcut(
-            id: "normal_move_${direction.name}_${key.debugName?.snakeCase()}",
-            label: "Move Focus ${direction.name.titleCase()}",
-            description: "Move focus ${direction.name}",
-            activators: [SingleActivator(key)],
-            priority: -10,
-            show: false,
-            onInvoke: (ref) => invokeCurrentModeDirection(ref, direction),
-          ),
-
-      // Display
-      ActionShortcut(
-        id: "normal_switch_focus",
-        label: "Switch Focus",
-        description: "Move between focusable elements in the UI",
-        activators: [
-          SortedLogicalKeyActivator.fromList([
-            LogicalKeyboardKey.arrowLeft,
-            LogicalKeyboardKey.arrowDown,
-            LogicalKeyboardKey.arrowUp,
-            LogicalKeyboardKey.arrowRight,
-          ]),
-          SortedLogicalKeyActivator.fromList([
-            LogicalKeyboardKey.keyH,
-            LogicalKeyboardKey.keyJ,
-            LogicalKeyboardKey.keyK,
-            LogicalKeyboardKey.keyL,
-          ]),
-          SingleActivator(LogicalKeyboardKey.tab),
-          SingleActivator(LogicalKeyboardKey.tab, shift: true),
-        ],
-        priority: -11,
-      ),
-    ];
-  }
+  List<ActionShortcut> getShortcuts() => const [
+    ActionShortcut.direction(
+      command: NavigationCommands.moveFocus,
+      priority: -11,
+      onDirection: invokeCurrentModeDirection,
+    ),
+  ];
 
   @override
   Intent intentForDirection(TraversalDirection direction) =>
@@ -78,9 +48,7 @@ class NormalMode extends InteractionMode
 ///
 /// Escape first dismisses what the focused widget can dismiss below the
 /// nearest [GlobalModeShortcut], such as an input field; only when nothing
-/// there accepts it does the mode end. The action binds Escape directly
-/// instead of [DismissIntent]: a page route answers [DismissIntent] with its
-/// own disabled dismiss action, which would otherwise swallow the key.
+/// there accepts it does the mode end.
 ///
 /// [onInvoke] is invoked before the transition. Its returned value is ignored,
 /// so asynchronous work does not delay the transition. A synchronous exception
@@ -100,10 +68,7 @@ class NormalMode extends InteractionMode
 /// ```
 ActionShortcut escapeToNormalAction({Function(WidgetRef ref)? onInvoke}) {
   return ActionShortcut(
-    id: "escape_to_normal",
-    label: "Normal Mode",
-    description: "Return to normal mode",
-    activators: const [SingleActivator(LogicalKeyboardKey.escape)],
+    command: NavigationCommands.leaveMode,
     priority: 1000,
     onInvoke: (ref) {
       if (GlobalModeShortcut.dismissFocused()) return;

@@ -9,7 +9,7 @@ void main() {
   final stories = {
     "Delete": deleteOperationUseCase,
     "Open": openOperationUseCase,
-    "Unbind": unbindOperationUseCase,
+    "Unlink": unbindOperationUseCase,
   };
   for (final MapEntry(key: label, value: story) in stories.entries) {
     testWidgets("the inspector offers $label for the selected resources", (

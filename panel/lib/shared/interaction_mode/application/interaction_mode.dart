@@ -1,3 +1,5 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
 /// Describes one mutually exclusive interaction context in the panel.
 ///
 /// The current instance is the authoritative mode state exposed by the
@@ -10,4 +12,7 @@ abstract class InteractionMode {
 
   /// Stable human readable name used by diagnostics and mode presentations.
   String get name;
+
+  /// The mode whose commands work while this instance is current.
+  CommandMode get commandMode;
 }

@@ -161,7 +161,7 @@ void main() {
     for (final label in ["Assigned Realm", "Message"]) {
       expect(panel.shows(label), isFalse, reason: "$label stays hidden");
     }
-    expect(panel.inspector.operations, ["Unbind"]);
+    expect(panel.inspector.operations, ["Unlink"]);
 
     expect(panel.inspector.isChecked("Host a Realm"), isTrue);
     await panel.inspector.toggle("Host a Realm");
@@ -180,10 +180,10 @@ void main() {
 
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    expect(panel.inspector.operations, ["Unbind"]);
+    expect(panel.inspector.operations, ["Unlink"]);
   });
 
-  testWidgets("Unbind in the inspector removes the service", (tester) async {
+  testWidgets("Unlink in the inspector removes the service", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       servicesBackend(services: [_paper, _discord], topology: _topology),
@@ -196,7 +196,7 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed("Unbind", question: "Unbind 1 item(s)?");
+    await panel.inspector.runConfirmed("Unlink", question: "Unlink 1 item(s)?");
 
     await panel.eventually(
       () => expect(
@@ -221,9 +221,9 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed("Unbind", question: "Unbind 1 item(s)?");
+    await panel.inspector.runConfirmed("Unlink", question: "Unlink 1 item(s)?");
 
-    expect(panel.shows("Unbind errors"), isTrue);
+    expect(panel.shows("Unlink errors"), isTrue);
     expect(panel.shows("404: Service not found"), isTrue);
     expect(panel.shows("Needs attention"), isTrue);
     expect(

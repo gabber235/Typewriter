@@ -68,6 +68,27 @@ Widget singleShortcutDisplayUseCase(BuildContext context) {
   );
 }
 
+Command _commandKnob(BuildContext context) => context.knobs.object.dropdown(
+  label: "Command",
+  options: allCommands.toList(),
+  initialOption: ItemCommands.delete,
+  labelBuilder: (command) => command.label,
+);
+
+/// The keys of a command one after the other, as buttons and menus show them.
+@widgetbook.UseCase(name: "Default", type: CommandKeysDisplay)
+Widget commandKeysDisplayUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(CommandKeysDisplay(_commandKnob(context))),
+);
+
+/// All keys of a command side by side, as the overview shows them.
+@widgetbook.UseCase(name: "Default", type: CommandKeysList)
+Widget commandKeysListUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(CommandKeysList(_commandKnob(context))),
+);
+
 @widgetbook.UseCase(name: "Rotating", type: ShortcutDisplay)
 Widget rotatingShortcutsUseCase(BuildContext context) {
   final interval = context.knobs.duration(

@@ -158,23 +158,17 @@ class InputFieldContainer extends HookConsumerWidget {
       borderRadius: borderRadius ?? context.shapes.largeBorderRadius,
       child: Actions(
         actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (intent) {
-              if (surroundingNode.hasPrimaryFocus) {
-                modeCoordinator.begin(id);
-              }
-              return null;
-            },
+          ActivateIntent: _BeginInputAction(
+            surroundingNode: surroundingNode,
+            onBegin: () => modeCoordinator.begin(id),
           ),
         },
         child: ManagedActionSet(
           shortcuts: [
             if (surroundingNode.hasPrimaryFocus) ...[
-              ActionShortcut.intent(
-                id: "focus_input",
+              ActionShortcut(
+                command: ItemCommands.activate,
                 label: "Focus Input",
-                description: "Focus the input field",
-                intent: ActivateIntent,
                 priority: 100,
               ),
               ...?surroundingActions,
@@ -231,4 +225,20 @@ class InputFieldContainer extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Starts editing from around the field.
+///
+/// It is off while the field itself is edited, so Enter still reaches the text.
+class _BeginInputAction extends Action<ActivateIntent> {
+  _BeginInputAction({required this.surroundingNode, required this.onBegin});
+
+  final FocusNode surroundingNode;
+  final VoidCallback onBegin;
+
+  @override
+  bool isEnabled(ActivateIntent intent) => surroundingNode.hasPrimaryFocus;
+
+  @override
+  void invoke(ActivateIntent intent) => onBegin();
 }

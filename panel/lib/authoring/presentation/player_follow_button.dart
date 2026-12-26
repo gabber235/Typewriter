@@ -60,24 +60,20 @@ class PlayerShortcuts extends ConsumerWidget {
         enabled && ref.watch(currentInteractionModeProvider) is NormalMode;
     final actions = <ActionShortcut>[
       if (active && popup != null)
-        ActionShortcut.intent(
-          id: "player_choose",
-          label: "Choose player",
-          description: "Choose the player that actions are for",
-          intent: ChoosePlayerIntent,
+        ActionShortcut(
+          command: GeneralCommands.choosePlayer,
           priority: 10,
           onInvoke: (_) => popup.openFocused(),
         ),
       if (active && follow != null && act != null)
-        ActionShortcut.intent(
-          id: "player_follow",
+        ActionShortcut(
+          command: GeneralCommands.followPlayer,
           label: follow.status == PlayerFollowStatus.idle
               ? "Follow player"
               : "Stop following",
-          description: follow.label,
-          intent: FollowPlayerIntent,
           priority: 9,
           onInvoke: (_) => act(),
+          description: follow.label,
         ),
     ];
     return RegisteredActionShortcuts(

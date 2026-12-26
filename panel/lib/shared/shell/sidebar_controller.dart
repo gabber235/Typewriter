@@ -36,54 +36,22 @@ _SidebarController _useSidebarController(BuildContext context, WidgetRef ref) {
     maxSize: maxSize,
   );
 
+  void moveEdge(int direction) => resize.by(
+    direction *
+        (HeldCommands.biggerSteps.isHeld
+            ? kSidebarResizeLargeStep
+            : kSidebarResizeSmallStep),
+  );
   final shortcuts = [
     ActionShortcut(
-      id: "sidebar-shrink",
-      label: "Shrink Sidebar",
-      description: "Shrink the sidebar size",
-      activators: [
-        const SingleActivator(LogicalKeyboardKey.less),
-        const SingleActivator(LogicalKeyboardKey.less, shift: true),
-        const SingleActivator(LogicalKeyboardKey.comma),
-        const SingleActivator(LogicalKeyboardKey.comma, shift: true),
-      ],
+      command: FieldCommands.moveEdgeLeft,
       priority: -1,
-      onInvoke: (_) => resize.by(
-        HardwareKeyboard.instance.isShiftPressed
-            ? -kSidebarResizeLargeStep
-            : -kSidebarResizeSmallStep,
-      ),
-      show: false,
+      onInvoke: (_) => moveEdge(-1),
     ),
     ActionShortcut(
-      id: "sidebar-expand",
-      label: "Expand Sidebar",
-      description: "Expand the sidebar size",
-      activators: [
-        const SingleActivator(LogicalKeyboardKey.greater),
-        const SingleActivator(LogicalKeyboardKey.greater, shift: true),
-        const SingleActivator(LogicalKeyboardKey.period),
-        const SingleActivator(LogicalKeyboardKey.period, shift: true),
-      ],
+      command: FieldCommands.moveEdgeRight,
       priority: -1,
-      onInvoke: (_) => resize.by(
-        HardwareKeyboard.instance.isShiftPressed
-            ? kSidebarResizeLargeStep
-            : kSidebarResizeSmallStep,
-      ),
-      show: false,
-    ),
-    ActionShortcut(
-      id: "sidebar-resize",
-      label: "Resize Sidebar",
-      description: "Resize the sidebar size",
-      activators: [
-        const SingleActivator(LogicalKeyboardKey.period),
-        const SingleActivator(LogicalKeyboardKey.comma),
-        const SingleActivator(LogicalKeyboardKey.greater),
-        const SingleActivator(LogicalKeyboardKey.less),
-      ],
-      priority: -1,
+      onInvoke: (_) => moveEdge(1),
     ),
   ];
 

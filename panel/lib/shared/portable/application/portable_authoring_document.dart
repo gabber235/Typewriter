@@ -12,8 +12,7 @@ extension PreparedRecordContent on skir.PreparedValue {
 extension RecordPreparationTarget on skir.ValuePreparationRequest {
   skir.TypeSelection get recordSelection => switch (target) {
     skir.PreparationTarget_recordWrapper(:final value) => value,
-    skir.PreparationTarget_resourceWrapper(:final value) =>
-      value.configuration,
+    skir.PreparationTarget_resourceWrapper(:final value) => value.configuration,
     _ => throw StateError("Record operation received a scalar preparation"),
   };
 

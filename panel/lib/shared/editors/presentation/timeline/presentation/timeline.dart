@@ -44,12 +44,7 @@ class Timeline extends HookConsumerWidget {
   final List<TimelineIdentifier> Function(TimelineIdentifier? focusedId)?
   resolveTargets;
 
-  int framesJump() {
-    if (HardwareKeyboard.instance.isMetaPressed) return 100;
-    if (HardwareKeyboard.instance.isControlPressed) return 50;
-    if (HardwareKeyboard.instance.isShiftPressed) return 10;
-    return 1;
-  }
+  int framesJump() => HeldCommands.biggerSteps.isHeld ? 10 : 1;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

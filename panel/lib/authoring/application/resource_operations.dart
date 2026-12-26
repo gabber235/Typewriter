@@ -155,7 +155,7 @@ class ResourceSelectionOperation extends SelectionOperation {
     this.canMutate,
   });
 
-  /// Binds the operation's declared shortcut, if any, to its intent.
+  /// Binds the operation's declared shortcut, if any, to its command.
   factory ResourceSelectionOperation.create({
     required AuthoringScope scope,
     required skir.OperationInvocation invocation,
@@ -167,7 +167,7 @@ class ResourceSelectionOperation extends SelectionOperation {
       invocation: invocation,
       operation: operation,
       canMutate: canMutate,
-      intent: DeleteIntent,
+      command: ItemCommands.delete,
     ),
     _ => ResourceSelectionOperation(
       scope: scope,
@@ -272,24 +272,24 @@ final class _ShortcutResourceSelectionOperation
     required super.scope,
     required super.invocation,
     required super.operation,
-    required this.intent,
+    required this.command,
     super.canMutate,
   });
-  final Type intent;
   @override
-  ActionShortcut get shortcut => ActionShortcut.intent(
-    id: "resource_operation_${operation.definition.id.declaration}",
+  final Command command;
+  @override
+  ActionShortcut get shortcut => ActionShortcut(
+    command: command,
     label: name,
     description: description,
-    intent: intent,
     priority: 10,
     onInvoke: enabled ? executeOn : (_) {},
   );
 }
 
 /// Opens the nearest surface of one resource through the SurfaceNavigator,
-/// like activating it in a navigator. Bound to the primary action intent.
-final class ResourceOpenOperation extends IntentShortcutOperation {
+/// like activating it in a navigator. Runs as the main action.
+final class ResourceOpenOperation extends ShortcutableOperation {
   const ResourceOpenOperation(this.resource);
 
   final AuthoringResourceIdentifier resource;
@@ -299,7 +299,7 @@ final class ResourceOpenOperation extends IntentShortcutOperation {
   @override
   String get description => "Open the resource where it is laid out";
   @override
-  Type get intent => PrimaryActionIntent;
+  Command get command => ItemCommands.mainAction;
   @override
   Object get menuGroup => ResourceOperationMenuGroup.navigation;
   @override

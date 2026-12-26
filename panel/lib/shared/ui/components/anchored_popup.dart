@@ -167,7 +167,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
     if (_presentation != PopupPresentation.preview ||
         popupContext == null ||
         event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape) {
+        NavigationCommands.dismiss.read(event) == null) {
       return KeyEventResult.ignored;
     }
     Actions.invoke(popupContext, const DismissIntent());
@@ -253,40 +253,33 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
                         shape: RoundedRectangleBorder(
                           borderRadius: context.shapes.mediumBorderRadius,
                         ),
-                        child: Actions(
-                          actions: {
-                            DismissIntent: CallbackAction<DismissIntent>(
-                              onInvoke: (_) {
-                                _controller.close();
-                                return null;
-                              },
+                        child: RegisteredActionShortcuts(
+                          shortcuts: [
+                            ActionShortcut(
+                              command: NavigationCommands.dismiss,
+                              priority: 0,
+                              onInvoke: (_) => _controller.close(),
                             ),
-                          },
-                          child: Shortcuts(
-                            shortcuts: const {
-                              SingleActivator(LogicalKeyboardKey.escape):
-                                  DismissIntent(),
-                            },
-                            child: PopupFocusHold(
-                              active: focused,
-                              child: FocusScope(
-                                node: _focus,
-                                canRequestFocus: focused,
-                                descendantsAreFocusable: focused,
-                                descendantsAreTraversable: focused,
-                                autofocus: focused,
-                                child: Focus(
-                                  focusNode: _entry,
-                                  child: Surface(
-                                    color: color,
-                                    foreground: context.colors.contentPrimary,
-                                    secondaryForeground:
-                                        context.colors.contentSecondary,
-                                    child: Builder(
-                                      builder: (context) => widget.popupBuilder(
-                                        context,
-                                        _controller.close,
-                                      ),
+                          ],
+                          child: PopupFocusHold(
+                            active: focused,
+                            child: FocusScope(
+                              node: _focus,
+                              canRequestFocus: focused,
+                              descendantsAreFocusable: focused,
+                              descendantsAreTraversable: focused,
+                              autofocus: focused,
+                              child: Focus(
+                                focusNode: _entry,
+                                child: Surface(
+                                  color: color,
+                                  foreground: context.colors.contentPrimary,
+                                  secondaryForeground:
+                                      context.colors.contentSecondary,
+                                  child: Builder(
+                                    builder: (context) => widget.popupBuilder(
+                                      context,
+                                      _controller.close,
                                     ),
                                   ),
                                 ),

@@ -158,11 +158,16 @@ class _AuthoredResourcesLayoutState
       resources: resources,
       child: ResourceOperationSurface(
         canMutate: resources.canMutate,
-        child: Actions(
-          actions: {
+        child: RegisteredActionShortcuts(
+          shortcuts: [
+            // Read only content keeps the key from deleting what is around it.
             if (!canMutate)
-              DeleteIntent: CallbackAction<DeleteIntent>(onInvoke: (_) => null),
-          },
+              ActionShortcut(
+                command: ItemCommands.delete,
+                priority: 0,
+                onInvoke: (_) {},
+              ),
+          ],
           child: SelectionOperationShortcuts(child: widget.child),
         ),
       ),
@@ -393,23 +398,10 @@ class AuthoredGraphItem extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final focus = useFocusNode();
     final editable = resources.canMutate();
-    final mode = ref.watch(currentInteractionModeProvider);
-    final directionalMode =
-        editable && (mode is GraphMoveMode || mode is GraphResizeMode)
-        ? mode as DirectionalInteractionMode
-        : null;
     return LayoutBuilder(
       builder: (context, constraints) => Selector(
         selectableId: identifier,
         focusNode: focus,
-        shortcuts: {
-          if (directionalMode != null)
-            for (final entry in movementShortcuts.entries)
-              for (final key in entry.key)
-                SingleActivator(key): directionalMode.intentForDirection(
-                  entry.value,
-                ),
-        },
         builder: (selected, focused, hovered) {
           Widget content(ResourceDropHover hover) =>
               PresentationInteractionScope(

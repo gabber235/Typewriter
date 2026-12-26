@@ -99,15 +99,13 @@ final class SelectionCard extends HookWidget {
   }
 }
 
-/// An activator operation that counts its runs; the shortcut tests bind it
-/// to a key and read [executions] afterwards.
-final class RecordingShortcutOperation extends ActivatorShortcutOperation {
+/// An operation on the E key that counts its runs; the shortcut tests press it
+/// and read [executions] afterwards.
+final class RecordingShortcutOperation extends ShortcutableOperation {
   int executions = 0;
 
   @override
-  List<ShortcutActivator> get activators => const [
-    SingleActivator(LogicalKeyboardKey.keyR),
-  ];
+  Command get command => ItemCommands.showDetails;
 
   @override
   String get name => "Record";
@@ -161,12 +159,12 @@ final class DeletableSelectable
   ];
 }
 
-/// A shortcut operation whose activators are supplied by the test.
-final class ShortcutTestOperation extends ActivatorShortcutOperation {
-  const ShortcutTestOperation({required this.activators});
+/// An operation on the E key that does nothing.
+final class ShortcutTestOperation extends ShortcutableOperation {
+  const ShortcutTestOperation();
 
   @override
-  final List<ShortcutActivator> activators;
+  Command get command => ItemCommands.showDetails;
 
   @override
   String get name => "Run";
