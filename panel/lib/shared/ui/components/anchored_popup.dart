@@ -209,7 +209,6 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
         info.childPaintTransform,
         Offset.zero & info.childSize,
       );
-      final color = context.theme.colorScheme.surfaceContainer;
       final focused = _presentation == PopupPresentation.focused;
       return Positioned.fill(
         // The barrier blocks the semantics of everything painted before it
@@ -247,35 +246,27 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
                           : const Duration(milliseconds: 60),
                       builder: (context, opacity, child) =>
                           Opacity(opacity: opacity, child: child),
-                      child: Material(
-                        elevation: 4,
-                        color: color,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: context.shapes.mediumBorderRadius,
-                        ),
-                        child: RegisteredActionShortcuts(
-                          shortcuts: [
-                            ActionShortcut(
-                              command: NavigationCommands.dismiss,
-                              priority: 0,
-                              onInvoke: (_) => _controller.close(),
-                            ),
-                          ],
-                          child: PopupFocusHold(
-                            active: focused,
-                            child: FocusScope(
-                              node: _focus,
-                              canRequestFocus: focused,
-                              descendantsAreFocusable: focused,
-                              descendantsAreTraversable: focused,
-                              autofocus: focused,
-                              child: Focus(
-                                focusNode: _entry,
-                                child: Surface(
-                                  color: color,
-                                  foreground: context.colors.contentPrimary,
-                                  secondaryForeground:
-                                      context.colors.contentSecondary,
+                      child: MenuSurface(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: RegisteredActionShortcuts(
+                            shortcuts: [
+                              ActionShortcut(
+                                command: NavigationCommands.dismiss,
+                                priority: 0,
+                                onInvoke: (_) => _controller.close(),
+                              ),
+                            ],
+                            child: PopupFocusHold(
+                              active: focused,
+                              child: FocusScope(
+                                node: _focus,
+                                canRequestFocus: focused,
+                                descendantsAreFocusable: focused,
+                                descendantsAreTraversable: focused,
+                                autofocus: focused,
+                                child: Focus(
+                                  focusNode: _entry,
                                   child: Builder(
                                     builder: (context) => widget.popupBuilder(
                                       context,

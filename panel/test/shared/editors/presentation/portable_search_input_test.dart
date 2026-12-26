@@ -282,6 +282,24 @@ void main() {
     expect(fixture.value, skir.DataValue.wrapStringValue("Book"));
   });
 
+  testWidgets(
+    "a result has room for a finger on a touch device",
+    (tester) async {
+      final panel = await SearchInputScenario().show(tester);
+      await panel.searchInput.open();
+
+      final result = find.byType(SearchResultRow).first;
+      expect(
+        tester.getSize(result).height,
+        defaultTargetPlatform == TargetPlatform.macOS ? 36 : 48,
+      );
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.android,
+    }),
+  );
+
   testWidgets("custom values remain explicit choices", (tester) async {
     final fixture = SearchInputScenario();
     fixture.control =
@@ -295,9 +313,10 @@ void main() {
     await panel.searchInput.open();
     await panel.searchInput.query.type("Lantern");
     expect(fixture.writes, isEmpty);
-    await tester.ensureVisible(find.text("Use this custom value"));
     await panel.settle();
-    await tester.tapAt(tester.getCenter(find.text("Use this custom value")));
+    await tester.ensureVisible(find.text("Use “Lantern”"));
+    await panel.settle();
+    await tester.tapAt(tester.getCenter(find.text("Use “Lantern”")));
     await panel.settle();
     expect(fixture.value, skir.DataValue.wrapStringValue("Lantern"));
     expect(panel.searchInput.query.exists, isFalse);

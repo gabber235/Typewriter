@@ -10,7 +10,7 @@ void main() {
       final provider = panel.world.session.providerLogout..outcome = outcome;
 
       await panel.tapOn(find.text(ada.name));
-      await panel.tapOn(find.text("Logout"));
+      await panel.tapOn(find.text("Sign out"));
 
       await panel.eventually(() => expect(find.text("Sign in"), findsWidgets));
       expect(panel.world.session.user, isNull);

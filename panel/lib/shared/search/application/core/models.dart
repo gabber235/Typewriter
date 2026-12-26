@@ -319,19 +319,14 @@ extension SearchNodes on List<SearchNode> {
 abstract class SearchResultType with _$SearchResultType {
   @Assert("id != \"\"", "ID must not be empty.")
   @Assert("rowRendererId != \"\"", "Row renderer ID must not be empty.")
-  @Assert(
-    "previewRendererId == null || previewRendererId != \"\"",
-    "Preview renderer ID must be null or nonempty.",
-  )
   const factory SearchResultType({
     required String id,
     required String rowRendererId,
-    String? previewRendererId,
     String? label,
   }) = _SearchResultType;
 }
 
-/// Search data rendered as a row and optionally a preview.
+/// Search data rendered as a row.
 @freezed
 abstract class SearchResult with _$SearchResult {
   @Assert("id != \"\"", "ID must not be empty.")
@@ -384,27 +379,6 @@ extension SearchSurfaceEffects on Set<SearchSurfaceEffect> {
 /// Execution belongs to registered [SearchHostEffectExecutor] instances, keeping
 /// router and feature ownership out of the shared search controller.
 abstract interface class SearchHostEffect {}
-
-/// Identifies a result whose detail should be loaded.
-@freezed
-abstract class SearchPreviewRequest with _$SearchPreviewRequest {
-  @Assert("resultId != \"\"", "Result ID must not be empty.")
-  const factory SearchPreviewRequest({
-    required String resultId,
-    SearchQueryContext? queryContext,
-  }) = _SearchPreviewRequest;
-}
-
-/// Success or user visible failure from a preview request.
-@freezed
-sealed class SearchPreviewRequestResult with _$SearchPreviewRequestResult {
-  const factory SearchPreviewRequestResult.data({required Object data}) =
-      SearchPreviewRequestResultData;
-
-  @Assert("message != \"\"", "Message must not be empty.")
-  const factory SearchPreviewRequestResult.error({required String message}) =
-      SearchPreviewRequestResultError;
-}
 
 /// Selection behavior supported by the actions in the current snapshot.
 enum SearchSelectionMode { single, multiple }

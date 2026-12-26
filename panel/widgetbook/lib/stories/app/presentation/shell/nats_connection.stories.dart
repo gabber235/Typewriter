@@ -11,7 +11,11 @@ NatsConnectionState _failed(NatsFailureKind kind) => NatsConnectionState.failed(
 /// What [RequiredNatsConnection] puts in front of the panel for each state
 /// of its backend connection; connected and signed out users see the page
 /// itself.
-@widgetbook.UseCase(name: "Default", type: RequiredNatsConnection)
+@widgetbook.UseCase(
+  name: "Server connection",
+  type: RequiredNatsConnection,
+  path: "Signing in/Connecting",
+)
 Widget requiredNatsConnectionUseCase(BuildContext context) {
   final session = [signedIn(ada, organization: acme)];
   return Story(

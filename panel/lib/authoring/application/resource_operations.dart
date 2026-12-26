@@ -250,7 +250,7 @@ class ResourceSelectionOperation extends SelectionOperation {
     color:
         operation.definition.presentation.tone ==
             skir.HeaderActionTone.destructive
-        ? Theme.of(ref.context).colorScheme.error
+        ? ref.context.colors.contentDanger
         : null,
     onPressed: enabled ? () => executeOn(ref) : null,
   );

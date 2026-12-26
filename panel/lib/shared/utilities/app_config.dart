@@ -8,6 +8,12 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class AppConfig {
   AppConfig._();
 
+  /// The released version of this panel, set by the build that publishes it.
+  static const String version = String.fromEnvironment(
+    "PANEL_VERSION",
+    defaultValue: "development",
+  );
+
   static const NatsConfig nats = NatsConfig._();
   static const AuthConfig auth = AuthConfig._();
   static const DocsConfig docs = DocsConfig._();

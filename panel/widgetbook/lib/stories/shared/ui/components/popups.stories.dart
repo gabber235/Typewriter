@@ -55,7 +55,11 @@ enum _Confirmation {
 
 /// A [ConfirmationDialogue] as each destructive action opens it: destructive,
 /// delayed confirm, custom body and title color, and long text.
-@widgetbook.UseCase(name: "Default", type: ConfirmationDialogue)
+@widgetbook.UseCase(
+  name: "Confirmation dialog",
+  type: ConfirmationDialogue,
+  path: "Building blocks/Menus and dialogs",
+)
 Widget confirmationDialogueUseCase(BuildContext context) {
   final confirmation = context.knobs.object.dropdown(
     label: "Confirmation",

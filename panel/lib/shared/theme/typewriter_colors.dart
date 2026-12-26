@@ -18,6 +18,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     required this.onAccent,
     required this.accentContainer,
     required this.onAccentContainer,
+    required this.accentTint,
     required this.canvas,
     required this.panel,
     required this.surface,
@@ -26,8 +27,15 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     required this.surfaceEmphasized,
     required this.contentPrimary,
     required this.contentSecondary,
+    required this.contentHelper,
     required this.contentDisabled,
     required this.contentInverse,
+    required this.contentBrand,
+    required this.contentAccent,
+    required this.contentInfo,
+    required this.contentSuccess,
+    required this.contentWarning,
+    required this.contentDanger,
     required this.border,
     required this.borderSubtle,
     required this.divider,
@@ -72,6 +80,9 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
   final Color onAccent;
   final Color accentContainer;
   final Color onAccentContainer;
+
+  /// Quiet accent fill behind [contentAccent] text.
+  final Color accentTint;
   final Color canvas;
   final Color panel;
   final Color surface;
@@ -80,11 +91,50 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
   final Color surfaceEmphasized;
   final Color contentPrimary;
   final Color contentSecondary;
+
+  /// The quietest readable text, for the help under an input.
+  ///
+  /// This color assumes [canvas]. On other surfaces, use the field's helper
+  /// text style to adjust the contrast against the background.
+  final Color contentHelper;
   final Color contentDisabled;
   final Color contentInverse;
+
+  /// Brand color for action labels and outlines drawn directly on a surface.
+  ///
+  /// Use [brand] for fills instead.
+  final Color contentBrand;
+
+  /// Accent color for text drawn on [accentTint].
+  ///
+  /// Use [accent] for fills instead.
+  final Color contentAccent;
+
+  /// Information color for short feedback text and its icon.
+  ///
+  /// Use [info] for the borders and fills around it instead.
+  final Color contentInfo;
+
+  /// Success color for short feedback text and its icon.
+  ///
+  /// Use [success] for the borders and fills around it instead.
+  final Color contentSuccess;
+
+  /// Warning color for short feedback text and its icon.
+  ///
+  /// Use [warning] for the borders and fills around it instead.
+  final Color contentWarning;
+
+  /// Danger color for error messages and the labels of destructive actions
+  /// without a fill.
+  ///
+  /// Use [danger] for the borders and fills around it instead.
+  final Color contentDanger;
   final Color border;
   final Color borderSubtle;
   final Color divider;
+
+  /// Outline of the control that holds keyboard focus.
   final Color focusRing;
   final Color selection;
   final Color onSelection;
@@ -127,6 +177,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     Color? onAccent,
     Color? accentContainer,
     Color? onAccentContainer,
+    Color? accentTint,
     Color? canvas,
     Color? panel,
     Color? surface,
@@ -135,8 +186,15 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     Color? surfaceEmphasized,
     Color? contentPrimary,
     Color? contentSecondary,
+    Color? contentHelper,
     Color? contentDisabled,
     Color? contentInverse,
+    Color? contentBrand,
+    Color? contentAccent,
+    Color? contentInfo,
+    Color? contentSuccess,
+    Color? contentWarning,
+    Color? contentDanger,
     Color? border,
     Color? borderSubtle,
     Color? divider,
@@ -180,6 +238,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     onAccent: onAccent ?? this.onAccent,
     accentContainer: accentContainer ?? this.accentContainer,
     onAccentContainer: onAccentContainer ?? this.onAccentContainer,
+    accentTint: accentTint ?? this.accentTint,
     canvas: canvas ?? this.canvas,
     panel: panel ?? this.panel,
     surface: surface ?? this.surface,
@@ -188,8 +247,15 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     surfaceEmphasized: surfaceEmphasized ?? this.surfaceEmphasized,
     contentPrimary: contentPrimary ?? this.contentPrimary,
     contentSecondary: contentSecondary ?? this.contentSecondary,
+    contentHelper: contentHelper ?? this.contentHelper,
     contentDisabled: contentDisabled ?? this.contentDisabled,
     contentInverse: contentInverse ?? this.contentInverse,
+    contentBrand: contentBrand ?? this.contentBrand,
+    contentAccent: contentAccent ?? this.contentAccent,
+    contentInfo: contentInfo ?? this.contentInfo,
+    contentSuccess: contentSuccess ?? this.contentSuccess,
+    contentWarning: contentWarning ?? this.contentWarning,
+    contentDanger: contentDanger ?? this.contentDanger,
     border: border ?? this.border,
     borderSubtle: borderSubtle ?? this.borderSubtle,
     divider: divider ?? this.divider,
@@ -239,6 +305,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
       onAccent: l(onAccent, other.onAccent),
       accentContainer: l(accentContainer, other.accentContainer),
       onAccentContainer: l(onAccentContainer, other.onAccentContainer),
+      accentTint: l(accentTint, other.accentTint),
       canvas: l(canvas, other.canvas),
       panel: l(panel, other.panel),
       surface: l(surface, other.surface),
@@ -247,8 +314,15 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
       surfaceEmphasized: l(surfaceEmphasized, other.surfaceEmphasized),
       contentPrimary: l(contentPrimary, other.contentPrimary),
       contentSecondary: l(contentSecondary, other.contentSecondary),
+      contentHelper: l(contentHelper, other.contentHelper),
       contentDisabled: l(contentDisabled, other.contentDisabled),
       contentInverse: l(contentInverse, other.contentInverse),
+      contentBrand: l(contentBrand, other.contentBrand),
+      contentAccent: l(contentAccent, other.contentAccent),
+      contentInfo: l(contentInfo, other.contentInfo),
+      contentSuccess: l(contentSuccess, other.contentSuccess),
+      contentWarning: l(contentWarning, other.contentWarning),
+      contentDanger: l(contentDanger, other.contentDanger),
       border: l(border, other.border),
       borderSubtle: l(borderSubtle, other.borderSubtle),
       divider: l(divider, other.divider),

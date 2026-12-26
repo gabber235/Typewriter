@@ -1,6 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_workspace/support/press.dart";
 
 /// The real panel over a world built from [traits], opened [at] a location,
 /// as a Widgetbook story.
@@ -16,13 +17,17 @@ import "package:widgetbook/widgetbook.dart";
 /// the preview is smaller. The stage never reports its routes to the browser,
 /// so Widgetbook keeps its own address.
 class Story extends HookWidget {
-  const Story(this.traits, {this.at, super.key});
+  const Story(this.traits, {this.at, this.presses = const [], super.key});
 
   /// The sources of the world, such as `signedIn(ada, organization: acme)`.
   final List<Trait> traits;
 
   /// Where the panel opens; null opens the world's home.
   final PanelLocation? at;
+
+  /// What the story presses once the panel shows, so a menu, popup or dialog
+  /// starts open. See [StoryKnobs.startsOpen].
+  final List<Press> presses;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +43,8 @@ class Story extends HookWidget {
         ...traits,
         if (darkTheme) dark,
         // A browser runs the real Rive runtime; a test runner has none.
-        if (kIsWeb) liveAnimations,
+        if (kIsWeb && !traits.any((trait) => trait.slot == liveAnimations.slot))
+          liveAnimations,
       ]);
       // The panel's router would read and rewrite the browser address, where
       // Widgetbook keeps the open story and its knobs.
@@ -50,7 +56,11 @@ class Story extends HookWidget {
           );
       return world;
     }, [identity]);
-    final stage = PanelStage.world(world, at: at, key: ValueKey(identity));
+    final stage = PressedAtStart(
+      key: ValueKey(identity),
+      presses: presses,
+      child: PanelStage.world(world, at: at),
+    );
     if (!traits.any((trait) => trait.slot == Slot.window)) return stage;
     return FittedBox(
       child: SizedBox.fromSize(
@@ -80,6 +90,11 @@ extension StoryKnobs on KnobsBuilder {
     );
     return options[chosen]!;
   }
+
+  /// The Open knob, on at first: what [presses] opens then shows at once.
+  /// Turned off, the story starts the way the panel does.
+  List<Press> startsOpen(List<Press> presses) =>
+      boolean(label: "Open", initialValue: true) ? presses : const [];
 
   /// The seed story data is generated from; another seed reshuffles it, the
   /// same seed shows the same data on every reload.

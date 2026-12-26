@@ -38,10 +38,9 @@ class EmptyScreen extends HookConsumerWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium!.copyWith(
-              fontSize: small ? 20 : 25,
-              fontWeight: FontWeight.bold,
-            ),
+            style: small
+                ? Theme.of(context).textTheme.titleLarge
+                : Theme.of(context).textTheme.headlineMedium,
           ),
         if (child case final child?)
           ConstrainedBox(

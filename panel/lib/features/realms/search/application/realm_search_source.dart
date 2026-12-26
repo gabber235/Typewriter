@@ -121,13 +121,6 @@ final class RealmsSearchSource(
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Realm results do not provide a separate preview",
-  );
-
-  @override
   void dispose() {
     _searchRefresher.dispose();
     _index.dispose();

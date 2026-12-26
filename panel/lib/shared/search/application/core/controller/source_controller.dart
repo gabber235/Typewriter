@@ -41,7 +41,7 @@ class SourceController extends ChangeNotifier {
   late SearchQueryContext _lastSearchedContext;
   String get query => _lastRawQuery;
   SearchQueryContext get queryContext => _lastSearchedContext;
-  QueryParseResult _lastParseResult = QueryParseResult.empty();
+  late SearchQueryReading _reading;
 
   List<QueryParseIssue> get validationIssues {
     final rejected = snapshot.selectorValidations
@@ -49,32 +49,29 @@ class SourceController extends ChangeNotifier {
         .toList();
     if (rejected.isEmpty) return const [];
 
-    return _lastParseResult.selectors
-        .whereType<QueryLexerKeyValueSelectorToken>()
-        .map((token) {
-          final value = token.value;
-          if (value == null) return null;
-          final definition = selectors
-              .whereType<KeyValueSelectorDefinition>()
-              .firstWhere((item) => item.id == token.selectorId);
-          final matches = rejected.any(
+    return [
+      for (final (:selector, :range) in _reading.selectors)
+        if (selector.value case final value?)
+          if (rejected.any(
             (item) =>
-                item.selectorId == token.selectorId &&
-                (definition.caseSensitive
+                item.selectorId == selector.selectorId &&
+                (_isCaseSensitive(selector.selectorId)
                     ? item.value == value
                     : item.value.toLowerCase() == value.toLowerCase()),
-          );
-          if (!matches) return null;
-          return QueryParseIssue(
-            code: QueryIssueCode.invalidSelectorValue,
-            severity: QuerySeverity.error,
-            message: "Unknown value $value for selector ${token.selectorId}",
-            range: token.valueRange,
-          );
-        })
-        .nonNulls
-        .toList(growable: false);
+          ))
+            QueryParseIssue(
+              code: QueryIssueCode.invalidSelectorValue,
+              severity: QuerySeverity.error,
+              message:
+                  "Unknown value $value for selector ${selector.selectorId}",
+              range: range,
+            ),
+    ];
   }
+
+  bool _isCaseSensitive(String selectorId) => selectors
+      .firstWhere((definition) => definition.id == selectorId)
+      .caseSensitive;
 
   StreamSubscription<SearchSourceSnapshot>? _sourceSubscription;
 
@@ -93,25 +90,8 @@ class SourceController extends ChangeNotifier {
   }
 
   SearchQueryContext _parseContext(String rawQuery) {
-    final selectorsById = {
-      for (final selector in selectors) selector.id: selector,
-    };
-    final result = Query(selectors).parse(rawQuery);
-    _lastParseResult = result;
-    final parsedSelectors = result.selectors.map((selector) {
-      assert(
-        selectorsById.containsKey(selector.selectorId),
-        "Unknown selector",
-      );
-      return _parsedSelector(selector, selectorsById);
-    }).toList();
-
-    return SearchQueryContext(
-      normalizedQuery: result.query,
-      terms: _searchTerms(result.query),
-      selectors: parsedSelectors,
-      selectorExpression: _selectorExpression(result.expression, selectorsById),
-    );
+    _reading = SearchQueryReading.parse(rawQuery, definitions: selectors);
+    return _reading.context;
   }
 
   /// Reissues the last parsed context without reparsing the raw query.
@@ -131,50 +111,6 @@ class SourceController extends ChangeNotifier {
     );
   }
 
-  SearchParsedSelector _parsedSelector(
-    QueryLexerSelectorToken token,
-    Map<String, QuerySelectorDefinition> selectorsById,
-  ) {
-    return switch (token) {
-      QueryLexerKeyValueSelectorToken(:final selectorId, :final value) =>
-        SearchParsedSelector(
-          selectorId: selectorId,
-          key: (selectorsById[selectorId]! as KeyValueSelectorDefinition).key,
-          value: value,
-        ),
-      QueryLexerSelectorToken() => throw StateError(
-        "Unexpected selector token",
-      ),
-    };
-  }
-
-  SearchSelectorExpression? _selectorExpression(
-    QueryLexerToken? token,
-    Map<String, QuerySelectorDefinition> selectorsById,
-  ) {
-    return switch (token) {
-      null => null,
-      QueryLexerKeyValueSelectorToken() => SearchSelectorLeafExpression(
-        _parsedSelector(token, selectorsById),
-      ),
-      QueryLexerOperatorToken(:final type, :final left, :final right) =>
-        SearchSelectorBinaryExpression(
-          operator: switch (type) {
-            QueryLexerOperatorType.and => SearchSelectorOperator.and,
-            QueryLexerOperatorType.or => SearchSelectorOperator.or,
-          },
-          left: _selectorExpression(left, selectorsById)!,
-          right: _selectorExpression(right, selectorsById)!,
-        ),
-      QueryLexerNegationToken(:final token) => SearchSelectorNotExpression(
-        _selectorExpression(token, selectorsById)!,
-      ),
-      QueryLexerSelectorToken() => throw StateError(
-        "Unexpected selector token",
-      ),
-    };
-  }
-
   /// Forwards the latest child snapshot to listeners as the source projection.
   void _onSourceSnapshot(SearchSourceSnapshot snapshot) {
     _snapshot = snapshot;
@@ -190,12 +126,3 @@ class SourceController extends ChangeNotifier {
     source.dispose();
   }
 }
-
-final _searchTermPattern = RegExp(r"[\p{L}\p{N}_]+", unicode: true);
-
-List<String> _searchTerms(String query) => _searchTermPattern
-    .allMatches(query.toLowerCase())
-    .map((match) => match.group(0)!)
-    .take(12)
-    .toSet()
-    .toList(growable: false);

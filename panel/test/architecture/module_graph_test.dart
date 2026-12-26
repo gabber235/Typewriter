@@ -48,6 +48,49 @@ int use() {
   return tearOff();
 }
 """,
+    "shared/utilities/application/use_fixture.dart": """
+import "package:flutter/widgets.dart";
+
+/// Mentions [Mentioned] without building it.
+void main() => runApp(const Built());
+
+class Built extends StatefulWidget {
+  const Built({super.key});
+  State<Built> createState() => _BuiltState();
+}
+
+class _BuiltState extends State<Built> {
+  Widget build(BuildContext context) => context.part;
+}
+
+extension on BuildContext {
+  Widget get part => const _Part();
+}
+
+class _Part extends StatelessWidget {
+  const _Part();
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class Mentioned extends StatelessWidget {
+  const Mentioned({super.key});
+  Widget build(BuildContext context) => const PartOfMentioned();
+}
+
+class PartOfMentioned extends StatelessWidget {
+  const PartOfMentioned({super.key});
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+abstract class Base extends StatelessWidget {
+  const Base({super.key});
+}
+
+class Passes extends InheritedWidget {
+  const Passes({required super.child, super.key});
+  bool updateShouldNotify(Passes oldWidget) => false;
+}
+""",
   };
 
   // The panel and the fixtures share one analysis; analyzing the panel is slow.
@@ -79,12 +122,27 @@ int use() {
     expect(tryModuleOf("helpers.dart"), isNull);
   });
 
+  late final panel = scanner.scanPanel();
+
   test("modules depend only on modules below them", () async {
-    final scan = await scanner.scanPanel();
+    final scan = await panel;
     expect(scan.unresolved, isEmpty);
     // Positive control: if resolution silently failed, no edge would be seen at all.
     expect(scan.observed, contains(("shared/ui", "shared/theme")));
     expect(scan.violations.map((violation) => "$violation"), isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test("the panel uses every widget it declares", () async {
+    final scan = await panel;
+    expect(
+      // One text, since a failure cuts a long list off.
+      scan.uses.unusedWidgets().join("\n"),
+      isEmpty,
+      reason:
+          "nothing reachable from main.dart builds these widgets. Delete them "
+          "with their tests and stories; tests, the test kit and stories do "
+          "not count as use",
+    );
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test("a fixture may not hide a panel library", () {
@@ -119,6 +177,18 @@ int use() {
   group("the reference rule", () {
     late final ModuleScan scan;
     setUpAll(() async => scan = await scanner.scanFixtures());
+
+    test("a widget only documentation or an unused widget names is unused", () {
+      expect(
+        scan.uses
+            .unusedWidgets(
+              library: "shared/utilities/application/use_fixture.dart",
+            )
+            .where((widget) => widget.file.endsWith("use_fixture.dart"))
+            .map((widget) => widget.name),
+        ["Mentioned", "PartOfMentioned"],
+      );
+    });
 
     test("resolves its fixtures", () => expect(scan.unresolved, isEmpty));
 

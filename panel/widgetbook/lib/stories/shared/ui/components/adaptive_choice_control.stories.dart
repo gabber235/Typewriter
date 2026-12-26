@@ -8,8 +8,14 @@ const _engines = ["Paper", "Fabric", "Minestom", "Velocity", "Folia", "Sponge"];
 
 /// An [AdaptiveChoiceControl] over none, one, a few or many choices, in a
 /// field as wide or narrow as the Width knob says. With a preferred default
-/// it starts on that choice, or on the sole choice when only one exists.
-@widgetbook.UseCase(name: "Default", type: AdaptiveChoiceControl)
+/// it starts on that choice, or on the sole choice when only one exists. With
+/// its last choice disabled it is the bare [SlidingChoiceControl], as the icon
+/// source picker shows it when SVG icons are not allowed.
+@widgetbook.UseCase(
+  name: "Choice control",
+  type: AdaptiveChoiceControl,
+  path: "Building blocks/Choices",
+)
 Widget adaptiveChoiceControlUseCase(BuildContext context) {
   final count = context.knobs.object.segmented(
     label: "Choices",
@@ -21,6 +27,7 @@ Widget adaptiveChoiceControlUseCase(BuildContext context) {
     label: "Preferred default",
     initialValue: false,
   );
+  final disabled = context.knobs.boolean(label: "Last choice disabled");
   return Story(
     const [],
     at: PanelLocation.component(
@@ -29,6 +36,17 @@ Widget adaptiveChoiceControlUseCase(BuildContext context) {
         child: HookBuilder(
           builder: (context) {
             final selected = useState<String?>(null);
+            if (disabled && count > 0) {
+              return SlidingChoiceControl<String>(
+                selected: selected.value,
+                disabled: {_engines[max(0, count - 1)]},
+                children: {
+                  for (final engine in _engines.take(count))
+                    engine: Text(engine),
+                },
+                onSelected: (value) => selected.value = value,
+              );
+            }
             return AdaptiveChoiceControl<String>(
               choices: {
                 for (final engine in _engines.take(count)) engine: engine,
@@ -36,34 +54,6 @@ Widget adaptiveChoiceControlUseCase(BuildContext context) {
               selected: selected.value,
               defaultValue: preferred ? _engines[count ~/ 2] : null,
               onSelected: (value) => selected.value = value,
-            );
-          },
-        ),
-      ),
-    ),
-  );
-}
-
-/// A [SlidingChoiceControl] with one choice disabled, as the icon source
-/// picker shows it when SVG icons are not allowed.
-@widgetbook.UseCase(name: "Default", type: SlidingChoiceControl)
-Widget slidingChoiceControlUseCase(BuildContext context) {
-  final disabled = context.knobs.boolean(label: "SVG disabled");
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      SizedBox(
-        width: 360,
-        child: HookBuilder(
-          builder: (context) {
-            final selected = useState("Iconify");
-            return SlidingChoiceControl<String>(
-              selected: selected.value,
-              disabled: disabled ? const {"SVG"} : const {},
-              children: const {"Iconify": Text("Iconify"), "SVG": Text("SVG")},
-              onSelected: (value) {
-                if (value != null) selected.value = value;
-              },
             );
           },
         ),

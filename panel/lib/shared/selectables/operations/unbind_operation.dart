@@ -34,16 +34,18 @@ class UnbindOperation extends ShortcutableOperation {
     final selection = ref.read(selectedProvider).requireValue;
 
     final context = ref.context;
-    final backgroundColor = Colors.orange;
-    final foregroundColor = backgroundColor.on(context);
+    final colors = context.colors;
 
     final confirmed = await showConfirmationDialogue(
       context: context,
-      title: "Unlink ${selection.length} item(s)?",
-      content: "This will disconnect the selected items.",
+      title: "Unlink ${describeSelection(selection)}?",
+      content: selection.length == 1
+          ? "This disconnects it."
+          : "This disconnects them.",
       confirmText: "Unlink",
-      confirmColor: backgroundColor,
-      onConfirmColor: foregroundColor,
+      confirmIcon: Fa6Solid.link_slash,
+      confirmColor: colors.warning,
+      onConfirmColor: colors.onWarning,
     );
     if (!confirmed) return;
 
@@ -70,7 +72,7 @@ class UnbindOperation extends ShortcutableOperation {
         .toList();
     ref.read(selectionProvider.notifier).unselectAll(removed);
     if (errors.isEmpty) return;
-    await showOperationErrorsPopup(ref.context, errors, "Unlink");
+    await showOperationErrorsPopup(ref.context, errors, selection, "Unlink");
   }
 
   @override
@@ -78,7 +80,7 @@ class UnbindOperation extends ShortcutableOperation {
     return MenuItem(
       icon: const Icon(Icons.link_off),
       label: "Unlink",
-      color: Colors.orange,
+      color: ref.context.colors.contentWarning,
       onPressed: () => executeOn(ref),
     );
   }
@@ -101,16 +103,15 @@ class UnbindOperationButton extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final backgroundColor = Colors.orange;
-    final foregroundColor = backgroundColor.on(context);
+    final colors = context.colors;
     return OperationButton.filledIcon(
       operation: operation,
       onPressed: () async {
         await operation.executeOn(ref);
       },
       style: FilledButton.styleFrom(
-        foregroundColor: foregroundColor,
-        backgroundColor: backgroundColor,
+        foregroundColor: colors.onWarning,
+        backgroundColor: colors.warning,
       ),
       icon: const Icon(Icons.link_off, size: 16),
       label: Text(

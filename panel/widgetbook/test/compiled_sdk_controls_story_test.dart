@@ -12,7 +12,7 @@ void main() {
     ) async {
       final panel = await tester.pumpStory(
         compiledBookUseCase,
-        knobs: {"Inspector width": width},
+        knobs: {"Width": width},
       );
 
       expect(panel.shows("Iconify"), isTrue);
@@ -67,7 +67,7 @@ void main() {
       "write", (tester) async {
     final panel = await tester.pumpStory(
       compiledPlacementUseCase,
-      knobs: {"Placement width": "340"},
+      knobs: {"Width": "340"},
     );
     final x = panel.field("X");
     final y = panel.field("Y");
@@ -84,7 +84,7 @@ void main() {
   testWidgets("a Tag edits its nested Placement once", (tester) async {
     final panel = await tester.pumpStory(
       compiledTagUseCase,
-      knobs: {"Tag width": "340"},
+      knobs: {"Width": "340"},
     );
 
     await panel.field("Y").enter("13");

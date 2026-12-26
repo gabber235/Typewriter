@@ -24,11 +24,7 @@ class LoadingScreen extends StatelessWidget {
           ),
         ),
         SizedBox(height: context.spacing.space6),
-        Text(
-          title,
-          style: Theme.of(context).textTheme.displayLarge!
-              .copyWith(fontSize: 40, fontWeight: FontWeight.bold),
-        ),
+        Text(title, style: Theme.of(context).textTheme.displayLarge),
         ConnectionScroller(
           style: Theme.of(context).textTheme.bodyMedium!
               .copyWith(fontSize: 20, color: context.colors.contentSecondary),

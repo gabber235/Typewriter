@@ -427,21 +427,24 @@ final class ResourceOperationRunner {
             context: context,
             builder: (context) => AlertDialog(
               title: Text(label),
-              content: SizedBox(
-                width: 480,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 12,
-                    children: [
-                      if (retryMessage != null) Text(retryMessage),
-                      if (host != null)
-                        PortablePresentationRenderer(host: host),
-                      for (final problem in problems) Text(problem.message),
-                      for (final choice in choices)
-                        _choiceControl(choice, answers),
-                    ],
+              content: Surface(
+                color: context.colors.surfaceRaised,
+                child: SizedBox(
+                  width: 480,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        if (retryMessage != null) Text(retryMessage),
+                        if (host != null)
+                          PortablePresentationRenderer(host: host),
+                        for (final problem in problems) Text(problem.message),
+                        for (final choice in choices)
+                          _choiceControl(choice, answers),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -495,21 +498,33 @@ final class ResourceOperationRunner {
       _ => <skir.PreparationChoiceAnswer, String>{},
     };
     if (!options.containsKey(answers[id])) answers.remove(id);
-    return DropdownButtonFormField<skir.PreparationChoiceAnswer>(
-      initialValue: answers[id],
-      decoration: InputDecoration(labelText: title),
-      isExpanded: true,
-      items: [
-        for (final item in options.entries)
-          DropdownMenuItem(value: item.key, child: Text(item.value)),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        ExcludeSemantics(child: SectionTitle(title: title, maxLines: null)),
+        MergeSemantics(
+          child: Semantics(
+            label: title,
+            child: DropdownButtonFormField<skir.PreparationChoiceAnswer>(
+              initialValue: answers[id],
+              isExpanded: true,
+              items: [
+                for (final item in options.entries)
+                  DropdownMenuItem(value: item.key, child: Text(item.value)),
+              ],
+              onChanged: (answer) {
+                if (answer == null) {
+                  answers.remove(id);
+                } else {
+                  answers[id] = answer;
+                }
+              },
+            ),
+          ),
+        ),
       ],
-      onChanged: (answer) {
-        if (answer == null) {
-          answers.remove(id);
-        } else {
-          answers[id] = answer;
-        }
-      },
     );
   }
 

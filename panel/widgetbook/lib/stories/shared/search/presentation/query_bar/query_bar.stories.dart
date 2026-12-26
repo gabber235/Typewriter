@@ -2,13 +2,25 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: QueryBar)
+/// The query field on its own, with what it suggests for the text in it.
+@widgetbook.UseCase(
+  name: "Search bar",
+  type: QueryBar,
+  path: "Search/Search window",
+)
 Widget queryBarDefaultUseCase(BuildContext context) {
-  final initial = context.knobs.string(
+  final initial = context.knobs.object.dropdown(
     label: "Query",
-    initialValue: "kind:book tag:quest village",
+    options: const ["type:book #quest village", "type:", ""],
+    labelBuilder: (query) => switch (query) {
+      "" => "Empty",
+      "type:" => "A filter without its value",
+      _ => "Filters and a word",
+    },
+    initialOption: "type:book #quest village",
   );
   final width = context.knobs.double.slider(
     label: "Width",
@@ -18,6 +30,7 @@ Widget queryBarDefaultUseCase(BuildContext context) {
   );
   return Story(
     const [],
+    presses: context.knobs.startsOpen([Press.first<QueryBar>()]),
     at: PanelLocation.component(
       SizedBox(
         width: width,

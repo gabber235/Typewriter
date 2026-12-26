@@ -54,13 +54,16 @@ abstract class AuthoringSearchResultPayload
 /// waits with a notice until the person asks for the new order, while values,
 /// removals and a new query show at once. [LiveSearchRanges] decides which it is.
 final class RealmAuthoringSearchSource
-    implements SearchSource, CancellableSearchSource, RangedSearchSource {
+    implements
+        SearchSource,
+        SearchSelectorCompletionSource,
+        CancellableSearchSource,
+        RangedSearchSource {
   RealmAuthoringSearchSource({
     required this.ref,
     required this.organizationId,
     required this.realmId,
     this.target,
-    this.typeFilter = const {},
     this.hostContext = HostContext.empty,
   });
 
@@ -71,9 +74,6 @@ final class RealmAuthoringSearchSource
   final skir.RecordId organizationId;
   final skir.RecordId realmId;
   final skir.NamedTypeUse? target;
-
-  /// Types whose resources the search returns; empty returns every type.
-  final Set<skir.TypeDefinitionId> typeFilter;
 
   /// Host values every hit's presentation may read.
   final HostContext hostContext;
@@ -152,7 +152,42 @@ final class RealmAuthoringSearchSource
   Stream<SearchSourceSnapshot> get snapshots => _snapshots.stream;
 
   @override
-  List<QuerySelectorDefinition> get selectors => const [];
+  List<QuerySelectorDefinition> get selectors => const [authoringTypeSelector];
+
+  /// The types this panel's resources have, which are the values `type:` can
+  /// find something for.
+  @override
+  Future<SearchSelectorCompletionResult> completeSelector(
+    SearchSelectorCompletionRequest request,
+  ) async => switch (_document) {
+    final document? => authoringFilterCompletion(
+      _typeNames(document).values,
+      request.partial,
+    ),
+    null => const SearchSelectorCompletionResult(),
+  };
+
+  Map<skir.TypeDefinitionId, String> _typeNames(AuthoringDocument document) => {
+    for (final configuration in {
+      for (final entry in document.entries.values) entry.content.configuration,
+    })
+      ...document.catalog.typeNames(configuration),
+  };
+
+  /// The types the `type:` filter of [query] asks for; null without one.
+  Set<skir.TypeDefinitionId>? _types(
+    SearchQueryContext query,
+    AuthoringDocument document,
+  ) {
+    if (!query.hasSelector(authoringTypeSelectorId)) return null;
+    final name = query.selectorValues[authoringTypeSelectorId]?.toLowerCase();
+    return {
+      for (final MapEntry(key: type, value: typeName) in _typeNames(
+        document,
+      ).entries)
+        if (typeName.toLowerCase() == name) type,
+    };
+  }
 
   @override
   void initialize(SearchQueryContext context) {
@@ -237,9 +272,18 @@ final class RealmAuthoringSearchSource
         // Rows of an earlier state stay until the new ones are complete.
         if (_found?.capture.sees(capture) ?? false) _found = found;
         _publish();
+        final types = _types(query, capture.document);
+        if (types != null && types.isEmpty) {
+          // To the Realm no types mean every type.
+          found = found.answered(
+            next,
+            skir.CollectionReadRows(rows: const [], total: 0),
+          );
+          continue;
+        }
         final response = await ref
             .read(authoredResourceCommandsProvider(_scope))
-            .readCollection(_request(query, capture, next));
+            .readCollection(_request(query, capture, next, types ?? const {}));
         if (turn != _turn) return;
         switch (response) {
           case skir.ReadCollectionResponse_rowsWrapper(:final value):
@@ -307,12 +351,13 @@ final class RealmAuthoringSearchSource
     SearchQueryContext query,
     OperationWorkspaceCapture capture,
     LiveSearchRead<skir.ResourceId> read,
+    Set<skir.TypeDefinitionId> types,
   ) => skir.ReadCollectionRequest(
     generation: capture.document.generation,
     context: capture.context,
     source: skir.CollectionReadSource.createResources(
       contexts: const [],
-      roots: typeFilter,
+      roots: types,
       target: target,
     ),
     search: query.normalizedQuery,
@@ -414,14 +459,6 @@ final class RealmAuthoringSearchSource
         ),
     ];
   }
-
-  @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) =>
-      Future.value(
-        const SearchPreviewRequestResult.error(
-          message: "Authoring resources do not provide a separate preview",
-        ),
-      );
 
   @override
   void dispose() {

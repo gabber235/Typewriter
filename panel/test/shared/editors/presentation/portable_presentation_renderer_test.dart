@@ -276,8 +276,8 @@ void main() {
       expect(panel.queryBar.isFocused, isTrue);
       expect(find.text("Select destination"), findsNWidgets(2));
       expect(find.byIcon(Icons.search_rounded), findsNothing);
-      expect(panel.queryBar.rect.width, lessThanOrEqualTo(480));
-      expect(panel.queryBar.rect.width, greaterThan(400));
+      final popup = tester.getSize(find.byType(PaletteContent));
+      expect(popup.width, 480 - 2 * 6);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1071,11 +1071,11 @@ void main() {
       final context = tester.element(find.text("Connected"));
       expect(
         tester.widget<Icon>(find.byIcon(Icons.cloud_done_outlined)).color,
-        context.colors.online,
+        context.colors.contentSuccess,
       );
       expect(
         tester.widget<Text>(find.text("Connected")).style?.color,
-        context.colors.online,
+        context.colors.contentSuccess,
       );
     });
   }

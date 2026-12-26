@@ -11,7 +11,11 @@ const _long =
 
 /// [Admonition]s of every kind, with short and long content; a tappable one
 /// reacts to the pointer.
-@widgetbook.UseCase(name: "Default", type: Admonition)
+@widgetbook.UseCase(
+  name: "Notice",
+  type: Admonition,
+  path: "Building blocks/Messages",
+)
 Widget admonitionUseCase(BuildContext context) {
   final long = context.knobs.boolean(label: "Long content");
   final tappable = context.knobs.boolean(label: "Tappable");

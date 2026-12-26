@@ -5,62 +5,287 @@ const searchResultWorkingSemanticLabel = "Working";
 
 /// Shows the icon or loading state that identifies a search result.
 ///
-/// [icon] is supplied by the result renderer. [focused] changes contrast for the
-/// active row, while [loading] replaces the icon without changing row identity.
+/// [icon] is supplied by the result renderer, while [loading] replaces the icon
+/// without changing row identity. The surrounding result sets the palette.
 class SearchResultIconTile extends StatelessWidget {
   const SearchResultIconTile({
-    required this.color,
-    required this.onColor,
     required this.icon,
-    this.focused = false,
     this.loading = false,
-    this.padding,
     super.key,
   });
 
-  final Color color;
-  final Color onColor;
   final Widget icon;
-  final bool focused;
   final bool loading;
-
-  final EdgeInsets? padding;
 
   @override
   Widget build(BuildContext context) {
-    final surfaceColor = Surface.colorOf(context);
-    final surfaceBrightness = ThemeData.estimateBrightnessForColor(
-      surfaceColor,
-    );
+    final SearchResultScope(:palette, :density) = SearchResultScope.of(context);
     return AnimatedContainer(
       duration: 180.ms,
-      width: 50,
-      height: 50,
+      width: density.tileSize,
+      height: density.tileSize,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: focused ? color.onBrightness(surfaceBrightness.inverted) : color,
-        borderRadius: context.shapes.smallBorderRadius,
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.32),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: palette.tile,
+        borderRadius: BorderRadius.circular(density.tileRadius),
       ),
-      padding: padding ?? EdgeInsets.all(context.spacing.space2),
       child: ElasticSwitcher(
         child: loading
-            ? CircularProgressIndicator(
-                semanticsLabel: searchResultWorkingSemanticLabel,
-                color: focused ? color : onColor,
-                padding: EdgeInsets.all(context.spacing.space1),
+            ? SizedBox.square(
+                dimension: density.iconSize,
+                child: CircularProgressIndicator(
+                  semanticsLabel: searchResultWorkingSemanticLabel,
+                  strokeWidth: 2,
+                  color: palette.glyph,
+                ),
               )
-            : IconTheme(
-                data: IconThemeData(color: focused ? color : onColor),
+            : IconTheme.merge(
+                data: IconThemeData(
+                  color: palette.glyph,
+                  size: density.iconSize,
+                ),
                 child: icon,
               ),
       ),
     );
+  }
+}
+
+TextStyle _titleStyle(BuildContext context) {
+  final SearchResultScope(:palette, :density) = SearchResultScope.of(context);
+  return Theme.of(context).textTheme.labelLarge!.copyWith(
+    color: palette.ink,
+    fontSize: density.titleSize,
+    fontVariations: const [FontVariation.weight(600)],
+    height: 1.26,
+  );
+}
+
+TextStyle _detailStyle(BuildContext context) {
+  final SearchResultScope(:palette, :density) = SearchResultScope.of(context);
+  return Theme.of(context).textTheme.bodySmall!.copyWith(
+    color: palette.secondary,
+    fontSize: density.detailSize,
+    height: 1.22,
+  );
+}
+
+/// The text of a search result: its [name], and below that what kind of result
+/// it is, followed by its [details].
+///
+/// Plain text in [name] and [details] takes the style of its place. Portable
+/// content keeps the styles it declares.
+class SearchResultSummary extends StatelessWidget {
+  const SearchResultSummary({
+    required this.name,
+    this.kindLabel = "",
+    this.details = const [],
+    super.key,
+  });
+
+  final Widget name;
+  final String kindLabel;
+  final List<Widget> details;
+
+  @override
+  Widget build(BuildContext context) {
+    final SearchResultScope(:palette, :density) = SearchResultScope.of(context);
+    final described = details.isEmpty
+        ? null
+        : Surface(
+            color: palette.secondary.withValues(alpha: 0),
+            foreground: palette.secondary,
+            secondaryForeground: palette.secondary,
+            child: DefaultTextStyle.merge(
+              style: _detailStyle(context),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: context.spacing.space1,
+                children: details,
+              ),
+            ),
+          );
+    final kind = kindLabel.isEmpty
+        ? null
+        : SearchResultTypeLabel(label: kindLabel);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: density.lineGap,
+      children: [
+        DefaultTextStyle.merge(style: _titleStyle(context), child: name),
+        if (kind != null && described != null)
+          _KindAndDetails(kind: kind, details: described)
+        else
+          ?kind ?? described,
+      ],
+    );
+  }
+}
+
+/// Puts [kind] before the first line of [details], with a dot between them, or
+/// above them where one line has too little room for both.
+class _KindAndDetails extends StatelessWidget {
+  const _KindAndDetails({required this.kind, required this.details});
+
+  final Widget kind;
+  final Widget details;
+
+  @override
+  Widget build(BuildContext context) {
+    final SearchResultScope(:palette, :density) = SearchResultScope.of(context);
+    final roomForBoth =
+        MediaQuery.textScalerOf(context).scale(density.detailSize) * 12;
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth < roomForBoth
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: density.lineGap,
+              children: [kind, details],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                // A long kind, such as a type name, leaves half the line to the
+                // details.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth / 2,
+                  ),
+                  child: kind,
+                ),
+                Flexible(
+                  child: _AfterDot(
+                    color: palette.secondary.withValues(alpha: 0.75),
+                    textDirection: Directionality.of(context),
+                    child: details,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Puts a dot before [child], on its first line.
+///
+/// Details may turn out empty only once they are laid out, such as a list of
+/// parents without any. Then there is no dot either.
+class _AfterDot extends SingleChildRenderObjectWidget {
+  const _AfterDot({
+    required this.color,
+    required this.textDirection,
+    required Widget super.child,
+  });
+
+  final Color color;
+  final TextDirection textDirection;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAfterDot(color, textDirection);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderAfterDot renderObject) =>
+      renderObject
+        ..color = color
+        ..textDirection = textDirection;
+}
+
+class _RenderAfterDot extends RenderShiftedBox {
+  _RenderAfterDot(this._color, this._textDirection) : super(null);
+
+  static const _radius = 1.5;
+
+  /// The dot with the space on both sides of it.
+  static const _lead = 17.0;
+
+  /// How far the middle of lowercase letters lies above the baseline.
+  static const _rise = 3.5;
+
+  Offset? _dot;
+
+  Color get color => _color;
+  Color _color;
+  set color(Color value) {
+    if (_color == value) return;
+    _color = value;
+    markNeedsPaint();
+  }
+
+  TextDirection get textDirection => _textDirection;
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (_textDirection == value) return;
+    _textDirection = value;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _inner(BoxConstraints constraints) =>
+      constraints.loosen().deflate(const EdgeInsets.only(left: _lead));
+
+  Size _outer(Size content, BoxConstraints constraints) =>
+      constraints.constrain(
+        content.isEmpty ? Size.zero : content + const Offset(_lead, 0),
+      );
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      _lead + super.computeMinIntrinsicWidth(height);
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      _lead + super.computeMaxIntrinsicWidth(height);
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      super.computeMinIntrinsicHeight(max(0, width - _lead));
+
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      super.computeMaxIntrinsicHeight(max(0, width - _lead));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _outer(child!.getDryLayout(_inner(constraints)), constraints);
+
+  @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) => child!.getDryBaseline(_inner(constraints), baseline);
+
+  @override
+  void performLayout() {
+    final child = this.child!
+      ..layout(_inner(constraints), parentUsesSize: true);
+    size = _outer(child.size, constraints);
+    final leftToRight = _textDirection == TextDirection.ltr;
+    (child.parentData! as BoxParentData).offset = Offset(
+      leftToRight && !child.size.isEmpty ? _lead : 0,
+      0,
+    );
+    final baseline =
+        child.getDistanceToBaseline(TextBaseline.alphabetic) ??
+        child.size.height;
+    _dot = child.size.isEmpty
+        ? null
+        : Offset(
+            leftToRight ? _lead / 2 : size.width - _lead / 2,
+            baseline - _rise,
+          );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_dot case final dot?) {
+      context.canvas.drawCircle(offset + dot, _radius, Paint()..color = _color);
+    }
+    super.paint(context, offset);
   }
 }
 
@@ -80,19 +305,9 @@ class SearchResultTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surfaceColor = Surface.colorOf(context);
-    final theme = Theme.of(context);
-    final matchBrightness =
-        ThemeData.estimateBrightnessForColor(surfaceColor) == theme.brightness;
-    final color = matchBrightness
-        ? theme.colorScheme.onSurface
-        : surfaceColor.on(context);
     return Text(
       title,
-      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-        color: color,
-        fontSize: 14,
-        height: 1.1,
+      style: _titleStyle(context).copyWith(
         decoration: deprecated ? TextDecoration.lineThrough : null,
         decorationThickness: 2.8,
         decorationColor: Theme.of(context).colorScheme.surface,
@@ -111,120 +326,53 @@ class SearchResultDescription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaceColor = Surface.colorOf(context);
-
-    final matchBrightness =
-        ThemeData.estimateBrightnessForColor(surfaceColor) == theme.brightness;
-
-    final descriptionColor = matchBrightness
-        ? colors.onSurfaceVariant
-        : surfaceColor.on(context);
-
-    final contextStyle = theme.textTheme.bodySmall?.copyWith(
-      color: descriptionColor,
-      height: 1.2,
-    );
     return Text(
       description,
-      style: contextStyle,
+      style: _detailStyle(context),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
   }
 }
 
-class SearchResultSoftChip extends StatelessWidget {
-  const SearchResultSoftChip({
-    required this.label,
-    required this.backgroundColor,
-    required this.foregroundColor,
-    super.key,
-  });
-
-  final String label;
-  final Color backgroundColor;
-  final Color foregroundColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: 300.ms,
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: ShapeDecoration(
-        color: backgroundColor,
-        shape: StadiumBorder(),
-      ),
-      child: AnimatedDefaultTextStyle(
-        style: Theme.of(context).textTheme.bodySmall!
-            .copyWith(fontSize: 10, color: foregroundColor),
-        duration: 300.ms,
-        child: Text(label),
-      ),
-    );
-  }
-}
-
+/// Names the kind of a search result in the accent of the result.
 class SearchResultTypeLabel extends StatelessWidget {
-  const SearchResultTypeLabel({required this.label, this.color, super.key});
+  const SearchResultTypeLabel({required this.label, super.key});
+
   final String label;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Text(
-      label.toUpperCase(),
+      // Only the first letter changes, so an acronym in a type name survives.
+      "${label.characters.take(1).toUpperCase()}${label.characters.skip(1)}",
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.labelSmall?.copyWith(
-        fontSize: 10,
-        color: color ?? theme.colorScheme.onSurface.withValues(alpha: 0.7),
+      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+        color: SearchResultScope.of(context).palette.kind,
+        fontVariations: const [FontVariation.weight(550)],
       ),
     );
   }
 }
 
-/// Displays result type metadata and its optional keyboard shortcut.
+/// Hints at the keyboard shortcut that opens a search result.
 ///
-/// [selected] chooses the shortcut style so the key hint remains legible in the selected row.
 /// Shortcut registration belongs to [SearchShortcuts].
-class SearchResultSuffix extends StatelessWidget {
-  const SearchResultSuffix({
-    required this.label,
-    required this.shortcutActivator,
-    required this.selected,
-    super.key,
-  });
+class SearchResultShortcut extends StatelessWidget {
+  const SearchResultShortcut({required this.activator, super.key});
 
-  final String label;
-  final ShortcutActivator? shortcutActivator;
-  final bool selected;
+  final ShortcutActivator activator;
 
   @override
   Widget build(BuildContext context) {
-    final surfaceColor = Surface.colorOf(context);
-    final surfaceBrightness = ThemeData.estimateBrightnessForColor(
-      surfaceColor,
-    );
-    final onSurface = surfaceColor.onBrightness(surfaceBrightness.inverted);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.space2,
-      children: [
-        Flexible(
-          child: SearchResultTypeLabel(
-            label: label,
-            color: onSurface.withValues(alpha: 0.7),
-          ),
-        ),
-        if (shortcutActivator != null)
-          ShortcutDisplay(
-            shortcut: shortcutActivator!,
-            style: selected ? const KeyStyle.outline() : const KeyStyle.solid(),
-          ),
-      ],
+    final color = SearchResultScope.of(context).palette.secondary;
+    return ShortcutDisplay(
+      shortcut: activator,
+      style: KeyStyle.outline(
+        foregroundColor: color,
+        borderColor: color.withValues(alpha: 0.47),
+      ),
     );
   }
 }

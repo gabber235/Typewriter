@@ -68,6 +68,59 @@ final class SearchResultFocus {
     _follow(id!, place, order, onLost, jumpsLeft: _mostJumps);
   }
 
+  /// Scrolls just far enough to show result [id], which stands at its place in
+  /// [order], and leaves the focus alone. Call it after layout.
+  void reveal(String id, {required List<SearchTreeRow> order}) {
+    if (!scroll.hasClients) return;
+    // The heading above the first result comes along.
+    if (order.firstWhereOrNull((row) => row is SearchTreeResultRow)
+        case final first? when first.isResult(id)) {
+      scroll.jumpTo(0);
+      return;
+    }
+    final place = order.indexWhere((row) => row.isResult(id));
+    if (place >= 0) _reveal(id, place, order, jumpsLeft: _mostJumps);
+  }
+
+  void _reveal(
+    String id,
+    int place,
+    List<SearchTreeRow> order, {
+    required int jumpsLeft,
+  }) {
+    if (!scroll.hasClients) return;
+    if (rows.contextOf(id) case final row?) {
+      for (final policy in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        unawaited(Scrollable.ensureVisible(row, alignmentPolicy: policy));
+      }
+      return;
+    }
+    if (jumpsLeft == 0) return;
+    _jumpTowards(place, order);
+    WidgetsBinding.instance
+      ..addPostFrameCallback(
+        (_) => _reveal(id, place, order, jumpsLeft: jumpsLeft - 1),
+      )
+      ..ensureVisualUpdate();
+  }
+
+  void _jumpTowards(int place, List<SearchTreeRow> order) {
+    final visible = rows.measure();
+    final from = order.indexWhere(
+      (row) => row is SearchTreeResultRow && visible.contains(row.result.id),
+    );
+    final position = scroll.position;
+    final target = from < 0
+        ? place * rows.rowExtent
+        : position.pixels + (place - from) * rows.rowExtent;
+    scroll.jumpTo(
+      target.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
+  }
+
   void _follow(
     String id,
     int place,
@@ -95,17 +148,7 @@ final class SearchResultFocus {
         ..canRequestFocus = true
         ..requestFocus();
     }
-    final visible = rows.measure();
-    final from = order.indexWhere(
-      (row) => row is SearchTreeResultRow && visible.contains(row.result.id),
-    );
-    final position = scroll.position;
-    final target = from < 0
-        ? place * rows.rowExtent
-        : position.pixels + (place - from) * rows.rowExtent;
-    scroll.jumpTo(
-      target.clamp(position.minScrollExtent, position.maxScrollExtent),
-    );
+    _jumpTowards(place, order);
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (results.context == null) return;

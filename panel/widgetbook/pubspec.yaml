@@ -40,10 +40,10 @@ flutter:
   assets:
     - assets/
   fonts:
-    - family: JetBrainsMono
+    - family: IBMPlexSans
       fonts:
-        - asset: assets/fonts/JetBrains_Mono/JetBrainsMono-VariableFont_wght.ttf
-        - asset: assets/fonts/JetBrains_Mono/JetBrainsMono-Italic-VariableFont_wght.ttf
+        - asset: assets/fonts/IBM_Plex_Sans/IBMPlexSans-VariableFont_wdth,wght.ttf
+        - asset: assets/fonts/IBM_Plex_Sans/IBMPlexSans-Italic-VariableFont_wdth,wght.ttf
           style: italic
     - family: Lilex
       fonts:

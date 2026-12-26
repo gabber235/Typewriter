@@ -7,6 +7,8 @@ library;
 import "dart:async" show AsyncError, Future;
 
 import "package:http/http.dart" show read;
+import "package:material_ui/material_ui.dart"
+    show ElevatedButton, FilledButton, OutlinedButton, TextButton;
 import "package:nats_core/nats_core.dart"
     show
         NatsClosed,
@@ -89,7 +91,14 @@ export "package:localstorage/localstorage.dart";
 export "package:material_color_utilities/material_color_utilities.dart"
     hide Direction;
 export "package:material_ui/material_ui.dart"
-    hide Page, SearchController, Title;
+    hide
+        ElevatedButton,
+        FilledButton,
+        OutlinedButton,
+        Page,
+        SearchController,
+        TextButton,
+        Title;
 export "package:nats_core/nats_core.dart"
     hide
         NatsClosed,
@@ -146,6 +155,14 @@ typedef CoreNatsMessage = NatsMessage;
 typedef CoreNatsSubscription = NatsSubscription;
 
 typedef ResponsiveBreakpoint = Breakpoint;
+
+typedef MaterialElevatedButton = ElevatedButton;
+
+typedef MaterialFilledButton = FilledButton;
+
+typedef MaterialOutlinedButton = OutlinedButton;
+
+typedef MaterialTextButton = TextButton;
 
 typedef RiveFactory = Factory;
 

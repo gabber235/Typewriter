@@ -313,7 +313,7 @@ final class FakeRealm {
 
   /// Reads the resources whose name holds the search text, ordered by name and
   /// ID, from the saved document with the caller's unsaved edits over it, and
-  /// only those asked for by name when any are. For a link it reads what the
+  /// only those asked for by name or type when any are. For a link it reads what the
   /// panel itself plans as targets. It applies no other restriction and ranks
   /// nothing; the Realm's own tests prove those.
   skir.ReadCollectionResponse readCollection(
@@ -335,6 +335,15 @@ final class FakeRealm {
     final offered = switch (request.source) {
       skir.CollectionReadSource_linkTargetsWrapper(:final value) =>
         _linkTargets(value, saved.catalog, working),
+      skir.CollectionReadSource_resourcesWrapper(:final value)
+          when value.roots.isNotEmpty =>
+        {
+          for (final MapEntry(key: id, value: record) in working.entries)
+            if (saved.catalog
+                .nominalDefinitions(record.configuration)
+                .any(value.roots.contains))
+              id,
+        },
       _ => working.keys.toSet(),
     };
     final found =

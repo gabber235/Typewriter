@@ -44,45 +44,47 @@ Future<T?> showTypeSearch<T extends Object>(
       );
     }
   }
-  return showSearchModal<T>(
+  return showPalette<T>(
     context,
-    (_, _) => SearchContribution(
-      session: SearchSession(
-        initialQuery: initialQuery,
-        source: _TypeSearchSource(
-          candidates: values,
-          id: id,
-          label: label,
-          display: display,
-        ),
-        interaction: SearchInteraction(
-          activation: SearchActivation.custom(
-            dependencies: const [],
-            evaluate: (_, _) => const SearchActivationState.enabled(),
-            activate: (_, result) async =>
-                SearchActivationResult.complete(result.payload as T),
+    PaletteRequest(
+      contributionBuilder: (_) => SearchContribution(
+        session: SearchSession(
+          initialQuery: initialQuery,
+          source: _TypeSearchSource(
+            candidates: values,
+            id: id,
+            label: label,
+            display: display,
           ),
-          selectionMode: SearchSelectionMode.single,
+          interaction: SearchInteraction(
+            activation: SearchActivation.custom(
+              dependencies: const [],
+              evaluate: (_, _) => const SearchActivationState.enabled(),
+              activate: (_, result) async =>
+                  SearchActivationResult.complete(result.payload as T),
+            ),
+            selectionMode: SearchSelectionMode.single,
+          ),
         ),
       ),
-    ),
-    searchHint: searchHint,
-    onBack: onBack,
-    onQueryChanged: onQueryChanged,
-    cancelled: cancelled,
-    rowRenderers: {
-      _typeSearchResultType.rowRendererId: (row) {
-        final candidate = row.result.payload as T;
-        return _TypeSearchResultItem(
-          label: label(candidate),
-          display: display?.call(candidate),
-          selected: row.selected,
-          focused: row.focused,
-          onTap: row.onTap,
-          shortcutActivator: row.shortcutActivator,
-        );
+      hint: searchHint,
+      onBack: onBack,
+      onQueryChanged: onQueryChanged,
+      rowRenderers: {
+        _typeSearchResultType.rowRendererId: (row) {
+          final candidate = row.result.payload as T;
+          return _TypeSearchResultItem(
+            label: label(candidate),
+            display: display?.call(candidate),
+            selected: row.selected,
+            focused: row.focused,
+            onTap: row.onTap,
+            shortcutActivator: row.shortcutActivator,
+          );
+        },
       },
-    },
+    ),
+    cancelled: cancelled,
   );
 }
 
@@ -145,13 +147,6 @@ final class _TypeSearchSource<T extends Object> implements SearchSource {
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Type choices do not provide a separate preview",
-  );
-
-  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -185,32 +180,27 @@ final class _TypeSearchResultItem extends StatelessWidget {
     final description = display?.description.trim();
     return SearchResultCard(
       color: color,
+      density: SearchResultDensity.row,
       prefix: SearchResultIconTile(
-        color: color,
-        onColor: color.on(context),
         icon: icon?.iconValue == null
             ? const Icon(Icons.category_outlined)
             : ResourceIcon(icon: icon),
-        focused: focused,
       ),
       selected: selected,
       focused: focused,
       onTap: onTap,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space1,
-        children: [
-          SearchResultTitle(title: label),
+      content: SearchResultSummary(
+        name: SearchResultTitle(title: label),
+        kindLabel: "type",
+        details: [
           if (description != null && description.isNotEmpty)
             SearchResultDescription(description: description),
         ],
       ),
-      suffix: SearchResultSuffix(
-        label: "type",
-        shortcutActivator: shortcutActivator,
-        selected: selected,
-      ),
+      suffix: switch (shortcutActivator) {
+        null => null,
+        final activator => SearchResultShortcut(activator: activator),
+      },
     );
   }
 }

@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 const _roles = {
@@ -15,7 +16,11 @@ const _roles = {
 
 /// A [MultiselectDropdown] of organization roles: none, a few or every role
 /// picked, in a wide or narrow field where the chips wrap.
-@widgetbook.UseCase(name: "Default", type: MultiselectDropdown)
+@widgetbook.UseCase(
+  name: "Dropdown with several choices",
+  type: MultiselectDropdown,
+  path: "Building blocks/Choices",
+)
 Widget multiselectDropdownUseCase(BuildContext context) {
   final picked = context.knobs.object.segmented(
     label: "Selected",
@@ -31,6 +36,9 @@ Widget multiselectDropdownUseCase(BuildContext context) {
   final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
   return Story(
     const [],
+    presses: enabled
+        ? context.knobs.startsOpen([Press.first<MultiselectDropdown<String>>()])
+        : const [],
     at: PanelLocation.component(
       SizedBox(
         width: narrow ? 240 : 420,

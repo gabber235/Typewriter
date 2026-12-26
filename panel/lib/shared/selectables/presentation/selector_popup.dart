@@ -131,18 +131,23 @@ class _SelectorButton<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (context.isMobile) {
-      return _trigger(context, () => _showMobileMenu(context));
+      return _trigger(
+        context,
+        () => showPanelSheet<void>(
+          context: context,
+          builder: (context) => contentBuilder(
+            items,
+            selected,
+            (_) => Navigator.of(context).pop(),
+          ),
+        ),
+      );
     }
     return AnchoredPopup(
       controller: controller,
-      popupBuilder: (ctx, close) => SelectionOperationsRoot(
-        source: SelectionOperationsRoot.of(context),
-        child: GlobalModeShortcut(
-          child: GlobalOperationShortcuts(
-            child: contentBuilder(items, selected, (_) => close()),
-          ),
-        ),
-      ),
+      offset: const Offset(0, 4),
+      popupBuilder: (_, close) =>
+          contentBuilder(items, selected, (_) => close()),
       builder: _trigger,
     );
   }
@@ -160,117 +165,4 @@ class _SelectorButton<T> extends StatelessWidget {
       ),
     ),
   );
-
-  void _showMobileMenu(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.colors.surface.withValues(alpha: 0),
-      builder: (ctx) => UncontrolledProviderScope(
-        container: ProviderScope.containerOf(context),
-        child: _MobileMenu<T>(
-          contentBuilder: contentBuilder,
-          items: items,
-          selected: selected,
-        ),
-      ),
-    );
-  }
-}
-
-class _MobileMenu<T> extends StatelessWidget {
-  const _MobileMenu({
-    required this.contentBuilder,
-    required this.items,
-    required this.selected,
-    super.key,
-  });
-
-  final SelectorContentBuilder<T> contentBuilder;
-  final List<T> items;
-  final T? selected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Surface(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      foreground: context.colors.contentPrimary,
-      secondaryForeground: context.colors.contentSecondary,
-      child: Material(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ModalHeader(),
-              Expanded(
-                child: contentBuilder(
-                  items,
-                  selected,
-                  (item) => Navigator.of(context).pop(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Search input whose value is owned by the surrounding selector content.
-class SelectorSearchField extends HookWidget {
-  const SelectorSearchField({
-    required this.searchQuery,
-    required this.hintText,
-    super.key,
-  });
-
-  final ValueNotifier<String> searchQuery;
-  final String hintText;
-
-  @override
-  Widget build(BuildContext context) {
-    final focusNode = useFocusNode();
-    return Padding(
-      padding: EdgeInsets.all(context.spacing.space3),
-      child: EditorTextField(
-        focusNode: focusNode,
-        autofocus: EditorTextFieldAutoFocus.surroundingField,
-        onChanged: (value) => searchQuery.value = value,
-        decoration: InputDecoration(
-          hintText: hintText,
-          prefixIcon: Icon(
-            Icons.search,
-            size: 20,
-            color: Theme.of(context).hintColor,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Label for a grouped selector section.
-class SelectorSectionHeader extends StatelessWidget {
-  const SelectorSectionHeader({required this.title, super.key});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        context.spacing.space4,
-        0,
-        context.spacing.space4,
-        context.spacing.space2,
-      ),
-      child: Text(
-        title.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      ),
-    );
-  }
 }

@@ -90,7 +90,7 @@ class _JoinOrganization extends HookConsumerWidget {
                     child: Text(
                       "You have reached the maximum of $_maxPendingRequests pending requests. Please wait for approval or cancel an existing request.",
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.error,
+                        color: theme.colors.contentDanger,
                       ),
                     ),
                   ),

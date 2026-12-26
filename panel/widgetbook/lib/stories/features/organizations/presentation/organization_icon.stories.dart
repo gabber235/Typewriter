@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// An organization logo generated from a seed, or the placeholder an
 /// organization without a logo shows.
-@widgetbook.UseCase(name: "Default", type: OrganizationLogo)
+@widgetbook.UseCase(
+  name: "Organization logo",
+  type: OrganizationLogo,
+  path: "Organization/Organizations",
+)
 Widget organizationLogoUseCase(BuildContext context) {
   final placeholder = context.knobs.boolean(label: "No logo");
   final seed = context.knobs.seed();

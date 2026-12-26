@@ -4,7 +4,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The chips of the real interaction modes, as the app bar shows them.
-@widgetbook.UseCase(name: "Default", type: ModeDisplayChip)
+@widgetbook.UseCase(
+  name: "Keyboard mode",
+  type: ModeDisplayChip,
+  path: "Around every page/Keyboard",
+)
 Widget modeDisplayChipUseCase(BuildContext context) {
   return Story(
     const [],

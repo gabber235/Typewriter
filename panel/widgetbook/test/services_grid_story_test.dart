@@ -78,7 +78,7 @@ void main() {
   testWidgets("a service inspector shows its connection", (tester) async {
     final service = completeTopologyScenario().services.first;
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": "Service ${service.name}, online"},
     );
 
@@ -100,7 +100,7 @@ void main() {
   ) async {
     for (final host in completeTopologyScenario().topology.hosts) {
       final panel = await tester.pumpStory(
-        servicesInspectorUseCase,
+        servicesPageUseCase,
         knobs: {"Selected": hostOption(host)},
       );
 
@@ -115,7 +115,7 @@ void main() {
   ) async {
     final host = completeTopologyScenario().topology.hosts.first;
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": hostOption(host)},
     );
     expect(panel.shows("Assigned Realm"), isFalse);
@@ -131,7 +131,7 @@ void main() {
     (tester) async {
       final host = completeTopologyScenario().topology.hosts.first;
       final panel = await tester.pumpStory(
-        servicesInspectorUseCase,
+        servicesPageUseCase,
         knobs: {"Selected": hostOption(host)},
       );
 
@@ -155,7 +155,7 @@ void main() {
   ) async {
     final host = completeTopologyScenario().topology.hosts.first;
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": hostOption(host)},
     );
     final targeted = panel.shows("Engine target");
@@ -173,7 +173,7 @@ void main() {
       (realm) => realm.state.status == skir.ChildRuntimeStatus.failed,
     );
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": "Realm ${failed.realmId.id}, Failed"},
     );
 
@@ -189,7 +189,7 @@ void main() {
       (engine) => engine.state.status == skir.ChildRuntimeStatus.rolledBack,
     );
     final panel = await tester.pumpStory(
-      servicesInspectorUseCase,
+      servicesPageUseCase,
       knobs: {"Selected": "Engine ${engine.engineId.id}, Rolled back"},
     );
 

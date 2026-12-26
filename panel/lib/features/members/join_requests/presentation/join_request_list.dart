@@ -138,9 +138,8 @@ class JoinRequestsList extends HookConsumerWidget {
                             ),
                             Text(
                               "Select all",
-                              style: Theme.of(context).textTheme.bodyMedium!
+                              style: Theme.of(context).textTheme.labelLarge!
                                   .copyWith(
-                                    fontVariations: [.weight(500)],
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),
                             ),

@@ -1,14 +1,23 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// A Book's [ContextMenuRegion]: a right click or long press opens its
 /// entries, with shortcuts, a submenu, a divider and a disabled entry.
-@widgetbook.UseCase(name: "Default", type: ContextMenuRegion)
+@widgetbook.UseCase(
+  name: "Right click menu",
+  type: ContextMenuRegion,
+  path: "Building blocks/Menus and dialogs",
+)
 Widget contextMenuRegionUseCase(BuildContext context) {
   return Story(
     const [],
+    presses: context.knobs.startsOpen([
+      Press.first<ContextMenuRegion>(right: true),
+    ]),
     at: PanelLocation.component(
       ContextMenuRegion(
         items: [

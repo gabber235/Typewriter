@@ -31,27 +31,12 @@ class MutationActivityView extends StatelessWidget {
   final LocalWorkCommands controller;
 
   Future<void> _showMobileActivity(BuildContext context) =>
-      showModalBottomSheet<void>(
+      showPanelSheet<void>(
         context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (context) => SafeArea(
-          minimum: EdgeInsets.all(context.spacing.space3),
-          child: Material(
-            color: context.theme.colorScheme.surfaceContainer,
-            borderRadius: context.shapes.largeBorderRadius,
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: min(MediaQuery.sizeOf(context).height * .75, 580),
-              ),
-              child: _ActivityDetails(
-                state: state,
-                controller: controller,
-                onClose: () => Navigator.pop(context),
-              ),
-            ),
-          ),
+        builder: (context) => _ActivityDetails(
+          state: state,
+          controller: controller,
+          onClose: () => Navigator.pop(context),
         ),
       );
 
@@ -60,7 +45,10 @@ class MutationActivityView extends StatelessWidget {
     final drafts = state.entries.values.toList();
     final phase = MutationActivityPhase.resolve(state.submissions, drafts);
     final label = phase.label(drafts.length);
-    final color = phase.color(context);
+    final tint = phase.color(context).withValues(alpha: .12);
+    final color = phase
+        .contentColor(context)
+        .readableOn(Color.alphaBlend(tint, Surface.colorOf(context)));
     final icon = phase.isSaving
         ? SizedBox.square(
             dimension: 16,
@@ -89,7 +77,7 @@ class MutationActivityView extends StatelessWidget {
                   ),
                   style: TextButton.styleFrom(
                     foregroundColor: color,
-                    backgroundColor: color.withValues(alpha: .12),
+                    backgroundColor: tint,
                   ),
                   onPressed: show,
                 ),
@@ -117,26 +105,6 @@ class MutationActivityView extends StatelessWidget {
   }
 }
 
-/// Adapts a [ScopedWorkSession] stream to [MutationActivityView].
-///
-/// The initial snapshot is rendered immediately. Later snapshots replace it
-/// until the session is disposed by its owner.
-class ScopedWorkSessionActivityView extends StatelessWidget {
-  const ScopedWorkSessionActivityView({required this.controller, super.key});
-
-  final ScopedWorkSession controller;
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<LocalWorkState>(
-    initialData: controller.state,
-    stream: controller.changes,
-    builder: (context, snapshot) => MutationActivityView(
-      state: snapshot.requireData,
-      controller: controller,
-    ),
-  );
-}
-
 extension _ActivityAppearance on MutationActivityPhase {
   String label(int drafts) => switch (this) {
     MutationActivityPhase.idle => "Save activity",
@@ -159,6 +127,18 @@ extension _ActivityAppearance on MutationActivityPhase {
     MutationActivityPhase.saved => context.colors.success,
     MutationActivityPhase.saving ||
     MutationActivityPhase.pending => context.theme.colorScheme.primary,
+    MutationActivityPhase.idle => context.colors.contentSecondary,
+  };
+
+  /// The color of a label of this phase drawn on a tint of [color].
+  Color contentColor(BuildContext context) => switch (this) {
+    MutationActivityPhase.needsAttention ||
+    MutationActivityPhase.savingWithAttention => context.colors.contentDanger,
+    MutationActivityPhase.needsInput ||
+    MutationActivityPhase.drafts => context.colors.contentWarning,
+    MutationActivityPhase.saved => context.colors.contentSuccess,
+    MutationActivityPhase.saving ||
+    MutationActivityPhase.pending => context.colors.contentBrand,
     MutationActivityPhase.idle => context.colors.contentSecondary,
   };
 

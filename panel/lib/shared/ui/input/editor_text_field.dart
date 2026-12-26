@@ -41,6 +41,7 @@ class EditorTextField extends HookWidget {
     this.minLines,
     this.maxLines,
     this.textAlign = TextAlign.start,
+    this.textAlignVertical,
     this.readOnly = false,
     this.enabled = true,
     this.selectAllOnFocus = false,
@@ -112,6 +113,9 @@ class EditorTextField extends HookWidget {
   final int? minLines;
   final int? maxLines;
   final TextAlign textAlign;
+
+  /// Where the text stands beside a taller prefix or suffix.
+  final TextAlignVertical? textAlignVertical;
   final bool enabled;
   final bool readOnly;
   final bool selectAllOnFocus;
@@ -239,6 +243,7 @@ class EditorTextField extends HookWidget {
     final effectiveDecoration = baseDecoration.copyWith(
       prefixIcon: baseDecoration.prefixIcon ?? _prefix(context),
       hintText: baseDecoration.hintText ?? hintText,
+      helperStyle: baseDecoration.helperStyle ?? helperTextStyleOf(context),
       contentPadding:
           baseDecoration.contentPadding ??
           (isSingleLine
@@ -278,6 +283,8 @@ class EditorTextField extends HookWidget {
             onChanged?.call(draft);
           },
           style: style,
+          // Without this, the caret takes the color of the error message.
+          cursorErrorColor: context.colors.danger,
           textCapitalization: textCapitalization,
           enableSuggestions: enableSuggestions,
           obscureText: obscureText,
@@ -287,6 +294,7 @@ class EditorTextField extends HookWidget {
               ? TextInputAction.done
               : TextInputAction.newline,
           textAlign: textAlign,
+          textAlignVertical: textAlignVertical,
           minLines: minLines,
           maxLines: effectiveMaxLines,
           keyboardType: isSingleLine ? keyboardType : TextInputType.multiline,

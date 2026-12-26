@@ -77,7 +77,16 @@ PanelLocation saveActivityOf(ScopedWorkSession session) =>
     PanelLocation.component(
       Scaffold(
         appBar: AppBar(
-          actions: [ScopedWorkSessionActivityView(controller: session)],
+          actions: [
+            StreamBuilder(
+              initialData: session.state,
+              stream: session.changes,
+              builder: (context, snapshot) => MutationActivityView(
+                state: snapshot.requireData,
+                controller: session,
+              ),
+            ),
+          ],
         ),
       ),
     );

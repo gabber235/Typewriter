@@ -6,7 +6,11 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Issue states", type: ResourceIssueBadge)
+@widgetbook.UseCase(
+  name: "Issue badge",
+  type: ResourceIssueBadge,
+  path: "Inspector/Problems and conflicts",
+)
 Widget resourceIssueBadgeStory(BuildContext context) {
   final state = context.knobs.object.dropdown(
     label: "Issues",

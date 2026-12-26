@@ -4,8 +4,9 @@ class _QueryBarController {
   const _QueryBarController({
     required this.inputFieldController,
     required this.textController,
-    required this.parseResult,
+    required this.issues,
     required this.suggestions,
+    required this.suggestionHeading,
     required this.completionWarning,
     required this.activeSuggestionIndex,
     required this.helperVisible,
@@ -21,8 +22,11 @@ class _QueryBarController {
 
   final InputFieldController inputFieldController;
   final _QueryBarTextEditingController textController;
-  final QueryParseResult parseResult;
+
+  /// The problems to show now, without the value the user is still choosing.
+  final List<QueryParseIssue> issues;
   final List<QuerySuggestion> suggestions;
+  final String? suggestionHeading;
   final String? completionWarning;
   final int? activeSuggestionIndex;
   final bool helperVisible;
@@ -37,10 +41,12 @@ class _QueryBarController {
 }
 
 _QueryBarController _useQueryBarController(QueryBar bar) {
+  final background = inputFillOf(useContext(), decoration: bar.inputDecoration);
   final textController = useMemoized(
     () => _QueryBarTextEditingController(
       text: bar.query,
       selectors: bar.selectors,
+      background: background,
     ),
   );
   final defaultInputFieldController = useInputFieldController(
@@ -59,6 +65,11 @@ _QueryBarController _useQueryBarController(QueryBar bar) {
     textController.updateSelectors(bar.selectors);
     return null;
   }, [textController, bar.selectors]);
+
+  useEffect(() {
+    textController.updateBackground(background);
+    return null;
+  }, [textController, background]);
 
   useEffect(() {
     if (!focusNode.hasFocus && textController.text != bar.query) {
@@ -124,12 +135,26 @@ _QueryBarController _useQueryBarController(QueryBar bar) {
       dismissedSignature.value != currentSignature;
   final popupVisible = focusNode.hasFocus && popupSuggestionsVisible;
 
+  final choosingValue =
+      dismissedSignature.value != currentSignature &&
+      (suggestions.isNotEmpty ||
+          (completionRequest != null &&
+              suggestionSession.isWaitingFor(completionRequest)));
+  final pendingIssue = choosingValue
+      ? parseResult.unfinishedValueAtCursor(suggestions)
+      : null;
+  final issues = useMemoized(
+    () => [
+      ...parseResult.issues.where((issue) => issue != pendingIssue),
+      ...bar.validationIssues,
+    ],
+    [parseResult, pendingIssue, bar.validationIssues],
+  );
+
   useEffect(() {
-    textController.updateParseResult(
-      parseResult.withAdditionalIssues(bar.validationIssues),
-    );
+    textController.updateParseResult(parseResult.withIssues(issues));
     return null;
-  }, [textController, parseResult, bar.validationIssues]);
+  }, [textController, parseResult, issues]);
 
   useEffect(() {
     final activeIndex = activeSuggestionIndex.value;
@@ -212,8 +237,9 @@ _QueryBarController _useQueryBarController(QueryBar bar) {
   return _QueryBarController(
     inputFieldController: inputFieldController,
     textController: textController,
-    parseResult: parseResult,
+    issues: issues,
     suggestions: suggestions,
+    suggestionHeading: _suggestionHeading(suggestions, bar.selectors),
     completionWarning: completionWarning,
     activeSuggestionIndex: activeSuggestionIndex.value,
     helperVisible: helperVisible,

@@ -12,8 +12,13 @@ extension PumpPanel on WidgetTester {
   ///
   /// The world renders in the window its traits chose, never reaches the
   /// network (see [keepOffline]) and is disposed with the test. Returns once
-  /// the panel finished its first navigation.
-  Future<PanelDriver> pumpPanel(List<Trait> traits, {PanelLocation? at}) async {
+  /// the panel finished its first navigation, or right after its first frame
+  /// without [settle], for a test about what the panel shows while it starts.
+  Future<PanelDriver> pumpPanel(
+    List<Trait> traits, {
+    PanelLocation? at,
+    bool settle = true,
+  }) async {
     final world = World.build(traits);
     keepOffline();
     view
@@ -23,7 +28,7 @@ extension PumpPanel on WidgetTester {
     addTearDown(world.dispose);
     await pumpWidget(PanelStage.world(world, at: at));
     final panel = PanelDriver(this, world);
-    await panel.settle();
+    if (settle) await panel.settle();
     return panel;
   }
 }

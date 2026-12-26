@@ -5,7 +5,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A [CountdownBadge] with time to spare, below its urgent threshold, and
 /// expired, side by side.
-@widgetbook.UseCase(name: "Default", type: CountdownBadge)
+@widgetbook.UseCase(
+  name: "Countdown badge",
+  type: CountdownBadge,
+  path: "Building blocks/Messages",
+)
 Widget countdownBadgeUseCase(BuildContext context) {
   final now = DateTime.now();
   return Story(

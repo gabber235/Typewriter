@@ -107,7 +107,7 @@ class BulkMemberActions extends HookConsumerWidget {
           OutlinedButton.icon(
             onPressed: onRemove,
             style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colorScheme.error,
+              foregroundColor: theme.colors.contentDanger,
               side: BorderSide(
                 color: theme.colorScheme.error.withValues(alpha: 0.5),
               ),

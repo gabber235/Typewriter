@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A [PageHeading] with a short or a long description, in a desktop or a
 /// compact window.
-@widgetbook.UseCase(name: "Default", type: PageHeading)
+@widgetbook.UseCase(
+  name: "Page heading",
+  type: PageHeading,
+  path: "Building blocks/Headings",
+)
 Widget pageHeadingUseCase(BuildContext context) {
   final long = context.knobs.boolean(label: "Long description");
   return Story(

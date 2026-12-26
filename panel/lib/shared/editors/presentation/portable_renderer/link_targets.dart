@@ -238,13 +238,6 @@ final class _LinkTargetSearchSource
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Linked resources do not provide a separate preview",
-  );
-
-  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;

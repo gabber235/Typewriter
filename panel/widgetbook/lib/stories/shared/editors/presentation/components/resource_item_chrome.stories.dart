@@ -6,7 +6,11 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "States", type: ResourceItemChrome)
+@widgetbook.UseCase(
+  name: "Page item frame",
+  type: ResourceItemChrome,
+  path: "Library and pages/Page canvas",
+)
 Widget resourceItemChromeUseCase(BuildContext context) {
   final density = context.knobs.object.dropdown<ResourceItemDensity>(
     label: "Density",

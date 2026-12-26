@@ -18,7 +18,8 @@ class SidebarHeader extends StatelessWidget {
         children: [
           Text(
             text.toUpperCase(),
-            style: Theme.of(context).textTheme.labelSmall,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontSize: 12),
           ),
         ],
       ),
@@ -97,15 +98,15 @@ class SidebarLink extends HookConsumerWidget {
                   Expanded(
                     child: Text(
                       text,
-                      style: Theme.of(context).textTheme.bodyMedium!
-                          .copyWith(color: color, fontSize: 14),
+                      style: Theme.of(context).textTheme.labelLarge!
+                          .copyWith(color: color),
                     ),
                   )
                 else
                   Text(
                     text,
-                    style: Theme.of(context).textTheme.bodyMedium!
-                        .copyWith(color: color, fontSize: 14),
+                    style: Theme.of(context).textTheme.labelLarge!
+                        .copyWith(color: color),
                   ),
 
                 ?trailing,
@@ -167,15 +168,15 @@ class ExternalSidebarLink extends StatelessWidget {
                   Expanded(
                     child: Text(
                       text,
-                      style: Theme.of(context).textTheme.bodyMedium!
-                          .copyWith(color: color, fontSize: 14),
+                      style: Theme.of(context).textTheme.labelLarge!
+                          .copyWith(color: color),
                     ),
                   )
                 else
                   Text(
                     text,
-                    style: Theme.of(context).textTheme.bodyMedium!
-                        .copyWith(color: color, fontSize: 14),
+                    style: Theme.of(context).textTheme.labelLarge!
+                        .copyWith(color: color),
                   ),
 
                 ?trailing,
@@ -212,7 +213,7 @@ class FooterSidebarLinks extends StatelessWidget {
           SupportSidebarLink(expand: expand),
           DocumentationSidebarLink(expand: expand),
         ],
-        UserMenu(compact: compact, expand: expand),
+        UserMenu(compact: compact, expand: expand, showLinks: compact),
       ],
     );
   }
@@ -251,7 +252,7 @@ class DocumentationSidebarLink extends StatelessWidget {
   Widget build(BuildContext context) {
     return ExternalSidebarLink(
       icon: Icones(MaterialSymbols.book_outline),
-      text: "Docs",
+      text: "Documentation",
       url: docsUrl,
       expand: expand,
     );

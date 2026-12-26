@@ -3,9 +3,15 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: JoinCodeSettings)
+/// The options below the button that generates a join code, unfolded.
+@widgetbook.UseCase(
+  name: "Join code settings",
+  type: JoinCodeSettings,
+  path: "Organization/Joining",
+)
 Widget joinCodeSettingsUseCase(BuildContext context) {
   final roles = context.knobs.object.segmented(
     label: "Roles",
@@ -19,6 +25,7 @@ Widget joinCodeSettingsUseCase(BuildContext context) {
   );
   return Story(
     const [],
+    presses: context.knobs.startsOpen([Press.on("Advanced options")]),
     at: PanelLocation.component(
       SizedBox(
         width: 420,

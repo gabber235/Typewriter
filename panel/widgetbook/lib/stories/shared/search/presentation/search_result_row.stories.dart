@@ -7,14 +7,29 @@ import "package:widgetbook_workspace/support/story.dart";
 /// The uniform host chrome: the surface picks the density, the resource's
 /// appearance supplies the title, accent and icon, and the presentation adds
 /// optional details below the title.
-@widgetbook.UseCase(name: "Appearance and state", type: SearchResultRow)
+@widgetbook.UseCase(
+  name: "Result row",
+  type: SearchResultRow,
+  path: "Search/Results",
+)
 Widget searchResultRowUseCase(BuildContext context) {
-  final card = context.knobs.boolean(label: "Card", initialValue: true);
+  final density = context.knobs.object.dropdown(
+    label: "Density",
+    options: SearchResultDensity.values,
+    labelBuilder: (density) => density.name,
+    initialOption: SearchResultDensity.row,
+  );
   final details = context.knobs.boolean(label: "Details", initialValue: true);
   final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
   final selected = context.knobs.boolean(label: "Selected");
   final focused = context.knobs.boolean(label: "Focused", initialValue: true);
   final loading = context.knobs.boolean(label: "Loading");
+  final actions = context.knobs.int.slider(
+    label: "Other actions in the palette",
+    initialValue: 2,
+    min: 0,
+    max: 4,
+  );
   final width = context.knobs.double.slider(
     label: "Width",
     initialValue: 360,
@@ -47,29 +62,31 @@ Widget searchResultRowUseCase(BuildContext context) {
           child: Center(
             child: SizedBox(
               width: width,
-              child: SearchResultRow(
-                row: SearchResultRowContext(
-                  result: result,
-                  selected: selected,
-                  focused: focused,
-                  loading: loading,
-                  onTap: enabled ? () {} : null,
-                  shortcutActivator: const SingleActivator(
-                    LogicalKeyboardKey.enter,
+              child: _InPalette(
+                when: density == SearchResultDensity.row,
+                actions: actions,
+                child: SearchResultRow(
+                  row: SearchResultRowContext(
+                    result: result,
+                    selected: selected,
+                    focused: focused,
+                    loading: loading,
+                    onTap: enabled ? () {} : null,
+                    shortcutActivator: const SingleActivator(
+                      LogicalKeyboardKey.enter,
+                    ),
                   ),
+                  density: density,
+                  accent: Colors.purple,
+                  leading: const Icon(Icons.article_outlined),
+                  kindLabel: "page",
+                  title: "Meet the Mayor",
+                  body: details
+                      ? const SearchResultDescription(
+                          description: "Main Quest. Village",
+                        )
+                      : null,
                 ),
-                density: card
-                    ? SearchResultDensity.card
-                    : SearchResultDensity.compact,
-                accent: Colors.purple,
-                leading: const Icon(Icons.article_outlined),
-                kindLabel: "page",
-                title: "Meet the Mayor",
-                body: details
-                    ? const SearchResultDescription(
-                        description: "Main Quest. Village",
-                      )
-                    : null,
               ),
             ),
           ),
@@ -77,4 +94,32 @@ Widget searchResultRowUseCase(BuildContext context) {
       ),
     ),
   );
+}
+
+/// Gives a row of the palette what opening it does and its other actions.
+class _InPalette extends StatelessWidget {
+  const _InPalette({
+    required this.when,
+    required this.actions,
+    required this.child,
+  });
+
+  static const _names = ["Rename", "Move", "Duplicate", "Delete"];
+
+  final bool when;
+  final int actions;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => !when
+      ? child
+      : SearchResultControls(
+          verb: "Open",
+          actions: [
+            for (final name in _names.take(actions))
+              SearchResultControl(label: name, onPressed: () {}),
+          ],
+          onMore: actions == 0 ? null : () {},
+          child: child,
+        );
 }

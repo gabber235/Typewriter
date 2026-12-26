@@ -89,16 +89,11 @@ void main() {
       catalog: _pageKinds,
     );
     await chooser.search("missing page kind");
-    expect(find.text("No results found"), findsOneWidget);
+    expect(find.textContaining("No results"), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(QueryBar), findsOneWidget);
-    expect(chooser.searchFocused, isFalse);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byType(QueryBar), findsNothing);
+    expect(find.byType(PaletteContent), findsNothing);
     expect(picked.result, isNull);
   });
 

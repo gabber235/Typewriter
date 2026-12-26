@@ -104,7 +104,7 @@ extension on _ResourceCreationOperation {
             resource: resource,
             row: row,
             role: skir.PresentationRole.referencePickerResult,
-            density: SearchResultDensity.card,
+            density: SearchResultDensity.row,
             fallbackLabel: candidate.label,
             kindLabel: candidate.disabledReason == null
                 ? "select"

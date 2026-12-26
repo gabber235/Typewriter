@@ -6,10 +6,14 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Collections", type: PortablePresentationRenderer)
+@widgetbook.UseCase(
+  name: "Lists and maps",
+  type: PortablePresentationRenderer,
+  path: "Inspector/Fields",
+)
 Widget collectionPresentationUseCase(BuildContext context) {
   final example = context.knobs.object.dropdown(
-    label: "Collection example",
+    label: "Example",
     options: CollectionEditorExample.values,
     labelBuilder: (value) => switch (value) {
       CollectionEditorExample.textList => "Text list",
@@ -21,6 +25,8 @@ Widget collectionPresentationUseCase(BuildContext context) {
       CollectionEditorExample.nestedLists => "Nested lists",
       CollectionEditorExample.unfinishedSteps => "Unfinished steps",
       CollectionEditorExample.directLinks => "Direct resource links",
+      CollectionEditorExample.removedLink =>
+        "Direct resource links, one removed",
     },
   );
   return Story(
@@ -28,20 +34,17 @@ Widget collectionPresentationUseCase(BuildContext context) {
     at: PanelLocation.component(
       _Scrolling(
         width: context.knobs.double.slider(
-          label: "Collection width",
+          label: "Width",
           initialValue: 400,
           min: 320,
           max: 900,
         ),
         child: _CollectionPresentation(
           example: example,
-          longTitles: context.knobs.boolean(label: "Long collection titles"),
-          empty: context.knobs.boolean(label: "Empty collection"),
-          readOnly: context.knobs.boolean(label: "Collection read only"),
-          enabled: context.knobs.boolean(
-            label: "Collection enabled",
-            initialValue: true,
-          ),
+          longTitles: context.knobs.boolean(label: "Long titles"),
+          empty: context.knobs.boolean(label: "Empty"),
+          readOnly: context.knobs.boolean(label: "Read only"),
+          enabled: context.knobs.boolean(label: "Enabled", initialValue: true),
         ),
       ),
     ),
@@ -83,12 +86,13 @@ class _CollectionPresentation extends HookWidget {
 }
 
 @widgetbook.UseCase(
-  name: "Inherited field presentation",
+  name: "Field look inherited from a type",
   type: PortablePresentationRenderer,
+  path: "Inspector/Fields",
 )
 Widget inheritedFieldPresentationUseCase(BuildContext context) {
   final variant = context.knobs.object.dropdown(
-    label: "Name presentation",
+    label: "Name field",
     options: InheritedFieldVariant.values,
     labelBuilder: (value) => switch (value) {
       InheritedFieldVariant.inherited => "Inherited trim",
@@ -102,7 +106,7 @@ Widget inheritedFieldPresentationUseCase(BuildContext context) {
     at: PanelLocation.component(
       _Scrolling(
         width: context.knobs.double.slider(
-          label: "Editor width",
+          label: "Width",
           initialValue: 640,
           min: 320,
           max: 900,
@@ -138,8 +142,9 @@ class _InheritedFieldPresentation extends HookWidget {
 }
 
 @widgetbook.UseCase(
-  name: "Inherited inspector layout",
+  name: "Inspector layout inherited from a type",
   type: PortablePresentationRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget inheritedInspectorLayoutUseCase(BuildContext context) {
   final variant = context.knobs.object.dropdown(
@@ -156,7 +161,7 @@ Widget inheritedInspectorLayoutUseCase(BuildContext context) {
     at: PanelLocation.component(
       _Scrolling(
         width: context.knobs.double.slider(
-          label: "Inspector width",
+          label: "Width",
           initialValue: 640,
           min: 320,
           max: 900,
@@ -185,13 +190,17 @@ class _InheritedInspectorLayout extends HookWidget {
 
 /// A quest form whose title is too short, showing where the renderer places
 /// diagnostics for each severity, role and owner.
-@widgetbook.UseCase(name: "Field validation", type: PortableDiagnosticFrame)
+@widgetbook.UseCase(
+  name: "Problems on a field",
+  type: PortableDiagnosticFrame,
+  path: "Inspector/Problems and conflicts",
+)
 Widget portableFieldValidationUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
     SizedBox(
       width: context.knobs.double.slider(
-        label: "Diagnostic width",
+        label: "Width",
         initialValue: 480,
         min: 320,
         max: 900,
@@ -199,7 +208,7 @@ Widget portableFieldValidationUseCase(BuildContext context) => Story(
       height: 520,
       child: _QuestFormDiagnostics(
         severity: context.knobs.object.dropdown(
-          label: "Diagnostic severity",
+          label: "Severity",
           options: const [
             skir.DiagnosticSeverity.information,
             skir.DiagnosticSeverity.warning,
@@ -213,7 +222,7 @@ Widget portableFieldValidationUseCase(BuildContext context) => Story(
           },
         ),
         role: context.knobs.object.dropdown(
-          label: "Presentation role",
+          label: "Shown as",
           options: const [
             skir.PresentationRole.inspector,
             skir.PresentationRole.workspace,
@@ -227,7 +236,7 @@ Widget portableFieldValidationUseCase(BuildContext context) => Story(
           },
         ),
         owner: context.knobs.object.dropdown(
-          label: "Diagnostic owner",
+          label: "Belongs to",
           options: PortableDiagnosticFallback.values,
           initialOption: PortableDiagnosticFallback.presentation,
           labelBuilder: (owner) => owner.name,

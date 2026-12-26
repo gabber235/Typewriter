@@ -40,7 +40,6 @@ class PageHeading extends StatelessWidget {
               title,
               textAlign: TextAlign.start,
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontVariations: const [boldWeight],
                 letterSpacing: -1,
                 fontSize: context.responsive(
                   mobile: 24,
@@ -57,8 +56,6 @@ class PageHeading extends StatelessWidget {
               textAlign: TextAlign.start,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: context.responsive(mobile: 10, tablet: 12),
-                fontVariations: [FontVariation.weight(50)],
               ),
             ),
           ),

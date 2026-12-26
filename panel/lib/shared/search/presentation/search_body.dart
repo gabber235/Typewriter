@@ -6,31 +6,28 @@ const searchLoadingSemanticLabel = "Loading results";
 typedef SearchFrameBuilder = Widget Function({
   required Widget queryBar,
   required Widget searchResults,
-  Widget? actionBar,
-  Widget? preview,
 });
 
 /// Lays out one search interaction inside a [SearchRoot].
 ///
-/// [frameBuilder] places the shared query, results, actions, and preview.
-/// The default uses the modal frame; embedded fields supply their own layout.
+/// [frameBuilder] places the shared query and results.
 ///
 /// This widget wires the controller to the query bar, tree results, action
-/// shortcuts, action feedback, and preview. It does not create the controller;
+/// shortcuts and action feedback. It does not create the controller;
 /// an ancestor must provide [searchProvider].
 class SearchBody extends HookConsumerWidget {
   const SearchBody({
     required this.searchHint,
+    required this.frameBuilder,
+    required this.loading,
     this.rowRenderers = const {},
-    this.previewRenderers = const {},
     this.surfaceStyle,
     this.queryDecoration,
     this.queryStyle,
     this.queryAlignment = TextAlign.start,
-    this.useDefaultQueryIcon = true,
+    this.queryTrailing,
+    this.inputFieldController,
     this.empty,
-    this.loading,
-    this.frameBuilder = SearchFrame.new,
     this.shrinkWrap = false,
     this.onQueryDismiss,
     this.textFieldActions,
@@ -51,19 +48,26 @@ class SearchBody extends HookConsumerWidget {
   final InputDecoration? queryDecoration;
   final TextStyle? queryStyle;
   final TextAlign queryAlignment;
-  final bool useDefaultQueryIcon;
+
+  /// Builds the end of the query field; see [QueryBar.trailing].
+  final QueryBarTrailingBuilder? queryTrailing;
+
+  /// The focus of the query field, for an owner that opens the search again
+  /// while it is still on screen. Null leaves it to this search.
+  final InputFieldController? inputFieldController;
   final Widget? empty;
-  final Widget? loading;
+  final Widget loading;
   final String searchHint;
   final Map<String, SearchResultRowBuilder> rowRenderers;
-  final Map<String, SearchResultPreviewBuilder> previewRenderers;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final inputFieldController = useInputFieldController(
+    final ownInputFieldController = useInputFieldController(
       inputDebugLabel: "Search QueryBar",
       surroundingDebugLabel: "Surrounding Search QueryBar",
     );
+    final inputFieldController =
+        this.inputFieldController ?? ownInputFieldController;
     useEffect(() {
       // Opening search is an explicit focus transfer. Autofocus alone yields
       // to the previously focused sibling when an inline field is reopened.
@@ -73,13 +77,8 @@ class SearchBody extends HookConsumerWidget {
       return null;
     }, [inputFieldController]);
     final controller = ref.watch(searchProvider)!;
-    final currentPreview = controller.currentPreview;
     void submit() {
-      final shown = controller.shownNodes;
-      final result =
-          controller.currentPreview ??
-          shown.findResults(controller.selectedIds.toSet()).firstOrNull ??
-          shown.firstResult;
+      final result = controller.submitTarget;
       if (result != null) unawaited(controller.activate(result));
     }
 
@@ -105,6 +104,7 @@ class SearchBody extends HookConsumerWidget {
                     QueryBar(
                       inputFieldController: inputFieldController,
                       query: controller.query,
+                      trailing: queryTrailing,
                       onDismiss: onQueryDismiss,
                       onCancel: onQueryDismiss,
                       textFieldActions: [
@@ -126,26 +126,7 @@ class SearchBody extends HookConsumerWidget {
                       textAlign: queryAlignment,
                       inputDecoration:
                           (queryDecoration ?? const InputDecoration()).copyWith(
-                            prefixIcon:
-                                queryDecoration?.prefixIcon ??
-                                (useDefaultQueryIcon
-                                    ? Padding(
-                                        padding: EdgeInsets.only(
-                                          left: context.spacing.space1,
-                                        ),
-                                        child: const Icon(Icons.search_rounded),
-                                      )
-                                    : null),
                             hintText: searchHint,
-                            suffixIcon:
-                                queryDecoration?.suffixIcon ??
-                                (controller.canClose
-                                    ? InputIconButton(
-                                        icon: const Icon(Icons.close_rounded),
-                                        tooltip: "Close",
-                                        onPressed: controller.close,
-                                      )
-                                    : null),
                           ),
                       onSubmitted: (_) => submit(),
                     ),
@@ -161,7 +142,9 @@ class SearchBody extends HookConsumerWidget {
                   ],
                 ),
               ),
-              const SearchCommandInfo(),
+              // A field has no room for the outcome of commands, nor any commands.
+              if (surfaceStyle?.results != SearchResultLayout.inline)
+                const SearchCommandInfo(),
             ],
           ),
           searchResults: Actions(
@@ -179,12 +162,6 @@ class SearchBody extends HookConsumerWidget {
               onFocusLost: inputFieldController.requestSurroundingFocus,
             ),
           ),
-          actionBar: const ActionRow(),
-          preview:
-              currentPreview != null &&
-                  currentPreview.type.previewRendererId != null
-              ? SearchPreview(previewRenderers: previewRenderers)
-              : null,
         ),
       ),
     );

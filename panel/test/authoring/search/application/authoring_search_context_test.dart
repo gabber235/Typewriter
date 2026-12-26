@@ -184,6 +184,41 @@ void main() {
     });
   });
 
+  group("the values of a creation filter", () {
+    Iterable<String> values(
+      String filter, [
+      Map<String, String> others = const {},
+    ]) => _document.creationFilterValues(
+      filter,
+      SearchQueryContext(
+        normalizedQuery: "",
+        selectors: [
+          for (final MapEntry(:key, :value) in others.entries)
+            SearchParsedSelector(selectorId: key, key: "$key:", value: value),
+        ],
+      ),
+    );
+
+    test("are the names of the owners, each one once", () {
+      expect(values("book"), ["Intro", "Main story", "Other"]);
+      expect(values("page"), ["Intro"]);
+      expect(values("act"), isEmpty);
+    });
+
+    test("fit the other filters", () {
+      expect(values("page", {"book": "Main story"}), ["Intro"]);
+      expect(values("page", {"book": "Intro"}), isEmpty);
+      expect(values("book", {"type": "Scene"}), isEmpty);
+    });
+
+    test("are the names of the types that can be created there", () {
+      expect(values("type"), containsAll(["scene", "folder", "element"]));
+      final inBook = values("type", {"book": "Main story"});
+      expect(inBook, contains("element"));
+      expect(inBook, isNot(contains("scene")));
+    });
+  });
+
   test("a selector given twice is ambiguous and leaves the creation context "
       "unscoped by it", () {
     final query = SearchQueryContext(

@@ -31,11 +31,16 @@ class ControlsShowcase extends StatelessWidget {
             SizedBox(height: spacing.space6),
             const SizedBox(
               width: 420,
-              child: TextField(
-                decoration: InputDecoration(
-                  labelText: "Label",
-                  hintText: "Input hint",
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 6,
+                children: [
+                  ExcludeSemantics(child: SectionTitle(title: "Label")),
+                  EditorTextField(
+                    semanticLabel: "Label",
+                    hintText: "Input hint",
+                  ),
+                ],
               ),
             ),
             SizedBox(height: spacing.space4),

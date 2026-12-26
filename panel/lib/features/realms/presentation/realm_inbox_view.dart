@@ -204,9 +204,8 @@ class RealmInboxView extends StatelessWidget {
       padding: EdgeInsets.only(top: context.spacing.space4),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: tone.withValues(alpha: .06),
+          color: tone.withValues(alpha: .1),
           borderRadius: context.shapes.mediumBorderRadius,
-          border: Border.all(color: tone.withValues(alpha: .18)),
         ),
         child: Padding(
           padding: EdgeInsets.all(context.spacing.space4),
@@ -254,144 +253,134 @@ class RealmInboxView extends StatelessWidget {
             onInvoke: (_) => _publish(context, command),
           ),
       ],
+      // The popup or sheet around it owns the shape and the shadow.
       child: Surface(
-        color: context.colors.surface,
+        color: context.colors.surfaceRaised,
         foreground: context.colors.contentPrimary,
         secondaryForeground: context.colors.contentSecondary,
-        child: ClipRRect(
-          borderRadius: context.shapes.mediumBorderRadius,
-          child: Material(
-            color: context.colors.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: context.shapes.mediumBorderRadius,
-              side: BorderSide(
-                color: context.colors.borderSubtle.withValues(alpha: .5),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _header(context),
-                Flexible(
-                  child: CustomScrollView(
-                    shrinkWrap: true,
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          context.spacing.space5,
-                          0,
-                          context.spacing.space5,
-                          context.spacing.space5,
-                        ),
-                        sliver: SliverStaggerScope(
-                          sliver: SliverMainAxisGroup(
-                            slivers: [
-                              SliverAnimatedContent(
-                                child: state.issues.isEmpty
-                                    ? null
-                                    : _heading(
-                                        context,
-                                        "Issues",
-                                        state.issues.length,
-                                        context.colors.warning,
-                                      ),
+        child: Material(
+          color: context.colors.surfaceRaised,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(context),
+              Flexible(
+                child: CustomScrollView(
+                  shrinkWrap: true,
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        context.spacing.space5,
+                        0,
+                        context.spacing.space5,
+                        context.spacing.space5,
+                      ),
+                      sliver: SliverStaggerScope(
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverAnimatedContent(
+                              child: state.issues.isEmpty
+                                  ? null
+                                  : _heading(
+                                      context,
+                                      "Issues",
+                                      state.issues.length,
+                                      context.colors.warning,
+                                    ),
+                            ),
+                            AnimatedSliverList<RealmInboxIssue>(
+                              items: state.issues,
+                              identity: (issue) => issue.identity,
+                              itemBuilder: (context, issue) => Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: issue == state.issues.lastOrNull
+                                      ? 0
+                                      : context.spacing.space3,
+                                ),
+                                child: _issue(context, issue),
                               ),
-                              AnimatedSliverList<RealmInboxIssue>(
-                                items: state.issues,
-                                identity: (issue) => issue.identity,
-                                itemBuilder: (context, issue) => Padding(
-                                  padding: EdgeInsets.only(
-                                    bottom: issue == state.issues.lastOrNull
-                                        ? 0
-                                        : context.spacing.space3,
-                                  ),
-                                  child: _issue(context, issue),
+                            ),
+                            SliverAnimatedGap(
+                              extent:
+                                  state.issues.isEmpty ||
+                                      (state.changes.isEmpty &&
+                                          state.pendingRoots.isEmpty)
+                                  ? 0
+                                  : context.spacing.space4,
+                            ),
+                            SliverAnimatedContent(
+                              child:
+                                  state.changes.isEmpty &&
+                                      state.pendingRoots.isEmpty
+                                  ? null
+                                  : _heading(
+                                      context,
+                                      "Saved changes",
+                                      state.changes.length +
+                                          state.pendingRoots.length,
+                                      context.colors.brand,
+                                    ),
+                            ),
+                            AnimatedSliverList<skir.PublicationChange>(
+                              items: state.changes,
+                              identity: (change) => change,
+                              itemBuilder: _change,
+                            ),
+                            AnimatedSliverList<skir.CompilationRoot>(
+                              items: state.pendingRoots,
+                              identity: (root) => root,
+                              itemBuilder: (context, root) => ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: _icon(
+                                  context,
+                                  Icons.hourglass_empty,
+                                  context.colors.contentSecondary,
+                                ),
+                                title: Text(
+                                  resourceLabel(root.resource),
+                                  style: context.theme.textTheme.titleSmall,
+                                ),
+                                trailing: _badge(
+                                  context,
+                                  "Needs fixes",
+                                  context.colors.contentSecondary,
                                 ),
                               ),
-                              SliverAnimatedGap(
-                                extent:
-                                    state.issues.isEmpty ||
-                                        (state.changes.isEmpty &&
-                                            state.pendingRoots.isEmpty)
-                                    ? 0
-                                    : context.spacing.space4,
-                              ),
-                              SliverAnimatedContent(
-                                child:
-                                    state.changes.isEmpty &&
-                                        state.pendingRoots.isEmpty
-                                    ? null
-                                    : _heading(
-                                        context,
-                                        "Saved changes",
-                                        state.changes.length +
-                                            state.pendingRoots.length,
-                                        context.colors.brand,
-                                      ),
-                              ),
-                              AnimatedSliverList<skir.PublicationChange>(
-                                items: state.changes,
-                                identity: (change) => change,
-                                itemBuilder: _change,
-                              ),
-                              AnimatedSliverList<skir.CompilationRoot>(
-                                items: state.pendingRoots,
-                                identity: (root) => root,
-                                itemBuilder: (context, root) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: _icon(
-                                    context,
-                                    Icons.hourglass_empty,
-                                    context.colors.contentSecondary,
-                                  ),
-                                  title: Text(
-                                    resourceLabel(root.resource),
-                                    style: context.theme.textTheme.titleSmall,
-                                  ),
-                                  trailing: _badge(
-                                    context,
-                                    "Needs fixes",
-                                    context.colors.contentSecondary,
-                                  ),
-                                ),
-                              ),
-                              SliverAnimatedGap(
-                                extent:
-                                    local.isEmpty ||
-                                        (state.issues.isEmpty &&
-                                            state.changes.isEmpty &&
-                                            state.pendingRoots.isEmpty)
-                                    ? 0
-                                    : context.spacing.space4,
-                              ),
-                              SliverAnimatedContent(
-                                child: local.isEmpty
-                                    ? null
-                                    : _heading(
-                                        context,
-                                        "Local work",
-                                        local.length,
-                                        context.colors.contentSecondary,
-                                      ),
-                              ),
-                              AnimatedSliverList<WorkEntryState>(
-                                items: local,
-                                identity: (entry) => entry.id,
-                                itemBuilder: _workRow,
-                              ),
-                              SliverAnimatedContent(
-                                child: _publication(context),
-                              ),
-                            ],
-                          ),
+                            ),
+                            SliverAnimatedGap(
+                              extent:
+                                  local.isEmpty ||
+                                      (state.issues.isEmpty &&
+                                          state.changes.isEmpty &&
+                                          state.pendingRoots.isEmpty)
+                                  ? 0
+                                  : context.spacing.space4,
+                            ),
+                            SliverAnimatedContent(
+                              child: local.isEmpty
+                                  ? null
+                                  : _heading(
+                                      context,
+                                      "Local work",
+                                      local.length,
+                                      context.colors.contentSecondary,
+                                    ),
+                            ),
+                            AnimatedSliverList<WorkEntryState>(
+                              items: local,
+                              identity: (entry) => entry.id,
+                              itemBuilder: _workRow,
+                            ),
+                            SliverAnimatedContent(child: _publication(context)),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -454,12 +443,7 @@ class RealmInboxView extends StatelessWidget {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            issue.message,
-            style: context.theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          Text(issue.message, style: context.theme.textTheme.labelLarge),
           if (issue.primary case final location?) ...[
             SizedBox(height: context.spacing.space1),
             Text(

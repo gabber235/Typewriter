@@ -13,6 +13,9 @@ List<Override> appOverrides() => [
   activeCommandModeProvider.overrideWith(
     (ref) => ref.watch(currentInteractionModeProvider).commandMode,
   ),
+  dialogNavigatorKeyProvider.overrideWith(
+    (ref) => ref.watch(navigationRouterProvider).navigatorKey,
+  ),
   dialogShortcutsProvider.overrideWith(
     (ref) => ref.watch(selectionClearingShortcutsProvider),
   ),

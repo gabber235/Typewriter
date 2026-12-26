@@ -1,0 +1,218 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// Space between the edge of a menu and its entries.
+const menuPadding = 5.0;
+
+/// The raised surface every menu and popup floats on. Its fill and shadow set
+/// it apart from the page, so it has no border.
+class MenuSurface extends StatelessWidget {
+  const MenuSurface({required this.child, super.key});
+
+  static const borderRadius = BorderRadius.all(Radius.circular(10));
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceRaised,
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: 0.18),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: 0.12),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: Surface(
+          color: colors.surfaceRaised,
+          foreground: colors.contentPrimary,
+          secondaryForeground: colors.contentSecondary,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Names the entries below it.
+class MenuHeading extends StatelessWidget {
+  const MenuHeading({required this.label, this.icon, this.color, super.key});
+
+  final String label;
+  final Widget? icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink =
+        color?.readableOn(
+          context.colors.surfaceRaised,
+          contrast: identityTextContrast,
+        ) ??
+        context.colors.contentSecondary;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.space2,
+        vertical: menuPadding,
+      ),
+      child: IconTheme(
+        data: IconThemeData(size: 14, color: ink),
+        child: Row(
+          spacing: 6,
+          children: [
+            ?icon,
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: ink),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Separates groups of entries.
+class MenuDivider extends StatelessWidget {
+  const MenuDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: menuPadding),
+    child: SizedBox(
+      height: 1,
+      child: ColoredBox(color: context.colors.borderSubtle),
+    ),
+  );
+}
+
+/// How one entry of a menu looks. The menu around it owns the highlight, the
+/// input and what assistive technology hears.
+class MenuRow extends StatelessWidget {
+  const MenuRow({
+    required this.label,
+    this.icon,
+    this.reserveIcon = false,
+    this.color,
+    this.enabled = true,
+    this.highlighted = false,
+    this.checked = false,
+    this.trailing,
+    super.key,
+  });
+
+  final String label;
+  final Widget? icon;
+
+  /// Keeps the space of an icon, so labels line up with entries that have one.
+  final bool reserveIcon;
+  final Color? color;
+  final bool enabled;
+  final bool highlighted;
+  final bool checked;
+
+  /// Shown after the label. It takes the ink of the icon.
+  final Widget? trailing;
+
+  static double get _minHeight => switch (defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.fuchsia => 44,
+    _ => 32,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = this.color;
+    final background = highlighted
+        ? Color.alphaBlend(
+            (color ?? colors.contentPrimary).withValues(
+              alpha: color == null ? 0.09 : 0.14,
+            ),
+            colors.surfaceRaised,
+          )
+        : colors.surfaceRaised;
+    final Color ink;
+    final Color iconInk;
+    if (!enabled) {
+      ink = iconInk = colors.contentDisabled;
+    } else if (color != null) {
+      ink = iconInk = color.readableOn(
+        background,
+        contrast: identityTextContrast,
+      );
+    } else {
+      ink = colors.contentPrimary;
+      iconInk = highlighted ? colors.contentPrimary : colors.contentSecondary;
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: highlighted ? background : null,
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: _minHeight),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.space2,
+            vertical: menuPadding,
+          ),
+          child: IconTheme(
+            data: IconThemeData(size: 18, color: iconInk),
+            child: Row(
+              children: [
+                if (reserveIcon || icon != null) ...[
+                  SizedBox.square(dimension: 18, child: icon),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: ink),
+                  ),
+                ),
+                if (trailing case final trailing?) ...[
+                  SizedBox(width: context.spacing.space5),
+                  DefaultTextStyle.merge(
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: iconInk),
+                    child: trailing,
+                  ),
+                ],
+                if (checked) ...[
+                  SizedBox(width: context.spacing.space3),
+                  Icones(
+                    MaterialSymbols.check,
+                    size: 18,
+                    color: colors.contentBrand,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

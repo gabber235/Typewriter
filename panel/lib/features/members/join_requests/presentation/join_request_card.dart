@@ -185,8 +185,7 @@ class JoinRequestCard extends HookConsumerWidget {
               if (request.userName != null)
                 Text(
                   request.userName!,
-                  style: Theme.of(context).textTheme.bodyMedium!
-                      .copyWith(fontVariations: [.weight(600)], fontSize: 16),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               if (request.userEmail != null)
                 Text(
@@ -212,7 +211,7 @@ class JoinRequestCard extends HookConsumerWidget {
             LoadingButton.outlined(
               onPressed: () => _confirmDeclineRequest(context, ref),
               style: OutlinedButton.styleFrom(
-                foregroundColor: theme.colorScheme.error,
+                foregroundColor: theme.colors.contentDanger,
                 side: BorderSide(
                   color: theme.colorScheme.error.withValues(alpha: 0.5),
                 ),

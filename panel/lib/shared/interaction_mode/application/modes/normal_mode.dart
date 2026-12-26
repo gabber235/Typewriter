@@ -22,11 +22,8 @@ class NormalMode extends InteractionMode
   Widget buildDisplay(BuildContext context) {
     return ModeDisplayChip(
       label: "Normal",
-      color: Theme.of(context).colorScheme.primary,
-      backgroundColor: context.isDarkMode
-          ? null
-          : Theme.of(context).colorScheme.primaryContainer
-                .withValues(alpha: 0.5),
+      color: context.colors.contentSecondary,
+      backgroundColor: context.modeTint(context.colors.contentSecondary),
     );
   }
 

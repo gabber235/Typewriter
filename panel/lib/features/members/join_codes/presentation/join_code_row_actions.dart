@@ -13,7 +13,6 @@ class JoinCodeRowActions extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final isRevoking = useState(false);
 
     if (isRevoking.value) {
@@ -23,7 +22,11 @@ class JoinCodeRowActions extends HookConsumerWidget {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
       child: IconButton(
-        icon: Icon(Icons.link_off, size: 20, color: theme.colorScheme.error),
+        icon: Icon(
+          Icons.link_off,
+          size: 20,
+          color: context.colors.contentDanger,
+        ),
         onPressed: () => _confirmRevokeCode(context, ref, isRevoking),
         tooltip: "Revoke join code",
       ),

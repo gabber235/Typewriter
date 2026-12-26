@@ -556,6 +556,13 @@ abstract final class FieldCommands {
     description: "Select or deselect the highlighted result.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
   );
+  static const showActions = ItemCommand(
+    place: CommandPlace.search,
+    id: "show_actions",
+    label: "Show actions",
+    description: "Show what else can be done with the highlighted result.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.tab)]),
+  );
   static const showNewOrder = ItemCommand(
     place: CommandPlace.search,
     id: "show_new_order",
@@ -585,6 +592,7 @@ abstract final class FieldCommands {
     useResult,
     selectResult,
     openResult,
+    showActions,
     showNewOrder,
   ]);
 }

@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The [EmptyState] of a list with nothing in it yet, with or without an
 /// icon and action, in a wide or narrow space.
-@widgetbook.UseCase(name: "Default", type: EmptyState)
+@widgetbook.UseCase(
+  name: "Empty section",
+  type: EmptyState,
+  path: "Building blocks/Loading, empty and error",
+)
 Widget emptyStateUseCase(BuildContext context) {
   final icon = context.knobs.boolean(label: "Icon", initialValue: true);
   final action = context.knobs.boolean(label: "Action");

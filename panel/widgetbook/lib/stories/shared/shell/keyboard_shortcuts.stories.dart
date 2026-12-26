@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The overview of all commands with the keys they have right now. Pressing a
 /// command shows what it does.
-@widgetbook.UseCase(name: "Default", type: KeyboardShortcutsDialog)
+@widgetbook.UseCase(
+  name: "Shortcut overview",
+  type: KeyboardShortcutsDialog,
+  path: "Around every page/Keyboard",
+)
 Widget keyboardShortcutsUseCase(BuildContext context) => Story(
   context.knobs.traits("Window", {
     "Desktop": const [],

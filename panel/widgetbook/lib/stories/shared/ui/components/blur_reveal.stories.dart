@@ -5,7 +5,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A join code hidden by [BlurReveal] until the pointer rests on it, the way
 /// [SecretField] hides what it generated.
-@widgetbook.UseCase(name: "Default", type: BlurReveal)
+@widgetbook.UseCase(
+  name: "Blurred reveal",
+  type: BlurReveal,
+  path: "Building blocks/Motion",
+)
 Widget blurRevealUseCase(BuildContext context) {
   return const Story(
     [],

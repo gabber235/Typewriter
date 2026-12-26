@@ -1,7 +1,5 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_testkit/testing.dart";
-import "package:widgetbook_workspace/stories/features/realms/presentation/resource_breadcrumbs.stories.dart";
-import "package:widgetbook_workspace/stories/features/realms/presentation/resource_navigator.stories.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/resource_route.stories.dart";
 
 import "support/stories.dart";
@@ -18,7 +16,7 @@ void main() {
     ) async {
       final panel = await tester.pumpStory(
         resourceSurfaceUseCase,
-        knobs: {"Routed resource": routed},
+        knobs: {"Shows": routed},
       );
 
       expect(panel.path, endsWith("/resource/$resource"));
@@ -30,7 +28,7 @@ void main() {
   testWidgets("a resource removed elsewhere says it is gone", (tester) async {
     final panel = await tester.pumpStory(
       resourceSurfaceUseCase,
-      knobs: {"Routed resource": "Removed elsewhere"},
+      knobs: {"Shows": "Removed elsewhere"},
     );
 
     expect(panel.shows("This resource is no longer available"), isTrue);
@@ -40,7 +38,7 @@ void main() {
   testWidgets("the breadcrumbs follow the owner chain of the page", (
     tester,
   ) async {
-    await tester.pumpStory(resourceBreadcrumbsUseCase);
+    await tester.pumpStory(resourceSurfaceUseCase);
 
     final crumbs = [
       "Library",
@@ -52,7 +50,10 @@ void main() {
   });
 
   testWidgets("choosing a section in the navigator opens it", (tester) async {
-    final panel = await tester.pumpStory(realmSectionsNavigatorUseCase);
+    final panel = await tester.pumpStory(
+      resourceSurfaceUseCase,
+      knobs: {"Shows": "Library"},
+    );
 
     await tester.tap(find.text("Tags"));
 

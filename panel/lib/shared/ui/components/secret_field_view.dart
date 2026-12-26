@@ -12,11 +12,7 @@ class _SecretFieldView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          field.title,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-        ),
+        Text(field.title, style: Theme.of(context).textTheme.titleMedium),
         SizedBox(height: context.spacing.space1),
         Text(
           field.description,
@@ -149,10 +145,8 @@ class _SecretFieldContent extends StatelessWidget {
                     SizedBox(width: context.spacing.space1),
                     Text(
                       expiredText,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onErrorContainer,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: colorScheme.onErrorContainer),
                     ),
                   ],
                 ),

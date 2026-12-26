@@ -1,0 +1,161 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
+
+void main() {
+  final chosen = <String>[];
+  setUp(chosen.clear);
+
+  Future<PanelDriver> pumpMenu(WidgetTester tester) => tester.pumpPanel(
+    const [],
+    at: PanelLocation.component(
+      ContextMenuRegion(
+        items: [
+          MenuItem(label: "Open", onPressed: () => chosen.add("Open")),
+          const MenuItem(label: "Publish"),
+          MenuItem.submenu(
+            label: "Move to",
+            items: [
+              MenuItem(
+                label: "Library",
+                onPressed: () => chosen.add("Library"),
+              ),
+              MenuItem(
+                label: "Archive",
+                onPressed: () => chosen.add("Archive"),
+              ),
+            ],
+          ),
+          const MenuItem.divider(),
+          MenuItem(label: "Delete", onPressed: () => chosen.add("Delete")),
+        ],
+        child: const Focus(
+          autofocus: true,
+          child: SizedBox(width: 200, height: 80, child: Text("Book")),
+        ),
+      ),
+    ),
+  );
+
+  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openWithPointer(WidgetTester tester) async {
+    await tester.tap(find.text("Book"), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+  }
+
+  String? highlighted() => find.semantics
+      .byPredicate((_) => true)
+      .evaluate()
+      .where((node) => node.isFocused && node.spoken.isNotEmpty)
+      .lastOrNull
+      ?.spoken;
+
+  testWidgets("a menu opened with the keyboard highlights its first entry", (
+    tester,
+  ) async {
+    final panel = await pumpMenu(tester);
+    await openWithPointer(tester);
+    expect(highlighted(), isNot("Open"));
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(panel.menu.isOpen, isFalse);
+
+    await press(tester, LogicalKeyboardKey.contextMenu);
+    expect(highlighted(), "Open");
+  });
+
+  testWidgets("the arrow keys skip disabled entries and wrap around", (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+    await press(tester, LogicalKeyboardKey.contextMenu);
+    for (final (key, expected) in [
+      (LogicalKeyboardKey.arrowDown, "Move to"),
+      (LogicalKeyboardKey.arrowDown, "Delete"),
+      (LogicalKeyboardKey.arrowDown, "Open"),
+      (LogicalKeyboardKey.arrowUp, "Delete"),
+      (LogicalKeyboardKey.home, "Open"),
+      (LogicalKeyboardKey.end, "Delete"),
+    ]) {
+      await press(tester, key);
+      expect(highlighted(), expected);
+    }
+  });
+
+  testWidgets("typing jumps to the entry that starts with it", (tester) async {
+    await pumpMenu(tester);
+    await openWithPointer(tester);
+    await press(tester, LogicalKeyboardKey.keyD);
+    expect(highlighted(), "Delete");
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(chosen, ["Delete"]);
+  });
+
+  testWidgets("a submenu opens, closes and chooses with the keyboard", (
+    tester,
+  ) async {
+    final panel = await pumpMenu(tester);
+    await press(tester, LogicalKeyboardKey.contextMenu);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(highlighted(), "Library");
+
+    for (final back in [
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.escape,
+    ]) {
+      await press(tester, back);
+      expect(find.text("Library"), findsNothing);
+      expect(highlighted(), "Move to");
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(highlighted(), "Library");
+    }
+
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(chosen, ["Archive"]);
+    expect(panel.menu.isOpen, isFalse);
+  });
+
+  testWidgets("closing the menu gives focus back to where it was", (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+    final before = FocusManager.instance.primaryFocus;
+    await press(tester, LogicalKeyboardKey.contextMenu);
+    expect(FocusManager.instance.primaryFocus, isNot(before));
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus, before);
+  });
+
+  testWidgets("the pointer crosses other entries on its way to a submenu", (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+    await openWithPointer(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text("Move to")));
+    await tester.pumpAndSettle();
+    final archive = tester.getCenter(find.text("Archive"));
+
+    await mouse.moveBy(const Offset(20, 40));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text("Archive"), findsOneWidget);
+    await mouse.moveTo(archive);
+    await tester.pumpAndSettle();
+    expect(highlighted(), "Archive");
+
+    await mouse.moveTo(tester.getCenter(find.text("Open")));
+    await tester.pumpAndSettle();
+    expect(find.text("Archive"), findsNothing);
+    expect(highlighted(), "Open");
+  });
+}

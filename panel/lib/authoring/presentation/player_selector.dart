@@ -70,7 +70,7 @@ class PlayerSelector extends ConsumerWidget {
 }
 
 /// Follows who is online while the menu is open.
-class _PlayerMenu extends HookConsumerWidget {
+class _PlayerMenu extends ConsumerWidget {
   const _PlayerMenu({required this.scope, required this.onSelect});
 
   final AuthoringScope scope;
@@ -78,7 +78,6 @@ class _PlayerMenu extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final query = useState("");
     final chosen = ref.watch(chosenPlayerProvider(scope));
     final target = ref.watch(chosenTargetProvider(scope));
     void choose(OnlinePlayer? player) {
@@ -87,62 +86,39 @@ class _PlayerMenu extends HookConsumerWidget {
     }
 
     final players = ref.watch(onlinePlayersProvider(scope)).value ?? const [];
-    final shown = players
-        .where(
-          (player) =>
-              player.name.toLowerCase().contains(query.value.toLowerCase()),
-        )
-        .toList();
     final connections = players.groupListsBy(
       (player) => player.session.protagonist,
     );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SelectorSearchField(searchQuery: query, hintText: "Search players"),
-        const SelectorSectionHeader(title: "Online players"),
-        if (shown.isEmpty)
-          Padding(
-            padding: EdgeInsets.all(context.spacing.space4),
-            child: Text(
-              players.isEmpty
-                  ? "Nobody is online"
-                  : "No online player has this name",
-            ),
-          ),
-        Flexible(
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: shown.length,
-            itemBuilder: (context, index) {
-              final player = shown[index];
-              final several =
-                  connections[player.session.protagonist]!.length > 1;
-              return ListTile(
-                dense: true,
-                selected: player.session == target?.session,
-                leading: const Icon(Icons.person, size: 20),
-                title: Text(player.name),
+    return SelectorMenu(
+      searchHint: "Search online players",
+      emptyMessage: "Nobody is online",
+      sections: [
+        SelectorSection(
+          entries: [
+            for (final player in players)
+              SelectorEntry(
+                label: player.name,
+                icon: Icon(Icons.person, color: context.colors.online),
                 // Tells two connections of one player apart.
-                subtitle: several ? Text("On ${player.engine}") : null,
-                trailing: player.session == target?.session
-                    ? const Icon(Icons.check, size: 16)
+                detail: connections[player.session.protagonist]!.length > 1
+                    ? Text("On ${player.engine}")
                     : null,
-                onTap: () => choose(player),
-              );
-            },
-          ),
+                checked: player.session == target?.session,
+                onSelected: () => choose(player),
+              ),
+          ],
         ),
         if (chosen != null)
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.person_off, size: 20),
-            title: const Text("Choose nobody"),
-            onTap: () => choose(null),
+          SelectorSection(
+            entries: [
+              SelectorEntry(
+                label: "Choose nobody",
+                icon: const Icon(Icons.person_off),
+                onSelected: () => choose(null),
+              ),
+            ],
           ),
-        SizedBox(height: context.spacing.space2),
       ],
     );
   }

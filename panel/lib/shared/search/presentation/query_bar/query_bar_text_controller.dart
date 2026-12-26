@@ -3,6 +3,7 @@ part of "query_bar.dart";
 class _QueryBarTextEditingController extends TextEditingController {
   _QueryBarTextEditingController({
     required List<QuerySelectorDefinition> selectors,
+    required this._background,
     super.text,
   }) : _selectorsById = Map.fromEntries(
          selectors.map((e) => MapEntry(e.id, e)),
@@ -10,6 +11,15 @@ class _QueryBarTextEditingController extends TextEditingController {
 
   final Map<String, QuerySelectorDefinition> _selectorsById;
   QueryParseResult _parseResult = QueryParseResult.empty();
+
+  /// The color behind the text, on which selectors stay readable.
+  Color _background;
+
+  void updateBackground(Color background) {
+    if (_background == background) return;
+    _background = background;
+    notifyListeners();
+  }
 
   void updateSelectors(List<QuerySelectorDefinition> selectors) {
     _selectorsById
@@ -41,19 +51,19 @@ class _QueryBarTextEditingController extends TextEditingController {
 
     final operatorStyle = baseStyle.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
-      fontVariations: [.weight(900)],
+      fontVariations: [.weight(500)],
     );
     final warningStyle = baseStyle.copyWith(
-      color: theme.colorScheme.tertiary,
+      color: context.colors.contentWarning,
       decoration: TextDecoration.underline,
       decorationStyle: TextDecorationStyle.wavy,
-      decorationColor: theme.colorScheme.tertiary,
+      decorationColor: context.colors.contentWarning,
     );
     final errorStyle = baseStyle.copyWith(
-      color: theme.colorScheme.error,
+      color: context.colors.contentDanger,
       decoration: TextDecoration.underline,
       decorationStyle: TextDecorationStyle.wavy,
-      decorationColor: theme.colorScheme.error,
+      decorationColor: context.colors.contentDanger,
     );
 
     final tokenRanges = <_StyledRange>[];
@@ -61,15 +71,18 @@ class _QueryBarTextEditingController extends TextEditingController {
     for (final match in _parseResult.tokens) {
       switch (match) {
         case QueryLexerSelectorToken(:final selectorId, :final range):
+          final color =
+              _selectorsById[selectorId]?.color ?? theme.colorScheme.primary;
           _addClampedRange(
             tokenRanges,
             range,
             _TokenStylePriority.selector,
             baseStyle.copyWith(
-              color:
-                  _selectorsById[selectorId]?.color ??
-                  theme.colorScheme.primary,
-              fontVariations: [.weight(600)],
+              color: color.readableOn(
+                _background,
+                contrast: identityTextContrast,
+              ),
+              fontVariations: [.weight(500)],
             ),
           );
         case QueryLexerOperatorToken() || QueryLexerNegationToken():

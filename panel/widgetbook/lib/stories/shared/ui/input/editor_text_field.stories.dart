@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// An [EditorTextField] for a page name: editable or read only, with or
 /// without an error and icon, one line or several, wide or narrow.
-@widgetbook.UseCase(name: "Default", type: EditorTextField)
+@widgetbook.UseCase(
+  name: "Text field",
+  type: EditorTextField,
+  path: "Building blocks/Text fields",
+)
 Widget editorTextFieldUseCase(BuildContext context) {
   final readOnly = context.knobs.boolean(label: "Read only");
   final error = context.knobs.boolean(label: "Error");

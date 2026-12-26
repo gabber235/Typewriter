@@ -32,14 +32,21 @@ final class QuerySuggestionSession {
 
   _CachedSelectorCompletion? _cachedCompletion;
   SearchSelectorCompletionRequest? _activeRequest;
+  SearchSelectorCompletionRequest? _answeredRequest;
   bool _disposed = false;
 
   Stream<SearchSelectorCompletionResult> get results => _results.stream;
   SearchSelectorCompletionResult get value => _results.value;
 
+  /// Whether [value] does not hold the answer to [request] yet, also before
+  /// [update] made it the current request.
+  bool isWaitingFor(SearchSelectorCompletionRequest request) =>
+      completeSelector != null && request != _answeredRequest;
+
   void update(SearchSelectorCompletionRequest? request) {
     if (_disposed) return;
     _activeRequest = request;
+    _answeredRequest = null;
     _results.add(const SearchSelectorCompletionResult());
     final complete = completeSelector;
     if (request == null || complete == null) {
@@ -48,6 +55,7 @@ final class QuerySuggestionSession {
 
     final cached = _cachedCompletion;
     if (cached != null && cached.canServe(request)) {
+      _answeredRequest = request;
       _results.add(cached.result);
       return;
     }
@@ -79,6 +87,7 @@ final class QuerySuggestionSession {
         completed.result,
       );
     }
+    _answeredRequest = completed.request;
     _results.add(completed.result);
   }
 

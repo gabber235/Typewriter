@@ -7,7 +7,11 @@ import "package:widgetbook_workspace/support/story.dart";
 /// A list section built from [SliverAnimatedContent], [SliverAnimatedGap] and
 /// [AnimatedSliverList]: rows enter and leave, and the title, gap and empty
 /// state follow whether any row is left.
-@widgetbook.UseCase(name: "Animated sections", type: AnimatedSliverList)
+@widgetbook.UseCase(
+  name: "Animated list",
+  type: AnimatedSliverList,
+  path: "Building blocks/Motion",
+)
 Widget animatedSectionsUseCase(BuildContext context) {
   final gap = context.knobs.object.segmented(
     label: "Section spacing",

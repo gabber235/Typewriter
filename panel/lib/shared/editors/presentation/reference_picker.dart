@@ -37,56 +37,48 @@ Future<T?> showReferencePicker<T extends Object>(
   String? problem,
   skir.LinkCandidatePolicyId? candidatePolicy,
   SearchResultRowBuilder? rowBuilder,
-  SearchSurfaceStyle? surfaceStyle,
-  InputDecoration? queryDecoration,
-  TextStyle? queryStyle,
-  TextAlign queryAlignment = TextAlign.start,
-  bool useDefaultQueryIcon = true,
 }) {
   final byId = {for (final candidate in candidates) candidate.id: candidate};
   if (byId.length != candidates.length) {
     throw ArgumentError("Reference candidate identities must be unique");
   }
-  return showSearchModal<T>(
+  return showPalette<T>(
     context,
-    (_, _) => SearchContribution(
-      session: SearchSession(
-        initialQuery: initialQuery,
-        source: _ReferencePickerSearchSource(
-          candidates,
-          problem: problem,
-          candidatePolicy: candidatePolicy,
-        ),
-        interaction: SearchInteraction(
-          activation: SearchActivation.custom(
-            dependencies: const [],
-            evaluate: (_, result) {
-              final reason = byId[result.id]!.disabledReason;
-              return reason == null
-                  ? const SearchActivationState.enabled()
-                  : SearchActivationState.disabled(reason);
-            },
-            activate: (_, result) async =>
-                SearchActivationResult.complete(result.payload as T),
+    PaletteRequest(
+      contributionBuilder: (_) => SearchContribution(
+        session: SearchSession(
+          initialQuery: initialQuery,
+          source: _ReferencePickerSearchSource(
+            candidates,
+            problem: problem,
+            candidatePolicy: candidatePolicy,
           ),
-          selectionMode: SearchSelectionMode.single,
+          interaction: SearchInteraction(
+            activation: SearchActivation.custom(
+              dependencies: const [],
+              evaluate: (_, result) {
+                final reason = byId[result.id]!.disabledReason;
+                return reason == null
+                    ? const SearchActivationState.enabled()
+                    : SearchActivationState.disabled(reason);
+              },
+              activate: (_, result) async =>
+                  SearchActivationResult.complete(result.payload as T),
+            ),
+            selectionMode: SearchSelectionMode.single,
+          ),
         ),
       ),
+      hint: searchHint,
+      onBack: onBack,
+      onQueryChanged: onQueryChanged,
+      rowRenderers: {
+        referencePickerResultType.rowRendererId:
+            rowBuilder ??
+            (row) => buildReferencePickerResult(byId[row.result.id]!, row),
+      },
     ),
-    searchHint: searchHint,
-    onBack: onBack,
-    onQueryChanged: onQueryChanged,
     cancelled: cancelled,
-    surfaceStyle: surfaceStyle,
-    queryDecoration: queryDecoration,
-    queryStyle: queryStyle,
-    queryAlignment: queryAlignment,
-    useDefaultQueryIcon: useDefaultQueryIcon,
-    rowRenderers: {
-      referencePickerResultType.rowRendererId:
-          rowBuilder ??
-          (row) => buildReferencePickerResult(byId[row.result.id]!, row),
-    },
   );
 }
 
@@ -173,12 +165,6 @@ final class _ReferencePickerSearchSource<T extends Object>
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Linked resources do not provide a separate preview",
-  );
-  @override
   void dispose() {
     _disposed = true;
     unawaited(_snapshots.close());
@@ -189,21 +175,28 @@ extension SearchResultTypeDisplay on skir.TypeDisplay {
   Color get searchResultAccent => color.toFlutterColor();
 }
 
-Widget referencePickerDescription<T extends Object>(
+/// What the row of [candidate] says beside its kind, null when there is nothing
+/// to say.
+Widget? referencePickerDescription<T extends Object>(
   ReferencePickerCandidate<T> candidate,
-) => Builder(
-  builder: (context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    spacing: context.spacing.space1,
-    children: [
-      if (candidate.description.isNotEmpty)
-        SearchResultDescription(description: candidate.description),
-      if (candidate.disabledReason case final reason?)
-        SearchResultDescription(description: reason),
-    ],
-  ),
-);
+) {
+  final details = [
+    if (candidate.description.isNotEmpty) candidate.description,
+    ?candidate.disabledReason,
+  ];
+  if (details.isEmpty) return null;
+  return Builder(
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space1,
+      children: [
+        for (final detail in details)
+          SearchResultDescription(description: detail),
+      ],
+    ),
+  );
+}
 
 Widget buildReferencePickerResult<T extends Object>(
   ReferencePickerCandidate<T> candidate,
@@ -212,7 +205,7 @@ Widget buildReferencePickerResult<T extends Object>(
   final icon = candidate.display?.icon;
   return SearchResultRow(
     row: row,
-    density: SearchResultDensity.card,
+    density: SearchResultDensity.row,
     accent: candidate.display?.searchResultAccent,
     leading: icon?.iconValue == null
         ? const Icon(Icons.link)

@@ -3,6 +3,35 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
+  for (final (from, to) in const [
+    (Size(1136, 900), Size(340, 600)),
+    (Size(340, 600), Size(1136, 900)),
+  ]) {
+    testWidgets("a field can still be typed into after the window goes from "
+        "${from.width} to ${to.width} wide", (tester) async {
+      final text = TextEditingController();
+      addTearDown(text.dispose);
+      final panel = await tester.pumpPanel(
+        [window(from)],
+        at: PanelLocation.component(
+          EditorTextField(controller: text, semanticLabel: "Name"),
+        ),
+      );
+      await tester.tap(find.byType(EditorTextField));
+      await panel.settle();
+      tester.testTextInput.enterText("Mi");
+      await panel.settle();
+      expect(text.text, "Mi");
+
+      tester.view.physicalSize = to;
+      await panel.settle();
+      tester.testTextInput.enterText("Mira");
+      await panel.settle();
+
+      expect(text.text, "Mira");
+    });
+  }
+
   testWidgets("dismiss is handled only while the inner input is focused", (
     tester,
   ) async {

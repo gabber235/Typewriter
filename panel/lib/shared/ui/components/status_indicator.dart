@@ -11,7 +11,7 @@ class StatusIndicator extends HookWidget {
     this.dotColor,
     this.textColor,
     this.dotSize = 8,
-    this.fontSize = 11,
+    this.fontSize = 12,
     super.key,
   });
 

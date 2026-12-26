@@ -118,6 +118,10 @@ final class FakeNats {
   /// Gives the connection back.
   void reconnect() => _move(const NatsConnected());
 
+  /// Starts every later connection in [state], as a real one starts
+  /// connecting; the current connection keeps its state.
+  void openIn(NatsConnectionState state) => _state = state;
+
   /// Keeps the current and every later connection in [state], whatever
   /// [disconnect] and [reconnect] ask for afterwards, so the screen it shows
   /// stays for inspection.

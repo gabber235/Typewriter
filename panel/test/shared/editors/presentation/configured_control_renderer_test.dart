@@ -197,6 +197,23 @@ void main() {
     },
   );
 
+  testWidgets(
+    "an invalid draft shows its message in the readable error color",
+    (tester) async {
+      var value = skir.DataValue.wrapFloat(1.5);
+      final panel = await tester.showNumberInput(
+        formattedNumberControl(skir.ExpressionBindingId(value: "number")),
+        read: () => value,
+        write: (next) => value = next,
+      );
+      await panel.fieldAt(0).type("-");
+
+      final message = tester.paragraphOf("Enter a valid number");
+      expect(message.text.style?.color, const Color(0xFFBB2535));
+      expect(value, skir.DataValue.wrapFloat(1.5));
+    },
+  );
+
   testWidgets("clearing a mapped number writes unfilled", (tester) async {
     var value = skir.DataValue.wrapFloat(1.5);
     final control = formattedNumberControl(

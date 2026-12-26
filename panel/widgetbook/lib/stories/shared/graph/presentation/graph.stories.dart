@@ -11,7 +11,11 @@ class SimpleDragData extends GraphDragData {
   final GraphIdentifier graphId;
 }
 
-@widgetbook.UseCase(name: "Default", type: Graph)
+@widgetbook.UseCase(
+  name: "Graph",
+  type: Graph,
+  path: "Library and pages/Page canvas",
+)
 Widget graphUseCase(BuildContext context) {
   final content = context.knobs.object.dropdown(
     label: "Content",
@@ -620,128 +624,85 @@ GraphData _edgeOrientation() {
 }
 
 GraphData _richContent() {
+  GraphElement node({
+    required String id,
+    required int x,
+    required int y,
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String caption,
+    Color? captionColor,
+  }) => GraphElement(
+    id: GraphIdentifier(id),
+    x: x,
+    y: y,
+    width: 3,
+    height: 2,
+    priority: 1,
+    builder: (context) {
+      final text = Theme.of(context).textTheme;
+      return SizedBox.expand(
+        child: Card(
+          elevation: 2,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: color),
+                Text(title, style: text.titleSmall),
+                Text(
+                  caption,
+                  style: text.bodySmall?.copyWith(color: captionColor ?? color),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
   final data = GraphData(
     cellSize: 60.0,
     elements: [
-      GraphElement(
-        id: const GraphIdentifier("user_profile"),
+      node(
+        id: "user_profile",
         x: 1,
         y: 1,
-        width: 3,
-        height: 2,
-        builder: (_) => SizedBox.expand(
-          child: Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.person, color: Colors.blue),
-                  const Text(
-                    "User Profile",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    "Active",
-                    style: TextStyle(color: Colors.green, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        priority: 1,
+        icon: Icons.person,
+        color: Colors.blue,
+        title: "User Profile",
+        caption: "Active",
+        captionColor: Colors.green,
       ),
-      GraphElement(
-        id: const GraphIdentifier("notification_service"),
+      node(
+        id: "notification_service",
         x: 6,
         y: 0,
-        width: 3,
-        height: 2,
-        builder: (_) => SizedBox.expand(
-          child: Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.notifications, color: Colors.orange),
-                  const Text(
-                    "Notifications",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    "3 pending",
-                    style: TextStyle(color: Colors.orange, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        priority: 1,
+        icon: Icons.notifications,
+        color: Colors.orange,
+        title: "Notifications",
+        caption: "3 pending",
       ),
-      GraphElement(
-        id: const GraphIdentifier("analytics"),
+      node(
+        id: "analytics",
         x: 6,
         y: 3,
-        width: 3,
-        height: 2,
-        builder: (_) => SizedBox.expand(
-          child: Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.analytics, color: Colors.purple),
-                  const Text(
-                    "Analytics",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    "Tracking",
-                    style: TextStyle(color: Colors.purple, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        priority: 1,
+        icon: Icons.analytics,
+        color: Colors.purple,
+        title: "Analytics",
+        caption: "Tracking",
       ),
-      GraphElement(
-        id: const GraphIdentifier("dashboard"),
+      node(
+        id: "dashboard",
         x: 11,
         y: 1,
-        width: 3,
-        height: 2,
-        builder: (_) => SizedBox.expand(
-          child: Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.dashboard, color: Colors.green),
-                  const Text(
-                    "Dashboard",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    "Updated",
-                    style: TextStyle(color: Colors.green, fontSize: 10),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        priority: 1,
+        icon: Icons.dashboard,
+        color: Colors.green,
+        title: "Dashboard",
+        caption: "Updated",
       ),
     ],
     edges: [

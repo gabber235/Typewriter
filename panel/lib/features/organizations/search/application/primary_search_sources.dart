@@ -8,7 +8,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// parameters add realm discovery and authoring operations respectively.
 /// Commands produce host effects so this application boundary owns navigation
 /// and selection while search sources remain independent of the router.
-PrimarySearchRequest buildPrimarySearchRequest(Ref ref) {
+PaletteRequest<void> buildPrimarySearchRequest(Ref ref) {
   final organizationId = ref.read(organizationIdProvider);
   final realmId = ref.read(realmIdProvider);
   final searchables = [
@@ -17,8 +17,8 @@ PrimarySearchRequest buildPrimarySearchRequest(Ref ref) {
     "organizations",
   ];
 
-  return PrimarySearchRequest(
-    searchHint: "Search ${searchables.join(", ")}",
+  return PaletteRequest(
+    hint: "Search ${searchables.join(", ")}",
     rowRenderers: {
       organizationSearchResultType.rowRendererId: (context) =>
           OrganizationSearchResultItem.organization(
@@ -51,12 +51,12 @@ PrimarySearchRequest buildPrimarySearchRequest(Ref ref) {
       authoringCreationSearchResultType.rowRendererId:
           buildAuthoringCreationSearchResultItem,
     },
-    previewRenderers: const {},
+    openableSections: true,
     contributionBuilder: _builder,
   );
 }
 
-SearchContribution<void> _builder(Ref ref, BuildContext context) {
+SearchContribution<void> _builder(Ref ref) {
   final organizationId = ref.read(organizationIdProvider);
   final realmId = ref.read(realmIdProvider);
   final sources = <SearchSource>[];

@@ -39,6 +39,7 @@ part "portable_renderer/scalar_inputs.dart";
 part "portable_renderer/scope.dart";
 part "portable_renderer/structured_inputs.dart";
 part "portable_renderer/style.dart";
+part "portable_renderer/search_picker_shell.dart";
 part "portable_search_input.dart";
 part "portable_renderer/choice_inputs.dart";
 part "portable_renderer/temporal_inputs.dart";

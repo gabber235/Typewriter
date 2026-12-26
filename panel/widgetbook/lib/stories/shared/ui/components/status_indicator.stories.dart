@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The online and offline [StatusIndicator] of the realm selector and the
 /// suspension veil: online, offline since a time, offline never seen.
-@widgetbook.UseCase(name: "Default", type: StatusIndicator)
+@widgetbook.UseCase(
+  name: "Status indicator",
+  type: StatusIndicator,
+  path: "Building blocks/Messages",
+)
 Widget statusIndicatorUseCase(BuildContext context) {
   final large = context.knobs.boolean(label: "Large");
   final now = DateTime.now();
@@ -27,7 +31,7 @@ Widget statusIndicatorUseCase(BuildContext context) {
               isOnline: online,
               lastSeen: lastSeen,
               dotSize: large ? 12 : 8,
-              fontSize: large ? 14 : 11,
+              fontSize: large ? 14 : 12,
             ),
         ],
       ),

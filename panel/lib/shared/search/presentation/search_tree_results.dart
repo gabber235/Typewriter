@@ -15,13 +15,17 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Once the results take a new order the person asked for, the list follows the
 /// result that had the keyboard. [onFocusLost] is called when there is none.
 ///
+/// In the command palette the keyboard stays in the query and the result that
+/// Enter opens is marked, so the list scrolls to it when the mark moves, and
+/// back to the top for another query.
+///
 /// The controller is told which rows are on screen whenever that can have
 /// changed, so a source that holds a part of its results reads on in time.
 class SearchTreeResults extends HookConsumerWidget {
   const SearchTreeResults({
     required this.rowRenderers,
+    required this.loading,
     this.empty,
-    this.loading,
     this.shrinkWrap = false,
     this.openableSections = false,
     this.onFocusLost,
@@ -30,7 +34,9 @@ class SearchTreeResults extends HookConsumerWidget {
 
   final Map<String, SearchResultRowBuilder> rowRenderers;
   final Widget? empty;
-  final Widget? loading;
+
+  /// Stands in for the results while the first ones load.
+  final Widget loading;
   final bool shrinkWrap;
   final bool openableSections;
   final VoidCallback? onFocusLost;
@@ -107,6 +113,33 @@ class SearchTreeResults extends HookConsumerWidget {
       }
     }
 
+    final layout = SearchResultLayout.of(context);
+    final marked = useRef(controller.currentPreview?.id);
+    final query = useRef(controller.query);
+    final requeried = query.value != controller.query;
+    final markMoved = marked.value != controller.currentPreview?.id;
+    query.value = controller.query;
+    marked.value = controller.currentPreview?.id;
+    if (layout == SearchResultLayout.palette && !resultsNode.hasFocus) {
+      if (requeried) {
+        afterFrame(() {
+          if (scroll.hasClients) scroll.jumpTo(0);
+        });
+      } else if (controller.currentPreview?.id case final id? when markMoved) {
+        afterFrame(
+          () => keyboard.reveal(
+            id,
+            order: [
+              for (final group in viewModel.groups) ...[
+                ?group.section,
+                ...group.rows,
+              ],
+            ],
+          ),
+        );
+      }
+    }
+
     final groupsStart = useMemoized(GlobalKey.new);
     final overview = useRef<_OverviewPlace?>(null);
     void openSection(BuildContext group, String id) {
@@ -139,7 +172,7 @@ class SearchTreeResults extends HookConsumerWidget {
 
     if (viewModel.rowCount == 0) {
       return switch (snapshot.status) {
-        .loading when loading != null => loading!,
+        .loading => loading,
         .idle ||
         .ready when empty != null && snapshot.errorSummaries.isEmpty => Column(
           mainAxisSize: MainAxisSize.min,
@@ -192,12 +225,11 @@ class SearchTreeResults extends HookConsumerWidget {
                           ? closeSection()
                           : openSection(group, section.id),
               ),
-            SliverToBoxAdapter(child: SizedBox(height: context.spacing.space2)),
           ],
         ),
       ),
     );
-    return Focus(
+    final results = Focus(
       focusNode: resultsNode,
       includeSemantics: false,
       child: Column(
@@ -209,6 +241,10 @@ class SearchTreeResults extends HookConsumerWidget {
         ],
       ),
     );
+    return switch (layout) {
+      SearchResultLayout.palette => results,
+      SearchResultLayout.inline => results.fadeInSoftly(context),
+    };
   }
 }
 
@@ -285,13 +321,9 @@ class SearchErrorSummarySliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Padding childBuilder() => Padding(
+    Widget childBuilder() => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.0),
-      child: LabeledMessage(
-        label: error.sourceLabel,
-        message: error.message,
-        messageStyle: Theme.of(context).textTheme.bodySmall,
-      ),
+      child: _NoticeMessage(label: error.sourceLabel, message: error.message),
     );
     final Widget admition = switch (error.severity) {
       SearchErrorSeverity.warning => Admonition.warning(child: childBuilder()),
@@ -311,6 +343,21 @@ class SearchErrorSummarySliver extends StatelessWidget {
   }
 }
 
+/// A labeled message in the full text color of the notice around it.
+class _NoticeMessage extends StatelessWidget {
+  const _NoticeMessage({required this.label, required this.message});
+
+  final String? label;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => LabeledMessage(
+    label: label,
+    message: message,
+    messageStyle: Theme.of(context).textTheme.bodySmall,
+  );
+}
+
 /// Displays non blocking guidance supplied by a search source.
 ///
 /// Guidance is rendered as a resizing informational sliver and does not alter
@@ -322,11 +369,8 @@ class SearchGuidanceSliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget childBuilder() => LabeledMessage(
-      label: guidance.title,
-      message: guidance.description,
-      messageStyle: Theme.of(context).textTheme.bodySmall,
-    );
+    Widget childBuilder() =>
+        _NoticeMessage(label: guidance.title, message: guidance.description);
     final Widget admition = Admonition.info(child: childBuilder());
     return SliverPadding(
       padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
@@ -458,7 +502,13 @@ class _SearchTreeResultRow extends HookConsumerWidget {
     final rowContext = SearchResultRowContext(
       result: result,
       selected: controller.isSelected(result.id),
-      focused: focused.value || controller.currentPreview?.id == result.id,
+      focused:
+          focused.value ||
+          switch (SearchResultLayout.of(context)) {
+                SearchResultLayout.palette => controller.submitTarget?.id,
+                SearchResultLayout.inline => controller.currentPreview?.id,
+              } ==
+              result.id,
       loading: commandsBusy && commandConcernsThis,
       onTap: () {
         if (controller.selectionMode == .single) {
@@ -477,6 +527,14 @@ class _SearchTreeResultRow extends HookConsumerWidget {
     void execute(SearchCommandId commandId) {
       controller.executeCommand(commandId, resultId: result.id);
     }
+
+    final inPalette =
+        SearchResultLayout.of(context) == SearchResultLayout.palette;
+    final verb = controller.activationState(result) is SearchActivationEnabled
+        ? controller.verbFor(result)
+        : null;
+    final secondary = controller.secondaryCommandsFor(result);
+    final showActions = SearchActionsScope.maybeOf(context);
 
     Widget? commandIcon(SearchCommand command) {
       if (commandConcernsThis &&
@@ -543,9 +601,14 @@ class _SearchTreeResultRow extends HookConsumerWidget {
     ]).animate(runningAnimation);
 
     return Padding(
-      padding: EdgeInsets.only(
-        left: context.spacing.space3 + row.depth * context.spacing.space4,
-      ),
+      padding: inPalette
+          ? EdgeInsets.fromLTRB(
+              2 + max(0, row.depth - 1) * context.spacing.space4,
+              0,
+              2,
+              4,
+            )
+          : EdgeInsets.only(left: row.depth * context.spacing.space4),
       child: ScaleTransition(
         scale: scale,
         child: ContextMenuRegion(
@@ -565,8 +628,9 @@ class _SearchTreeResultRow extends HookConsumerWidget {
             shortcuts: [
               ActionShortcut(
                 command: FieldCommands.useResult,
+                label: verb,
                 priority: 0,
-                show: false,
+                show: inPalette && verb != null,
                 onInvoke:
                     controller.isBusy ||
                         controller.activationState(result)
@@ -590,7 +654,27 @@ class _SearchTreeResultRow extends HookConsumerWidget {
                 );
                 controller.preview(result);
               },
-              child: child,
+              child: !inPalette
+                  ? child
+                  : SearchResultControls(
+                      verb: verb,
+                      actions: [
+                        for (final resolved in secondary)
+                          SearchResultControl(
+                            label: resolved.command.presentation.label,
+                            icon: resolved.command.presentation.icon,
+                            onPressed:
+                                controller.isBusy ||
+                                    resolved.state is! SearchCommandEnabled
+                                ? null
+                                : () => execute(resolved.command.id),
+                          ),
+                      ],
+                      onMore: secondary.isEmpty || showActions == null
+                          ? null
+                          : () => showActions(result),
+                      child: child,
+                    ),
             ),
           ),
         ),
@@ -629,29 +713,26 @@ class SearchTreeSectionSliver extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final section = group.section;
     final onOpenChanged = this.onOpenChanged;
-    return SliverPadding(
-      padding: EdgeInsets.only(bottom: context.spacing.space2),
-      sliver: SliverMainAxisGroup(
-        slivers: [
-          if (section != null)
-            PinnedHeaderSliver(
-              child: SearchTreeSectionHeader(
-                row: section,
-                onToggle: () =>
-                    ref.read(searchProvider)!.toggleSection(section.id),
-                opened: opened,
-                onOpenChanged: onOpenChanged == null
-                    ? null
-                    : () => onOpenChanged(context, section),
-              ),
+    return SliverMainAxisGroup(
+      slivers: [
+        if (section != null)
+          PinnedHeaderSliver(
+            child: SearchTreeSectionHeader(
+              row: section,
+              onToggle: () =>
+                  ref.read(searchProvider)!.toggleSection(section.id),
+              opened: opened,
+              onOpenChanged: onOpenChanged == null
+                  ? null
+                  : () => onOpenChanged(context, section),
             ),
-          SearchTreeAnimatedBody(
-            rows: group.rows,
-            rowRenderers: rowRenderers,
-            visibleRows: visibleRows,
           ),
-        ],
-      ),
+        SearchTreeAnimatedBody(
+          rows: group.rows,
+          rowRenderers: rowRenderers,
+          visibleRows: visibleRows,
+        ),
+      ],
     );
   }
 }

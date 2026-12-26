@@ -1,108 +1,95 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-part "eager_initialization.freezed.dart";
-
 /// Resolves global startup dependencies before exposing the application shell.
 ///
-/// Providers are watched in dependency order. Telemetry and sentinel
-/// credentials are required for transport setup, then the identity provider
-/// session, which is null when nobody is signed in. Loading and failure
-/// are rendered locally so the router never evaluates guards against partial
-/// startup state.
-class EagerInitialization extends ConsumerWidget {
+/// Telemetry, the sentinel credentials and the identity provider session load
+/// together. The session is null when nobody is signed in. Until each of them
+/// arrived once, waiting and failure are rendered locally, so the router never
+/// evaluates guards against partial startup state. After that the shell stays:
+/// a reload, even a failed one, never takes the page and its unsaved input
+/// away.
+class EagerInitialization extends HookConsumerWidget {
   const EagerInitialization({required this.child, super.key});
   final Widget child;
 
-  /// Converts an asynchronous dependency into either its value or a boundary
-  /// widget. A null value is valid and therefore remains distinct from an
-  /// error or loading state. Retry recomputes the owner of the failed dependency.
-  _StartupDependency<T> _require<T>(AsyncValue<T> value, VoidCallback retry) {
-    if (value.hasError) {
-      return _StartupDependency.blocked(_Error(value.error!, retry));
-    }
-    if (value.isLoading) {
-      return const _StartupDependency.blocked(_Loading());
-    }
-    return _StartupDependency.ready(value.value);
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (_require(
-          ref.watch(panelTelemetryProvider),
-          () => ref.invalidate(panelTelemetryProvider),
-        )
-        case _BlockedDependency(:final boundary)) {
-      return boundary;
+    // Each value with the provider whose reload recovers it.
+    final missing = <(AsyncValue<Object?>, ProviderOrFamily)>[
+      (ref.watch(panelTelemetryProvider), panelTelemetryProvider),
+      (ref.watch(sentinelCredentialsProvider), sentinelCredentialsProvider),
+      // The session carries the user and the token together, so nothing
+      // below this boundary sees one without the other.
+      (ref.watch(authSessionProvider), authProvider),
+    ].where((dependency) => !dependency.$1.hasValue).toList();
+
+    // A reload keeps the previous error, also while automatic retries run, so
+    // the stack trace tells the failure the user retried from a new one.
+    final retried = useState(const <StackTrace>{});
+    final failures = [
+      for (final (value, _) in missing)
+        if (value.hasError &&
+            !(value.isLoading && retried.value.contains(value.stackTrace)))
+          value.error!,
+    ];
+    final lastFailure = useRef<Object?>(null);
+    if (failures.isNotEmpty) lastFailure.value = failures.first;
+
+    void retry() {
+      retried.value = {for (final (value, _) in missing) ?value.stackTrace};
+      for (final (value, owner) in missing) {
+        if (value.hasError) ref.invalidate(owner);
+      }
     }
 
-    // Fetch sentinel credentials before authentication checks
-    if (_require(
-          ref.watch(sentinelCredentialsProvider),
-          () => ref.invalidate(sentinelCredentialsProvider),
-        )
-        case _BlockedDependency(:final boundary)) {
-      return boundary;
-    }
-
-    // The session carries the user and the token together, so nothing
-    // below this boundary sees one without the other.
-    if (_require(
-          ref.watch(authSessionProvider),
-          () => ref.invalidate(authProvider),
-        )
-        case _BlockedDependency(:final boundary)) {
-      return boundary;
-    }
-
-    return child;
-  }
-}
-
-/// A startup dependency that is either resolved or represented by the boundary
-/// widget shown while it loads or after it fails.
-@freezed
-sealed class _StartupDependency<T> with _$StartupDependency<T> {
-  const factory _StartupDependency.ready(T? value) = _ReadyDependency<T>;
-  const factory _StartupDependency.blocked(Widget boundary) =
-      _BlockedDependency<T>;
-}
-
-class _Loading extends HookWidget {
-  const _Loading();
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: "Typewriter",
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      builder: (context, child) => Responsive(child: child!),
-      home: Scaffold(body: const LoadingScreen(title: "Authenticating User")),
+    final waiting = missing.isNotEmpty && failures.isEmpty;
+    return LoadingDelay(
+      waiting: waiting,
+      builder: (context, {required showScreen}) {
+        if (missing.isEmpty) return child;
+        if (showScreen) {
+          return const _StartupShell(
+            child: LoadingScreen(title: "Authenticating User"),
+          );
+        }
+        // A retried failure stays until its reload succeeds or takes long.
+        if (lastFailure.value case final failure?) {
+          return _StartupShell(
+            child: ErrorScreen(
+              message: "$failure",
+              child: LoadingButton(
+                loading: waiting,
+                onPressed: retry,
+                child: const Text("Retry"),
+              ),
+            ),
+          );
+        }
+        return const _StartupShell(child: SizedBox.expand());
+      },
     );
   }
 }
 
-class _Error extends StatelessWidget {
-  const _Error(this.error, this.retry);
-  final Object error;
-  final VoidCallback retry;
+/// The app around what startup shows, in the theme the user chose.
+///
+/// Every startup state uses it, the empty canvas of a short wait included, so
+/// moving between them keeps one background.
+class _StartupShell extends ConsumerWidget {
+  const _StartupShell({required this.child});
+
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: "Typewriter",
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      themeMode: ref.watch(appearanceProvider),
       builder: (context, child) => Responsive(child: child!),
-      home: Scaffold(
-        body: ErrorScreen(
-          message: "$error",
-          child: ElevatedButton(onPressed: retry, child: const Text("Retry")),
-        ),
-      ),
+      home: Scaffold(body: child),
     );
   }
 }

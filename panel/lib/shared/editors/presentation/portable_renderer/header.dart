@@ -224,15 +224,17 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
         );
         final severity = summary.highestSeverity;
         final color = severity?.color(context);
-        final fill = severity == skir.DiagnosticSeverity.error
-            ? context.theme.colorScheme.errorContainer
-            : color;
+        final fill =
+            (severity == skir.DiagnosticSeverity.error
+                    ? context.theme.colorScheme.errorContainer
+                    : color)
+                ?.withValues(alpha: 0.18);
         final headerContent = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             headerWidget,
-            PortableDiagnosticMessages(diagnostics: summary.direct),
+            PortableDiagnosticMessages(diagnostics: summary.direct, fill: fill),
           ],
         );
         final content = AnimatedContainer(
@@ -240,9 +242,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
               ? Duration.zero
               : const Duration(milliseconds: 120),
           decoration: BoxDecoration(
-            color:
-                fill?.withValues(alpha: 0.18) ??
-                context.colors.surface.withValues(alpha: 0),
+            color: fill ?? context.colors.surface.withValues(alpha: 0),
             borderRadius: context.shapes.mediumBorderRadius,
             border: color != null && !expanded
                 ? Border.all(color: color.withValues(alpha: 0.8))
@@ -421,7 +421,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                 onPressed: enabled ? activate : null,
                 style: destructive
                     ? TextButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error,
+                        foregroundColor: context.colors.contentDanger,
                       )
                     : null,
                 icon: icon,

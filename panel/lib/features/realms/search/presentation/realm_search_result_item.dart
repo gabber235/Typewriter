@@ -55,35 +55,29 @@ class RealmSearchResultItem extends HookConsumerWidget {
 
     return SearchResultCard(
       color: realmServiceRoleColor,
+      density: SearchResultDensity.row,
       prefix: SearchResultIconTile(
-        color: realmServiceRoleColor,
-        onColor: realmServiceRoleColor.on(context),
         icon: const Icon(Icons.cloud_outlined),
-        focused: focused,
         loading: loading,
       ),
       selected: selected,
       focused: focused,
       onTap: onTap,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space1,
-        children: [
-          SearchResultTitle(title: realm.ownerHost.name.formatted),
+      content: SearchResultSummary(
+        name: SearchResultTitle(title: realm.ownerHost.name.formatted),
+        kindLabel: "realm",
+        details: [
           TopologyStatusIndicator(
             label: status,
             tone: tone,
             color: realmServiceRoleColor,
-            highlighted: focused,
           ),
         ],
       ),
-      suffix: SearchResultSuffix(
-        label: "realm",
-        shortcutActivator: shortcutActivator,
-        selected: selected,
-      ),
+      suffix: switch (shortcutActivator) {
+        null => null,
+        final activator => SearchResultShortcut(activator: activator),
+      },
     );
   }
 }

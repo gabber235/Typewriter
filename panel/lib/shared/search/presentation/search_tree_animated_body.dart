@@ -29,9 +29,6 @@ class SearchTreeAnimatedBody extends StatefulWidget {
 
 class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
     with TickerProviderStateMixin {
-  static const _insertDuration = Duration(milliseconds: 750);
-  static const _deleteDuration = Duration(milliseconds: 500);
-
   final _listKey = GlobalKey<SliverAnimatedRowsState>();
 
   /// The keys that carry the state of a row along when its place changes.
@@ -41,6 +38,16 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
   Set<String> _repeated = const {};
   late List<SearchTreeRow> _rows;
   var _disableAnimations = false;
+  var _layout = SearchResultLayout.palette;
+
+  Duration get _insertDuration => switch (_layout) {
+    SearchResultLayout.palette => Duration.zero,
+    SearchResultLayout.inline => 180.ms,
+  };
+  Duration get _deleteDuration => switch (_layout) {
+    SearchResultLayout.palette => Duration.zero,
+    SearchResultLayout.inline => 140.ms,
+  };
 
   @override
   void initState() {
@@ -53,6 +60,7 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _disableAnimations = MediaQuery.disableAnimationsOf(context);
+    _layout = SearchResultLayout.of(context);
   }
 
   @override
@@ -155,17 +163,48 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
     Key? stateKey,
     bool movedOn = false,
   }) {
-    return ElasticTransition(
-      key: ValueKey(row.key),
-      animation: animation,
-      child: SearchTreeRowWidget(
-        key: stateKey ?? ValueKey(row.key),
-        row: row,
-        rowRenderers: widget.rowRenderers,
-        visibleRows: widget.visibleRows,
-        vsync: this,
-        movedOn: movedOn,
-      ),
+    final child = SearchTreeRowWidget(
+      key: stateKey ?? ValueKey(row.key),
+      row: row,
+      rowRenderers: widget.rowRenderers,
+      visibleRows: widget.visibleRows,
+      vsync: this,
+      movedOn: movedOn,
     );
+    final key = ValueKey(row.key);
+    return switch (_layout) {
+      SearchResultLayout.palette => KeyedSubtree(key: key, child: child),
+      SearchResultLayout.inline => _InlineRowTransition(
+        key: key,
+        animation: animation,
+        child: child,
+      ),
+    };
   }
+}
+
+/// Opens and closes the room of a row without overshoot, so the rows around it
+/// glide while a person types.
+class _InlineRowTransition extends StatelessWidget {
+  const _InlineRowTransition({
+    required this.animation,
+    required this.child,
+    super.key,
+  });
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizeTransition(
+    sizeFactor: animation.drive(CurveTween(curve: Curves.easeInOutCubic)),
+    child: FadeTransition(
+      opacity: animation.drive(CurveTween(curve: const Interval(0.3, 1))),
+      child: Padding(
+        // Half of the gap between two rows.
+        padding: EdgeInsets.symmetric(vertical: context.spacing.space1 / 2),
+        child: child,
+      ),
+    ),
+  );
 }

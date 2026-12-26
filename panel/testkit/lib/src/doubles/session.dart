@@ -59,6 +59,14 @@ final class FakeSession {
   /// unreachable credential endpoint does.
   int credentialFailures = 0;
 
+  /// How long the identity provider and the credential endpoint take to
+  /// answer.
+  Duration latency = Duration.zero;
+
+  Future<void> _wait() async {
+    if (latency > Duration.zero) await Future<void>.delayed(latency);
+  }
+
   /// The credentials the panel fetches before it connects to NATS.
   final sentinel = skir.GetSentinelCredentialsResponse_Success(
     jwt: "test-jwt",
@@ -70,6 +78,7 @@ final class FakeSession {
     authProvider.overrideWith(() => _FakeAuth(this)),
     oidcStoreProvider.overrideWithValue(OidcMemoryStore()),
     sentinelCredentialsProvider.overrideWith((ref) async {
+      await _wait();
       if (credentialFailures > 0) {
         credentialFailures--;
         throw StateError("The credential endpoint is unreachable");
@@ -79,6 +88,7 @@ final class FakeSession {
   ];
 
   Future<OidcUserManager?> _manager() async {
+    await _wait();
     if (identityProviderFailures > 0) {
       identityProviderFailures--;
       throw StateError("The identity provider is unreachable");

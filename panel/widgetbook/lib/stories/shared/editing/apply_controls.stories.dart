@@ -6,24 +6,48 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Apply lifecycle", type: ApplyControls)
+/// A text field whose change waits for Apply or Discard.
+@widgetbook.UseCase(
+  name: "Apply and Discard",
+  type: ApplyControls,
+  path: "Inspector/Actions",
+)
 Widget applyControlsUseCase(BuildContext context) {
   final reply = context.knobs.object.segmented(
     label: "Save reply",
     options: const ["Confirmed", "Lost"],
     initialOption: "Confirmed",
   );
+  final changed = context.knobs.boolean(
+    label: "Unsaved change",
+    initialValue: true,
+  );
+  final group = context.knobs.boolean(label: "Named group of changes");
   return Story(
     const [],
     at: PanelLocation.component(
-      SizedBox(width: 420, child: _ApplyScenario(uncertain: reply == "Lost")),
+      SizedBox(
+        width: 420,
+        child: _ApplyScenario(
+          key: ValueKey(changed),
+          uncertain: reply == "Lost",
+          changed: changed,
+          group: group,
+        ),
+      ),
     ),
   );
 }
 
 final class _ApplyScenario extends HookWidget {
-  const _ApplyScenario({required this.uncertain, this.group = false});
+  const _ApplyScenario({
+    required this.uncertain,
+    required this.changed,
+    required this.group,
+    super.key,
+  });
   final bool uncertain;
+  final bool changed;
   final bool group;
   @override
   Widget build(BuildContext context) {
@@ -51,6 +75,15 @@ final class _ApplyScenario extends HookWidget {
       [uncertain],
     );
     final control = useMemoized(owner.bindControl, [owner]);
+    useEffect(() {
+      if (changed) {
+        owner.update(
+          editorRootPath,
+          skir.DataValue.wrapStringValue("Changed value"),
+        );
+      }
+      return null;
+    }, [owner]);
     useEffect(
       () => () {
         control.dispose();
@@ -89,17 +122,4 @@ final class _ApplyScenario extends HookWidget {
       ],
     );
   }
-}
-
-@widgetbook.UseCase(name: "Retained group", type: EditingGroupPanel)
-Widget editingGroupPanelUseCase(BuildContext context) {
-  return const Story(
-    [],
-    at: PanelLocation.component(
-      SizedBox(
-        width: 420,
-        child: _ApplyScenario(uncertain: false, group: true),
-      ),
-    ),
-  );
 }

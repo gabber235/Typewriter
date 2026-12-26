@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// What generating a secret answers in the story.
@@ -24,7 +25,12 @@ enum _Generation {
       urgent => const Duration(seconds: 45),
       _ => const Duration(seconds: 2),
     };
-    if (this == fails) throw StateError("The server refused the request");
+    if (this == fails) {
+      throw const ApiException(
+        code: 500,
+        message: "The server refused the request",
+      );
+    }
     return SecretFieldRevealed(
       value: "q7Lm2xKe9Rz4",
       expiresAt: DateTime.now().add(lifetime),
@@ -32,9 +38,14 @@ enum _Generation {
   }
 }
 
-/// The join code [SecretField] of the join codes page: generate it, then
-/// watch it count down, expire or fail the way the Generation knob says.
-@widgetbook.UseCase(name: "Default", type: SecretField)
+/// The join code [SecretField] of the join codes page. The story generates a
+/// code at once; it then counts down, expires or fails the way the Generation
+/// knob says. Turned off, Generated shows the field before that.
+@widgetbook.UseCase(
+  name: "Secret field",
+  type: SecretField,
+  path: "Building blocks/Text fields",
+)
 Widget secretFieldUseCase(BuildContext context) {
   final generation = context.knobs.object.dropdown(
     label: "Generation",
@@ -43,8 +54,13 @@ Widget secretFieldUseCase(BuildContext context) {
     initialOption: _Generation.valid,
   );
   final prefix = context.knobs.boolean(label: "Link prefix");
+  final generated = context.knobs.boolean(
+    label: "Generated",
+    initialValue: true,
+  );
   return Story(
     const [],
+    presses: [if (generated) Press.on("Generate Join Code")],
     at: PanelLocation.component(
       SizedBox(
         width: 600,

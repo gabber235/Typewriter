@@ -40,7 +40,7 @@ void main() {
 
   Future<void> choose(PanelDriver panel, String player) async {
     await panel.tapOn(find.byType(PlayerSelector));
-    await panel.tapOn(find.widgetWithText(ListTile, player));
+    await panel.tapOn(find.widgetWithText(MenuRow, player));
   }
 
   Future<void> follow(PanelDriver panel, String player) async {
@@ -172,7 +172,7 @@ void main() {
     await panel.settle();
 
     await panel.tapOn(find.byType(PlayerSelector));
-    await panel.tapOn(find.widgetWithText(ListTile, "Choose nobody"));
+    await panel.tapOn(find.widgetWithText(MenuRow, "Choose nobody"));
     expect(
       followButton("Choose a player to follow what they select"),
       findsOneWidget,
@@ -285,7 +285,7 @@ void main() {
     expect(find.text("Steve"), findsOneWidget);
 
     await panel.tapOn(find.byType(PlayerSelector));
-    await panel.tapOn(find.widgetWithText(ListTile, "Choose nobody"));
+    await panel.tapOn(find.widgetWithText(MenuRow, "Choose nobody"));
     expect(selectorLabel("Choose player"), findsOneWidget);
     expect(engines.remembered, isNull);
 
@@ -369,7 +369,8 @@ void main() {
     final panel = await openRealm(tester);
 
     await panel.pressShifted(LogicalKeyboardKey.keyT);
-    await panel.tabTo("Alex", limit: 40);
+    tester.testTextInput.enterText("alex");
+    await panel.settle();
     await panel.press(LogicalKeyboardKey.enter);
     expect(find.text("Alex"), findsOneWidget);
     await panel.pressShifted(LogicalKeyboardKey.keyF);

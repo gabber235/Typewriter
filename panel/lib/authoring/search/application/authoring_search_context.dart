@@ -6,12 +6,44 @@ part "authoring_search_context.freezed.dart";
 
 const authoringTypeSelectorId = "type";
 
-/// Narrows creation to types whose name matches, such as `type:Dialogue`.
+/// Narrows a search to the types with this name and their subtypes, such as
+/// `type:Dialogue`.
 const authoringTypeSelector = KeyValueSelectorDefinition(
   id: authoringTypeSelectorId,
   key: "type:",
   multiplicity: QueryMultiplicity.single,
+  value: QuerySelectorValue.sourceBacked(),
+  description: "Resource type",
 );
+
+/// How many values a filter offers before the person types more of one.
+const _mostFilterValues = 50;
+
+/// The [values] of a filter that contain [partial], in alphabetical order.
+SearchSelectorCompletionResult authoringFilterCompletion(
+  Iterable<String> values,
+  String partial,
+) {
+  final text = partial.toLowerCase();
+  final matching = values
+      .where((value) => value.toLowerCase().contains(text))
+      .toSet()
+      .sortedBy((value) => value.toLowerCase());
+  return SearchSelectorCompletionResult(
+    values: matching.take(_mostFilterValues).toList(),
+    exhaustive: matching.length <= _mostFilterValues,
+  );
+}
+
+extension NamedTypes on CheckedEditorCatalog {
+  /// Every type a resource of [configuration] counts as, by its name.
+  Map<skir.TypeDefinitionId, String> typeNames(
+    skir.TypeSelection configuration,
+  ) => {
+    for (final definition in nominalDefinitions(configuration))
+      definition: typeSelectionName(beginSelection(definition)),
+  };
+}
 
 /// One scope keyword for creating a type, such as `book:` for a page element:
 /// the owner type's search key and the route from the created type up to it.
@@ -45,15 +77,18 @@ extension CreationScopes on CheckedEditorCatalog {
   /// The query syntax of creation search: every scope keyword a creatable
   /// type offers, then `type:`.
   List<QuerySelectorDefinition> get creationSelectors => [
-    for (final key in {
+    for (final MapEntry(:key, value: owner) in {
       for (final type in creatableTypes)
         for (final selector in scopeSelectors(beginSelection(type)))
-          selector.key,
-    })
+          selector.key: selector.route.ownerRoot,
+    }.entries)
       KeyValueSelectorDefinition(
         id: key,
         key: "$key:",
         multiplicity: QueryMultiplicity.single,
+        value: const QuerySelectorValue.sourceBacked(),
+        description:
+            "Create inside ${typeSelectionName(beginSelection(owner))}",
       ),
     authoringTypeSelector,
   ];
@@ -128,30 +163,10 @@ extension CreationContexts on AuthoringDocument {
       for (final selector in catalog.scopeSelectors(configuration))
         if (query.containsKey(selector.key)) selector,
     ];
-    final candidates = {
+    final candidates = _narrowed({
       for (final selector in selectors)
-        selector: _named(selector.route.ownerRoot, query[selector.key]!),
-    };
-    // Outer owners narrow first, so each value narrows by already narrowed
-    // owners above it.
-    final outermostFirst = selectors.sortedBy<num>(
-      (selector) => -selector.route.endpoints.length,
-    );
-    for (final inner in outermostFirst) {
-      for (final outer in selectors) {
-        final remainder = _routeBeyond(
-          inner.route.endpoints,
-          outer.route.endpoints,
-        );
-        final targets = candidates[outer]!;
-        if (remainder == null || targets.isEmpty) continue;
-        candidates[inner] = {
-          for (final candidate in candidates[inner]!)
-            if (_reaches(this, catalog, candidate, remainder, targets))
-              candidate,
-        };
-      }
-    }
+        selector: _named(selector.route.ownerRoot, query[selector.key]),
+    });
     return [
       for (final selector in selectors)
         switch (candidates[selector]!) {
@@ -171,6 +186,82 @@ extension CreationContexts on AuthoringDocument {
           ),
         },
     ];
+  }
+
+  /// Keeps the [candidates] of each selector that are inside the candidates of
+  /// the selectors above it. A selector without candidates narrows nothing.
+  Map<ScopeSelector, Set<skir.ResourceId>> _narrowed(
+    Map<ScopeSelector, Set<skir.ResourceId>> candidates,
+  ) {
+    final narrowed = {...candidates};
+    // Outer owners narrow first, so each value narrows by already narrowed
+    // owners above it.
+    final outermostFirst = candidates.keys.sortedBy<num>(
+      (selector) => -selector.route.endpoints.length,
+    );
+    for (final inner in outermostFirst) {
+      for (final outer in candidates.keys) {
+        final remainder = _routeBeyond(
+          inner.route.endpoints,
+          outer.route.endpoints,
+        );
+        final targets = narrowed[outer]!;
+        if (remainder == null || targets.isEmpty) continue;
+        narrowed[inner] = {
+          for (final candidate in narrowed[inner]!)
+            if (_reaches(this, catalog, candidate, remainder, targets))
+              candidate,
+        };
+      }
+    }
+    return narrowed;
+  }
+
+  /// The values of the creation filter [selectorId] that go with the [others]
+  /// in the query: names of types for `type:`, and of owners for a scope
+  /// keyword.
+  Iterable<String> creationFilterValues(
+    String selectorId,
+    SearchQueryContext others,
+  ) {
+    final configurations = [
+      for (final type in catalog.creatableTypes)
+        if (catalog.beginSelection(type) case final configuration
+            when others.matchesCreationType(catalog, configuration) &&
+                others.matchesCreationScopes(catalog, configuration))
+          configuration,
+    ];
+    if (selectorId == authoringTypeSelectorId) {
+      return {
+        for (final configuration in configurations)
+          ...catalog.typeNames(configuration).values,
+      }.sorted();
+    }
+
+    final query = others.selectorValues;
+    // Most types live in the same owners, which are looked through once.
+    final scopes = EqualitySet<List<ScopeSelector>>(const ListEquality())
+      ..addAll([
+        for (final configuration in configurations)
+          [
+            for (final selector in catalog.scopeSelectors(configuration))
+              if (selector.key == selectorId || query.containsKey(selector.key))
+                selector,
+          ],
+      ]);
+    return {
+      for (final selectors in scopes)
+        for (final MapEntry(key: selector, value: owners) in _narrowed({
+          for (final selector in selectors)
+            selector: _named(
+              selector.route.ownerRoot,
+              selector.key == selectorId ? null : query[selector.key],
+            ),
+        }).entries)
+          if (selector.key == selectorId)
+            for (final owner in owners)
+              catalog.appearanceOf(entry(owner)!.content).label,
+    }.sorted();
   }
 
   /// The context for creating [configuration] scoped by [query], preferring
@@ -193,15 +284,18 @@ extension CreationContexts on AuthoringDocument {
     );
   }
 
-  /// Resources of [type] whose appearance label is [text], ignoring case.
-  Set<skir.ResourceId> _named(skir.TypeDefinitionId type, String text) {
-    final name = text.toLowerCase();
+  /// Resources of [type] whose appearance label is [text], ignoring case, or
+  /// all of them without a [text].
+  Set<skir.ResourceId> _named(skir.TypeDefinitionId type, String? text) {
+    final name = text?.toLowerCase();
     return {
       for (final entry in entries.values)
         if (catalog
                 .nominalDefinitions(entry.content.configuration)
                 .contains(type) &&
-            catalog.appearanceOf(entry.content).label.toLowerCase() == name)
+            (name == null ||
+                catalog.appearanceOf(entry.content).label.toLowerCase() ==
+                    name))
           entry.id,
     };
   }
@@ -329,14 +423,9 @@ extension AuthoringQueryOperations on SearchQueryContext {
         ?.toLowerCase();
     if (requested == null) return !hasSelector(authoringTypeSelectorId);
     return catalog
-        .nominalDefinitions(configuration)
-        .any(
-          (definition) =>
-              catalog
-                  .typeSelectionName(catalog.beginSelection(definition))
-                  .toLowerCase() ==
-              requested,
-        );
+        .typeNames(configuration)
+        .values
+        .any((name) => name.toLowerCase() == requested);
   }
 
   /// Whether [configuration] offers a scope selector for every scope keyword

@@ -170,7 +170,7 @@ void main() {
     expect(panel.shows("Assigned Realm"), isTrue);
   });
 
-  testWidgets("a selected custom service offers Unbind and no Open", (
+  testWidgets("a selected custom service offers Unlink and no Open", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -182,6 +182,90 @@ void main() {
 
     expect(panel.inspector.operations, ["Unlink"]);
   });
+
+  for (final isDark in [false, true]) {
+    final theme = isDark ? "dark" : "light";
+
+    testWidgets("the $theme Unlink menu entry reads as a warning", (
+      tester,
+    ) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        servicesBackend(services: [_discord]),
+        if (isDark) dark,
+      ]);
+
+      await panel.services
+          .card("Discord service", "Discord Bridge")
+          .contextMenu();
+
+      // The inspector behind the menu offers the same operation.
+      Finder inMenu(Finder entry) =>
+          find.descendant(of: find.byType(ContextMenuRegion), matching: entry);
+      final label = inMenu(find.text("Unlink"));
+      for (final highlighted in [false, true]) {
+        if (highlighted) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await tester.pump();
+        }
+        final element = tester.element(label);
+        var background = element.colors.surfaceRaised;
+        element.visitAncestorElements((ancestor) {
+          final widget = ancestor.widget;
+          if (widget is! DecoratedBox) return true;
+          background = (widget.decoration as BoxDecoration).color ?? background;
+          return false;
+        });
+        expect(background != element.colors.surfaceRaised, highlighted);
+
+        final ink = tester
+            .renderObject<RenderParagraph>(label)
+            .text
+            .style!
+            .color!;
+        expect(wcagContrast(ink, background), greaterThanOrEqualTo(4.5));
+        expect(
+          ink,
+          element.colors.contentWarning.readableOn(background, contrast: 4.7),
+        );
+        final icon = tester.element(inMenu(find.byIcon(Icons.link_off)));
+        expect(IconTheme.of(icon).color, ink);
+      }
+    });
+
+    testWidgets("a $theme host message uses the theme's danger text", (
+      tester,
+    ) async {
+      const message = "Connection to the service timed out.";
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        servicesBackend(
+          services: [_paper],
+          topology: topologySnapshot(
+            hosts: [
+              paperHost(
+                "paper_eu",
+                state: hostRuntimeState(
+                  status: skir.HostRuntimeStatus.failed,
+                  message: message,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (isDark) dark,
+      ]);
+
+      await panel.services.card("Paper host", "Paper Eu").select();
+
+      expect(
+        tester.paragraphOf(message).text.style?.color,
+        isSameColorAs(
+          tester.element(find.text("RUNTIME HEALTH")).colors.contentDanger,
+        ),
+      );
+    });
+  }
 
   testWidgets("Unlink in the inspector removes the service", (tester) async {
     final panel = await tester.pumpPanel([
@@ -196,7 +280,10 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed("Unlink", question: "Unlink 1 item(s)?");
+    await panel.inspector.runConfirmed(
+      "Unlink",
+      question: "Unlink Discord Bridge?",
+    );
 
     await panel.eventually(
       () => expect(
@@ -206,7 +293,7 @@ void main() {
     );
   });
 
-  testWidgets("a rejected Unbind keeps the service and tells the author", (
+  testWidgets("a rejected Unlink keeps the service and tells the author", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -221,9 +308,12 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed("Unlink", question: "Unlink 1 item(s)?");
+    await panel.inspector.runConfirmed(
+      "Unlink",
+      question: "Unlink Discord Bridge?",
+    );
 
-    expect(panel.shows("Unlink errors"), isTrue);
+    expect(panel.shows("Could not unlink Discord Bridge"), isTrue);
     expect(panel.shows("404: Service not found"), isTrue);
     expect(panel.shows("Needs attention"), isTrue);
     expect(

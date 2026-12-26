@@ -34,6 +34,7 @@ class LoadingButton extends HookWidget {
     this.clipBehavior = Clip.none,
     this.statesController,
     this.controller,
+    this.loading = false,
     super.key,
   }) : icon = null;
 
@@ -52,7 +53,8 @@ class LoadingButton extends HookWidget {
     this.statesController,
     this.controller,
     super.key,
-  }) : child = label;
+  }) : child = label,
+       loading = false;
 
   const LoadingButton.filled({
     required this.child,
@@ -68,7 +70,8 @@ class LoadingButton extends HookWidget {
     this.controller,
     super.key,
   }) : variant = LoadingVariant.filled,
-       icon = null;
+       icon = null,
+       loading = false;
 
   const LoadingButton.filledIcon({
     required this.icon,
@@ -85,7 +88,8 @@ class LoadingButton extends HookWidget {
     this.controller,
     super.key,
   }) : variant = LoadingVariant.filled,
-       child = label;
+       child = label,
+       loading = false;
 
   const LoadingButton.text({
     required this.child,
@@ -101,7 +105,8 @@ class LoadingButton extends HookWidget {
     this.controller,
     super.key,
   }) : variant = LoadingVariant.text,
-       icon = null;
+       icon = null,
+       loading = false;
 
   const LoadingButton.textIcon({
     required this.icon,
@@ -118,7 +123,8 @@ class LoadingButton extends HookWidget {
     this.controller,
     super.key,
   }) : variant = LoadingVariant.text,
-       child = label;
+       child = label,
+       loading = false;
 
   const LoadingButton.outlined({
     required this.child,
@@ -134,7 +140,8 @@ class LoadingButton extends HookWidget {
     this.controller,
     super.key,
   }) : variant = LoadingVariant.outlined,
-       icon = null;
+       icon = null,
+       loading = false;
 
   const LoadingButton.outlinedIcon({
     required this.icon,
@@ -151,7 +158,8 @@ class LoadingButton extends HookWidget {
     this.controller,
     super.key,
   }) : variant = LoadingVariant.outlined,
-       child = label;
+       child = label,
+       loading = false;
 
   final LoadingVariant variant;
 
@@ -169,6 +177,10 @@ class LoadingButton extends HookWidget {
   final WidgetStatesController? statesController;
   final LoadingButtonController? controller;
 
+  /// Shows progress and rejects presses while work the action started goes on
+  /// after its future completed.
+  final bool loading;
+
   @override
   Widget build(BuildContext context) {
     final defaultController = useLoadingButtonController();
@@ -178,7 +190,7 @@ class LoadingButton extends HookWidget {
 
     useEffect(() {
       effectiveController.bind(
-        onPressed: onPressed,
+        onPressed: loading ? null : onPressed,
         onError: (error) {
           if (!context.mounted) return;
 
@@ -187,7 +199,8 @@ class LoadingButton extends HookWidget {
         },
       );
       return null;
-    }, [effectiveController, onPressed]);
+    }, [effectiveController, onPressed, loading]);
+    final showsProgress = loading || effectiveController.isLoading;
 
     final animation = useForwardAnimation(
       play: effectiveController.lastError != null,
@@ -244,9 +257,7 @@ class LoadingButton extends HookWidget {
         clipBehavior: clipBehavior,
         statesController: statesController,
         child: ElasticSwitcher(
-          child: effectiveController.isLoading
-              ? _Spinner(buttonStyle: mergedStyle)
-              : child,
+          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : child,
         ),
       ),
       (LoadingVariant.filled, _) => FilledButton.icon(
@@ -262,9 +273,7 @@ class LoadingButton extends HookWidget {
         clipBehavior: clipBehavior,
         statesController: statesController,
         icon: ElasticSwitcher(
-          child: effectiveController.isLoading
-              ? _Spinner(buttonStyle: mergedStyle)
-              : icon!,
+          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : icon!,
         ),
         label: child,
       ),
@@ -281,9 +290,7 @@ class LoadingButton extends HookWidget {
         clipBehavior: clipBehavior,
         statesController: statesController,
         child: ElasticSwitcher(
-          child: effectiveController.isLoading
-              ? _Spinner(buttonStyle: mergedStyle)
-              : child,
+          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : child,
         ),
       ),
       (LoadingVariant.text, _) => TextButton.icon(
@@ -299,9 +306,7 @@ class LoadingButton extends HookWidget {
         clipBehavior: clipBehavior,
         statesController: statesController,
         icon: ElasticSwitcher(
-          child: effectiveController.isLoading
-              ? _Spinner(buttonStyle: mergedStyle)
-              : icon!,
+          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : icon!,
         ),
         label: child,
       ),
@@ -318,9 +323,7 @@ class LoadingButton extends HookWidget {
         clipBehavior: clipBehavior,
         statesController: statesController,
         child: ElasticSwitcher(
-          child: effectiveController.isLoading
-              ? _Spinner(buttonStyle: mergedStyle)
-              : child,
+          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : child,
         ),
       ),
       (LoadingVariant.outlined, _) => OutlinedButton.icon(
@@ -336,9 +339,7 @@ class LoadingButton extends HookWidget {
         clipBehavior: clipBehavior,
         statesController: statesController,
         icon: ElasticSwitcher(
-          child: effectiveController.isLoading
-              ? _Spinner(buttonStyle: mergedStyle)
-              : icon!,
+          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : icon!,
         ),
         label: child,
       ),
@@ -365,16 +366,16 @@ class _Spinner extends StatelessWidget {
         buttonStyle?.foregroundColor?.resolve({WidgetState.disabled}) ??
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38);
 
-    final size =
-        buttonStyle?.iconSize?.resolve({WidgetState.disabled}) ??
-        buttonStyle?.iconSize?.resolve({});
-
     final indicator = CircularProgressIndicator(
       semanticsLabel: "Loading",
       strokeWidth: 3,
       valueColor: AlwaysStoppedAnimation(color),
     );
 
-    return SizedBox.square(dimension: size, child: indicator);
+    // The button around the spinner publishes its icon size here.
+    return SizedBox.square(
+      dimension: IconTheme.of(context).size,
+      child: indicator,
+    );
   }
 }

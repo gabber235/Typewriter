@@ -1,10 +1,56 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+const _noResults = "No results found";
+
+/// A short message in the place of the results inside a field.
+///
+/// It takes only the height of its text, or [minHeight] to keep the height of
+/// the results it stands in for.
+class SearchInlineMessage extends StatelessWidget {
+  const SearchInlineMessage({
+    required this.child,
+    this.minHeight = 0,
+    this.delay = Duration.zero,
+    super.key,
+  });
+
+  final Widget child;
+  final double minHeight;
+
+  /// How long the message waits, so one that is soon replaced never flashes.
+  final Duration delay;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: minHeight),
+    child: Align(
+      heightFactor: 1,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
+        child: DefaultTextStyle.merge(
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: Surface.secondaryForegroundOf(context)),
+          textAlign: TextAlign.center,
+          child: child,
+        ),
+      ),
+    ),
+  ).fadeInSoftly(context, delay: delay);
+}
+
+extension InlineSearchMotion on Widget {
+  /// Fades this in once, when it takes the place of other inline results.
+  Widget fadeInSoftly(BuildContext context, {Duration delay = Duration.zero}) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? this
+      : animate(delay: delay).fadeIn(duration: 140.ms, curve: Curves.easeOut);
+}
+
 /// Renders the non row states of a search source snapshot.
 ///
-/// Loading uses a placeholder list. Error summaries take precedence over the
-/// generic failure message. Idle and ready snapshots show source guidance when
-/// present, otherwise the empty result message.
+/// Error summaries take precedence over the generic failure message. Any other
+/// snapshot shows source guidance when present, otherwise the empty result
+/// message. What stands in while results load belongs to the surface.
 class SearchResultEmptyState extends StatelessWidget {
   const SearchResultEmptyState({required this.snapshot, super.key});
 
@@ -12,33 +58,9 @@ class SearchResultEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return switch (snapshot.status) {
-      .loading => const _LoadingState(),
-      .error => _ErrorState(snapshot: snapshot),
-      .idle || .ready => _GuidanceOrEmptyState(snapshot: snapshot),
-    };
-  }
-}
-
-class _LoadingState extends StatelessWidget {
-  const _LoadingState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: searchLoadingSemanticLabel,
-      container: true,
-      child: ListView.separated(
-        itemCount: 10,
-        physics: const NeverScrollableScrollPhysics(),
-        separatorBuilder: (context, index) =>
-            SizedBox(height: context.spacing.space4),
-        itemBuilder: (context, index) {
-          final height = (random.nextInt(12) + 8) * 5.0;
-          return ShimmerBox.rectangle(height: height);
-        },
-      ),
-    );
+    return snapshot.status == .error
+        ? _ErrorState(snapshot: snapshot)
+        : _GuidanceOrEmptyState(snapshot: snapshot);
   }
 }
 
@@ -50,14 +72,15 @@ class _ErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
     final summaries = snapshot.errorSummaries;
 
     final Widget child;
     if (summaries.isEmpty) {
       child = Text(
         "Search failed",
-        style: textTheme.bodyMedium?.copyWith(color: colorScheme.error),
+        style: textTheme.bodyMedium?.copyWith(
+          color: context.colors.contentDanger,
+        ),
         textAlign: TextAlign.center,
       );
     } else {
@@ -93,10 +116,27 @@ class _GuidanceOrEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final guidance = snapshot.guidance.toList()
       ..sort((a, b) => a.priority.compareTo(b.priority));
+    if (SearchResultLayout.of(context) == SearchResultLayout.inline) {
+      return SearchInlineMessage(
+        child: guidance.isEmpty
+            ? const Text(_noResults)
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: context.spacing.space1,
+                children: [
+                  for (final entry in guidance)
+                    LabeledMessage(
+                      label: entry.title,
+                      message: entry.description,
+                    ),
+                ],
+              ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.all(context.spacing.space4),
       child: guidance.isEmpty
-          ? const EmptyScreen(title: "No results found", small: true)
+          ? const EmptyScreen(title: _noResults, small: true)
           : EmptyScreen(
               small: true,
               child: Column(

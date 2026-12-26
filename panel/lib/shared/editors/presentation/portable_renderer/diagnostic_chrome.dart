@@ -15,6 +15,7 @@ class PortableDiagnosticFrame extends HookWidget {
     required this.value,
     required this.child,
     this.label,
+    this.labelTrailing,
     this.description,
     this.scope,
     this.appearance,
@@ -23,6 +24,9 @@ class PortableDiagnosticFrame extends HookWidget {
   final PortablePresentationScope? scope;
   final skir.InputAppearance? appearance;
   final String? label;
+
+  /// What stands at the end of the line of [label], if there is a label.
+  final Widget? labelTrailing;
   final String? description;
   final PortableDiagnosticTarget target;
   final skir.DataValue? value;
@@ -73,6 +77,7 @@ class PortableDiagnosticFrame extends HookWidget {
         );
         final severity = effective.highestSeverity;
         final color = severity?.color(context);
+        final labelColor = severity?.labelColor(context);
         final colors = context.theme.colorScheme;
         final fill = severity == skir.DiagnosticSeverity.error
             ? colors.errorContainer
@@ -105,24 +110,36 @@ class PortableDiagnosticFrame extends HookWidget {
                   (layer) => layer.appearance.labelStyle?.color != null,
                 ) ??
                 false);
+        final title = ExcludeSemantics(
+          child: LabeledMessage(
+            label: label,
+            message: description,
+            labelStyle:
+                style?.labelStyle.copyWith(
+                  color: authoredLabelColor
+                      ? style.labelStyle.color
+                      : labelColor ?? style.labelStyle.color,
+                ) ??
+                context.theme.textTheme.labelLarge?.copyWith(color: labelColor),
+            messageStyle: style?.descriptionStyle,
+          ),
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            ExcludeSemantics(
-              child: LabeledMessage(
-                label: label,
-                message: description,
-                labelStyle:
-                    style?.labelStyle.copyWith(
-                      color: authoredLabelColor
-                          ? style.labelStyle.color
-                          : color ?? style.labelStyle.color,
-                    ) ??
-                    context.theme.textTheme.labelLarge?.copyWith(color: color),
-                messageStyle: style?.descriptionStyle,
-              ),
-            ),
+            if (labelTrailing case final trailing?
+                when label != null && label!.isNotEmpty)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: context.spacing.space2,
+                children: [
+                  Expanded(child: title),
+                  trailing,
+                ],
+              )
+            else
+              title,
             if (hasLabel) const SizedBox(height: 6),
             AnimatedContainer(
               duration: MediaQuery.disableAnimationsOf(context)
@@ -145,7 +162,7 @@ class PortableDiagnosticFrame extends HookWidget {
                     onValidationChanged: reportParseMessage,
                     child: child,
                   ),
-                  PortableDiagnosticMessages(diagnostics: direct),
+                  PortableDiagnosticMessages(diagnostics: direct, fill: fill),
                 ],
               ),
             ),
@@ -177,8 +194,15 @@ class PortableControlDiagnostics extends InheritedWidget {
 }
 
 class PortableDiagnosticMessages extends StatelessWidget {
-  const PortableDiagnosticMessages({required this.diagnostics, super.key});
+  const PortableDiagnosticMessages({
+    required this.diagnostics,
+    this.fill,
+    super.key,
+  });
   final List<PortablePresentationDiagnostic> diagnostics;
+
+  /// What the owner paints behind the messages, over the current surface.
+  final Color? fill;
   @override
   Widget build(BuildContext context) {
     return ElasticMessageSwitcher(
@@ -203,13 +227,9 @@ class PortableDiagnosticMessages extends StatelessWidget {
                         Text(
                           diagnostic.message,
                           style: context.theme.textTheme.bodySmall?.copyWith(
-                            color: Color.alphaBlend(
-                              diagnostic.severity
-                                  .color(context)
-                                  .withValues(
-                                    alpha: context.isDarkMode ? 0.4 : 0.9,
-                                  ),
-                              Surface.colorOf(context).on(context),
+                            color: diagnostic.severity.messageColor(
+                              context,
+                              fill: fill,
                             ),
                           ),
                         ),

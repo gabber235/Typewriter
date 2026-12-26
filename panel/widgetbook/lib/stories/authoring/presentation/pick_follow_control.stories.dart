@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.
 import "package:widgetbook_workspace/support/story.dart";
 
 /// Choose Steve and follow them from the pane.
-@widgetbook.UseCase(name: "Default", type: PickFollowControl)
+@widgetbook.UseCase(
+  name: "Follow a player's picks",
+  type: PickFollowControl,
+  path: "Around every page/App bar",
+)
 Widget pickFollowControlUseCase(BuildContext context) => Story(
   [
     signedIn(ada, organization: acme),

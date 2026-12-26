@@ -178,6 +178,82 @@ void main() {
       expect(source.searches, hasLength(1), reason: "only the typed query");
     });
 
+    test("submits the highlighted result, then the selected one, then the "
+        "first that is not in a closed section", () {
+      final source = FakeSearchSource();
+      final controller = SearchController(
+        session: searchSession(source),
+        baseSelectors: const [],
+      );
+      addTearDown(controller.dispose);
+      source.emitSnapshot(
+        readySnapshot(
+          nodes: [
+            sectionNode("Closed", [resultNode("hidden")]),
+            sectionNode("Open", [resultNode("a"), resultNode("b")]),
+          ],
+        ),
+      );
+      controller.toggleSection(
+        controller.shownNodes.whereType<SearchSectionNode>().first.id,
+      );
+      expect(controller.submitTarget?.id, "a");
+
+      controller.toggleSelected("b", isMultiSelect: false);
+      expect(controller.submitTarget?.id, "b");
+
+      controller.preview(controller.visibleResults.first);
+      expect(controller.submitTarget?.id, "a");
+    });
+
+    test("walks its highlight over the results without leaving the list", () {
+      final source = FakeSearchSource();
+      final controller = SearchController(
+        session: searchSession(source),
+        baseSelectors: const [],
+      );
+      addTearDown(controller.dispose);
+      source.emitSnapshot(
+        readySnapshot(nodes: [resultNode("a"), resultNode("b")]),
+      );
+
+      final walked = [
+        for (final step in [1, 1, -1, -1])
+          (controller..walk(step)).submitTarget?.id,
+      ];
+
+      expect(walked, ["b", "b", "a", "a"]);
+    });
+
+    test("tells the command that activates a result from its other "
+        "commands", () {
+      final source = FakeSearchSource();
+      final controller = SearchController(
+        session: searchSession(
+          source,
+          commands: [
+            searchCommand(label: "Open"),
+            searchCommand(id: "test.copy", label: "Copy"),
+          ],
+        ),
+        baseSelectors: const [],
+      );
+      addTearDown(controller.dispose);
+      source.emitSnapshot(readySnapshot(nodes: [resultNode("a")]));
+      final result = controller.submitTarget!;
+
+      expect(
+        controller.primaryCommandFor(result)?.command.presentation.label,
+        "Open",
+      );
+      expect(
+        controller
+            .secondaryCommandsFor(result)
+            .map((resolved) => resolved.command.presentation.label),
+        ["Copy"],
+      );
+    });
+
     test("selection cleanup follows projected snapshots", () {
       final source = FakeSearchSource();
       final controller = SearchController(

@@ -32,6 +32,40 @@ void main() {
     await panel.settle();
   });
 
+  for (final isDark in [false, true]) {
+    testWidgets(
+      "saved feedback is readable on its ${isDark ? "dark" : "light"} "
+      "tint",
+      (tester) async {
+        final work = testWorkSession();
+        final panel = await tester.pumpPanel([
+          if (isDark) dark,
+        ], at: saveActivityOf(work));
+        await work.submit("Save host", SubmissionResult.confirmed(1), id: 1);
+        await panel.settle();
+
+        final label = find.text("Saved");
+        final context = tester.element(label);
+        final tint = tester
+            .widget<TextButton>(
+              find.ancestor(of: label, matching: find.byType(TextButton)),
+            )
+            .style!
+            .backgroundColor!
+            .resolve(const {})!;
+        expect(
+          wcagContrast(
+            tester.paragraphOf("Saved").text.style!.color!,
+            Color.alphaBlend(tint, Surface.colorOf(context)),
+          ),
+          greaterThanOrEqualTo(4.5),
+        );
+        await tester.pump(savedFeedbackDuration);
+        await panel.settle();
+      },
+    );
+  }
+
   testWidgets("the desktop activity opens from the keyboard and Escape closes "
       "it", (tester) async {
     final work = testWorkSession();

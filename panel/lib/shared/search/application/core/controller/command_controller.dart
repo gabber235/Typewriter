@@ -13,6 +13,9 @@ typedef CommandSurfaceEffectCallback = FutureOr<void> Function(
 /// Host effects can therefore continue after a surface closes. Disposal stops
 /// subsequent state publication; it does not cancel command work already begun.
 /// Thrown command or effect errors become failed feedback while mounted.
+///
+/// Host effects may read from the surface that ran the command, so a surface
+/// that closes itself waits for [outcomeApplied] before it releases anything.
 class CommandController with ChangeNotifier {
   CommandController({
     required CommandSurfaceEffectCallback effectCallback,
@@ -32,6 +35,15 @@ class CommandController with ChangeNotifier {
 
   SearchCommandExecutionState get state => _state;
 
+  /// Completes once the last submitted command and all its effects are done.
+  Future<void> get outcomeApplied => _outcomeApplied;
+  Future<void> _outcomeApplied = Future.value();
+
+  /// Whether the last command is done and its effects still run.
+  bool get isApplyingOutcome => _applyingOutcome;
+  var _applyingOutcome = false;
+  Timer? _reset;
+
   SearchCommandSubmitResult execute(
     SearchCommand command,
     SearchCommandTarget target,
@@ -43,7 +55,8 @@ class CommandController with ChangeNotifier {
       return SearchCommandSubmitResult.notApplicable;
     }
 
-    unawaited(_execute(command, target));
+    _reset?.cancel();
+    _outcomeApplied = _execute(command, target);
     return SearchCommandSubmitResult.submitted;
   }
 
@@ -76,6 +89,7 @@ class CommandController with ChangeNotifier {
             message: message,
           );
           notifyListeners();
+          _applyingOutcome = true;
           await _effectCallback(surfaceEffect);
         case SearchCommandResultCompleted(
           :final surfaceEffect,
@@ -86,6 +100,7 @@ class CommandController with ChangeNotifier {
             resultIds: resultIds,
           );
           notifyListeners();
+          _applyingOutcome = true;
           await _effectCallback(surfaceEffect);
           await _executeHostEffects(hostEffects);
       }
@@ -99,8 +114,10 @@ class CommandController with ChangeNotifier {
         message: error.toString(),
       );
       notifyListeners();
+    } finally {
+      _applyingOutcome = false;
     }
-    await _clearAutoReset();
+    _clearLater();
   }
 
   Future<void> _executeHostEffects(List<SearchHostEffect> effects) async {
@@ -117,20 +134,19 @@ class CommandController with ChangeNotifier {
     }
   }
 
-  Future<void> _clearAutoReset() async {
+  void _clearLater() {
     if (_disposed) return;
-    await Future<void>.delayed(
-      _state is SearchCommandFailed ? 10.seconds : 3.seconds,
-    );
-    if (_disposed || _state is SearchCommandRunning) return;
-    _state = const SearchCommandExecutionState.idle();
-    notifyListeners();
+    _reset = Timer(_state is SearchCommandFailed ? 10.seconds : 3.seconds, () {
+      _state = const SearchCommandExecutionState.idle();
+      notifyListeners();
+    });
   }
 
   @override
   void dispose() {
     assert(!_disposed);
     _disposed = true;
+    _reset?.cancel();
     super.dispose();
   }
 }

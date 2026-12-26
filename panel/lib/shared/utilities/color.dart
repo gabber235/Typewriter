@@ -24,6 +24,12 @@ double _contrastRatio(Color first, Color second) {
       : secondLuminance / firstLuminance;
 }
 
+/// The contrast an identity color gets as text on its own tint or an input.
+///
+/// It lies a little above the required 4.5, as room for rounding and for faint
+/// overlays such as a hover.
+const identityTextContrast = 4.7;
+
 /// Chooses readable foreground colors for a color used as a background.
 extension ColorExtension on Color {
   /// Returns a foreground color with sufficient contrast for the current theme.
@@ -47,6 +53,35 @@ extension ColorExtension on Color {
     final blackContrast = _contrastRatio(this, Colors.black);
     final whiteContrast = _contrastRatio(this, Colors.white);
     return blackContrast >= whiteContrast ? Colors.black : Colors.white;
+  }
+
+  /// Returns this color as text on [background], both opaque, with at least
+  /// [contrast] to 1 between them.
+  ///
+  /// A color that already has it stays as it is. Any other keeps its hue and
+  /// moves only as far darker or lighter as needed, ending at black or white
+  /// when [background] allows no higher contrast. That end always reaches 4.5.
+  Color readableOn(Color background, {double contrast = 4.5}) {
+    if (_contrastRatio(this, background) >= contrast) return this;
+    final source = Hct.fromInt(toARGB32());
+    final lighten =
+        _contrastRatio(Colors.white, background) >
+        _contrastRatio(Colors.black, background);
+    Color toned(double tone) =>
+        Color(Hct.from(source.hue, source.chroma, tone).toInt());
+
+    var unreadable = source.tone;
+    var readable = lighten ? 100.0 : 0.0;
+    // Ten halvings pin the tone down well below one step of a color channel.
+    for (var step = 0; step < 10; step++) {
+      final middle = (unreadable + readable) / 2;
+      if (_contrastRatio(toned(middle), background) >= contrast) {
+        readable = middle;
+      } else {
+        unreadable = middle;
+      }
+    }
+    return toned(readable);
   }
 }
 

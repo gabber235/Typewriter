@@ -6,45 +6,68 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Page workspace", type: PortableResourcesHost)
+@widgetbook.UseCase(
+  name: "Page workspace",
+  type: PortableResourcesHost,
+  path: "Library and pages/Page canvas",
+)
 Widget resourcesWorkspaceUseCase(BuildContext context) {
   final layout = context.knobs.object.segmented(
     label: "Layout",
-    options: const ["Graph", "Timeline"],
-    initialOption: "Graph",
+    options: PageLayoutOption.values,
+    initialOption: PageLayoutOption.graph,
+    labelBuilder: (layout) => layout.label,
   );
   return Story(
     const [],
     at: PanelLocation.component(
       ResourcesWorkspaceStory(
         key: ValueKey(layout),
-        timeline: layout == "Timeline",
+        layout: layout,
         configured: context.knobs.boolean(label: "Configured appearance"),
       ),
     ),
   );
 }
 
-/// A page laying out its elements as a graph or a timeline, with the inspector
-/// of the element the user opened beside it.
+/// The ways the page of the story lays out its elements.
+enum PageLayoutOption {
+  graph("Graph"),
+  timeline("Timeline"),
+  list("List"),
+  emptyList("Empty list");
+
+  const PageLayoutOption(this.label);
+
+  final String label;
+
+  /// Whether the elements lie on a canvas the user moves them on. A list only
+  /// shows them, as a card or a search result does.
+  bool get isCanvas => this == graph || this == timeline;
+}
+
+/// A page laying out its elements in one of the [PageLayoutOption]s, with the
+/// inspector of the element the user opened beside it.
 ///
 /// Edits go through a [RealmEditing] over a [FakeRealm], the same save path a
 /// Realm surface uses, so moving or editing an element keeps the change.
 final class ResourcesWorkspaceStory extends HookConsumerWidget {
   const ResourcesWorkspaceStory({
-    required this.timeline,
+    required this.layout,
     this.configured = false,
     super.key,
   });
 
-  final bool timeline;
+  final PageLayoutOption layout;
 
   /// Whether the page overrides the layout's cell size, spacing and colors.
   final bool configured;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final fixture = useMemoized(_pageFixture);
+    final fixture = useMemoized(
+      () => _pageFixture(empty: layout == PageLayoutOption.emptyList),
+    );
     final realm = useMemoized(
       () => FakeRealm(
         scope: AuthoringScope(
@@ -108,18 +131,21 @@ final class ResourcesWorkspaceStory extends HookConsumerWidget {
       readOnly: false,
     );
     final node = skir.PresentationNode(
-      nodeId: timeline ? "page.timeline" : "page.graph",
+      nodeId: "page.${layout.name}",
       properties: skir.PresentationProperties.defaultInstance,
       element: skir.PresentationElement.createResources(
         control: fixture.control,
-        layout: timeline
-            ? skir.ResourcesLayout.createTimeline(
-                appearance: configured ? _timelineAppearance : null,
-              )
-            : skir.ResourcesLayout.createGraph(
-                direction: skir.GraphDirection.leftToRight,
-                appearance: configured ? _graphAppearance : null,
-              ),
+        layout: switch (layout) {
+          PageLayoutOption.graph => skir.ResourcesLayout.createGraph(
+            direction: skir.GraphDirection.leftToRight,
+            appearance: configured ? _graphAppearance : null,
+          ),
+          PageLayoutOption.timeline => skir.ResourcesLayout.createTimeline(
+            appearance: configured ? _timelineAppearance : null,
+          ),
+          PageLayoutOption.list ||
+          PageLayoutOption.emptyList => skir.ResourcesLayout.list,
+        },
         order: null,
         itemBinding: declareNamedBinding(
           "resources.item",
@@ -128,67 +154,69 @@ final class ResourcesWorkspaceStory extends HookConsumerWidget {
       ),
       header: null,
     );
+    final elements = PortablePresentationNodeRenderer(
+      node: node,
+      scope: PortablePresentationScope(
+        operations: operations,
+        bindings: {
+          configuredValueBindingId: PortableExpressionBinding(
+            value: skir.DataValue.createRecord(
+              fields: workspace.document.resource(fixture.page)!.fields,
+            ),
+            location: skir.ValueLocation(
+              resource: fixture.page,
+              path: skir.ValuePath(segments: const []),
+            ),
+          ),
+        },
+        budget: _budget,
+        catalog: fixture.catalog,
+        queries: PortableExpressionQueries(
+          catalog: fixture.catalog,
+          authored: workspace.document,
+        ),
+        resource: fixture.page,
+        role: skir.PresentationRole.workspace,
+        host: host,
+        openResource: (resource) => opened.value = resource,
+      ),
+    );
     return SizedBox.expand(
       child: Row(
         children: [
           Expanded(
             // The interactions a Realm surface installs, so elements drag
             // and drop as they do there.
-            child: AuthoredResourcesInteractions(
-              authoringScope: realm.scope,
-              binding: binding,
-              child: PortablePresentationNodeRenderer(
-                node: node,
-                scope: PortablePresentationScope(
-                  operations: operations,
-                  bindings: {
-                    configuredValueBindingId: PortableExpressionBinding(
-                      value: skir.DataValue.createRecord(
-                        fields: workspace.document
-                            .resource(fixture.page)!
-                            .fields,
-                      ),
-                      location: skir.ValueLocation(
-                        resource: fixture.page,
-                        path: skir.ValuePath(segments: const []),
-                      ),
-                    ),
-                  },
-                  budget: _budget,
-                  catalog: fixture.catalog,
-                  queries: PortableExpressionQueries(
-                    catalog: fixture.catalog,
-                    authored: workspace.document,
+            child: layout.isCanvas
+                ? AuthoredResourcesInteractions(
+                    authoringScope: realm.scope,
+                    binding: binding,
+                    child: elements,
+                  )
+                : Padding(padding: const EdgeInsets.all(24), child: elements),
+          ),
+          if (layout != PageLayoutOption.emptyList)
+            SizedBox(
+              width: 360,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: Theme.of(context).dividerColor),
                   ),
-                  resource: fixture.page,
-                  role: skir.PresentationRole.workspace,
-                  host: host,
-                  openResource: (resource) => opened.value = resource,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: AuthoredResourceEditor(
+                    key: ValueKey(shown.value),
+                    resource: shown,
+                    document: workspace.document,
+                    edit: inspector,
+                    role: skir.PresentationRole.inspector,
+                    budget: _budget,
+                  ),
                 ),
               ),
             ),
-          ),
-          SizedBox(
-            width: 360,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: Theme.of(context).dividerColor),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: AuthoredResourceEditor(
-                  key: ValueKey(shown.value),
-                  resource: shown,
-                  document: workspace.document,
-                  edit: inspector,
-                  role: skir.PresentationRole.inspector,
-                  budget: _budget,
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -213,11 +241,12 @@ final class _PageFixture {
   final skir.BoundControl control;
 }
 
-_PageFixture _pageFixture() {
+_PageFixture _pageFixture({required bool empty}) {
   final generation = skir.CatalogGeneration(value: "catalog:page_story");
   final pageType = _qualified("Page");
   final entryType = _qualified("Entry");
   final cueType = _qualified("Cue");
+  final markerType = _qualified("Marker");
   final graphPlacementType = graphPlacementTypeRef;
   final segmentPlacementType = skir.TypeDefinitionId(
     typeId: skir.TypeId.createDeclared(
@@ -229,9 +258,11 @@ _PageFixture _pageFixture() {
   final firstEntry = skir.ResourceId(value: "entry:introduction");
   final secondEntry = skir.ResourceId(value: "entry:reward");
   final cue = skir.ResourceId(value: "cue:dialogue");
+  final marker = skir.ResourceId(value: "marker:bell");
   final pageRelation = skir.RelationId(value: "story.page_elements");
   final graphRelation = skir.RelationId(value: "story.entry_path");
   final ownershipRelation = skir.RelationId(value: "story.entry_cues");
+  final markerRelation = skir.RelationId(value: "story.entry_markers");
   final pageEndpoint = skir.EndpointId(value: "story.page.elements");
   final entryEndpoint = skir.EndpointId(value: "story.entry.page");
   final ownerEndpoint = skir.EndpointId(value: "story.entry.cues");
@@ -271,13 +302,25 @@ _PageFixture _pageFixture() {
       ),
     ),
   ];
+  final markerFields = [
+    _Field("name", nameField),
+    _Field(
+      "placement",
+      skir.TypeTemplate.createNamed(
+        definition: timelineKeyframePlacementTypeRef,
+        arguments: const [],
+      ),
+    ),
+  ];
   final inspectorPresentations = [
     _inspector(entryType, "entry.inspector"),
     _inspector(cueType, "cue.inspector"),
+    _inspector(markerType, "marker.inspector"),
   ];
   final snapshot = skir.EditorCatalog(
     resourceDisplays: [
-      for (final type in [entryType, cueType]) nameResourceDisplay(type),
+      for (final type in [entryType, cueType, markerType])
+        nameResourceDisplay(type),
     ],
     resourceOperations: const [],
     generation: generation,
@@ -285,6 +328,10 @@ _PageFixture _pageFixture() {
       _published(pageType, pageFields),
       _published(entryType, entryFields),
       _published(cueType, cueFields),
+      _published(markerType, markerFields),
+      _published(timelineKeyframePlacementTypeRef, [
+        _Field("frame", integerField),
+      ]),
       _published(graphPlacementType, graphPlacementFields),
       _published(segmentPlacementType, segmentPlacementFields),
     ],
@@ -335,6 +382,22 @@ _PageFixture _pageFixture() {
         ),
         families: [skir.resourceOwnershipFamily],
       ),
+      skir.RelationContract(
+        id: markerRelation,
+        first: _endpoint(
+          skir.EndpointId(value: "story.entry.markers"),
+          skir.EndpointSlot.first,
+          entryType,
+          skir.EndpointCardinality.one,
+        ),
+        second: _endpoint(
+          skir.EndpointId(value: "story.marker.owner"),
+          skir.EndpointSlot.second,
+          markerType,
+          skir.EndpointCardinality.many,
+        ),
+        families: [skir.resourceOwnershipFamily],
+      ),
     ],
     realmRoot: skir.TypeDefinitionId.defaultInstance,
     presentations: [for (final item in inspectorPresentations) item.$1],
@@ -375,22 +438,30 @@ _PageFixture _pageFixture() {
         "endFrame": skir.DataValue.wrapInteger("72"),
       }),
     }),
+    _resource(marker, markerType, {
+      "name": skir.DataValue.wrapStringValue("Bell rings"),
+      "placement": _namedRecord(timelineKeyframePlacementTypeRef, {
+        "frame": skir.DataValue.wrapInteger("40"),
+      }),
+    }),
   ];
   final links = [
-    skir.LinkProjection(
-      contract: pageRelation,
-      first: page,
-      second: firstEntry,
-      firstLocation: _itemPath("elements", "introduction"),
-      secondLocation: null,
-    ),
-    skir.LinkProjection(
-      contract: pageRelation,
-      first: page,
-      second: secondEntry,
-      firstLocation: _itemPath("elements", "reward"),
-      secondLocation: null,
-    ),
+    if (!empty) ...[
+      skir.LinkProjection(
+        contract: pageRelation,
+        first: page,
+        second: firstEntry,
+        firstLocation: _itemPath("elements", "introduction"),
+        secondLocation: null,
+      ),
+      skir.LinkProjection(
+        contract: pageRelation,
+        first: page,
+        second: secondEntry,
+        firstLocation: _itemPath("elements", "reward"),
+        secondLocation: null,
+      ),
+    ],
     skir.LinkProjection(
       contract: graphRelation,
       first: firstEntry,
@@ -403,6 +474,13 @@ _PageFixture _pageFixture() {
       first: firstEntry,
       second: cue,
       firstLocation: _itemPath("cues", "dialogue"),
+      secondLocation: _fieldPath("owner"),
+    ),
+    skir.LinkProjection(
+      contract: markerRelation,
+      first: firstEntry,
+      second: marker,
+      firstLocation: _itemPath("markers", "bell"),
       secondLocation: _fieldPath("owner"),
     ),
   ];

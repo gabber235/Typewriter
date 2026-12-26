@@ -134,9 +134,7 @@ class JoinCodesTable extends HookConsumerWidget {
           ),
           child: Text(
             label,
-            style: theme.textTheme.bodyMedium!.copyWith(
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
+            style: theme.textTheme.labelMedium!.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
@@ -189,14 +187,10 @@ class JoinCodesTable extends HookConsumerWidget {
 
     return TableRow(
       key: ValueKey(code.code),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? theme.colorScheme.primaryContainer.withValues(
-                alpha: isFocused ? 0.24 : 0.12,
-              )
-            : isFocused
-            ? theme.colorScheme.secondaryContainer.withValues(alpha: 0.12)
-            : Colors.transparent,
+      decoration: selectableRowDecoration(
+        context,
+        selected: isSelected,
+        focused: isFocused,
       ),
       children: [
         TableCell(
@@ -231,7 +225,7 @@ class JoinCodesTable extends HookConsumerWidget {
                         blurSigma: 3,
                         child: SelectableText(
                           fullUrl,
-                          style: theme.textTheme.bodyMedium!.copyWith(
+                          style: theme.textTheme.bodyMedium!.technical.copyWith(
                             fontSize: 13,
                             color: theme.colorScheme.onSurface,
                           ),

@@ -959,8 +959,8 @@ MarkdownStyleSheet _markdownStyleSheet(
   final spacing = context.spacing;
   final shapes = context.shapes;
   final body = textTheme.bodyMedium!;
-  final code = textTheme.labelMedium!.copyWith(
-    fontWeight: body.fontWeight,
+  final code = textTheme.labelMedium!.technical.copyWith(
+    fontVariations: body.fontVariations,
     backgroundColor: colors.surfaceContainerHighest,
   );
   return MarkdownStyleSheet(
@@ -981,7 +981,7 @@ MarkdownStyleSheet _markdownStyleSheet(
     h6: textTheme.bodyLarge,
     h6Padding: EdgeInsets.zero,
     em: body.copyWith(fontStyle: FontStyle.italic),
-    strong: textTheme.titleSmall,
+    strong: body.copyWith(fontVariations: const [.weight(600)]),
     del: body.copyWith(decoration: TextDecoration.lineThrough),
     blockquote: body,
     img: body,

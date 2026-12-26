@@ -5,6 +5,10 @@ part of "portable_presentation_renderer.dart";
 /// subsequent sessions use refreshed bindings. An open search keeps its place
 /// while a host notification changes nothing it reads. A supplied HTTP client is borrowed.
 /// Hiding the search surface keeps this mounted controller and query alive.
+///
+/// Closed, it is one field with the chosen value. Opening it grows the same
+/// surface into a query and its choices, and closing reverses that from
+/// wherever it is. A search that closes keeps what it showed until it is gone.
 final class PortableSearchInput extends HookWidget {
   const PortableSearchInput({
     required this.control,
@@ -22,12 +26,31 @@ final class PortableSearchInput extends HookWidget {
     final summaryFocus = useFocusNode(debugLabel: "Portable search summary");
     useListenable(summaryFocus);
     final tapRegionGroup = useMemoized(Object.new);
+    final shell = useMemoized(GlobalKey.new);
+    final queryField = useInputFieldController(
+      inputDebugLabel: "Portable search query",
+      surroundingDebugLabel: "Surrounding portable search query",
+    );
+    useEffect(() {
+      // Escape closes the picker, so the query has no outer stop to focus.
+      queryField.surroundingFocusNode.canRequestFocus = false;
+      return null;
+    }, [queryField]);
+    final progress = useAnimationController();
+    // Only what is mounted depends on the status. The parts follow the value.
+    final status = useState(progress.status);
+    useEffect(() {
+      void follow(AnimationStatus next) => status.value = next;
+      progress.addStatusListener(follow);
+      return () => progress.removeStatusListener(follow);
+    }, [progress]);
     final editing = useState(false);
     final choosing = useState(false);
     // A pending selection owns its invocation until completion. Its own host
     // notification must not dispose the controller awaiting that write.
     final sessionScope = useRef(scope);
-    if (!choosing.value) sessionScope.value = scope;
+    final leaving = !editing.value && !progress.isDismissed;
+    if (!choosing.value && !leaving) sessionScope.value = scope;
     final searchScope = sessionScope.value;
     final searchFocus = useFocusNode(
       debugLabel: "Portable inline search",
@@ -39,6 +62,7 @@ final class PortableSearchInput extends HookWidget {
     void closeSearch({bool restoreFocus = true}) {
       if (!context.mounted || !editing.value) return;
       editing.value = false;
+      progress.travelTo(context, open: false);
       if (restoreFocus) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (context.mounted && !editing.value) {
@@ -146,6 +170,12 @@ final class PortableSearchInput extends HookWidget {
           ..preview(null)
           ..refresh();
         editing.value = true;
+        progress.travelTo(context, open: true);
+        // A search that was still closing is mounted already, so it does not
+        // take the focus by itself.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted && editing.value) queryField.requestInputFocus();
+        });
       }
     }
 
@@ -177,6 +207,14 @@ final class PortableSearchInput extends HookWidget {
       _ => null,
     };
     final editable = scope.enabled && !scope.readOnly;
+    useEffect(() {
+      if (!editable && editing.value) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => closeSearch(restoreFocus: false),
+        );
+      }
+      return null;
+    }, [editable]);
     final leading = _entryLeading(
       context,
       control.control,
@@ -186,55 +224,84 @@ final class PortableSearchInput extends HookWidget {
       null,
     );
     final suffix = _entrySuffix(inputContent, scope);
-    final summary = _entryComposition(
-      leading: leading,
-      trailing: suffix,
-      child: Semantics(
-        button: true,
-        enabled: editable,
-        label: "Activate search input",
-        child: InkWell(
-          key: const ValueKey("authored_search_summary"),
-          focusNode: summaryFocus,
-          canRequestFocus: editable,
-          onTap: editable ? openSearch : null,
-          borderRadius: context.shapes.mediumBorderRadius,
-          child: InputDecorator(
-            isEmpty: false,
-            isFocused: summaryFocus.hasFocus,
-            decoration: style.decoration.copyWith(
-              enabled: editable,
-              focusedBorder:
-                  (style.decoration.focusedBorder ??
-                          style.decoration.border ??
-                          context.theme.inputDecorationTheme.border ??
-                          OutlineInputBorder(
-                            borderRadius: context.shapes.mediumBorderRadius,
-                          ))
-                      .copyWith(
-                        borderSide: FocusHighlight.focusBorder(
-                          context,
-                          FocusType.focus,
-                        ),
-                      ),
-              suffixIcon: inputContent?.leading == skir.InputAdornment.none
-                  ? null
-                  : Icon(
-                      Icons.search,
-                      size: style.iconSize,
-                      color: style.iconColor,
-                    ),
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
-              child: DefaultTextStyle.merge(
-                style: style.valueStyle,
-                child: IgnorePointer(child: _summary(placeholder)),
-              ),
+    final outsideLeading = _interactiveAdornment(
+      switch (inputContent?.leading) {
+        skir.InputAdornment_contentWrapper(:final value) => value,
+        _ => scope.associationFor(control.control).prefix?.node,
+      },
+    );
+    final outsideSuffix = _interactiveAdornment(inputContent?.suffix);
+    final open = editing.value && editable;
+    final minimumHeight = _touchTargets || style.dense == false ? 48.0 : 40.0;
+    final summary = Semantics(
+      button: true,
+      enabled: editable,
+      label: "Activate search input",
+      child: InkWell(
+        key: const ValueKey("authored_search_summary"),
+        focusNode: summaryFocus,
+        canRequestFocus: editable,
+        onTap: editable ? openSearch : null,
+        // The surface itself answers a tap by opening, and the outline shows
+        // the focus.
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: context.colors.surface.withValues(alpha: 0),
+        focusColor: context.colors.surface.withValues(alpha: 0),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minimumHeight),
+          child: Padding(
+            padding:
+                style.padding ??
+                EdgeInsets.symmetric(
+                  horizontal: context.spacing.space3,
+                  vertical: context.spacing.space1,
+                ),
+            child: Row(
+              spacing: context.spacing.space2,
+              children: [
+                if (!outsideLeading) ?leading,
+                Expanded(
+                  child: DefaultTextStyle.merge(
+                    style: style.valueStyle,
+                    textAlign: style.alignment,
+                    maxLines: _enlargedText(context) ? null : 1,
+                    overflow: TextOverflow.ellipsis,
+                    child: IgnorePointer(child: _summary(context, placeholder)),
+                  ),
+                ),
+                if (!outsideSuffix) ?suffix,
+                SizedBox(width: _PickerShell.chevronRoom - 8),
+              ],
             ),
           ),
         ),
       ),
+    );
+    final closedFill = _PickerFills.resolve(
+      context,
+      field: style.decoration.fillColor,
+    ).closed;
+    Widget surface(_OpenPicker? picker) => _PickerShell(
+      key: shell,
+      progress: progress,
+      open: open,
+      above: control.popupSide == skir.PopupSide.above,
+      focused: summaryFocus.hasFocus,
+      closedFill: closedFill,
+      style: style,
+      summary: open && status.value.isCompleted ? null : summary,
+      picker: picker,
+      leading: outsideLeading ? leading : null,
+      trailing: outsideSuffix ? suffix : null,
+      indicator: scope.readOnly
+          ? Icon(
+              Icons.lock_outline_rounded,
+              size: 18,
+              color: style.iconColor ?? context.colors.contentSecondary,
+              semanticLabel: "Read only",
+            )
+          : null,
+      onClose: closeSearch,
     );
     final content = _controlFrame(
       control.control,
@@ -267,30 +334,38 @@ final class PortableSearchInput extends HookWidget {
                   onInvoke: (_) => openSearch(),
                 ),
             ],
-            child: AnimatedSize(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : 300.ms,
-              curve: Curves.easeInOutCubic,
-              alignment: Alignment.topCenter,
-              child: editing.value && editable
-                  ? TextFieldTapRegion(
-                      child: SearchRoot.borrowed(
-                        controller: controller,
-                        child: _PortableSearchSurface(
-                          placeholder: placeholder,
-                          picker: picker,
-                          scope: scope,
-                          control: control,
-                          style: style,
-                          maximumExtent: (maximum ?? 320).clamp(80, 800),
-                        ),
+            child: TextFieldTapRegion(
+              child: open || !status.value.isDismissed
+                  ? SearchRoot.borrowed(
+                      controller: controller,
+                      child: _PortableSearchSurface(
+                        placeholder: placeholder,
+                        picker: picker,
+                        scope: scope,
+                        control: control,
+                        style: style,
+                        maximumExtent: (maximum ?? 320).clamp(80, 800),
+                        queryField: queryField,
+                        progress: progress,
+                        leading: outsideLeading ? null : leading,
+                        suffix: outsideSuffix ? null : suffix,
+                        surface: surface,
                       ),
                     )
-                  : summary,
+                  : surface(null),
             ),
           ),
         ),
+      ),
+      labelTrailing: _PickerState(
+        label: switch (scope.read(control.control.binding)?.authoredItems) {
+          _ when scope.readOnly => "Read only",
+          final items?
+              when open &&
+                  control.selectionMode == skir.SearchSelectionMode.multiple =>
+            "${items.length} selected",
+          _ => null,
+        },
       ),
     );
     if (PortableDiagnosticScope.maybeOf(context) != null) return content;
@@ -305,15 +380,18 @@ final class PortableSearchInput extends HookWidget {
     );
   }
 
-  Widget _summary(String placeholder) {
+  Widget _summary(BuildContext context, String placeholder) {
+    final quiet = context.colors.contentSecondary;
     final current = scope.read(control.control.binding);
     if (current == null ||
         current.authoredPayload == skir.DataValue.unfilled ||
         current.authoredPayload == skir.DataValue.null_) {
-      return const Text("No value");
+      return Text("No value").withColor(quiet);
     }
     final text = current.authoredString;
-    if (text != null && text.trim().isEmpty) return Text(placeholder);
+    if (text != null && text.trim().isEmpty) {
+      return Text(placeholder).withColor(quiet);
+    }
     final summary = control.summary;
     if (summary != null) {
       return PortablePresentationNodeRenderer(
@@ -347,7 +425,46 @@ final class _EphemeralSearchHistoryStorage implements SearchHistoryStorage {
   }
 }
 
-final class _PortableSearchSurface extends ConsumerWidget {
+extension on Text {
+  Widget withColor(Color color) => Builder(
+    builder: (context) => DefaultTextStyle.merge(
+      style: DefaultTextStyle.of(context).style.copyWith(color: color),
+      child: this,
+    ),
+  );
+}
+
+/// What a picker says about itself at the end of its label.
+class _PickerState extends StatelessWidget {
+  const _PickerState({required this.label});
+
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : _pickerChange,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: AlignmentDirectional.centerEnd,
+      children: [...previous, ?current],
+    ),
+    child: switch (label) {
+      null => null,
+      final label => Text(
+        label,
+        // Counting on changes the text in place.
+        key: const ValueKey("state"),
+        style: context.theme.textTheme.labelSmall?.copyWith(
+          color: context.colors.contentSecondary,
+          height: 20 / 12,
+        ),
+      ),
+    },
+  );
+}
+
+final class _PortableSearchSurface extends HookConsumerWidget {
   const _PortableSearchSurface({
     required this.placeholder,
     required this.picker,
@@ -355,6 +472,11 @@ final class _PortableSearchSurface extends ConsumerWidget {
     required this.control,
     required this.style,
     required this.maximumExtent,
+    required this.queryField,
+    required this.progress,
+    required this.leading,
+    required this.suffix,
+    required this.surface,
   });
 
   final skir.SearchControl control;
@@ -363,36 +485,44 @@ final class _PortableSearchSurface extends ConsumerWidget {
   final String placeholder;
   final PortableSearchBinding picker;
   final PortablePresentationScope scope;
+  final InputFieldController queryField;
+  final Animation<double> progress;
+
+  /// Authored display content inside the query.
+  final Widget? leading;
+  final Widget? suffix;
+
+  /// Builds the surface shared with the closed field.
+  final Widget Function(_OpenPicker picker) surface;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = ref.watch(searchProvider)!;
     final popup = control.popup;
-    final constraints = _popupConstraints(scope, popup);
     final shape = _popupShape(context, scope, popup);
-    final fill =
-        style.decoration.fillColor ??
-        context.theme.inputDecorationTheme.fillColor ??
-        context.colors.surface;
-    final resultFill = popup?.fill == null
-        ? fill
+    final popupFill = popup?.fill == null
+        ? null
         : PresentationValueEnvironment.of(context).resolve(popup!.fill!, scope);
-    final leading = _entryLeading(
+    final fills = _PickerFills.resolve(
       context,
-      control.control,
-      control.content,
-      scope,
-      style,
-      Icons.search,
+      field: style.decoration.fillColor,
+      // Choices with a shape of their own lie on the field as a surface.
+      popup: shape == null ? popupFill : null,
     );
-    final suffix = _entrySuffix(control.content, scope);
-    final outsideLeading = _interactiveAdornment(
-      switch (control.content?.leading) {
-        skir.InputAdornment_contentWrapper(:final value) => value,
-        _ => scope.associationFor(control.control).prefix?.node,
-      },
-    );
-    final outsideSuffix = _interactiveAdornment(control.content?.suffix);
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+    // Results that load again hold the height of those they replace, so the
+    // field does not bounce with every key.
+    final results = useMemoized(GlobalKey.new);
+    final heldHeight = useRef(0.0);
+    final loading = controller.snapshot.status == SearchSourceStatus.loading;
+    final wasLoading = useRef(loading);
+    if (loading && !wasLoading.value) {
+      final box = results.currentContext?.findRenderObject();
+      if (box is RenderBox && box.hasSize) heldHeight.value = box.size.height;
+    }
+    wasLoading.value = loading;
+
     void navigate(int direction) {
       final results = controller.snapshot.nodes
           .walk()
@@ -409,75 +539,65 @@ final class _PortableSearchSurface extends ConsumerWidget {
       controller.preview(results[next]);
     }
 
-    Widget frame({
-      required Widget queryBar,
-      required Widget searchResults,
-      Widget? actionBar,
-      Widget? preview,
-    }) {
-      final results = LayoutBuilder(
-        builder: (context, available) {
-          final requested = constraints ?? const BoxConstraints();
-          return Align(
-            alignment: AlignmentDirectional.topStart,
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: requested.enforce(
-                BoxConstraints(
-                  maxWidth: available.maxWidth,
-                  maxHeight: maximumExtent,
+    Widget frame({required Widget queryBar, required Widget searchResults}) {
+      // Each row brings half of the gap between rows along.
+      final near = _pickerInset - context.spacing.space1 / 2;
+      final choices = Padding(
+        padding: popup?.padding == null
+            ? EdgeInsets.symmetric(horizontal: _pickerInset, vertical: near)
+            : _presentationInsets(popup!.padding),
+        child: KeyedSubtree(key: results, child: searchResults),
+      );
+      return surface(
+        _OpenPicker(
+          fills: fills,
+          query: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: _touchTargets ? 44 : 34),
+            child: Align(heightFactor: 1, child: queryBar),
+          ),
+          results: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints:
+                        (_popupConstraints(scope, popup) ??
+                                const BoxConstraints())
+                            .enforce(BoxConstraints(maxHeight: maximumExtent)),
+                    child: shape == null
+                        ? choices
+                        : Material(
+                            color: popupFill ?? fills.open,
+                            shape: shape,
+                            clipBehavior: Clip.antiAlias,
+                            child: choices,
+                          ),
+                  ),
                 ),
               ),
-              child: Material(
-                color: resultFill,
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: popup?.padding == null
-                      ? EdgeInsets.zero
-                      : _presentationInsets(popup!.padding),
-                  child: searchResults,
-                ),
-              ),
-            ),
-          );
-        },
-      );
-      final divider = Divider(
-        height: 1,
-        thickness: 1,
-        color: context.theme.colorScheme.outlineVariant,
-      );
-      return Material(
-        color: fill,
-        shape:
-            style.decoration.border ??
-            RoundedRectangleBorder(
-              borderRadius: context.shapes.mediumBorderRadius,
-            ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (control.popupSide == skir.PopupSide.above) ...[
-              results,
-              divider,
             ],
-            _entryComposition(
-              child: queryBar,
-              leading: outsideLeading ? leading : null,
-              trailing: outsideSuffix ? suffix : null,
-            ),
-            if (control.popupSide != skir.PopupSide.above) ...[
-              divider,
-              results,
-            ],
-            ?preview,
-          ],
+          ),
         ),
       );
     }
+
+    Widget waiting(Widget child) => SearchInlineMessage(
+      minHeight: min(heldHeight.value, maximumExtent),
+      delay: 120.ms,
+      child: child,
+    );
+    final placeholderStyle =
+        _hasControlAppearance(
+          scope,
+          control.appearance,
+          (appearance) => appearance.placeholderStyle,
+        )
+        ? style.decoration.hintStyle
+        : style.valueStyle.copyWith(color: context.colors.contentSecondary);
 
     return ValueListenableBuilder(
       valueListenable: picker.feedback,
@@ -485,25 +605,48 @@ final class _PortableSearchSurface extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (feedback != null)
-            Semantics(
-              liveRegion: true,
-              child: Padding(
-                padding: EdgeInsets.all(context.spacing.space2),
-                child: Text(
-                  feedback,
-                  style: context.theme.textTheme.bodySmall?.copyWith(
-                    color: context.colors.danger,
-                  ),
-                ),
+          // Leaves together with the choices it is about.
+          AnimatedBuilder(
+            animation: progress,
+            builder: (context, message) => ClipRect(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: progress.value,
+                child: message,
               ),
             ),
+            child: AnimatedSize(
+              duration: reducedMotion ? Duration.zero : _pickerChange,
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: feedback == null
+                  ? const SizedBox(width: double.infinity)
+                  : Semantics(
+                      liveRegion: true,
+                      child: Padding(
+                        padding: EdgeInsets.all(context.spacing.space2),
+                        child: Text(
+                          feedback,
+                          style: context.theme.textTheme.bodySmall?.copyWith(
+                            color: context.colors.contentDanger,
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
           Flexible(
             child: SearchBody(
               searchHint: placeholder,
               frameBuilder: frame,
               shrinkWrap: true,
-              surfaceStyle: SearchSurfaceStyle(fill: resultFill),
+              surfaceStyle: SearchSurfaceStyle(
+                fill: popupFill ?? fills.open,
+                results: SearchResultLayout.inline,
+              ),
+              inputFieldController: queryField,
+              queryTrailing: (context, clear) =>
+                  _PickerQueryEnd(clear: clear, suffix: suffix),
               onQueryDismiss: controller.close,
               selectAllOnFocus: true,
               textFieldActions: [
@@ -522,17 +665,42 @@ final class _PortableSearchSurface extends ConsumerWidget {
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                isDense: style.dense ?? true,
-                prefixIcon: outsideLeading ? null : leading,
-                suffixIcon: outsideSuffix ? null : suffix,
+                isDense: true,
+                hintStyle: placeholderStyle,
+                hintMaxLines: 1,
+                contentPadding:
+                    style.padding ??
+                    // The focus ring around the input takes 2 on each side.
+                    EdgeInsets.symmetric(
+                      horizontal: context.spacing.space2,
+                      vertical: _touchTargets ? 10 : 5,
+                    ),
+                prefixIconConstraints: const BoxConstraints(),
+                suffixIconConstraints: const BoxConstraints(),
+                prefixIcon:
+                    leading == null &&
+                        control.content?.leading == skir.InputAdornment.none
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 7,
+                          end: 5,
+                        ),
+                        child:
+                            leading ??
+                            Icon(
+                              Icons.search_rounded,
+                              size: style.iconSize,
+                              color:
+                                  style.iconColor ??
+                                  context.colors.contentBrand,
+                            ),
+                      ),
               ),
-              useDefaultQueryIcon:
-                  !outsideLeading &&
-                  control.content?.leading != skir.InputAdornment.none,
               empty: control.empty == null
                   ? (control.emptyText == null
                         ? null
-                        : Center(
+                        : SearchInlineMessage(
                             child: Text(
                               _operationText(
                                 scope,
@@ -545,24 +713,25 @@ final class _PortableSearchSurface extends ConsumerWidget {
                       node: control.empty!,
                       scope: scope,
                     ),
-              loading: control.loading == null
-                  ? (control.loadingText == null
-                        ? null
-                        : Center(
-                            child: Text(
-                              _operationText(
-                                scope,
-                                control.loadingText,
-                                "Loading",
-                              ),
-                            ),
-                          ))
-                  : PortablePresentationNodeRenderer(
-                      node: control.loading!,
-                      scope: scope,
-                    ),
+              loading: waiting(
+                control.loading == null
+                    ? Text(
+                        _operationText(
+                          scope,
+                          control.loadingText,
+                          searchLoadingSemanticLabel,
+                        ),
+                      )
+                    : PortablePresentationNodeRenderer(
+                        node: control.loading!,
+                        scope: scope,
+                      ),
+              ),
               rowRenderers: {
-                portableSearchResultType.rowRendererId: (row) {
+                portableSearchResultType.rowRendererId: (rowContext) {
+                  // A dropdown registers no result shortcuts, so its rows must
+                  // not hint at one.
+                  final row = rowContext.copyWith(shortcutActivator: null);
                   final payload = row.result.payload;
                   if (payload is! PortableSearchPayload) {
                     return MissingSearchResultRendererRow(result: row.result);
@@ -581,13 +750,16 @@ final class _PortableSearchSurface extends ConsumerWidget {
                             ) ??
                             false
                       : current == selectedValue;
+                  final appearance = _resourceAppearance(selectedValue, scope);
                   final result = switch (payload) {
                     PortableMappedSearchPayload(:final mapping) =>
                       PortableResultContent(
-                        node: mapping.presentation,
+                        node: appearance == null && !_enlargedText(context)
+                            ? mapping.presentation.onOneLine
+                            : mapping.presentation,
                         // A resource result shows its name, accent and icon
                         // like every other resource result.
-                        appearance: _resourceAppearance(selectedValue, scope),
+                        appearance: appearance,
                         scope: picker.resultScope(row.result, scope),
                         row: row.copyWith(
                           selected: selected,
@@ -595,7 +767,6 @@ final class _PortableSearchSurface extends ConsumerWidget {
                               ? null
                               : () => controller.activate(row.result),
                         ),
-                        // A search input opens a dropdown, so its rows are compact.
                         density: SearchResultDensity.compact,
                       ),
                     PortableCustomSearchPayload() => SearchResultRow(
@@ -606,12 +777,15 @@ final class _PortableSearchSurface extends ConsumerWidget {
                             : () => controller.activate(row.result),
                       ),
                       density: SearchResultDensity.compact,
+                      leading: const Icon(Icons.add_rounded),
                       body: Text(
-                        row.result.title ?? "Use custom value",
-                        maxLines: 1,
+                        switch (row.result.title) {
+                          null => "Use custom value",
+                          final value => "Use “$value”",
+                        },
+                        maxLines: _enlargedText(context) ? null : 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      footer: const Text("Use this custom value"),
                     ),
                   };
                   return _PortableSearchResult(
@@ -628,6 +802,24 @@ final class _PortableSearchSurface extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+extension on skir.PresentationNode {
+  /// Cuts plain text off after one line, unless it declares its own limit.
+  skir.PresentationNode get onOneLine {
+    final element = this.element;
+    if (element is! skir.PresentationElement_textWrapper ||
+        element.value.paragraph.maxLines != null) {
+      return this;
+    }
+    final text = element.value.toMutable();
+    text.paragraph = text.paragraph.toFrozen().toMutable()
+      ..maxLines = 1
+      ..overflow = skir.PresentationTextOverflow.ellipsis;
+    return (toMutable()
+          ..element = skir.PresentationElement.wrapText(text.toFrozen()))
+        .toFrozen();
   }
 }
 
@@ -668,6 +860,10 @@ final class _PortableSearchResult extends HookWidget {
       }
       return null;
     }, [highlighted]);
-    return child;
+    // A finger needs more room than a pointer.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: _touchTargets ? 48 : 0),
+      child: child,
+    );
   }
 }

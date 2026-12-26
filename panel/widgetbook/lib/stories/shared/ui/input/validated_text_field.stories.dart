@@ -2,19 +2,31 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// A respawn delay in whole seconds: valid or out of range on load, mixed across a selection, read only or disabled.
-@widgetbook.UseCase(name: "Parsed whole seconds", type: ValidatedTextField)
+/// A respawn delay in whole seconds: valid or out of range on
+/// load, just typed, mixed across a selection, read only or disabled.
+@widgetbook.UseCase(
+  name: "Checked text field",
+  type: ValidatedTextField,
+  path: "Building blocks/Text fields",
+)
 Widget validatedTextFieldUseCase(BuildContext context) {
-  final initial = context.knobs.object.segmented(
+  final value = context.knobs.object.segmented(
     label: "Value",
-    options: const [30, 7200],
-    labelBuilder: (seconds) => seconds > 3600 ? "Out of range" : "Valid",
-    initialOption: 30,
+    options: const ["Valid", "Out of range", "Just typed"],
+    initialOption: "Valid",
   );
+  final initial = value == "Out of range" ? 7200 : 30;
   return Story(
     const [],
+    presses: [
+      if (value == "Just typed") ...[
+        Press.first<EditableText>(),
+        Press.typing("45"),
+      ],
+    ],
     at: PanelLocation.component(
       ValidatedTextFieldStory(
         initial: initial,

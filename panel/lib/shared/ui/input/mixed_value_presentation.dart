@@ -9,19 +9,3 @@ extension MixedValueInputDecoration on InputDecoration {
     helperText: helperText ?? mixedValueReplacementMessage,
   );
 }
-
-class MixedValueMessage extends StatelessWidget {
-  const MixedValueMessage({super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(
-      left: context.spacing.space2,
-      top: context.spacing.space1,
-    ),
-    child: Text(
-      mixedValueReplacementMessage,
-      style: Theme.of(context).inputDecorationTheme.helperStyle,
-    ),
-  );
-}

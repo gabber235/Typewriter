@@ -5,6 +5,12 @@ import "package:widgetbook_workspace/stories/features/realms/presentation/realm_
 
 import "support/stories.dart";
 
+/// The button in the open inbox; the shortcut bar names the same action.
+final _publish = find.descendant(
+  of: find.byType(RealmInboxContent),
+  matching: find.bySemanticsLabel("Publish"),
+);
+
 void main() {
   for (final (review, publishes) in [
     ("Ready", true),
@@ -16,12 +22,12 @@ void main() {
     testWidgets(
       "a $review review ${publishes ? "offers" : "withholds"} Publish",
       (tester) async {
-        final panel = await tester.pumpStory(
-          realmInboxContentUseCase,
+        await tester.pumpStory(
+          realmInboxButtonUseCase,
           knobs: {"Review": review},
         );
 
-        expect(panel.labeled("Publish"), publishes ? findsOne : findsNothing);
+        expect(_publish, publishes ? findsOne : findsNothing);
         await tester.runStory();
       },
     );
@@ -30,24 +36,29 @@ void main() {
   testWidgets("a large review offers Publish below its changes", (
     tester,
   ) async {
-    final panel = await tester.pumpStory(
-      realmInboxContentUseCase,
+    await tester.pumpStory(
+      realmInboxButtonUseCase,
       knobs: {"Review": "Large review"},
     );
 
     await tester.scrollUntilVisible(
-      find.text("Publish"),
+      _publish,
       300,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find
+          .descendant(
+            of: find.byType(RealmInboxContent),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.runStory();
 
-    expect(panel.labeled("Publish"), findsOne);
+    expect(_publish, findsOne);
   });
 
   testWidgets("a blocked review names the blocker", (tester) async {
     final panel = await tester.pumpStory(
-      realmInboxContentUseCase,
+      realmInboxButtonUseCase,
       knobs: {"Review": "Blocked"},
     );
 
@@ -57,9 +68,9 @@ void main() {
   });
 
   testWidgets("publishing a ready review publishes everything", (tester) async {
-    final panel = await tester.pumpStory(realmInboxContentUseCase);
+    final panel = await tester.pumpStory(realmInboxButtonUseCase);
 
-    await tester.tap(panel.labeled("Publish"));
+    await tester.tap(_publish);
 
     await tester.eventually(
       () => expect(panel.shows("Everything is published"), isTrue),
@@ -95,6 +106,6 @@ void main() {
     await tester.pressInStory(LogicalKeyboardKey.keyP, shift: true);
 
     expect(panel.shows("Realm inbox"), isFalse);
-    expect(panel.labeled("Publish"), findsNothing);
+    expect(_publish, findsNothing);
   });
 }

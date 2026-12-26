@@ -142,12 +142,6 @@ final class OrganizationsSearchSource(
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) {
-    // TODO: implement preview
-    throw UnimplementedError();
-  }
-
-  @override
   void dispose() {
     _searchRefresher.dispose();
     _index.dispose();

@@ -39,7 +39,7 @@ void main() {
   testWidgets("a quest that starts collapsed shows the marker", (tester) async {
     final panel = await tester.pumpStory(
       portableFieldValidationUseCase,
-      knobs: {"Collapsed header": "true", "Diagnostic severity": "Warning"},
+      knobs: {"Collapsed header": "true", "Severity": "Warning"},
     );
 
     expect(panel.field("Title").exists, isFalse);
@@ -69,7 +69,7 @@ void main() {
       portableFieldValidationUseCase,
       knobs: {
         "General message": "true",
-        "Presentation role": "Search result",
+        "Shown as": "Search result",
         "Read only": "true",
       },
     );

@@ -24,8 +24,7 @@ class AuthPage extends HookConsumerWidget {
         Text(
           "Your journey starts here",
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displayLarge!
-              .copyWith(fontSize: 40, fontWeight: FontWeight.bold),
+          style: Theme.of(context).textTheme.displayLarge,
         ),
         SizedBox(height: context.spacing.space6),
         LoadingButton.filled(

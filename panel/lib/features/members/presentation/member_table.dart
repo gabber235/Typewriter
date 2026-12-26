@@ -133,9 +133,7 @@ class MembersTable extends HookConsumerWidget {
           ),
           child: Text(
             label,
-            style: theme.textTheme.bodyMedium!.copyWith(
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
+            style: theme.textTheme.labelMedium!.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
@@ -190,14 +188,10 @@ class MembersTable extends HookConsumerWidget {
 
     return TableRow(
       key: ValueKey(member.userId),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? theme.colorScheme.primaryContainer.withValues(
-                alpha: isFocused ? 0.24 : 0.12,
-              )
-            : isFocused
-            ? theme.colorScheme.secondaryContainer.withValues(alpha: 0.12)
-            : Colors.transparent,
+      decoration: selectableRowDecoration(
+        context,
+        selected: isSelected,
+        focused: isFocused,
       ),
       children: [
         TableCell(
@@ -248,9 +242,7 @@ class MembersTable extends HookConsumerWidget {
                         if (member.name != null)
                           Text(
                             member.name!,
-                            style: theme.textTheme.bodyMedium!.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
+                            style: theme.textTheme.labelLarge,
                             overflow: TextOverflow.ellipsis,
                           ),
                         if (member.email != null)

@@ -212,8 +212,11 @@ class _KeyDisplay extends StatelessWidget {
     };
     final resolvedStyle = _resolveStyle(context);
 
-    final height = size + 8;
-    final width = fixedWidth ? size + 8 : null;
+    // The label grows with the text a person enlarges, so the key and a symbol
+    // on it grow by the same amount.
+    final contentSize = MediaQuery.textScalerOf(context).scale(size);
+    final height = contentSize + 8;
+    final width = fixedWidth ? contentSize + 8 : null;
 
     final padding = EdgeInsets.symmetric(horizontal: context.spacing.space1);
     final rounding = context.shapes.smallBorderRadius;
@@ -222,11 +225,13 @@ class _KeyDisplay extends StatelessWidget {
       style: Theme.of(context).textTheme.labelMedium!.copyWith(
         color: resolvedStyle.foregroundColor,
         fontSize: size,
-        fontWeight: FontWeight.w700,
         height: 1,
       ),
       child: IconTheme(
-        data: IconThemeData(color: resolvedStyle.foregroundColor, size: size),
+        data: IconThemeData(
+          color: resolvedStyle.foregroundColor,
+          size: contentSize,
+        ),
         child: Center(child: child),
       ),
     );

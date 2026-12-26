@@ -124,11 +124,10 @@ class JoinCodeCard extends HookConsumerWidget {
                             blurSigma: 3,
                             child: Text(
                               fullUrl,
-                              style: Theme.of(context).textTheme.bodyMedium!
-                                  .copyWith(
-                                    fontWeight: FontWeight.w500,
-                                    fontSize: 13,
-                                  ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium!
+                                  .technical,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -184,21 +183,22 @@ class JoinCodeCard extends HookConsumerWidget {
                     children: [
                       OutlinedButton.icon(
                         onPressed: () => _copyToClipboard(context, fullUrl),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: theme.colorScheme.primary,
-                          side: BorderSide(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: 0.5,
-                            ),
-                          ),
-                        ),
+                        style: theme.brightness == Brightness.dark
+                            ? OutlinedButton.styleFrom(
+                                side: BorderSide(
+                                  color: theme.colors.contentBrand.withValues(
+                                    alpha: 0.5,
+                                  ),
+                                ),
+                              )
+                            : null,
                         icon: const Icon(Icons.copy, size: 18),
                         label: const Text("Copy Join Code"),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => _confirmRevokeCode(context, ref),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: theme.colorScheme.error,
+                          foregroundColor: theme.colors.contentDanger,
                           side: BorderSide(
                             color: theme.colorScheme.error.withValues(
                               alpha: 0.5,

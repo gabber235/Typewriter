@@ -66,8 +66,12 @@ final class KeyValueSelectorDefinition extends QuerySelectorDefinition {
     super.multiplicity,
     super.color,
     this.value = const QuerySelectorValue.freeText(),
+    this.description,
   });
   final String key;
+
+  /// What the selector narrows a search by, for a person choosing one.
+  final String? description;
   final QuerySelectorValue value;
 
   @override
@@ -201,6 +205,7 @@ final class KeyValueSelectorDefinition extends QuerySelectorDefinition {
       multiplicity: multiplicity,
       color: color,
       value: value.merge(other.value),
+      description: description ?? other.description,
     );
   }
 }

@@ -30,13 +30,15 @@ void main() {
       await panel.tapOn(find.text("New configuration"));
       await panel.tapOn(find.text("Dialogue"));
       expect(workspace.hasPendingWork, isFalse);
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(EditableText),
-        ),
-        "Welcome messages",
+      final name = find.bySemanticsLabel("Name");
+      final title = tester.getRect(find.text("Name"));
+      expect(
+        tester.getRect(find.byType(EditorTextField)).top - title.bottom,
+        6,
       );
+      await tester.enterText(name, "Welcome messages");
+      await tester.pump();
+      expect(tester.getRect(find.text("Name")), title);
       await panel.tapOn(find.text("Entire realm"));
       await panel.tapOn(find.text("Create configuration"));
       await panel.eventually(

@@ -6,7 +6,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/authored_resource_editor.stories.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Creation type picker", type: AuthoredResourceEditor)
+@widgetbook.UseCase(
+  name: "Page type picker",
+  type: PaletteContent,
+  path: "Search/Pickers",
+)
 Widget authoredTypePickerUseCase(BuildContext context) {
   return Story(const [], at: PanelLocation.component(const _PagePicker()));
 }

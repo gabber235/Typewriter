@@ -33,11 +33,8 @@ class TypeBadge extends StatelessWidget {
           SizedBox(width: context.spacing.space1),
           Text(
             label,
-            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: color,
-            ),
+            style: Theme.of(context).textTheme.labelSmall!
+                .copyWith(color: color),
           ),
         ],
       ),

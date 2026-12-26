@@ -79,6 +79,58 @@ void main() {
     expect(operations.value.outcomes, hasLength(2));
   });
 
+  for (final isDark in [false, true]) {
+    for (final severity in [
+      skir.DiagnosticSeverity.information,
+      skir.DiagnosticSeverity.warning,
+    ]) {
+      final name = severity == skir.DiagnosticSeverity.warning
+          ? "warning"
+          : "information message";
+      testWidgets("a ${isDark ? "dark" : "light"} $name reads well on the "
+          "fill it gives its field", (tester) async {
+        final operations = PortableOperationResults();
+        addTearDown(operations.dispose);
+        final diagnostic = invalidValueDiagnostic([_title])
+            .copyWith(severity: severity);
+        await tester.pumpPanel(
+          [if (isDark) dark],
+          at: PanelLocation.component(
+            PortableDiagnosticPreview(
+              operations: operations,
+              child: PortableDiagnosticSource(
+                diagnostics: [diagnostic],
+                observations: const [],
+                child: PortableDiagnosticFrame(
+                  target: _title,
+                  value: null,
+                  label: "Title",
+                  child: const SizedBox(width: 200, height: 20),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final surface = Surface.colorOf(tester.element(find.text("Title")));
+        final fill = paintedBackgroundBehind(
+          tester.paragraphOf(diagnostic.message),
+        );
+        expect(
+          wcagContrast(
+            tester.paragraphOf(diagnostic.message).text.style!.color!,
+            Color.alphaBlend(fill, surface),
+          ),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          wcagContrast(tester.paragraphOf("Title").text.style!.color!, surface),
+          greaterThanOrEqualTo(4.5),
+        );
+      });
+    }
+  }
+
   for (final entry in ["renderer", "node", "search"]) {
     for (final fallback in PortableDiagnosticFallback.values) {
       testWidgets("$entry preserves $fallback ownership for absent fields", (

@@ -35,7 +35,7 @@ final class TypeChooserDriver extends ComponentDriver {
 
   /// The text field the author searches types in.
   Finder get searchField => find.descendant(
-    of: find.byType(QueryBar),
+    of: find.byType(PaletteQueryBar),
     matching: find.byType(EditableText),
   );
 

@@ -14,6 +14,11 @@ enum CollectionEditorExample {
   nestedLists,
   unfinishedSteps,
   directLinks,
+
+  /// [directLinks] of which one points at a resource that no longer exists.
+  removedLink;
+
+  bool get _linksResources => this == directLinks || this == removedLink;
 }
 
 /// Owns a real authored draft so collection stories and tests share writes.
@@ -26,11 +31,12 @@ final class CollectionEditorScenario extends ChangeNotifier {
     this.capabilities = const PortablePresentationCapabilities(),
     skir.PresentationNode Function(skir.PresentationNode)? transformLayout,
   }) {
-    final initialCatalog = example == CollectionEditorExample.directLinks
-        ? null
-        : _catalog(example);
-    final initial = example == CollectionEditorExample.directLinks
-        ? _linkDocument(empty: empty)
+    final initialCatalog = example._linksResources ? null : _catalog(example);
+    final initial = example._linksResources
+        ? _linkDocument(
+            empty: empty,
+            removed: example == CollectionEditorExample.removedLink,
+          )
         : AuthoringDocument(
             catalog: initialCatalog!,
             entries: {
@@ -111,11 +117,8 @@ final class CollectionEditorScenario extends ChangeNotifier {
   late final AuthoredPresentationHost host;
 
   skir.ResourceId get ownedResource =>
-      example == CollectionEditorExample.directLinks
-      ? compiledInheritanceTagId
-      : resource;
-  String get field =>
-      example == CollectionEditorExample.directLinks ? "parents" : "entries";
+      example._linksResources ? compiledInheritanceTagId : resource;
+  String get field => example._linksResources ? "parents" : "entries";
   skir.DataValue get value =>
       workspace.document.resource(ownedResource)!.authoredField(field)!;
 
@@ -135,7 +138,8 @@ final class CollectionEditorScenario extends ChangeNotifier {
         ? _authoredStep(reference, title: textLiteral("Nested steps"))
         : null;
     final element = switch (example) {
-      CollectionEditorExample.directLinks =>
+      CollectionEditorExample.directLinks ||
+      CollectionEditorExample.removedLink =>
         skir.PresentationElement.wrapLinkInput(
           (skir.LinkControl.mutable()
                 ..control = control
@@ -551,7 +555,7 @@ CheckedEditorCatalog _catalog(CollectionEditorExample example) {
   );
 }
 
-AuthoringDocument _linkDocument({required bool empty}) {
+AuthoringDocument _linkDocument({required bool empty, required bool removed}) {
   final targets = [
     for (final name in ["Arrival", "Discovery"])
       Tag(
@@ -562,9 +566,13 @@ AuthoringDocument _linkDocument({required bool empty}) {
         placement: const GraphPlacement(x: 0, y: 0, width: 4, height: 1),
       ),
   ];
-  return compiledTagInheritanceDocument(
+  final document = compiledTagInheritanceDocument(
     tags: targets,
     roots: empty ? const [] : targets.map((tag) => tag.tagId).toList(),
+  );
+  if (!removed) return document;
+  return document.copyWith(
+    entries: {...document.entries}..remove(targets.last.tagId),
   );
 }
 

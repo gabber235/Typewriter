@@ -7,7 +7,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: JoinRequestApproval)
+@widgetbook.UseCase(
+  name: "Join request approval",
+  type: JoinRequestApproval,
+  path: "Organization/Joining",
+)
 Widget joinRequestApprovalUseCase(BuildContext context) {
   final roles = context.knobs.object.dropdown(
     label: "Roles",

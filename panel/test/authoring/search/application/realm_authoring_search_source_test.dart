@@ -39,6 +39,55 @@ void main() {
     expect(_Search(world, controller).titles, contains("Dragon"));
   });
 
+  group("a type filter", () {
+    final story = book("Story");
+    Future<_Search> open(String query) async {
+      final world = testWorld([
+        signedIn(ada, organization: acme),
+        realm(
+          tags: [dragon],
+          books: [story],
+          pages: [page("Intro", book: story)],
+        ),
+      ]);
+      await world.openRealmEditing();
+      final controller = world.realmSearch(query: query);
+      await pumpEventQueue();
+      return _Search(world, controller);
+    }
+
+    test("finds only resources of that type", () async {
+      final search = await open("type:book");
+      expect(search.titles, ["Story"]);
+
+      search.controller.updateQuery("type:Book missing");
+      await pumpEventQueue();
+      expect(search.titles, isEmpty);
+    });
+
+    test("finds nothing for a type that does not exist", () async {
+      final search = await open("type:Missing");
+      expect(search.titles, isEmpty);
+      expect(search.controller.snapshot.status, SearchSourceStatus.ready);
+      expect(search.reads, isEmpty);
+    });
+
+    test("offers the types the Realm has resources of", () async {
+      final search = await open("");
+      final types = await search.controller.completeSelector(
+        const SearchSelectorCompletionRequest(selectorId: "type", partial: ""),
+      );
+      expect(types.values, containsAll(["tag", "book", "page"]));
+      final some = await search.controller.completeSelector(
+        const SearchSelectorCompletionRequest(
+          selectorId: "type",
+          partial: "boo",
+        ),
+      );
+      expect(some.values, ["book"]);
+    });
+  });
+
   test("unsaved edits decide which resources are found", () async {
     final search = await _search([dragon, goblin], query: "dragon");
     search.realm.holdSaves = true;

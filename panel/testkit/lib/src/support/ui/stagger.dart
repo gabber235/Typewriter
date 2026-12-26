@@ -15,13 +15,19 @@ final class StaggerStage extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: 300,
     height: 300,
-    child: StaggerScope(
-      duration: const Duration(milliseconds: 200),
-      interval: const Duration(milliseconds: 100),
-      maxLaunchDuration: const Duration(seconds: 2),
-      curve: Curves.linear,
-      slideOffset: 0,
-      child: Stack(children: children),
+    child: CustomScrollView(
+      slivers: [
+        SliverStaggerScope(
+          duration: const Duration(milliseconds: 200),
+          interval: const Duration(milliseconds: 100),
+          maxLaunchDuration: const Duration(seconds: 2),
+          curve: Curves.linear,
+          slideOffset: 0,
+          sliver: SliverToBoxAdapter(
+            child: SizedBox(height: 300, child: Stack(children: children)),
+          ),
+        ),
+      ],
     ),
   );
 }

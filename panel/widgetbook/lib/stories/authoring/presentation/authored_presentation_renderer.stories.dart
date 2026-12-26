@@ -20,17 +20,22 @@ const _layouts = <String, Set<String>>{
     "map",
     "add_row",
     "reload",
+    "reward",
+    "route",
   },
   "Toggle": {"status", "enabled", "conditional"},
   "Tabs": {"tabs"},
   "List": {"list", "add_item"},
   "Map": {"map", "add_row"},
   "Realm action": {"reload"},
+  "Fields kept together": {"reward"},
+  "Connected cards": {"route"},
 };
 
 @widgetbook.UseCase(
   name: "Layouts and actions",
   type: PortablePresentationNodeRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget authoredPresentationInteractionUseCase(BuildContext context) {
   final layout = context.knobs.object.dropdown(
@@ -309,6 +314,8 @@ skir.PresentationNode _interactionGallery(
               ),
             ),
           ),
+        if (show("reward")) skir.AxisChild.wrapFixed(_rewardFields()),
+        if (show("route")) skir.AxisChild.wrapFixed(_questRoute()),
       ],
       layout: skir.AxisChildrenLayout(
         clipOverflow: false,
@@ -407,6 +414,244 @@ skir.PresentationNode _interactionGallery(
     contentPadding: skir.PresentationInsets.wrapAll(8),
   ),
 );
+
+/// The reward of the quest, one value of its own type, whose name and amount
+/// share one row.
+skir.PresentationNode _rewardFields() => presentationNode(
+  "authored.reward",
+  skir.PresentationElement.createNamedInput(
+    control: _controlRef(_fieldReference("reward"), "Reward"),
+    payloadPresentation: presentationNode(
+      "authored.reward.fields",
+      skir.PresentationElement.wrapChildren(
+        skir.ChildrenElement.createRow(
+          children: [
+            for (final MapEntry(key: field, value: label) in const {
+              "name": "Name",
+              "rarity": "Rarity",
+            }.entries)
+              skir.AxisChild.createFlexible(
+                child: presentationNode(
+                  "authored.reward.$field",
+                  textInputElement(
+                    skir.BindingRef(
+                      bindingId: _interactionRoot,
+                      path: editorRootPath.field("reward").field(field),
+                    ),
+                    label: label,
+                  ),
+                ),
+                flex: 1,
+                fit: skir.FlexFit.tight,
+              ),
+          ],
+          layout: skir.AxisChildrenLayout(
+            clipOverflow: false,
+            spacing: 12,
+            mainAxisAlignment: skir.MainAxisAlignment.start,
+            crossAxisAlignment: skir.CrossAxisAlignment.start,
+          ),
+        ),
+      ),
+    ),
+    appearance: null,
+    content: null,
+  ),
+);
+
+/// The route a player takes through the quest: a card for each stop, an arrow
+/// between them, a label on the arrow and a tilted stamp on the last card.
+skir.PresentationNode _questRoute() {
+  const accent = Color(0xff2f7d6b);
+  final white = presentationColor(const Color(0xffffffff));
+  skir.PresentationNode sized(
+    String id,
+    skir.PresentationNode child, {
+    required double width,
+    required double height,
+  }) => presentationNode(
+    id,
+    skir.PresentationElement.createSize(
+      child: child,
+      width: numberLiteral(width),
+      height: numberLiteral(height),
+      minimumWidth: null,
+      maximumWidth: null,
+      minimumHeight: null,
+      maximumHeight: null,
+    ),
+  );
+  skir.PresentationNode label(String id, String text, Color background) =>
+      presentationNode(
+        id,
+        skir.PresentationElement.createContainer(
+          child: presentationNode(
+            "$id.padding",
+            skir.PresentationElement.createPadding(
+              child: presentationNode(
+                "$id.text",
+                textElement(textLiteral(text), color: white),
+              ),
+              top: 4,
+              start: 8,
+              end: 8,
+              bottom: 4,
+            ),
+          ),
+          border: null,
+          backgroundColor: presentationColor(background),
+          radius: skir.PresentationRadius.small,
+          foregroundColor: null,
+          transition: null,
+          shadows: const [],
+        ),
+      );
+  skir.PresentationNode stop(
+    String id,
+    String name,
+    skir.PresentationAlignment side,
+  ) => presentationNode(
+    "authored.route.$id",
+    skir.PresentationElement.createAnchor(
+      child: sized(
+        "authored.route.$id.size",
+        presentationNode(
+          "authored.route.$id.card",
+          skir.PresentationElement.createContainer(
+            child: presentationNode(
+              "authored.route.$id.center",
+              skir.PresentationElement.createAlign(
+                child: presentationNode(
+                  "authored.route.$id.name",
+                  textElement(textLiteral(name), color: white),
+                ),
+                alignment: skir.PresentationAlignment.center,
+              ),
+            ),
+            border: null,
+            backgroundColor: presentationColor(accent),
+            radius: skir.PresentationRadius.medium,
+            foregroundColor: null,
+            transition: null,
+            shadows: const [],
+          ),
+        ),
+        width: 140,
+        height: 64,
+      ),
+      anchors: [
+        skir.PresentationAnchorPoint(
+          anchorId: id,
+          groupIds: const [],
+          alignment: side,
+          offset: null,
+          visibleIf: null,
+          exportToParent: false,
+        ),
+      ],
+    ),
+  );
+  skir.StackChild placed(
+    skir.PresentationNode child, {
+    required double top,
+    double? start,
+    double? end,
+  }) => skir.StackChild.createPositioned(
+    child: child,
+    top: presentationNumber(top),
+    start: start == null ? null : presentationNumber(start),
+    end: end == null ? null : presentationNumber(end),
+    bottom: null,
+    width: null,
+    height: null,
+    transition: null,
+  );
+  final stamp = presentationNode(
+    "authored.route.stamp",
+    skir.PresentationElement.createTransform(
+      child: label("authored.route.stamp.label", "Boss", _stampColor),
+      origin: skir.PresentationAlignment.center,
+      perspective: 0,
+      scale: null,
+      rotateX: null,
+      rotateY: null,
+      rotateZ: presentationNumber(0.03),
+      translateX: null,
+      translateY: null,
+      transition: null,
+    ),
+  );
+  return presentationNode(
+    "authored.route",
+    skir.PresentationElement.createConnectionLayer(
+      child: sized(
+        "authored.route.map",
+        presentationNode(
+          "authored.route.stops",
+          skir.PresentationElement.wrapChildren(
+            skir.ChildrenElement.createStack(
+              children: [
+                placed(
+                  stop(
+                    "village",
+                    "Village",
+                    skir.PresentationAlignment.centerEnd,
+                  ),
+                  top: 16,
+                  start: 0,
+                ),
+                placed(
+                  stop(
+                    "cave",
+                    "Crystal cave",
+                    skir.PresentationAlignment.centerStart,
+                  ),
+                  top: 104,
+                  end: 0,
+                ),
+                placed(stamp, top: 92, end: -4),
+              ],
+              alignment: null,
+            ),
+          ),
+        ),
+        width: 480,
+        height: 184,
+      ),
+      connections: [
+        skir.PresentationConnection.createConnection(
+          source: skir.PresentationAnchorSelector.wrapLocal("village"),
+          target: skir.PresentationAnchorSelector.wrapLocal("cave"),
+          path: skir.ConnectionPath.createOrthogonal(
+            bendPosition: numberLiteral(0.5),
+          ),
+          style: skir.ConnectorStyle(
+            stroke: skir.ConnectorStroke(
+              color: presentationColor(accent),
+              width: numberLiteral(2),
+            ),
+            cornerRadius: numberLiteral(8),
+            startMarker: null,
+            endMarker: skir.ConnectorEndpointMarker.createArrow(
+              size: numberLiteral(10),
+            ),
+          ),
+          markers: [
+            skir.ConnectionMarker(
+              node: label("authored.route.distance", "120 blocks", accent),
+              position: numberLiteral(0.5),
+              alignToPath: literalExpression(skir.DataValue.wrapBoolean(false)),
+              scope: skir.ConnectionExpressionScope.layer,
+            ),
+          ],
+          visibleIf: null,
+        ),
+      ],
+    ),
+  );
+}
+
+const _stampColor = Color(0xffb3402a);
 
 skir.HeaderItem _statusHeaderButton(
   String name,
@@ -529,6 +774,24 @@ AuthoringEdit _interactionDraft() {
               ),
             ),
             skir.FieldValue(
+              name: "reward",
+              value: skir.DataValue.createNamed(
+                actualType: _namedType("StoryReward"),
+                payload: skir.DataValue.createRecord(
+                  fields: [
+                    skir.FieldValue(
+                      name: "name",
+                      value: skir.DataValue.wrapStringValue("Crystal sword"),
+                    ),
+                    skir.FieldValue(
+                      name: "rarity",
+                      value: skir.DataValue.wrapStringValue("Rare"),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            skir.FieldValue(
               name: "metadata",
               value: skir.DataValue.createNamed(
                 actualType: _namedType("StoryMap"),
@@ -552,12 +815,17 @@ CheckedEditorCatalog _interactionCatalog() {
   final root = _namedType("InteractionStory").definition;
   final list = _namedType("StoryList").definition;
   final map = _namedType("StoryMap").definition;
+  final reward = _namedType("StoryReward").definition;
   final text = skir.TypeTemplate.wrapScalar(skir.ScalarKind.text);
   final fields = {
     "status": text,
     "enabled": skir.TypeTemplate.wrapScalar(skir.ScalarKind.boolean),
     "items": skir.TypeTemplate.createNamed(
       definition: list,
+      arguments: const [],
+    ),
+    "reward": skir.TypeTemplate.createNamed(
+      definition: reward,
       arguments: const [],
     ),
     "metadata": skir.TypeTemplate.createNamed(
@@ -614,6 +882,7 @@ CheckedEditorCatalog _interactionCatalog() {
               ),
           ],
         ),
+        declaredRecord(reward, fields: {"name": text, "rarity": text}),
         published(
           list,
           skir.RepresentationTemplate.createSequence(
@@ -684,6 +953,7 @@ final _interactionResource = skir.ResourceId(value: "interaction:widgetbook");
 @widgetbook.UseCase(
   name: "Resource heading",
   type: PortablePresentationNodeRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget resourceHeadingUseCase(BuildContext context) {
   return _headingStory(
@@ -701,6 +971,7 @@ Widget resourceHeadingUseCase(BuildContext context) {
 @widgetbook.UseCase(
   name: "Fitted rich text",
   type: PortablePresentationNodeRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget fittedRichTextUseCase(BuildContext context) {
   return _headingStory(context, const FittedRichText());

@@ -4,7 +4,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/story_selectable.dart";
 
-@widgetbook.UseCase(name: "Interactive grid", type: Selector)
+@widgetbook.UseCase(
+  name: "Selectable cards",
+  type: Selector,
+  path: "Building blocks/Choices",
+)
 Widget selectableUseCase(BuildContext context) {
   return Story(
     const [],
@@ -24,53 +28,65 @@ class _SelectableCard extends HookConsumerWidget {
       selectableId: selectable,
       focusNode: focusNode,
       builder: (isSelected, isFocused, isHovered) {
-        final card = AnimatedOpacity(
-          opacity: isHovered || isFocused
-              ? 0.7
-              : isSelected
-              ? 1
-              : 0.3,
+        final fillOpacity = switch ((isSelected, isHovered || isFocused)) {
+          (true, false) => 0.24,
+          (true, true) => 0.33,
+          (false, true) => 0.21,
+          (false, false) => 0.12,
+        };
+        Color readable(Color background) =>
+            selectable.color.readableOn(background, contrast: 4.9);
+        // Blend against the pane before painting so the focus shadow cannot
+        // change the contrast under the label.
+        final fill = Color.alphaBlend(
+          selectable.color.withValues(alpha: fillOpacity),
+          Surface.colorOf(context),
+        );
+        final outline = readable(fill);
+        final card = SurfaceContainer(
           duration: const Duration(milliseconds: 200),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              color: selectable.color.withValues(alpha: isSelected ? 0.8 : 0.3),
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: isFocused
-                  ? [
-                      BoxShadow(
-                        color: selectable.color.withValues(alpha: 0.5),
-                        blurRadius: 8,
-                        spreadRadius: 2,
-                      ),
-                    ]
-                  : null,
+          width: 120,
+          height: 120,
+          foregroundFor: (_, background) => readable(background),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: BorderRadius.circular(12),
+            // Always there, so selecting a card never moves its content.
+            border: Border.all(
+              width: 2,
+              color: isSelected ? outline : outline.withValues(alpha: 0),
             ),
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    isSelected ? Icons.check_circle : Icons.circle_outlined,
-                    size: 32,
-                    color: Colors.white,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    selectable.id.formatted,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      color: Colors.white,
+            boxShadow: isFocused
+                ? [
+                    BoxShadow(
+                      color: selectable.color.withValues(alpha: 0.5),
+                      blurRadius: 8,
+                      spreadRadius: 2,
+                      blurStyle: BlurStyle.outer,
                     ),
-                    textAlign: TextAlign.center,
+                  ]
+                : null,
+          ),
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  isSelected ? Icons.check_circle : Icons.circle_outlined,
+                  size: 32,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  selectable.id.formatted,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
-                ],
-              ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
           ),
         );

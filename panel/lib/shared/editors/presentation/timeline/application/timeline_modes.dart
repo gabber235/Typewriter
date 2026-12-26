@@ -16,7 +16,11 @@ class TimelineMoveMode extends InteractionMode
 
   @override
   Widget buildDisplay(BuildContext context) {
-    return ModeDisplayChip(label: "Move", color: context.colors.accent);
+    return ModeDisplayChip(
+      label: "Move",
+      color: context.colors.contentAccent,
+      backgroundColor: context.colors.accentTint,
+    );
   }
 
   @override
@@ -39,7 +43,11 @@ class TimelineMoveMode extends InteractionMode
 /// Directional keyboard shortcuts update the selected edge previews. Escape
 /// finishes the session through the timeline's commit action.
 class TimelineResizeMode extends InteractionMode
-    with ModeDisplay, ModeShortcut, DirectionalInteractionMode {
+    with
+        ModeDisplay,
+        ResizeModeDisplay,
+        ModeShortcut,
+        DirectionalInteractionMode {
   const TimelineResizeMode({required this.mode});
   final TimelineInteractionMode mode;
 
@@ -48,11 +56,6 @@ class TimelineResizeMode extends InteractionMode
 
   @override
   CommandMode get commandMode => CommandMode.resize;
-
-  @override
-  Widget buildDisplay(BuildContext context) {
-    return ModeDisplayChip(label: "Resize", color: context.colors.warning);
-  }
 
   @override
   List<ActionShortcut> getShortcuts() => [

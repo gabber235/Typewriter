@@ -7,12 +7,17 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A [FloatingButton] over page content; pressing it runs an action that
 /// ends the way the Outcome knob says.
-@widgetbook.UseCase(name: "Default", type: FloatingButton)
+@widgetbook.UseCase(
+  name: "Floating button",
+  type: FloatingButton,
+  path: "Building blocks/Buttons",
+)
 Widget floatingButtonUseCase(BuildContext context) {
   final outcome = context.knobs.actionOutcome();
-  final enabled = context.knobs.boolean(label: "Enabled");
+  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
   return Story(
     const [],
+    presses: enabled ? outcome.presses<FloatingActionButton>(1) : const [],
     at: PanelLocation.component(
       FloatingButton(
         icon: const Icon(Icons.add),

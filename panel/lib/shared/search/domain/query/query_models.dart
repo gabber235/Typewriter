@@ -157,8 +157,7 @@ class QueryParseResult {
     cursorContext: null,
   );
 
-  QueryParseResult withAdditionalIssues(Iterable<QueryParseIssue> additional) {
-    if (additional.isEmpty) return this;
+  QueryParseResult withIssues(List<QueryParseIssue> issues) {
     return QueryParseResult(
       query: query,
       queryBefore: queryBefore,
@@ -167,7 +166,7 @@ class QueryParseResult {
       expression: expression,
       tokens: tokens,
       selectors: selectors,
-      issues: [...issues, ...additional],
+      issues: issues,
       cursorContext: cursorContext,
     );
   }
@@ -198,6 +197,36 @@ class QueryParseResult {
 
   /// Cursor semantics, omitted when parsing without a cursor offset.
   final QueryCursorContext? cursorContext;
+
+  /// The problem of the selector value at the cursor that choosing one of
+  /// [suggestions] can still solve, null when there is none.
+  ///
+  /// That is a missing value, or an invalid one that starts a suggested value.
+  /// The whole value counts, also what stands after the cursor.
+  QueryParseIssue? unfinishedValueAtCursor(List<QuerySuggestion> suggestions) {
+    final cursor = cursorContext;
+    if (cursor is! SelectorValueCursorContext) return null;
+
+    final valueRange = cursor.valueRange;
+    if (valueRange == null) {
+      return issues.firstWhereOrNull(
+        (issue) =>
+            issue.code == QueryIssueCode.missingSelectorValue &&
+            issue.range == cursor.keyRange,
+      );
+    }
+
+    final value = raw.substring(valueRange.start, valueRange.end).toLowerCase();
+    final startsSuggestion = suggestions
+        .whereType<SelectorValueSuggestion>()
+        .any((suggestion) => suggestion.value.toLowerCase().startsWith(value));
+    if (!startsSuggestion) return null;
+    return issues.firstWhereOrNull(
+      (issue) =>
+          issue.code == QueryIssueCode.invalidSelectorValue &&
+          issue.range == valueRange,
+    );
+  }
 
   @override
   String toString() {

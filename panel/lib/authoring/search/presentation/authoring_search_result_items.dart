@@ -2,7 +2,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// A resource in the command palette: a card row, as the palette is a modal.
+/// A resource in the command palette.
 Widget buildAuthoringResourceSearchResultItem(SearchResultRowContext row) {
   final payload = row.result.payload;
   if (payload is! AuthoringSearchResultPayload) {
@@ -16,7 +16,7 @@ Widget buildAuthoringResourceSearchResultItem(SearchResultRowContext row) {
     resource: payload.id,
     row: row,
     role: skir.PresentationRole.resourceSearchResult,
-    density: SearchResultDensity.card,
+    density: SearchResultDensity.row,
     fallbackLabel: payload.title,
   );
 }
@@ -100,6 +100,7 @@ final class AuthoredResourceSearchResult extends HookWidget {
         row: row,
         density: density,
         title: fallbackLabel,
+        available: false,
         leading: const Icon(Icons.link_off),
         kindLabel: kindLabel ?? "unavailable",
         footer: footer,

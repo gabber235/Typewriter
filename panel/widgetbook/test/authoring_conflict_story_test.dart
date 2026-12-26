@@ -4,6 +4,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/authoring/presentation/authoring_conflict.stories.dart";
+import "package:widgetbook_workspace/stories/authoring/presentation/realm_editing_review.stories.dart";
 import "package:widgetbook_workspace/stories/authoring/presentation/retained_rename.dart";
 
 import "support/stories.dart";
@@ -15,7 +16,7 @@ void main() {
       tester,
     ) async {
       final panel = await tester.pumpStory(
-        authoringConflictComparisonUseCase,
+        realmEditingReviewUseCase,
         knobs: {"Saved Realm": "Renamed elsewhere"},
         run: const Duration(seconds: 2),
       );
@@ -38,7 +39,7 @@ void main() {
     tester,
   ) async {
     final panel = await tester.pumpStory(
-      authoringConflictComparisonUseCase,
+      realmEditingReviewUseCase,
       knobs: {"Saved Realm": "Renamed twice elsewhere"},
       run: const Duration(seconds: 2),
     );
@@ -60,7 +61,7 @@ void main() {
     tester,
   ) async {
     final panel = await tester.pumpStory(
-      authoringConflictComparisonUseCase,
+      realmEditingReviewUseCase,
       knobs: {"Saved Realm": "Removed elsewhere"},
       run: const Duration(seconds: 2),
     );
@@ -77,7 +78,7 @@ void main() {
 
   testWidgets("a name cleared elsewhere compares as Unfilled", (tester) async {
     final panel = await tester.pumpStory(
-      authoringConflictComparisonUseCase,
+      realmEditingReviewUseCase,
       knobs: {"Saved Realm": "Name cleared elsewhere"},
       run: const Duration(seconds: 2),
     );

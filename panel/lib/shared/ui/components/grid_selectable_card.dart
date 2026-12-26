@@ -139,12 +139,7 @@ class GridSelectableCard extends StatelessWidget {
                   title,
                   maxLines: 3,
                   overflow: .ellipsis,
-                  style:
-                      titleStyle ??
-                      Theme.of(context).textTheme.titleMedium!.copyWith(
-                        fontSize: 16,
-                        fontVariations: [.weight(600)],
-                      ),
+                  style: titleStyle ?? Theme.of(context).textTheme.titleMedium,
                 ),
               ),
             ),
@@ -191,12 +186,8 @@ class _Badge extends StatelessWidget {
       ),
       child: Text(
         label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall!.copyWith(
-          fontSize: 11,
-          letterSpacing: 0.7,
-          fontVariations: [.weight(700)],
-          color: isSelected ? color : onColor,
-        ),
+        style: Theme.of(context).textTheme.labelSmall!
+            .copyWith(letterSpacing: 0.7, color: isSelected ? color : onColor),
       ),
     );
   }

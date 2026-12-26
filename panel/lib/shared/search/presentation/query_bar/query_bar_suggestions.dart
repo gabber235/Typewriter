@@ -3,9 +3,38 @@ part of "query_bar.dart";
 /// The name assistive technology reads for the open suggestion list.
 const querySuggestionsSemanticLabel = "Query suggestions";
 
+/// Names the selector whose values make up all [suggestions], such as "Type"
+/// for `type:`. Null when the list holds anything else, so each suggestion has
+/// to name its own kind.
+String? _suggestionHeading(
+  List<QuerySuggestion> suggestions,
+  List<QuerySelectorDefinition> selectors,
+) {
+  final selectorIds = {
+    for (final suggestion in suggestions)
+      switch (suggestion) {
+        SelectorValueSuggestion(:final selectorId) => selectorId,
+        SelectorKeySuggestion() || OperatorSuggestion() => null,
+      },
+  };
+  final selectorId = selectorIds.singleOrNull;
+  if (selectorId == null) return null;
+
+  final key = selectors
+      .whereType<KeyValueSelectorDefinition>()
+      .firstWhereOrNull((selector) => selector.id == selectorId)
+      ?.key;
+  // A symbol such as `#` has no name of its own.
+  final name = key?.replaceAll(RegExp(r"[^\p{L}\p{N}]+$", unicode: true), "");
+  return (name?.nullIfEmpty ?? selectorId).titleCase();
+}
+
+/// Shows [suggestions] under [heading], or with the kind of each suggestion
+/// beside it when there is no heading.
 Widget _buildSuggestionPanel({
   required BuildContext context,
   required List<QuerySuggestion> suggestions,
+  required String? heading,
   required String? warning,
   required int? activeSuggestionIndex,
   required ValueChanged<QuerySuggestion> onTapSuggestion,
@@ -24,56 +53,84 @@ Widget _buildSuggestionPanel({
         vertical: context.spacing.space1,
       );
 
-  final elevation = menuStyle.elevation?.resolve(states) ?? 1;
   final backgroundColor =
       menuStyle.backgroundColor?.resolve(states) ?? theme.colorScheme.surface;
 
   return Material(
     key: ValueKey(suggestions.key),
-    elevation: elevation,
     color: backgroundColor,
     shape: shape,
     clipBehavior: Clip.antiAlias,
-    child: Padding(
-      padding: padding,
-      child: Semantics(
-        label: querySuggestionsSemanticLabel,
-        container: true,
-        explicitChildNodes: true,
-        child: ListView.builder(
-          shrinkWrap: true,
-          itemCount: suggestions.length + (warning == null ? 0 : 1),
-          itemBuilder: (context, index) {
-            if (warning != null && index == suggestions.length) {
-              return Padding(
-                padding: EdgeInsets.all(context.spacing.space2),
-                child: Text(
-                  warning,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.tertiary,
+    child: Semantics(
+      label: querySuggestionsSemanticLabel,
+      container: true,
+      explicitChildNodes: true,
+      child: Padding(
+        padding: padding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (heading != null)
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.space2,
+                  vertical: context.spacing.space1,
+                ),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    heading,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: context.colors.contentSecondary,
+                    ),
                   ),
                 ),
-              );
-            }
-            final suggestion = suggestions[index];
-            final isActive = activeSuggestionIndex == index;
-
-            return MouseRegion(
-              onEnter: (_) => onHoverIndex(index),
-              child: MenuItemButton(
-                style: _suggestionItemStyle(context, isActive: isActive),
-                trailingIcon: Text(
-                  _suggestionTypeLabel(suggestion),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                requestFocusOnHover: false,
-                onPressed: () => onTapSuggestion(suggestion),
-                child: Text(suggestion.label, overflow: TextOverflow.ellipsis),
               ),
-            );
-          },
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: suggestions.length + (warning == null ? 0 : 1),
+                itemBuilder: (context, index) {
+                  if (warning != null && index == suggestions.length) {
+                    return Padding(
+                      padding: EdgeInsets.all(context.spacing.space2),
+                      child: Text(
+                        warning,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: context.colors.contentWarning,
+                        ),
+                      ),
+                    );
+                  }
+                  final suggestion = suggestions[index];
+                  final isActive = activeSuggestionIndex == index;
+
+                  return MouseRegion(
+                    onEnter: (_) => onHoverIndex(index),
+                    child: MenuItemButton(
+                      style: _suggestionItemStyle(context, isActive: isActive),
+                      trailingIcon: heading != null
+                          ? null
+                          : Text(
+                              _suggestionTypeLabel(suggestion),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                      requestFocusOnHover: false,
+                      onPressed: () => onTapSuggestion(suggestion),
+                      child: Text(
+                        suggestion.label,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     ),

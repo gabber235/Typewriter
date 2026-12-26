@@ -8,7 +8,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The choices of a reference field: a compatible page, an incompatible one
 /// with its reason, and creating a new target.
-@widgetbook.UseCase(name: "Reference choices", type: ReferencePickerCandidate)
+@widgetbook.UseCase(
+  name: "Reference picker",
+  type: ReferencePickerCandidate,
+  path: "Search/Pickers",
+)
 Widget referencePickerUseCase(BuildContext context) {
   final incompatible = context.knobs.boolean(
     label: "Incompatible destination",
@@ -59,8 +63,9 @@ Widget referencePickerUseCase(BuildContext context) {
 /// Creating an Entry whose required Page and Book the user picks or creates
 /// on the way, in a Realm that already holds a compatible Page or none.
 @widgetbook.UseCase(
-  name: "Required reference creation",
+  name: "Creating with a required reference",
   type: ResourceCreationSession,
+  path: "Inspector/Actions",
 )
 Widget resourceCreationFlowUseCase(BuildContext context) {
   final existing = context.knobs.boolean(label: "Compatible current page");

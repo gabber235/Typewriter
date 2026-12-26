@@ -8,28 +8,57 @@ import "package:widgetbook_workspace/data/features/topology.dart";
 import "package:widgetbook_workspace/stories/features/members/membership_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: ServicesPage)
+/// The services page of Acme: the graph of its services, hosts, Realms and
+/// engines, the input that binds a new service and the inspector of what is
+/// selected.
+///
+/// The registration token input refuses an invalid token before it is sent; a
+/// valid one (`ABCDE12345`) adds a service to the graph, slowly or with a
+/// failure. Every service, host, Realm and engine to select is listed by what
+/// it is and the state it is in.
+@widgetbook.UseCase(
+  name: "Services page",
+  type: ServicesPage,
+  path: "Organization/Services",
+)
 Widget servicesPageUseCase(BuildContext context) {
   final scenario = completeTopologyScenario();
-  const unreachable = "The services backend is unreachable";
+  final topology = scenario.topology;
+  final singleHost = _singleHost(scenario);
+  final answers = context.knobs.object.dropdown(
+    label: "New service",
+    options: const ["Added at once", "Added slowly", "Refused"],
+    initialOption: "Added at once",
+  );
+  final refusal = answers == "Refused"
+      ? StateError("The registration token is unknown")
+      : null;
+  final unreachable = StateError("The services backend is unreachable");
   return Story([
     signedIn(ada, organization: acme),
+    if (answers == "Added slowly") latency(const Duration(seconds: 3)),
     ...context.knobs.traits("Services", {
       "Complete": [
         servicesService(
           services: scenario.services,
-          topology: scenario.topology,
+          topology: topology,
+          commandFailure: refusal,
         ),
       ],
-      "No services": [servicesService()],
-      "Services loading": [
-        servicesService(services: null, topology: scenario.topology),
+      "Single host": [
+        servicesService(
+          services: singleHost.services,
+          topology: singleHost.topology,
+          commandFailure: refusal,
+        ),
       ],
+      "No services": [servicesService(commandFailure: refusal)],
+      "Services loading": [servicesService(services: null, topology: topology)],
       "Services failing": [
         servicesService(
           services: null,
-          topology: scenario.topology,
-          failure: StateError(unreachable),
+          topology: topology,
+          failure: unreachable,
         ),
       ],
       "Topology loading": [
@@ -39,28 +68,12 @@ Widget servicesPageUseCase(BuildContext context) {
         servicesService(
           services: scenario.services,
           topologyArrives: false,
-          failure: StateError(unreachable),
+          failure: unreachable,
         ),
       ],
     }),
-    ...context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
-  ], at: _servicesRoute);
-}
-
-/// The services page with one node of the complete topology selected, so the
-/// inspector shows it; every service, host, Realm and engine is listed by
-/// what it is and the state it is in.
-@widgetbook.UseCase(name: "Inspector", type: ServicesPage)
-Widget servicesInspectorUseCase(BuildContext context) {
-  final scenario = completeTopologyScenario();
-  final topology = scenario.topology;
-  return Story([
-    signedIn(ada, organization: acme),
-    servicesService(services: scenario.services, topology: topology),
     ...context.knobs.traits("Selected", {
+      "Nothing": const [],
       for (final service in scenario.services)
         "Service ${service.name}, ${service.state?.status == skir.ServiceStatus.online ? "online" : "offline"}":
             [
@@ -81,77 +94,35 @@ Widget servicesInspectorUseCase(BuildContext context) {
               selected([EngineInstanceIdentifier(engine.engineId)]),
             ],
     }),
-  ], at: _servicesRoute);
+    ...context.knobs.traits("Window", {
+      "Desktop": const [],
+      "Compact": const [compact],
+    }),
+  ], at: PanelLocation.route(organizationPage(const ServicesRoute())));
 }
 
-/// How the inspector story names [host] among the resources it can select.
+/// How the story names [host] among the resources it can select.
 String hostOption(skir.ServiceHost host) =>
     "Host ${host.hostId.id}, ${hostRuntimeStatusLabel(host.state.status)}";
 
-/// The registration token input on the services page, where it binds a new
-/// service: an invalid token is refused before it is sent, a valid one
-/// (`ABCDE12345`) adds a service to the graph, slowly or with a failure.
-@widgetbook.UseCase(name: "Default", type: RegistrationTokenInput)
-Widget registrationTokenInputUseCase(BuildContext context) {
-  final answers = context.knobs.object.dropdown(
-    label: "Service answers",
-    options: const ["At once", "Slowly", "With a failure"],
-    initialOption: "At once",
-  );
-  return Story([
-    signedIn(ada, organization: acme),
-    servicesService(
-      commandFailure: answers == "With a failure"
-          ? StateError("The registration token is unknown")
-          : null,
-    ),
-    if (answers == "Slowly") latency(const Duration(seconds: 3)),
-  ], at: _servicesRoute);
-}
-
-/// The services graph on its own, over the topology it is handed.
-@widgetbook.UseCase(name: "Default", type: ServicesGraph)
-Widget servicesGraphUseCase(BuildContext context) {
-  final scenario = completeTopologyScenario();
-  final first = scenario.topology.hosts.first;
-  final graphs = {
-    "Complete": scenario,
-    "Single host": TopologyScenario(
-      topology: skir.OrganizationTopologySnapshot(
-        hosts: [first],
-        realms: [
-          for (final realm in scenario.topology.realms)
-            if (realm.ownerHost.id == first.hostId) realm,
-        ],
-        engines: [
-          for (final engine in scenario.topology.engines)
-            if (engine.ownerHost.id == first.hostId) engine,
-        ],
-      ),
-      services: [
-        for (final service in scenario.services)
-          if (service.serviceId == first.serviceId) service,
+/// The first host of [scenario] with what runs on it.
+TopologyScenario _singleHost(TopologyScenario scenario) {
+  final host = scenario.topology.hosts.first;
+  return TopologyScenario(
+    topology: skir.OrganizationTopologySnapshot(
+      hosts: [host],
+      realms: [
+        for (final realm in scenario.topology.realms)
+          if (realm.ownerHost.id == host.hostId) realm,
+      ],
+      engines: [
+        for (final engine in scenario.topology.engines)
+          if (engine.ownerHost.id == host.hostId) engine,
       ],
     ),
-    "Empty": TopologyScenario(
-      topology: skir.OrganizationTopologySnapshot.defaultInstance,
-      services: const [],
-    ),
-  };
-  final graph = context.knobs.object.dropdown(
-    label: "Graph",
-    options: graphs.keys.toList(),
-    initialOption: "Complete",
-  );
-  final shown = graphs[graph]!;
-  return Story(
-    [signedIn(ada, organization: acme)],
-    at: PanelLocation.component(
-      ServicesGraph(services: shown.services, topology: shown.topology),
-    ),
+    services: [
+      for (final service in scenario.services)
+        if (service.serviceId == host.serviceId) service,
+    ],
   );
 }
-
-final _servicesRoute = PanelLocation.route(
-  organizationPage(const ServicesRoute()),
-);

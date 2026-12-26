@@ -97,6 +97,83 @@ void main() {
     expect(field.blurs, 1);
   });
 
+  for (final (mode, message) in [
+    (ThemeMode.light, const Color(0xFFBB2535)),
+    (ThemeMode.dark, const Color(0xFFFF5252)),
+  ]) {
+    testWidgets("the error message is readable in ${mode.name} mode", (
+      tester,
+    ) async {
+      const danger = Color(0xFFFF5252);
+      await tester.pumpPanel(
+        [if (mode == ThemeMode.dark) dark],
+        at: PanelLocation.component(
+          SizedBox(
+            width: 400,
+            child: ValidatedTextField<int>(
+              value: 7,
+              semanticLabel: "Amount",
+              serialize: (draft) =>
+                  int.tryParse(draft) ??
+                  (throw const FormatException("Enter a whole number")),
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.bySemanticsLabel("Amount"), "invalid");
+      await tester.pumpAndSettle();
+
+      Color? painted(String text) => tester.paragraphOf(text).text.style?.color;
+      expect(painted("Enter a whole number"), isSameColorAs(message));
+      final caret = tester.widget<EditableText>(find.byType(EditableText));
+      expect(caret.cursorColor, isSameColorAs(danger));
+      expect(
+        tester.widget<Icones>(find.byType(Icones)).color,
+        isSameColorAs(danger),
+      );
+      final decoration = tester
+          .widget<InputDecorator>(find.byType(InputDecorator))
+          .decoration;
+      expect(decoration.errorBorder?.borderSide.color, isSameColorAs(danger));
+      expect(
+        decoration.focusedErrorBorder?.borderSide.color,
+        isSameColorAs(danger),
+      );
+    });
+  }
+
+  for (final (mode, success) in [
+    (ThemeMode.light, const Color(0xFF267B42)),
+    (ThemeMode.dark, const Color(0xFF78DA9B)),
+  ]) {
+    testWidgets("a valid draft is confirmed readably in ${mode.name} mode", (
+      tester,
+    ) async {
+      await tester.pumpPanel(
+        [if (mode == ThemeMode.dark) dark],
+        at: PanelLocation.component(
+          SizedBox(
+            width: 400,
+            child: ValidatedTextField<int>(
+              value: 7,
+              name: "amount",
+              keepValidVisibleWhileFocused: true,
+              serialize: int.parse,
+              formatted: (value) => "$value coins",
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(EditableText), "9");
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.paragraphOf("7 coins").text.style?.color,
+        isSameColorAs(success),
+      );
+    });
+  }
+
   for (final replacement in <int?>[9, null]) {
     testWidgets(
       "a focused field synchronizes external ${replacement == null ? "reset" : "replacement"} immediately",

@@ -2,29 +2,29 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// Asynchronous states a selector can be opened from.
 enum SelectorStoryState { loaded, loading, failed }
 
-@widgetbook.UseCase(name: "Searchable sections", type: SelectorPopup)
-Widget selectorPopupUseCase(BuildContext context) =>
-    _selectorStory(context, withSelection: false);
-
-@widgetbook.UseCase(name: "Current selection", type: SelectorPopupWithSelection)
-Widget selectorPopupWithSelectionUseCase(BuildContext context) =>
-    _selectorStory(context, withSelection: true);
-
-Widget _selectorStory(BuildContext context, {required bool withSelection}) {
+@widgetbook.UseCase(
+  name: "Selector popup",
+  type: SelectorPopup,
+  path: "Building blocks/Choices",
+)
+Widget selectorPopupUseCase(BuildContext context) {
   final state = context.knobs.object.dropdown(
     label: "Choices",
     options: SelectorStoryState.values,
     initialOption: SelectorStoryState.loaded,
-    labelBuilder: (state) => state.name,
+    labelBuilder: (state) => state.name.formatted,
   );
   final longNames = context.knobs.boolean(label: "Long names");
+  final withSelection = context.knobs.boolean(label: "Loads its selection");
   return Story(
     const [],
+    presses: context.knobs.startsOpen([Press.first<SelectorPopupStory>()]),
     at: PanelLocation.component(
       SelectorPopupStory(
         state: state,
@@ -128,7 +128,7 @@ class SelectorPopupStory extends HookWidget {
   }
 }
 
-class _BookMenu extends HookWidget {
+class _BookMenu extends StatelessWidget {
   const _BookMenu({
     required this.books,
     required this.selected,
@@ -140,41 +140,22 @@ class _BookMenu extends HookWidget {
   final void Function(_StoryBook) onSelect;
 
   @override
-  Widget build(BuildContext context) {
-    final query = useState("");
-    final matches = books
-        .where(
-          (book) =>
-              book.title.toLowerCase().contains(query.value.toLowerCase()),
-        )
-        .toList();
-    final sections = matches.groupListsBy((book) => book.section);
-    return SizedBox(
-      width: 320,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SelectorSearchField(searchQuery: query, hintText: "Search books"),
-          if (matches.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text("No books match"),
-            ),
-          for (final section in sections.entries) ...[
-            SelectorSectionHeader(title: section.key),
+  Widget build(BuildContext context) => SelectorMenu(
+    searchHint: "Search books",
+    sections: [
+      for (final section in books.groupListsBy((book) => book.section).entries)
+        SelectorSection(
+          title: section.key,
+          entries: [
             for (final book in section.value)
-              ListTile(
-                dense: true,
-                selected: book.id == selected?.id,
-                leading: Icon(Icons.menu_book, color: book.color),
-                title: Text(book.title),
-                onTap: () => onSelect(book),
+              SelectorEntry(
+                label: book.title,
+                icon: Icon(Icons.menu_book, color: book.color),
+                checked: book.id == selected?.id,
+                onSelected: () => onSelect(book),
               ),
           ],
-          const SizedBox(height: 8),
-        ],
-      ),
-    );
-  }
+        ),
+    ],
+  );
 }

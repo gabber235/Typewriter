@@ -102,6 +102,9 @@ class MultiselectDropdown<T extends Object> extends HookWidget {
 /// The chip does not own selection or remove itself. [onDelete] is the caller's
 /// opportunity to propose a new selection when its delete action is activated;
 /// pass null when the value must remain present.
+///
+/// [color] identifies the value. It tints the chip, while the label and delete
+/// icon keep its hue and stay readable on the tinted field.
 class SmallChip extends HookWidget {
   const SmallChip({
     required this.label,
@@ -116,6 +119,11 @@ class SmallChip extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tint = color.withValues(alpha: 0.15);
+    final foreground = color.readableOn(
+      Color.alphaBlend(tint, inputFillOf(context)),
+      contrast: identityTextContrast,
+    );
     return Container(
       padding: onDelete != null
           ? EdgeInsets.only(left: context.spacing.space2)
@@ -124,8 +132,10 @@ class SmallChip extends HookWidget {
               vertical: context.spacing.space1,
             ),
       decoration: ShapeDecoration(
-        shape: StadiumBorder(side: BorderSide(color: color)),
-        color: color.withValues(alpha: 0.15),
+        shape: StadiumBorder(
+          side: BorderSide(color: color.withValues(alpha: 0.45)),
+        ),
+        color: tint,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -133,12 +143,8 @@ class SmallChip extends HookWidget {
         children: [
           Text(
             label,
-            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-              color: color,
-              fontSize: 12,
-              fontVariations: [FontVariation.weight(500)],
-              height: 1.2,
-            ),
+            style: Theme.of(context).textTheme.chipLabel!
+                .copyWith(color: foreground),
           ),
           if (onDelete != null)
             InkWell(
@@ -149,7 +155,7 @@ class SmallChip extends HookWidget {
                   horizontal: context.spacing.space2,
                   vertical: context.spacing.space1,
                 ),
-                child: Icon(Icons.close, size: 13, color: color),
+                child: Icon(Icons.close, size: 13, color: foreground),
               ),
             ),
         ],

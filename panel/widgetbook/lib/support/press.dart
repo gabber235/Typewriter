@@ -1,0 +1,234 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// What a story presses for the person looking at it, so what a control opens
+/// shows at once.
+///
+/// It is a real click on the real control: the story waits until the control
+/// is there and holds still, and then presses it.
+final class Press {
+  /// Presses the control that reads [label], as its text, its tooltip or its
+  /// spoken name.
+  Press.on(String label, {this.right = false})
+    : name = label,
+      _skipped = 0,
+      _typed = null,
+      _scroll = null,
+      _matches = ((widget) => switch (widget) {
+        Text(:final data) => data == label,
+        Tooltip(:final message) => message == label,
+        Semantics(:final properties) => properties.label == label,
+        _ => false,
+      });
+
+  /// Types [text], a letter at a time, over what the input that has the
+  /// keyboard holds.
+  Press.typing(String text)
+    : name = "an input to type $text in",
+      right = false,
+      _skipped = 0,
+      _typed = text,
+      _scroll = null,
+      _matches = ((_) => false);
+
+  Press._(
+    this.name,
+    this._matches,
+    this._skipped, {
+    this.right = false,
+    this._scroll,
+  }) : _typed = null;
+
+  /// Turns the mouse wheel over the first [T] on screen, [by] down.
+  static Press scrolling<T extends Widget>(double by) =>
+      Press._("$T", (widget) => widget is T, 0, scroll: by);
+
+  /// Presses the first [T] on screen.
+  static Press first<T extends Widget>({bool right = false}) =>
+      Press._("$T", (widget) => widget is T, 0, right: right);
+
+  /// Presses each of the first [count] [T]s on screen.
+  static List<Press> each<T extends Widget>(int count) => [
+    for (var index = 0; index < count; index++)
+      Press._("$T ${index + 1}", (widget) => widget is T, index),
+  ];
+
+  /// What the story presses.
+  final String name;
+
+  /// Whether it presses the right mouse button.
+  final bool right;
+
+  final bool Function(Widget widget) _matches;
+  final int _skipped;
+  final String? _typed;
+  final double? _scroll;
+
+  /// The box this presses below [root], or null while it is not on screen.
+  RenderBox? _targetIn(Element root) {
+    RenderBox? found;
+    var toSkip = _skipped;
+    void visit(Element element) {
+      if (found != null) return;
+      if (_matches(element.widget)) {
+        final box = element.findRenderObject();
+        if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
+          if (toSkip == 0) {
+            found = box;
+          } else {
+            toSkip--;
+          }
+          return;
+        }
+      }
+      element.debugVisitOnstageChildren(visit);
+    }
+
+    root.debugVisitOnstageChildren(visit);
+    return found;
+  }
+}
+
+/// Makes [presses] in order as soon as [child] can take them.
+class PressedAtStart extends StatefulWidget {
+  const PressedAtStart({required this.presses, required this.child, super.key});
+
+  final List<Press> presses;
+  final Widget child;
+
+  @override
+  State<PressedAtStart> createState() => PressedAtStartState();
+}
+
+class PressedAtStartState extends State<PressedAtStart> {
+  /// Separates these clicks from the mouse of the person looking.
+  static const _device = 0x5709;
+
+  late final _waiting = [...widget.presses];
+  Offset? _lastSeen;
+
+  /// How many letters of the text being typed are in the input.
+  int _typed = 0;
+
+  /// The presses still to make, because their control is not there yet.
+  List<Press> get waiting => List.unmodifiable(_waiting);
+
+  @override
+  void initState() {
+    super.initState();
+    _checkNextFrame();
+  }
+
+  void _checkNextFrame() {
+    if (_waiting.isEmpty) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) _pressWhenReady();
+      })
+      ..scheduleFrame();
+  }
+
+  void _pressWhenReady() {
+    final press = _waiting.first;
+    if (press._typed case final text?) {
+      if (_type(text.substring(0, _typed + 1))) _typed++;
+      if (_typed == text.length) {
+        _waiting.removeAt(0);
+        _typed = 0;
+      }
+      _checkNextFrame();
+      return;
+    }
+    final target = press._targetIn(context as Element);
+    final center = target?.localToGlobal(target.size.center(Offset.zero));
+    final holdsStill = center != null && center == _lastSeen;
+    _lastSeen = center;
+    if (holdsStill && _takesPresses(target!, center)) {
+      _waiting.removeAt(0);
+      _lastSeen = null;
+      if (press._scroll case final by?) {
+        _scroll(center, by);
+      } else {
+        _click(center, press.right ? kSecondaryButton : kPrimaryButton);
+      }
+    }
+    _checkNextFrame();
+  }
+
+  /// Makes [text] what the input holds, or returns false while no input has the keyboard.
+  bool _type(String text) {
+    final input = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (input == null) return false;
+    input.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+      SelectionChangedCause.keyboard,
+    );
+    return true;
+  }
+
+  bool _takesPresses(RenderBox target, Offset position) {
+    final hit = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(
+      hit,
+      position,
+      View.of(context).viewId,
+    );
+    return hit.path.any((entry) {
+      final hitTarget = entry.target;
+      if (hitTarget is! RenderObject) return false;
+      for (RenderObject? node = hitTarget; node != null; node = node.parent) {
+        if (identical(node, target)) return true;
+      }
+      return false;
+    });
+  }
+
+  void _scroll(Offset position, double by) =>
+      GestureBinding.instance.handlePointerEvent(
+        PointerScrollEvent(
+          viewId: View.of(context).viewId,
+          device: _device,
+          position: position,
+          scrollDelta: Offset(0, by),
+        ),
+      );
+
+  void _click(Offset position, int buttons) {
+    final viewId = View.of(context).viewId;
+    final pointer = _nextPointer++;
+    for (final event in [
+      PointerDownEvent(
+        viewId: viewId,
+        pointer: pointer,
+        device: _device,
+        kind: PointerDeviceKind.mouse,
+        position: position,
+        buttons: buttons,
+      ),
+      PointerUpEvent(
+        viewId: viewId,
+        pointer: pointer,
+        device: _device,
+        kind: PointerDeviceKind.mouse,
+        position: position,
+      ),
+      // The mouse leaves again, so no tooltip or hover stays behind.
+      PointerRemovedEvent(
+        viewId: viewId,
+        device: _device,
+        kind: PointerDeviceKind.mouse,
+        position: position,
+      ),
+    ]) {
+      GestureBinding.instance.handlePointerEvent(event);
+    }
+  }
+
+  static int _nextPointer = 0x57090000;
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

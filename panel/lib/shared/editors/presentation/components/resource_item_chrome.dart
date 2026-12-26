@@ -46,7 +46,7 @@ class ResourceItemChrome extends StatelessWidget {
           ? TextAlign.center
           : TextAlign.start,
       style: context.theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: interaction.routed ? FontWeight.w600 : null,
+        fontVariations: interaction.routed ? const [.weight(500)] : null,
       ),
     );
     final content = switch (density) {

@@ -104,7 +104,7 @@ final class _AuthoredTypeArgumentEditorState
                   child: Text(
                     error,
                     style: context.theme.textTheme.bodyMedium?.copyWith(
-                      color: context.colors.danger,
+                      color: context.colors.contentDanger,
                     ),
                   ),
                 ),

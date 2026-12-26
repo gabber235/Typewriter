@@ -238,7 +238,7 @@ final class Panel {
     final user = _user ?? (throw StateError("nobody is signed in"));
     final ends = _providerSessionEnds;
     await _tap(await _control(user));
-    await _tap(await _control("Logout"));
+    await _tap(await _control("Sign out"));
     _user = null;
     await expectVisible("Sign in");
     expect(

@@ -89,6 +89,7 @@ class Selector extends HookConsumerWidget {
     final controller = useMenuController();
     final anchorKey = useGlobalKey();
     final pendingContextPosition = useState<Offset?>(null);
+    final contextThroughKeyboard = useRef(false);
     final contextTargets = useState<List<SelectableIdentifier>?>(null);
     final selection = ref.watch(selectionProvider);
     final selected = ref.watch(selectedProvider);
@@ -108,12 +109,16 @@ class Selector extends HookConsumerWidget {
       return null;
     }, [focusNode, onFocusChange]);
 
-    void activateContext(Offset globalPosition) {
+    void activateContext(
+      Offset globalPosition, {
+      bool throughKeyboard = false,
+    }) {
       if (!ref.read(selectionProvider).contains(selectableId)) {
         ref.read(selectionProvider.notifier).selectAll([selectableId]);
       }
       contextTargets.value = List.of(ref.read(selectionProvider));
       focusNode.requestFocus();
+      contextThroughKeyboard.value = throughKeyboard;
       pendingContextPosition.value = globalPosition;
     }
 
@@ -148,7 +153,12 @@ class Selector extends HookConsumerWidget {
         if (selected.hasError || operations.isEmpty) return;
         final anchor = anchorKey.currentContext?.findRenderObject();
         if (anchor is! RenderBox || !anchor.attached) return;
-        controller.open(position: anchor.globalToLocal(position));
+        final local = anchor.globalToLocal(position);
+        if (contextThroughKeyboard.value) {
+          ContextMenuRegion.openWithKeyboard(controller, position: local);
+        } else {
+          controller.open(position: local);
+        }
       });
       return () => active = false;
     }, [pendingContextPosition.value, selection, selected, source]);
@@ -177,7 +187,6 @@ class Selector extends HookConsumerWidget {
           selected: isSelected,
           child: ContextMenuRegion(
             key: anchorKey,
-            childFocusNode: focusNode,
             onClose: () => contextTargets.value = null,
             items: selectionOperationMenuItems(operations, ref),
             enableGestures: false,
@@ -221,6 +230,7 @@ class Selector extends HookConsumerWidget {
                             anchor.localToGlobal(
                               anchor.size.center(Offset.zero),
                             ),
+                            throughKeyboard: true,
                           );
                         }
                       },

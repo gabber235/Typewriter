@@ -325,6 +325,6 @@ extension on LocalWorkScope {
 Widget _diagnostic(BuildContext context, String message) => Text(
   message,
   style: context.theme.textTheme.bodyMedium?.copyWith(
-    color: context.colors.danger,
+    color: context.colors.contentDanger,
   ),
 );

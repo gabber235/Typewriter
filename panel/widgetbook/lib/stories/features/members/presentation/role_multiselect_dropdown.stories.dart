@@ -7,7 +7,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: RoleMultiselectDropdown)
+@widgetbook.UseCase(
+  name: "Role dropdown",
+  type: RoleMultiselectDropdown,
+  path: "Organization/Members",
+)
 Widget roleMultiselectDropdownUseCase(BuildContext context) {
   final many = [
     ...storyRoles,

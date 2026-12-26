@@ -24,7 +24,11 @@ ActionShortcut _action(
 /// The [ActionRow] of a selected resource: its actions with their shortcuts,
 /// highest priority on the right; in a narrow window the lowest priority
 /// actions are dropped first.
-@widgetbook.UseCase(name: "Default", type: ActionRow)
+@widgetbook.UseCase(
+  name: "Action row",
+  type: ActionRow,
+  path: "Building blocks/Buttons",
+)
 Widget actionRowUseCase(BuildContext context) {
   final shortcuts = [
     _action(

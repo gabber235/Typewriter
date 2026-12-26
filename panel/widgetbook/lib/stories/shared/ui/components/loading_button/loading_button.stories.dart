@@ -8,13 +8,18 @@ import "package:widgetbook_workspace/support/story.dart";
 /// Every style of [LoadingButton] side by side; pressing one runs an action
 /// that ends the way the Outcome knob says, so idle, busy and failed states
 /// can be clicked through.
-@widgetbook.UseCase(name: "Default", type: LoadingButton)
+@widgetbook.UseCase(
+  name: "Loading button",
+  type: LoadingButton,
+  path: "Building blocks/Buttons",
+)
 Widget loadingButtonUseCase(BuildContext context) {
   final outcome = context.knobs.actionOutcome();
-  final enabled = context.knobs.boolean(label: "Enabled");
+  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
   final onPressed = enabled ? outcome.run : null;
   return Story(
     const [],
+    presses: enabled ? outcome.presses<LoadingButton>(6) : const [],
     at: PanelLocation.component(
       Wrap(
         spacing: 16,

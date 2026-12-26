@@ -27,7 +27,7 @@ ThemeData applyComponentThemes(
     ),
     filled: true,
     hoverColor: colors.shadow.withValues(alpha: 0.1),
-    errorStyle: base.textTheme.bodySmall?.copyWith(color: colors.danger),
+    errorStyle: base.textTheme.bodySmall?.copyWith(color: colors.contentDanger),
     hintStyle: base.textTheme.bodyLarge?.copyWith(
       color: colors.contentPrimary.withValues(alpha: 0.6),
     ),
@@ -40,23 +40,38 @@ ThemeData applyComponentThemes(
       borderRadius: shapes.mediumBorderRadius,
       borderSide: BorderSide(color: colors.danger, width: 2),
     ),
-    helperStyle: base.textTheme.bodySmall?.copyWith(
-      color: colors.contentDisabled,
-      fontVariations: [.weight(300)],
-      fontStyle: .italic,
-      letterSpacing: 0.3,
+    helperStyle: WidgetStateTextStyle.resolveWith(
+      (values) => (base.textTheme.bodySmall ?? const TextStyle()).copyWith(
+        color: values.contains(WidgetState.disabled)
+            ? colors.contentDisabled
+            : colors.contentHelper,
+        fontStyle: .italic,
+        letterSpacing: 0.3,
+      ),
     ),
   );
-  ButtonStyle button(Color foreground) => ButtonStyle(
+  ButtonStyle button(Color foreground, {Color? overlay}) => ButtonStyle(
     foregroundColor: WidgetStateProperty.resolveWith(
       (values) => values.contains(WidgetState.disabled)
           ? colors.contentDisabled
           : foreground,
     ),
-    overlayColor: states.overlay(foreground),
+    overlayColor: states.overlay(overlay ?? foreground),
     shape: WidgetStatePropertyAll(shapes.mediumShape),
     textStyle: WidgetStatePropertyAll(base.textTheme.labelLarge),
-    iconSize: const WidgetStatePropertyAll(18),
+  );
+  ButtonStyle textButton(
+    Color foreground, {
+    Color? overlay,
+  }) => button(foreground, overlay: overlay).copyWith(
+    textStyle: WidgetStatePropertyAll(base.textTheme.buttonLabel),
+    // Keep the 40 px minimum on desktop too. Dense controls can still opt in
+    // to compact spacing through their own ButtonStyle.
+    visualDensity: VisualDensity.standard,
+  );
+  // The panel's own menu draws the same shape in `context_menu_panel.dart`.
+  const menuShape = WidgetStatePropertyAll<OutlinedBorder>(
+    RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
   );
   return base.copyWith(
     scaffoldBackgroundColor: colors.canvas,
@@ -82,7 +97,7 @@ ThemeData applyComponentThemes(
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: colors.surfaceRaised,
-      modalBarrierColor: colors.scrim,
+      modalBarrierColor: colors.scrim.withValues(alpha: 0.54),
       shape: shapes.largeShape,
     ),
     snackBarTheme: SnackBarThemeData(
@@ -135,7 +150,7 @@ ThemeData applyComponentThemes(
       iconColor: colors.contentSecondary,
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: button(colors.onBrand).copyWith(
+      style: textButton(colors.onBrand).copyWith(
         backgroundColor: WidgetStateProperty.resolveWith(
           (values) => values.contains(WidgetState.disabled)
               ? colors.brand.withValues(alpha: states.disabledContainerOpacity)
@@ -144,7 +159,7 @@ ThemeData applyComponentThemes(
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
-      style: button(colors.onBrand).copyWith(
+      style: textButton(colors.onBrand).copyWith(
         backgroundColor: WidgetStateProperty.resolveWith(
           (values) => values.contains(WidgetState.disabled)
               ? colors.brand.withValues(alpha: states.disabledContainerOpacity)
@@ -155,23 +170,27 @@ ThemeData applyComponentThemes(
         ),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: button(colors.brand)),
+    textButtonTheme: TextButtonThemeData(
+      style: textButton(colors.contentBrand, overlay: colors.brand),
+    ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: button(colors.brand).copyWith(
+      style: textButton(colors.contentBrand, overlay: colors.brand).copyWith(
         side: WidgetStateProperty.resolveWith(
           (values) => BorderSide(
             color: values.contains(WidgetState.disabled)
                 ? colors.brand.withValues(
                     alpha: states.disabledContainerOpacity,
                   )
-                : colors.brand,
+                : colors.contentBrand,
           ),
         ),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: button(colors.contentPrimary)
-          .copyWith(padding: const WidgetStatePropertyAll(EdgeInsets.zero)),
+      style: button(colors.contentPrimary).copyWith(
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        iconSize: const WidgetStatePropertyAll(18),
+      ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: colors.brandContainer,
@@ -181,35 +200,41 @@ ThemeData applyComponentThemes(
     ),
     menuButtonTheme: MenuButtonThemeData(
       style: button(colors.contentPrimary).copyWith(
-        shape: WidgetStatePropertyAll(shapes.smallShape),
+        shape: const WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(6)),
+          ),
+        ),
         padding: WidgetStatePropertyAll(
           EdgeInsets.symmetric(
             horizontal: spacing.space2,
             vertical: spacing.space1,
           ),
         ),
-        iconSize: const WidgetStatePropertyAll(16),
-        textStyle: WidgetStatePropertyAll(base.textTheme.labelSmall),
+        iconSize: const WidgetStatePropertyAll(18),
+        textStyle: WidgetStatePropertyAll(base.textTheme.labelMedium),
       ),
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(colors.surfaceRaised),
-        shape: WidgetStatePropertyAll(shapes.mediumShape),
-        elevation: const WidgetStatePropertyAll(1),
+        shape: menuShape,
+        elevation: const WidgetStatePropertyAll(6),
+        shadowColor: WidgetStatePropertyAll(colors.shadow),
         visualDensity: VisualDensity.defaultDensityForPlatform(
           defaultTargetPlatform,
         ),
-        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
       ),
     ),
     dropdownMenuTheme: DropdownMenuThemeData(
       inputDecorationTheme: input,
       menuStyle: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(colors.surfaceRaised),
-        shape: WidgetStatePropertyAll(shapes.mediumShape),
-        padding: WidgetStatePropertyAll(EdgeInsets.all(spacing.space1)),
-        elevation: const WidgetStatePropertyAll(1),
+        shape: menuShape,
+        padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
+        elevation: const WidgetStatePropertyAll(6),
+        shadowColor: WidgetStatePropertyAll(colors.shadow),
         minimumSize: const WidgetStatePropertyAll(Size(112, 0)),
         maximumSize: const WidgetStatePropertyAll(Size.infinite),
         visualDensity: VisualDensity.standard,
@@ -220,11 +245,13 @@ ThemeData applyComponentThemes(
       selectedColor: colors.selectionContainer,
       side: BorderSide.none,
       shape: shapes.pill,
-      labelStyle: base.textTheme.labelMedium,
+      labelStyle: base.textTheme.chipLabel,
     ),
     tabBarTheme: TabBarThemeData(
       dividerColor: Colors.transparent,
       indicatorSize: TabBarIndicatorSize.tab,
+      labelStyle: base.textTheme.labelLarge,
+      unselectedLabelStyle: base.textTheme.labelLarge,
       labelColor: colors.onSelectionContainer,
       unselectedLabelColor: colors.contentSecondary,
       indicator: ShapeDecoration(

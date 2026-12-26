@@ -47,6 +47,8 @@ class ColorFields extends StatelessWidget {
         ColorFieldFormat.hex => _HexField(
           color: color,
           includeAlpha: includeAlpha,
+          // The selected format already names a field without alpha.
+          showTitle: includeAlpha || !showFormatSelector,
           enabled: enabled,
           onChanged: onChanged,
         ),
@@ -71,32 +73,47 @@ class _HexField extends StatelessWidget {
   const _HexField({
     required this.color,
     required this.includeAlpha,
+    required this.showTitle,
     required this.enabled,
     required this.onChanged,
   });
 
   final Color color;
   final bool includeAlpha;
+  final bool showTitle;
   final bool enabled;
   final ValueChanged<Color> onChanged;
 
   @override
-  Widget build(BuildContext context) => ValidatedTextField<Color>(
-    value: color,
-    name: includeAlpha ? "ARGB color" : "RGB color",
-    readOnly: !enabled,
-    deserialize: (value) => value.formatHex(includeAlpha: includeAlpha),
-    serialize: (value) => parseColorHex(value, includeAlpha: includeAlpha),
-    inputFormatters: [
-      FilteringTextInputFormatter.allow(RegExp("[0-9A-Fa-fxX#]")),
-      LengthLimitingTextInputFormatter(includeAlpha ? 10 : 8),
-    ],
-    decoration: InputDecoration(
-      labelText: includeAlpha ? "ARGB" : "Hex",
-      prefixIcon: SizedBox(width: context.spacing.space3),
-    ),
-    onChanged: onChanged,
-  );
+  Widget build(BuildContext context) {
+    final title = includeAlpha ? "ARGB" : "Hex";
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        if (showTitle) ExcludeSemantics(child: SectionTitle(title: title)),
+        ValidatedTextField<Color>(
+          value: color,
+          name: includeAlpha ? "ARGB color" : "RGB color",
+          semanticLabel: title,
+          style: Theme.of(context).textTheme.bodyLarge?.technical,
+          readOnly: !enabled,
+          deserialize: (value) => value.formatHex(includeAlpha: includeAlpha),
+          serialize: (value) =>
+              parseColorHex(value, includeAlpha: includeAlpha),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp("[0-9A-Fa-fxX#]")),
+            LengthLimitingTextInputFormatter(includeAlpha ? 10 : 8),
+          ],
+          decoration: InputDecoration(
+            prefixIcon: SizedBox(width: context.spacing.space3),
+          ),
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
 }
 
 class _RgbFields extends StatelessWidget {
@@ -310,7 +327,7 @@ class _ChannelField extends StatelessWidget {
               label,
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: labelColor,
-                fontVariations: [FontVariation.weight(700)],
+                fontVariations: [FontVariation.weight(500)],
               ),
             ),
           ),

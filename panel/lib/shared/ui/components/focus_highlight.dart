@@ -124,15 +124,18 @@ class FocusHighlight extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.isMobile) {
-      return child;
-    }
+    final ringless = context.isMobile;
+    // Without a ring it still builds the same widgets. The child would start
+    // over when the window crosses the breakpoint, and a field in it would no
+    // longer receive what is typed.
     return AnimatedContainer(
-      duration: 200.ms,
+      duration: ringless ? Duration.zero : 200.ms,
       curve: Curves.fastEaseInToSlowEaseOut,
       clipBehavior: Clip.none,
       decoration: BoxDecoration(
-        border: Border.fromBorderSide(focusBorder(context, type, width: size)),
+        border: Border.fromBorderSide(
+          ringless ? BorderSide.none : focusBorder(context, type, width: size),
+        ),
         borderRadius: borderRadius,
       ),
       child: child,

@@ -9,7 +9,7 @@ void main() {
   testWidgets("the Library lays out every Book of the Realm", (tester) async {
     final panel = await tester.pumpStory(
       resourceSurfaceUseCase,
-      knobs: {"Routed resource": "Library"},
+      knobs: {"Shows": "Library"},
     );
 
     expect(panel.shows("The Lost Village"), isTrue);
@@ -19,7 +19,7 @@ void main() {
   testWidgets("a routed page lists the pages of its Book", (tester) async {
     final panel = await tester.pumpStory(
       resourceSurfaceUseCase,
-      knobs: {"Routed resource": "Page"},
+      knobs: {"Shows": "Page"},
     );
 
     for (final page in ["Prologue", "Arrival", "Market", "Finale"]) {
@@ -30,7 +30,7 @@ void main() {
   testWidgets("a Book of the Library is selected when clicked", (tester) async {
     final panel = await tester.pumpStory(
       resourceSurfaceUseCase,
-      knobs: {"Routed resource": "Library"},
+      knobs: {"Shows": "Library"},
     );
     await panel.tapOn(find.text("The Lost Village").first);
 
@@ -41,7 +41,7 @@ void main() {
       "Enter", (tester) async {
     final panel = await tester.pumpStory(
       resourceSurfaceUseCase,
-      knobs: {"Routed resource": "Library"},
+      knobs: {"Shows": "Library"},
     );
 
     await panel.tabTo("The Lost Village", limit: 30);

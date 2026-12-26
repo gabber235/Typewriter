@@ -2,9 +2,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Text and picker editing", type: ColorPickerField)
+@widgetbook.UseCase(
+  name: "Color field",
+  type: ColorPickerField,
+  path: "Building blocks/Color and date",
+)
 Widget colorPickerFieldUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
@@ -114,15 +119,25 @@ class ColorPickerFieldStory extends HookWidget {
   }
 }
 
-@widgetbook.UseCase(name: "Surface", type: ColorPickerSurface)
+@widgetbook.UseCase(
+  name: "Color popup",
+  type: ColorPickerSurface,
+  path: "Building blocks/Color and date",
+)
 Widget colorPickerSurfaceUseCase(BuildContext context) {
   final value = context.knobs.object.dropdown(
     label: "Color",
     options: const ["Opaque", "Translucent"],
     initialOption: "Opaque",
   );
+  final written = context.knobs.object.segmented(
+    label: "Written as",
+    options: const ["Hex", "RGB", "HSL"],
+    initialOption: "Hex",
+  );
   return Story(
     const [],
+    presses: [if (written != "Hex") Press.on(written)],
     at: PanelLocation.component(
       ColorPickerSurfaceStory(
         initial: value == "Opaque"

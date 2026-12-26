@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A [DragHandle] between page content and a side panel it resizes, along
 /// either axis.
-@widgetbook.UseCase(name: "Default", type: DragHandle)
+@widgetbook.UseCase(
+  name: "Drag handle",
+  type: DragHandle,
+  path: "Building blocks/Buttons",
+)
 Widget dragHandleUseCase(BuildContext context) {
   final axis = context.knobs.object.segmented(
     label: "Axis",
@@ -14,7 +18,7 @@ Widget dragHandleUseCase(BuildContext context) {
     labelBuilder: (axis) => axis.name,
     initialOption: Axis.horizontal,
   );
-  final enabled = context.knobs.boolean(label: "Enabled");
+  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
   return Story(
     const [],
     at: PanelLocation.component(_ResizablePanel(axis: axis, enabled: enabled)),

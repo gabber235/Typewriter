@@ -571,7 +571,7 @@ final class _MissingLinkTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.error;
+    final color = context.colors.contentDanger;
     return Row(
       spacing: context.spacing.space1,
       children: [

@@ -217,6 +217,9 @@ Future<bool> showConfirmationDialogue({
 /// Unlike calling [showDialog] directly, the builder can access the existing
 /// Riverpod container and the panel's global shortcuts. The returned future
 /// carries the route result, or null when no result was supplied.
+///
+/// A [context] above the app's navigator opens the dialog over the current
+/// page.
 Future<T?> showAdvancedDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -235,8 +238,13 @@ Future<T?> showAdvancedDialog<T>({
   // Read once: the dialog outlives [context] while it closes, such as when
   // the dialog's action removed the resource it was opened from.
   final container = ProviderScope.containerOf(context);
+  // Shortcuts that work on every page live above the navigator, so their
+  // context cannot reach it.
+  final host = Navigator.maybeOf(context) != null
+      ? context
+      : container.read(dialogNavigatorKeyProvider)?.currentContext;
   return showDialog<T>(
-    context: context,
+    context: host ?? context,
     builder: (ctx) => UncontrolledProviderScope(
       container: container,
       child: Consumer(

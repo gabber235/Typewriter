@@ -95,9 +95,9 @@ skir.PresentationNode _inspectorCard(
           skir.PresentationElement.wrapText(
             _inspectorTextContent(
               _portableLiteral(label),
-              color: color,
+              color: _inspectorColor(color),
               fontSize: 12,
-              fontWeight: 700,
+              fontWeight: 600,
               letterSpacing: 0.6,
             ),
           ),
@@ -133,13 +133,13 @@ skir.PresentationNode _inspectorFact(
 
 skir.TextContent _inspectorTextContent(
   skir.ExpressionNode value, {
-  Color? color,
+  skir.PresentationColor? color,
   double? fontSize,
   double? fontWeight,
   double? letterSpacing,
 }) => skir.TextContent(
   value: value,
-  color: color == null ? null : _inspectorColor(color),
+  color: color,
   sizing: fontSize == null
       ? null
       : skir.TextSizing.wrapExact(_inspectorNumber(fontSize)!),
@@ -165,6 +165,12 @@ skir.PresentationColor _inspectorColor(Color color) =>
         skir.DataValue.wrapInteger(color.toARGB32().toString()),
       ),
     );
+
+/// The danger text color of whichever theme shows the inspector.
+final _inspectorDanger = skir.PresentationColor.createBrightness(
+  light: _inspectorColor(buildTypewriterColors(Brightness.light).contentDanger),
+  dark: _inspectorColor(buildTypewriterColors(Brightness.dark).contentDanger),
+);
 
 skir.PresentationNode _inspectorConnectionStatus(
   String id,
@@ -300,7 +306,7 @@ skir.PresentationNode _inspectorMessage(
       id,
       "Message",
       skir.PresentationElement.wrapText(
-        _inspectorTextContent(_portableRead(binding), color: Colors.redAccent),
+        _inspectorTextContent(_portableRead(binding), color: _inspectorDanger),
       ),
     ),
     whenFalse: null,

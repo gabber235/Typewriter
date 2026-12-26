@@ -7,6 +7,7 @@ Widget _controlFrame(
   skir.InputAppearance? appearance,
   bool renderPrefix = false,
   bool labelsInput = false,
+  Widget? labelTrailing,
 }) {
   final association = childScope.associationFor(control);
   final resolvedLabel = association.label;
@@ -48,6 +49,7 @@ Widget _controlFrame(
             target: childScope.diagnosticTarget(control.binding),
             value: childScope.read(control.binding),
             label: label,
+            labelTrailing: labelTrailing,
             description: description,
             child: MouseRegion(
               onEnter: (_) => states.update(WidgetState.hovered, true),

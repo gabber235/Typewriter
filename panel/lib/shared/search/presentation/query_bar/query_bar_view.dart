@@ -1,10 +1,58 @@
 part of "query_bar.dart";
 
+/// Lets a problem use the lines it needs. Without a limit the field cuts the
+/// message off after one line.
+const _issueMaxLines = 100;
+
 class _QueryBarView extends StatelessWidget {
   const _QueryBarView({required this.bar, required this.controller});
 
   final QueryBar bar;
   final _QueryBarController controller;
+
+  /// The bar's decoration with its first error, or else its first warning.
+  ///
+  /// A warning leaves the query usable, so it takes the place of the help text
+  /// and colors the border instead of putting the field in its error state.
+  InputDecoration _decorationWithIssue(BuildContext context) {
+    final decoration = bar.inputDecoration;
+    final issues = controller.issues;
+    final issue =
+        issues.firstWhereOrNull(
+          (issue) => issue.severity == QuerySeverity.error,
+        ) ??
+        issues.firstOrNull;
+    if (issue == null) return decoration;
+    if (issue.severity == QuerySeverity.error) {
+      return decoration.copyWith(
+        errorText: issue.message,
+        errorMaxLines: _issueMaxLines,
+      );
+    }
+
+    final theme = Theme.of(context).inputDecorationTheme;
+    final errorBorder = decoration.errorBorder ?? theme.errorBorder;
+    final border = errorBorder?.copyWith(
+      borderSide: errorBorder.borderSide.copyWith(
+        color: context.colors.warning,
+      ),
+    );
+    return decoration.copyWith(
+      helperText: issue.message,
+      helperMaxLines: _issueMaxLines,
+      helperStyle: (decoration.errorStyle ?? theme.errorStyle)?.copyWith(
+        color: context.colors.contentWarning,
+      ),
+      enabledBorder: border,
+      focusedBorder: border,
+    );
+  }
+
+  void _clear() {
+    controller.textController.clear();
+    controller.onQueryChanged("");
+    controller.inputFieldController.requestInputFocus();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +65,12 @@ class _QueryBarView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: context.spacing.space1,
+          // Inside a field, text without help below it stays centered.
+          spacing:
+              controller.helperVisible ||
+                  SearchResultLayout.of(context) == SearchResultLayout.palette
+              ? context.spacing.space1
+              : 0,
           children: [
             Actions(
               actions: {
@@ -42,16 +95,15 @@ class _QueryBarView extends StatelessWidget {
                   controller: controller.textController,
                   style: bar.style,
                   textAlign: bar.textAlign,
+                  textAlignVertical: bar.trailing == null
+                      ? null
+                      : TextAlignVertical.center,
                   autofocus: bar.autofocus,
-                  decoration: bar.inputDecoration.copyWith(
-                    errorText:
-                        controller.parseResult.issues.isNotEmpty ||
-                            bar.validationIssues.isNotEmpty
-                        ? [
-                            ...controller.parseResult.issues,
-                            ...bar.validationIssues,
-                          ].first.message
-                        : null,
+                  decoration: _decorationWithIssue(context).copyWith(
+                    suffixIcon: bar.trailing?.call(
+                      context,
+                      controller.textController.text.isEmpty ? null : _clear,
+                    ),
                     contentPadding:
                         bar.inputDecoration.contentPadding ??
                         EdgeInsets.symmetric(
@@ -80,6 +132,7 @@ class _QueryBarView extends StatelessWidget {
                 overlayBuilder: (context, _) => _buildSuggestionPanel(
                   context: context,
                   suggestions: controller.suggestions,
+                  heading: controller.suggestionHeading,
                   warning: controller.completionWarning,
                   activeSuggestionIndex: controller.activeSuggestionIndex,
                   onTapSuggestion: controller.applySuggestion,
@@ -154,7 +207,10 @@ class _QueryBarHelperRow extends StatelessWidget {
                         TextSpan(text: " Press "),
                         WidgetSpan(
                           alignment: PlaceholderAlignment.middle,
-                          child: CommandKeysDisplay(FieldCommands.useResult),
+                          // The line around it already scales an inline widget.
+                          child: MediaQuery.withNoTextScaling(
+                            child: CommandKeysDisplay(FieldCommands.useResult),
+                          ),
                         ),
                         TextSpan(text: " to select first result."),
                       ],

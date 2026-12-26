@@ -214,25 +214,6 @@ void main() {
       ]);
     });
 
-    test("preview is routed to the child that produced the result", () async {
-      final first = FakeSearchSource();
-      final second = FakeSearchSource()
-        ..previewResult = const SearchPreviewRequestResult.data(data: "second");
-      final source = [first, second].merged();
-      addTearDown(source.dispose);
-      source.initialize(SearchQueryContext.empty);
-      first.emitSnapshot(readySnapshot(nodes: [resultNode("first")]));
-
-      second.emitSnapshot(readySnapshot(nodes: [resultNode("second")]));
-      const request = SearchPreviewRequest(resultId: "second");
-
-      final preview = await source.preview(request);
-
-      expect(preview, const SearchPreviewRequestResult.data(data: "second"));
-      expect(first.previewRequests, isEmpty);
-      expect(second.previewRequests, [request]);
-    });
-
     test("local and global limits compose differently", () {
       final localFirst = FakeSearchSource();
       final localSecond = FakeSearchSource();

@@ -88,7 +88,7 @@ class ResourceCrumbSelector extends ConsumerWidget {
   }
 }
 
-class _CrumbMenu extends HookWidget {
+class _CrumbMenu extends StatelessWidget {
   const _CrumbMenu({
     required this.choices,
     required this.selected,
@@ -100,41 +100,24 @@ class _CrumbMenu extends HookWidget {
   final ValueChanged<ResourceCrumbChoice> onChoose;
 
   @override
-  Widget build(BuildContext context) {
-    final searchQuery = useState("");
-    final query = searchQuery.value.toLowerCase();
-    final filtered = choices
-        .where(
-          (choice) => choice.appearance.label.toLowerCase().contains(query),
-        )
-        .toList();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SelectorSearchField(searchQuery: searchQuery, hintText: "Search"),
-        Flexible(
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: filtered.length,
-            itemBuilder: (context, index) {
-              final choice = filtered[index];
-              return ListTile(
-                dense: true,
-                selected: choice.resource == selected?.resource,
-                leading: ResourceIcon(
-                  icon: choice.appearance.icon,
-                  color: choice.appearance.accentColor,
-                  size: 20,
-                ),
-                title: Text(choice.appearance.label),
-                onTap: () => onChoose(choice),
-              );
-            },
-          ),
-        ),
-        SizedBox(height: context.spacing.space2),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => SelectorMenu(
+    searchHint: "Search",
+    sections: [
+      SelectorSection(
+        entries: [
+          for (final choice in choices)
+            SelectorEntry(
+              label: choice.appearance.label,
+              icon: ResourceIcon(
+                icon: choice.appearance.icon,
+                color: choice.appearance.accentColor,
+                size: 18,
+              ),
+              checked: choice.resource == selected?.resource,
+              onSelected: () => onChoose(choice),
+            ),
+        ],
+      ),
+    ],
+  );
 }

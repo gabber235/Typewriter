@@ -26,7 +26,7 @@ void main() {
     panel.world.session.signOutFailure = _failure;
 
     await panel.tapOn(find.text(ada.name));
-    await panel.tapOn(find.text("Logout"));
+    await panel.tapOn(find.text("Sign out"));
 
     expect(find.text(_failureMessage), findsOneWidget);
     expect(tester.takeException(), same(_failure));

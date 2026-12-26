@@ -27,6 +27,78 @@ typedef AnimatedTableBuilder = Widget Function(
   Table table,
 );
 
+/// Decorates a table row a person can select and focus.
+///
+/// The fill marks selection and the outline marks focus, so a row can show
+/// both. Neither takes up space in the row, and a small gap keeps the
+/// highlights of adjoining rows apart.
+Decoration selectableRowDecoration(
+  BuildContext context, {
+  required bool selected,
+  required bool focused,
+}) => _RowHighlight(
+  BoxDecoration(
+    color: selected ? context.colors.selectionContainer : null,
+    borderRadius: context.shapes.mediumBorderRadius,
+    border: Border.fromBorderSide(
+      FocusHighlight.focusBorder(
+        context,
+        focused ? FocusType.focus : FocusType.none,
+      ),
+    ),
+  ),
+);
+
+/// Paints [highlight] inside a table row, short of its top and bottom edge.
+///
+/// A [Table] has no space between rows, and padding the cells would grow them.
+@immutable
+class _RowHighlight extends Decoration {
+  const _RowHighlight(this.highlight);
+
+  /// Two adjoining rows leave 3 pixels between them. Whole pixels keep the
+  /// outline sharp where half of the gap on each side would blur it.
+  static const _inset = EdgeInsets.only(top: 1, bottom: 2);
+
+  final BoxDecoration highlight;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _RowHighlightPainter(highlight.createBoxPainter(onChanged), onChanged);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RowHighlight && other.highlight == highlight;
+
+  @override
+  int get hashCode => highlight.hashCode;
+}
+
+class _RowHighlightPainter extends BoxPainter {
+  _RowHighlightPainter(this._painter, super.onChanged);
+
+  final BoxPainter _painter;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    const inset = _RowHighlight._inset;
+    final row = configuration.size!;
+    // A row that is animating in or out can be shorter than the gap.
+    if (row.height <= inset.vertical) return;
+    _painter.paint(
+      canvas,
+      offset + inset.topLeft,
+      configuration.copyWith(size: inset.deflateSize(row)),
+    );
+  }
+
+  @override
+  void dispose() {
+    _painter.dispose();
+    super.dispose();
+  }
+}
+
 /// Maintains a table's active rows while animating insertion and removal.
 ///
 /// Row indices are logical active indices. An outgoing row stays in the visual

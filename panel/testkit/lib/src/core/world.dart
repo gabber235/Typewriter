@@ -42,10 +42,13 @@ final class WorldBuilder {
   /// reading [World.nats], where the test registers replies.
   bool organizationDoubles = true;
 
-  /// Whether Rive assets render through the real Rive runtime; false renders
-  /// them as [FakeRive] empty boxes, as a test runner without the native
-  /// Rive library needs.
-  bool liveAnimations = false;
+  /// What renders Rive assets, since a test runner has no native Rive library;
+  /// null renders them through the real Rive runtime.
+  FakeRive? animations = const FakeRive();
+
+  /// How long after a failure a provider retries by itself, as release builds
+  /// do; null never retries, so a failure shows at once.
+  Duration? automaticRetry;
 
   /// Doubles traits install for sources the world does not model itself,
   /// such as the membership of an organization.
@@ -122,12 +125,11 @@ final class World {
         nats.override,
         if (_builder.organizationDoubles) ...organizations.overrides,
         appearance.override,
-        if (!_builder.liveAnimations) const FakeRive().override,
+        ?_builder.animations?.override,
         ...?realm?.overrides,
         ..._builder.overrides,
       ],
-      // Tests and stories never retry, so a failure shows at once.
-      retry: (retryCount, error) => null,
+      retry: (retryCount, error) => _builder.automaticRetry,
     );
   }
 

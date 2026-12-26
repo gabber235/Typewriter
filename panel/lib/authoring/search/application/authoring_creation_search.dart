@@ -33,7 +33,8 @@ abstract class AuthoringCreationOption with _$AuthoringCreationOption {
 /// Lists catalog creation options without allocating resources. The command
 /// resolves destination constraints when invoked, stages through the shared
 /// creation owner, and returns navigation as a host effect after admission.
-final class AuthoringCreationSearchSource implements SearchSource {
+final class AuthoringCreationSearchSource
+    implements SearchSource, SearchSelectorCompletionSource {
   /// Reads the selected Realm's catalog once for the query syntax: the scope
   /// keywords its creatable types offer, such as `book:` and `page:`.
   AuthoringCreationSearchSource(this.ref)
@@ -73,6 +74,24 @@ final class AuthoringCreationSearchSource implements SearchSource {
   void search(SearchQueryContext context) {
     _query = context;
     _publish();
+  }
+
+  @override
+  Future<SearchSelectorCompletionResult> completeSelector(
+    SearchSelectorCompletionRequest request,
+  ) async {
+    final document = ref.read(selectedWorkingAuthoringDocumentProvider).value;
+    if (document == null) return const SearchSelectorCompletionResult();
+    return authoringFilterCompletion(
+      document.creationFilterValues(
+        request.selectorId,
+        SearchQueryContext(
+          normalizedQuery: "",
+          selectors: request.scope?.selectors ?? const [],
+        ),
+      ),
+      request.partial,
+    );
   }
 
   void _publish() {
@@ -135,13 +154,6 @@ final class AuthoringCreationSearchSource implements SearchSource {
       ),
     );
   }
-
-  @override
-  Future<SearchPreviewRequestResult> preview(
-    SearchPreviewRequest request,
-  ) async => const SearchPreviewRequestResult.error(
-    message: "Creation options do not provide a separate preview",
-  );
 
   @override
   void dispose() {

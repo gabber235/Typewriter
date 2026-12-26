@@ -189,4 +189,17 @@ void main() {
       ),
     );
   });
+
+  testWidgets("the source knows the values of its filters", (tester) async {
+    final panel = await tester.pumpPanel(
+      adaServing(authoredDoc([], catalog: shelfCatalog()).document),
+    );
+    final controller = await panel.creationSearch();
+
+    final types = await controller.completeSelector(
+      const SearchSelectorCompletionRequest(selectorId: "type", partial: "qu"),
+    );
+    expect(types.values, ["Quest Book"]);
+    expect(types.exhaustive, isTrue);
+  });
 }

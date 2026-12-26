@@ -5,7 +5,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The page everyone who is signed out lands on.
-@widgetbook.UseCase(name: "Default", type: AuthPage)
+@widgetbook.UseCase(
+  name: "Sign in page",
+  type: AuthPage,
+  path: "Signing in/Account",
+)
 Widget authPageUseCase(BuildContext context) {
   return Story(
     context.knobs.traits("Window", {

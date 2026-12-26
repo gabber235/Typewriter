@@ -94,12 +94,20 @@ final class _NewConfigurationDialog extends HookWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: context.spacing.space3,
               children: [
-                EditorTextField(
-                  controller: name,
-                  autofocus: EditorTextFieldAutoFocus.textField,
-                  enabled: !sending.value,
-                  decoration: const InputDecoration(labelText: "Name"),
-                  onSubmitted: (_) => submit(),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 6,
+                  children: [
+                    const ExcludeSemantics(child: SectionTitle(title: "Name")),
+                    EditorTextField(
+                      controller: name,
+                      autofocus: EditorTextFieldAutoFocus.textField,
+                      enabled: !sending.value,
+                      semanticLabel: "Name",
+                      onSubmitted: (_) => submit(),
+                    ),
+                  ],
                 ),
                 RadioGroup<bool>(
                   groupValue: scope,

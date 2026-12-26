@@ -542,6 +542,10 @@ abstract interface class SearchActivation<T> {
 
   Iterable<Listenable> get dependencies;
 
+  /// The command that activating [result] runs, null when activating it does
+  /// something else.
+  SearchCommandId? commandFor(SearchResult result);
+
   SearchActivationState evaluate(
     SearchActivationEvaluationContext context,
     SearchResult result,
@@ -563,6 +567,9 @@ final class CommandSearchActivation<T> implements SearchActivation<T> {
   final SearchCommandId? Function(SearchResult result) _resolve;
   @override
   final List<Listenable> dependencies;
+
+  @override
+  SearchCommandId? commandFor(SearchResult result) => _resolve(result);
 
   @override
   SearchActivationState evaluate(
@@ -621,6 +628,9 @@ final class CustomSearchActivation<T> implements SearchActivation<T> {
     SearchResult result,
   )
   _activate;
+
+  @override
+  SearchCommandId? commandFor(SearchResult result) => null;
 
   @override
   SearchActivationState evaluate(
@@ -754,7 +764,4 @@ abstract class SearchContribution<T> with _$SearchContribution<T> {
   }) = _SearchContribution<T>;
 }
 
-typedef SearchContributionBuilder<T> = SearchContribution<T> Function(
-  Ref ref,
-  BuildContext context,
-);
+typedef SearchContributionBuilder<T> = SearchContribution<T> Function(Ref ref);

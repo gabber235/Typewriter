@@ -34,7 +34,18 @@ class _MultiSelectTextEditingController extends TextEditingController {
       }
 
       final labelText = text.substring(range.start + 1, range.end - 1);
-      children.add(WidgetSpan(child: labelWidgetBuilder(context, labelText)));
+      children.add(
+        WidgetSpan(
+          child: Padding(
+            padding: const EdgeInsets.only(right: 2),
+            // The text already scales this inline widget as a whole, so its own
+            // text must not scale again.
+            child: MediaQuery.withNoTextScaling(
+              child: labelWidgetBuilder(context, labelText),
+            ),
+          ),
+        ),
+      );
 
       // Add zero width spaces to account for the remaining characters.
       // WidgetSpan counts as 1 character, but the original text (including brackets)

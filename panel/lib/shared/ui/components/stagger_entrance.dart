@@ -6,74 +6,21 @@ const _defaultMaxLaunchDuration = Duration(milliseconds: 700);
 const _defaultCurve = Curves.easeOutCubic;
 const _defaultSlideOffset = 0.05;
 
-/// Coordinates a single run entrance animation for the [StaggerEntrance]
-/// widgets in [child].
+/// Coordinates a single run entrance animation for the [StaggerEntrance] and
+/// [SliverStaggerEntrance] widgets in [sliver].
 ///
 /// The descendants present during the scope's first completed layout are
 /// ordered by their rendered position, top to bottom, then left to right.
-/// Descendants mounted after that initial snapshot appear immediately.
-///
-/// A nested scope is treated as one contiguous group in its parent's schedule.
-/// Omitted settings inherit from the nearest parent scope.
-/// Settings are captured when the coordinator is created. Remount the scope
-/// to start another run; rebuilding with new settings does not reschedule it.
-class StaggerScope extends HookWidget {
-  const StaggerScope({
-    required this.child,
-    this.duration,
-    this.interval,
-    this.maxLaunchDuration,
-    this.curve,
-    this.slideOffset,
-    super.key,
-  }) : assert(slideOffset == null || slideOffset >= 0);
-
-  /// Descendants containing [StaggerEntrance] registrations.
-  final Widget child;
-
-  /// Duration of each descendant's fade and slide.
-  final Duration? duration;
-
-  /// Preferred delay between consecutive descendants.
-  final Duration? interval;
-
-  /// Maximum time before the final descendant starts.
-  ///
-  /// The outermost scope's value caps the complete nested schedule.
-  final Duration? maxLaunchDuration;
-
-  /// Curve used by each descendant's fade and slide.
-  final Curve? curve;
-
-  /// Initial downward translation as a fraction of the child's height.
-  final double? slideOffset;
-
-  @override
-  Widget build(BuildContext context) {
-    return _buildScope(
-      context,
-      child: child,
-      duration: duration,
-      interval: interval,
-      maxLaunchDuration: maxLaunchDuration,
-      curve: curve,
-      slideOffset: slideOffset,
-      sliver: false,
-    );
-  }
-}
-
-/// Coordinates a single run entrance animation for slivers in [sliver].
-///
-/// The descendants present during the scope's first completed layout are
-/// ordered by their rendered position. Descendants mounted after that initial
-/// snapshot appear immediately. A scope without a parent starts its own
+/// Descendants mounted after that initial snapshot appear immediately. A scope without a parent starts its own
 /// schedule, so data slivers can be mounted as a new standalone cohort.
 ///
 /// Wrap multiple sibling slivers in a [SliverMainAxisGroup] to expose them as
 /// the single [sliver] accepted by this scope. A nested scope is treated as one
 /// contiguous group in its parent's schedule. Omitted settings inherit from
 /// the nearest parent scope.
+///
+/// Settings are captured when the coordinator is created. Remount the scope
+/// to start another run; rebuilding with new settings does not reschedule it.
 class SliverStaggerScope extends HookWidget {
   const SliverStaggerScope({
     required this.sliver,
@@ -85,7 +32,7 @@ class SliverStaggerScope extends HookWidget {
     super.key,
   }) : assert(slideOffset == null || slideOffset >= 0);
 
-  /// Sliver containing [SliverStaggerEntrance] registrations.
+  /// Sliver containing the entrances.
   final Widget sliver;
 
   /// Duration of each descendant's fade and slide.
@@ -108,78 +55,56 @@ class SliverStaggerScope extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _buildScope(
-      context,
-      child: sliver,
-      duration: duration,
-      interval: interval,
-      maxLaunchDuration: maxLaunchDuration,
-      curve: curve,
-      slideOffset: slideOffset,
-      sliver: true,
+    assert(!(duration?.isNegative ?? false));
+    assert(!(interval?.isNegative ?? false));
+    assert(!(maxLaunchDuration?.isNegative ?? false));
+
+    final parent = context
+        .dependOnInheritedWidgetOfExactType<_StaggerScopeMarker>()
+        ?.coordinator;
+    final inherited = parent?.settings;
+    final settings = _StaggerSettings(
+      duration: duration ?? inherited?.duration ?? _defaultDuration,
+      interval: interval ?? inherited?.interval ?? _defaultInterval,
+      maxLaunchDuration:
+          maxLaunchDuration ??
+          inherited?.maxLaunchDuration ??
+          _defaultMaxLaunchDuration,
+      curve: curve ?? inherited?.curve ?? _defaultCurve,
+      slideOffset: slideOffset ?? inherited?.slideOffset ?? _defaultSlideOffset,
+    );
+    final localController = useAnimationController(
+      duration: const Duration(milliseconds: 1),
+    );
+    final animationsDisabled =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final coordinator = useMemoized(
+      () => _StaggerCoordinator(
+        parent: parent,
+        settings: settings,
+        localController: localController,
+        animationsDisabled: animationsDisabled,
+      ),
+      [parent],
+    );
+
+    useEffect(() {
+      coordinator.mount();
+      return coordinator.dispose;
+    }, [coordinator]);
+    useEffect(() {
+      coordinator.setAnimationsDisabled(animationsDisabled);
+      return null;
+    }, [coordinator, animationsDisabled]);
+
+    return _StaggerScopeMarker(
+      coordinator: coordinator,
+      child: _SliverStaggerGeometryMarker(
+        owner: coordinator.groupNode,
+        sliver: sliver,
+      ),
     );
   }
-}
-
-Widget _buildScope(
-  BuildContext context, {
-  required Widget child,
-  required Duration? duration,
-  required Duration? interval,
-  required Duration? maxLaunchDuration,
-  required Curve? curve,
-  required double? slideOffset,
-  required bool sliver,
-}) {
-  assert(duration == null || !duration.isNegative);
-  assert(interval == null || !interval.isNegative);
-  assert(maxLaunchDuration == null || !maxLaunchDuration.isNegative);
-
-  final parent = context
-      .dependOnInheritedWidgetOfExactType<_StaggerScopeMarker>()
-      ?.coordinator;
-  final inherited = parent?.settings;
-  final settings = _StaggerSettings(
-    duration: duration ?? inherited?.duration ?? _defaultDuration,
-    interval: interval ?? inherited?.interval ?? _defaultInterval,
-    maxLaunchDuration:
-        maxLaunchDuration ??
-        inherited?.maxLaunchDuration ??
-        _defaultMaxLaunchDuration,
-    curve: curve ?? inherited?.curve ?? _defaultCurve,
-    slideOffset: slideOffset ?? inherited?.slideOffset ?? _defaultSlideOffset,
-  );
-  final localController = useAnimationController(
-    duration: const Duration(milliseconds: 1),
-  );
-  final animationsDisabled =
-      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-  final coordinator = useMemoized(
-    () => _StaggerCoordinator(
-      parent: parent,
-      settings: settings,
-      localController: localController,
-      animationsDisabled: animationsDisabled,
-    ),
-    [parent],
-  );
-
-  useEffect(() {
-    coordinator.mount();
-    return coordinator.dispose;
-  }, [coordinator]);
-  useEffect(() {
-    coordinator.setAnimationsDisabled(animationsDisabled);
-    return null;
-  }, [coordinator, animationsDisabled]);
-
-  final geometryMarker = sliver
-      ? _SliverStaggerGeometryMarker(
-          owner: coordinator.groupNode,
-          sliver: child,
-        )
-      : _StaggerGeometryMarker(owner: coordinator.groupNode, child: child);
-  return _StaggerScopeMarker(coordinator: coordinator, child: geometryMarker);
 }
 
 /// Registers [child] in the nearest scope's initial entrance schedule.
@@ -198,7 +123,7 @@ class StaggerEntrance extends HookWidget {
         .dependOnInheritedWidgetOfExactType<_StaggerScopeMarker>();
     assert(
       marker != null,
-      "StaggerEntrance must be placed below a StaggerScope.",
+      "StaggerEntrance must be placed below a SliverStaggerScope.",
     );
 
     // Keep production UI visible even if a caller forgot the scope.
@@ -220,9 +145,12 @@ class StaggerEntrance extends HookWidget {
 
     final state = useValueListenable(registration.state);
     final animatedChild = switch (state) {
-      _CollectingEntranceState() => _InitialEntrance(
-        slideOffset: registration.settings.slideOffset,
-        child: child,
+      _CollectingEntranceState() => Opacity(
+        opacity: 0,
+        child: FractionalTranslation(
+          translation: Offset(0, registration.settings.slideOffset),
+          child: child,
+        ),
       ),
       _VisibleEntranceState() => child,
       _ScheduledEntranceState(:final schedule) => _ScheduledEntrance(
@@ -252,7 +180,7 @@ class SliverStaggerEntrance extends HookWidget {
         .dependOnInheritedWidgetOfExactType<_StaggerScopeMarker>();
     assert(
       marker != null,
-      "SliverStaggerEntrance must be placed below a StaggerScope or SliverStaggerScope.",
+      "SliverStaggerEntrance must be placed below a SliverStaggerScope.",
     );
     if (marker == null) return sliver;
 
@@ -271,9 +199,12 @@ class SliverStaggerEntrance extends HookWidget {
 
     final state = useValueListenable(registration.state);
     final animatedSliver = switch (state) {
-      _CollectingEntranceState() => _InitialSliverEntrance(
-        slideOffset: registration.settings.slideOffset,
-        sliver: sliver,
+      _CollectingEntranceState() => SliverOpacity(
+        opacity: 0,
+        sliver: _SliverFractionalTranslation(
+          fraction: AlwaysStoppedAnimation(registration.settings.slideOffset),
+          sliver: sliver,
+        ),
       ),
       _VisibleEntranceState() => sliver,
       _ScheduledEntranceState(:final schedule) => _ScheduledSliverEntrance(
@@ -284,24 +215,6 @@ class SliverStaggerEntrance extends HookWidget {
     return _SliverStaggerGeometryMarker(
       owner: registration,
       sliver: animatedSliver,
-    );
-  }
-}
-
-class _InitialEntrance extends StatelessWidget {
-  const _InitialEntrance({required this.slideOffset, required this.child});
-
-  final double slideOffset;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: 0,
-      child: FractionalTranslation(
-        translation: Offset(0, slideOffset),
-        child: child,
-      ),
     );
   }
 }
@@ -339,27 +252,6 @@ class _ScheduledEntrance extends StatelessWidget {
           end: Offset.zero,
         ).animate(progress),
         child: child,
-      ),
-    );
-  }
-}
-
-class _InitialSliverEntrance extends StatelessWidget {
-  const _InitialSliverEntrance({
-    required this.slideOffset,
-    required this.sliver,
-  });
-
-  final double slideOffset;
-  final Widget sliver;
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverOpacity(
-      opacity: 0,
-      sliver: _SliverFractionalTranslation(
-        fraction: AlwaysStoppedAnimation(slideOffset),
-        sliver: sliver,
       ),
     );
   }

@@ -34,11 +34,10 @@ class PresetChip extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: theme.textTheme.labelMedium?.copyWith(
+          style: theme.textTheme.chipLabel?.copyWith(
             color: isSelected
                 ? theme.colorScheme.onPrimaryContainer
                 : theme.colorScheme.onSurfaceVariant,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
           ),
         ),
       ),

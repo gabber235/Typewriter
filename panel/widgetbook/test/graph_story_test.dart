@@ -6,6 +6,18 @@ import "package:widgetbook_workspace/stories/shared/graph/presentation/resizable
 import "support/stories.dart";
 
 void main() {
+  testWidgets("rich nodes use the panel title and caption styles", (
+    tester,
+  ) async {
+    await tester.pumpStory(graphUseCase, knobs: {"Content": "Rich nodes"});
+    final title = find.text("User Profile");
+    final text = Theme.of(tester.element(title)).textTheme;
+    expect(tester.widget<Text>(title).style, text.titleSmall);
+    final caption = tester.widget<Text>(find.text("Active")).style!;
+    expect(caption.fontSize, text.bodySmall!.fontSize);
+    expect(caption.fontFamily, text.bodySmall!.fontFamily);
+  });
+
   testWidgets("dragging the resize handle grows the node by whole cells", (
     tester,
   ) async {

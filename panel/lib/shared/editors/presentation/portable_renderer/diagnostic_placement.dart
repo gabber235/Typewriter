@@ -33,6 +33,31 @@ extension _PortableDiagnosticSeverityPresentation on skir.DiagnosticSeverity {
     skir.DiagnosticSeverity_kind.warningConst => context.colors.warning,
     _ => context.colors.danger,
   };
+
+  /// The color of a message of this severity drawn on the current surface,
+  /// behind [fill] when its owner paints one there.
+  Color messageColor(BuildContext context, {Color? fill}) {
+    final surface = Surface.colorOf(context);
+    final background = fill == null ? surface : Color.alphaBlend(fill, surface);
+    return switch (kind) {
+      skir.DiagnosticSeverity_kind.informationConst =>
+        context.colors.contentInfo.readableOn(background),
+      skir.DiagnosticSeverity_kind.warningConst =>
+        context.colors.contentWarning.readableOn(background),
+      _ when context.isDarkMode => Color.alphaBlend(
+        color(context).withValues(alpha: 0.4),
+        surface.on(context),
+      ),
+      _ => context.colors.contentDanger,
+    };
+  }
+
+  /// The color of the label of a field with a diagnostic of this severity.
+  Color labelColor(BuildContext context) => switch (kind) {
+    skir.DiagnosticSeverity_kind.informationConst ||
+    skir.DiagnosticSeverity_kind.warningConst => messageColor(context),
+    _ => context.colors.contentDanger,
+  };
 }
 
 /// Routes each target to exact mounted controls, otherwise the deepest matching

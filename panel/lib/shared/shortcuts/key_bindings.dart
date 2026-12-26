@@ -38,6 +38,11 @@ final class KeyBindings {
     ],
   };
 
+  /// What [event] means for [command], or null when it is another key.
+  BoundChord? read(Command command, KeyEvent event) =>
+      boundChordsOf(command)
+          .firstWhereOrNull((bound) => bound.chord.accepts(event));
+
   /// What a key hint shows for [command], one entry per way to press it.
   ///
   /// Direction keys that belong together share an entry.
@@ -152,8 +157,13 @@ extension FixedCommandX on Command {
   /// Only for commands whose keys the user cannot change.
   BoundChord? read(KeyEvent event) {
     assert(keys is! EditableKeys, "$id has keys the user may change.");
-    return const KeyBindings()
-        .boundChordsOf(this)
-        .firstWhereOrNull((bound) => bound.chord.accepts(event));
+    return const KeyBindings().read(this, event);
   }
+
+  /// Whether a key of this command is down right now.
+  bool get isPressed => HardwareKeyboard.instance.logicalKeysPressed.any(
+    (key) => const KeyBindings()
+        .chordsOf(this)
+        .any((chord) => chord.activators().any((own) => own.trigger == key)),
+  );
 }

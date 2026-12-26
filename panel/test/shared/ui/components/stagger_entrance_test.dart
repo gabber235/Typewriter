@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  group("StaggerScope", () {
+  group("SliverStaggerScope", () {
     testWidgets("orders entrances by vertical position", (tester) async {
       final panel = await tester.mountComponent(
         const StaggerStage(
@@ -44,22 +44,28 @@ void main() {
 
     testWidgets("nested scope reserves a contiguous group", (tester) async {
       final panel = await tester.mountComponent(
-        const StaggerStage(
-          children: [
-            Positioned(top: 0, child: EnteringBox("before")),
-            Positioned(
-              top: 50,
-              child: StaggerScope(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    EnteringBox("nested-one"),
-                    EnteringBox("nested-two"),
-                  ],
-                ),
+        const CustomScrollView(
+          slivers: [
+            SliverStaggerScope(
+              duration: Duration(milliseconds: 200),
+              interval: Duration(milliseconds: 100),
+              curve: Curves.linear,
+              slideOffset: 0,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  EnteringSliverBox("before"),
+                  SliverStaggerScope(
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        EnteringSliverBox("nested-one"),
+                        EnteringSliverBox("nested-two"),
+                      ],
+                    ),
+                  ),
+                  EnteringSliverBox("after"),
+                ],
               ),
             ),
-            Positioned(top: 200, child: EnteringBox("after")),
           ],
         ),
       );
@@ -84,21 +90,27 @@ void main() {
       addTearDown(showLate.dispose);
 
       final panel = await tester.mountComponent(
-        StaggerScope(
-          duration: const Duration(milliseconds: 200),
-          interval: const Duration(milliseconds: 100),
-          curve: Curves.linear,
-          slideOffset: 0,
-          child: ValueListenableBuilder(
-            valueListenable: showLate,
-            builder: (context, visible, child) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const EnteringBox("initial"),
-                if (visible) const EnteringBox("late"),
-              ],
+        CustomScrollView(
+          slivers: [
+            SliverStaggerScope(
+              duration: const Duration(milliseconds: 200),
+              interval: const Duration(milliseconds: 100),
+              curve: Curves.linear,
+              slideOffset: 0,
+              sliver: SliverToBoxAdapter(
+                child: ValueListenableBuilder(
+                  valueListenable: showLate,
+                  builder: (context, visible, child) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const EnteringBox("initial"),
+                      if (visible) const EnteringBox("late"),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       );
       await tester.pump();
@@ -117,27 +129,29 @@ void main() {
       addTearDown(showLate.dispose);
 
       final panel = await tester.mountComponent(
-        StaggerScope(
-          duration: const Duration(milliseconds: 100),
-          child: ValueListenableBuilder(
-            valueListenable: showLate,
-            builder: (context, visible, child) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const EnteringBox("initial"),
-                if (visible)
-                  const StaggerScope(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        EnteringBox("late-one"),
-                        EnteringBox("late-two"),
-                      ],
-                    ),
-                  ),
-              ],
+        CustomScrollView(
+          slivers: [
+            SliverStaggerScope(
+              duration: const Duration(milliseconds: 100),
+              sliver: ValueListenableBuilder(
+                valueListenable: showLate,
+                builder: (context, visible, child) => SliverMainAxisGroup(
+                  slivers: [
+                    const EnteringSliverBox("initial"),
+                    if (visible)
+                      const SliverStaggerScope(
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            EnteringSliverBox("late-one"),
+                            EnteringSliverBox("late-two"),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       );
       await tester.pump();
@@ -157,20 +171,29 @@ void main() {
         SizedBox(
           width: 300,
           height: 300,
-          child: StaggerScope(
-            duration: const Duration(milliseconds: 200),
-            interval: const Duration(milliseconds: 200),
-            maxLaunchDuration: const Duration(milliseconds: 200),
-            curve: Curves.linear,
-            slideOffset: 0,
-            child: Stack(
-              children: const [
-                Positioned(top: 0, child: EnteringBox("one")),
-                Positioned(top: 50, child: EnteringBox("two")),
-                Positioned(top: 100, child: EnteringBox("three")),
-                Positioned(top: 150, child: EnteringBox("four")),
-              ],
-            ),
+          child: CustomScrollView(
+            slivers: [
+              SliverStaggerScope(
+                duration: const Duration(milliseconds: 200),
+                interval: const Duration(milliseconds: 200),
+                maxLaunchDuration: const Duration(milliseconds: 200),
+                curve: Curves.linear,
+                slideOffset: 0,
+                sliver: SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 300,
+                    child: Stack(
+                      children: const [
+                        Positioned(top: 0, child: EnteringBox("one")),
+                        Positioned(top: 50, child: EnteringBox("two")),
+                        Positioned(top: 100, child: EnteringBox("three")),
+                        Positioned(top: 150, child: EnteringBox("four")),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -187,11 +210,17 @@ void main() {
     ) async {
       final panel = await tester.mountComponent(
         ReducedMotion(
-          child: StaggerScope(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [EnteringBox("one"), EnteringBox("two")],
-            ),
+          child: CustomScrollView(
+            slivers: [
+              SliverStaggerScope(
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [EnteringBox("one"), EnteringBox("two")],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -206,7 +235,7 @@ void main() {
 
       final exception = tester.takeException();
       expect(exception, isA<AssertionError>());
-      expect(exception.toString(), contains("below a StaggerScope"));
+      expect(exception.toString(), contains("below a SliverStaggerScope"));
     });
 
     testWidgets("standalone sliver scope schedules sliver entrances", (
@@ -370,10 +399,7 @@ void main() {
 
       final exception = errors.first.exception;
       expect(exception, isA<AssertionError>());
-      expect(
-        exception.toString(),
-        contains("below a StaggerScope or SliverStaggerScope"),
-      );
+      expect(exception.toString(), contains("below a SliverStaggerScope"));
     });
 
     testWidgets("removing an entrance does not restart retained entries", (
@@ -383,25 +409,31 @@ void main() {
       addTearDown(showSecond.dispose);
 
       final panel = await tester.mountComponent(
-        StaggerScope(
-          duration: const Duration(milliseconds: 100),
-          child: ValueListenableBuilder(
-            valueListenable: showSecond,
-            builder: (context, visible, child) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const StaggerEntrance(
-                  key: ValueKey("first-entrance"),
-                  child: LabeledBox("first", width: 40, height: 20),
-                ),
-                if (visible)
-                  const StaggerEntrance(
-                    key: ValueKey("second-entrance"),
-                    child: LabeledBox("second", width: 40, height: 20),
+        CustomScrollView(
+          slivers: [
+            SliverStaggerScope(
+              duration: const Duration(milliseconds: 100),
+              sliver: SliverToBoxAdapter(
+                child: ValueListenableBuilder(
+                  valueListenable: showSecond,
+                  builder: (context, visible, child) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const StaggerEntrance(
+                        key: ValueKey("first-entrance"),
+                        child: LabeledBox("first", width: 40, height: 20),
+                      ),
+                      if (visible)
+                        const StaggerEntrance(
+                          key: ValueKey("second-entrance"),
+                          child: LabeledBox("second", width: 40, height: 20),
+                        ),
+                    ],
                   ),
-              ],
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       );
       await tester.pump();

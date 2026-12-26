@@ -187,6 +187,38 @@ void main() {
       expect(events, ["surface", "host:organization"]);
     });
 
+    test("says when the outcome of a command is fully applied", () async {
+      final released = Completer<void>();
+      final applied = <String>[];
+      final controller = CommandController(
+        effectCallback: (_) => applied.add("surface"),
+        prompts: const UnsupportedSearchPromptHost(),
+        hostEffectExecutors: [
+          SearchHostEffectExecutor<NamedHostEffect>((_) async {
+            await released.future;
+            applied.add("host");
+          }),
+        ],
+      );
+      addTearDown(controller.dispose);
+
+      controller.execute(
+        searchCommand(
+          execute: (_, _, _) async => const SearchCommandResult.completed(
+            hostEffects: [NamedHostEffect("opened")],
+          ),
+        ),
+        commandTarget([searchResult("a")]),
+      );
+      unawaited(controller.outcomeApplied.then((_) => applied.add("released")));
+      await Future<void>.delayed(Duration.zero);
+      expect(applied, ["surface"]);
+
+      released.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(applied, ["surface", "host", "released"]);
+    });
+
     test("execution errors become failed state", () async {
       final previousDebugPrint = debugPrint;
       debugPrint = (_, {wrapWidth}) {};

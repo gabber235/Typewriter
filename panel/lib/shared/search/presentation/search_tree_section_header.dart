@@ -27,19 +27,24 @@ class SearchTreeSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final quiet = theme.textTheme.labelMedium?.copyWith(
+      color: context.colors.contentSecondary,
+      fontSize: 13,
+      height: 1.3,
+    );
     return Material(
-      color: colorScheme.surface,
-      borderRadius: context.shapes.largeBorderRadius,
+      // Pinned over the results, so it covers them with their own surface.
+      color: Surface.colorOf(context),
       child: InkWell(
-        borderRadius: context.shapes.largeBorderRadius,
+        borderRadius: context.shapes.smallBorderRadius,
         onTap: opened ? null : onToggle,
         child: Padding(
           padding: EdgeInsets.only(
-            left: context.spacing.space3 + row.depth * context.spacing.space4,
-            right: context.spacing.space3,
-            top: context.spacing.space2,
-            bottom: context.spacing.space2,
+            left: 6 + row.depth * context.spacing.space4,
+            right: 6,
+            top: row.topLevel ? 10 : 6,
+            bottom: 6,
           ),
           child: Row(
             spacing: context.spacing.space2,
@@ -47,31 +52,37 @@ class SearchTreeSectionHeader extends StatelessWidget {
               if (!opened)
                 AnimatedRotation(
                   turns: row.expanded ? 0.25 : 0,
-                  duration: 750.ms,
-                  curve: ElasticOutCurve(0.4),
-                  child: const Icon(Icons.keyboard_arrow_right_rounded),
+                  duration: 180.ms,
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_right_rounded,
+                    size: 16,
+                    color: context.colors.contentSecondary,
+                  ),
                 ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      row.title,
-                      style: Theme.of(context).textTheme.titleSmall,
+                    Row(
+                      spacing: context.spacing.space2,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            row.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: quiet?.copyWith(
+                              fontVariations: const [FontVariation.weight(600)],
+                            ),
+                          ),
+                        ),
+                        Text("${row.resultCount}", style: quiet),
+                      ],
                     ),
-                    if (row.subtitle != null)
-                      Text(
-                        row.subtitle!,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
+                    if (row.subtitle case final subtitle?)
+                      Text(subtitle, style: theme.textTheme.bodySmall),
                   ],
-                ),
-              ),
-              Text(
-                "(${row.resultCount})",
-                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontStyle: FontStyle.italic,
                 ),
               ),
               if (onOpenChanged != null)

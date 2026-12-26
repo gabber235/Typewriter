@@ -7,7 +7,11 @@ import "package:widgetbook_workspace/support/story.dart";
 /// The boot screens [EagerInitialization] shows before the router: waiting
 /// on a startup dependency, failing to reach one (with Retry), or the
 /// signed in organization page once everything resolved.
-@widgetbook.UseCase(name: "Default", type: EagerInitialization)
+@widgetbook.UseCase(
+  name: "Starting up",
+  type: EagerInitialization,
+  path: "Signing in/Connecting",
+)
 Widget eagerInitializationUseCase(BuildContext context) {
   return Story([
     signedIn(ada, organization: acme),

@@ -61,14 +61,13 @@ class ErrorScreen extends StatelessWidget {
                 Text(
                       title.isEmpty ? ErrorScreen.defaultTitle : title,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                      style: Theme.of(context).textTheme.displayLarge!.copyWith(
                         fontSize: context.responsive(
                           mobile: 24,
                           tablet: 32,
                           desktop: 40,
                         ),
-                        fontWeight: FontWeight.bold,
-                        color: colors.error,
+                        color: context.colors.contentDanger,
                       ),
                     )
                     .animate()
@@ -165,14 +164,13 @@ class SmallErrorScreen extends ErrorScreen {
         Text(
               title.isEmpty ? ErrorScreen.defaultTitle : title,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              style: Theme.of(context).textTheme.titleMedium!.copyWith(
                 fontSize: context.responsive(
                   mobile: 14,
                   tablet: 16,
                   desktop: 18,
                 ),
-                fontWeight: FontWeight.bold,
-                color: context.colors.danger,
+                color: context.colors.contentDanger,
               ),
             )
             .animate()
@@ -182,11 +180,7 @@ class SmallErrorScreen extends ErrorScreen {
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                fontSize: context.responsive(
-                  mobile: 10,
-                  tablet: 12,
-                  desktop: 14,
-                ),
+                fontSize: context.responsive(mobile: 12, desktop: 14),
                 color: context.colors.contentSecondary,
               ),
             )

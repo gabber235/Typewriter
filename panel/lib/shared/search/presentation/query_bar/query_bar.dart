@@ -6,6 +6,13 @@ part "query_bar_suggestions.dart";
 part "query_bar_text_controller.dart";
 part "query_bar_view.dart";
 
+/// Builds the end of a query field. [clear] empties the query and keeps the
+/// field focused; it is null while the query is empty.
+typedef QueryBarTrailingBuilder = Widget Function(
+  BuildContext context,
+  VoidCallback? clear,
+);
+
 /// Provides the panel's controlled query editor, parser feedback, and
 /// completion workflow.
 ///
@@ -27,6 +34,7 @@ class QueryBar extends HookWidget {
     this.validationIssues = const [],
     this.inputFieldController,
     this.inputDecoration = const InputDecoration(hintText: "Search"),
+    this.trailing,
     this.style,
     this.textAlign = TextAlign.start,
     this.autofocus = EditorTextFieldAutoFocus.none,
@@ -58,6 +66,9 @@ class QueryBar extends HookWidget {
   completeSelector;
   final List<QueryParseIssue> validationIssues;
   final InputDecoration inputDecoration;
+
+  /// Takes the place of the suffix icon of [inputDecoration].
+  final QueryBarTrailingBuilder? trailing;
   final TextStyle? style;
   final TextAlign textAlign;
   final EditorTextFieldAutoFocus autofocus;

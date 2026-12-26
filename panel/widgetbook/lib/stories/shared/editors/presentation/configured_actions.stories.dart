@@ -9,8 +9,9 @@ import "package:widgetbook_workspace/support/story.dart";
 /// The actions of a quest: buttons, an icon button and a menu that move the
 /// quest between Draft, Saved, Ready and Published.
 @widgetbook.UseCase(
-  name: "Configured actions",
+  name: "Actions and menus",
   type: PortablePresentationRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget configuredActionsUseCase(BuildContext context) => _questStory(
   context,
@@ -23,8 +24,9 @@ Widget configuredActionsUseCase(BuildContext context) => _questStory(
 /// A quest summary: its story line, region, status, objective progress and
 /// Summary and Details tabs.
 @widgetbook.UseCase(
-  name: "Configured displays",
+  name: "Text and status displays",
   type: PortablePresentationRenderer,
+  path: "Inspector/Layout and text",
 )
 Widget configuredDisplaysUseCase(BuildContext context) {
   final configured = context.knobs.boolean(

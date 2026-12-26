@@ -10,7 +10,11 @@ import "package:widgetbook_workspace/support/story.dart";
 /// The page a signed in user lands on to pick, create or join an
 /// organization, with the organizations they belong to and the requests to
 /// join they wait on.
-@widgetbook.UseCase(name: "Default", type: IndexPage)
+@widgetbook.UseCase(
+  name: "Organizations page",
+  type: IndexPage,
+  path: "Organization/Organizations",
+)
 Widget indexPageUseCase(BuildContext context) {
   final generator = Generator(context.knobs.seed());
   final organizations = context.knobs.object.dropdown(

@@ -34,7 +34,10 @@ class JoinCodeTypeBadges extends StatelessWidget {
           TypeBadge(
             icon: Icons.flash_on_rounded,
             label: "Auto-accept",
-            color: theme.colorScheme.primary,
+            // Brand text is too close to its own tint on a dark surface.
+            color: context.isDarkMode
+                ? context.colors.contentInfo
+                : context.colors.contentBrand,
             backgroundColor: theme.colorScheme.primaryContainer,
           ),
       ],

@@ -15,7 +15,6 @@ class MemberRowActions extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final isRemoving = useState(false);
 
     if (isRemoving.value) {
@@ -28,7 +27,7 @@ class MemberRowActions extends HookConsumerWidget {
         icon: Icon(
           Icons.person_remove_outlined,
           size: 20,
-          color: theme.colorScheme.error,
+          color: context.colors.contentDanger,
         ),
         onPressed: () => _confirmRemoveMember(context, ref, isRemoving),
         tooltip: "Remove member",

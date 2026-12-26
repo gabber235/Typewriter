@@ -15,8 +15,8 @@ String _generateRandomString(int length, {bool includeSpaces = false}) {
 }
 
 TextStyle _secretTextStyle(BuildContext context) {
-  return Theme.of(context).textTheme.titleSmall!
-      .copyWith(fontVariations: [.weight(700)], letterSpacing: 1);
+  return Theme.of(context).textTheme.labelLarge!.technical
+      .copyWith(letterSpacing: 1);
 }
 
 class _ConcealedDisplay extends HookWidget {

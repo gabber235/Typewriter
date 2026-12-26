@@ -119,11 +119,7 @@ class MemberTabletCard extends HookConsumerWidget {
                             if (member.name != null)
                               Text(
                                 member.name!,
-                                style: Theme.of(context).textTheme.bodyMedium!
-                                    .copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 15,
-                                    ),
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
                             if (member.email != null)
                               Text(
@@ -173,11 +169,9 @@ class MemberTabletCard extends HookConsumerWidget {
                       children: [
                         Text(
                           "Roles",
-                          style: Theme.of(context).textTheme.bodyMedium!
+                          style: Theme.of(context).textTheme.labelSmall!
                               .copyWith(
-                                fontVariations: [.weight(500)],
                                 color: theme.colorScheme.onSurfaceVariant,
-                                fontSize: 12,
                               ),
                         ),
                         SizedBox(height: context.spacing.space2),
@@ -208,7 +202,7 @@ class MemberTabletCard extends HookConsumerWidget {
                           child: OutlinedButton.icon(
                             onPressed: () => _confirmRemoveMember(context, ref),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: theme.colorScheme.error,
+                              foregroundColor: theme.colors.contentDanger,
                               side: BorderSide(
                                 color: theme.colorScheme.error.withValues(
                                   alpha: 0.5,

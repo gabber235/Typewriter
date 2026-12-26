@@ -24,8 +24,9 @@ class SelectedChip extends HookWidget {
       focusNode: focusNode,
       label: Text(
         "$selectedCount selected",
-        style: Theme.of(context).textTheme.labelMedium!
-            .copyWith(color: theme.colorScheme.onPrimaryContainer),
+        style: theme.textTheme.chipLabel!.copyWith(
+          color: theme.colorScheme.onPrimaryContainer,
+        ),
       ),
       backgroundColor: theme.colorScheme.primaryContainer.withValues(
         alpha: 0.4,

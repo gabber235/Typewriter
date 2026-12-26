@@ -7,7 +7,11 @@ import "package:widgetbook_workspace/support/story.dart";
 /// The [LoadingScreen] shown at boot and while the backend connection is
 /// (re)established, with its rotating connection messages; with reduced
 /// motion the messages stay still.
-@widgetbook.UseCase(name: "Default", type: LoadingScreen)
+@widgetbook.UseCase(
+  name: "Loading page",
+  type: LoadingScreen,
+  path: "Building blocks/Loading, empty and error",
+)
 Widget loadingScreenUseCase(BuildContext context) {
   final title = context.knobs.object.segmented(
     label: "Title",

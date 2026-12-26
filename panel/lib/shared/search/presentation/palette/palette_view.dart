@@ -1,0 +1,455 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// The room the results take when there are enough, for nine rows and their
+/// headings.
+const _resultsHeight = 560.0;
+
+/// The part of a low window the results leave to the query, the filters and
+/// what is behind the palette.
+const _reserved = 230.0;
+
+/// Gives the palette its keys, wherever the focus is in it.
+///
+/// Each key does what a button in the palette does, so both read the same
+/// state of [session].
+class PaletteKeys extends StatelessWidget {
+  const PaletteKeys({required this.session, required this.child, super.key});
+
+  final PaletteSession session;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    child: child,
+    builder: (context, child) {
+      final controller = session.step.controller;
+      return ManagedActionSet(
+        shortcuts: [
+          if (session.isOpen) ...[
+            ActionShortcut(
+              // Escape leaves the palette before it leaves the editing mode of
+              // the field, so this takes the place of that shortcut.
+              command: NavigationCommands.leaveMode,
+              label: session.canGoBack ? "Back" : "Close",
+              description: "Return to the previous step or close the palette",
+              priority: 2001,
+              onInvoke: (_) => session.back(),
+            ),
+            if (session.choices == null) ...searchListShortcuts(controller),
+          ],
+        ],
+        child: child ?? const SizedBox.shrink(),
+      );
+    },
+  );
+}
+
+/// Orders the Tab stops of the palette around its query.
+///
+/// The buttons and the filters come before the query and the results after it.
+/// Shift and Tab reaches them from the query, also while Tab there shows the
+/// actions of the marked result.
+class PaletteTraversal extends StatelessWidget {
+  const PaletteTraversal({required this.child, super.key});
+
+  final Widget child;
+
+  static Widget _button(Widget child) => _at(0, child);
+  static Widget _filters(Widget child) => _at(1, child);
+  static Widget _query(Widget child) => _at(2, child);
+
+  static Widget _at(double place, Widget child) =>
+      FocusTraversalOrder(order: NumericFocusOrder(place), child: child);
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: child);
+}
+
+/// The query field of the palette, between its icon and its close button.
+class PaletteQueryBar extends StatelessWidget {
+  const PaletteQueryBar({required this.session, super.key});
+
+  final PaletteSession session;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) {
+      final request = session.step.request;
+      final style = request.fieldStyle;
+      return Row(
+        children: [
+          const SizedBox(width: 6),
+          if (request.onBack case final onBack?)
+            PaletteTraversal._button(
+              BackButton(
+                style: IconButton.styleFrom(
+                  iconSize: 18,
+                  fixedSize: const Size.square(32),
+                  minimumSize: Size.zero,
+                  padding: EdgeInsets.zero,
+                ),
+                onPressed: () {
+                  session.end(session.step);
+                  onBack();
+                },
+              ),
+            )
+          else if (session.canGoBack)
+            _button("Previous step", Icons.arrow_back_rounded, session.back)
+          else if (style.decoration?.prefixIcon ??
+                  (style.defaultIcon
+                      ? Icon(
+                          Icons.search_rounded,
+                          size: 18,
+                          color: context.colors.contentInfo,
+                        )
+                      : null)
+              case final icon?)
+            SizedBox(
+              width: context.spacing.space8,
+              child: Center(child: icon),
+            ),
+          // Keyed, so the field keeps its focus while the buttons around it
+          // come and go.
+          Expanded(
+            key: const ValueKey("query"),
+            child: PaletteTraversal._query(_field(context)),
+          ),
+          if (style.decoration?.suffixIcon case final suffix?)
+            PaletteTraversal._button(suffix),
+          _button("Close", Icons.close_rounded, session.close),
+          SizedBox(width: context.spacing.space1),
+        ],
+      );
+    },
+  );
+
+  Widget _button(String tooltip, IconData icon, VoidCallback onPressed) =>
+      PaletteTraversal._button(
+        IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          iconSize: 18,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+          icon: Icon(icon),
+        ),
+      );
+
+  Widget _field(BuildContext context) {
+    final style = session.step.request.fieldStyle;
+    return EditorTextField(
+      controller: session.field,
+      inputFieldController: session.queryField,
+      semanticLabel: session.hint,
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(fontSize: 15)
+          .merge(style.text),
+      textAlign: style.alignment,
+      decoration: InputDecoration(
+        hintText: session.hint,
+        hintStyle: style.decoration?.hintStyle,
+        isDense: true,
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: context.spacing.space1,
+          vertical: context.spacing.space2,
+        ),
+      ),
+      textFieldActions: _keys(),
+      onEditingComplete: () {},
+      onSubmitted: (_) => session.submit(),
+    );
+  }
+
+  List<ActionShortcut> _keys() {
+    final controller = session.step.controller;
+    final choices = session.choices;
+    final choice = choices?.items.elementAtOrNull(session.activeChoice);
+    final target = session.target;
+    final verb = choices != null
+        ? (choice?.onChoose == null ? null : choice!.verb)
+        : target != null &&
+              controller.activationState(target) is SearchActivationEnabled
+        ? controller.verbFor(target)
+        : null;
+    return [
+      ActionShortcut.direction(
+        command: FieldCommands.highlightResult,
+        label: "Navigate",
+        description: "Select another result",
+        priority: 2002,
+        show: choice != null || target != null,
+        onDirection: (_, direction) =>
+            session.walk(direction == TraversalDirection.down ? 1 : -1),
+      ),
+      if (target != null && controller.secondaryCommandsFor(target).isNotEmpty)
+        ActionShortcut(
+          command: FieldCommands.showActions,
+          label: "Actions",
+          priority: 2003,
+          onInvoke: (_) => session.showActions(target),
+        ),
+      if (verb != null)
+        ActionShortcut(
+          command: FieldCommands.useResult,
+          label: verb,
+          description: "Open the marked result",
+          priority: 2004,
+          onInvoke: controller.isBusy ? null : (_) => session.submit(),
+        ),
+    ];
+  }
+}
+
+/// What the palette shows below its query: the filters, and the results or the
+/// short list that stands in for them.
+///
+/// It is as tall as its content, up to a part of [windowHeight].
+class PaletteContent extends StatelessWidget {
+  const PaletteContent({
+    required this.session,
+    required this.windowHeight,
+    super.key,
+  });
+
+  final PaletteSession session;
+  final double windowHeight;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) {
+      final choices = session.choices;
+      final filters = session.filters;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (filters.isNotEmpty)
+            ManagedActionSet(
+              shortcuts: [_backToQuery],
+              child: PaletteTraversal._filters(
+                PaletteFilters(
+                  filters: filters,
+                  open: session.unfinishedFilter?.definition.id,
+                  onFilter: session.startFilter,
+                  onMore: session.showFilters,
+                ),
+              ),
+            ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: min(
+                _resultsHeight,
+                max<double>(96, windowHeight - _reserved),
+              ),
+            ),
+            child: ManagedActionSet(
+              shortcuts: [_backToQuery, ?_select(session)],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (choices != null)
+                    Flexible(child: _choices(context, choices)),
+                  // A covered search keeps its place, groups and rows.
+                  for (final step in session.steps)
+                    _Covered(
+                      key: ObjectKey(step),
+                      covered: choices != null || step != session.step,
+                      child: UncontrolledProviderScope(
+                        container: step.container,
+                        child: _PaletteResults(session: session, step: step),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
+      );
+    },
+  );
+
+  ActionShortcut get _backToQuery => ActionShortcut(
+    command: NavigationCommands.leaveMode,
+    label: "Back to search",
+    description: "Return to the query",
+    priority: 2005,
+    onInvoke: (_) => session.focusQuery(),
+  );
+
+  static ActionShortcut? _select(PaletteSession session) {
+    final controller = session.step.controller;
+    final result = controller.currentPreview;
+    return session.choices != null || result == null
+        ? null
+        : searchSelectShortcut(controller, result);
+  }
+
+  Widget _choices(BuildContext context, PaletteChoices choices) =>
+      choices.items.isEmpty
+      ? PaletteMessage(
+          height: choices.waiting ? session.step.listHeight : 0,
+          child: Text(choices.message),
+        )
+      : Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+          child: PaletteChoiceList(
+            choices: choices,
+            active: session.activeChoice,
+          ),
+        );
+}
+
+class _Covered extends StatelessWidget {
+  const _Covered({required this.covered, required this.child, super.key});
+
+  final bool covered;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Flexible(
+    fit: FlexFit.loose,
+    flex: covered ? 0 : 1,
+    child: Offstage(
+      offstage: covered,
+      // A command that waits for the step above animates its row and notice.
+      child: TickerMode(
+        enabled: !covered,
+        child: ExcludeFocus(excluding: covered, child: child),
+      ),
+    ),
+  );
+}
+
+/// A line of text in the place of the results, at least [height] tall.
+class PaletteMessage extends StatelessWidget {
+  const PaletteMessage({required this.child, this.height = 0, super.key});
+
+  final Widget child;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: height),
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        context.spacing.space4,
+        context.spacing.space3,
+        context.spacing.space4,
+        context.spacing.space3,
+      ),
+      child: Semantics(
+        liveRegion: true,
+        child: DefaultTextStyle.merge(
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: context.colors.contentSecondary),
+          child: child,
+        ),
+      ),
+    ),
+  );
+}
+
+/// The results of one [step], with what its last command did.
+class _PaletteResults extends ConsumerWidget {
+  const _PaletteResults({required this.session, required this.step});
+
+  final PaletteSession session;
+  final PaletteStep<dynamic> step;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(searchProvider)!;
+    final results = Padding(
+      padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+      child: PaletteHeightReport(
+        onHeight: (height) {
+          if (controller.shownNodes.isNotEmpty) step.listHeight = height;
+        },
+        child: SearchActionsScope(
+          showActions: session.showActions,
+          child: SearchTreeResults(
+            rowRenderers: step.request.rowRenderers,
+            shrinkWrap: true,
+            openableSections: step.request.openableSections,
+            onFocusLost: session.focusQuery,
+            loading: PaletteMessage(
+              height: step.listHeight,
+              child: const Text(searchLoadingSemanticLabel),
+            ),
+            empty: controller.snapshot.guidance.isNotEmpty
+                ? const SizedBox.shrink()
+                : PaletteMessage(
+                    child: Text(
+                      controller.validationIssues.firstOrNull?.message ??
+                          "No results. Try other words or fewer filters.",
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // A closing palette does not tell what the command that closed it did.
+        if (session.isOpen)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+            child: const SearchCommandInfo(),
+          ),
+        Flexible(child: results),
+      ],
+    );
+  }
+}
+
+/// The filled box around the palette's query, with a ring while it has the
+/// keyboard.
+class PaletteQueryBox extends StatelessWidget {
+  const PaletteQueryBox({
+    required this.session,
+    required this.child,
+    this.fill,
+    super.key,
+  });
+
+  final PaletteSession session;
+  final Color? fill;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = this.fill ?? context.colors.canvas;
+    final radius = context.shapes.mediumBorderRadius;
+    return ListenableBuilder(
+      listenable: session.queryField.inputFocusNode,
+      builder: (context, child) => Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(color: fill, borderRadius: radius),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: radius,
+          border: session.queryField.inputFocusNode.hasFocus
+              ? Border.all(color: context.colors.focusRing, width: 1.5)
+              : null,
+        ),
+        child: child,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Surface(color: fill, child: child),
+      ),
+    );
+  }
+}

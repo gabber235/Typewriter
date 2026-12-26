@@ -40,6 +40,18 @@ class OperationButton extends StatelessWidget {
       child: label,
     );
 
+    // A key closes the button off, so it needs less room after it than text.
+    final style = (this.style ?? const ButtonStyle()).copyWith(
+      padding: WidgetStatePropertyAll(
+        EdgeInsetsDirectional.only(
+          start: context.spacing.space4,
+          end: context.spacing.space3,
+          top: context.spacing.space2,
+          bottom: context.spacing.space2,
+        ),
+      ),
+    );
+
     return switch (_variant) {
       _OperationButtonVariant.filled => LoadingButton.filledIcon(
         icon: icon,

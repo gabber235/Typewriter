@@ -6,7 +6,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// A quest title field inside an [InputFieldContainer]: keyboard focus first
 /// lands on the container, Enter starts editing, Escape leaves it.
-@widgetbook.UseCase(name: "Default", type: InputFieldContainer)
+@widgetbook.UseCase(
+  name: "Field frame",
+  type: InputFieldContainer,
+  path: "Building blocks/Text fields",
+)
 Widget inputFieldContainerUseCase(BuildContext context) {
   final square = context.knobs.boolean(label: "Square highlight");
   return Story(

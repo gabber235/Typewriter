@@ -65,7 +65,6 @@ class CountdownBadge extends HookWidget {
               Text(
                 _formatDuration(remaining.value),
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w500,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -124,11 +123,7 @@ class _NeverExpiresBadge extends StatelessWidget {
             children: [
               Icon(Icons.all_inclusive_rounded, size: 14),
               SizedBox(width: context.spacing.space1),
-              Text(
-                "Never",
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(fontWeight: FontWeight.w500),
-              ),
+              Text("Never", style: Theme.of(context).textTheme.labelSmall),
             ],
           ),
         ),

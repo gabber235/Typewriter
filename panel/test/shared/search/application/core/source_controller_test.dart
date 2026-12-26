@@ -191,6 +191,42 @@ void main() {
       expect(controller.validationIssues.single.range, const QueryRange(5, 12));
     });
 
+    test("searches with filters on both sides of words", () {
+      final source = FakeSearchSource();
+      final controller = SourceController(
+        source: source,
+        baseSelectors: baseSelectors,
+      );
+      addTearDown(controller.dispose);
+
+      controller.updateQuery("#one map #two");
+
+      source.expectLastSearchContext(
+        normalizedQuery: "map",
+        selectors: const [
+          SearchParsedSelector(selectorId: "tag", key: "#", value: "one"),
+          SearchParsedSelector(selectorId: "tag", key: "#", value: "two"),
+        ],
+      );
+
+      source.emitSnapshot(
+        SearchSourceSnapshot.ready(
+          nodes: const [],
+          selectorValidations: const [
+            SearchSelectorValidation(
+              selectorId: "tag",
+              value: "two",
+              status: SearchSelectorValidationStatus.rejected,
+            ),
+          ],
+        ),
+      );
+      expect(
+        controller.validationIssues.single.range,
+        const QueryRange(10, 13),
+      );
+    });
+
     test("releases a source that fails to start", () {
       final inner = FakeSearchSource();
 

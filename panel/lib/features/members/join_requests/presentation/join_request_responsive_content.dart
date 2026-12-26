@@ -47,10 +47,7 @@ class JoinRequestResponsiveContent extends StatelessWidget {
                   if (request.userName != null)
                     Text(
                       request.userName!,
-                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                        fontVariations: [.weight(600)],
-                        fontSize: 15,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                   if (request.userEmail != null)
                     Text(
@@ -79,7 +76,7 @@ class JoinRequestResponsiveContent extends StatelessWidget {
               child: OutlinedButton(
                 onPressed: onDecline,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: theme.colorScheme.error,
+                  foregroundColor: theme.colors.contentDanger,
                   side: BorderSide(
                     color: theme.colorScheme.error.withValues(alpha: 0.5),
                   ),

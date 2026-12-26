@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 final _driver = WorkDriverId(domain: "members", scope: "acme");
@@ -99,17 +100,26 @@ final _phases = <String, LocalWorkState>{
   ),
 };
 
-/// The [MutationActivityView] the app bar shows for work outside a Realm
+/// The [MutationActivityButton] the app bar shows for work outside a Realm
 /// (members, join codes, services), in each phase; it opens its details as a
 /// popup on desktop and as a sheet in a compact window.
-@widgetbook.UseCase(name: "Default", type: MutationActivityView)
+@widgetbook.UseCase(
+  name: "Save activity",
+  type: MutationActivityButton,
+  path: "Around every page/App bar",
+)
 Widget mutationActivityUseCase(BuildContext context) {
   final phase = context.knobs.object.dropdown(
     label: "Phase",
     options: _phases.keys.toList(),
     initialOption: "Needs attention",
   );
+  final open = context.knobs.startsOpen([
+    Press.first<MutationActivityButton>(),
+  ]);
   return Story(
+    // Without work there is no button to press.
+    presses: phase == "Idle" ? const [] : open,
     [
       signedIn(ada, organization: acme),
       ...context.knobs.traits("Window", {
@@ -118,13 +128,12 @@ Widget mutationActivityUseCase(BuildContext context) {
       }),
     ],
     at: PanelLocation.component(
-      Consumer(
-        builder: (context, ref, _) {
-          return MutationActivityView(
-            state: _phases[phase]!,
-            controller: ref.read(localWorkControllerProvider),
-          );
-        },
+      ProviderScope(
+        key: ValueKey(phase),
+        overrides: [
+          localWorkProvider.overrideWithBuild((_, _) => _phases[phase]!),
+        ],
+        child: const MutationActivityButton(),
       ),
     ),
   );

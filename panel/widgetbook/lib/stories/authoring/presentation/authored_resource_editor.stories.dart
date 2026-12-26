@@ -7,7 +7,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Inspector", type: AuthoredResourceEditor)
+@widgetbook.UseCase(
+  name: "Resource inspector",
+  type: AuthoredResourceInspection,
+  path: "Inspector/Whole inspector",
+)
 Widget authoredResourceEditorUseCase(BuildContext context) {
   final title = context.knobs.object.segmented(
     label: "Title",

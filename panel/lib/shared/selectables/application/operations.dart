@@ -3,7 +3,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 const coreSelectionOperations = <SelectionOperation>[
   OpenOperation(),
   UnbindOperation(),
-  DeleteOperation(),
 ];
 
 /// Defines an action available for the current resolved selection.
@@ -131,7 +130,11 @@ List<MenuItem> selectionOperationMenuItems(
   return items;
 }
 
-/// Shows per item failures collected during a batch operation.
+/// Names what an operation is about to change: the item itself, or how many.
+String describeSelection(List<Selectable> selection) =>
+    selection.length == 1 ? selection.single.name : "${selection.length} items";
+
+/// Shows per item failures collected during a batch operation on [selection].
 ///
 /// Successful items are handled by the operation before this dialog opens.
 /// The dialog reports only failures and leaves recovery decisions to the
@@ -139,8 +142,12 @@ List<MenuItem> selectionOperationMenuItems(
 Future<void> showOperationErrorsPopup(
   BuildContext context,
   List<(Selectable, Object)> errors,
+  List<Selectable> selection,
   String operationName,
 ) async {
+  final subject = selection.length == 1
+      ? describeSelection(selection)
+      : "${errors.length} of ${describeSelection(selection)}";
   await showAdvancedDialog<void>(
     context: context,
     builder: (context) {
@@ -153,7 +160,9 @@ Future<void> showOperationErrorsPopup(
         ),
         title: Row(
           children: [
-            Expanded(child: Text("$operationName errors")),
+            Expanded(
+              child: Text("Could not ${operationName.toLowerCase()} $subject"),
+            ),
             IconButton(
               autofocus: true,
               splashRadius: 18,
@@ -171,9 +180,6 @@ Future<void> showOperationErrorsPopup(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
               children: [
-                Text(
-                  "Failed to ${operationName.toLowerCase()} ${errors.length} item(s). Others were ${operationName.toLowerCase()}d successfully.",
-                ),
                 for (final (selectable, err) in errors)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -183,18 +189,16 @@ Future<void> showOperationErrorsPopup(
                       children: [
                         Text(
                           selectable.name,
-                          style: Theme.of(context).textTheme.bodyMedium!
+                          style: Theme.of(context).textTheme.labelMedium!
                               .copyWith(
-                                fontWeight: FontWeight.w600,
                                 color: Theme.of(context).colorScheme.onSurface,
-                                fontSize: 13,
                               ),
                         ),
                         Text(
                           err.toString(),
                           style: Theme.of(context).textTheme.bodyMedium!
                               .copyWith(
-                                color: Theme.of(context).colorScheme.error,
+                                color: context.colors.contentDanger,
                                 fontSize: 12,
                               ),
                         ),

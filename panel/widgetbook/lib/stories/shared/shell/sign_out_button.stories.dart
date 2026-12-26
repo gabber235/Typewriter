@@ -5,7 +5,11 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The [SignOutButton] of the access denied screen; pressing it signs the
 /// story's user out of its session.
-@widgetbook.UseCase(name: "Default", type: SignOutButton)
+@widgetbook.UseCase(
+  name: "Sign out button",
+  type: SignOutButton,
+  path: "Signing in/Account",
+)
 Widget signOutButtonUseCase(BuildContext context) {
   return Story([
     signedIn(ada, organization: acme),

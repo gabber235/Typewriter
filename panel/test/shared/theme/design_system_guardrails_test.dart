@@ -14,11 +14,6 @@ final exemptions = <Exemption>[
     "service-role identity colors",
   ),
   Exemption(
-    "lib/shared/interaction_mode/application/modes/insert_mode.dart",
-    RegExp(r"Colors\.green"),
-    "editor mode identity color",
-  ),
-  Exemption(
     "lib/shared/selectables/operations/unbind_operation.dart",
     RegExp(r"Colors\."),
     "editor operation identity color",
@@ -92,7 +87,6 @@ final exemptions = <Exemption>[
     "constructor fallback without a build context",
   ),
   for (final path in [
-    "lib/shared/shell/custom_appbar.dart",
     "lib/shared/shell/sidebar.dart",
     "lib/shared/shell/sidebar_links.dart",
     "lib/shared/graph/presentation/resizable_element.dart",
@@ -104,7 +98,7 @@ final exemptions = <Exemption>[
     "lib/features/services/presentation/route.dart",
     "lib/features/organizations/presentation/join_organization.dart",
     "lib/shared/ui/components/grid_selectable_card.dart",
-    "lib/shared/mutations/presentation/mutation_activity_button.dart",
+    "lib/shared/ui/components/panel_sheet.dart",
     "lib/shared/ui/components/focus_highlight.dart",
     "lib/shared/ui/components/depth_box.dart",
     "lib/shared/search/presentation/search_body.dart",
@@ -116,7 +110,6 @@ final exemptions = <Exemption>[
   ])
     Exemption(path, RegExp(r"Colors\.transparent"), "intentional transparency"),
   for (final path in [
-    "lib/shared/shell/custom_appbar.dart",
     "lib/shared/ui/components/panes.dart",
     "lib/shared/editors/presentation/timeline/presentation/timeline_segment_surface.dart",
     "lib/shared/editors/presentation/timeline/presentation/timeline_plane.dart",
@@ -177,57 +170,74 @@ void main() {
     ], isEmpty);
   });
 
-  test(
-    "handwritten UI uses design system typography, colors, shapes, and spacing",
-    () {
-      final violations = <String>[];
-      for (final file in Directory(
-        "lib",
-      ).listSync(recursive: true).whereType<File>()) {
-        final path = file.path.replaceAll(Platform.pathSeparator, "/");
-        if (!path.endsWith(".dart") ||
-            path.endsWith(".g.dart") ||
-            path.endsWith(".freezed.dart")) {
-          continue;
-        }
-        final isUi =
-            path.contains("/presentation/") ||
-            path.contains("/shared/ui/") ||
-            path.contains("/application/services.dart");
-        if (!isUi) {
-          continue;
-        }
-        final source = file.readAsStringSync();
-        final checks = <RegExp>[
-          if (path != "lib/shared/theme/typography.dart")
-            RegExp(
-              r"fontFamily\s*:|(?<![A-Za-z0-9_])(?<!Default)(?<!AnimatedDefault)TextStyle\s*\([^)]*\)",
-            ),
-          if (!path.contains("/theme/"))
-            RegExp(
-              r"Colors\.[A-Za-z_][A-Za-z0-9_]*|Color\s*\(\s*0x|Color\.from(?:ARGB|RGBO)\s*\(|Color\.from\s*\(",
-            ),
-          RegExp(
-            r"(?:Radius|BorderRadius)\.(?:circular|all)\s*\(\s*(?:const\s+)?(?:Radius\.circular\s*\(\s*)?(?:4|8|12|16)(?:\.0)?\s*\)?\s*\)",
-          ),
-        ];
-
-        for (final pattern in checks) {
-          for (final match in pattern.allMatches(source)) {
-            final allowed = exemptions.any(
-              (entry) =>
-                  entry.path == path && entry.pattern.hasMatch(match.group(0)!),
-            );
-            if (!allowed) violations.add("$path: ${match.group(0)}");
-          }
-        }
-        violations.addAll(
-          layoutSpacingViolations(path, source, layoutSpacingExemptions),
-        );
+  test("handwritten UI uses design system typography, colors, shapes, and spacing", () {
+    final violations = <String>[];
+    for (final file in Directory(
+      "lib",
+    ).listSync(recursive: true).whereType<File>()) {
+      final path = file.path.replaceAll(Platform.pathSeparator, "/");
+      if (!path.endsWith(".dart") ||
+          path.endsWith(".g.dart") ||
+          path.endsWith(".freezed.dart")) {
+        continue;
       }
-      expect(violations, isEmpty, reason: violations.join("\n"));
-    },
-  );
+      final isUi =
+          path.contains("/presentation/") ||
+          path.contains("/shared/ui/") ||
+          path.contains("/application/services.dart");
+      if (!isUi) {
+        continue;
+      }
+      final source = file.readAsStringSync();
+      final checks = <RegExp>[
+        if (path != "lib/shared/theme/typography.dart")
+          RegExp(
+            r"fontFamily\s*:|(?<![A-Za-z0-9_])(?<!Default)(?<!AnimatedDefault)TextStyle\s*\([^)]*\)",
+          ),
+        // The bundled fonts are variable and every theme style sets its weight
+        // axis, which overrules fontWeight. Set fontVariations instead.
+        RegExp(r"\bfontWeight\s*:"),
+        // Panel text is never smaller than 12.
+        RegExp(r"\bfontSize\s*[:=]\s*(?:\d|1[01])(?:\.\d+)?\b"),
+        if (!path.contains("/theme/"))
+          RegExp(
+            r"Colors\.[A-Za-z_][A-Za-z0-9_]*|Color\s*\(\s*0x|Color\.from(?:ARGB|RGBO)\s*\(|Color\.from\s*\(",
+          ),
+        RegExp(
+          r"(?:Radius|BorderRadius)\.(?:circular|all)\s*\(\s*(?:const\s+)?(?:Radius\.circular\s*\(\s*)?(?:4|8|12|16)(?:\.0)?\s*\)?\s*\)",
+        ),
+      ];
+
+      for (final pattern in checks) {
+        for (final match in pattern.allMatches(source)) {
+          final allowed = exemptions.any(
+            (entry) =>
+                entry.path == path && entry.pattern.hasMatch(match.group(0)!),
+          );
+          if (!allowed) violations.add("$path: ${match.group(0)}");
+        }
+      }
+      violations.addAll(
+        layoutSpacingViolations(path, source, layoutSpacingExemptions),
+      );
+    }
+    expect(violations, isEmpty, reason: violations.join("\n"));
+  });
+
+  test("no input uses a floating label", () {
+    // A field is named by the fixed title above it.
+    final uses = [
+      for (final root in ["lib", "widgetbook/lib"])
+        for (final file in Directory(
+          root,
+        ).listSync(recursive: true).whereType<File>())
+          if (file.path.endsWith(".dart") &&
+              RegExp(r"\b(?:labelText|floatingLabel\w+)\s*:")
+                  .hasMatch(file.readAsStringSync()))
+            file.path,
+    ];
+    expect(uses, isEmpty);
+  });
 
   test("a foreground chosen for any color stays readable on it", () {
     // Presentation and search colors come from authored content, so any

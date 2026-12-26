@@ -57,6 +57,20 @@ final class ResourcesDriver extends ComponentDriver {
 final class ResourceRowDriver extends SelectableDriver {
   ResourceRowDriver(super.tester, super.label);
 
+  /// The breadcrumbs name resources too, but they open a selector instead of
+  /// selecting the resource.
+  @override
+  Finder get items {
+    final labels = super.items;
+    return find.byElementPredicate(
+      (element) =>
+          element.findAncestorWidgetOfExactType<ResourceCrumbSelector>() ==
+              null &&
+          labels.evaluate().contains(element),
+      description: "a resource labeled $label",
+    );
+  }
+
   /// The resource's operations, through its context menu.
   ResourceOperationsDriver get operations => ResourceOperationsDriver(this);
 }

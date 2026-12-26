@@ -1,0 +1,185 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
+
+void main() {
+  testWidgets("the app bar grows down over an unchanged workspace, and Escape "
+      "puts both and the focus back", (tester) async {
+    final panel = await tester._showRealm();
+    final rested = tester.getRect(_workspace);
+    final bar = tester.getRect(find.byType(CustomAppBarLayout));
+    final focused = FocusManager.instance.primaryFocus;
+
+    await panel.pressPrimary(LogicalKeyboardKey.keyK);
+    expect(panel.queryBar.isFocused, isTrue);
+    final pushed = tester.getRect(_workspace);
+    expect(pushed.top, greaterThan(rested.top + 60));
+    expect(pushed.size, rested.size, reason: "pushed down, not squeezed");
+    expect(panel.queryBar.rect.width, greaterThan(bar.width * 0.8));
+
+    await panel.press(LogicalKeyboardKey.escape);
+    expect(find.byType(PaletteContent), findsNothing);
+    expect(tester.getRect(_workspace), rested);
+    expect(FocusManager.instance.primaryFocus, focused);
+  });
+
+  testWidgets("the shortcuts at the bottom stay in place, tell what the keys "
+      "do now and work by click", (tester) async {
+    final panel = await tester._showRealm();
+    final row = find.byType(ActionRow);
+    final rested = tester.getRect(row);
+
+    await panel.tapOn(find.byType(PrimarySearchButton));
+    expect(tester.getRect(row).bottomRight, rested.bottomRight);
+    expect(find.descendant(of: row, matching: find.text("Navigate")), findsOne);
+
+    await tester.tap(
+      find.descendant(of: row, matching: find.text("Close")),
+      kind: PointerDeviceKind.mouse,
+    );
+    await panel.settle();
+    expect(find.byType(PaletteContent), findsNothing);
+    expect(tester.getRect(row).bottomRight, rested.bottomRight);
+  });
+
+  testWidgets("a click on the workspace closes the palette", (tester) async {
+    final panel = await tester._showRealm();
+    await panel.pressPrimary(LogicalKeyboardKey.keyK);
+    await tester.tapAt(tester.getRect(_workspace).topCenter.translate(0, 90));
+    await panel.settle();
+    expect(find.byType(PaletteContent), findsNothing);
+  });
+
+  testWidgets("the first frame may take long, the motion still starts at its "
+      "beginning and builds nothing again", (tester) async {
+    await tester._showRealm();
+    final rested = tester.getRect(_workspace).top;
+    await tester.tap(find.byType(PrimarySearchButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getRect(_workspace).top, rested);
+
+    // The answers of the first search come in meanwhile, so let them build.
+    await tester.pump(const Duration(milliseconds: 1));
+    final rebuilt = <String>[];
+    debugOnRebuildDirtyWidget = (element, _) =>
+        rebuilt.add("${element.widget.runtimeType}");
+    final tops = <double>[];
+    try {
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        tops.add(tester.getRect(_workspace).top);
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = null;
+    }
+    expect(tops.last, greaterThan(rested));
+    expect(tops, orderedEquals([...tops]..sort()));
+    expect(
+      rebuilt.where(
+        (name) =>
+            name == "InspectorScaffold" ||
+            name == "CustomAppBarLayout" ||
+            name.contains("AppBarItem"),
+      ),
+      isEmpty,
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets("reduced motion opens in one step", (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final panel = await tester._showRealm();
+    final rested = tester.getRect(_workspace).top;
+
+    await tester.tap(find.byType(PrimarySearchButton));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getRect(_workspace).top, greaterThan(rested + 60));
+    await panel.settle();
+  });
+
+  group("in a Realm with books", () {
+    final story = book("Story");
+    final intro = page("Village", book: story);
+    Future<PanelDriver> open(WidgetTester tester) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(books: [story], pages: [intro], tags: [tag("Village")]),
+      ]);
+      await panel.pressPrimary(LogicalKeyboardKey.keyK);
+      return panel;
+    }
+
+    testWidgets("a type picked from the filters narrows the resources, and "
+        "opening one goes there", (tester) async {
+      final panel = await open(tester);
+      await panel.queryBar.type("village");
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+      expect(panel.search.result("Village").lines, isNotEmpty);
+
+      await tester.tap(find.text("type:"), kind: PointerDeviceKind.mouse);
+      await panel.settle();
+      expect(panel.queryBar.text, "village type:");
+      await tester.tap(find.text("page"), kind: PointerDeviceKind.mouse);
+      await panel.settle();
+      expect(panel.queryBar.text, "village type:page ");
+      expect(panel.queryBar.isFocused, isTrue);
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.enter);
+      await panel.eventually(
+        () => expect(panel.path, endsWith("/resource/${intro.pageId.value}")),
+      );
+      expect(find.byType(PaletteContent), findsNothing);
+    });
+
+    testWidgets("creating a page asks for its book in the same palette, and "
+        "Escape returns to the query", (tester) async {
+      final panel = await open(tester);
+      await panel.queryBar.type("type:page");
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+      await panel.search.result("page").tap();
+
+      expect(find.byType(PaletteContent), findsOne);
+      expect(find.byType(PaletteQueryBar), findsOne);
+      expect(find.byTooltip("Previous step"), findsOne);
+      expect(panel.queryBar.text, "");
+      expect(panel.search.result("Story").isShown, isTrue);
+
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(panel.queryBar.text, "type:page");
+      expect(panel.queryBar.isFocused, isTrue);
+      expect(panel.world.requireRealm.saves, isEmpty);
+    });
+  });
+
+  testWidgets("an organization without an open Realm has the same palette", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([signedIn(ada, organization: acme)]);
+    await panel.pressPrimary(LogicalKeyboardKey.keyK);
+    expect(find.byType(PaletteContent), findsOne);
+    // The page behind the palette has a field too.
+    final query = find.descendant(
+      of: find.byType(PaletteQueryBar),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(query).focusNode.hasFocus, isTrue);
+  });
+}
+
+final _workspace = find.byType(InspectorScaffold);
+
+extension on WidgetTester {
+  Future<PanelDriver> _showRealm() => pumpPanel([
+    signedIn(ada, organization: acme),
+    realm(tags: [tag("Red Dragon"), tag("Green Goblin")]),
+  ]);
+}

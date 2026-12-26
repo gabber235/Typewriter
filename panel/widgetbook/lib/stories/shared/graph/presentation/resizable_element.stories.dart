@@ -4,7 +4,11 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: ResizableElement)
+@widgetbook.UseCase(
+  name: "Resizable element",
+  type: ResizableElement,
+  path: "Library and pages/Page canvas",
+)
 Widget resizableElementUseCase(BuildContext context) {
   final width = context.knobs.int.slider(
     label: "Width",

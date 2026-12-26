@@ -2,6 +2,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_workspace/support/press.dart";
 
 /// Marks the subtree a story renders in; a symbol, so no story key matches.
 const _storyKey = ValueKey(#widgetbookStory);
@@ -11,7 +12,8 @@ extension StoryTester on WidgetTester {
   /// Shows [story] with its knobs set to [knobs] (label to option label);
   /// knobs left out keep their initial value. [dark] picks the dark
   /// Widgetbook theme. The story runs for [run] before this returns, longer
-  /// for stories whose doubles answer late.
+  /// for stories whose doubles answer late. A story that starts with
+  /// something open runs until it opened, and fails when it never does.
   ///
   /// Like `pumpPanel`, the story renders in a desktop window and never
   /// reaches the network. Returns a driver over the story's world once its
@@ -47,20 +49,35 @@ extension StoryTester on WidgetTester {
       ),
     );
     await runStory(duration: run);
+    await _finishPresses(path);
     return PanelDriver(
       this,
       widget<PanelStage>(find.byType(PanelStage).first).world,
     );
   }
 
-  /// Lets a story run for [duration] of test time, frame by frame.
+  Future<void> _finishPresses(String path) async {
+    final pressed = find.byType(PressedAtStart);
+    if (pressed.evaluate().isEmpty) return;
+    List<Press> waiting() => state<PressedAtStartState>(pressed.first).waiting;
+    if (waiting().isEmpty) return;
+    for (var tries = 0; waiting().isNotEmpty; tries++) {
+      if (tries == 50) {
+        throw TestFailure("$path never showed ${waiting().first.name}");
+      }
+      await runStory(duration: const Duration(milliseconds: 100));
+    }
+    await runStory();
+  }
+
+  /// Lets a story run for [duration] of test time, one [frame] at a time.
   ///
   /// Stories hold endless animations (loading indicators, shimmers), so this
   /// never waits for them to settle.
   Future<void> runStory({
     Duration duration = const Duration(seconds: 1),
+    Duration frame = const Duration(milliseconds: 100),
   }) async {
-    const frame = Duration(milliseconds: 100);
     for (var waited = Duration.zero; waited < duration; waited += frame) {
       await pump(frame);
     }
@@ -145,26 +162,44 @@ Future<void> loadStoryFonts() async {
   }
 }
 
-/// The knob values to render besides the initial ones: each option of each
-/// choice knob alone, the other knobs left at their initial values.
-List<Map<String, String>> storyVariants(Iterable<Knob> knobs) => [
-  for (final knob in knobs)
-    for (final field in knob.fields)
-      if (_options(field) case final options? when options.length > 1)
-        for (final option in options.skip(1)) {field.name: option},
-];
+/// The knob values to render besides the initial ones: each other option of
+/// each choice knob alone, the other knobs left at their initial values, and
+/// all of that again in each other window of a story with a Window knob, since
+/// the panel lays its states out differently there.
+List<Map<String, String>> storyVariants(Iterable<Knob> knobs) {
+  final others = [
+    for (final knob in knobs)
+      for (final field in knob.fields)
+        for (final option in _otherOptions(field)) (field.name, option),
+  ];
+  final windows = others.where((other) => other.$1 == "Window");
+  return [
+    for (final (name, option) in others) {name: option},
+    for (final (window, size) in windows)
+      for (final (name, option) in others)
+        if (name != window) {window: size, name: option},
+  ];
+}
 
-/// The option labels of a choice field, or null for free input.
-List<String>? _options(Field<dynamic> field) {
+/// The option labels of a choice field besides the one it starts with, or none
+/// for free input.
+List<String> _otherOptions(Field<dynamic> field) {
   // The fields are generic over the knob's value type; reading them as
   // dynamic avoids a label builder typed for one value type.
   final dynamic choice = field;
-  return switch (field) {
-    ObjectDropdownField() || ObjectSegmentedField() => [
-      for (final Object? value in choice.values as List)
-        choice.labelBuilder(value) as String,
-    ],
-    BooleanField() => const ["true", "false"],
-    _ => null,
+  final (all, initial) = switch (field) {
+    ObjectDropdownField() || ObjectSegmentedField() => (
+      [
+        for (final Object? value in choice.values as List)
+          choice.labelBuilder(value) as String,
+      ],
+      choice.labelBuilder(choice.initialValue) as String,
+    ),
+    BooleanField() => (const ["true", "false"], "${field.initialValue}"),
+    _ => (const <String>[], ""),
   };
+  return [
+    for (final option in all)
+      if (option != initial) option,
+  ];
 }

@@ -11,60 +11,56 @@ Future<void> _chooseLink({
     _ => null,
   };
   if (linkHost == null) return;
-  final selected = await showSearchModal<_AuthoredLinkChoice>(
+  final style = _controlStyle(context, scope, control.inputAppearance);
+  final selected = await showPalette<_AuthoredLinkChoice>(
     context,
-    (_, _) {
-      final source = _LinkTargetSearchSource(
-        scope: scope,
-        host: linkHost,
-        control: control,
-        location: location,
-      );
-      return SearchContribution(
-        session: SearchSession(
-          source: source,
-          interaction: SearchInteraction(
-            activation: SearchActivation.custom(
-              dependencies: const [],
-              evaluate: (_, result) =>
-                  switch ((result.payload as _AuthoredLinkChoice)
-                      .disabledReason) {
-                    final reason? => SearchActivationState.disabled(reason),
-                    null => const SearchActivationState.enabled(),
-                  },
-              activate: (_, result) async => switch (await source.confirm(
-                result.payload as _AuthoredLinkChoice,
-              )) {
-                final choice? => SearchActivationResult.complete(choice),
-                null => const SearchActivationResult.keepOpen(),
-              },
+    PaletteRequest(
+      contributionBuilder: (_) {
+        final source = _LinkTargetSearchSource(
+          scope: scope,
+          host: linkHost,
+          control: control,
+          location: location,
+        );
+        return SearchContribution(
+          session: SearchSession(
+            source: source,
+            interaction: SearchInteraction(
+              activation: SearchActivation.custom(
+                dependencies: const [],
+                evaluate: (_, result) =>
+                    switch ((result.payload as _AuthoredLinkChoice)
+                        .disabledReason) {
+                      final reason? => SearchActivationState.disabled(reason),
+                      null => const SearchActivationState.enabled(),
+                    },
+                activate: (_, result) async => switch (await source.confirm(
+                  result.payload as _AuthoredLinkChoice,
+                )) {
+                  final choice? => SearchActivationResult.complete(choice),
+                  null => const SearchActivationResult.keepOpen(),
+                },
+              ),
+              selectionMode: SearchSelectionMode.single,
             ),
-            selectionMode: SearchSelectionMode.single,
           ),
-        ),
-      );
-    },
-    searchHint:
-        _entryPlaceholder(control.inputContent, scope) ??
-        "Search linked resources",
-    queryDecoration: _controlStyle(
-      context,
-      scope,
-      control.inputAppearance,
-    ).decoration,
-    useDefaultQueryIcon:
-        control.inputContent?.leading != skir.InputAdornment.none,
-    queryStyle: _controlStyle(
-      context,
-      scope,
-      control.inputAppearance,
-    ).valueStyle,
-    queryAlignment: _controlStyle(
-      context,
-      scope,
-      control.inputAppearance,
-    ).alignment,
-    surfaceStyle: SearchSurfaceStyle(
+        );
+      },
+      hint:
+          _entryPlaceholder(control.inputContent, scope) ??
+          "Search linked resources",
+      fieldStyle: PaletteFieldStyle(
+        decoration: style.decoration,
+        text: style.valueStyle,
+        alignment: style.alignment,
+        defaultIcon: control.inputContent?.leading != skir.InputAdornment.none,
+      ),
+      rowRenderers: {
+        referencePickerResultType.rowRendererId: (row) =>
+            _buildAuthoredLinkChoiceResult(row, scope: scope),
+      },
+    ),
+    surface: SearchSurfaceStyle(
       constraints: _popupConstraints(scope, control.popup),
       shape: _popupShape(context, scope, control.popup),
       fill: control.popup?.fill == null
@@ -75,10 +71,6 @@ Future<void> _chooseLink({
           ? null
           : _presentationInsets(control.popup!.padding),
     ),
-    rowRenderers: {
-      referencePickerResultType.rowRendererId: (row) =>
-          _buildAuthoredLinkChoiceResult(row, scope: scope),
-    },
   );
   if (selected == null || !context.mounted) return;
   final decision = await _resolveAuthoredLinkChoice(choice: selected);
@@ -295,11 +287,10 @@ Widget _buildAuthoredLinkChoiceResult(
             SearchResultDescription(description: reason),
         ],
       );
-      // The reference picker is a modal, so its rows are cards.
       Widget fallback(skir.ResourceAppearance? appearance, String? problem) =>
           SearchResultRow(
             row: row,
-            density: SearchResultDensity.card,
+            density: SearchResultDensity.row,
             title: appearance?.label ?? choice.label,
             accent: appearance?.accentColor,
             leading: appearance == null
@@ -324,7 +315,7 @@ Widget _buildAuthoredLinkChoiceResult(
         appearance: appearance,
         scope: targetScope,
         row: row,
-        density: SearchResultDensity.card,
+        density: SearchResultDensity.row,
         kindLabel: kind,
         footer: footer,
       );

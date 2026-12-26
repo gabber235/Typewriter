@@ -1,8 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
-
-import "main.directories.g.dart";
+import "package:widgetbook_workspace/support/catalog.dart";
 
 void main() {
   Animate.restartOnHotReload = true;
@@ -39,7 +38,7 @@ class TypewriterWidgetbook extends StatelessWidget {
           AndroidViewports.largeTablet,
           LinuxViewports.desktop,
           ViewportData(
-            name: "Ulta Wide Desktop",
+            name: "Ultra Wide Desktop",
             width: 3440,
             height: 1440,
             pixelRatio: 2,
@@ -77,7 +76,7 @@ class TypewriterWidgetbook extends StatelessWidget {
       appBuilder: (context, child) {
         return child;
       },
-      directories: directories,
+      directories: catalog,
     );
   }
 }

@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_workspace/data/features/organization.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// [page] of Acme, through the organization's real route.
@@ -16,7 +17,9 @@ enum MembershipList { members, joinCodes, joinRequests }
 /// service answers commands, and the window.
 ///
 /// The membership service keeps every change, so generating, revoking,
-/// approving, declining and changing roles can be clicked through.
+/// approving, declining and changing roles can be clicked through. The All
+/// selected knob ticks the box above the list, which shows the actions on
+/// several rows at once.
 Widget membershipStory(
   BuildContext context, {
   required PageRouteInfo page,
@@ -37,6 +40,7 @@ Widget membershipStory(
     options: const ["At once", "Slowly", "With a failure"],
     initialOption: "At once",
   );
+  final allSelected = context.knobs.boolean(label: "All selected");
   final generator = Generator(context.knobs.seed());
   int? count(MembershipList list) => list != varied
       ? 4
@@ -51,33 +55,40 @@ Widget membershipStory(
         final count? => make(count),
         null => null,
       };
-  return Story([
-    signedIn(ada, organization: acme),
-    membershipService(
-      roles: storyRoles,
-      members: listOf(
-        MembershipList.members,
-        (count) => storyMembers(generator, count),
+  return Story(
+    presses: [
+      if (allSelected && (amount == "Few" || amount == "Many"))
+        Press.first<Checkbox>(),
+    ],
+    [
+      signedIn(ada, organization: acme),
+      membershipService(
+        roles: storyRoles,
+        members: listOf(
+          MembershipList.members,
+          (count) => storyMembers(generator, count),
+        ),
+        joinCodes: listOf(
+          MembershipList.joinCodes,
+          (count) => storyJoinCodes(generator, count),
+        ),
+        joinRequests: listOf(
+          MembershipList.joinRequests,
+          (count) => storyJoinRequests(generator, count),
+        ),
+        failure: amount == "Failing"
+            ? StateError("The membership service is unreachable")
+            : null,
+        commandFailure: answers == "With a failure"
+            ? StateError("The membership service is unreachable")
+            : null,
       ),
-      joinCodes: listOf(
-        MembershipList.joinCodes,
-        (count) => storyJoinCodes(generator, count),
-      ),
-      joinRequests: listOf(
-        MembershipList.joinRequests,
-        (count) => storyJoinRequests(generator, count),
-      ),
-      failure: amount == "Failing"
-          ? StateError("The membership service is unreachable")
-          : null,
-      commandFailure: answers == "With a failure"
-          ? StateError("The membership service is unreachable")
-          : null,
-    ),
-    if (answers == "Slowly") latency(const Duration(seconds: 3)),
-    ...context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
-  ], at: PanelLocation.route(organizationPage(MembersRoute(children: [page]))));
+      if (answers == "Slowly") latency(const Duration(seconds: 3)),
+      ...context.knobs.traits("Window", {
+        "Desktop": const [],
+        "Compact": const [compact],
+      }),
+    ],
+    at: PanelLocation.route(organizationPage(MembersRoute(children: [page]))),
+  );
 }

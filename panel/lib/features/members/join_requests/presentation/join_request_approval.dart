@@ -50,10 +50,8 @@ class JoinRequestApproval extends StatelessWidget {
               children: [
                 Text(
                   "Select roles for this member:",
-                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                    fontVariations: const [.weight(500)],
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelLarge!
+                      .copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
                 SizedBox(height: context.spacing.space3),
                 rolesAsync(

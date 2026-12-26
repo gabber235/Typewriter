@@ -69,9 +69,8 @@ class _ActivityCardState extends State<_ActivityCard> {
       padding: EdgeInsets.only(top: context.spacing.space2),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: color.withValues(alpha: .05),
+          color: color.withValues(alpha: .1),
           borderRadius: context.shapes.mediumBorderRadius,
-          border: Border.all(color: color.withValues(alpha: .2)),
         ),
         child: Padding(
           padding: EdgeInsets.all(context.spacing.space3),

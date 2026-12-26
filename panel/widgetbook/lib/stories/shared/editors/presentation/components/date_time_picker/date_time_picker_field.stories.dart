@@ -2,9 +2,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Text and picker editing", type: DateTimePickerField)
+@widgetbook.UseCase(
+  name: "Date and time field",
+  type: DateTimePickerField,
+  path: "Building blocks/Color and date",
+)
 Widget dateTimePickerFieldUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
@@ -112,7 +117,11 @@ class DateTimePickerFieldStory extends HookWidget {
   }
 }
 
-@widgetbook.UseCase(name: "Surface", type: DateTimePickerSurface)
+@widgetbook.UseCase(
+  name: "Date and time popup",
+  type: DateTimePickerSurface,
+  path: "Building blocks/Color and date",
+)
 Widget dateTimePickerSurfaceUseCase(BuildContext context) {
   final mode = context.knobs.object.dropdown(
     label: "Parts",
@@ -120,8 +129,21 @@ Widget dateTimePickerSurfaceUseCase(BuildContext context) {
     initialOption: "Date and time",
   );
   final bounded = context.knobs.boolean(label: "Limit to the event window");
+  final choosing = context.knobs.object.segmented(
+    label: "Choosing",
+    options: const ["A day", "A month", "A year"],
+    initialOption: "A day",
+  );
   return Story(
     const [],
+    presses: [
+      if (mode != "Time")
+        ...switch (choosing) {
+          "A month" => [Press.on("October")],
+          "A year" => [Press.on("2026")],
+          _ => const [],
+        },
+    ],
     at: PanelLocation.component(
       DateTimePickerSurfaceStory(
         includeDate: mode != "Time",

@@ -7,7 +7,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Drag entries onto a page", type: ResourceDropTarget)
+@widgetbook.UseCase(
+  name: "Dragging entries onto a page",
+  type: ResourceDropTarget,
+  path: "Library and pages/Dragging",
+)
 Widget resourceDropTargetStory(BuildContext context) {
   final nodes = context.knobs.object.segmented(
     label: "Nodes",
@@ -79,7 +83,11 @@ void _moveToEvening(AuthoringEdit edit, List<skir.ResourceId> targets) {
   }
 }
 
-@widgetbook.UseCase(name: "Hover states", type: ResourceDropHighlight)
+@widgetbook.UseCase(
+  name: "Drop target highlight",
+  type: ResourceDropHighlight,
+  path: "Library and pages/Dragging",
+)
 Widget resourceDropHighlightStory(BuildContext context) {
   final state = context.knobs.object.dropdown(
     label: "State",
@@ -108,7 +116,11 @@ Widget resourceDropHighlightStory(BuildContext context) {
   );
 }
 
-@widgetbook.UseCase(name: "Several offers", type: DropChooser)
+@widgetbook.UseCase(
+  name: "Choosing what a drop does",
+  type: DropChooser,
+  path: "Library and pages/Dragging",
+)
 Widget dropChooserStory(BuildContext context) {
   final count = context.knobs.int.slider(
     label: "Offers",
@@ -159,7 +171,11 @@ Widget dropChooserStory(BuildContext context) {
   );
 }
 
-@widgetbook.UseCase(name: "Dragged resources", type: ResourceDragFeedback)
+@widgetbook.UseCase(
+  name: "Label under the pointer",
+  type: ResourceDragFeedback,
+  path: "Library and pages/Dragging",
+)
 Widget resourceDragFeedbackStory(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(

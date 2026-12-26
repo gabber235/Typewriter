@@ -126,7 +126,7 @@ void main() {
       await stack.natsLatency(const Duration(seconds: 10));
       await panel.submit("Title", "$title, unsaved");
       await panel.press("ada");
-      await panel.press("Logout");
+      await panel.press("Sign out");
       await panel.expectVisible("Leave this work session?");
       await panel.capture("leave-asked");
       await panel.press("Stay");

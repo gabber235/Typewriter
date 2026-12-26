@@ -10,7 +10,11 @@ const _message =
     "  at RealmConnection.request (realm_connection.dart:118)\n"
     "  at AuthoringCapabilities.observe (authoring_capabilities.dart:64)";
 
-@widgetbook.UseCase(name: "Default", type: ErrorScreen)
+@widgetbook.UseCase(
+  name: "Error page",
+  type: ErrorScreen,
+  path: "Building blocks/Loading, empty and error",
+)
 Widget errorScreenUseCase(BuildContext context) {
   final size = context.knobs.object.segmented(
     label: "Size",

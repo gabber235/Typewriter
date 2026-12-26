@@ -81,9 +81,10 @@ void main() {
         expect(tester.widget<Icones>(find.byType(Icones)).icon, _icon);
         await tester.tap(buttonFinder, buttons: kSecondaryMouseButton);
         await tester.pumpAndSettle();
-        final menu = tester.widget<MenuItemButton>(find.byType(MenuItemButton));
-        expect(menu.leadingIcon, isA<Icones>());
-        expect((menu.leadingIcon! as Icones).icon, _icon);
+        expect(ContextMenuDriver(tester).entries, ["Delete"]);
+        // The button and its menu entry show the same icon.
+        final icons = tester.widgetList<Icones>(find.byType(Icones));
+        expect(icons.map((icon) => icon.icon), [_icon, _icon]);
         expect(tester.takeException(), isNull);
       },
     );

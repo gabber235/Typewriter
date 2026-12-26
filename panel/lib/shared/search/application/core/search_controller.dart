@@ -109,6 +109,34 @@ class SearchController<T> extends ChangeNotifier
         );
   }
 
+  /// The command that activating [result] runs, null when activating it does
+  /// something else.
+  ResolvedSearchCommand? primaryCommandFor(SearchResult result) {
+    final id = _session.interaction.activation.commandFor(result);
+    if (id == null) return null;
+    return commandsFor(result)
+        .firstWhereOrNull((resolved) => resolved.command.id == id);
+  }
+
+  /// What activating [result] does, for the button or key that does it.
+  String verbFor(SearchResult result) =>
+      primaryCommandFor(result)?.command.presentation.label ?? "Choose";
+
+  /// The commands of [result] besides the one that activating it runs.
+  List<ResolvedSearchCommand> secondaryCommandsFor(SearchResult result) {
+    final primary = _session.interaction.activation.commandFor(result);
+    return [
+      for (final resolved in commandsFor(result))
+        if (resolved.command.id != primary) resolved,
+    ];
+  }
+
+  /// Completes once the last command and all its effects are done.
+  Future<void> get outcomeApplied => _commandController.outcomeApplied;
+
+  /// Whether the last command is done and its effects still run.
+  bool get isApplyingOutcome => _commandController.isApplyingOutcome;
+
   SearchActivationState activationState(SearchResult result) {
     return _session.interaction.activation.evaluate(
       SearchActivationEvaluationContext(query: queryContext, commands: this),
@@ -302,6 +330,38 @@ class SearchController<T> extends ChangeNotifier
     notifyListeners();
   }
 
+  /// The shown results that are not in a closed section, top down.
+  List<SearchResult> get visibleResults => [..._visibleResultsOf(shownNodes)];
+
+  Iterable<SearchResult> _visibleResultsOf(List<SearchNode> nodes) sync* {
+    for (final node in nodes) {
+      switch (node) {
+        case SearchResultNode(:final result):
+          yield result;
+        case SearchSectionNode(:final id, :final children):
+          if (!isCollapsed(id)) yield* _visibleResultsOf(children);
+        case SearchGapNode():
+      }
+    }
+  }
+
+  /// The result that submitting the query activates.
+  SearchResult? get submitTarget {
+    if (_currentPreview case final preview?) return preview;
+    final visible = visibleResults;
+    return visible.firstWhereOrNull((result) => isSelected(result.id)) ??
+        visible.firstOrNull;
+  }
+
+  /// Highlights the result [step] places from the [submitTarget].
+  void walk(int step) {
+    final visible = visibleResults;
+    if (visible.isEmpty) return;
+    final target = submitTarget;
+    final at = visible.indexWhere((result) => result.id == target?.id);
+    preview(visible[(at + step).clamp(0, visible.length - 1)]);
+  }
+
   void refresh() => _sourceController.triggerQuery();
 
   /// Tells the source that the results and gaps with [visible] IDs are on
@@ -341,10 +401,6 @@ class SearchController<T> extends ChangeNotifier
       newOrder: newOrder,
     ),
   );
-
-  Future<SearchPreviewRequestResult> requestPreview(
-    SearchPreviewRequest request,
-  ) => _sourceController.source.preview(request);
 
   String? _queryPending;
   var _userPendingQueryAppliedAfterCommand = false;

@@ -5,7 +5,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/topology.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: RealmSearchResultItem)
+@widgetbook.UseCase(
+  name: "Result for a Realm",
+  type: RealmSearchResultItem,
+  path: "Search/Results",
+)
 Widget realmSearchResultItemUseCase(BuildContext context) {
   final realms = completeTopologyScenario().topology.realms.toList();
   final realm = context.knobs.object.dropdown(

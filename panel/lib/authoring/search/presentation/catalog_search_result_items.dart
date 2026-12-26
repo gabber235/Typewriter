@@ -7,13 +7,14 @@ Widget buildAuthoringCreationSearchResultItem(SearchResultRowContext row) {
   final description = option.disabledReason ?? display?.description.trim();
   return SearchResultRow(
     row: row,
-    density: SearchResultDensity.card,
+    density: SearchResultDensity.row,
     accent: display?.searchResultAccent,
     leading: icon?.iconValue == null
         ? const Icon(Icons.add)
         : ResourceIcon(icon: icon),
     kindLabel: "resource",
     title: option.label,
+    available: option.disabledReason == null,
     footer: description == null || description.isEmpty
         ? null
         : SearchResultDescription(description: description),

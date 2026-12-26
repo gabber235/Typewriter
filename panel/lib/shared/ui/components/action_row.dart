@@ -28,7 +28,12 @@ class ActionRow extends HookConsumerWidget {
     }, [actionsMap]);
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.space4),
+      padding: EdgeInsets.fromLTRB(
+        context.spacing.space4,
+        context.spacing.space1,
+        context.spacing.space4,
+        context.spacing.space2,
+      ),
       child: _ActionRowLayout(
         spacing: spacing,
         children: [
@@ -224,7 +229,7 @@ class _ActionShortcutButton extends HookConsumerWidget {
         Flexible(
           child: Text(action.shownLabel, overflow: TextOverflow.ellipsis),
         ),
-        CommandKeysDisplay(action.command, size: 9),
+        CommandKeysDisplay(action.command),
       ],
     );
 
@@ -234,10 +239,8 @@ class _ActionShortcutButton extends HookConsumerWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: DefaultTextStyle(
-          style: Theme.of(context).textTheme.labelSmall!.copyWith(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontSize: 12,
-          ),
+          style: Theme.of(context).textTheme.labelMedium!
+              .copyWith(color: Theme.of(context).colorScheme.onSurface),
           child: IconTheme(
             data: IconThemeData(
               size: 12,

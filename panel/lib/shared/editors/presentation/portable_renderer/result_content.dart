@@ -2,7 +2,7 @@ part of "../portable_presentation_renderer.dart";
 
 /// The uniform host chrome around a portable result body.
 ///
-/// The surface picks [density]: compact in dropdowns, card in modals. The
+/// The surface picks [density]. The
 /// name, accent and icon come from the resource's [appearance], so every
 /// result row and picker names a resource the way its display declares. The
 /// body is the presentation's own details, rendered read only; the row keeps

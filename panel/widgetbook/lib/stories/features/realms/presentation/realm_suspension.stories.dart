@@ -5,7 +5,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/topology.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-@widgetbook.UseCase(name: "Default", type: RealmSuspensionBarrier)
+@widgetbook.UseCase(
+  name: "Realm unavailable",
+  type: RealmSuspensionBarrier,
+  path: "Library and pages/Realm",
+)
 Widget realmSuspensionBarrierUseCase(BuildContext context) {
   final connection = context.knobs.object.dropdown(
     label: "Connection",

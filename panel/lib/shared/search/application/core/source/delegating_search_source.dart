@@ -71,11 +71,6 @@ abstract base class DelegatingSearchSource
   }
 
   @override
-  Future<SearchPreviewRequestResult> preview(SearchPreviewRequest request) {
-    return source.preview(request);
-  }
-
-  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;

@@ -7,13 +7,18 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// Every style of [LoadingIconButton] side by side, running an action that
 /// ends the way the Outcome knob says.
-@widgetbook.UseCase(name: "Default", type: LoadingIconButton)
+@widgetbook.UseCase(
+  name: "Loading icon button",
+  type: LoadingIconButton,
+  path: "Building blocks/Buttons",
+)
 Widget loadingIconButtonUseCase(BuildContext context) {
   final outcome = context.knobs.actionOutcome();
-  final enabled = context.knobs.boolean(label: "Enabled");
+  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
   final onPressed = enabled ? outcome.run : null;
   return Story(
     const [],
+    presses: enabled ? outcome.presses<LoadingIconButton>(3) : const [],
     at: PanelLocation.component(
       Row(
         mainAxisSize: MainAxisSize.min,

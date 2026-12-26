@@ -115,7 +115,7 @@ class BulkJoinRequestActions extends HookConsumerWidget {
                     LoadingButton.outlinedIcon(
                       onPressed: onDecline,
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: theme.colorScheme.error,
+                        foregroundColor: theme.colors.contentDanger,
                         side: BorderSide(
                           color: theme.colorScheme.error.withValues(alpha: 0.5),
                         ),

@@ -90,7 +90,7 @@ void main() {
     await tester.pumpPanel(
       [window(const Size(550, 720))],
       at: const PanelLocation.component(
-        ResourcesWorkspaceStory(timeline: false),
+        ResourcesWorkspaceStory(layout: PageLayoutOption.graph),
       ),
     );
 
