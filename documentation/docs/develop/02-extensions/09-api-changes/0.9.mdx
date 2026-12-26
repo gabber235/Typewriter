@@ -543,3 +543,14 @@ override val identity: EntityIdentity
     get() = EntityIdentity(entity.entityId, entity.uuid)
 // highlight-green-end
 ```
+
+### Scoreboard Member
+
+`FakeEntity` has a `scoreboardMember`, the entry to use when adding the entity to a scoreboard team.
+It defaults to the entity's UUID. The client lists players by their profile name, so override it if your
+entity is shown as a player:
+
+```kotlin showLineNumbers
+override val scoreboardMember: String
+    get() = entity.username.take(16)
+```
