@@ -7,12 +7,17 @@ import java.net.URI
 import java.nio.file.Path
 
 val RealmDatabaseConfigurationTest by testSuite {
-    test("embedded engines always enable versioning") {
-        DatabaseEndpoint.Embedded.Memory().connectionString shouldBe "mem://?versioned=true"
+    test("only disk engines request versioning") {
+        DatabaseEndpoint.Embedded.Memory().connectionString shouldBe "mem://"
         DatabaseEndpoint.Embedded.SurrealKv(Path.of("database/realm"), "30d").connectionString shouldBe
             "surrealkv://database/realm?versioned=true&retention=30d"
         DatabaseEndpoint.Embedded.RocksDb(Path.of("database/realm")).connectionString shouldBe
             "rocksdb://database/realm?versioned=true"
+    }
+
+    test("the memory engine rejects retention because it keeps no history") {
+        shouldThrow<IllegalArgumentException> { DatabaseEndpoint.Embedded.Memory("30d") }
+            .message shouldBe "The memory engine does not support database retention"
     }
 
     test("absolute embedded paths preserve their meaning") {
