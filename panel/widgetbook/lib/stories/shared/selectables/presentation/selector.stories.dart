@@ -123,6 +123,7 @@ class _SelectorStory extends HookConsumerWidget {
               margin: EdgeInsets.only(top: 8, left: 8),
               child: FloatingButton(
                 icon: const Icon(Icons.add),
+                label: "New page",
                 onPressed: () {
                   final count = selectables.value.length;
                   selectables.value = [
