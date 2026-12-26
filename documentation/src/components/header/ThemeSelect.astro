@@ -158,13 +158,7 @@
   }
 </style>
 
-<script is:inline>
-  StarlightThemeProvider.updatePickers();
-</script>
-
 <script>
-  declare const StarlightThemeProvider: { updatePickers(theme?: string): void };
-
   type Theme = "auto" | "dark" | "light";
 
   const storageKey = "starlight-theme";
@@ -190,7 +184,6 @@
     matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 
   function onThemeChange(theme: Theme): void {
-    StarlightThemeProvider.updatePickers(theme);
     const resolvedTheme = theme === "auto" ? getPreferredColorScheme() : theme;
     document.documentElement.dataset.theme = resolvedTheme;
     storeTheme(theme);

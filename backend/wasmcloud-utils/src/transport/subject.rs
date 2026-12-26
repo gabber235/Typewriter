@@ -18,11 +18,11 @@ impl SubjectToken {
     }
 }
 
-impl TryFrom<&str> for SubjectToken {
-    type Error = Error;
+impl std::str::FromStr for SubjectToken {
+    type Err = Error;
 
     /// Fails with `transport-invalid-token` when the value cannot be one subject token.
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value.is_empty()
             || value
                 .chars()
@@ -54,8 +54,8 @@ impl RealmScope {
     /// Rebuilds the scope from the captured subject tokens.
     pub fn from_tokens(organization: &str, realm: &str) -> Result<Self, Error> {
         Ok(Self {
-            organization: SubjectToken::try_from(organization)?,
-            realm: SubjectToken::try_from(realm)?,
+            organization: organization.parse()?,
+            realm: realm.parse()?,
         })
     }
 }
@@ -72,9 +72,9 @@ impl RealmServiceScope {
     /// Rebuilds the scope from the captured subject tokens.
     pub fn from_tokens(organization: &str, realm: &str, service: &str) -> Result<Self, Error> {
         Ok(Self {
-            organization: SubjectToken::try_from(organization)?,
-            realm: SubjectToken::try_from(realm)?,
-            service: SubjectToken::try_from(service)?,
+            organization: organization.parse()?,
+            realm: realm.parse()?,
+            service: service.parse()?,
         })
     }
 }
@@ -89,16 +89,8 @@ impl ServiceScope {
     /// Rebuilds the scope from the captured subject token.
     pub fn from_tokens(service: &str) -> Result<Self, Error> {
         Ok(Self {
-            service: SubjectToken::try_from(service)?,
+            service: service.parse()?,
         })
-    }
-}
-
-impl TryFrom<&str> for ServiceScope {
-    type Error = Error;
-
-    fn try_from(service: &str) -> Result<Self, Self::Error> {
-        Self::from_tokens(service)
     }
 }
 
@@ -113,8 +105,8 @@ impl OrganizationActorScope {
     /// Rebuilds the scope from the captured subject tokens.
     pub fn from_tokens(user: &str, organization: &str) -> Result<Self, Error> {
         Ok(Self {
-            user: SubjectToken::try_from(user)?,
-            organization: SubjectToken::try_from(organization)?,
+            user: user.parse()?,
+            organization: organization.parse()?,
         })
     }
 }
@@ -129,16 +121,8 @@ impl OrganizationScope {
     /// Rebuilds the scope from the captured subject token.
     pub fn from_tokens(organization: &str) -> Result<Self, Error> {
         Ok(Self {
-            organization: SubjectToken::try_from(organization)?,
+            organization: organization.parse()?,
         })
-    }
-}
-
-impl TryFrom<&str> for OrganizationScope {
-    type Error = Error;
-
-    fn try_from(organization: &str) -> Result<Self, Self::Error> {
-        Self::from_tokens(organization)
     }
 }
 
@@ -152,16 +136,8 @@ impl UserScope {
     /// Rebuilds the scope from the captured subject token.
     pub fn from_tokens(user: &str) -> Result<Self, Error> {
         Ok(Self {
-            user: SubjectToken::try_from(user)?,
+            user: user.parse()?,
         })
-    }
-}
-
-impl TryFrom<&str> for UserScope {
-    type Error = Error;
-
-    fn try_from(user: &str) -> Result<Self, Self::Error> {
-        Self::from_tokens(user)
     }
 }
 
@@ -190,11 +166,11 @@ mod tests {
     #[test]
     fn subject_tokens_reject_separators_wildcards_and_whitespace() {
         assert_eq!(
-            SubjectToken::try_from("writers").unwrap().as_str(),
+            "writers".parse::<SubjectToken>().unwrap().as_str(),
             "writers"
         );
         for invalid in ["", "a.b", "*", ">", "a b", "{user}", "tab\t"] {
-            let error = SubjectToken::try_from(invalid).unwrap_err();
+            let error = invalid.parse::<SubjectToken>().unwrap_err();
             assert_eq!(error.slug(), "transport-invalid-token", "{invalid:?}");
         }
     }
@@ -211,7 +187,10 @@ mod tests {
             (realm.organization.as_str(), realm.realm.as_str()),
             ("writers", "quests")
         );
-        assert_eq!(ServiceScope::try_from("s1").unwrap().service.as_str(), "s1");
+        assert_eq!(
+            ServiceScope::from_tokens("s1").unwrap().service.as_str(),
+            "s1"
+        );
         assert!(UserScope::from_tokens("a.b").is_err());
         assert!(OrganizationActorScope::from_tokens("ada", "*").is_err());
         assert!(InternalComponentScope::from_tokens().is_ok());
@@ -227,7 +206,7 @@ mod tests {
 
         #[test]
         fn an_accepted_identifier_round_trips_and_stays_one_subject_segment(id in identifier()) {
-            let Ok(token) = SubjectToken::try_from(id.as_str()) else {
+            let Ok(token) = id.parse::<SubjectToken>() else {
                 let escapes = id.is_empty()
                     || id.chars().any(|character| {
                         character.is_whitespace() || ".*>{}".contains(character)

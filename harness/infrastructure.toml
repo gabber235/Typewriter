@@ -3,4 +3,4 @@
 # Typewriter also reads `platform/_ci/clients.json` from this checkout: how it reaches the cluster
 # and which Secret holds its test users. Bump the revision to pick up Infrastructure changes.
 repository = "Seamlezz/Infrastructure"
-revision = "03cfc05a26946389e332c416d6a8dcbf2c9b19ff"
+revision = "080e5cd7b0fa78d7fd5dd2cd4f6404515f5e5041"

@@ -55,10 +55,10 @@ impl ConnectionSession {
     }
 }
 
-impl TryFrom<&str> for ConnectionSession {
-    type Error = otel_wasi::Error;
+impl std::str::FromStr for ConnectionSession {
+    type Err = otel_wasi::Error;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value.len() != 32
             || !value
                 .bytes()
@@ -82,16 +82,26 @@ mod tests {
 
     #[test]
     fn validates_connection_session_shape() {
-        assert!(ConnectionSession::try_from("0123456789abcdef0123456789abcdef").is_ok());
-        assert!(ConnectionSession::try_from("0123456789ABCDEF0123456789ABCDEF").is_err());
-        assert!(ConnectionSession::try_from("short").is_err());
+        assert!(
+            "0123456789abcdef0123456789abcdef"
+                .parse::<ConnectionSession>()
+                .is_ok()
+        );
+        assert!(
+            "0123456789ABCDEF0123456789ABCDEF"
+                .parse::<ConnectionSession>()
+                .is_err()
+        );
+        assert!("short".parse::<ConnectionSession>().is_err());
     }
 
     #[test]
     fn consumer_name_encodes_the_compact_json_identity() {
-        let actor = SubjectToken::try_from("actor").unwrap();
-        let organization = SubjectToken::try_from("writers").unwrap();
-        let session = ConnectionSession::try_from("0123456789abcdef0123456789abcdef").unwrap();
+        let actor = "actor".parse::<SubjectToken>().unwrap();
+        let organization = "writers".parse::<SubjectToken>().unwrap();
+        let session = "0123456789abcdef0123456789abcdef"
+            .parse::<ConnectionSession>()
+            .unwrap();
         let expected = |identity: &[u8]| format!("TW_{}", URL_SAFE_NO_PAD.encode(identity));
         assert_eq!(
             consumer_name(&actor, None, &session, "user_organizations_changed"),

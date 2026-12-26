@@ -207,7 +207,7 @@ async fn publish_requests_removed(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(org_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(org_id)?,
     )
     .persist(join_requests_event.clone())
     .await?;
@@ -237,7 +237,7 @@ async fn publish_members_added(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationMembersWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(org_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(org_id)?,
     )
     .persist(members_event.clone())
     .await?;
@@ -261,7 +261,7 @@ async fn publish_user_approval(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::UserJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::UserScope::try_from(user_id)?,
+        &wasmcloud_utils::transport::UserScope::from_tokens(user_id)?,
     )
     .persist(user_request_event)
     .await?;
@@ -273,7 +273,7 @@ async fn publish_user_approval(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::UserOrganizationsWatchRoute::delivery(
-        &wasmcloud_utils::transport::UserScope::try_from(user_id)?,
+        &wasmcloud_utils::transport::UserScope::from_tokens(user_id)?,
     )
     .persist(user_organization_event)
     .await?;
@@ -373,7 +373,7 @@ pub async fn handle_decline(
         ..Default::default()
     };
     wasmcloud_utils::transport_routes::OrganizationJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(org_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(org_id)?,
     )
     .persist(event.clone())
     .await?;
@@ -384,7 +384,7 @@ pub async fn handle_decline(
     };
     let user_id = row.request.user.id.key.raw_identity()?;
     wasmcloud_utils::transport_routes::UserJoinRequestsWatchRoute::delivery(
-        &wasmcloud_utils::transport::UserScope::try_from(user_id)?,
+        &wasmcloud_utils::transport::UserScope::from_tokens(user_id)?,
     )
     .persist(user_event)
     .await?;
