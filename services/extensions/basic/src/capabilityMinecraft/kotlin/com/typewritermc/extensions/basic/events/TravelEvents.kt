@@ -55,7 +55,7 @@ enum class TeleportCause {
 @TypewriterDisplay(
     name = "On teleport",
     description = "A player teleports.",
-    icon = "mdi:teleport",
+    icon = "mdi:map-marker-right",
     color = Color.Hex.YELLOW,
 )
 data class Teleport(
@@ -73,7 +73,7 @@ data class Teleport(
 @TypewriterDisplay(
     name = "On world change",
     description = "A player goes to another world.",
-    icon = "mdi:earth-transfer",
+    icon = "mdi:earth-arrow-right",
     color = Color.Hex.YELLOW,
 )
 data class ChangeWorld(
