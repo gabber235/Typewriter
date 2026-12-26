@@ -3,12 +3,15 @@ package com.typewritermc.engine.paper
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.engine.observation.publicationReports
 import com.typewritermc.engine.pages.Variable
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.playtest.GamePlayer
 import com.typewritermc.protocol.transport.RealmActorRouteScope
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.RealmServiceRouteScope
 import com.typewritermc.protocol.transport.generated.authoringEditCommit
 import com.typewritermc.protocol.transport.generated.authoringPublicationQuery
 import com.typewritermc.protocol.transport.generated.authoringPublish
@@ -20,6 +23,8 @@ import com.typewritermc.realm.testing.RemoteSetupEditor
 import com.typewritermc.services.libs.communicator.contract.UnaryContract
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.setup.Setup
+import com.typewritermc.stored.ServerReport
+import com.typewritermc.stored.Settable
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.testing.gamebridge.SelectPlaytestGate
 import com.typewritermc.testkit.setup.SetupApplier
@@ -28,6 +33,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
+import skirout.editor.v1.authoring.FieldEditBasis
 import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.publication.PublicationView
 import skirout.editor.v1.publication.PublicationViewId
@@ -40,7 +46,10 @@ import skirout.editor.v1.stored.FollowStoredResponse
 import skirout.editor.v1.stored.StoredDecision
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.stored.SubmittedCall
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PublicationId
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.watch.ContentReport
 import java.nio.file.Path
 import java.util.UUID
@@ -64,6 +73,8 @@ internal class StackAuthor private constructor(
     private val stack: StackConnection,
     private val stored: StackConnection,
     private val scope: RealmRouteScope,
+    /** The service the stored requests are sent as. It runs no engine of the topology, so it writes ordinary data only. */
+    private val service: RealmServiceRouteScope,
     private val user: String,
     artifacts: List<GeneratedProviderArtifact>,
 ) : RealmWire {
@@ -85,7 +96,13 @@ internal class StackAuthor private constructor(
     private val appliedStored: Path = Path.of(stackValue("STACK_GAME_ENGINE"), "stored-values")
 
     /** A new panel tab of this author. */
-    fun tab(): StackTab = StackTab(stack, scope.organizationId, scope.realmId, user, storedCodec)
+    fun tab(): StackTab = StackTab(stack, scope.organizationId, scope.realmId, user, storedCodec, this)
+
+    /** The value the stack's Realm holds at [at] now, published or not. */
+    suspend fun saved(at: ValueLocation): DataValue? = editing.withLock { editor.saved(at) }
+
+    /** What this author sees of the value at [at] now. A server fills it only while that still holds. */
+    suspend fun seen(at: ValueLocation): FieldEditBasis = editing.withLock { editor.basisOf(at) }
 
     /** Selects one shared book and waits for the game engine to apply its ordinary stored variable. */
     suspend fun select(
@@ -107,8 +124,8 @@ internal class StackAuthor private constructor(
             when (
                 val reply =
                     stored.communicator.request(
-                        scope.storedFollow,
-                        scope,
+                        service.storedFollow,
+                        service,
                         FollowStoredRequest(engine = storedEngine, epoch = storedEpoch, demand = emptyList(), owners = listOf(owner)),
                     )
             ) {
@@ -134,7 +151,7 @@ internal class StackAuthor private constructor(
                 epoch = storedEpoch,
                 sequence = nextStoredSequence,
                 lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
-                call = storedCodec.encode(SelectPlaytestGate(protagonist, gate, selected)),
+                call = SubmittedCall.SentWrapper(storedCodec.encode(SelectPlaytestGate(protagonist, gate, selected))),
                 run = "$storedEpoch:$nextStoredSequence",
             )
         pendingStored = submission
@@ -153,7 +170,7 @@ internal class StackAuthor private constructor(
     private suspend fun recoverStored(started: TimeMark) {
         val submission = checkNotNull(pendingStored)
         while (started.elapsedNow() < PUBLISH_LIMIT) {
-            when (val reply = stored.communicator.request(scope.storedCommit, scope, submission)) {
+            when (val reply = stored.communicator.request(service.storedCommit, service, submission)) {
                 is CommunicationResult.Success -> {
                     val decision = (reply.value as? CommitStoredResponse.DecidedWrapper)?.value
                     if (decision != null) {
@@ -172,6 +189,31 @@ internal class StackAuthor private constructor(
         }
         error("The Realm did not recover game book selection $storedEngine/${submission.sequence} within $PUBLISH_LIMIT")
     }
+
+    /**
+     * What the game Paper says of itself in [report], as the stack's Realm stores it, once it does. The query leaves the
+     * engine open, since only one engine of the stack runs on a Paper. The output says how large the report is.
+     */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun <R : ServerReport> reported(report: (Engine) -> Settable<R>): R =
+        storedEditing.withLock {
+            val place = storedCodec.wire(report(Engine(EngineId("any"))).place).copy(keys = emptyList())
+            val request = FollowStoredRequest(engine = storedEngine, epoch = storedEpoch, demand = listOf(place), owners = emptyList())
+            val started = TimeSource.Monotonic.markNow()
+            while (started.elapsedNow() < PUBLISH_LIMIT) {
+                val reply = stored.communicator.request(service.storedFollow, service, request) as? CommunicationResult.Success
+                val rows = (reply?.value as? FollowStoredResponse.SnapshotWrapper)?.value?.changes.orEmpty()
+                val value = rows.mapNotNull { it.value }.singleOrNull()
+                if (value != null) {
+                    val found = storedCodec.record(value) as R
+                    val bytes = DataValue.serializer.toBytes(value).size
+                    println("${found::class.simpleName}: $bytes bytes, stored after ${started.elapsedNow()}")
+                    return@withLock found
+                }
+                delay(POLL)
+            }
+            error("The Realm holds no report at ${place.declaration} after $PUBLISH_LIMIT")
+        }
 
     /** Saves [setup] in the stack's Realm as one author edit, and returns once the game Paper's engine applied it. */
     suspend fun write(setup: Setup<*>) = published { SetupApplier(editor).apply(setup) }
@@ -304,6 +346,12 @@ internal class StackAuthor private constructor(
                         author,
                         stored,
                         RealmRouteScope(organizationId = stackValue("STACK_ORGANIZATION"), realmId = stackValue("STACK_REALM")),
+                        RealmServiceRouteScope(
+                            organizationId = stackValue("STACK_ORGANIZATION"),
+                            realmId = stackValue("STACK_REALM"),
+                            // A service's replies arrive below its own name.
+                            serviceId = stackValue("STACK_AUTHOR_STORED_INBOX").substringAfterLast('.'),
+                        ),
                         stackValue("STACK_AUTHOR_USER"),
                         stackRealmArtifacts(),
                     )
@@ -331,3 +379,6 @@ internal class StackAuthor private constructor(
         private const val VIEW_QUERIES = 3
     }
 }
+
+/** What the game engine has reported to the realm for this deployment. */
+suspend fun <R : ServerReport> reported(report: (Engine) -> Settable<R>): R = StackAuthor.shared().reported(report)

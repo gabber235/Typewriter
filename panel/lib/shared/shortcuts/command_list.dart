@@ -44,6 +44,24 @@ abstract final class GeneralCommands {
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyP, shift: true)]),
     repeats: false,
   );
+  static const undo = ModeCommand(
+    mode: CommandMode.normal,
+    id: "realm_undo",
+    label: "Undo",
+    description: "Take back your last saved change in this realm.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyZ, primary: true)]),
+    repeats: false,
+  );
+  static const redo = ModeCommand(
+    mode: CommandMode.normal,
+    id: "realm_redo",
+    label: "Redo",
+    description: "Apply the change you just took back.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.keyZ, primary: true, shift: true),
+    ]),
+    repeats: false,
+  );
   static const choosePlayer = ModeCommand(
     mode: CommandMode.normal,
     id: "choose_player",
@@ -65,6 +83,8 @@ abstract final class GeneralCommands {
     search,
     showShortcuts,
     realmInbox,
+    undo,
+    redo,
     choosePlayer,
     followPlayer,
   ]);
@@ -405,6 +425,22 @@ abstract final class NavigationCommands {
 
 /// Commands for side panels, lists, search and fields.
 abstract final class FieldCommands {
+  static const suggestFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_completion_ask",
+    label: "Suggest",
+    description: "Show what the formula can use at the caret.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.space, control: true)]),
+    repeats: false,
+  );
+  static const explainFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_explain",
+    label: "Explain",
+    description: "Explain the part of the formula at the caret.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, control: true)]),
+    repeats: false,
+  );
   static const moveEdgeLeft = ItemCommand(
     place: CommandPlace.sidePanel,
     id: "move_edge_left",
@@ -565,6 +601,8 @@ abstract final class FieldCommands {
   );
 
   static const group = CommandGroup("Side panels, search and fields", [
+    suggestFormula,
+    explainFormula,
     moveEdgeLeft,
     moveEdgeRight,
     togglePicker,

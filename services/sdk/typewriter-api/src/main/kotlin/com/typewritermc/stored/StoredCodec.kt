@@ -1,5 +1,6 @@
 package com.typewritermc.stored
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.of
@@ -15,6 +16,7 @@ import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.CheckedCatalog
+import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.declared
 import com.typewritermc.types.toSkir
@@ -25,6 +27,7 @@ import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.typed_value.PortableValue
 import kotlin.reflect.KClass
@@ -88,6 +91,19 @@ class StoredCodec(
             }
         }
         return StoredInputs(resources, changes)
+    }
+
+    /** [value] as the field [into] takes it. A value that is not a whole one of that type throws. */
+    fun fieldValue(
+        into: BoundPath<*>,
+        value: Any?,
+    ): DataValue {
+        val expected = type(into.expected)
+
+        @Suppress("UNCHECKED_CAST")
+        val encoded = (bindings.bind(expected) as NativeBinding<Any?>).encode(value)
+        require(expected.complete(encoded) is CompletenessResult.Complete) { "The value for $into is not a complete one." }
+        return encoded
     }
 
     /** Captures all declared identity inputs, including branches a local prediction did not reach. */
@@ -181,26 +197,34 @@ class StoredCodec(
             path = place.path,
         )
 
-    private fun type(id: TypeDefinitionId) =
-        when (val type = catalog.resolve(id.use())) {
+    private fun type(id: TypeDefinitionId): CheckedType = type(id.use())
+
+    private fun type(use: TypeUse): CheckedType =
+        when (val type = catalog.resolve(use)) {
             is Resolution.Ready -> type.value
-            is Resolution.Invalid -> error("Unavailable stored type $id")
+            is Resolution.Invalid -> error("Unavailable stored type $use")
         }
 
+    /** [value], which is one of the type [id], as it is stored. */
     @Suppress("UNCHECKED_CAST")
-    private fun encode(
+    fun encode(
         id: TypeDefinitionId,
         value: Any,
     ) = (bindings.bind(type(id)) as NativeBinding<Any>).encode(value)
 
-    private fun decode(
+    /** The Kotlin value of [value], a whole one of the type [id]. Anything else throws. */
+    fun decode(
         id: TypeDefinitionId,
         value: DataValue,
+    ): Any = decode(type(id), value)
+
+    private fun decode(
+        expected: CheckedType,
+        value: DataValue,
     ): Any {
-        val expected = type(id)
         val admitted =
             expected.complete(value) as? CompletenessResult.Complete
-                ?: throw IllegalArgumentException("Invalid stored payload for $id")
+                ?: throw IllegalArgumentException("Invalid stored payload for ${expected.use}")
         return requireNotNull(bindings.bind(expected).decode(admitted.value))
     }
 }

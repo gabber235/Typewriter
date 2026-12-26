@@ -7,6 +7,7 @@ part "portable_found_search_source.dart";
 part "portable_http_search_source.dart";
 part "portable_projected_search_source.dart";
 part "portable_realm_search_source.dart";
+part "portable_reported_search_source.dart";
 part "portable_search_sources.dart";
 
 const portableSearchResultType = SearchResultType(
@@ -16,8 +17,9 @@ const portableSearchResultType = SearchResultType(
 
 /// Interprets catalog supplied search providers for the shared search surface.
 ///
-/// Provider leaves read static values, HTTP JSON, Realm callbacks or what the
-/// Realm finds of a published collection. Wrappers reuse the shared source decorators, preserving declared
+/// Provider leaves read static values, HTTP JSON, Realm callbacks, what the
+/// Realm finds of a published collection or what its game servers report.
+/// Wrappers reuse the shared source decorators, preserving declared
 /// composition order. Expression evaluation uses the checked catalog and
 /// invocation budget captured in [PortableSearchEnvironment].
 ///
@@ -57,14 +59,19 @@ final class PortableSearchCompiler {
     late final PortableSearchBinding binding;
     final activation = SearchActivation<void>.custom(
       dependencies: [host],
-      evaluate: (_, result) =>
-          result.payload is PortableSearchPayload &&
-              host.enabled &&
-              !host.readOnly
-          ? const SearchActivationState.enabled()
-          : const SearchActivationState.disabled(
-              "This search result cannot be selected",
-            ),
+      evaluate: (_, result) => switch (result.payload) {
+        PortableReportedSearchPayload(
+          :final selectedValue,
+          row: skir.ReportedRow(refusal: final refusal?),
+        )
+            when !binding._isChosen(selectedValue) =>
+          SearchActivationState.disabled(refusal),
+        PortableSearchPayload() when host.enabled && !host.readOnly =>
+          const SearchActivationState.enabled(),
+        _ => const SearchActivationState.disabled(
+          "This search result cannot be selected",
+        ),
+      },
       activate: (_, result) async {
         final selected = await binding.choose(result);
         if (selected is PortableSearchSelectionRejected) {
@@ -79,6 +86,7 @@ final class PortableSearchCompiler {
       control: control,
       environment: environment,
       collections: evaluation.collections,
+      reported: evaluation.reported,
       host: host,
       source: source,
       interaction: SearchInteraction(
@@ -143,6 +151,18 @@ final class PortableSearchCompiler {
           message: _collectionUnavailable,
         );
       }(),
+    },
+    skir.SearchProvider_reportedWrapper(:final value) => switch (evaluation
+        .environment
+        .reportedHost
+        ?.openReportedRows(value.type)) {
+      final rows? =>
+        evaluation.reported["$path.reported"] = _PortableReportedSearchSource(
+          rows: rows,
+          evaluation: evaluation,
+          providerPath: "$path.reported",
+        ),
+      null => _PortableUnavailableSearchSource(message: _reportedUnavailable),
     },
     skir.SearchProvider_gateWrapper(:final value) =>
       _compile(
@@ -303,6 +323,8 @@ extension on SearchResult {
     PortableCustomSearchPayload(:final selectedValue) => canonicalAuthoredValue(
       selectedValue,
     ),
+    PortableReportedSearchPayload(:final selectedValue) =>
+      canonicalAuthoredValue(selectedValue),
     _ => id,
   };
 
@@ -326,6 +348,7 @@ final class PortableSearchBinding {
     required this.control,
     required this.environment,
     required this._collections,
+    required this._reported,
     required this.host,
     required this.source,
     required this.interaction,
@@ -338,6 +361,9 @@ final class PortableSearchBinding {
   /// The searches over published collections by provider path, null where no
   /// Realm can be asked.
   final Map<String, _PortableProjectedSearchSource?> _collections;
+
+  /// The searches over what the game servers report, by provider path.
+  final Map<String, _PortableReportedSearchSource> _reported;
   final PortablePresentationHost host;
 
   /// What a choice made now is based on.
@@ -369,16 +395,10 @@ final class PortableSearchBinding {
       return rejected;
     }
     final payload = result.payload as PortableSearchPayload;
-    final selectedValue = switch (payload) {
-      PortableMappedSearchPayload(:final selectedValue) => selectedValue,
-      PortableCustomSearchPayload(:final selectedValue) => selectedValue,
-    };
+    final selectedValue = payload.selectedValue;
     // Any other choice starts its write at once, so closing cannot undo it.
-    if (payload is PortableMappedSearchPayload && _needsConfirmation(payload)) {
-      final source = _collections[payload.providerPath];
-      final refusal = source == null
-          ? _collectionUnavailable
-          : await source.refusalOf(payload);
+    if (_confirmation(payload) case final confirmation?) {
+      final refusal = await confirmation;
       if (_disposed) {
         return const PortableSearchSelectionResult.rejected(
           "This search result is unavailable",
@@ -408,13 +428,26 @@ final class PortableSearchBinding {
     }
   }
 
-  /// Whether the Realm has to confirm the choice of [payload]. Only it knows
-  /// which rows of a published collection belong, and a shown or remembered
-  /// result can be older than the last edit. A value that is already chosen
-  /// stays the creator's to keep or remove.
-  bool _needsConfirmation(PortableMappedSearchPayload payload) =>
-      _collections.containsKey(payload.providerPath) &&
-      !_isChosen(payload.selectedValue);
+  /// Why the Realm refuses the choice of [payload], or null when it need not
+  /// confirm it. Only the Realm knows which rows of a published collection
+  /// belong and what its servers have, and a shown or remembered result can be
+  /// older than the last edit or report. A value that is already chosen stays
+  /// the creator's to keep or remove.
+  Future<String?>? _confirmation(PortableSearchPayload payload) {
+    if (_isChosen(payload.selectedValue)) return null;
+    return switch (payload) {
+      PortableMappedSearchPayload(:final providerPath)
+          when _collections.containsKey(providerPath) =>
+        switch (_collections[providerPath]) {
+          final source? => source.refusalOf(payload),
+          null => Future.value(_collectionUnavailable),
+        },
+      PortableReportedSearchPayload(:final providerPath) =>
+        _reported[providerPath]?.refusalOf(payload.selectedValue) ??
+            Future.value(_reportedUnavailable),
+      PortableMappedSearchPayload() || PortableCustomSearchPayload() => null,
+    };
+  }
 
   bool _isChosen(skir.DataValue value) {
     final current = host.read(control.control.binding, context: context);
@@ -489,7 +522,7 @@ final class PortableSearchBinding {
             .copyWith(bindings: {...base.bindings, ...contextBindings})
             .declare(mapping.rowBinding, sourceValue)
             .declare(mapping.keyBinding, key),
-      PortableCustomSearchPayload() => base,
+      PortableCustomSearchPayload() || PortableReportedSearchPayload() => base,
     };
   }
 
@@ -513,6 +546,10 @@ final class _PortableSearchEvaluation {
   /// The searches over published collections by provider path, null where no
   /// Realm can be asked. Each has to confirm a choice before it is written.
   final Map<String, _PortableProjectedSearchSource?> collections = {};
+
+  /// The searches over what the game servers report, by provider path. Each has
+  /// to confirm a choice as well.
+  final Map<String, _PortableReportedSearchSource> reported = {};
 
   PortableExpressionResult evaluate(
     skir.ExpressionNode expression, {
@@ -560,7 +597,8 @@ final class _PortableSearchEvaluation {
             ),
           }, expression),
         ),
-      PortableCustomSearchPayload() => result.title,
+      PortableCustomSearchPayload() ||
+      PortableReportedSearchPayload() => result.title,
     };
   }
 
@@ -614,6 +652,7 @@ final class _PortableSearchEvaluation {
 }
 
 const _collectionUnavailable = "Collection search is unavailable";
+const _reportedUnavailable = "What the servers have cannot be read here";
 
 SearchSourceSnapshot _searchError(
   String id,
@@ -711,6 +750,7 @@ extension PortableSearchProviderSelectors on skir.SearchProvider {
     skir.SearchProvider_mergeWrapper(:final value) => _mergeSelectors(
       value.children,
     ),
+    skir.SearchProvider_reportedWrapper() ||
     skir.SearchProvider_unknown() => const [],
   };
 }

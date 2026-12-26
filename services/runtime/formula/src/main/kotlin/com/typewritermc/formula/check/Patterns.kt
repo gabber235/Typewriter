@@ -15,7 +15,7 @@ import com.typewritermc.formula.syntax.WhenArm as WhenArmNode
 // against a closed record's cases. A guarded arm never counts toward exhaustiveness.
 
 /** The local a `when` subject is held in when the source binds no name for it; no source text can name it. */
-private const val SUBJECT = "\u0000subject"
+internal const val SUBJECT = "\u0000subject"
 
 /** A checked `when` subject: its value, the local the arms read it as, and the name an `is` arm narrows. */
 private class Subject(
@@ -23,6 +23,7 @@ private class Subject(
     val local: String?,
     val narrowed: String?,
     val scope: Scope,
+    val origins: Lazy<Origins> = lazyOf(Origins.UNKNOWN),
 )
 
 /** What the arms so far cover, for exhaustiveness. */
@@ -64,13 +65,16 @@ private fun Checker.subject(
                 report(written.binding.span, "formula_cannot_destructure", "A `when` subject binds one name")
                 Subject(value, null, null, scope)
             } else {
-                Subject(value, name, name, bind(written.binding, value.type, scope).second)
+                val origins = originsOf(value, scope)
+                Subject(value, name, name, bind(written.binding, value.type, scope, origins = origins).second, origins)
             }
         }
 
         is Expression -> {
             val value = synthOnce(written, scope)
-            Subject(value, SUBJECT, (written as? Name)?.text, scope.with(Bound(SUBJECT, value.type, NameMeaning.Local)))
+            val origins = originsOf(value, scope)
+            val inner = scope.with(Bound(SUBJECT, value.type, NameMeaning.Local, origins = origins))
+            Subject(value, SUBJECT, (written as? Name)?.text, inner, origins)
         }
     }
 
@@ -86,7 +90,7 @@ private fun Checker.arm(
         arm.patterns.map { pattern ->
             when (pattern) {
                 is WhenPattern.Is -> {
-                    val (checked, next) = isPattern(pattern, subject.value?.type, subject.narrowed.takeIf { arm.patterns.size == 1 }, inner)
+                    val (checked, next) = isPattern(pattern, subject, subject.narrowed.takeIf { arm.patterns.size == 1 }, inner)
                     inner = next
                     if (unguarded) coverage.types += checked.type
                     checked
@@ -116,10 +120,11 @@ private fun Checker.arm(
 /** `is Type` or `is Case(a, b)`: the case's fields bind in order, and a named subject reads as that type in its arm. */
 private fun Checker.isPattern(
     pattern: WhenPattern.Is,
-    subject: TypeUse?,
+    of: Subject,
     narrowed: String?,
     scope: Scope,
 ): Pair<CheckedPattern.Is, Scope> {
+    val subject = of.value?.type
     if (subject == null) {
         report(pattern.span, "formula_when_needs_subject", "`is` needs a `when` with a subject")
         return CheckedPattern.Is(ERROR, emptyList(), null) to scope
@@ -130,7 +135,7 @@ private fun Checker.isPattern(
         report(pattern.type.span, "formula_pattern_never_matches", "A ${shown(subject)} is never a ${shown(tested)}")
     }
     val narrowedScope = if (narrowed != null && tested != ERROR) scope.narrowing(narrowed, tested) else scope
-    val (bindings, inner) = caseBindings(pattern, tested, narrowedScope)
+    val (bindings, inner) = caseBindings(pattern, tested, narrowedScope, of.origins)
     return CheckedPattern.Is(tested, bindings, narrowed) to inner
 }
 
@@ -139,6 +144,7 @@ private fun Checker.caseBindings(
     pattern: WhenPattern.Is,
     tested: TypeUse,
     scope: Scope,
+    origins: Lazy<Origins>,
 ): Pair<List<Pair<String, CheckedBinding>>, Scope> {
     val written = pattern.bindings.orEmpty()
     val fields = if (tested == ERROR) null else schema(tested)?.fields.orEmpty()
@@ -149,7 +155,7 @@ private fun Checker.caseBindings(
     val bindings =
         written.mapIndexed { index, binding ->
             val field = fields?.getOrNull(index)
-            val (checked, next) = bind(binding, field?.let { normalize(readType(it.type)) } ?: ERROR, inner)
+            val (checked, next) = bind(binding, field?.let { normalize(readType(it.type)) } ?: ERROR, inner, origins = origins)
             inner = next
             (field?.key ?: "") to checked
         }

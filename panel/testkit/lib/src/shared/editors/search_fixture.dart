@@ -140,7 +140,7 @@ final class SearchControlScenario {
   /// Binds the control, fetching over [http] or a fresh client. [tags]
   /// supplies the authored collections a collection provider reads and
   /// [watchRealm] answers a realm provider, unless [candidateHost] opens its
-  /// candidates.
+  /// candidates. [reportedHost] answers what game servers report.
   PortableSearchBinding bind({
     Client? http,
     TagGraph? tags,
@@ -149,6 +149,7 @@ final class SearchControlScenario {
     )?
     watchRealm,
     PortableCandidateHost? candidateHost,
+    PortableReportedRowsHost? reportedHost,
   }) => const PortableSearchCompiler().bindControl(
     control: control,
     environment: PortableSearchEnvironment(
@@ -164,6 +165,7 @@ final class SearchControlScenario {
       historyNamespace: historyNamespace,
       watchRealm: watchRealm,
       candidateHost: candidateHost,
+      reportedHost: reportedHost,
       collectionHost: tags?.host,
       material: tags?.material,
     ),

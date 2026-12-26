@@ -10,6 +10,7 @@ import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.edit.projectionKey
 import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.checking.InputIdentity
+import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.InputKey
@@ -49,6 +50,7 @@ import java.util.concurrent.atomic.AtomicReference
  * callers needing the view beyond a synchronous read hold an [AuthoringLease]. Operation overlays can share
  * the observation identity while carrying request local values, without installing them as saved state.
  */
+@Suppress("LongParameterList") // Each thing one view captured.
 class AuthoringView internal constructor(
     override val catalog: AuthoringCatalogLease,
     override val resources: Map<ResourceId, AuthoringRecord>,
@@ -66,6 +68,8 @@ class AuthoringView internal constructor(
      * installed view, like the catalog, so a commit reply and the checks it judges read one coverage.
      */
     val coverage: EngineCoverage = EngineCoverage.UNKNOWN,
+    /** What the realm knows about its game servers. Like [coverage] it changes only by an installed view. */
+    val servers: ServerKnowledge = ServerKnowledge.UNKNOWN,
 ) : AuthoringBaseline<AuthoringView> {
     internal constructor(
         catalog: AuthoringCatalogLease,
@@ -74,7 +78,8 @@ class AuthoringView internal constructor(
         observationId: String = UUID.randomUUID().toString(),
         answers: ViewAnswers = ViewAnswers.NONE,
         coverage: EngineCoverage = EngineCoverage.UNKNOWN,
-    ) : this(catalog, resources, StoredLinkIndex.of(links), observationId, answers, coverage)
+        servers: ServerKnowledge = ServerKnowledge.UNKNOWN,
+    ) : this(catalog, resources, StoredLinkIndex.of(links), observationId, answers, coverage, servers)
 
     val links: Map<LinkOccurrenceId, LinkOccurrence> get() = linkIndex.made.links
 
@@ -252,6 +257,14 @@ internal interface ViewAnswers {
         work: GraphWork,
     ): Boolean
 
+    /** What chains bring along to the formulas of [entry], to those of its own [changes] or to any other. */
+    fun outputsAt(
+        view: AuthoringView,
+        entry: ResourceId,
+        changes: Boolean,
+        work: GraphWork,
+    ): List<FormulaOutput>
+
     /** Where the value naming [resource] gives sits, as its hooks export it, or null when naming it gives a reference. */
     fun exportOf(
         view: AuthoringView,
@@ -289,6 +302,13 @@ internal interface ViewAnswers {
                     work: GraphWork,
                 ): Boolean = throw IllegalStateException("Only a view of the realm's store can judge whether a resource sits on a cycle.")
 
+                override fun outputsAt(
+                    view: AuthoringView,
+                    entry: ResourceId,
+                    changes: Boolean,
+                    work: GraphWork,
+                ): List<FormulaOutput> = throw IllegalStateException("Only a view of the realm's store can say what chains bring along.")
+
                 override fun exportOf(
                     view: AuthoringView,
                     resource: ResourceId,
@@ -304,6 +324,8 @@ data class AuthoringViewDelta(
     val catalog: AuthoringCatalogLease? = null,
     /** The engine coverage the next view holds, or null to keep the current one. */
     val coverage: EngineCoverage? = null,
+    /** What the next view knows about the game servers, or null to keep what this one knows. */
+    val servers: ServerKnowledge? = null,
 )
 
 data class AuthoringSeed(
@@ -446,6 +468,13 @@ class InMemoryAuthoringViewStore(
                 work: GraphWork,
             ): Boolean = reading(view, work) { it.read(OnCycle(resource, relation)) }
 
+            override fun outputsAt(
+                view: AuthoringView,
+                entry: ResourceId,
+                changes: Boolean,
+                work: GraphWork,
+            ): List<FormulaOutput> = reading(view, work) { services.values.of(it).outputs(entry, changes) }
+
             override fun exportOf(
                 view: AuthoringView,
                 resource: ResourceId,
@@ -548,14 +577,15 @@ class InMemoryAuthoringViewStore(
                     delta.catalog.retain(),
                     before.resources + delta.upsertedResources - delta.removedResources,
                     delta.coverage ?: before.coverage,
+                    delta.servers ?: before.servers,
                 ).root
             } else {
                 before.derived(
                     delta.upsertedResources,
                     delta.removedResources,
                     before.catalog.retain(),
-                    coverage =
-                        delta.coverage ?: before.coverage,
+                    coverage = delta.coverage ?: before.coverage,
+                    servers = delta.servers ?: before.servers,
                 )
             }
         }
@@ -610,7 +640,7 @@ class InMemoryAuthoringViewStore(
     private fun ensureCurrent() {
         val loader = reload ?: return
         val seed = loader()
-        val replacement = createRoot(current.root.catalog.retain(), seed.resources, current.root.coverage)
+        val replacement = createRoot(current.root.catalog.retain(), seed.resources, current.root.coverage, current.root.servers)
         install(replacement.root)
         reload = null
     }
@@ -623,6 +653,7 @@ class InMemoryAuthoringViewStore(
         catalog: AuthoringCatalogLease,
         resources: Map<ResourceId, AuthoringRecord>,
         coverage: EngineCoverage = EngineCoverage.UNKNOWN,
+        servers: ServerKnowledge = ServerKnowledge.UNKNOWN,
     ): RootRetention {
         try {
             val immutable = immutableResources(resources)
@@ -634,6 +665,7 @@ class InMemoryAuthoringViewStore(
                         discoverLinks(immutable).toPersistentMap(),
                         answers = answers,
                         coverage = coverage,
+                        servers = servers,
                     )
                 },
             )
@@ -700,6 +732,7 @@ internal fun AuthoringView.derived(
     catalog: AuthoringCatalogLease,
     observationId: String = UUID.randomUUID().toString(),
     coverage: EngineCoverage = this.coverage,
+    servers: ServerKnowledge = this.servers,
 ): AuthoringView {
     try {
         require(upserts.keys.intersect(removed).isEmpty()) { "A view cannot replace and remove the same resource" }
@@ -711,7 +744,7 @@ internal fun AuthoringView.derived(
             }
         return viewOver(catalog, resources) { viewCatalog ->
             val changed = upserts.keys + removed
-            AuthoringView(viewCatalog, resources, linkIndex.after(changed, resources), observationId, answers, coverage)
+            AuthoringView(viewCatalog, resources, linkIndex.after(changed, resources), observationId, answers, coverage, servers)
                 .also { it.preparedText.follow(preparedText, changed) }
         }
     } catch (

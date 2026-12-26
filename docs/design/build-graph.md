@@ -7,28 +7,28 @@ Which work can start once other work is done. It replaces the strict layer stack
 - **Node ids** keep the layer numbers used across the records. A letter marks a part split from a layer (`10A`, `15w`); a `p` marks a layer's panel part (`9p`).
 - **Start** from `features/v1` when the required code has merged. A single unmerged need can be a base only when all its changes are pushed and in final testing. Check that the branch includes every other need. Retarget after merge. An open PR alone tells us too little.
 - **Needs** before the semicolon gate the first slice. A **finish** need gates the full outcome, so independent work can start earlier. A **demo** need gates only that example. If the plan changes the demo, record the replacement proof.
-- **In game tests:** every node whose demo has a real player needs `G`, because layers are built test first and the first failing test is an in game test with a real client. This includes panel journeys that reach a real player.
+- **Test first.** Prove each behaviour once at the lowest layer that can observe it without mocks. Prefer unit tests, then integration, then end to end. A node needs `G` for claims only a real Minecraft client can verify. A demo involving a player can still begin with a unit test.
 - **Panel** follow-ups wait for P. A feature can ship its own consumers in the same change (12 includes inspectors and 9p has player controls). Recheck the remaining panel work after it lands.
 - **Estimates:** the needs of nodes that have no rough design yet (19 to 30, conversion) are guesses from what other records assign to them; their rough design settles them.
 
 ## Where work can start · 2026-12-25
 
-At `0fa2ad2689` on `features/v1`, the [live gameplay and editing foundation](live-gameplay-and-editing.md#implementation-and-first-failing-tests) is merged. The remaining work can use these capabilities directly.
+At `b08687e1b2` on `features/v1`, the [live gameplay and editing foundation](live-gameplay-and-editing.md#implementation-and-first-failing-tests) is merged. The remaining work can use these capabilities directly.
 
 | Work | First usable slice | What still gates completion |
 | --- | --- | --- |
 | **10A · recommended next** | Define space, text and identifiers. Build player position on the live values from 8. | All start needs have landed. Items, packets and holds can follow independently. |
 | 11 | Start manual groups, membership and group-keyed variables on the merged identity and delivery code. | The world-based demo needs 10A. |
-| 13 | Bind book variables, assign instance keys and test link rebinding and inherited settings against #629. | Requirements and events on book variables need 7. Thin copies belong to 13. |
-| 7 · in progress | The open stack covers formula operations and time (#637, #638, #640), requirements, choices and variable events (#641–#643, #655), deadlines, recurrence and live choices (#673–#676). | The stack is not merged. Its clock-driven rechecks work with 8: in open #638, `OBSERVE-25` proves an audience that follows the clock across engines. Check the schedule editor in #677 before planning the rest of 7p. |
+| 13 | Bind book variables, assign instance keys and test link rebinding and inherited settings against #629. | Node 7 supplies requirements and variable events. Thin copies belong to 13. |
 | Panel | Player controls shipped in #671 alongside the engine work. | The redesign P still gates 2, 4p and the remaining 9p work. |
 
 ### What landed together
 
-- **8 and 9a.** Local values and audiences (#654) and fixed destinations (#649) underpin cross-engine observation (#670). A remote reader can open a source with no local handler. An uncertain reply after restart returns `Unknown`. Clock-based watches come with 7 in open #638, where `OBSERVE-25` proves them for an audience on another engine.
+- **7.** Formula operations and time (#637, #638, #640), requirements, choices and variable events (#641–#643, #655), deadlines, recurrence and live choices (#673–#676) landed with the Calendar Event picker (#677).
+- **8 and 9a.** Local values and audiences (#654) and fixed destinations (#649) underpin cross-engine observation (#670). A remote reader can open a source with no local handler. An uncertain reply after restart returns `Unknown`. Clock-based watches landed with 7 in #638, where `OBSERVE-25` proves them for an audience on another engine.
 - **9b and 9p.** Guarded saves and undo (#657), publication reports (#670) and player controls (#671) cover the shared editing path. A panel pick does not implement an engine saving a captured value into a typed field (10C). Verify target-specific publication progress in 9p.
 - **19.** Decision history and cursor reads landed in #672. Inspection defaults to denied. Access policy and the X-ray UI remain open. Real Holds (15), shared recording and playback (18), camera controls (18b) and in-game tools (25) still need their own work.
-- **C.** [Authored collections](collections.md) landed in #651. The known-id picker in 10C must still account for non-resource values. Value collections and custom ordering remain proposals.
+- **C.** [Authored collections](collections.md) landed in #651. [Node 10](node-10.md#delivery-and-evidence) adds typed value rows. Node 7 overlaps chain and formula work but supplies no field-address prerequisite for 10C.
 
 ## Graph
 
@@ -62,13 +62,14 @@ graph LR
   L1 --> L10A[10A space, text, ids]
   L6 --> L10A
   L8 --> L10A
-  L10A --> L10B[10B items]
-  L7 --> L10C[10C known ids, capture]
+  L10A ==>|finish| L10B[10B items]
+  L10C[10C typed reports and field edits]
+  L10B ==>|finish item actions| L10C
   L9b --> L10C
   L6 --> C[C collections]
   L12 --> C
   C --> L10C
-  L10A --> L10C
+  L10A ==>|finish| L10C
   L1b --> L11[11 groups]
   L9a --> L11
   L6 --> L11
@@ -141,13 +142,13 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 3 | Paper runtime, sessions, `Engine` identity (#576) | 0, G | engine, realm | built (2026-11-21) |
 | 4 | Events, keyed sources, subscriptions, local verdicts and chains, one-book conditions, session events and plugin activation | 1, 3, G | engine, realm, codegen | built (#602–#607, split from #580) |
 | 6 | Typed stored places, lifetime and reset, portable transactions, engine outbox, tracked reads, maintained rules, shared test books and `engine.{engine}.changed` | 4, G | realm, engine, codegen | built (#630) |
-| 7 | Formula time and calendars, requirements, repeatable choices, variable events, deadlines and recurrence, in slices [7a to 7j](node-7.md#delivery-and-evidence) | 6, G | realm, engine, contract | building (open stack from #637) |
+| 7 | Formula time and calendars, requirements, repeatable choices, variable events, deadlines and recurrence, in slices [7a to 7j](node-7.md#delivery-and-evidence) | 6, G | realm, engine, contract | built (#637 through #676, see above) |
 | 8 | Local and remote live values, formula changes, audiences and shared source demand | 6, G; finish 9a | engine, realm | built (#654, #670) |
 | 9a | Fixed destinations, claim and activation checks, retries and per-destination outcomes | 3, 4, 6, G | engine, realm, contract | built (#649) |
 | 9b | Guarded saved edits, receipts, undo, publication reports, actions and watches | 6, G; finish 8, 9a | realm, engine, contract | built (#657, #670, #671) |
-| 10A | Space, text, and ids: the `Location` family, `PlayerPosition` on 8’s mirror, `RichText`, domain types and formula lookup, Paper events with their fields, formula reads of upstream chain records by name (`on_block_break.location`), the layer 10 actions | 1, 6, 8, G | engine, realm, codegen | roughly designed |
-| 10B | Items and generation: both generators, the shape lock, item components, `CustomData`, version layers | 10A, G | codegen, engine | roughly designed |
-| 10C | Known ids and capture: `KnownIds` reports, their collection, the domain check using 6’s tracked reads, capture | 7, 9b, 10A, C, G | realm, engine | roughly designed |
+| 10A | [Minecraft values](node-10.md), recursive formulas, spatial library, text, keys, live position, producer outputs and gameplay independent of items | 1, 6, 8, G | engine, realm, codegen | design for review |
+| 10B | Open Item implementations, components, coverage, Paper adapters, version conversion and item-dependent events and actions | G, finish 10A shared values | codegen, engine | design for review |
+| 10C | Typed reports, value collections, validation and guarded server edits | 6, 9b, C, G, finish 10A values and 10B for item actions | realm, engine | design for review |
 | 11 | Groups, variables keyed by a group, `ContinueFor*`, the `GroupTrigger` action (from 4) | 1b, 6, 8, 9a, G; demo 10A (world group) | engine, realm, codegen | roughly designed |
 | 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | built (#629) |
 | C | [Collections](collections.md) give search and pickers stable row keys. The realm filters authored rows with unsaved edits applied. | 6, 12 | realm, contract, codegen, panel | built (#651, authored rows) |
@@ -175,9 +176,9 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 2 | Var editor: plain and formula toggle, formula text editor, `WatchFormula`, type picker, template editor | 1, P | roughly designed |
 | 4p | Creating event entries: one palette choice per allowed event ("On block break" creates `EventEntry<BlockBreak>`), or a type argument question during creation; until then a creator cannot author a trigger in the panel (node 4 PR, known issues; [events-and-handlers.md](events-and-handlers.md)) | 4, P | open |
 | 6p | Variable editor, `WatchGuards`, the refused row | 2, 6 | roughly designed |
-| 7p | Requirement, deadline and schedule editors. Check what remains after the Calendar Event picker in #677. | 2, 7 | partial (open #677) |
+| 7p | Requirement, deadline and schedule editors. Check what remains after the Calendar Event picker in #677. | 2, 7 | partial (#677 merged) |
 | 9p | Player targeting, consent, picks, watches, actions and individual outcomes shipped in #671. Check publication progress for the intended targets and integrate with P. | 9b, P, G | partial (#671) |
-| 10p | Domain value picker, per type editors, the Capture button | 2, 9p, 10C, G | roughly designed |
+| 10p | Nested formula editing, rich picker rows, value editors and primary and alternative actions | 2, 4p, 9p, 10C, G | design for review |
 | 12p | Remaining editor work after #629, including formula editing via 2. Verify grouping, nullable controls and item summaries against the merged inspector before scheduling | 2, 12 | open |
 | 13p | Book variable type picker and instance editor | 2, 13 | open |
 | 31p | The embed node with inlet and outlet slots | 2, 31a | open |
@@ -207,11 +208,11 @@ These are dependency depths, not batches to launch together. Start a node when i
 
 | Depth | Core and gameplay | Panel | Estimated |
 | --- | --- | --- | --- |
-| Merged | 0, 1, G, 1b, 3, 4, 6, 8, 9a, 9b, 12, C | — | — |
-| 1 | 7, 10A, 11 | P | 24, 29 |
-| 2 | 10B, 10C, 13, 14, 15 | 2, 4p, 9p | 20, 22 |
-| 3 | 14b, 15w, 5, 16, 31a | 6p, 7p, 10p, 12p, 13p | 25 |
-| 4 | 16d, 17, 18a, 31b | 31p | 19, 21, 28 |
+| Merged | 0, 1, G, 1b, 3, 4, 6, 7, 8, 9a, 9b, 12, C | — | — |
+| 1 | 10A, 11, 13 | P | 24, 29 |
+| 2 | 10B, 14, 15, 31a | 2, 4p, 9p | 20, 22 |
+| 3 | 10C, 14b, 15w, 5, 16 | 6p, 7p, 12p, 13p, 31p | — |
+| 4 | 16d, 17, 18a, 31b | 10p | 19, 21, 25, 28 |
 | 5 | 18b | — | 23, 26, 27 |
 | 6 | 18c | — | 30 |
 

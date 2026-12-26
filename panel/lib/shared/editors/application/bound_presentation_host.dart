@@ -22,6 +22,7 @@ final class BoundPresentationBinding {
     this.write,
     this.owner,
     this.control,
+    this.savedAt,
   });
 
   final skir.ExpressionBindingId id;
@@ -33,12 +34,16 @@ final class BoundPresentationBinding {
   final Listenable? owner;
   final EditControl? control;
 
+  /// Where the value is saved that this binding edits a separate draft of.
+  final skir.ValueLocation? savedAt;
+
   bool get editable => write != null;
 
   PortablePresentationBinding snapshot() => PortablePresentationBinding(
     schema: PortablePresentationBindingSchema.complete(use),
     value: read(skir.ValuePath(segments: const [])) ?? skir.DataValue.unfilled,
     editable: editable,
+    savedAt: savedAt,
   );
 }
 
@@ -51,7 +56,10 @@ final class BoundPresentationBinding {
 /// before calling the writer. Disposal releases binding controls and observer
 /// subscriptions; the feature retains ownership of the underlying draft.
 final class BoundPresentationHost extends ChangeNotifier
-    implements PortablePresentationHost, PortableCandidateHost {
+    implements
+        PortablePresentationHost,
+        PortableCandidateHost,
+        PortableReportedRowsHost {
   BoundPresentationHost({
     required this.catalog,
     required this.root,
@@ -61,6 +69,7 @@ final class BoundPresentationHost extends ChangeNotifier
     this.readOnly = false,
     this.capabilities = const PortablePresentationCapabilities(),
     this.candidates,
+    this.reported,
     this.role,
     this.material,
     this.contextInputs,
@@ -95,8 +104,9 @@ final class BoundPresentationHost extends ChangeNotifier
   @override
   final bool readOnly;
 
+  /// The caller rebuilds the renderer after changing the selected player.
   @override
-  final PortablePresentationCapabilities capabilities;
+  PortablePresentationCapabilities capabilities;
 
   /// Opens the candidates of a field; absent when no Realm can be asked.
   final PortableCandidates? Function(skir.CapabilityId capability)? candidates;
@@ -104,6 +114,14 @@ final class BoundPresentationHost extends ChangeNotifier
   @override
   PortableCandidates? openCandidates(skir.CapabilityId capability) =>
       candidates?.call(capability);
+
+  /// Opens the values of a type that the game servers report; absent when no
+  /// Realm can be asked.
+  final PortableReportedRows? Function(skir.TypeDefinitionId type)? reported;
+
+  @override
+  PortableReportedRows? openReportedRows(skir.TypeDefinitionId type) =>
+      reported?.call(type);
 
   Set<Listenable> get _owners => _bindings.values
       .map((candidate) => candidate.owner)
@@ -148,23 +166,22 @@ final class BoundPresentationHost extends ChangeNotifier
   skir.TypeUse? expectedType(
     skir.BindingRef reference, {
     required PortableInvocationContext context,
-  }) {
+  }) => _position(reference, context)?.declared;
+
+  PortablePosition? _position(
+    skir.BindingRef reference,
+    PortableInvocationContext context,
+  ) {
     if (context.catalogGeneration != catalog.snapshot.generation) return null;
     final exposed = context.bindings[reference.bindingId];
-    if (exposed == null) return null;
-    final root = switch (exposed.schema) {
-      CompletePortablePresentationBinding(:final use) => use,
+    return switch (exposed?.schema) {
+      CompletePortablePresentationBinding(:final use) => catalog.positionIn(
+        use,
+        reference.path,
+        exposed!.value,
+      ),
       _ => null,
     };
-    if (root == null) return null;
-    if (reference.path.segments.isEmpty) return root;
-    final selection = switch (root) {
-      skir.TypeUse_namedWrapper(:final value) => selectionOfUse(value),
-      _ => null,
-    };
-    return selection == null
-        ? null
-        : catalog.valueTypeAt(selection, reference.path, value: exposed.value);
   }
 
   @override
@@ -195,8 +212,8 @@ final class BoundPresentationHost extends ChangeNotifier
         target: reference,
       );
     }
-    final expected = expectedType(reference, context: context);
-    if (expected == null || !catalog.admitsPortableValue(expected, value)) {
+    final position = _position(reference, context);
+    if (position == null || !catalog.admitsPortableValueAt(position, value)) {
       return _reject(
         "The value does not match the binding type",
         target: reference,
@@ -221,7 +238,7 @@ final class BoundPresentationHost extends ChangeNotifier
         ).evaluate(expression);
     if (editorAction case skir.EditorAction_emitWrapper(:final value)) {
       return enabled
-          ? await value.send(evaluate, capabilities.emitEvent)
+          ? await value.send(evaluate, capabilities, readOnly: readOnly)
           : _reject("This action is unavailable");
     }
     if (editorAction is skir.EditorAction_navigateWrapper ||

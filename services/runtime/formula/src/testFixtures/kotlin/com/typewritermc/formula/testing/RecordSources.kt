@@ -5,7 +5,10 @@ import com.typewritermc.authoring.of
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.RecordValues
 import com.typewritermc.formula.values.ValueReads
@@ -51,6 +54,13 @@ fun sourceRecord(
     val encoded = (binding(type) as NativeBinding<Any?>).encode(value) as DataValue.NamedWrapper
     return AuthoringRecord.of(TypeSelection.of(encoded.actualType), (encoded.payload as DataValue.RecordWrapper).value)
 }
+
+/** This source as one publication, which a run reads its fields from. */
+fun RecordSource.execution(): ExecutionValues =
+    GraphWork.counted(record = {}) { work ->
+        val reads = values(TrackedGraph<ValueSource>(this).pin(work))
+        ExecutionValues(records, exports, reads.catalog, reads.bindings, reads.functions, reads.typeNames, reads.typeExtensions)
+    }
 
 /** Each answer a tracked read: a record and a value through the rows of [RecordValues] under them. */
 private data class TestOwner(

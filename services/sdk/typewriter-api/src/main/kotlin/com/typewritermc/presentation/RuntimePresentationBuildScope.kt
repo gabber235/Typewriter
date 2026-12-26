@@ -2,6 +2,7 @@
 
 package com.typewritermc.presentation
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactory
@@ -30,6 +31,8 @@ internal class RuntimePresentationBuildScope(
         scope: KClass<S>,
         nested: Map<NestedPresentationSlot, NestedPresentationScope>,
     ): PresentedField<V, S> = presentedValue(scope, nested)
+
+    override fun <V> boundPath(): Expr<BoundPath<V>, MayBeMissing> = placeOf(base, checked.type)
 
     private fun <V, S : Any> presentedField(
         name: String,

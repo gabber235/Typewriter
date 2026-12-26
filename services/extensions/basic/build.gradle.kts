@@ -9,8 +9,14 @@ typewriter {
         id = "typewritermc:basic"
         version = "1.0.0"
 
+        sourceSet("capabilityMinecraft") {
+            capabilities {
+                capability(project(":engine-minecraft"), version = "^1")
+            }
+        }
         sourceSet("enginePaper") {
             engine(project(":engine-paper"), version = "^1")
+            includes("capabilityMinecraft")
         }
     }
 }
@@ -22,8 +28,6 @@ dependencies {
     // The Paper part's sources listen to Paper's events; Paper provides its API wherever that part runs.
     "enginePaperCompileOnly"(libs.paper.api)
 
-    testImplementation(project(":typewriter-api"))
-    testImplementation(project(":engine-core"))
     testImplementation(testFixtures(project(":engine-core")))
 }
 

@@ -24,7 +24,6 @@ dependencies {
     imprintEngineCore(project(":engine-core"))
     "enginePaperCompileOnly"(libs.paper.api)
 
-    testImplementation(project(":engine-core"))
     testImplementation(testFixtures(project(":engine-core")))
     testImplementation(libs.kotlin.coroutines.test)
 }

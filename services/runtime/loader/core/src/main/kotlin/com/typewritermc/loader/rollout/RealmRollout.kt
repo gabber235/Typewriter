@@ -141,7 +141,8 @@ data class RolloutTimings(
  * recorded and the next pass starts over from fresh observations.
  *
  * Each pass also reports into [coverage] which entry types the present members run in the target, so the Realm learns
- * when no engine runs an entry type and what it needs.
+ * when no engine runs an entry type and what it needs, and into [present] which services' hosts are members, also those
+ * that take no part in the target.
  *
  * The rollout orders membership, commands, deployment contents and the Realm's records, so it holds each of those parts.
  */
@@ -157,6 +158,7 @@ class RealmRollout(
     private val telemetry: ServiceTelemetry? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val coverage: MutableStateFlow<EngineCoverage> = MutableStateFlow(EngineCoverage.UNKNOWN),
+    private val present: MutableStateFlow<Set<ServiceId>?> = MutableStateFlow(null),
 ) {
     private var target: RealmTarget? = null
     private var commitOpen = false
@@ -184,6 +186,7 @@ class RealmRollout(
 
     private suspend fun pass(commands: CoroutineScope) {
         val presences = membership.members()
+        present.value = presences.mapTo(mutableSetOf()) { ServiceId(it.serviceId) }
         val selection = presences.deploymentSelectionOrNull()
         val target = selection?.let { targetFor(it) }
         if (selection == null || target == null) return forgetAll()

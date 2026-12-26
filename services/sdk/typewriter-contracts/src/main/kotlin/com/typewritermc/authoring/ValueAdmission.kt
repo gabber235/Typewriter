@@ -148,10 +148,16 @@ private fun AuthoringRecord.inspectStructure(
 }
 
 /** Admits a complete value for native use, distinguishing unfinished locations from structurally invalid content. */
-fun CheckedType.complete(value: DataValue): CompletenessResult {
+fun CheckedType.complete(value: DataValue): CompletenessResult = complete(Position(use, value, ValueLocation.of(AUTHORING_ROOT)))
+
+/**
+ * Admits the value at [position], which declares this type, as it stands there: below a plain Var its parts may hold
+ * formulas. Every location in the answer is relative to [position].
+ */
+fun CheckedType.complete(position: Position): CompletenessResult {
     val inspection = ValueInspection()
     val root = ValueLocation.of(AUTHORING_ROOT)
-    var effective = value
+    var effective = position.value
     ValueWalk(resolver, inspection) { at, fallback ->
         val written = effective.writeField(at.path, fallback)
         if (written is ValueReplacement.Replaced) {
@@ -159,7 +165,7 @@ fun CheckedType.complete(value: DataValue): CompletenessResult {
         } else {
             inspection.problem(at, "invalid_default_path")
         }
-    }.walkChecked(value, this, root)
+    }.walk(position.copy(at = root))
     return when {
         inspection.problems.isNotEmpty() -> CompletenessResult.Invalid(inspection.problems)
         inspection.unfinished.isNotEmpty() -> CompletenessResult.Unfinished(inspection.unfinished)
@@ -254,10 +260,10 @@ interface ValueVisitor<R> {
     /** True for a Var or function typed position this visitor reads later; the walk then calls [deferred] and does not descend. */
     fun defers(use: TypeUse): Boolean = false
 
+    /** The answer for [position], which holds a Var or function of [use]: its declared type without the nullable around it. */
     fun deferred(
-        value: DataValue,
+        position: Position,
         use: TypeUse,
-        at: ValueLocation,
     ): R = error("This visitor reads every position now.")
 }
 
@@ -279,7 +285,16 @@ class ValueWalk<R>(
         value: DataValue,
         use: TypeUse,
         at: ValueLocation,
-    ): R = visit(Position(use, value, at))
+    ): R = walk(Position(use, value, at))
+
+    /** The value at [position], such as a part of a value another walk opened, read as that walk would. */
+    fun walk(position: Position): R {
+        if (!position.tooDeep) deferredUse(position)?.let { return visitor.deferred(position, it) }
+        val opened = catalog.open(position)
+        (opened.standing as? Standing.Unfit)?.let { return problem(position.at, it.code) }
+        (position.value as? DataValue.NamedWrapper)?.let { noteUnavailable(it.actualType.use, position.at) }
+        return contents(opened)
+    }
 
     /** The payload [value] of [checked], such as a resource's fields under its configuration. */
     fun walkPayload(
@@ -289,21 +304,6 @@ class ValueWalk<R>(
     ): R {
         val use = checkNotNull(checked.use.named) { "A payload belongs to a named type." }
         return contents(catalog.open(Position(checked.use, DataValue.named(use, value), at)))
-    }
-
-    /** [value] admitted against the applied [checked] type itself. */
-    fun walkChecked(
-        value: DataValue,
-        checked: CheckedType,
-        at: ValueLocation,
-    ): R = visit(Position(checked.use, value, at))
-
-    private fun visit(position: Position): R {
-        if (!position.tooDeep) deferredUse(position)?.let { return visitor.deferred(position.value, it, position.at) }
-        val opened = catalog.open(position)
-        (opened.standing as? Standing.Unfit)?.let { return problem(position.at, it.code) }
-        (position.value as? DataValue.NamedWrapper)?.let { noteUnavailable(it.actualType.use, position.at) }
-        return contents(opened)
     }
 
     /** The use [visitor] defers at [position]: its declared use, or the use inside a nullable one holding a value. */
@@ -377,7 +377,7 @@ class ValueWalk<R>(
                     if (field.fallback != null && child.value != present[field.key]?.value) {
                         onFallback?.invoke(child.at, child.value)
                     }
-                    put(field.key, visit(child))
+                    put(field.key, walk(child))
                 }
             }
         return visitor.record(opened.actual, answers, at)
@@ -396,7 +396,7 @@ class ValueWalk<R>(
         if (kind == CollectionKind.SET) {
             items.repeatsBy { it.value.identityKey() }.forEach { item -> visitor.problem(at.item(item.id), "duplicate_set_value") }
         }
-        return visitor.sequence(kind, items.map { visit(opened.item(it)) }, at)
+        return visitor.sequence(kind, items.map { walk(opened.item(it)) }, at)
     }
 
     private fun mapping(opened: Opened.Mapping): R {
@@ -408,7 +408,7 @@ class ValueWalk<R>(
             .keys
             .forEach { id -> visitor.problem(at.item(id), "duplicate_item_id") }
         rows.repeatsBy { it.key.identityKey() }.forEach { row -> visitor.problem(at.item(row.id).mapKey(), "duplicate_map_key") }
-        return visitor.mapping(rows.map { visit(opened.key(it)) to visit(opened.value(it)) }, at)
+        return visitor.mapping(rows.map { walk(opened.key(it)) to walk(opened.value(it)) }, at)
     }
 
     /** A value with nothing readable below: the form its type asks for, or why that type does not resolve. */
@@ -629,6 +629,7 @@ private val plainScalarForms: Map<ScalarKind, (DataValue) -> Boolean> =
         ScalarKind.TIMESTAMP to { value -> value is DataValue.TimestampWrapper },
         ScalarKind.DURATION to { value -> value is DataValue.DurationWrapper },
         ScalarKind.TYPE to { value -> value is DataValue.TypeUseWrapper },
+        ScalarKind.VALUE_LOCATION to { value -> value is DataValue.ValueLocationWrapper },
     )
 
 /** The code of a value at a position its type does not declare. */

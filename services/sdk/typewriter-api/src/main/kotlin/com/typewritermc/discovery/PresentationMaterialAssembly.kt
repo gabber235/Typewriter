@@ -421,13 +421,13 @@ private fun RepresentationKind.scalarSubjects(): List<TypeTemplate> =
     }
 
 /** The kind presentations target this declaration by, where an enum is its own kind rather than a record. */
-private fun TypeDefinition.presentationKind(definitions: Map<TypeDefinitionId, TypeDefinition>): RepresentationKind =
+private fun TypeDefinition.presentationKind(definitions: Map<TypeDefinitionId, TypeDefinition>): RepresentationKind? =
     if (isEnum(definitions::get)) RepresentationKind.ENUMERATION else representation.presentationKind()
 
-private fun RepresentationTemplate.presentationKind(): RepresentationKind =
+private fun RepresentationTemplate.presentationKind(): RepresentationKind? =
     when (this) {
         is RepresentationTemplate.ScalarWrapper -> {
-            value.kind.representationKind() ?: unknownVariant(value.kind)
+            value.kind.representationKind()
         }
 
         is RepresentationTemplate.RecordWrapper -> {
@@ -550,7 +550,7 @@ private fun TypeTemplate.presentationKinds(
     return try {
         when (this) {
             is TypeTemplate.ScalarWrapper -> {
-                setOf(value.presentationKind())
+                setOfNotNull(value.representationKind())
             }
 
             is TypeTemplate.NullableWrapper -> {
@@ -582,8 +582,6 @@ private fun TypeTemplate.presentationKinds(
         visiting.remove(this)
     }
 }
-
-private fun ScalarKind.presentationKind(): RepresentationKind = RepresentationTemplate.createScalar(kind = this).presentationKind()
 
 private fun TypeTemplate.presentationApplications(
     definitions: Map<TypeDefinitionId, TypeDefinition>,

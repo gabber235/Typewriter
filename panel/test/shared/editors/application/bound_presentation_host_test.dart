@@ -180,6 +180,93 @@ void main() {
     );
   });
 
+  test(
+    "only a part of a Var takes a formula, which ends edits below it",
+    () async {
+      final number = skir.TypeUse.wrapScalar(
+        skir.ScalarKind.createFloat(width: skir.FloatWidth.sixtyFour),
+      );
+      final spot = skir.TypeUse.wrapNamed(typeUse("Spot"));
+      final saved = namedRecordOf(typeUse("Teleport"), {
+        "speed": skir.DataValue.wrapFloat(1),
+        "spot": plainChainVar(
+          spot,
+          namedRecordOf(typeUse("Spot"), {"yaw": skir.DataValue.wrapFloat(90)}),
+        ),
+      });
+      var value = saved;
+      final host = BoundPresentationHost(
+        catalog: authoredCatalog([
+          ...formulaTypes,
+          declaredRecord("Spot", fields: {"yaw": number.portableTemplate}),
+          declaredRecord(
+            "Teleport",
+            fields: {
+              "speed": number.portableTemplate,
+              "spot": skir.TypeUse.wrapNamed(chainVar(spot)).portableTemplate,
+            },
+          ),
+        ]),
+        root: () => skir.PresentationNode.defaultInstance,
+        bindings: [
+          BoundPresentationBinding(
+            id: _bindingId,
+            use: skir.TypeUse.wrapNamed(typeUse("Teleport")),
+            read: (path) => value.editorValueAt(path),
+            write: (path, next) {
+              value = value.replacingEditorValue(path, next)!;
+              return const PortablePresentationWriteApplied();
+            },
+          ),
+        ],
+        budget: skir.EvaluationBudget(maxSteps: 256, maxCollectionItems: 32),
+      );
+      addTearDown(host.dispose);
+      skir.BindingRef at(List<String> fields) => skir.BindingRef(
+        bindingId: _bindingId,
+        path: valueAt("", fields).path,
+      );
+      final yaw = at(["spot", "value", "yaw"]);
+      final formula = chainFormula(number, "chain * 90");
+
+      expect(
+        await host.write(at(["speed"]), formula, context: host.rootInvocation),
+        writeRejectedBecause("The value does not match the binding type"),
+      );
+      expect(value, saved);
+
+      expect(
+        await host.write(yaw, formula, context: host.rootInvocation),
+        isA<PortablePresentationWriteApplied>(),
+      );
+      expect(value.editorValueAt(yaw.path), formula);
+      expect(
+        await host.write(
+          yaw,
+          skir.DataValue.wrapFloat(45),
+          context: host.rootInvocation,
+        ),
+        isA<PortablePresentationWriteApplied>(),
+      );
+      expect(value.editorValueAt(yaw.path), skir.DataValue.wrapFloat(45));
+
+      final beforeWhole = host.rootInvocation;
+      final whole = chainFormula(spot, "home");
+      await host.write(at(["spot"]), whole, context: beforeWhole);
+      expect(
+        await host.write(
+          yaw,
+          skir.DataValue.wrapFloat(10),
+          context: beforeWhole,
+        ),
+        writeRejectedBecause(
+          "The presentation value changed before this write",
+        ),
+      );
+      expect(value.editorValueAt(at(["spot"]).path), whole);
+    },
+  );
+
   test("accepts nullable scalar roots without a named wrapper", () async {
     var value = skir.DataValue.wrapStringValue("value");
     final host = singleBindingHost(

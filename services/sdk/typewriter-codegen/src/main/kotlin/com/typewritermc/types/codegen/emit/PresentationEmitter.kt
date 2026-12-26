@@ -73,6 +73,18 @@ internal object PresentationEmitter : SdkEmitter {
                         )
                     }
                 }.apply {
+                    // A whole resource is no field, so only its fields have a place.
+                    if (!declaration.resource) {
+                        addFunction(
+                            FunSpec
+                                .builder("boundPath")
+                                .addKdoc("The place of this whole value, for an event a server fills it with.")
+                                .returns(Api.Expr.parameterizedBy(Api.BoundPath.parameterizedBy(declaration.selfType), Api.MayBeMissing))
+                                .addStatement("return build.boundPath()")
+                                .build(),
+                        )
+                    }
+                }.apply {
                     if (declaration.resource) {
                         addProperty(
                             PropertySpec

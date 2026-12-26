@@ -164,6 +164,7 @@ computed formula (`GAME-E1`), a cancelled block break that stays and shows its m
 a chat event entry whose condition reads the line (`GAME-E4`), a cancelable entry republished to no
 longer cancel that lets the block break without a restart (`GAME-E3`), and an interval entry whose
 message repeats while published and stops once removed (`GAME-E5`).
+A rich message reaches the client with its tags read and a tag inside a value shown as text (`GAME-T1`).
 
 ## What moved down the ladder
 

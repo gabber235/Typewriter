@@ -20,6 +20,8 @@ import com.typewritermc.engine.session.SessionKeeper
 import com.typewritermc.engine.session.SessionTimings
 import com.typewritermc.engine.session.sessionLeaseStore
 import com.typewritermc.engine.stored.EngineStoredData
+import com.typewritermc.engine.stored.ReportRealm
+import com.typewritermc.engine.stored.ServerReports
 import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.events.EngineParts
 import com.typewritermc.events.LiveRuleHost
@@ -34,10 +36,13 @@ import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.services.libs.communicator.kv.Leases
 import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.engineRun
 import com.typewritermc.types.NativeBindingRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.koin.core.KoinApplication
@@ -57,7 +62,10 @@ import kotlin.time.Duration.Companion.seconds
  * its extensions declare. Every deployment has its own, so a reloaded engine leaves no class behind and two engines in
  * one process share nothing. Every single is built at once, so a missing dependency fails the deployment's start and
  * names the type; closing runs each single's close.
+ *
+ * The [eventCodec] also reads the events this engine only sends to others, which [codec] may not know.
  */
+@Suppress("LongParameterList") // The deployment, and one independent input for each thing it wires.
 internal class EngineWiring(
     context: HostedDeploymentContext,
     scope: CoroutineScope,
@@ -65,11 +73,12 @@ internal class EngineWiring(
     bindings: NativeBindingRegistry,
     kind: Module,
     parts: List<EnginePartProvider> = emptyList(),
+    eventCodec: StoredCodec = codec,
 ) : AutoCloseable {
     val application: KoinApplication =
         koinApplication(createEagerInstances = false) {
             allowOverride(false)
-            modules(engineCoreModule(context, scope, codec, bindings), enginePartModule(parts), kind)
+            modules(engineCoreModule(context, scope, codec, eventCodec, bindings), enginePartModule(parts), kind)
         }.also { app ->
             runCatching { app.createEagerInstances() }.onFailure { failure ->
                 runCatching { app.close() }.exceptionOrNull()?.let(failure::addSuppressed)
@@ -88,7 +97,10 @@ internal class EngineWiring(
 
     /** Core services start before extensions and the engine kind, once the previous deployment has quiesced. */
     val coreRegistrars: List<RuntimeRegistrar>
-        get() = with(application.koin) { listOf(stored, get<EngineDelivery>(), get<EngineObservation>(), get<EvidenceInbox>()) }
+        get() =
+            with(application.koin) {
+                listOf(stored, get<ServerReports>(), get<EngineDelivery>(), get<EngineObservation>(), get<EvidenceInbox>())
+            }
 
     /** The activation work the engine kind declared, run with every activation of the deployment. */
     val registrars: List<RuntimeRegistrar> get() = application.koin.getAll<RuntimeRegistrar>()
@@ -100,6 +112,7 @@ private fun engineCoreModule(
     context: HostedDeploymentContext,
     scope: CoroutineScope,
     codec: StoredCodec,
+    eventCodec: StoredCodec,
     bindings: NativeBindingRegistry,
 ) = module {
     // The deployment's lifetime: an engine kind part runs its work here, on the engine's dispatcher, and it ends with
@@ -141,7 +154,7 @@ private fun engineCoreModule(
         EngineDelivery(
             activation = get(),
             holding = get(),
-            codec = codec,
+            codec = eventCodec,
             messaging = context.host.messaging,
             realm = context.identity.realmId,
             service = context.identity.serviceId,
@@ -166,6 +179,22 @@ private fun engineCoreModule(
         )
     } onClose { it?.close() } bind Observations::class
     single(createdAtStart = true) { EngineStoredData(context, get(), codec) }
+    single {
+        val engine = get<Engine>()
+        val stored = get<EngineStoredData>()
+        ServerReports(
+            engine,
+            run = get<EngineActivation>().id,
+            realm =
+                ReportRealm(
+                    lifetimes = flow { emitAll(stored.lifetimes(engine)) },
+                    ready = stored.values.map { it.ready },
+                    submissions = stored,
+                    currentRun = { stored.read(engineRun(engine))?.run },
+                ),
+            reporters = getAll(),
+        )
+    }
     single<RealmAuthoring> {
         val connections = context.host.messaging.map { it?.authoring() }
         RoutedAuthoring(

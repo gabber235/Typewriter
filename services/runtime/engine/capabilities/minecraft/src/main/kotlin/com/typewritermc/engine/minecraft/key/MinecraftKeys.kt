@@ -1,0 +1,58 @@
+package com.typewritermc.engine.minecraft.key
+
+import com.typewritermc.engine.minecraft.space.World
+
+/** Every kind of key this module has a type for, so a server can report and a check can cover them all. */
+object MinecraftKeys {
+    val all: List<KeyKind<*>> =
+        listOf(
+            World,
+            ItemType,
+            BlockType,
+            EntityType,
+            ParticleType,
+            PotionEffectType,
+            Potion,
+            Enchantment,
+            Attribute,
+            DamageType,
+            Biome,
+            Dimension,
+            Structure,
+            Advancement,
+            Recipe,
+            LootTable,
+            GameRule,
+            Statistic,
+            VillagerProfession,
+            VillagerType,
+            PaintingVariant,
+            TrimPattern,
+            TrimMaterial,
+            BannerPattern,
+            JukeboxSong,
+            Instrument,
+            DialogId,
+            ComponentType,
+            CatVariant,
+            ChickenVariant,
+            CowVariant,
+            FrogVariant,
+            PigVariant,
+            WolfVariant,
+            ZombieNautilusVariant,
+            CatSoundVariant,
+            ChickenSoundVariant,
+            CowSoundVariant,
+            PigSoundVariant,
+            WolfSoundVariant,
+            ItemTag,
+            BlockTag,
+            EntityTypeTag,
+            SoundEvent,
+            Font,
+            ItemModel,
+            WaypointStyle,
+            NamespacedKey,
+        ) + ITEM_KEYS
+}

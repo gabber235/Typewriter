@@ -1,12 +1,15 @@
 package com.typewritermc.realm.catalog
 
 import com.typewritermc.discovery.BindHook
+import com.typewritermc.discovery.ChainDeclarations
 import com.typewritermc.discovery.CollectedDynamics
 import com.typewritermc.discovery.DynamicHook
+import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.discovery.OwnedCheckRecipe
 import com.typewritermc.discovery.OwnedConfigurationUse
 import com.typewritermc.discovery.OwnedProviderRegistry
 import com.typewritermc.discovery.ProviderLease
+import com.typewritermc.discovery.ReportedKeys
 import com.typewritermc.formula.CoreFormulas
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.services.libs.utils.closeAll
@@ -19,14 +22,25 @@ import skirout.editor.v1.catalog.ConfigurationRecipe
  */
 class ExtensionCatalog internal constructor(
     internal val plans: List<CheckPlan>,
-    internal val hooks: List<DynamicHook>,
-    /** The binds the extensions registered, each computing one type parameter of one resource type. */
-    internal val binds: List<BindHook>,
-    /** The loaded formula providers' functions and the core functions, by name. */
+    dynamics: CollectedDynamics,
+    /** The loaded formula providers' functions, the core functions and those that read what servers report, by name. */
     internal val functions: Map<String, List<FormulaFunction>>,
     private val leases: List<ProviderLease>,
     configurationUses: List<OwnedConfigurationUse>,
 ) : AutoCloseable {
+    internal val hooks: List<DynamicHook> = dynamics.hooks
+
+    /** The binds the extensions registered, each computing one type parameter of one resource type. */
+    internal val binds: List<BindHook> = dynamics.binds
+
+    /** What the extensions said about chains: the links that lead one on, what begins one, and what each link gives. */
+    internal val chains: ChainDeclarations = dynamics.chains
+
+    /** What the extensions said that servers report: the values a server can have or lack, and what fits them there. */
+    internal val reported: ReportedKeys = dynamics.reported
+
+    /** The values the extensions let formulas write out by name. */
+    internal val literals: LiteralNames = dynamics.literals
     internal val configurations = configurationUses.groupBy { it.use.owner }
 
     override fun close() = leases.asReversed().closeAll()
@@ -51,9 +65,8 @@ internal fun collectExtensions(
         formulas.map { it.origin }.distinct().forEach { leases += providers.retain(it) }
         ExtensionCatalog(
             plans = plans + dynamicFailures + CheckPlan.Content(CONTENT_RULE),
-            hooks = dynamics.hooks,
-            binds = dynamics.binds,
-            functions = (formulas.map { it.function } + CoreFormulas.functions).groupBy { it.name },
+            dynamics = dynamics,
+            functions = (formulas.map { it.function } + CoreFormulas.functions + dynamics.reported.functions).groupBy { it.name },
             leases = leases,
             configurationUses = configurationUses,
         )

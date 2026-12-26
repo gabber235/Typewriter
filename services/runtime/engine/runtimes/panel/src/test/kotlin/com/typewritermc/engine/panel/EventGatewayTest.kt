@@ -1,11 +1,13 @@
 package com.typewritermc.engine.panel
 
+import com.typewritermc.engine.authoring.FieldEdits
 import com.typewritermc.engine.delivery.EngineActivation
 import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.delivery.OccurrenceLimits
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.delivery.testing.exposed
 import com.typewritermc.engine.delivery.toWire
+import com.typewritermc.engine.events.held
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.Said
@@ -26,10 +28,12 @@ import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
+import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.protocol.transport.RealmActorRouteScope
 import com.typewritermc.protocol.transport.generated.eventEmit
 import com.typewritermc.services.libs.communicator.result.CommunicationResult
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
+import com.typewritermc.stored.StoredCodec
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
@@ -37,6 +41,8 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.event.DestinationOutcome
@@ -362,14 +368,18 @@ val EventGatewayTest by testSuite {
     }
 }
 
-private class GatewayHarness(
+internal class GatewayHarness(
     val sessions: SessionHarness,
     val panel: DeliveryEngine,
     val game: DeliveryEngine,
     val player: Session,
-    private val gateway: String,
+    val gateway: String,
+    private val restart: suspend () -> GatewayHarness,
 ) {
     val tab: Session = tabOf("user", "tab")
+
+    /** The next run of the panel engine, with the same tab. This run ends, and the game engine goes on. */
+    suspend fun restarted(): GatewayHarness = restart()
 
     fun click(
         message: String,
@@ -455,7 +465,7 @@ private class GatewayHarness(
     companion object {
         /**
          * A panel engine with [parts] and its gateway, and a game engine with [gameParts] and rules on what it [hears], as
-         * each loads its extensions.
+         * each loads its extensions. Filled fields are saved over [saving], or else over the connection of the panel engine.
          */
         suspend fun start(
             scope: TestScope,
@@ -463,13 +473,31 @@ private class GatewayHarness(
             gameParts: List<EnginePart> = parts,
             limits: OccurrenceLimits = EngineDelivery.INBOX,
             hears: Set<KClass<out Event>> = DeliveryEngine.HEARS,
+            codec: StoredCodec = DeliveryEngine.CODEC,
+            saving: StateFlow<HostedMessagingSession?>? = null,
         ): GatewayHarness {
             val sessions = SessionHarness(KeyValueStore.Memory(scope)).apply { createBucket() }
-            val panel = DeliveryEngine.start(sessions, "panel", parts = parts)
-            val game = DeliveryEngine.start(sessions, "engine-a", parts = gameParts, hears = hears)
+            val game = DeliveryEngine.start(sessions, "engine-a", parts = gameParts, hears = hears, codec = codec)
             val player = sessions.player()
-            sessions.joined(panel.engine, tabOf("user", "tab"))
             sessions.joined(game.engine, player)
+            return open(sessions, game, player, parts, limits, codec, saving)
+        }
+
+        @Suppress("LongParameterList") // What a restart keeps.
+        private suspend fun open(
+            sessions: SessionHarness,
+            game: DeliveryEngine,
+            player: Session,
+            parts: List<EnginePart>,
+            limits: OccurrenceLimits,
+            codec: StoredCodec,
+            saving: StateFlow<HostedMessagingSession?>?,
+        ): GatewayHarness {
+            val tab = tabOf("user", "tab")
+            val panel = DeliveryEngine.start(sessions, "panel", parts = parts, codec = codec)
+            sessions.joined(panel.engine, tab)
+            // After a restart the entry already names this engine before the new run holds it.
+            sessions.store.eventually { tab in panel.engine.keeper.held }
             val activation = EngineActivation(panel.engine.activation)
             val gateway =
                 EventGateway(
@@ -478,12 +506,23 @@ private class GatewayHarness(
                     panel.delivery,
                     panel.messaging,
                     sessions.realm,
+                    FieldEdits(
+                        saving ?: panel.messaging,
+                        sessions.realm,
+                        DeliveryEngine.serviceOf("panel"),
+                        sessions.store.scope,
+                        panel.work,
+                    ),
                     sessions.store.clock(),
                     limits,
                 )
-            sessions.store.scope.launch { gateway.serve() }
+            val serving = sessions.store.scope.launch { gateway.serve() }
             sessions.store.settle()
-            return GatewayHarness(sessions, panel, game, player, activation.id)
+            return GatewayHarness(sessions, panel, game, player, activation.id) {
+                serving.cancelAndJoin()
+                panel.close()
+                open(sessions, game, player, parts, limits, codec, saving)
+            }
         }
     }
 }

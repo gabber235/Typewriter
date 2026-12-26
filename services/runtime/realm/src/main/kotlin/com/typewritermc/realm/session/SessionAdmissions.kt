@@ -1,7 +1,5 @@
 package com.typewritermc.realm.session
 
-import com.typewritermc.identity.Engine
-import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -16,7 +14,10 @@ import skirout.service.v1.session.SessionEntry
 import skirout.service.v1.session.SessionState
 import java.io.IOException
 
-/** Only a new holder can admit a forgotten identity. A watch replay and a lease renewal carry the same claim. */
+/**
+ * Only a new holder can admit a forgotten identity. A watch replay and a lease renewal carry the same claim. A session
+ * never admits the engine that holds it, because a record left behind would bring back an engine that left the topology.
+ */
 internal class SessionAdmissions(
     private val repository: StoredRepository,
     private val encode: (Identity) -> String,
@@ -72,7 +73,6 @@ internal class SessionAdmissions(
         if (!key.startsWith("${principal.kind}.${principal.id}.")) return
         val player = Protagonist(PrincipalId(principal.kind, principal.id))
         val session = Session(player, SessionId(key.substringAfterLast('.')))
-        repository.admit(encode(Engine(EngineId(claim.holder.value))))
         repository.admitSession(encode(player), encode(session), key, "${claim.connected}:${claim.holder.value}")
     }
 }

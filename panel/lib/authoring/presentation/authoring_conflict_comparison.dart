@@ -199,6 +199,8 @@ extension _ConflictValueDisplay on skir.DataValue {
     skir.DataValue_typeUseWrapper(:final value) => document.catalog.typeUseName(
       value,
     ),
+    skir.DataValue_valueLocationWrapper(:final value) =>
+      "${value.resource.label(document)}${value.path.diagnosticLabel.substring(1)}",
     skir.DataValue_bytesWrapper(:final value) => value.toBase16(),
     skir.DataValue_mapValueWrapper(:final value) =>
       value.rows

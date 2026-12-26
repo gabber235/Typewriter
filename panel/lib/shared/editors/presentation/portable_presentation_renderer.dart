@@ -12,6 +12,7 @@ part "portable_renderer/collection_rows.dart";
 part "portable_renderer/collection_interaction.dart";
 part "portable_renderer/collections.dart";
 part "portable_renderer/collection_graph_projection.dart";
+part "portable_renderer/computed_text.dart";
 part "portable_renderer/content.dart";
 part "portable_renderer/control_frame.dart";
 part "portable_renderer/control_appearance.dart";
@@ -24,6 +25,7 @@ part "portable_renderer/delegation.dart";
 part "portable_renderer/field_presentations.dart";
 part "portable_renderer/inspector_layouts.dart";
 part "portable_renderer/expression_resolution.dart";
+part "portable_renderer/formula_input.dart";
 part "portable_renderer/header.dart";
 part "portable_renderer/header_layout.dart";
 part "portable_renderer/layout.dart";
@@ -301,9 +303,20 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
     skir.PresentationElement_commitControlsWrapper(:final value) =>
       _renderCommitControls(value, childScope),
     skir.PresentationElement_buttonWrapper(:final value) => _EventAvailability(
-      actions: [value.action],
+      actions: [
+        value.action,
+        ...value.secondary.map((secondary) => secondary.action),
+      ],
       scope: childScope,
-      builder: (scope) => _renderButton(value, scope),
+      builder: (scope) => value.secondary.isEmpty
+          ? _renderButton(value, scope)
+          : RevealedActions(
+              actions: [
+                for (final secondary in value.secondary)
+                  _renderSecondaryAction(secondary, scope),
+              ],
+              child: _renderButton(value, scope),
+            ),
     ),
     skir.PresentationElement_iconButtonWrapper(:final value) =>
       _EventAvailability(
@@ -325,6 +338,8 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
       value,
       childScope,
     ),
+    skir.PresentationElement_computedTextWrapper(:final value) =>
+      _renderComputedText(value, childScope),
     skir.PresentationElement_adaptiveLeadingWrapper(:final value) =>
       _renderAdaptiveLeading(value, childScope),
     skir.PresentationElement_alignWrapper(:final value) => _renderAlignment(
@@ -490,7 +505,7 @@ final class PortablePresentationRenderer extends HookWidget {
                   catalog: document.catalog,
                   role: document.role,
                   material: document.material,
-                  activePresentations: document.activePresentations,
+                  initialPresentationIds: document.activePresentations,
                   slots: document.slots,
                   host: host,
                 ))

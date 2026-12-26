@@ -113,6 +113,16 @@ final class CheckedEditorCatalog {
   skir.PublishedType? published(skir.TypeDefinitionId id) =>
       _types[id] ?? canonicalReadModels.published(id);
 
+  /// Whether a value of the record type [id] is of one of several kinds, which
+  /// others may add to or which its declaration lists.
+  bool hasKinds(skir.TypeDefinitionId id) =>
+      switch (published(id)?.definition.representation) {
+        skir.RepresentationTemplate_recordWrapper(:final value) =>
+          value.form == skir.RecordForm.open ||
+              value.form is skir.RecordForm_closedWrapper,
+        _ => false,
+      };
+
   skir.TypeDisplay? typeDisplay(skir.TypeDefinitionId id) =>
       published(id)?.display;
 
@@ -191,6 +201,7 @@ final class CheckedEditorCatalog {
     skir.ScalarKind.timestamp => "Timestamp",
     skir.ScalarKind.duration => "Duration",
     skir.ScalarKind.type => "Type",
+    skir.ScalarKind.valueLocation => "Place",
     skir.ScalarKind_integerWrapper(:final value) => switch (value.width) {
       skir.IntegerWidth.signedEight => "Signed 8 bit integer",
       skir.IntegerWidth.signedSixteen => "Signed 16 bit integer",
@@ -347,22 +358,45 @@ final class CheckedEditorCatalog {
     skir.TypeSelection root,
     skir.ValuePath path, {
     skir.DataValue? value,
-  }) => _positionAt(root, path, value)?.type;
+  }) => positionAt(root, path, value)?.declared;
 
   /// Resolve missing fields through the same applied types used to check the path.
   skir.DataValue? effectiveValueAt(
     skir.TypeSelection root,
     skir.ValuePath path,
     skir.DataValue value,
-  ) => _positionAt(root, path, value)?.value;
+  ) => positionAt(root, path, value)?.value;
 
-  ({skir.TypeUse type, skir.DataValue? value})? _positionAt(
+  /// The position at [path] in a value of [use], [path] empty for the whole
+  /// value, or null when it leads nowhere.
+  PortablePosition? positionIn(
+    skir.TypeUse use,
+    skir.ValuePath path,
+    skir.DataValue? value,
+  ) => switch (use) {
+    _ when path.segments.isEmpty => PortablePosition.root(use, value),
+    skir.TypeUse_namedWrapper(value: final named) => positionAt(
+      selectionOfUse(named),
+      path,
+      value,
+    ),
+    _ => null,
+  };
+
+  /// The position at [path] below a [root] holding [value], or null when
+  /// [path] is empty or leads nowhere.
+  PortablePosition? positionAt(
     skir.TypeSelection root,
     skir.ValuePath path,
     skir.DataValue? value,
   ) {
     var selection = root;
-    skir.TypeUse? current;
+    final rootUse = completeUse(root);
+    var position = rootUse == null
+        ? null
+        : PortablePosition.root(skir.TypeUse.wrapNamed(rootUse), value);
+    PortablePosition below(skir.TypeUse schema, skir.DataValue? value) =>
+        position?.below(schema, value) ?? PortablePosition.root(schema, value);
     var currentValue = value;
     final segments = path.segments.toList(growable: false);
     var index = 0;
@@ -376,25 +410,18 @@ final class CheckedEditorCatalog {
           final field = fields(selection)
               .where((candidate) => candidate.template.key == value.name)
               .firstOrNull;
-          current = field?.type;
-          if (current == null) return null;
+          final type = field?.type;
+          if (type == null) return null;
           final stored = _fieldValue(currentValue, value.name);
           final fallback =
               _namedPayload(currentValue) is skir.DataValue_recordWrapper
               ? field?.fallback?.value
               : null;
           currentValue = stored == null ? fallback : _over(stored, fallback, 0);
+          position = below(type, currentValue);
           index++;
         case skir.PathSegment_itemWrapper():
-          final named = _namedValueUse(
-            current ??
-                (index == 0
-                    ? switch (completeUse(root)) {
-                        final value? => skir.TypeUse.wrapNamed(value),
-                        null => null,
-                      }
-                    : null),
-          );
+          final named = _namedValueUse(position?.declared);
           if (named == null) return null;
           final containing = _selectionForUse(named, currentValue);
           if (containing == null) return null;
@@ -405,15 +432,16 @@ final class CheckedEditorCatalog {
               .representation;
           final payload = _namedPayload(currentValue);
           final itemId = segment.value.id;
+          final skir.TypeUse? type;
           switch (representation) {
             case skir.RepresentationTemplate_sequenceWrapper(:final value):
-              current = applyTemplate(value.item, containing);
+              type = applyTemplate(value.item, containing);
               currentValue = _collectionItem(payload, itemId);
               index++;
             case skir.RepresentationTemplate_mappingWrapper(:final value):
               if (index + 1 >= segments.length) return null;
               final rowPart = segments[index + 1];
-              current = switch (rowPart) {
+              type = switch (rowPart) {
                 skir.PathSegment.mapKey => applyTemplate(value.key, containing),
                 skir.PathSegment.mapValue => applyTemplate(
                   value.value,
@@ -426,7 +454,8 @@ final class CheckedEditorCatalog {
             default:
               return null;
           }
-          if (current == null) return null;
+          if (type == null) return null;
+          position = below(type, currentValue);
         case skir.PathSegment.mapKey || skir.PathSegment.mapValue:
           return null;
         default:
@@ -434,14 +463,14 @@ final class CheckedEditorCatalog {
       }
       if (index < segments.length &&
           segments[index] is skir.PathSegment_fieldWrapper) {
-        final named = _namedValueUse(current);
+        final named = _namedValueUse(position.declared);
         if (named == null) return null;
         final nested = _selectionForUse(named, currentValue);
         if (nested == null) return null;
         selection = nested;
       }
     }
-    return current == null ? null : (type: current, value: currentValue);
+    return segments.isEmpty ? null : position;
   }
 
   // Only like records share children. A collection, explicit null or different case replaces the entire value.
@@ -866,7 +895,8 @@ final class CheckedEditorCatalog {
         scalar == skir.ScalarKind.decimal ||
         scalar == skir.ScalarKind.timestamp ||
         scalar == skir.ScalarKind.duration ||
-        scalar == skir.ScalarKind.type;
+        scalar == skir.ScalarKind.type ||
+        scalar == skir.ScalarKind.valueLocation;
   }
 
   bool _isReadableAs(skir.TypeUse actual, skir.TypeUse expected, int depth) {

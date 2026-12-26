@@ -2,12 +2,14 @@ package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.of
+import com.typewritermc.discovery.LiteralName
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
+import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.execution.variableContext
@@ -34,14 +36,15 @@ import skirout.kernel.v1.resource_id.ResourceId
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
 /**
- * What the checker asks a source about the formula at [at]. Built per query run on [reads], so every read lands on that
- * query: types through the reader's own catalog, names through the source's lookup, and what a name gives through
- * [NamedAs].
+ * What the checker asks a source about the formula at [at], one of an entry's own [changes] or any other. Built per query
+ * run on [reads], so every read lands on that query: types through the reader's own catalog, names through the source's
+ * lookup, and what a name gives through [NamedAs].
  */
 class SourceFormulaEnvironment(
     private val at: ValueLocation?,
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads = valuesOf(reads),
+    private val changes: Boolean = false,
 ) : FormulaEnvironment {
     private val checked = values.catalog
 
@@ -75,6 +78,16 @@ class SourceFormulaEnvironment(
     override fun extensions(): Set<ExtensionName> = values.typeExtensions
 
     override fun typeValue(target: AuthorResourceId): TypeUse? = if (at == null) null else reads.read(TypeValueOf(target.toSkir()))
+
+    override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, changes)
+
+    override fun outputNames(producer: AuthorResourceId): Set<String> =
+        if (at == null) emptySet() else values.outputNames(producer.toSkir())
+
+    override fun literal(
+        domain: String,
+        name: String,
+    ): LiteralName? = values.literals.find(domain, name)
 
     override fun isMissing(id: TypeDefinitionId): Boolean = checked.definition(id) is DeclarationStatus.UnavailableWrapper
 }

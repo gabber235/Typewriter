@@ -1,11 +1,14 @@
 package com.typewritermc.realm.routes
 
+import com.typewritermc.identity.Engine
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.EngineChangedAddress
 import com.typewritermc.protocol.transport.generated.engineChanged
 import com.typewritermc.protocol.transport.generated.storedCommit
 import com.typewritermc.protocol.transport.generated.storedFollow
 import com.typewritermc.protocol.transport.generated.storedPurge
+import com.typewritermc.realm.session.EngineOwners
+import com.typewritermc.realm.session.Sender
 import com.typewritermc.realm.storage.StoredNotices
 import com.typewritermc.realm.storage.StoredQuery
 import com.typewritermc.realm.storage.StoredRepository
@@ -17,6 +20,7 @@ import com.typewritermc.realm.storage.address
 import com.typewritermc.realm.storage.ownerKey
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
+import com.typewritermc.services.libs.filetransfer.blob.BlobEndpoint
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.WriteRun
@@ -40,6 +44,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+internal const val FOREIGN_ENGINE = "Another service runs this engine"
+
 /** The engine renews every twenty seconds. Two missed renewals leave the stream recoverable. */
 internal class StoredFollowers<T>(
     private val clock: TimeSource = TimeSource.Monotonic,
@@ -62,15 +68,19 @@ internal class StoredFollowers<T>(
 }
 
 /** One session owns the follower streams. Lost pushes and lost replies are recovered independently. */
+@Suppress("LongParameterList") // What one session serves its stored values from.
 internal class StoredRoutes(
     private val repository: StoredRepository,
     private val address: RealmRouteScope,
     private val communicator: Communicator,
     scope: CoroutineScope,
+    private val owners: EngineOwners,
+    storage: BlobEndpoint,
     private val clock: Clock = Clock.systemUTC(),
-    private val evaluate: suspend StoredView.(DataValue, WriteRun) -> Unit,
+    private val evaluate: suspend StoredView.(DataValue, WriteRun, reporter: Engine?) -> Unit,
 ) {
     private val writer = StoredWriter(repository)
+    private val calls = SubmittedCalls(storage)
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val mutex = Mutex()
     private val followers = StoredFollowers<Follower>()
@@ -133,6 +143,7 @@ internal class StoredRoutes(
     fun register(builder: CommunicatorRoutesBuilder) =
         with(builder) {
             unary(address.storedFollow) { call ->
+                check(owners.sender(call.address.serviceId, call.request.engine) != Sender.Impostor) { FOREIGN_ENGINE }
                 val snapshot =
                     mutex.withLock {
                         val follower = Follower(call.request, followers.of(call.request.engine))
@@ -145,14 +156,27 @@ internal class StoredRoutes(
             }
             unary(address.storedCommit) { call ->
                 val input = call.request
+                val sender = owners.sender(call.address.serviceId, input.engine)
+                // Nothing is recorded for the engine whose name this is, so its own next write still has its number.
+                if (sender == Sender.Impostor) {
+                    return@unary CommitStoredResponse.DecidedWrapper(StoredDecision.RefusedWrapper(FOREIGN_ENGINE))
+                }
+                val reporter = (sender as? Sender.Listed)?.engine
                 val submission = StoredSubmission(origin(input.engine, input.epoch), input.sequence)
-                val owners = input.lifetimes.associate { it.owner.ownerKey() to it.token }
-                require(owners.size == input.lifetimes.size)
+                val lifetimes = input.lifetimes.associate { it.owner.ownerKey() to it.token }
+                require(lifetimes.size == input.lifetimes.size)
+                var asked: ReadCall? = null
                 val decision =
-                    writer.submit(submission, checkNotNull(repository.publication()), owners) {
+                    writer.submit(submission, repository.publication(), lifetimes) {
+                        // Only a write that is still open reads its call, so a decision outlives the bytes of its report.
+                        val write =
+                            when (val read = asked ?: calls.read(input.call, reporter).also { asked = it }) {
+                                is ReadCall.Known -> read.call
+                                is ReadCall.Unreadable -> return@submit require(false, read.reason)
+                            }
                         // Each attempt decides at its own time, so a retry cannot spend what ran out while it waited. What
                         // it rolls stays what the engine predicted.
-                        evaluate(input.call, WriteRun(input.run, clock.instant()))
+                        evaluate(write, WriteRun(input.run, clock.instant()), reporter)
                     }
                 CommitStoredResponse.DecidedWrapper(
                     when (decision) {
@@ -163,13 +187,10 @@ internal class StoredRoutes(
             }
             unary(address.storedPurge) { call ->
                 val input = call.request
-                val forget =
-                    when (input.kind) {
-                        PurgeKind.FORGET -> true
-                        PurgeKind.RESET -> false
-                        else -> error("Unknown purge kind")
-                    }
-                if (repository.purge(input.lifetime.owner.ownerKey(), forget, input.lifetime.token)) {
+                val forget = input.kind.forgetsOwner()
+                val owner = input.lifetime.owner.ownerKey()
+                check(!owners.foreign(call.address.serviceId, owner)) { FOREIGN_ENGINE }
+                if (repository.purge(owner, forget, input.lifetime.token)) {
                     PurgeStoredResponse.PURGED
                 } else {
                     PurgeStoredResponse.STALE_ERROR
@@ -185,3 +206,10 @@ internal class StoredRoutes(
         return "${engine.length}:$engine$epoch"
     }
 }
+
+private fun PurgeKind.forgetsOwner(): Boolean =
+    when (this) {
+        PurgeKind.FORGET -> true
+        PurgeKind.RESET -> false
+        else -> error("Unknown purge kind")
+    }

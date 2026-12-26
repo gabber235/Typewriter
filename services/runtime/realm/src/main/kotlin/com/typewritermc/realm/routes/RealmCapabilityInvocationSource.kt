@@ -5,7 +5,13 @@ import com.typewritermc.capability.RealmCapabilityRegistry
 import com.typewritermc.capability.RealmCapabilityRuntime
 import com.typewritermc.capability.RealmCommandContext
 import com.typewritermc.capability.RealmComputationContext
+import com.typewritermc.capability.ServerSaid
+import com.typewritermc.discovery.runExtension
+import com.typewritermc.realm.authoring.AuthoringViewStore
+import com.typewritermc.realm.authoring.lastReports
 import com.typewritermc.realm.catalog.RealmCatalogStore
+import com.typewritermc.stored.Reported
+import com.typewritermc.stored.ServerReport
 import com.typewritermc.types.isValid
 import com.typewritermc.types.payload
 import com.typewritermc.types.qualified
@@ -34,10 +40,12 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
  *
  * Catalog generation, capability kind, and result type are validated before provider invocation. Computations
  * return typed portable data; commands return panel instructions. The catalog lease bounds callback lifetime,
- * while invocation identity is passed through for correlation and supplies no deduplication in this adapter.
+ * while invocation identity is passed through for correlation and supplies no deduplication in this adapter. A computation
+ * reads what servers reported from the current view of [views].
  */
 class RealmCapabilityInvocationSource(
     private val catalogs: RealmCatalogStore,
+    private val views: AuthoringViewStore,
 ) {
     suspend fun computation(request: CapabilityInvocationRequest): ComputationResult {
         val catalog =
@@ -64,7 +72,7 @@ class RealmCapabilityInvocationSource(
                 val payload = request.payload.requirePortable()
                 val value =
                     registry.requireComputation(request.capabilityId).invoke(
-                        ComputationContext(request.invocationId.value),
+                        ComputationContext(request.invocationId.value, it.generation, views),
                         RealmCapabilityRuntime(it.checked, it.nativeBindings),
                         payload,
                     )
@@ -148,9 +156,26 @@ private sealed interface InvocationValidationFailure {
     ) : InvocationValidationFailure
 }
 
-private data class ComputationContext(
+private class ComputationContext(
     override val invocationId: String,
-) : RealmComputationContext
+    private val generation: CatalogGeneration,
+    private val views: AuthoringViewStore,
+) : RealmComputationContext {
+    override fun <K : Any, R : ServerReport, F : Any> serversOn(
+        reported: Reported<K, R, F>,
+        value: K,
+    ): List<ServerSaid<F>>? {
+        val reports =
+            views.capture().use { lease ->
+                // The view reads reports with the classes of its own catalog, which another one's code cannot use.
+                if (lease.root.catalog.generation != generation) return null
+                lease.root.read { reads -> with(reads) { lastReports(reported.report) } }
+            }
+        return reports?.map { (server, report) ->
+            ServerSaid(server, report?.let { runExtension({ reported.facts(it)?.get(value) }) { null } })
+        }
+    }
+}
 
 private data class CommandContext(
     override val invocationId: String,

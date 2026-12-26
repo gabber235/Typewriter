@@ -12,6 +12,8 @@ import com.typewritermc.loader.rollout.ArtifactHostAssignment
 import com.typewritermc.loader.rollout.ArtifactHostAssignmentSource
 import com.typewritermc.loader.rollout.BackendArtifactHostAssignmentSource
 import com.typewritermc.loader.rollout.DesiredHostExecution
+import com.typewritermc.loader.rollout.HostTopology
+import com.typewritermc.loader.rollout.RealmEngines
 import com.typewritermc.loader.rollout.RealmId
 import com.typewritermc.loader.work.HostWork
 import com.typewritermc.services.libs.registrar.RegistrarResult
@@ -92,12 +94,13 @@ internal class ArtifactLoaderBootstrap(
             return BackendArtifactHostAssignmentSource(service, panelEngine, entrypoint, work)
         }
         return ArtifactHostAssignmentSource {
-            flowOf(
+            val realmId = RealmId(localRealmId)
+            val execution =
                 DesiredHostExecution(
                     revision = null,
                     assignment =
                         ArtifactHostAssignment(
-                            realmId = RealmId(localRealmId),
+                            realmId = realmId,
                             roles = RuntimePlacement.entries.toSet(),
                             primaryEngine =
                                 PrimaryEngineTarget(
@@ -108,8 +111,9 @@ internal class ArtifactLoaderBootstrap(
                             // No topology runs this host, so its engine is named after the Realm alone.
                             engineInstance = "local.$localRealmId",
                         ),
-                ),
-            )
+                )
+            // Without a topology no other host can have an engine of this Realm.
+            flowOf(HostTopology(execution, RealmEngines(realmId, revision = 0, engines = emptyMap())))
         }
     }
 }

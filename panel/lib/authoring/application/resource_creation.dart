@@ -13,7 +13,8 @@ ResourceCreationSession resourceCreation(Ref ref, AuthoringScope scope) =>
 
 /// One resource to create: a resource of [type], configured as
 /// [configuration], with [supplied] initial field values. An abstract
-/// configuration asks for a concrete subtype of [type] during creation.
+/// configuration asks for a concrete subtype of [type] during creation, and
+/// one without its type argument asks which of the possible ones it is.
 @freezed
 abstract class ResourceCreationRequest with _$ResourceCreationRequest {
   factory ResourceCreationRequest({
@@ -217,7 +218,7 @@ final class ResourceCreationSession {
       operation.requireReady();
       final result = editingWorkspace.edit(
         label:
-            "Create ${base.catalog.typeSelectionName(request.configuration)}",
+            "Create ${base.catalog.creationChoice(request.configuration).label}",
         apply: operation.apply,
       );
       return switch (result) {

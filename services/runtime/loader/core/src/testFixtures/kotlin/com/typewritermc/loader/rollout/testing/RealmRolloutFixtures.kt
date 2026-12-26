@@ -17,6 +17,7 @@ import com.typewritermc.imprint.ResolvedArtifact
 import com.typewritermc.imprint.VersionConstraint
 import com.typewritermc.loader.EnabledPlugin
 import com.typewritermc.loader.api.EngineCoverage
+import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.loader.api.RuntimeHealth
@@ -129,6 +130,9 @@ class RealmHost internal constructor(
     /** Every projection the host switched to running, in order; null when it went back to running nothing. */
     val switches = mutableListOf<ProjectionReference?>()
 
+    /** What each runtime the host staged was given, in order. */
+    val staged = mutableListOf<HostedDeploymentContext>()
+
     /** Whether the host answers at all; a host that left the Realm or lost its connection answers nothing. */
     var responding = true
 
@@ -219,8 +223,9 @@ class RealmHost internal constructor(
                 root.resolve("process-$current"),
             )
         val stager =
-            HostedRuntimeStager {
+            HostedRuntimeStager { context ->
                 check(!failsStaging) { "Staging failed." }
+                staged += context
                 val runtime = FixtureRuntime()
                 runtimes += runtime
                 LoadedHostedRuntime(runtime, URLClassLoader(emptyArray<URL>()))
@@ -384,6 +389,9 @@ class RealmRolloutFixture(
 
     /** What the rollout last reported the Realm's engines run, as the Realm's host hands it to the Realm. */
     val coverage = MutableStateFlow(EngineCoverage.UNKNOWN)
+
+    /** The services whose hosts the rollout last found present. */
+    val present = MutableStateFlow<Set<ServiceId>?>(null)
     private val artifacts = FixtureArtifacts(root.resolve("artifacts"), contents)
 
     /** How long the test has run on the virtual clock. */
@@ -408,6 +416,7 @@ class RealmRolloutFixture(
                 telemetry.telemetry,
                 clock,
                 coverage,
+                present,
             )
         running = test.backgroundScope.launch { rollout.run() }
     }

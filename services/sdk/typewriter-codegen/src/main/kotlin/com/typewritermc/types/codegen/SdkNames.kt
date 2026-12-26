@@ -24,6 +24,7 @@ internal class SdkNames private constructor(
     val fields = base.suffixed("Fields")
     val action = base.suffixed("Action")
     val bind = base.suffixed("Bind")
+    val outputs = base.suffixed("Outputs")
     val expressions = base.suffixed("Expressions")
     val expressionsImpl = base.suffixed("ExpressionsImpl")
     val expressionsFactory = base.suffixed("ExpressionsFactory")

@@ -6,50 +6,62 @@ import {
 import { InternalError } from "kernel/v1/errors.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
-enum StoredDeclaration(84210001) {
+enum StoredDeclaration(84220001) {
   published = 1;
   declared: string = 2;
   content: ValueLocation = 3;
 }
 
-enum StoredOwner(84210002) {
+enum StoredOwner(84220002) {
   one: DataValue = 1;
   group: [DataValue] = 2;
 }
 
-struct StoredKey(84210003) {
+struct StoredKey(84220003) {
   role: string = 0;
   owner: StoredOwner = 1;
 }
 
 /// A query may leave roles open. A row supplies all roles.
-struct StoredPlace(84210004) {
+struct StoredPlace(84220004) {
   declaration: StoredDeclaration = 0;
   keys: [StoredKey] = 1;
   path: ValuePath = 2;
 }
 
-struct StoredLifetime(84210005) {
+struct StoredLifetime(84220005) {
   owner: DataValue = 0;
   token: string = 1;
 }
 
-struct StoredSubmission(84210006) {
+/// A report too large for one message. The engine put the bytes of its call, one DataValue, in the realm's artifact storage
+/// before it sent this. Digest is their SHA 256 in lowercase hex.
+struct KeptCall(84220006) {
+  digest: string = 0;
+  size: int64 = 1;
+}
+
+enum SubmittedCall(84220007) {
+  sent: DataValue = 1;
+  kept: KeptCall = 2;
+}
+
+struct StoredSubmission(84220008) {
   engine: string = 0;
   epoch: string = 1;
   sequence: int64 = 2;
   lifetimes: [StoredLifetime] = 3;
-  call: DataValue = 4;
+  call: SubmittedCall = 4;
   /// What its random choices come from. It is made with the call, so every prediction and every try rolls the same.
   run: string = 5;
 }
 
-enum StoredDecision(84210007) {
+enum StoredDecision(84220009) {
   committed = 1;
   refused: string = 2;
 }
 
-struct StoredRow(84210008) {
+struct StoredRow(84220010) {
   place: StoredPlace = 0;
   value: DataValue? = 1;
   pending: bool = 2;
@@ -57,7 +69,7 @@ struct StoredRow(84210008) {
 
 /// What an entry made of one change of the variable it subscribes to. It is sent once to who is there to see it, and never
 /// again after a reconnect.
-struct StoredOutcome(84210009) {
+struct StoredOutcome(84220011) {
   change: int64 = 0;
   entry: ResourceId = 1;
   /// Who of the requested owners it is for: the owner of the variable, or everyone when it is shared.
@@ -67,7 +79,7 @@ struct StoredOutcome(84210009) {
 }
 
 /// The empty batch is a heartbeat. The prefix covers only decisions in the requesting engine epoch.
-struct StoredBatch(84210010) {
+struct StoredBatch(84220012) {
   stream: string = 0;
   sequence: int64 = 1;
   engine_epoch: string = 2;
@@ -83,7 +95,7 @@ method CommitStored(
 ): enum {
   decided: StoredDecision = 1;
   internal_error: InternalError = 2;
-} = 942101;
+} = 942201;
 
 method FollowStored(
   struct {
@@ -95,9 +107,9 @@ method FollowStored(
 ): enum {
   snapshot: StoredBatch = 1;
   internal_error: InternalError = 2;
-} = 942102;
+} = 942202;
 
-enum PurgeKind(84210011) {
+enum PurgeKind(84220013) {
   reset = 1;
   forget = 2;
 }
@@ -111,4 +123,4 @@ method PurgeStored(
   purged = 1;
   stale_error = 2;
   internal_error: InternalError = 3;
-} = 942103;
+} = 942203;

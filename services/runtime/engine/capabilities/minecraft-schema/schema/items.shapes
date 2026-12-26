@@ -1,0 +1,684 @@
+# Every shape an item can hold, reviewed by hand. The build writes the records and Paper's adapters from this file.
+#
+# A field is `<name in the game> <name in Kotlin> <type> [?] [= `default`] [>=since] [<before] ["what it means"]`.
+#   *        in place of the game's name: the value has no field around it
+#   ?        the game may leave it out, and leaving it out means something no value says
+#   compact  a list the game saves without a list around it when it has one element
+#   = `..`   what the game takes when it is left out, as Kotlin. Read from the game's own codecs, since the schema has none
+#   ~ `..`   what the pinned schema says instead, with the reason this file differs. `~<26.3` limits that to older releases
+# A field with `tagged<26.1` could only name a tag before that release. A test with `bare<26.3=potions` was only that field.
+# `hand` marks a type written by hand. Its fields are listed so the schema is checked against them too.
+# `switch` marks a component that said itself until 1.21.5 whether its lines show, beside the field named after it.
+
+releases 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3
+
+unsaved additional_trade_cost "The game never saves it."
+unsaved creative_slot_lock "The game never saves it."
+unsaved map_post_processing "The game never saves it."
+unsaved hide_tooltip "TooltipDisplay says this on every release."
+unsaved hide_additional_tooltip "TooltipDisplay says this on every release."
+
+alias java::util::text::Text richtext
+alias java::world::item::ItemStackTemplate item
+alias java::world::component::CustomData tags
+alias java::world::component::item::BucketEntityData payload
+alias java::world::entity::AnyEntity payload:entity_type
+alias java::world::block::BlockEntityData payload:block_entity_type
+alias java::world::component::DataComponentExactPredicate components
+alias java::world::component::DataComponentPredicate tests
+alias java::data::advancement::predicate::BlockPredicateState states
+alias java::util::color::RGB rgb
+
+key Attribute attribute
+key BannerPattern banner_pattern
+key BlockType block
+key CatSoundVariant cat_sound_variant
+key CatVariant cat_variant
+key ChickenSoundVariant chicken_sound_variant
+key ChickenVariant chicken_variant
+key ComponentType data_component_type
+key CowSoundVariant cow_sound_variant
+key CowVariant cow_variant
+key DamageType damage_type
+key Enchantment enchantment
+key EntityType entity_type
+key FrogVariant frog_variant
+key Instrument instrument
+key ItemModel item_definition
+key ItemType item
+key JukeboxSong jukebox_song
+key LootTable loot_table
+key PaintingVariant painting_variant
+key PigSoundVariant pig_sound_variant
+key PigVariant pig_variant
+key Potion potion
+key PotionEffectType mob_effect
+key Recipe recipe
+key SoundEvent sound_event
+key TrimMaterial trim_material
+key TrimPattern trim_pattern
+key VillagerType villager_type
+key WolfSoundVariant wolf_sound_variant
+key WolfVariant wolf_variant
+key ZombieNautilusVariant zombie_nautilus_variant
+key BlockTag #block
+key EntityTypeTag #entity_type
+key ItemTag #item
+
+newkey BlockEntityType block_entity_type "block entity type" "minecraft:chest" "A kind of block that holds more than its state, such as a chest."
+newkey BlockTransformer block_transformer "block transformer" "minecraft:axe" "What using an item on a block turns the block into."
+newkey DecimalProvider context_float_provider "decimal provider" "minecraft:cooking/speed_default" "A decimal number the server works out when it is needed."
+newkey EquipmentModel equipment open "equipment model" "minecraft:diamond" "How a worn item looks on its wearer."
+newkey MapDecorationType map_decoration_type "map decoration type" "minecraft:red_x" "A kind of mark on a map."
+newkey PotteryPattern decorated_pot_pattern "pottery pattern" "minecraft:heartbreak" "A pattern on the side of a decorated pot."
+newkey WholeProvider context_int_provider "whole number provider" "minecraft:brewing/uses_default" "A whole number the server works out when it is needed."
+newkey AttributeTag #attribute "attribute tag" "mypack:defence" "A group of attributes."
+newkey BannerPatternTag #banner_pattern "banner pattern tag" "minecraft:pattern_item/creeper" "A group of banner patterns."
+newkey DamageTypeTag #damage_type "damage type tag" "minecraft:is_fire" "A group of damage types."
+newkey EnchantmentTag #enchantment "enchantment tag" "minecraft:curse" "A group of enchantments."
+newkey JukeboxSongTag #jukebox_song "jukebox song tag" "mypack:calm" "A group of jukebox songs."
+newkey PotionEffectTypeTag #mob_effect "potion effect type tag" "mypack:harmful" "A group of potion effect types."
+newkey PotionTag #potion "potion tag" "minecraft:tradeable" "A group of potions."
+newkey TrimMaterialTag #trim_material "trim material tag" "mypack:metals" "A group of trim materials."
+newkey TrimPatternTag #trim_pattern "trim pattern tag" "mypack:rare" "A group of trim patterns."
+newkey VillagerTypeTag #villager_type "villager type tag" "mypack:cold" "A group of villager types."
+
+group AttributeGroup Attribute AttributeTag "Some attributes."
+group BannerPatternGroup BannerPattern BannerPatternTag "Some banner patterns."
+group BlockGroup BlockType BlockTag "Some block types."
+group DamageTypeGroup DamageType DamageTypeTag "Some damage types."
+group EnchantmentGroup Enchantment EnchantmentTag "Some enchantments."
+group EntityTypeGroup EntityType EntityTypeTag "Some entity types."
+group ItemTypeGroup ItemType ItemTag "Some item types."
+group JukeboxSongGroup JukeboxSong JukeboxSongTag "Some jukebox songs."
+group PotionEffectTypeGroup PotionEffectType PotionEffectTypeTag "Some potion effect types."
+group PotionGroup Potion PotionTag "Some potions."
+group TrimMaterialGroup TrimMaterial TrimMaterialTag "Some trim materials."
+group TrimPatternGroup TrimPattern TrimPatternTag "Some trim patterns."
+group VillagerTypeGroup VillagerType VillagerTypeTag "Some villager types."
+
+choice DyeColor java::util::color::DyeColor "One of the sixteen dyes."
+  white orange magenta light_blue yellow lime pink gray light_gray cyan purple blue brown green red black
+choice RarityTier java::world::component::item::Rarity hand "How rare an item is."
+  common uncommon rare epic
+choice SwingKind java::world::component::item::SwingAnimationType "How an arm moves."
+  none whack stab
+choice UseAnimation java::world::component::item::ItemUseAnimation "How an item is held while it is used."
+  none eat drink block bow Trident=spear<1.21.11 Trident=trident>=1.21.11 Spear=spear>=1.21.11 crossbow spyglass toot_horn brush bundle
+choice AttributeOperation java::util::attribute::AttributeOperation "How a modifier changes an attribute."
+  add_value add_multiplied_base add_multiplied_total
+choice EquipmentSlot java::util::slot::EquipmentSlot "Where something is worn or held."
+  MainHand=mainhand OffHand=offhand head chest legs feet body saddle>=1.21.5
+choice EquipmentSlotGroup java::util::slot::EquipmentSlotGroup "The slots a modifier works in."
+  MainHand=mainhand OffHand=offhand head chest legs feet hand armor any body saddle>=1.21.5
+choice FireworkShape java::world::component::item::FireworkShape "The shape a firework star bursts in."
+  small_ball large_ball star creeper burst
+choice BookGeneration java::world::component::item::BookGeneration number "How often a book was copied."
+  Original=0 CopyOfOriginal=1 CopyOfCopy=2 Tattered=3
+choice SkinModel java::util::avatar::PlayerModelType "The arms of a player model."
+  wide slim
+choice AxolotlVariant java::world::component::entity::AxolotlVariant "The colour of an axolotl."
+  lucy wild gold cyan blue
+choice FoxVariant java::world::component::entity::FoxType "The coat of a fox."
+  red snow
+choice HorseColor java::world::component::entity::HorseVariant "The colour of a horse."
+  white creamy chestnut brown black gray dark_brown
+choice LlamaVariant java::world::component::entity::LlamaVariant "The coat of a llama."
+  creamy white brown gray
+choice MooshroomVariant java::world::component::entity::MooshroomType "The colour of a mooshroom."
+  red brown
+choice ParrotVariant java::world::component::entity::ParrotVariant "The feathers of a parrot."
+  red_blue blue green yellow_blue gray
+choice RabbitVariant java::world::component::entity::RabbitVariant "The coat of a rabbit."
+  brown white black white_splotched gold salt evil
+choice SalmonLength java::world::component::entity::SalmonType "How big a salmon is."
+  small medium large
+choice TropicalFishPattern java::world::component::entity::TropicalFishPattern "The pattern of a tropical fish."
+  kob sunstreak snooper dasher brinely spotty flopper stripey glitter blockfish betty clayfish
+
+either ItemSound "A sound by its key, or one an item describes itself."
+  case Named "A sound the server knows."
+    * sound SoundEvent
+  case Own "A sound file of a resource pack, heard up to [range] blocks away, or as far as its volume carries without one."
+    sound_id file id(weighed_sound_event)
+    range range float ?
+either WholeAmount "A whole number, or one the server works out."
+  case Fixed "Always this number."
+    * amount int
+  case Provided "Worked out by a provider of a datapack."
+    * provider WholeProvider
+either DecimalAmount "A decimal number, or one the server works out."
+  case Fixed "Always this number."
+    * amount float
+  case Provided "Worked out by a provider of a datapack."
+    * provider DecimalProvider
+either InstrumentChoice "An instrument by its key, or one an item describes itself."
+  case Named "An instrument the server knows."
+    * instrument Instrument
+  case Own "An instrument only this item has."
+    sound_event sound ItemSound
+    range range float[>0..]
+    use_duration useDuration seconds[0..] ~<26.3 `float@>0..` "A server before 26.3 refuses a duration of nothing itself."
+    durability_damage durabilityDamage int[0..] = `0` >=26.3
+    description description richtext
+either BannerPatternChoice "A banner pattern by its key, or one an item describes itself."
+  case Named "A pattern the server knows."
+    * pattern BannerPattern
+  case Own "A pattern only this item has."
+    asset_id texture id(texture)
+    translation_key translationKey text
+either PaintingChoice "A painting by its key, or one an item describes itself."
+  case Named "A painting the server knows."
+    * painting PaintingVariant
+  case Own "A painting only this item has, in blocks." <1.21.6
+    asset_id texture id(texture)
+    width width int[1..16]
+    height height int[1..16]
+    title title richtext ?
+    author author richtext ?
+either TrimMaterialChoice "A trim material by its key, or one an item describes itself."
+  case Named "A material the server knows."
+    * material TrimMaterial
+  case Own "A material only this item has. What names its colours differs per release."
+    asset_name assetName text <26.3
+    palette_id palette id(texture) >=26.3
+    description description richtext
+    ingredient ingredient ItemType <1.21.5
+    override_armor_assets armorAssets map(EquipmentModel,text) = `emptyMap()` <26.3
+either TrimPatternChoice "A trim pattern by its key, or one an item describes itself."
+  case Named "A pattern the server knows."
+    * pattern TrimPattern
+  case Own "A pattern only this item has."
+    asset_id asset id
+    description description richtext
+    template_item template ItemType <1.21.5
+    decal decal flag = `false`
+either StateTest "What one property of a block has to be."
+  case Exactly "Just this value."
+    * value text
+  case Between "From one value up to another, in the order the block has them."
+    min min text ?
+    max max text ?
+
+record StatusEffect java::util::effect::MobEffectInstance "A status effect with its strength and how long it lasts."
+  id effect PotionEffectType
+  amplifier amplifier ubyte = `0`
+  duration duration endless = `Duration.ZERO` "Without a duration it never ends."
+  ambient ambient flag = `false`
+  show_particles showParticles flag = `true`
+  show_icon showIcon flag = `showParticles`
+  hidden_effect hidden StatusEffect ? "[hidden] is the weaker effect that comes back once this one ends."
+variants ConsumeEffect minecraft:consume_effect java::world::component::item::ConsumeEffect namespaced "Something that happens to who uses up an item."
+  case ApplyEffects apply_effects "Gives status effects, with this chance for all of them together."
+    effects effects list(StatusEffect)
+    probability probability float[0..1] = `1f`
+  case RemoveEffects remove_effects "Takes these status effects away."
+    effects effects PotionEffectTypeGroup
+  case ClearAllEffects clear_all_effects "Takes every status effect away."
+  case TeleportRandomly teleport_randomly "Moves them somewhere within this many blocks."
+    diameter diameter float[>0..] = `16f` ~ `float@1..` "The game takes every diameter above 0."
+    directional_particles directionalParticles flag = `true` >=26.3
+  case PlaySound play_sound "Plays a sound."
+    sound sound ItemSound
+variants AttributeDisplay minecraft:attribute_display java::world::component::item::AttributeDisplay "How the tooltip shows a modifier."
+  case Default default "As the game words it."
+  case Hidden hidden "Not at all."
+  case Override override "As this text."
+    value text richtext
+record AttributeModifier java::world::component::item::AttributeModifier "A change to an attribute of who wears or holds an item."
+  type attribute Attribute
+  id id id(attribute_modifier)
+  amount amount double
+  operation operation AttributeOperation
+  slot slot EquipmentSlotGroup = `EquipmentSlotGroup.Any`
+  display display AttributeDisplay = `AttributeDisplay.Default` >=1.21.6
+record DamageReduction java::world::component::item::DamageReduction "How much damage a block takes away."
+  type types DamageTypeGroup ? "Without types it works against every damage."
+  base base float
+  factor factor float
+  horizontal_blocking_angle horizontalBlockingAngle float[>0..] = `90f`
+record BlockingWear java::world::component::item::ItemDamageFunction "What blocking costs the item: from [threshold] damage on, [base] and [factor] for each damage."
+  threshold threshold float[0..]
+  base base float
+  factor factor float
+record ToolRule java::world::component::item::ToolRule "How the item breaks some blocks. The first rule for a block wins."
+  blocks blocks BlockGroup
+  speed speed float[>0..] ? ~ `float` "The game refuses a speed of 0 or less."
+  correct_for_drops correctForDrops flag ?
+record WeaponCondition java::world::component::item::KineticWeaponEffectCondition "When a charge has an effect."
+  max_duration_ticks longest ticks[0..] ~ `int` "The game refuses a time below 0."
+  min_speed minSpeed float = `0f`
+  min_relative_speed minRelativeSpeed float = `0f`
+record FireworkBurst java::world::component::item::Explosion "One burst of a firework."
+  shape shape FireworkShape
+  colors colors list(rgb) = `emptyList()`
+  fade_colors fadeColors list(rgb) = `emptyList()`
+  has_trail hasTrail flag = `false`
+  has_twinkle hasTwinkle flag = `false`
+record BannerLayer java::world::block::banner::BannerPatternLayer "One pattern on a banner, in one colour."
+  color color DyeColor
+  pattern pattern BannerPatternChoice
+record Bee java::world::component::block::Occupant "A bee in a hive."
+  entity_data entity payload(entity_type) ? ~ `!payload:entity_type` "Before 1.21.5 the game leaves out empty data."
+  min_ticks_in_hive shortestStay ticks[0..] ~ `int` "A bee cannot stay less than no time."
+  ticks_in_hive stayed ticks[0..] ~ `int` "A bee cannot have stayed less than no time."
+record MapMark java::world::component::item::MapDecoration "A mark on a map, at a place in its world."
+  type type MapDecorationType
+  x x double
+  z z double
+  rotation rotation float
+record StewEffect java::world::component::item::SuspiciousStewEffect "An effect a stew gives."
+  id effect PotionEffectType
+  duration duration ticks[0..] = `8.seconds` ~ `int@1..` "The game also takes 0."
+record ProfileProperty java::util::avatar::ProfileProperty "A property of a player's profile, such as the skin."
+  name name text ~>=1.21.11 `string@..64` "A server from 1.21.11 on refuses a longer text itself."
+  value value text ~>=1.21.11 `string@..32767` "A server from 1.21.11 on refuses a longer text itself."
+  signature signature text ? ~>=1.21.11 `string@..1024` "A server from 1.21.11 on refuses a longer text itself."
+record BookPage "A page of a book and quill, with what others see of it when the server filters text." wraps text
+  raw text text
+  filtered filtered text ?
+record WrittenPage "A page of a written book, with what others see of it when the server filters text." wraps richtext
+  raw text richtext
+  filtered filtered richtext ?
+record BookTitle "The title of a written book, with what others see of it when the server filters text." wraps text[..32]
+  raw text text[..32]
+  filtered filtered text[..32] ?
+
+record BlockPredicate java::data::advancement::predicate::BlockPredicate "Which blocks it is about. Every part left out matches all of them."
+  blocks blocks BlockGroup ?
+  state state map(text,StateTest) ? ~ `states` "Each block has its own properties, so any name is taken."
+  nbt data tags ? ~ `(string|unknown)` "The schema leaves the data open. The game saves it as text."
+  components components components = `emptySet()` >=1.21.5
+  predicates tests tests = `emptySet()` >=1.21.5
+record ItemPredicate java::data::advancement::predicate::ItemPredicate "Which items it is about. Every part left out matches all of them."
+  items items ItemTypeGroup ?
+  count count bounds = `WholeRange()`
+  components components components = `emptySet()`
+  predicates tests tests = `emptySet()`
+record EnchantmentPredicate java::data::advancement::predicate::EnchantmentPredicate "One of these enchantments, at one of these levels."
+  enchantments enchantments EnchantmentGroup ?
+  levels levels bounds = `WholeRange()`
+record StatusEffectPredicate java::data::advancement::predicate::MobEffectPredicate "How a status effect has to be."
+  amplifier amplifier bounds = `WholeRange()`
+  duration duration bounds = `WholeRange()` "The duration counts in ticks."
+  ambient ambient flag ?
+  visible visible flag ?
+record AttributeModifierPredicate java::world::component::predicate::AttributeModifiersPredicateEntry "How an attribute modifier has to be."
+  attribute attributes AttributeGroup ?
+  id id id(attribute_modifier) ?
+  amount amount bounds(double) = `DecimalRange()`
+  operation operation AttributeOperation ?
+  slot slot EquipmentSlotGroup ?
+record FireworkBurstPredicate java::world::component::predicate::FireworkExplosionPredicate "How a burst of a firework has to be."
+  shape shape FireworkShape ?
+  has_twinkle hasTwinkle flag ?
+  has_trail hasTrail flag ?
+
+collection AttributeModifiersPredicate AttributeModifierPredicate "Which attribute modifiers there have to be."
+collection ItemsPredicate ItemPredicate "Which items there have to be."
+collection FireworkBurstsPredicate FireworkBurstPredicate "Which bursts there have to be."
+collection EffectsPredicate map(PotionEffectType,StatusEffectPredicate) "Which status effects there have to be."
+collection PagesPredicate text "Which pages there have to be."
+collection WrittenPagesPredicate richtext "Which written pages there have to be."
+
+keyed ComponentTest minecraft:data_component_predicate "A test on what one component holds."
+  case AttributeModifiersTest attribute_modifiers "On the attribute modifiers."
+    modifiers modifiers AttributeModifiersPredicate ?
+  case BundleTest bundle_contents "On the items in a bundle."
+    items items ItemsPredicate ?
+  case ContainerTest container "On the items in a container."
+    items items ItemsPredicate ?
+  case CustomDataTest custom_data "On plugin data: it has to hold at least this."
+    * data tags
+  case DamageTest damage "On the damage taken, and on what is left."
+    damage taken bounds = `WholeRange()`
+    durability left bounds = `WholeRange()`
+  case EnchantmentsTest enchantments "On the enchantments: each of these has to be there."
+    * enchantments list(EnchantmentPredicate)
+  case StoredEnchantmentsTest stored_enchantments "On the enchantments in a book: each of these has to be there."
+    * enchantments list(EnchantmentPredicate)
+  case FireworkStarTest firework_explosion "On the burst of a firework star."
+    * burst FireworkBurstPredicate
+  case FireworksTest fireworks "On a firework rocket."
+    explosions bursts FireworkBurstsPredicate ?
+    flight_duration flightDuration bounds = `WholeRange()`
+  case JukeboxTest jukebox_playable "On the song."
+    song songs JukeboxSongGroup ?
+  case PotionTest potion_contents "On the potion." bare<26.3=potions
+    potions potions PotionGroup ?
+    effects effects EffectsPredicate ? >=26.3
+  case TrimTest trim "On the trim."
+    material materials TrimMaterialGroup ?
+    pattern patterns TrimPatternGroup ?
+  case VillagerTest villager/variant "On the kind of villager." >=26.1
+    * types VillagerTypeGroup
+  case BookTest writable_book_content "On a book and quill."
+    pages pages PagesPredicate ?
+  case WrittenBookTest written_book_content "On a written book."
+    pages pages WrittenPagesPredicate ?
+    author author text ?
+    title title text ?
+    generation generation bounds = `WholeRange()`
+    resolved resolved flag ?
+  rest Present "The item has this component, whatever it holds." >=1.21.11
+    * type ComponentType
+
+component max_stack_size MaxStackSize hand
+  * amount int[1..99]
+component max_damage MaxDamage hand
+  * amount int[1..]
+component damage DamageTaken hand
+  * amount int[0..]
+component unbreakable Unbreakable hand switch
+component repair_cost RepairCost hand
+  * levels int[0..]
+component enchantable Enchantable hand
+  value value int[1..]
+component enchantments Enchantments hand switch=levels
+  * levels map(Enchantment,int[1..255])
+component stored_enchantments StoredEnchantments hand switch=levels
+  * levels map(Enchantment,int[1..255])
+component food Food hand
+  nutrition nutrition int[0..]
+  saturation saturation float
+  can_always_eat canAlwaysEat flag = `false`
+component use_cooldown UseCooldown hand
+  seconds time seconds[>0..]
+  cooldown_group group id(cooldown_group) ?
+component weapon Weapon >=1.21.5 hand
+  item_damage_per_attack itemDamagePerAttack int[0..] = `1`
+  disable_blocking_for_seconds disableBlockingFor seconds[0..] = `Duration.ZERO`
+component minimum_attack_charge MinimumAttackCharge >=1.21.11 hand
+  * charge float[0..1]
+component glider Glider hand
+component intangible_projectile IntangibleProjectile hand
+component custom_name CustomName hand
+  * text richtext
+component item_name ItemName hand
+  * text richtext
+component lore Lore hand
+  * lines list(richtext)[..256] ~ `[richtext]` "The game refuses more than 256 lines."
+component rarity Rarity hand
+  * tier RarityTier
+component enchantment_glint_override EnchantmentGlint hand
+  * shown flag
+component item_model ShownModel hand
+  * model ItemModel
+component custom_model_data CustomModelData hand
+  floats floats list(float) = `emptyList()`
+  flags flags list(flag) = `emptyList()`
+  strings strings list(text) = `emptyList()`
+  colors colors list(rgb) = `emptyList()`
+component tooltip_style TooltipStyle hand
+  * style id
+component tooltip_display TooltipDisplay >=1.21.5 hand
+  hide_tooltip hideTooltip flag = `false`
+  hidden_components hidden list(ComponentType) = `emptySet()`
+component dyed_color DyedColor hand switch=rgb
+  * color rgb
+component container Container hand ~ `[{item:item;slot:int@0..255}]@..256` "The record is a map by slot."
+component bundle_contents BundleContents hand
+  * items list(item)
+component charged_projectiles ChargedProjectiles hand
+  * projectiles list(item)
+component use_remainder UseRemainder hand
+  * item item
+component custom_data CustomData hand
+  * tags tags
+component map_id MapId hand
+  * number int
+component jukebox_playable JukeboxPlayable hand switch=song
+  * song JukeboxSong
+component note_block_sound NoteBlockSound hand ~ `id:weighed_sound_event` "The game takes any sound here."
+  * sound SoundEvent
+component potion_duration_scale PotionDurationScale >=1.21.5 hand
+  * scale float[0..]
+component ominous_bottle_amplifier OminousBottleAmplifier hand
+  * amplifier int[0..4]
+
+component trim ArmorTrim switch "The decoration on a piece of armor."
+  material material TrimMaterialChoice
+  pattern pattern TrimPatternChoice
+component use_effects UseEffects >=1.21.11 "What using the item does to who uses it."
+  can_sprint canSprint flag = `false`
+  speed_multiplier speedMultiplier float[0..1] = `0.2f`
+  interact_vibrations interactVibrations flag = `true`
+component damage_type AttackDamageType >=1.21.11 ~<1.21.11 `(id:damage_type|{death_message_type?:enum(default,fall_variants,intentional_game_design);effects?:enum(hurt,thorns,drowning,burning,poking,freezing);exhaustion:float@0..;message_id:string;scaling:enum(never,always,when_caused_by_living_non_player)})` "The schema gives no release, and the game has it from 1.21.11 on." "What kind of damage an attack with the item does."
+  * type DamageType ~ `(id:damage_type|{death_message_type?:enum(default,fall_variants,intentional_game_design);effects?:enum(hurt,thorns,drowning,burning,poking,freezing);exhaustion:float@0..;message_id:string;scaling:enum(never,always,when_caused_by_living_non_player)})` "The game's codec takes only a key here."
+component can_place_on CanPlaceOn switch=predicates "The blocks the item can be placed on in adventure mode."
+  * blocks list(BlockPredicate)[1..] compact
+component can_break CanBreak switch=predicates "The blocks the item can break in adventure mode."
+  * blocks list(BlockPredicate)[1..] compact
+component attribute_modifiers AttributeModifiers switch=modifiers "What the item changes about who wears or holds it."
+  * modifiers list(AttributeModifier)
+component consumable Consumable "How the item is used up."
+  consume_seconds time seconds[0..] = `1.6.seconds`
+  animation animation UseAnimation = `UseAnimation.Eat`
+  sound sound ItemSound = `ItemSound.Named(SoundEvent("minecraft:entity.generic.eat"))`
+  has_consume_particles hasParticles flag = `true`
+  on_consume_effects effects list(ConsumeEffect) = `emptyList()`
+component damage_resistant DamageResistant "The damage that does not destroy the dropped item, nor hurt it while worn."
+  types types DamageTypeGroup tagged<26.1
+component tool Tool "How fast the item breaks blocks, and whether they drop anything."
+  rules rules list(ToolRule)
+  default_mining_speed defaultMiningSpeed float = `1f`
+  damage_per_block damagePerBlock int[0..] = `1` ~ `int@1..` "The game also takes 0."
+  can_destroy_blocks_in_creative canDestroyBlocksInCreative flag = `true` >=1.21.5
+component attack_range AttackRange >=1.21.11 "How far away an attack reaches, in blocks."
+  min_reach minReach float[0..64] = `0f`
+  max_reach maxReach float[0..64] = `3f`
+  min_creative_reach minCreativeReach float[0..64] = `0f`
+  max_creative_reach maxCreativeReach float[0..64] = `5f`
+  hitbox_margin hitboxMargin float[0..1] = `0.3f`
+  mob_factor mobFactor float[0..2] = `1f`
+component equippable Equippable "Where and how the item is worn."
+  slot slot EquipmentSlot
+  equip_sound equipSound ItemSound = `ItemSound.Named(SoundEvent("minecraft:item.armor.equip_generic"))`
+  asset_id model EquipmentModel ?
+  camera_overlay cameraOverlay id(texture) ?
+  allowed_entities allowedEntities EntityTypeGroup ? "Without [allowedEntities] everything can wear it."
+  dispensable dispensable flag = `true`
+  swappable swappable flag = `true`
+  damage_on_hurt damageOnHurt flag = `true`
+  equip_on_interact equipOnInteract flag = `false` >=1.21.5 ~<1.21.5 `?boolean` "The game has this field from 1.21.5 on."
+  can_be_sheared canBeSheared flag = `false` >=1.21.6
+  shearing_sound shearingSound ItemSound = `ItemSound.Named(SoundEvent("minecraft:item.shears.snip"))` >=1.21.6
+component repairable Repairable "The items that repair it in an anvil."
+  items items ItemTypeGroup
+component death_protection DeathProtection "Holding the item saves its holder from dying once, with these effects."
+  death_effects effects list(ConsumeEffect) = `emptyList()`
+component blocks_attacks BlocksAttacks >=1.21.5 "How the item blocks attacks while it is used."
+  block_delay_seconds delay seconds[0..] = `Duration.ZERO`
+  disable_cooldown_scale disableCooldownScale float[0..] = `1f`
+  damage_reductions reductions list(DamageReduction) = `listOf(DamageReduction(types = null, base = 0f, factor = 1f))`
+  item_damage wear BlockingWear = `BlockingWear(threshold = 1f, base = 0f, factor = 1f)`
+  block_sound blockSound ItemSound ?
+  disabled_sound disabledSound ItemSound ?
+  bypassed_by bypassedBy DamageTypeGroup ? tagged<26.1
+component piercing_weapon PiercingWeapon >=1.21.11 "A stab with the item goes through everything in its way."
+  deals_knockback dealsKnockback flag = `true`
+  dismounts dismounts flag = `false`
+  sound sound ItemSound ?
+  hit_sound hitSound ItemSound ?
+component kinetic_weapon KineticWeapon >=1.21.11 "Charging with the item hurts by speed."
+  contact_cooldown_ticks contactCooldown ticks[0..] = `500.milliseconds`
+  delay_ticks delay ticks[0..] = `Duration.ZERO`
+  dismount_conditions dismount WeaponCondition ?
+  knockback_conditions knockback WeaponCondition ?
+  damage_conditions damage WeaponCondition ?
+  forward_movement forwardMovement float = `0f`
+  damage_multiplier damageMultiplier float = `1f`
+  sound sound ItemSound ?
+  hit_sound hitSound ItemSound ?
+component swing_animation SwingAnimation >=1.21.11 <26.3 "How the arm moves when the item is swung or used."
+  type kind SwingKind = `SwingKind.Whack`
+  duration duration ticks[1..] = `300.milliseconds`
+component attack_animation AttackAnimation >=26.3 "How the arm moves in an attack."
+  type kind SwingKind = `SwingKind.Whack`
+  duration duration ticks[0..] = `300.milliseconds`
+component interact_animation InteractAnimation >=26.3 "How the arm moves when the item is used."
+  type kind SwingKind = `SwingKind.Whack`
+  duration duration ticks[0..] = `300.milliseconds`
+component block_transformer BlockTransforming >=26.3 "What using the item on a block does to the block."
+  * transformer BlockTransformer
+component villager_food VillagerFood >=26.3 ~<26.3 `{nutrition:int@1..}` "The schema gives no release, and the game has it from 26.3 on." "How well the item feeds a villager."
+  nutrition nutrition int[1..]
+component dye Dye >=26.1 "The dye the item is."
+  * color DyeColor
+component map_color MapColor <26.3 "The colour of the marks on a filled map's item."
+  * color rgb
+component map_decorations MapMarks "The marks on a map, each by its own name."
+  * marks map(text,MapMark)
+component potion_contents PotionContents "What a potion holds."
+  potion potion Potion ?
+  custom_color color rgb ?
+  custom_effects effects list(StatusEffect) = `emptyList()`
+  custom_name name text ? "[name] is the part of a translation key that names the potion."
+component suspicious_stew_effects StewEffects "What a suspicious stew gives."
+  * effects list(StewEffect)
+component writable_book_content BookContent "The pages of a book and quill."
+  pages pages list(BookPage)[..100] = `emptyList()` ~ `![(string|{filtered?:string;raw:string})]` "Its pages may be left out, and the game refuses more than 100."
+component written_book_content WrittenBookContent "A signed book."
+  title title BookTitle
+  author author text
+  generation generation BookGeneration = `BookGeneration.Original`
+  pages pages list(WrittenPage) = `emptyList()`
+  resolved resolved flag = `false`
+component debug_stick_state DebugStickState "The property a debug stick changes, for each block."
+  * properties map(BlockType,text) ~ `{[id:block]:unknown}` "Each block has its own properties, so any name is taken."
+component entity_data SpawnedEntity "The entity the item places, with its data."
+  * entity payload(entity_type)
+component bucket_entity_data BucketedEntity "The data of the entity in a bucket."
+  * data payload
+component block_entity_data PlacedBlockData "The data of the block entity the item places."
+  * block payload(block_entity_type)
+component instrument PlayedInstrument "What a goat horn sounds like."
+  * instrument InstrumentChoice
+component provides_trim_material ProvidesTrimMaterial >=1.21.5 ~<1.21.5 `id:trim_material` "The schema gives no release, and the game has it from 1.21.5 on." "The trim material the item is."
+  * material TrimMaterialChoice ~ `id:trim_material` "The game's codec also takes a material of the item's own."
+component provides_banner_patterns ProvidesBannerPatterns >=1.21.5 ~<1.21.5 `tag:banner_pattern` "The schema gives no release, and the game has it from 1.21.5 on." "The patterns a loom offers for the item."
+  * patterns BannerPatternGroup tagged<26.1
+component provides_pottery_pattern ProvidesPotteryPattern >=26.3 "The pattern the item gives a decorated pot."
+  * pattern PotteryPattern
+component recipes KnowledgeRecipes "The recipes a knowledge book teaches."
+  * recipes list(Recipe)
+component lodestone_tracker LodestoneTracker "Where a compass points."
+  target target block ?
+  tracked tracked flag = `true` "A [tracked] one stops pointing once the lodestone is gone."
+component firework_explosion FireworkStar "The burst a firework star makes."
+  * burst FireworkBurst
+component fireworks Fireworks "What a firework rocket does."
+  explosions bursts list(FireworkBurst)[..256] = `emptyList()`
+  flight_duration flightDuration ubyte = `0`
+component profile HeadProfile "Whose head it is."
+  name name text ?
+  id account account ?
+  properties properties list(ProfileProperty) = `emptyList()` ~>=1.21.11 `[ProfileProperty]@..16` "A server from 1.21.11 on refuses more itself."
+  texture texture id(texture) ? >=1.21.9
+  cape cape id(texture) ? >=1.21.9
+  elytra elytra id(texture) ? >=1.21.9
+  model model SkinModel ? >=1.21.9
+component banner_patterns BannerLayers "The patterns on a banner or shield, the lowest first."
+  * layers list(BannerLayer)
+component base_color ShieldColor "The colour of a shield's background."
+  * color DyeColor
+component pot_decorations PotDecorations adapted ~<26.3 `[id:item]@..4` "Before 26.3 it is a list of item keys, where a brick stands for nothing." "The item on each side of a decorated pot."
+  back back item ?
+  left left item ?
+  right right item ?
+  front front item ?
+component block_state PlacedBlockState "The properties the block gets when the item is placed."
+  * properties map(text,text) ~ `unknown` "Each block has its own properties, so any name is taken."
+component bees Bees "The bees in a hive."
+  * bees list(Bee)
+component sulfur_cube_content SulfurCubeContent >=26.2 "The item inside a sulfur cube."
+  * item item
+component lock Lock "The item somebody has to hold to open the container."
+  * key ItemPredicate
+component container_loot ContainerLoot "The loot a container fills itself with once it is opened."
+  loot_table table LootTable
+  seed seed long = `0L`
+component break_sound BreakSound >=1.21.5 "The sound when the item breaks."
+  * sound ItemSound
+component compostable Compostable >=26.3 "How much the item fills a composter."
+  layers layers WholeAmount
+component cooking_fuel CookingFuel >=26.3 "How the item burns in a furnace."
+  burn_time burnTime WholeAmount "The burn time counts in ticks."
+  speed_multiplier speedMultiplier DecimalAmount
+component brewing_fuel BrewingFuel >=26.3 "How the item fuels a brewing stand."
+  uses uses WholeAmount
+  speed_multiplier speedMultiplier DecimalAmount
+component mob_visibility MobVisibility >=26.3 "How far some mobs see who wears the item, compared to usual."
+  targeting_entity_types watchers EntityTypeGroup
+  visibility visibility float[0..10]
+component sign_text_front SignFront >=26.3 "The text on the front of a sign."
+  messages lines list(richtext)[4..4]
+  filtered_messages filteredLines list(richtext)[4..4] ?
+  color color DyeColor = `DyeColor.Black`
+  has_glowing_text glowing flag = `false`
+component sign_text_back SignBack >=26.3 "The text on the back of a sign."
+  messages lines list(richtext)[4..4]
+  filtered_messages filteredLines list(richtext)[4..4] ?
+  color color DyeColor = `DyeColor.Black`
+  has_glowing_text glowing flag = `false`
+component waxed Waxed >=26.3 "The block the item places cannot be changed by hand."
+component villager/variant VillagerLook >=1.21.5 "The kind of villager the item spawns."
+  * variant VillagerType
+component wolf/variant WolfLook >=1.21.5 "The coat of the wolf the item spawns."
+  * variant WolfVariant
+component wolf/sound_variant WolfVoice >=1.21.5 "The voice of the wolf the item spawns."
+  * variant WolfSoundVariant
+component wolf/collar WolfCollar >=1.21.5 "The collar of the wolf the item spawns."
+  * color DyeColor
+component fox/variant FoxLook >=1.21.5 "The coat of the fox the item spawns."
+  * variant FoxVariant
+component salmon/size SalmonSize >=1.21.5 "The size of the salmon the item spawns."
+  * size SalmonLength
+component parrot/variant ParrotLook >=1.21.5 "The feathers of the parrot the item spawns."
+  * variant ParrotVariant
+component tropical_fish/pattern TropicalFishLook >=1.21.5 "The pattern of the tropical fish the item spawns."
+  * pattern TropicalFishPattern
+component tropical_fish/base_color TropicalFishColor >=1.21.5 "The colour of the tropical fish the item spawns."
+  * color DyeColor
+component tropical_fish/pattern_color TropicalFishPatternColor >=1.21.5 "The colour of the pattern of the tropical fish the item spawns."
+  * color DyeColor
+component mooshroom/variant MooshroomLook >=1.21.5 "The colour of the mooshroom the item spawns."
+  * variant MooshroomVariant
+component rabbit/variant RabbitLook >=1.21.5 "The coat of the rabbit the item spawns."
+  * variant RabbitVariant
+component pig/variant PigLook >=1.21.5 "The kind of pig the item spawns."
+  * variant PigVariant
+component pig/sound_variant PigVoice >=26.1 "The voice of the pig the item spawns."
+  * variant PigSoundVariant
+component cow/variant CowLook >=1.21.5 "The kind of cow the item spawns."
+  * variant CowVariant
+component cow/sound_variant CowVoice >=26.1 "The voice of the cow the item spawns."
+  * variant CowSoundVariant
+component chicken/variant ChickenLook >=1.21.5 "The kind of chicken the item spawns."
+  * variant ChickenVariant
+component chicken/sound_variant ChickenVoice >=26.1 "The voice of the chicken the item spawns."
+  * variant ChickenSoundVariant
+component zombie_nautilus/variant ZombieNautilusLook >=1.21.11 "The kind of zombie nautilus the item spawns."
+  * variant ZombieNautilusVariant
+component frog/variant FrogLook >=1.21.5 "The kind of frog the item spawns."
+  * variant FrogVariant
+component horse/variant HorseLook >=1.21.5 "The colour of the horse the item spawns."
+  * variant HorseColor
+component painting/variant PaintingLook >=1.21.5 "The painting the item places."
+  * painting PaintingChoice
+component llama/variant LlamaLook >=1.21.5 "The coat of the llama the item spawns."
+  * variant LlamaVariant
+component axolotl/variant AxolotlLook >=1.21.5 "The colour of the axolotl the item spawns."
+  * variant AxolotlVariant
+component cat/variant CatLook >=1.21.5 "The coat of the cat the item spawns."
+  * variant CatVariant
+component cat/sound_variant CatVoice >=26.1 "The voice of the cat the item spawns."
+  * variant CatSoundVariant
+component cat/collar CatCollar >=1.21.5 "The collar of the cat the item spawns."
+  * color DyeColor
+component sheep/color SheepColor >=1.21.5 "The wool of the sheep the item spawns."
+  * color DyeColor
+component shulker/color ShulkerColor >=1.21.5 "The colour of the shulker the item spawns."
+  * color DyeColor
+component cushion/color CushionColor >=26.3 "The colour of a cushion."
+  * color DyeColor

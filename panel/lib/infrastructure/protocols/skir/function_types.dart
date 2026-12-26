@@ -10,6 +10,20 @@ library;
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 
+/// The definition of `Var`, whose arguments are its value type and the
+/// function type its formulas are the body of. Its id is `VAR_TYPE_ID` in
+/// typewriter-contracts.
+final varDefinition = skir.TypeDefinitionId(
+  typeId: skir.TypeId.createDeclared(value: "acacc4ba2c064f5484d99d06a597d05b"),
+  revision: 1,
+);
+
+/// The case of `Var` that holds a value as written, in its field `value`.
+final varValueCase = varDefinition.member("Value");
+
+/// The case of `Var` that holds a formula, in its field `formula`.
+final varComputedCase = varDefinition.member("Computed");
+
 /// The record every function type stores its values as: the body's source and
 /// the references inside it. Its id is `FORMULA_TYPE_ID` in typewriter-contracts.
 final formulaUse = skir.NamedTypeUse(
@@ -22,7 +36,45 @@ final formulaUse = skir.NamedTypeUse(
   arguments: const [],
 );
 
+extension TypeUseVar on skir.TypeUse {
+  /// This use as a `Var`, through the nullable around it, or null when it is
+  /// another type.
+  skir.NamedTypeUse? get varUse {
+    final held = switch (this) {
+      skir.TypeUse_nullableWrapper(:final value) => value.value,
+      _ => this,
+    };
+    return switch (held) {
+      skir.TypeUse_namedWrapper(:final value)
+          when value.definition == varDefinition =>
+        value,
+      _ => null,
+    };
+  }
+
+  /// The `Var` of this type whose formulas read [context].
+  skir.NamedTypeUse varReading(Iterable<skir.FunctionParameterUse> context) =>
+      skir.NamedTypeUse(
+        definition: varDefinition,
+        arguments: [
+          this,
+          skir.TypeUse.createFunction(
+            context: context,
+            parameters: const [],
+            result: this,
+          ),
+        ],
+      );
+}
+
 extension TypeUseStoredForm on skir.TypeUse {
+  /// Whether a value here is a function body, through the nullable around it.
+  bool get holdsFunctionBody => switch (this) {
+    skir.TypeUse_nullableWrapper(:final value) =>
+      value.value is skir.TypeUse_functionWrapper,
+    _ => this is skir.TypeUse_functionWrapper,
+  };
+
   /// The use a value at this position is stored as: a function type stores
   /// its body as a Formula record, every other use stores itself.
   skir.TypeUse get storedUse => this is skir.TypeUse_functionWrapper

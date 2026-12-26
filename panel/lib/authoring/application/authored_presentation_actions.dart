@@ -11,7 +11,8 @@ extension _AuthoredPresentationActions on AuthoredPresentationHost {
           ? _reject("This action is unavailable")
           : await value.send(
               (expression) => _located(expression, context),
-              capabilities.emitEvent,
+              capabilities,
+              readOnly: readOnly || edit == null,
             );
     }
     if (editorAction is skir.EditorAction_navigateWrapper ||

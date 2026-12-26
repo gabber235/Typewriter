@@ -382,7 +382,19 @@ interface ActionAppearanceScope : InputAppearanceScope {
 
 interface ButtonScope :
     ActionAppearanceScope,
-    GlyphContentScope
+    GlyphContentScope {
+    /**
+     * Adds a smaller action beside this button, such as emptying the field the button fills. The panel shows it while the
+     * button or one of its actions is hovered or focused, and always where touch is the input, so [label] must say what it
+     * does. Actions keep the order they are added in.
+     */
+    fun secondary(
+        id: String,
+        icon: Expr<String, Handled>,
+        label: Expr<String, Handled>,
+        action: PresentationAction,
+    )
+}
 
 interface IconButtonScope : ActionAppearanceScope
 

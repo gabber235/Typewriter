@@ -11,6 +11,7 @@ import com.typewritermc.configurations.ConfigurationTargets
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FunctionValue
@@ -101,6 +102,45 @@ val ConfigurationSourcesTest by testSuite {
                     path.field("gold"),
                 )
             graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(7)
+        }
+    }
+
+    test("a plain value with a computed part overrides the sources below it, and its part has no inherited of its own") {
+        with(ConfigurationWorld(RewardStyleDefinition.id.use())) {
+            val reward = RewardDefinition.id.use()
+
+            fun mixed(gold: String): DataValue {
+                val computed = VarComputedDefinition.id.namedUse(listOf(int, functionUse(result = int)))
+                val fields =
+                    DataValue.record(
+                        "gold" to DataValue.named(computed, DataValue.record("formula" to functionBody(gold))),
+                        "chest" to DataValue.BooleanWrapper(false),
+                    )
+                return DataValue.named(
+                    VarValueDefinition.id.namedUse(listOf(reward, functionUse(result = reward))),
+                    DataValue.record("value" to DataValue.named(RewardDefinition.id.namedUse(), fields)),
+                )
+            }
+            val scope = requireNotNull(targets(book).field("scope"))
+            val lower = sourceRecord(style, RewardStyle(Var.Value(Reward(9))))
+            change(realm, layer(global, "reward" to requireNotNull(lower.field("reward"))))
+            val cursor =
+                ConfigurationCursor(
+                    ConfigurationSources(section, style, a),
+                    DeclarationOwner.partial(localIdentity = "style"),
+                    ValuePath.root.field("reward").field("gold"),
+                )
+            graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(9)
+            change(r, layer(scope, "reward" to mixed("3 + 4")))
+            graph.read(EvaluateConfiguration(cursor)) shouldBe Evaluation.Value(7)
+            change(r, layer(scope, "reward" to mixed("inherited + 1")))
+            (graph.read(EvaluateConfiguration(cursor)) as Evaluation.Failed).at shouldBe
+                ValueLocation
+                    .of(r)
+                    .field("values")
+                    .field("reward")
+                    .field("value")
+                    .field("gold")
         }
     }
 

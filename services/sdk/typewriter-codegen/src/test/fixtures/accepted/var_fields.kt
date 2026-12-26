@@ -44,6 +44,7 @@ fun main(args: Array<String>) {
         when (computed) {
             is Var.Computed -> computed.formula.source
             is Var.Value -> computed.value.toString()
+            is Var.Mixed -> error("Nothing here is mixed.")
         }
     check(source == "level * 2")
 }

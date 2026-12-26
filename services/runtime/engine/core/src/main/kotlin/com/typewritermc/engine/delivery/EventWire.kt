@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
 import skirout.editor.v1.event.EventOutcome
+import skirout.editor.v1.event.FilledField
 import kotlin.time.Duration
 import skirout.editor.v1.event.EventReason as WireReason
 import skirout.editor.v1.event.Session as WireSession
@@ -112,8 +113,8 @@ internal class EventWire(
     }
 }
 
-/** What a failed request proves about the inbox it was for. */
-private fun CommunicationError.proves(): Exchange {
+/** What a failed request proves about the one it was for. */
+internal fun CommunicationError.proves(): Exchange {
     val cause = cause
     return when {
         this is CommunicationError.NoResponders -> Exchange.NotReceived
@@ -162,6 +163,8 @@ fun EventReason.toWire(): WireReason = WireReason(code = code, message = message
 fun Delivered.toWire(): EventOutcome =
     when (this) {
         Delivered.Done -> EventOutcome.DONE
+        is Delivered.Filled -> EventOutcome.FilledWrapper(FilledField(at = at, type = expected, value = value))
+        is Delivered.Unavailable -> EventOutcome.UnavailableWrapper(reason.toWire())
         is Delivered.Denied -> EventOutcome.DeniedWrapper(reason.toWire())
         Delivered.NotHandled -> EventOutcome.NOT_HANDLED
         is Delivered.Failed -> EventOutcome.FailedWrapper(reason.toWire())
@@ -172,6 +175,8 @@ fun Delivered.toWire(): EventOutcome =
 internal fun EventOutcome.toDelivered(): Delivered =
     when (this) {
         EventOutcome.DONE -> Delivered.Done
+        is EventOutcome.FilledWrapper -> Delivered.Filled(value.at, value.type, value.value)
+        is EventOutcome.UnavailableWrapper -> Delivered.Unavailable(EventReason(value.code, value.message))
         is EventOutcome.DeniedWrapper -> Delivered.Denied(EventReason(value.code, value.message))
         EventOutcome.NOT_HANDLED -> Delivered.NotHandled
         is EventOutcome.FailedWrapper -> Delivered.Failed(EventReason(value.code, value.message))

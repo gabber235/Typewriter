@@ -17,6 +17,38 @@ data class DesiredHostExecution(
     val assignment: ArtifactHostAssignment?,
 )
 
+/** The id of the [service] that runs an engine, and the [name] creators know that service by. */
+data class ListedEngine(
+    val service: String,
+    val name: String,
+)
+
+/** Every engine the topology lists for [realmId], by its id. A higher [revision] is a newer list of the same Realm. */
+data class RealmEngines(
+    val realmId: RealmId,
+    val revision: Long,
+    val engines: Map<String, ListedEngine>,
+)
+
+/** What the topology says about this host: what it should run, and for a Realm host the [engines] of its Realm. */
+data class HostTopology(
+    val execution: DesiredHostExecution,
+    val engines: RealmEngines?,
+) {
+    /**
+     * This message, received after [previous] in one session, without what an earlier message already replaced. The
+     * backend sends one after each change, and two of them can arrive in the wrong order.
+     */
+    fun after(previous: HostTopology?): HostTopology {
+        if (previous == null) return this
+        val stale = (previous.execution.revision?.value ?: 0) > (execution.revision?.value ?: 0)
+        val newest = if (stale) previous.execution else execution
+        val hosted = newest.assignment?.takeIf { RuntimePlacement.REALM in it.roles }?.realmId
+        val lists = listOfNotNull(engines, previous.engines).filter { it.realmId == hosted }
+        return HostTopology(newest, lists.maxByOrNull { it.revision })
+    }
+}
+
 /** Owns the local resources created for one non null host assignment. */
 internal interface HostAssignmentRuntime {
     val assignment: ArtifactHostAssignment

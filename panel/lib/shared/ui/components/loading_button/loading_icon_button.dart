@@ -6,8 +6,9 @@ enum _LoadingIconButtonVariant { standard, filled, outlined }
 /// failures through the shared [LoadingButtonController] contract.
 ///
 /// While the callback runs, the icon is replaced by a progress indicator and
-/// further presses are disabled. Use [controller] to trigger the action or
-/// observe its state outside the button. The standard, filled, and outlined
+/// further presses do nothing. The button stays enabled meanwhile, as a
+/// disabled one would lose the keyboard focus. Use [controller] to trigger the
+/// action or observe its state outside the button. The standard, filled, and outlined
 /// constructors choose the underlying Material icon button.
 class LoadingIconButton extends HookWidget {
   const LoadingIconButton({
@@ -167,12 +168,15 @@ class LoadingIconButton extends HookWidget {
                 : selectedIcon,
           );
 
+    // The controller ignores a press while it is loading.
+    final press = onPressed != null || effectiveController.isLoading
+        ? effectiveController.handlePress
+        : null;
+
     final button = switch (_variant) {
       _LoadingIconButtonVariant.standard => IconButton(
         icon: loadingIcon,
-        onPressed: effectiveController.canTrigger
-            ? effectiveController.handlePress
-            : null,
+        onPressed: press,
         iconSize: iconSize,
         visualDensity: visualDensity,
         padding: padding,
@@ -199,9 +203,7 @@ class LoadingIconButton extends HookWidget {
       ),
       _LoadingIconButtonVariant.filled => IconButton.filled(
         icon: loadingIcon,
-        onPressed: effectiveController.canTrigger
-            ? effectiveController.handlePress
-            : null,
+        onPressed: press,
         iconSize: iconSize,
         visualDensity: visualDensity,
         padding: padding,
@@ -228,9 +230,7 @@ class LoadingIconButton extends HookWidget {
       ),
       _LoadingIconButtonVariant.outlined => IconButton.outlined(
         icon: loadingIcon,
-        onPressed: effectiveController.canTrigger
-            ? effectiveController.handlePress
-            : null,
+        onPressed: press,
         iconSize: iconSize,
         visualDensity: visualDensity,
         padding: padding,

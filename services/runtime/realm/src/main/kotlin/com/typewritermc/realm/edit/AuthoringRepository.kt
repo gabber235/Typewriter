@@ -2,7 +2,9 @@ package com.typewritermc.realm.edit
 
 import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.edit.AuthoringMutationPlan
+import com.typewritermc.authoring.edit.digest
 import com.typewritermc.realm.authoring.AuthoringSeed
+import com.typewritermc.types.requireValid
 import skirout.editor.v1.authoring.AdmissionWindow
 import skirout.editor.v1.authoring.AuthoringActor
 import skirout.editor.v1.authoring.AuthoringCommit
@@ -10,17 +12,22 @@ import skirout.editor.v1.authoring.AuthoringCommitId
 import skirout.editor.v1.authoring.AuthoringDiagnostic
 import skirout.editor.v1.authoring.AuthoringInvalid
 import skirout.editor.v1.authoring.AuthoringScope
+import skirout.editor.v1.authoring.CommitFieldEditRequest
+import skirout.editor.v1.authoring.CommitFieldEditResponse
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditSubmission
+import skirout.editor.v1.authoring.FieldFill
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.QueryAuthoringSubmissionResponse
 import skirout.editor.v1.authoring.RelationProjectionDelta
 import skirout.editor.v1.authoring.UndoAuthoringCommitResponse
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.type_catalog.AuthoringRecord
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.kernel.v1.principal_id.PrincipalId
 import skirout.kernel.v1.resource_id.ResourceId
+import com.typewritermc.identity.PrincipalId as PrincipalKinds
 
 /**
  * Accepts edits when their original expected facts still hold, and remembers what each commit changed. A committed
@@ -34,6 +41,17 @@ interface AuthoringRepository {
         edit: PreparedEdit,
         attempt: EditAttempt,
     ): CommitPreparedEditResponse
+
+    /**
+     * Saves the value [request] gives for the one field its event names, as the user [attempt] was made for, when
+     * [standing] allows it. The edit is made here, so the caller decides no other part of it. An ask that was saved before
+     * answers with that commit, whatever its value and its standing are now.
+     */
+    suspend fun commitField(
+        request: CommitFieldEditRequest,
+        attempt: EditAttempt,
+        standing: FieldEditStanding,
+    ): CommitFieldEditResponse
 
     /** Reverses [commit] as a new commit, or says what stands in the way. */
     suspend fun undo(
@@ -59,7 +77,7 @@ interface AuthoringRepository {
     ): List<AuthoringCommit>
 }
 
-/** One save attempt of a verified caller. [request] is the digest of the whole request, so a resend proves itself. */
+/** One save attempt of a verified caller. [request] is the digest of what the caller asked, so a resend proves itself. */
 class EditAttempt private constructor(
     val actor: AuthoringActor,
     val key: SubmissionKey,
@@ -87,11 +105,47 @@ class EditAttempt private constructor(
                         principal = caller,
                         initiatedBy = submission.initiatedBy,
                         participants = submission.participants,
+                        filled = null,
                     ),
                 key = SubmissionKey(submission.key),
                 window = submission.window,
                 reply = submission.reply,
                 request = request,
+            )
+        }
+
+        /**
+         * The attempt of the user [fill] names, whom [service] proved. Only the transport may name the service, and only
+         * the realm's host may be it. The attempt is named by what the user asked and not by the value, so an ask that is
+         * sent again with another value is a resend. Throws [IllegalArgumentException] for a blank user or engine, for an
+         * event without a type, and for a key no client may send.
+         */
+        fun filling(
+            service: PrincipalId,
+            fill: CommitFieldEditRequest,
+        ): EditAttempt {
+            require(fill.user.isNotBlank()) { "A filled field needs the user it is filled for." }
+            require(fill.engine.value.isNotBlank()) { "A filled field needs the engine that gave its value." }
+            val event = requireNotNull(fill.ask.event as? DataValue.NamedWrapper) { "A filled field needs the event that asked for it." }
+            return EditAttempt(
+                actor =
+                    AuthoringActor(
+                        principal = PrincipalId(kind = PrincipalKinds.USER, id = fill.user),
+                        initiatedBy = null,
+                        participants = emptyList(),
+                        filled =
+                            FieldFill(
+                                service = service,
+                                engine = fill.engine,
+                                event =
+                                    event.value.actualType.definition
+                                        .requireValid(),
+                            ),
+                    ),
+                key = SubmissionKey(fill.ask.key),
+                window = fill.ask.basis.window,
+                reply = AuthoringScope.ResourcesWrapper(emptyList()),
+                request = fill.ask.digest(),
             )
         }
     }

@@ -112,6 +112,51 @@ DEFINE FUNCTION OVERWRITE fn::service::engine_view($engine: object) -> object {
     };
 };
 
+-- What the host of one service should run. A Realm host also learns every engine attached to its
+-- Realm with the service that runs it and that service's name. An engine whose service left the organization is not listed.
+DEFINE FUNCTION OVERWRITE fn::service::desired_execution($service: record<service>) -> object {
+    LET $host = array::first(SELECT * FROM service_host WHERE service_id = $service);
+    LET $realm = array::first(SELECT * FROM realm_instance WHERE owner_host_id = $host.id);
+    LET $engine = array::first(SELECT * FROM engine_instance WHERE owner_host_id = $host.id);
+    RETURN {
+        host: $host,
+        realm: IF $realm != NONE { fn::service::realm_view($realm) } ELSE { NONE },
+        engine: IF $engine != NONE { fn::service::engine_view($engine) } ELSE { NONE },
+        engines_revision: $realm.engines_revision,
+        attached_engines: (
+            SELECT
+                id AS engine_id,
+                owner_host_id.service_id AS service_id,
+                owner_host_id.service_id.name AS name
+            FROM engine_instance
+            WHERE realm_id = $realm.id
+                AND owner_host_id.service_id.organization = $service.organization
+            ORDER BY engine_id
+        ),
+    };
+} PERMISSIONS NONE;
+
+-- Records that the engines of these Realms changed. Returns the services that host the Realms,
+-- which must be told.
+DEFINE FUNCTION OVERWRITE fn::service::engines_changed(
+    $realms: array<record<realm_instance>>
+) -> array<record<service>> {
+    FOR $realm IN $realms {
+        UPDATE $realm SET engines_revision += 1;
+    };
+    RETURN array::distinct(SELECT VALUE owner_host_id.service_id FROM $realms);
+} PERMISSIONS NONE;
+
+-- Records that the engine of this service appeared or disappeared with the service's organization,
+-- or goes by another name.
+DEFINE FUNCTION OVERWRITE fn::service::service_engine_changed(
+    $service: record<service>
+) -> array<record<service>> {
+    LET $realms = SELECT VALUE realm_id FROM engine_instance
+        WHERE owner_host_id.service_id = $service;
+    RETURN fn::service::engines_changed($realms);
+} PERMISSIONS NONE;
+
 -- Replaces a host's complete desired assignment under its configuration revision.
 -- Child revisions advance only for changed assignments. Every accepted configuration advances
 -- the host and desired topology revisions, even if its selected children are unchanged.
@@ -177,6 +222,11 @@ DEFINE FUNCTION OVERWRITE fn::service::configure_host(
             engine: IF $current_engine != NONE { fn::service::engine_view($current_engine) } ELSE { NONE },
             removed_realm: NONE,
             removed_engine: NONE,
+            realm_services: IF $current_engine != NONE {
+                [$current_engine.realm_id.owner_host_id.service_id]
+            } ELSE {
+                []
+            },
         }
     };
     IF $has_realm AND !$host.can_host_realm {
@@ -261,6 +311,14 @@ DEFINE FUNCTION OVERWRITE fn::service::configure_host(
         NONE
     };
 
+    LET $attached_before = IF $current_engine != NONE { [$current_engine.realm_id] } ELSE { [] };
+    LET $attached_after = IF $has_engine { [$assigned_realm.id] } ELSE { [] };
+    LET $realm_services = IF $attached_before = $attached_after {
+        []
+    } ELSE {
+        fn::service::engines_changed(array::concat($attached_before, $attached_after))
+    };
+
     LET $removed_engine = IF !$has_engine AND $current_engine != NONE {
         $current_engine.id
     } ELSE {
@@ -300,6 +358,7 @@ DEFINE FUNCTION OVERWRITE fn::service::configure_host(
         ),
         removed_realm: $removed_realm,
         removed_engine: $removed_engine,
+        realm_services: $realm_services,
     };
     RETURN $result;
 } PERMISSIONS NONE;

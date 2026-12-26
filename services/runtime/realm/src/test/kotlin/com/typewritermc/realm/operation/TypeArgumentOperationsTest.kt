@@ -2,11 +2,15 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
+import com.typewritermc.formula.VarComputedDefinition
+import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.realm.authoring.location
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.linkOrNull
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.value
+import com.typewritermc.types.named
+import com.typewritermc.types.namedUse
 import com.typewritermc.types.of
 import com.typewritermc.types.record
 import com.typewritermc.types.use
@@ -20,7 +24,10 @@ import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring.LinkRepairIntent
 import skirout.editor.v1.authoring.PreviewTypeArgumentChangeResponse
+import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.kernel.v1.resource_id.ResourceId
 
@@ -62,6 +69,37 @@ val TypeArgumentOperationsTest by testSuite {
 
             realm.resources.getValue(container) shouldBe
                 containerRecord(CONTAINER_COIN, LIST_BUNDLE_COIN, BUNDLE_COIN, DataValue.UNFILLED)
+        }
+    }
+
+    test("a formula inside a plain Var is retagged for what it now reads, though the value around it stays as it is") {
+        fun prize(by: NamedTypeUse) =
+            DataValue.named(
+                givenVar(VarValueDefinition.id, BUNDLE_COIN.use, by),
+                DataValue.record(
+                    "value" to
+                        DataValue.named(
+                            BUNDLE_COIN,
+                            DataValue.record(
+                                "title" to
+                                    DataValue.named(
+                                        givenVar(VarComputedDefinition.id, ScalarKind.TEXT.use, by),
+                                        DataValue.record("formula" to DataValue.UNFILLED),
+                                    ),
+                                "value" to DataValue.named(COIN_USE, DataValue.record(emptyMap())),
+                            ),
+                        ),
+                ),
+            )
+        val fromGem = AuthoringRecord.of(TypeSelection.of(GIFT.namedUse(listOf(GEM_USE.use))), mapOf("prize" to prize(GEM_USE)))
+        val toCoin = TypeSelection.of(GIFT.namedUse(listOf(COIN_USE.use)))
+        RealmFixture.of(GIFT_CATALOG, mapOf(gift to fromGem)).use { realm ->
+            val preview = realm.preview(gift, toCoin).shouldBeReady()
+            preview.clearedLocations shouldBe emptyList()
+
+            realm.commit(realm.prepare(preview).shouldBePrepared()).shouldBeCommitted()
+
+            realm.resources.getValue(gift) shouldBe AuthoringRecord.of(toCoin, mapOf("prize" to prize(COIN_USE)))
         }
     }
 

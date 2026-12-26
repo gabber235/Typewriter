@@ -15,11 +15,13 @@ import com.typewritermc.events.configuration
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
 import com.typewritermc.extensions.basic.events.ShowMessageAction
+import com.typewritermc.extensions.basic.events.UsePlayerNameAction
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
 import com.typewritermc.presentation.PresentationInsets
 import com.typewritermc.presentation.Spacing
+import com.typewritermc.presentation.boundPath
 import com.typewritermc.presentation.emit
 import com.typewritermc.presentation.plainValue
 import com.typewritermc.presentation.resourceHeading
@@ -64,12 +66,13 @@ object SimpleMessageActionEntryInspector : Authoring {
             )
             val text = message.input.plainValue()
             showIf({ text.isPlain }) {
-                val capture = text.capture(context.read(EditorContext.targetName))
-                val show = emit(ShowMessageAction(player = context.read(EditorContext.targetProtagonist), text = text.value))
+                val player = context.read(EditorContext.targetProtagonist)
+                val useName = emit(UsePlayerNameAction(player = player, into = message.input.boundPath()))
+                val show = emit(ShowMessageAction(player = player, text = text.value))
                 val gap = Spacing(8.0)
                 padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
                     wrap(spacing = gap, runSpacing = gap) {
-                        button(label = literal("Use player name"), action = capture)
+                        button(label = literal("Use player name"), action = useName)
                         button(label = literal("Show to player"), action = show)
                     }
                 }

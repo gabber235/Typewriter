@@ -32,10 +32,12 @@ detekt {
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
     exclude { it.file.invariantSeparatorsPath.contains("/skirout/") }
     exclude { it.file.invariantSeparatorsPath.contains("/generated/ksp/") }
+    exclude { it.file.invariantSeparatorsPath.contains("/generated/minecraft/") }
 }
 tasks.withType<dev.detekt.gradle.DetektCreateBaselineTask>().configureEach {
     exclude { it.file.invariantSeparatorsPath.contains("/skirout/") }
     exclude { it.file.invariantSeparatorsPath.contains("/generated/ksp/") }
+    exclude { it.file.invariantSeparatorsPath.contains("/generated/minecraft/") }
 }
 
 // Rules that need type resolution, such as LongParameterList, run only in detektMain, so check runs it.
@@ -46,6 +48,7 @@ ktlint {
     filter {
         exclude { it.file.invariantSeparatorsPath.contains("/skirout/") }
         exclude { it.file.invariantSeparatorsPath.contains("/generated/ksp/") }
+        exclude { it.file.invariantSeparatorsPath.contains("/generated/minecraft/") }
     }
 }
 

@@ -3,16 +3,22 @@ package com.typewritermc.engine.stored
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.ledger
+import com.typewritermc.protocol.transport.generated.TRANSPORT_LIMITS
+import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.stored.EvaluatedWrite
 import com.typewritermc.stored.GuardedWrite
+import com.typewritermc.stored.LARGEST_REPORT_BYTES
+import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
 import okio.ByteString.Companion.toByteString
+import skirout.editor.v1.stored.KeptCall
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
 
 internal fun StoredCodec.capture(
@@ -56,16 +62,21 @@ internal fun StoredCodec.capture(
                         is StoredOwner.Unknown -> error("Unknown owner")
                     }
                 }.distinct()
-    val submission =
-        StoredSubmission(
-            engine = "",
-            epoch = "",
-            sequence = 0,
-            lifetimes = owners.map { owner -> StoredLifetime(owner = owner, token = view.lifetimes.getValue(owner)) },
-            call = call,
-            run = run.id,
-        )
-    return EncodedStoredCall(StoredSubmission.serializer.toBytes(submission).toByteArray(), guarded)
+    val lifetimes = owners.map { owner -> StoredLifetime(owner = owner, token = view.lifetimes.getValue(owner)) }
+
+    fun payload(submitted: SubmittedCall): ByteArray {
+        val submission = StoredSubmission(engine = "", epoch = "", sequence = 0, lifetimes = lifetimes, call = submitted, run = run.id)
+        return StoredSubmission.serializer.toBytes(submission).toByteArray()
+    }
+    val sent = payload(SubmittedCall.SentWrapper(call))
+    if (sent.size <= MAX_CALL_BYTES) return EncodedStoredCall(sent, guarded)
+    // The transport never sends a larger request, and one that waits for it would hold up every write after it. Only what
+    // a server says of itself may be larger, since a write that anyone's play causes has no reason to be.
+    result.refusal?.let { throw CaptureRefused(it.message) }
+    val report = DataValue.serializer.toBytes(call).toByteArray()
+    if (!result.changes.values.all { it is ServerReport } || report.size > LARGEST_REPORT_BYTES) throw CaptureRefused(CALL_TOO_LARGE)
+    val kept = KeptCall(digest = ArtifactDigest.sha256(report).value, size = report.size.toLong())
+    return EncodedStoredCall(payload(SubmittedCall.KeptWrapper(kept)), guarded, kept = report)
 }
 
 /** Rebuild the overlay in submission order. A previous lifetime can never predict a value after a wipe. */
@@ -81,26 +92,66 @@ internal fun StoredCodec.predicted(
     for (entry in pending) {
         val submission = StoredSubmission.serializer.fromBytes(entry.payload.toByteString())
         if (!submission.belongsTo(view)) continue
+        // A report the realm keeps apart is not here to read. It shows once the realm stored it.
+        val call = (submission.call as? SubmittedCall.SentWrapper)?.value ?: continue
         var waiting = false
         val ledger =
             evaluation(rows, WriteRun(submission.run, entry.admitted), published) { place ->
                 read(place)
                 if (unresolved.overlaps(place)) waiting = true
             }
-        val result = prediction(submission.call, ledger) ?: continue
+        val result = prediction(call, ledger) ?: continue
         if (waiting) {
             result.changes.keys.mapTo(unresolved) { wire(it) }
             continue
         }
-        result.changes.forEach { (place, record) ->
-            if (record == null) {
-                rows.remove(wire(place))
-            } else {
-                rows[wire(place)] = encodeRow(published?.execution, place, record)
-            }
-        }
+        applyPrediction(rows, result, published)
     }
     return rows
+}
+
+/**
+ * [predicted] while the engine has no publication yet, for the writes a run before this one left waiting. It ends at the
+ * first write that needs a publication, because nobody can tell yet what the ones after that would find.
+ */
+internal fun StoredCodec.predictedUnpublished(
+    view: StoredView,
+    pending: List<QueuedSubmission>,
+    unresolved: MutableSet<StoredPlace> = view.pending.toMutableSet(),
+    read: (StoredPlace) -> Unit = {},
+): Map<StoredPlace, DataValue> = predicted(view, pending.takeWhile { readableUnpublished(it) }, published = null, unresolved, read)
+
+/** Whether [entry] names nothing published. A report the realm keeps apart never does. */
+private fun StoredCodec.readableUnpublished(entry: QueuedSubmission): Boolean {
+    val call = StoredSubmission.serializer.fromBytes(entry.payload.toByteString()).call
+    if (call is SubmittedCall.KeptWrapper) return true
+    if (call !is SubmittedCall.SentWrapper) return false
+    try {
+        return !namesPublished(call.value)
+    } catch (_: IllegalArgumentException) {
+        return false
+    } catch (_: IllegalStateException) {
+        // An earlier deployment wrote it with a type this one does not have.
+        return false
+    }
+}
+
+/** Whether [call] was given published content, so only a publication can tell what it does. */
+internal fun StoredCodec.namesPublished(call: DataValue): Boolean =
+    inputs(call).let { it.resources.isNotEmpty() || it.changes.isNotEmpty() }
+
+private fun StoredCodec.applyPrediction(
+    rows: MutableMap<StoredPlace, DataValue>,
+    result: EvaluatedWrite,
+    published: PublishedValues?,
+) {
+    result.changes.forEach { (place, record) ->
+        if (record == null) {
+            rows.remove(wire(place))
+        } else {
+            rows[wire(place)] = encodeRow(published?.execution, place, record)
+        }
+    }
 }
 
 private fun Set<StoredPlace>.overlaps(place: StoredPlace) = any { covers(it, place) || covers(place, it) }
@@ -131,3 +182,8 @@ private fun StoredCodec.prediction(
 }
 
 private fun StoredSubmission.belongsTo(view: StoredView) = lifetimes.all { view.lifetimes[it.owner] == it.token }
+
+/** What one request carries, less the engine, epoch and sequence the transport adds when it sends the call. */
+private val MAX_CALL_BYTES = TRANSPORT_LIMITS.requestMaxBytes - 1_024
+
+internal const val CALL_TOO_LARGE = "The stored write is too large to send to the realm"

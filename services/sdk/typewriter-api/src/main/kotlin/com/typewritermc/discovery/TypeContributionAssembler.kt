@@ -165,6 +165,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
     val collectedDynamics = collectDynamics(dynamics, declarations)
     val assembledDeclarations = standardDeclarations + declarations.map { it.withBinds(collectedDynamics.bound) }
     val rawDefinitions = assembledDeclarations.map(OwnedTypeDeclaration::definition)
+    val allPresentations = presentations + reportedPickers(collectedDynamics.reported, declarations, presentations)
     val declarationGroups = assembledDeclarations.groupBy { it.definition.id }
     val rawIndex = declarationGroups.mapNotNull { (id, owned) -> owned.singleOrNull()?.definition?.let { id to it } }.toMap()
     val duplicateDiagnostics =
@@ -191,7 +192,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
         }
     val symbolicDiagnostics =
         rawIndex.values.flatMap { definition -> definition.templateFields(rawIndex).diagnostics }
-    val providerRegistry = ImmutableOwnedProviderRegistry(configurations, presentations, nativeBindings, checks, dynamics, formulas)
+    val providerRegistry = ImmutableOwnedProviderRegistry(configurations, allPresentations, nativeBindings, checks, dynamics, formulas)
     val structural = DefaultCheckedCatalog(context.generation, rawDefinitions, quarantine = reservedDiagnostics)
     val resourceTypes = assembledDeclarations.filter { it.searchKey != null }.mapTo(linkedSetOf()) { it.definition.id }
     val publishedRelations = (relations + context.relations).distinctBy(RelationContract::id)
@@ -218,7 +219,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
             presentationTyping,
             resourceTypes,
             publishedRelations.ownershipEndpoints(),
-        ).collect(presentations, assembledDeclarations, nativeBindings)
+        ).collect(allPresentations, assembledDeclarations, nativeBindings)
     val directFailures =
         configurationFailures.map { it.diagnostic } +
             duplicateDiagnostics + reservedDiagnostics + symbolicDiagnostics + ruleDiagnostics + defaults.diagnostics +
@@ -288,7 +289,7 @@ fun CatalogContributions.assemble(context: CatalogAssemblyContext): CatalogAssem
             )
         }
     val publishedPresentations =
-        presentations.filter { owned ->
+        allPresentations.filter { owned ->
             when (val target = owned.descriptor.target) {
                 is PresentationTarget.NamedWrapper -> checked.isReady(target.value)
                 is PresentationTarget.RepresentationWrapper -> true

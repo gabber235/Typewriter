@@ -5,6 +5,7 @@ import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.record
+import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.misfiledDeclarations
@@ -46,6 +47,8 @@ sealed interface Replay {
         val removed: Set<ResourceId>,
         /** The links each deletion read, which decide what it cascades to or is restricted by. */
         val deletionReads: Set<LinksRead>,
+        /** What the edit said its creator left alone in each formula they changed. */
+        val stated: Map<ValueLocation, StoredFormula> = emptyMap(),
     ) : Replay
 }
 
@@ -105,8 +108,9 @@ class AuthoringMutationPlanner<V : AuthoringBaseline<V>>(
             delete(staged, removed, emptied, RelationValueSynchronizer(staged.view.catalog.checked, contracts), problems)
             if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
+        val stated = statedFormulas(staged.records)
         normalize(staged.records, saved.resources)
-        return settle(staged, removed, repairs)
+        return settle(staged, removed, repairs, stated)
     }
 
     /**
@@ -125,11 +129,22 @@ class AuthoringMutationPlanner<V : AuthoringBaseline<V>>(
         return settle(staged, gone.toMutableSet(), repairs)
     }
 
+    /** What the changed [records] state of their formulas, which only the edit holds: normalizing drops it. */
+    private fun statedFormulas(records: Map<ResourceId, AuthoringRecord>): Map<ValueLocation, StoredFormula> =
+        buildMap {
+            records.forEach { (id, record) ->
+                val before = saved.resources[id]
+                if (before == null || record === before) return@forEach
+                record.statedFormulas(before).forEach { (path, formula) -> put(ValueLocation(resource = id, path = path), formula) }
+            }
+        }
+
     /** Finishes what is [staged] with what the realm owns in it. */
     private fun settle(
         staged: StagedRecords<V>,
         removed: MutableSet<ResourceId>,
         repairs: List<EditIntent>,
+        stated: Map<ValueLocation, StoredFormula> = emptyMap(),
     ): Replay {
         val latestResources = saved.resources
         val resources = staged.records
@@ -139,7 +154,8 @@ class AuthoringMutationPlanner<V : AuthoringBaseline<V>>(
             if (problems.isNotEmpty()) return Replay.Refused(problems)
         }
         dropUnreachableTypes(resources, latestResources)
-        return Replay.Replayed(resources.filter { (id, value) -> latestResources[id] != value }, removed, deletionReads.toSet())
+        val changed = resources.filter { (id, value) -> latestResources[id] != value }
+        return Replay.Replayed(changed, removed, deletionReads.toSet(), stated)
     }
 
     /**

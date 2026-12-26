@@ -1,8 +1,15 @@
+@file:OptIn(GeneratedSdkApi::class)
+
 package com.typewritermc.formula.eval
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.CompletenessResult
+import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.authoring.boundPath
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFailure
@@ -38,12 +45,14 @@ import com.typewritermc.formula.testing.routeUse
 import com.typewritermc.formula.testing.stageUse
 import com.typewritermc.formula.testing.valuesResolving
 import com.typewritermc.types.NativeBinding
+import com.typewritermc.types.NativeBindingException
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.member
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.nullable
+import com.typewritermc.types.record
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -51,7 +60,9 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 val NativeBindingRegistryTest by testSuite {
@@ -168,6 +179,37 @@ val NativeBindingRegistryTest by testSuite {
         val range = binding(use) as NativeBinding<IntRange>
         val complete = checkedUse(use).complete(range.encode(2..5)).shouldBeInstanceOf<CompletenessResult.Complete>()
         range.decode(complete.value) shouldBe 2..5
+    }
+
+    test("a bound path stores and reads back the field it names, and holds no field of another type or no field at all") {
+        val text = ScalarKind.TEXT.use
+        val use = StandardTypes.BoundPath.id.use(listOf(text))
+        val field = ValueLocation.of(ResourceId(value = "quest"), ValuePath.root.field("name"))
+
+        @Suppress("UNCHECKED_CAST")
+        val path = binding(use) as NativeBinding<BoundPath<*>>
+
+        fun decoded(value: DataValue) = path.decode(checkedUse(use).complete(value).shouldBeInstanceOf<CompletenessResult.Complete>().value)
+        val stored = path.encode(boundPath<String>(field, text))
+        decoded(stored) shouldBe boundPath<String>(field, text)
+
+        shouldThrow<NativeBindingException> { path.encode(boundPath<Gold>(field, gold)) }.code shouldBe "wrong_field_type"
+        val name = checkNotNull(use.named)
+        stored shouldBe DataValue.named(name, DataValue.ValueLocationWrapper(field))
+        val whole = DataValue.named(name, DataValue.ValueLocationWrapper(ValueLocation.of(ResourceId(value = "quest"))))
+        shouldThrow<NativeBindingException> { decoded(whole) }.code shouldBe "invalid_location"
+        val written = DataValue.named(name, DataValue.StringValueWrapper(ValueLocation.serializer.toJsonCode(field)))
+        checkedUse(use).complete(written).shouldBeInstanceOf<CompletenessResult.Invalid>()
+    }
+
+    test("a bound path reaches a formula and comes back as the same field") {
+        val use = StandardTypes.BoundPath.id.use(listOf(ScalarKind.TEXT.use))
+        val field = ValueLocation.of(ResourceId(value = "quest"), ValuePath.root.field("name"))
+
+        val value = binding(use).toValueAny(boundPath<String>(field, ScalarKind.TEXT.use), plain)
+
+        value shouldBe NamedValue(use, field)
+        binding(use).fromValueAny(value, plain) shouldBe boundPath<String>(field, ScalarKind.TEXT.use)
     }
 
     test("a Box of IntRange gives Kotlin an IntRange in x") {

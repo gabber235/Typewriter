@@ -179,10 +179,10 @@ internal data object AudienceParents : Query<EngineState, Map<ResourceIdentity<*
 
 @Rule
 suspend fun Added<InAudience>.enter(entry: Candidate<TriggerAudienceEntry>) {
-    if (because == Because.Value || entry.fireOnJoin()) entry.onEnter().fire(entry.context, entry.subject)
+    if (because == Because.Value || entry.fireOnJoin()) entry.fire(entry.onEnter())
 }
 
 @Rule
 suspend fun Removed<InAudience>.leave(entry: Candidate<TriggerAudienceEntry>) {
-    if (because == Because.Value) entry.onExit().fire(entry.context, entry.subject)
+    if (because == Because.Value) entry.fire(entry.onExit())
 }

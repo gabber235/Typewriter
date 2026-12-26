@@ -26,11 +26,15 @@ import java.util.logging.Logger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** A serialized StoredSubmission with engine, epoch and sequence left for the transport to fill. */
+/**
+ * A serialized StoredSubmission with engine, epoch and sequence left for the transport to fill. One too large for a message
+ * names [kept] by its digest, which the realm's artifact storage must hold before the submission is admitted.
+ */
 data class EncodedStoredCall(
     val payload: ByteArray,
     val guarded: Boolean,
     val retained: AutoCloseable? = null,
+    val kept: ByteArray? = null,
 ) : AutoCloseable {
     override fun close() {
         retained?.close()

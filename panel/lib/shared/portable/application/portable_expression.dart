@@ -47,11 +47,16 @@ final class PortableExpressionBinding {
   const PortableExpressionBinding({
     required this.value,
     this.location,
+    this.savedAt,
     this.schema,
   });
 
   final skir.DataValue value;
   final skir.ValueLocation? location;
+
+  /// Where the value is saved that this one is a separate draft of. Only an
+  /// event that fills a field names it: reads and writes stay in the draft.
+  final skir.ValueLocation? savedAt;
   final PortablePresentationBindingSchema? schema;
 }
 
@@ -180,6 +185,7 @@ final class PortableExpressionEvaluator {
         ),
         skir.ExpressionNode_orElseWrapper(:final value) => _orElse(value),
         skir.ExpressionNode_callWrapper(:final value) => _call(value),
+        skir.ExpressionNode_boundPathWrapper(:final value) => _boundPath(value),
         skir.ExpressionNode_lambdaWrapper() => _fail(
           skir.PortableFailures.illTypedArgument,
           "A lambda is only an argument of a lambda parameter.",
@@ -264,6 +270,25 @@ final class PortableExpressionEvaluator {
       _fail(skir.PortableFailures.invalidExpressionLocal);
     }
     return _frames[frameIndex][reference.slot];
+  }
+
+  /// Names the place of an input without reading it, so an empty field has a
+  /// place too. Only a field of a saved resource has one.
+  _Evaluation _boundPath(skir.BoundPathExpression expression) {
+    final input = expression.input;
+    final binding =
+        _bindings[input.binding] ??
+        _fail(
+          skir.PortableFailures.unknownExpressionBinding,
+          "Unknown expression binding ${input.binding.value}.",
+        );
+    final location = _below(
+      binding.location ?? binding.savedAt,
+      input.path.segments,
+    );
+    return location == null || location.path.segments.isEmpty
+        ? const _Unavailable([])
+        : _Available(location.toBoundPath(_closeType(expression.type)));
   }
 
   /// Projects a path from a computed value. Its source has no authored

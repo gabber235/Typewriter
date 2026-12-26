@@ -79,6 +79,8 @@ val FormulaCheckerTest by testSuite {
         row("\"Total: \${1 + 2}\"", string, type(string)),
         row("\"Maybe: \${maybe}\"", string, type(string)),
         row("\"Total: \${missing}\"", string, problem("formula_unknown_name")),
+        row("\"a\".contains(\"\${missing}\")", boolean, problem("formula_unknown_name")), // the hole fails, not the call
+        row("let count: Int = \"a\${1}\"\ncount", int, problem("formula_type_mismatch")),
         row("let f(n: Int) = f(n)\nf(1)", int, problem("formula_recursive_needs_result")),
         row("let f(n: Int): Int = f(n)\nf(1)", int, type(int)),
         row("Open", door, type(door)),

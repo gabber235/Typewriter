@@ -87,11 +87,11 @@ data class ConfigurationProblems(
         val fallback = reads.read(ConfigurationDefault(requireNotNull(sources.style.named), at)) ?: return missing(name)
         if (fallback.stored.second == DataValue.UNFILLED) return missing(name)
         val sites = reads.read(FormulasOf(at.resource, fallback.owner))
-        val site = sites.firstOrNull { it.holder == fallback.at } ?: return emptyList()
-        val checked =
-            reads.read(CheckFormula(site.at, fallback.owner))
-                ?: return listOf(ConfigurationProblem(name, "formula_computed_function", "A function needs a stored body."))
-        return checked.problems.map { ConfigurationProblem(name, it.code, it.message) }
+        return sites.readAt(fallback.at).flatMap { site ->
+            val checked = reads.read(CheckFormula(site.at, fallback.owner))
+            checked?.problems?.map { ConfigurationProblem(name, it.code, it.message) }
+                ?: listOf(ConfigurationProblem(name, "formula_computed_function", "A function needs a stored body."))
+        }
     }
 
     context(reads: QueryReads<ValueSource>)

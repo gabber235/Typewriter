@@ -239,6 +239,57 @@ final class FakeRealm {
   )?
   answerReadCollection;
 
+  /// Answers what a formula can read at its caret; by default nothing, since
+  /// only the Realm understands formulas.
+  Future<skir.CompleteFormulaResponse> Function(
+    skir.CompleteFormulaRequest request,
+  )?
+  answerCompleteFormula;
+
+  final _formulaCompletions = <skir.CompleteFormulaRequest>[];
+
+  /// Every formula completion the Realm was asked for, in order.
+  List<skir.CompleteFormulaRequest> get formulaCompletions =>
+      List.unmodifiable(_formulaCompletions);
+
+  /// Answers what a computation gives for a payload. Only the extension that
+  /// declares one knows, so by default asking fails.
+  Future<skir.ComputationResult> Function(
+    skir.CapabilityId capability,
+    skir.DataValue payload,
+  )?
+  answerComputation;
+
+  /// Answers how a saved formula reads now; by default as it is stored,
+  /// since only the Realm understands formulas.
+  Future<skir.DisplayFormulaResponse> Function(
+    skir.DisplayFormulaRequest request,
+  )?
+  answerDisplayFormula;
+
+  final _formulaDisplays = <skir.DisplayFormulaRequest>[];
+
+  /// Every formula the Realm was asked to display, in order.
+  List<skir.DisplayFormulaRequest> get formulaDisplays =>
+      List.unmodifiable(_formulaDisplays);
+
+  skir.DisplayFormulaResponse _storedDisplay(skir.ValueLocation at) =>
+      skir.DisplayFormulaResponse.createDisplay(
+        text: switch (document.read(at)) {
+          PortablePathValue(:final value) =>
+            value.authoredField("source")?.authoredString ?? "",
+          _ => "",
+        },
+        names: const [],
+      );
+
+  /// Answers what the text of a formula means; by default that it is right and
+  /// nothing more, since only the Realm understands formulas.
+  Future<skir.ExplainFormulaResponse> Function(
+    skir.ExplainFormulaRequest request,
+  )?
+  answerExplainFormula;
+
   final _collectionReads = <skir.ReadCollectionRequest>[];
 
   /// Every collection read the Realm received, in the order it received them.
@@ -277,7 +328,18 @@ final class FakeRealm {
   void remoteChange(void Function(AuthoringEdit edit) change) {
     final edit = AuthoringEdit.fromDocument(document);
     change(edit);
+    final before = document;
     serve(_observed(edit));
+    _remember(before, document, author: _someoneElse);
+  }
+
+  /// Saves the [value] a server gave for the field at [at] as a commit of this
+  /// user, the way the panel engine does, and returns the commit.
+  skir.AuthoringCommitId fill(skir.ValueLocation at, skir.DataValue value) {
+    final before = document;
+    serve(_observed(AuthoringEdit.fromDocument(before)..set(at, value)));
+    _remember(before, document);
+    return _history.last.commit.id;
   }
 
   var _observations = 0;
@@ -387,9 +449,155 @@ final class FakeRealm {
   /// The reply to a committed submission: the current saved state.
   skir.CommitPreparedEditResponse get _committedReply =>
       skir.CommitPreparedEditResponse.createCommitted(
-        commit: skir.AuthoringCommitId(value: "commit:${_committed.length}"),
+        commit: _history.last.commit.id,
         state: document.savedState,
       );
+
+  static final _author = skir.PrincipalId(kind: "user", id: "author");
+  static final _someoneElse = skir.PrincipalId(kind: "user", id: "other");
+
+  /// What the Realm remembers of its commits, oldest first.
+  final _history =
+      <
+        ({
+          AuthoringDocument before,
+          AuthoringDocument after,
+          skir.AuthoringCommit commit,
+        })
+      >[];
+
+  /// The commits an undo or redo reversed, in order.
+  List<skir.AuthoringCommitId> get undone => [
+    for (final remembered in _history) ?remembered.commit.undoes,
+  ];
+
+  void _remember(
+    AuthoringDocument before,
+    AuthoringDocument after, {
+    skir.PrincipalId? author,
+    skir.AuthoringCommitId? undoes,
+  }) {
+    final position = _history.length + 1;
+    _history.add((
+      before: before,
+      after: after,
+      commit: skir.AuthoringCommit(
+        id: skir.AuthoringCommitId(value: "commit:$position"),
+        position: position,
+        actor: skir.AuthoringActor(
+          principal: author ?? _author,
+          initiatedBy: null,
+          participants: const [],
+          filled: null,
+        ),
+        committedAt: DateTime.utc(2026),
+        changes: [
+          for (final id in {...before.entries.keys, ...after.entries.keys})
+            if (before.resource(id) != after.resource(id))
+              skir.SavedChange(
+                at: skir.ValueLocation(
+                  resource: id,
+                  path: skir.ValuePath(segments: const []),
+                ),
+                change: skir.SavedChangeKind.createResource(
+                  before: before.resource(id),
+                  after: after.resource(id),
+                ),
+              ),
+        ],
+        undoes: undoes,
+      ),
+    ));
+  }
+
+  skir.QueryAuthoringHistoryResponse _readHistory(
+    skir.QueryAuthoringHistoryRequest request,
+  ) => skir.QueryAuthoringHistoryResponse.wrapCommits(
+    _history.reversed
+        .map((remembered) => remembered.commit)
+        .where(
+          (commit) => switch (request.before) {
+            null => true,
+            final before => commit.position < before,
+          },
+        )
+        .take(request.limit)
+        .toList(),
+  );
+
+  /// Puts back each resource the commit changed with the links it held, and
+  /// refuses when one changed since. The Realm's own tests prove its finer
+  /// rules.
+  skir.UndoAuthoringCommitResponse _undo(
+    skir.UndoAuthoringCommitRequest request,
+  ) {
+    final (:before, :after, :commit) = _history.firstWhere(
+      (remembered) => remembered.commit.id == request.commit,
+    );
+    final saved = document;
+    final changed = {for (final change in commit.changes) change.at.resource};
+    final conflicts = [
+      for (final id in changed)
+        if (saved.resource(id) != after.resource(id))
+          skir.UndoConflict(
+            at: skir.ValueLocation(
+              resource: id,
+              path: skir.ValuePath(segments: const []),
+            ),
+            obstacle: skir.UndoObstacle.wrapChangedBy(_history.last.commit.id),
+          ),
+    ];
+    if (conflicts.isNotEmpty) {
+      return skir.UndoAuthoringCommitResponse.wrapUndoConflictError(conflicts);
+    }
+    bool touches(skir.LinkProjection link) =>
+        changed.contains(link.first) || changed.contains(link.second);
+    serve(
+      _withObservation(
+        saved.copyWith(
+          entries: {
+            for (final entry in saved.entries.values)
+              if (!changed.contains(entry.id)) entry.id: entry,
+            for (final id in changed) id: ?before.entry(id),
+          },
+          links: [
+            ...saved.links.whereNot(touches),
+            ...before.links.where(touches),
+          ],
+        ),
+      ),
+    );
+    _remember(saved, document, undoes: commit.id);
+    return skir.UndoAuthoringCommitResponse.createCommitted(
+      commit: _history.last.commit.id,
+      state: document.savedState,
+    );
+  }
+
+  /// The history boundary, for components composed without the panel; the
+  /// panel reaches it through [overrides].
+  late final RealmHistory history = RealmHistory(
+    author: () => _author,
+    read: (request) => _answer(() => _readHistory(request)),
+    undo: (request, {required resources}) => PreparedCommit(
+      id: request.submission.key,
+      label: "Undo in $name",
+      resources: {
+        for (final resource in resources)
+          (scope.organizationId, scope.realmId, resource),
+      },
+      replay: SubmissionReplay.identicalRequest,
+      send: () async {
+        final response = await _answer(() => _undo(request));
+        return response is skir.UndoAuthoringCommitResponse_committedWrapper
+            ? SubmissionResult.confirmed(response)
+            : SubmissionResult.rejected(
+                message: response.rejectionMessage,
+                response: response,
+              );
+      },
+    ),
+  );
 
   Future<skir.CommitPreparedEditResponse> _receive(
     skir.CommitPreparedEditRequest commit,
@@ -494,11 +702,39 @@ final class FakeRealm {
         _answer(() => document.prepareStep(step)),
     invokeCommand: ({required capabilityId, required payload}) async =>
         throw StateError("The Realm double runs no commands"),
+    compute:
+        ({
+          required capabilityId,
+          required payload,
+          required expectedResultType,
+        }) async =>
+            await answerComputation?.call(capabilityId, payload) ??
+            (throw StateError("The Realm double computes nothing")),
     readCollection: (request) {
       _collectionReads.add(request);
       return answerReadCollection?.call(request) ??
           _answer(() => readCollection(request));
     },
+    completeFormula: (request) {
+      _formulaCompletions.add(request);
+      return answerCompleteFormula?.call(request) ??
+          _answer(
+            () =>
+                skir.CompleteFormulaResponse.createCompletions(items: const []),
+          );
+    },
+    displayFormula: (request) {
+      _formulaDisplays.add(request);
+      return answerDisplayFormula?.call(request) ??
+          _answer(() => _storedDisplay(request.at));
+    },
+    explainFormula: (request) =>
+        answerExplainFormula?.call(request) ??
+        _answer(
+          () => skir.ExplainFormulaResponse.wrapExplanation(
+            skir.FormulaExplanation.defaultInstance,
+          ),
+        ),
     watchSearch: (request) =>
         answerWatchSearch?.call(request) ??
         Stream.error(StateError("The Realm double has no search")),
@@ -586,6 +822,10 @@ final class FakeRealm {
       (ref, requested) =>
           _serve(requested.organizationId, requested.realmId, persistence),
     ),
+    realmHistoryProvider.overrideWith(
+      (ref, requested) =>
+          _serve(requested.organizationId, requested.realmId, history),
+    ),
     authoredResourceCommandsProvider.overrideWith(
       (ref, requested) =>
           _serve(requested.organizationId, requested.realmId, commands),
@@ -644,6 +884,7 @@ final class RealmSave {
       ),
       _ => saved,
     };
+    _realm._remember(_realm.document, document);
     if (observed) {
       _realm.serve(document);
     } else {
@@ -684,11 +925,12 @@ final class RealmSave {
   }
 
   void _keep() {
-    _realm._observation = AsyncData(
-      _realm._observed(
-        AuthoringEdit.fromDocument(_realm.document)..applyPrepared(edit),
-      ),
+    final document = _realm._observed(
+      AuthoringEdit.fromDocument(_realm.document)..applyPrepared(edit),
     );
+    _realm
+      .._remember(_realm.document, document)
+      .._observation = AsyncData(document);
   }
 }
 

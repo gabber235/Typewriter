@@ -1,17 +1,29 @@
 package com.typewritermc.discovery
 
 import com.typewritermc.authoring.DraftBinding
+import com.typewritermc.authoring.FieldPath
 import com.typewritermc.checking.DraftType
 import com.typewritermc.formula.BindBuilder
 import com.typewritermc.formula.BindParameter
 import com.typewritermc.formula.DynamicBuilder
 import com.typewritermc.formula.Dynamics
+import com.typewritermc.formula.OutputsBuilder
+import com.typewritermc.identity.Engine
+import com.typewritermc.stored.Reported
+import com.typewritermc.stored.ReportedChoices
 import com.typewritermc.types.catalog.BindKey
+import com.typewritermc.types.toTemplate
+import skirout.editor.v1.type_catalog.PathSegment
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeTemplate
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.reflect.KClass
+import kotlin.reflect.KProperty1
 
 /**
  * One registered hook. It matches like any check subject, so a hook on a parent contract runs for its subtypes in
@@ -50,20 +62,31 @@ data class DynamicRegistrationFailure(
 )
 
 /**
- * What every dynamic provider registered when the extension loaded: its hooks and binds, and the failures load found
- * among them, each of which dropped a provider or one of its binds unless its code says the bind stays. The realm and
- * every engine hold the same collection for one catalog generation.
+ * What every dynamic provider registered when the extension loaded: its hooks, its binds, what it said about chains,
+ * about what servers report and about the values formulas write out, and the failures load found among them, each of
+ * which dropped a provider or one of its registrations unless its code says it stays. The realm and every engine hold the same collection for one catalog generation.
  */
 class CollectedDynamics internal constructor(
     val hooks: List<DynamicHook>,
     val binds: List<BindHook>,
+    val chains: ChainDeclarations,
+    val reported: ReportedKeys,
+    val literals: LiteralNames,
     val failures: List<DynamicRegistrationFailure>,
 ) {
     /** The type parameters some bind computes. */
     internal val bound: Set<BindKey> get() = binds.mapTo(linkedSetOf()) { it.key }
 
     companion object {
-        val NONE = CollectedDynamics(emptyList(), emptyList(), emptyList())
+        val NONE =
+            CollectedDynamics(
+                emptyList(),
+                emptyList(),
+                ChainDeclarations.NONE,
+                ReportedKeys.NONE,
+                LiteralNames.NONE,
+                emptyList(),
+            )
     }
 }
 
@@ -71,7 +94,9 @@ class CollectedDynamics internal constructor(
  * Runs the registration of every provider in [dynamics]. A bind must name a parameter of a type its own artifact
  * declares among [declarations]; load drops any other bind. A bind matches exactly the type its parameter belongs to.
  * Two binds of one parameter are reported against each provider as duplicate_bind and both stay, so the parameter stays
- * computed and each resource of the type shows the conflict.
+ * computed and each resource of the type shows the conflict. Load also drops what a provider says about chains of a type
+ * another artifact declares, an output whose name the same links already give, and what [ReportedCollection] and
+ * [LiteralCollection] refuse.
  */
 internal fun collectDynamics(
     dynamics: List<OwnedDynamic>,
@@ -80,9 +105,12 @@ internal fun collectDynamics(
     val declared = declarations.groupBy { it.definition.id }
     val hooks = mutableListOf<DynamicHook>()
     val binds = mutableListOf<Pair<OwnedDynamic, BindHook>>()
+    val chains = ChainCollection(declared)
+    val reported = ReportedCollection(declarations)
+    val literals = LiteralCollection(declarations)
     val failures = mutableListOf<DynamicRegistrationFailure>()
     dynamics.forEach { owned ->
-        val collector = DynamicCollector(owned)
+        val collector = DynamicCollector(owned, declared)
         runExtension({
             owned.provider.run { collector.register() }
             hooks += collector.hooks
@@ -92,6 +120,9 @@ internal fun collectDynamics(
                     else -> failures += rejection
                 }
             }
+            chains.add(owned, collector.chains)
+            reported.add(owned, collector.reported)
+            literals.add(owned, collector.literals)
         }) { failure -> failures += DynamicRegistrationFailure(owned, "dynamic_registration_failed", failure) }
     }
     binds.groupBy { (_, bind) -> bind.key }.values.filter { it.size > 1 }.forEach { duplicates ->
@@ -100,7 +131,15 @@ internal fun collectDynamics(
             failures += DynamicRegistrationFailure(owned, "duplicate_bind", IllegalStateException(message))
         }
     }
-    return CollectedDynamics(hooks, binds.map { (_, bind) -> bind }, failures)
+    val collected = chains.collect(failures)
+    return CollectedDynamics(
+        hooks,
+        binds.map { (_, bind) -> bind },
+        collected,
+        reported.collect(failures),
+        literals.collect(failures),
+        failures,
+    )
 }
 
 /** [declaration] with every parameter some bind in [bound] computes marked derived. */
@@ -138,9 +177,19 @@ private fun BindHook.rejection(
 
 private class DynamicCollector(
     private val owned: OwnedDynamic,
+    private val declared: Map<TypeDefinitionId, List<OwnedTypeDeclaration>>,
 ) : Dynamics {
     val hooks = mutableListOf<DynamicHook>()
     val binds = mutableListOf<BindHook>()
+    private val relations = linkedSetOf<RelationId>()
+    private val beginnings = linkedSetOf<TypeDefinitionId>()
+    private val links = mutableListOf<LinkDeclaration>()
+
+    private val refusals = linkedSetOf<LinkField>()
+    val reported = ReportedRegistrations()
+    val literals = mutableListOf<LiteralRegistration>()
+
+    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, refusals)
 
     override fun <D> each(
         type: DraftType<D>,
@@ -163,5 +212,112 @@ private class DynamicCollector(
     ) {
         val key = parameter.key
         binds += BindHook(owned.ruleOrigin, key) { binding -> bind(parameter.draft.bind(binding)) }
+    }
+
+    override fun chains(relation: RelationId) {
+        relations += relation
+    }
+
+    override fun begins(definition: TypeDefinitionId) {
+        beginnings += definition
+    }
+
+    override fun produces(
+        links: FieldPath,
+        outputs: OutputsBuilder.() -> Unit,
+    ) {
+        val said = OutputCollector(links.owner).apply(outputs).outputs
+        this.links += LinkDeclaration(links.owner, links.ownField(), said)
+    }
+
+    override fun refuses(links: FieldPath) {
+        refusals += LinkField(links.owner, links.ownField())
+    }
+
+    override fun reported(reported: Reported<*, *, *>) {
+        this.reported.keys += reported
+    }
+
+    override fun choices(choices: ReportedChoices<*, *, *>) {
+        reported.choices += choices
+    }
+
+    override fun <V : Any, K : Any, F : Any> fits(
+        type: KClass<V>,
+        reported: Reported<K, *, F>,
+        key: (V) -> K,
+        field: KProperty1<V, *>?,
+        problem: (V, F) -> String?,
+    ) {
+        this.reported.limits += LimitRegistration.of(type, reported, key, field, problem)
+    }
+
+    override fun <V : Any, K : Any, F : Any> warns(
+        type: KClass<V>,
+        reported: Reported<K, *, F>,
+        key: (V) -> K,
+        field: KProperty1<V, *>?,
+        problem: (V, F) -> String?,
+    ) {
+        this.reported.limits += LimitRegistration.of(type, reported, key, field, problem).warning()
+    }
+
+    override fun <V : Any, F : Any> fitsServer(
+        type: KClass<V>,
+        reported: Reported<Engine, *, F>,
+        field: KProperty1<V, *>?,
+        problem: (V, F) -> String?,
+    ) {
+        this.reported.limits += LimitRegistration.ofServer(type, reported, field, problem)
+    }
+
+    override fun <K : Any> literals(
+        domain: String,
+        name: String,
+        type: KClass<K>,
+        read: (String) -> K,
+    ) {
+        literals += LiteralRegistration(domain, name, type, read)
+    }
+
+    private fun FieldPath.ownField(): String {
+        val field = path.segments.singleOrNull() as? PathSegment.FieldWrapper
+        return requireNotNull(field) { "Links sit in one of the resource's own fields, and $path is none." }.value.name
+    }
+
+    private inner class OutputCollector(
+        private val owner: TypeDefinitionId,
+    ) : OutputsBuilder {
+        val outputs = mutableListOf<OutputDeclaration>()
+
+        override fun field(
+            name: String,
+            type: TypeUse,
+            optional: Boolean,
+        ) = add(name, type.toTemplate(), optional)
+
+        override fun field(
+            name: String,
+            type: BindParameter<*>,
+            optional: Boolean,
+        ) {
+            val parameter =
+                this@DynamicCollector
+                    .declared[owner]
+                    .orEmpty()
+                    .takeIf { type.key.owner == owner }
+                    ?.firstNotNullOfOrNull { declaration -> declaration.definition.parameters.firstOrNull { it.name == type.key.name } }
+            requireNotNull(parameter) { "$owner has no type parameter ${type.key.name}, which its output $name needs." }
+            add(name, TypeTemplate.ParameterWrapper(parameter.key), optional)
+        }
+
+        private fun add(
+            name: String,
+            type: TypeTemplate,
+            optional: Boolean,
+        ) {
+            require(outputs.none { it.name == name }) { "The output $name is declared twice for one field of $owner." }
+            outputs += OutputDeclaration(name, type, optional)
+        }
     }
 }

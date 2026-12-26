@@ -6,13 +6,13 @@ import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.Evaluation
-import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.testing.Chained
 import com.typewritermc.formula.testing.ChainedDefinition
 import com.typewritermc.formula.testing.RecordSource
 import com.typewritermc.formula.testing.Smith
+import com.typewritermc.formula.testing.execution
 import com.typewritermc.formula.testing.read
 import com.typewritermc.formula.testing.smithUse
 import com.typewritermc.formula.testing.sourceRecord
@@ -39,19 +39,7 @@ val ValueQueriesTest by testSuite {
         val chained = ResourceId(value = "chained")
         val at = ValueLocation.of(chained).field("chained")
         val source = RecordSource(mapOf(chained to sourceRecord(ChainedDefinition.id.use(), Chained(Var.Computed(Formula("chain + 1"))))))
-        val values =
-            GraphWork.counted(record = {}) { work ->
-                val reads = source.values(TrackedGraph<ValueSource>(source).pin(work))
-                ExecutionValues(
-                    source.records,
-                    source.exports,
-                    reads.catalog,
-                    reads.bindings,
-                    reads.functions,
-                    reads.typeNames,
-                    reads.typeExtensions,
-                )
-            }
+        val values = source.execution()
 
         val observed = values.observe(at, mapOf("chain" to 4))
         observed.value shouldBe 5

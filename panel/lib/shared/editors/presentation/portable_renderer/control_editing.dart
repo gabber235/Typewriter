@@ -70,6 +70,8 @@ class _PortableEntryEditing extends HookWidget {
   Widget build(BuildContext context) {
     final latest = useRef(scope)..value = scope;
     final latestValidation = useRef(validate)..value = validate;
+    final latestDisplay = useRef<String?>(null)
+      ..value = FormulaDisplayScope.maybeOf(context);
     final active = useRef(true);
     final tail = useRef(Future<void>.value());
     final edited = useRef(false);
@@ -158,7 +160,11 @@ class _PortableEntryEditing extends HookWidget {
           payload == skir.DataValue.unfilled || payload == skir.DataValue.null_
           ? payload
           : _payloadReplacement(current, control.binding, payload);
-      if (replacement == lastAccepted.value) return;
+      // Where a formula reads otherwise than it is stored, typing the stored
+      // text writes other names over the ones it shows.
+      final display = latestDisplay.value;
+      final rewrites = display != null && display != payload.authoredString;
+      if (replacement == lastAccepted.value && !rewrites) return;
       PortablePresentationWriteResult? outcome;
       await current.operations.run(
         key: PortableOperationKey.write(

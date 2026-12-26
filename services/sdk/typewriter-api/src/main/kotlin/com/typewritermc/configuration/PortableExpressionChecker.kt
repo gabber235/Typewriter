@@ -17,6 +17,7 @@ import com.typewritermc.expression.operations.PortableOperation
 import com.typewritermc.expression.operations.PortableOperationCatalog
 import com.typewritermc.expression.operations.Signature
 import com.typewritermc.expression.operations.TypeBound
+import com.typewritermc.formula.VarDefinition
 import com.typewritermc.types.ResourceIdDefinition
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
@@ -37,6 +38,7 @@ import com.typewritermc.types.unwrapNamed
 import com.typewritermc.types.use
 import com.typewritermc.types.validOrNull
 import skirout.editor.v1.diagnostic.DeclarationDiagnostic
+import skirout.editor.v1.expression.BoundPathExpression
 import skirout.editor.v1.expression.CallExpression
 import skirout.editor.v1.expression.ExpressionMappingType
 import skirout.editor.v1.expression.ExpressionNode
@@ -109,18 +111,23 @@ class PortableExpressionChecker(
             listOf(failure.failure)
         }
 
+    /** The failures of a rule about [subject]. A rule that skips null reads its value only when there is one. */
     internal fun checkRule(
         body: ExpressionNode,
         subject: CheckedType,
-    ): List<DeclarationDiagnostic> =
-        (
+    ): List<DeclarationDiagnostic> {
+        val present = (subject.use as? TypeUse.NullableWrapper)?.value?.value
+        val judged = if (present == null) null else body.whenPresent(RULE_SUBJECT)
+        val read = if (present == null || judged == null) subject.use else present
+        return (
             body.ruleProfileViolations() +
                 checkExpressionCodes(
-                    body,
-                    mapOf(RULE_SUBJECT to nominalExpressionType(subject.use)),
+                    judged ?: body,
+                    mapOf(RULE_SUBJECT to nominalExpressionType(read)),
                     nominalExpressionType(ScalarKind.BOOLEAN.use, true),
                 )
         ).distinct().map { DeclarationDiagnostic.of(requireNotNull(owner), it.value) }
+    }
 
     internal fun checkRuleStructure(body: ExpressionNode): List<DeclarationDiagnostic> =
         checkExpressionStructure(body, setOf(RULE_SUBJECT)).map { DeclarationDiagnostic.of(requireNotNull(owner), it.value) }
@@ -144,6 +151,11 @@ class PortableExpressionChecker(
                 is ExpressionNode.InputWrapper -> {
                     demand(ExpressionBindingId(value = node.value.binding.value) in bindings, CheckFailure.UnknownExpressionBinding)
                     decodePath(node.value.path)
+                }
+
+                is ExpressionNode.BoundPathWrapper -> {
+                    demand(node.value.input.binding in bindings, CheckFailure.UnknownExpressionBinding)
+                    decodePath(node.value.input.path)
                 }
 
                 is ExpressionNode.LocalWrapper -> {
@@ -334,6 +346,22 @@ class PortableExpressionChecker(
             return (ready(use).schema.representation as? ResolvedRepresentation.ScalarWrapper)?.value?.kind
         }
 
+        /**
+         * Whether both types are plain names for the same scalar. A type argument says what the scalar alone does not,
+         * such as what the place of a BoundPath takes, so a type with arguments never matches by its scalar.
+         */
+        private fun sharesScalar(
+            left: ExpressionType,
+            right: ExpressionType,
+        ): Boolean {
+            if (hasArguments(left) || hasArguments(right)) return false
+            val kind = scalarKind(left) ?: return false
+            return kind == scalarKind(right)
+        }
+
+        private fun hasArguments(type: ExpressionType): Boolean =
+            (type.nominalUseOrNull() as? TypeUse.NamedWrapper)?.value?.arguments?.isNotEmpty() == true
+
         private fun numericFamily(type: ExpressionType): NumericFamily? =
             when (scalarKind(type)) {
                 is ScalarKind.IntegerWrapper -> NumericFamily.INTEGER
@@ -376,7 +404,7 @@ class PortableExpressionChecker(
                 av is ExpressionValueType.NominalWrapper && ev is ExpressionValueType.NominalWrapper -> {
                     val au = a.nominalUseOrNull()
                     val eu = e.nominalUseOrNull()
-                    au == eu || (scalarKind(a) != null && scalarKind(a) == scalarKind(e)) ||
+                    au == eu || sharesScalar(a, e) ||
                         ((a in literalTypes || e in literalTypes) && numericFamily(a) != null && numericFamily(a) == numericFamily(e)) ||
                         isNominalSubtype(au, eu)
                 }
@@ -757,10 +785,30 @@ class PortableExpressionChecker(
                     fail(CheckFailure.InvalidLambda)
                 }
 
+                is ExpressionNode.BoundPathWrapper -> {
+                    boundPath(node.value)
+                }
+
                 else -> {
                     fail(CheckFailure.UnknownExpression)
                 }
             }
+
+        /**
+         * The place of an input, which must take a value of the type the expression names. A field that may hold a formula
+         * takes the value the formula gives, as the realm fills it.
+         */
+        private fun boundPath(expression: BoundPathExpression): ExpressionType {
+            val filled = closedType(expression.type)
+            val held = inputType(expression.input.binding.value, decodePath(expression.input.path))
+            val value = nominalExpressionType(filled)
+            val variable = (held.nominalUseOrNull() as? TypeUse.NamedWrapper)?.value?.takeIf { it.definition == VarDefinition.id }
+            demand(
+                compatible(value, held) || (variable != null && compatible(value, nominalExpressionType(variable.arguments.first()))),
+                CheckFailure.InvalidOperandType,
+            )
+            return nominalExpressionType(StandardTypes.BoundPath.id.use(listOf(filled)), true)
+        }
 
         /** A field projection; reads of an input keep one path so partially selected bindings resolve their fields. */
         private fun inferField(
@@ -877,13 +925,17 @@ class PortableExpressionChecker(
             val parameters = declaration.explicitTypeParameters
             demand(templates.size == parameters.size, CheckFailure.InvalidTypeArgument)
             return parameters.zip(templates).associate { (parameter, template) ->
-                demand(template.isValid, CheckFailure.InvalidTypeArgument)
-                val use = (template.apply(emptyMap()) as? Resolution.Ready)?.value ?: fail(CheckFailure.InvalidTypeArgument)
-                demand(resolveType(use) is Resolution.Ready, CheckFailure.InvalidTypeArgument)
-                val type = canonical(nominalExpressionType(use))
+                val type = canonical(nominalExpressionType(closedType(template)))
                 demand(satisfies(type, parameter.bound), CheckFailure.InvalidTypeArgument)
                 parameter.name to type
             }
+        }
+
+        private fun closedType(template: TypeTemplate): TypeUse {
+            demand(template.isValid, CheckFailure.InvalidTypeArgument)
+            val use = (template.apply(emptyMap()) as? Resolution.Ready)?.value ?: fail(CheckFailure.InvalidTypeArgument)
+            demand(resolveType(use) is Resolution.Ready, CheckFailure.InvalidTypeArgument)
+            return use
         }
 
         private fun satisfies(
@@ -1251,12 +1303,16 @@ class PortableExpressionChecker(
     }
 }
 
-/** Calls to operations Realm cannot evaluate, read from their declarations. */
+/** Parts Realm cannot evaluate: the place of an input, and calls to operations declared for the panel. */
 internal fun ExpressionNode.ruleProfileViolations(): List<FailureId> =
     descendants()
-        .filterIsInstance<ExpressionNode.CallWrapper>()
-        .filter { PortableOperationCatalog.declaration(it.value.operation)?.profile == OperationProfile.PANEL }
-        .map { CheckFailure.OutsideRuleProfile }
+        .filter { node ->
+            node is ExpressionNode.BoundPathWrapper ||
+                (
+                    node is ExpressionNode.CallWrapper &&
+                        PortableOperationCatalog.declaration(node.value.operation)?.profile == OperationProfile.PANEL
+                )
+        }.map { CheckFailure.OutsideRuleProfile }
         .distinct()
         .toList()
 

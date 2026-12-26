@@ -225,7 +225,7 @@ class DefaultInitializationRuntime(
 
     /** A scalar or link that fit admits, finished or not. */
     private fun admissibleLeaf(position: Position): Boolean =
-        when (inspectValue(position.declared.withoutNull, position.value)) {
+        when (inspectValue(position.copy(declared = position.declared.withoutNull))) {
             is CompletenessResult.Complete, is CompletenessResult.Unfinished -> true
             is CompletenessResult.Invalid, null -> false
         }
@@ -322,7 +322,7 @@ class DefaultInitializationRuntime(
             return null
         }
         val checked = (catalog.resolve(opened.position.actual) as? Resolution.Ready)?.value ?: return null
-        val prepared = prepareRecordFields(checked, record.value.fieldMap, context, path)
+        val prepared = prepareRecordFields(checked, record.value.fieldMap, context, opened.position)
         findings += prepared.findings
         return DataValue.record(prepared.fields)
     }
@@ -405,18 +405,25 @@ class DefaultInitializationRuntime(
             checked.schema.fields.mapTo(linkedSetOf(), ResolvedField::key),
         )?.let { return it }
         context.unavailable = false
-        val prepared = prepareRecordFields(checked, suppliedFields, context, ValuePath.root)
+        val prepared = prepareRecordFields(checked, suppliedFields, context, preparedRoot(checked, ValuePath.root))
         return PreparedValue(
             content = PreparedContent.RecordWrapper(AuthoringRecord.of(selection, prepared.fields)),
             findings = prepared.findings,
         )
     }
 
+    /** Where a record of [checked] stands at [path] while it holds nothing yet. */
+    private fun preparedRoot(
+        checked: CheckedType,
+        path: ValuePath,
+    ) = Position(checked.use, DataValue.UNFILLED, ValueLocation.of(PREPARED_ROOT, path))
+
+    /** The fields of a record of [checked] that stands at [position], which decides what its parts may hold. */
     private fun prepareRecordFields(
         checked: CheckedType,
         suppliedFields: Map<String, DataValue>,
         context: DefaultInitializationContext,
-        path: ValuePath,
+        position: Position,
     ): RecordPreparation {
         val fields = suppliedFields.toMutableMap()
         val findings = mutableListOf<InitializationDiagnostic>()
@@ -427,16 +434,17 @@ class DefaultInitializationRuntime(
             if (supplied == null && sparse) continue
             if (supplied == null && field.fallback != null) continue
             val nested = mutableListOf<InitializationDiagnostic>()
-            val at = path.field(field.key)
+            val at = position.at.field(field.key)
+            val held = supplied?.let { position.below(field.type, it, at) }
             fields[field.key] =
                 when {
-                    supplied == null -> initialize(field, context, findings) ?: ordinaryDefault(field.type, context, nested, at)
-                    context.resuming -> resumeValue(field.type, supplied, context, nested, at)
-                    else -> supplied
+                    held == null -> initialize(field, context, findings) ?: ordinaryDefault(field.type, context, nested, at.path)
+                    context.resuming -> resume(held, context, nested)
+                    else -> held.value
                 }
             findings += nested.map { it.prepend(PathSegment.createField(name = field.key)) }
-            if (supplied != null && !context.resuming) {
-                val result = inspectValue(field.type, supplied)
+            if (held != null && !context.resuming) {
+                val result = inspectValue(held)
                 if (result is CompletenessResult.Invalid) {
                     context.unavailable = true
                     findings +=
@@ -665,7 +673,7 @@ class DefaultInitializationRuntime(
                 is ResolvedRepresentation.RecordWrapper -> {
                     checked.enumCases()?.let { cases -> return DataValue.named(use.member(cases.first()), DataValue.UNIT) }
                     if (!representation.isInstantiable()) return DataValue.UNFILLED
-                    val prepared = prepareRecordFields(checked, emptyMap(), context, path)
+                    val prepared = prepareRecordFields(checked, emptyMap(), context, preparedRoot(checked, path))
                     findings += prepared.findings
                     DataValue.record(prepared.fields)
                 }
@@ -680,22 +688,20 @@ class DefaultInitializationRuntime(
     private fun InitializationDiagnostic.prepend(segment: PathSegment): InitializationDiagnostic =
         copy(relativePath = ValuePath(segments = listOf(segment) + relativePath?.segments.orEmpty()))
 
-    private fun inspectValue(
-        expected: TypeUse,
-        value: DataValue,
-    ): CompletenessResult? {
-        val named = value as? DataValue.NamedWrapper
+    private fun inspectValue(position: Position): CompletenessResult? {
+        val expected = position.declared
+        val named = position.value as? DataValue.NamedWrapper
         if (named != null && named.actualType.use != expected) {
-            if (!catalog.open(Position(expected, value, ValueLocation.of(PREPARED_ROOT))).readable) return null
+            if (!catalog.open(position).readable) return null
             val actual = resolveNamed(named.actualType.use) ?: return null
-            return actual.complete(value)
+            return actual.complete(position)
         }
         val checked =
             when (val resolution = catalog.resolve(expected)) {
                 is Resolution.Invalid -> return null
                 is Resolution.Ready -> resolution.value
             }
-        return checked.complete(value)
+        return checked.complete(position)
     }
 
     private fun resolveNamed(use: TypeUse): CheckedType? {
@@ -764,7 +770,7 @@ fun ScalarKind.authoredDefault(): DataValue =
         is ScalarKind.FloatWrapper -> DataValue.FloatWrapper(0.0)
         ScalarKind.DECIMAL -> DataValue.DecimalWrapper("0")
         ScalarKind.DURATION -> DataValue.duration(kotlin.time.Duration.ZERO)
-        ScalarKind.TIMESTAMP, ScalarKind.TYPE -> DataValue.UNFILLED
+        ScalarKind.TIMESTAMP, ScalarKind.TYPE, ScalarKind.VALUE_LOCATION -> DataValue.UNFILLED
         else -> unknownVariant(this)
     }
 

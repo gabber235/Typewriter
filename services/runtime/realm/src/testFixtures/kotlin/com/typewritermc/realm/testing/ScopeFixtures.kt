@@ -21,6 +21,8 @@ import com.typewritermc.realm.catalog.CONTENT_RULE
 import com.typewritermc.realm.formula.DynamicOf
 import com.typewritermc.realm.formula.NameAt
 import com.typewritermc.realm.routeFixtureCatalog
+import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testing.routes.FixtureStaticEntryDefinition
 import com.typewritermc.testing.routes.FixtureStaticEntryDraftType
 import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.functionUse
@@ -134,6 +136,17 @@ object BrokenDynamics : DynamicProvider {
     override fun Dynamics.register(): Unit = error("The fixture dynamic provider broke.")
 }
 
+/**
+ * A dynamic provider with two registrations load rejects. A test provider counts as part of the first artifact its
+ * catalog loads, here the engine core, so the types must be ones the route fixture extension declares.
+ */
+object ForeignDynamics : DynamicProvider {
+    override fun Dynamics.register() {
+        begins(FixtureHappeningDefinition.id)
+        begins(FixtureStaticEntryDefinition.id)
+    }
+}
+
 /** A page hook whose block for an element named `explode` throws, as one broken item of an extension's list might. */
 object ItemFailingDynamics : DynamicProvider {
     override fun Dynamics.register() {
@@ -237,6 +250,10 @@ val CheckEvidence.subject: ResourceId?
 
             is CheckEvidence.CycleWrapper -> {
                 value.resource
+            }
+
+            is CheckEvidence.ChainWrapper -> {
+                value.entry
             }
 
             is CheckEvidence.FactWrapper -> {

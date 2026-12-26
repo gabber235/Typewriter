@@ -25,15 +25,25 @@ extension PortableValueAdmission on CheckedEditorCatalog {
   bool admitsPortableValue(skir.TypeUse expected, skir.DataValue value) =>
       inspectPortableValue(expected, value).structuralProblems.isEmpty;
 
+  /// Whether [value] may replace the value [position] holds, be it plain or
+  /// a formula.
+  bool admitsPortableValueAt(PortablePosition position, skir.DataValue value) =>
+      _inspect(position.holding(value), value).structuralProblems.isEmpty;
+
   /// Draft admission accepts unfinished values and records their paths separately
   /// from structural problems. It checks shape, scalar precision and item IDs,
   /// while duplicate set values and map keys belong to collection diagnostics.
   PortableValueInspection inspectPortableValue(
     skir.TypeUse expected,
     skir.DataValue value,
+  ) => _inspect(PortablePosition.root(expected, value), value);
+
+  PortableValueInspection _inspect(
+    PortablePosition position,
+    skir.DataValue value,
   ) {
     final inspection = _PortableValueInspector(this)
-      ..visit(expected, value, const [], 0);
+      ..visit(position, value, const [], 0);
     return PortableValueInspection(
       structuralProblems: inspection.problems,
       unfinished: inspection.unfinished,
@@ -102,7 +112,17 @@ final class _PortableValueInspector {
   }
 
   void visit(
+    PortablePosition position,
+    skir.DataValue value,
+    List<skir.PathSegment> path,
+    int depth,
+  ) => fit(position.declared, position, value, path, depth);
+
+  /// Judges [value], stored at [position], against [expected]: the type the
+  /// position declares or what a nullable or function type there holds.
+  void fit(
     skir.TypeUse expected,
+    PortablePosition position,
     skir.DataValue value,
     List<skir.PathSegment> path,
     int depth,
@@ -111,7 +131,7 @@ final class _PortableValueInspector {
     switch (expected) {
       case skir.TypeUse_nullableWrapper(value: final nullable):
         if (value != skir.DataValue.null_) {
-          visit(nullable.value, value, path, depth + 1);
+          fit(nullable.value, position, value, path, depth + 1);
         }
       case skir.TypeUse_scalarWrapper(value: final scalar):
         if (!admitsPortableScalarValue(scalar, value)) {
@@ -144,6 +164,7 @@ final class _PortableValueInspector {
           return;
         }
         payload(
+          position,
           selectionOfUse(named.actualType),
           catalog
               .published(named.actualType.definition)!
@@ -154,13 +175,14 @@ final class _PortableValueInspector {
           depth + 2,
         );
       case skir.TypeUse_functionWrapper():
-        visit(expected.storedUse, value, path, depth + 1);
+        fit(expected.storedUse, position, value, path, depth + 1);
       default:
         problem(path, "unknown_type");
     }
   }
 
   void payload(
+    PortablePosition position,
     skir.TypeSelection selection,
     skir.RepresentationTemplate representation,
     skir.DataValue value,
@@ -197,7 +219,12 @@ final class _PortableValueInspector {
           } else if (field.value.type == null) {
             problem(at, "unavailable_type");
           } else {
-            visit(field.value.type!, present, at, depth + 2);
+            visit(
+              position.below(field.value.type!, present),
+              present,
+              at,
+              depth + 2,
+            );
           }
         }
       case skir.RepresentationTemplate_sequenceWrapper(value: final sequence):
@@ -226,7 +253,12 @@ final class _PortableValueInspector {
         for (final item in items) {
           final at = [...path, skir.PathSegment.createItem(id: item.id)];
           if (!ids.add(item.id)) problem(at, "duplicate_item_id");
-          visit(itemType, item.value, at, depth + 2);
+          visit(
+            position.below(itemType, item.value),
+            item.value,
+            at,
+            depth + 2,
+          );
         }
       case skir.RepresentationTemplate_mappingWrapper(value: final mapping):
         final keyType = catalog.applyTemplate(mapping.key, selection);
@@ -246,8 +278,11 @@ final class _PortableValueInspector {
         for (final row in value.value.rows) {
           final at = [...path, skir.PathSegment.createItem(id: row.id)];
           if (!ids.add(row.id)) problem(at, "duplicate_item_id");
-          visit(keyType, row.key, [...at, skir.PathSegment.mapKey], depth + 2);
-          visit(valueType, row.value, [
+          visit(position.below(keyType, row.key), row.key, [
+            ...at,
+            skir.PathSegment.mapKey,
+          ], depth + 2);
+          visit(position.below(valueType, row.value), row.value, [
             ...at,
             skir.PathSegment.mapValue,
           ], depth + 2);

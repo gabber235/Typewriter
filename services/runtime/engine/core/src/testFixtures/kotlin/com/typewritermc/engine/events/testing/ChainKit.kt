@@ -26,11 +26,12 @@ fun subjectOf(protagonist: Protagonist): WorkSubject = WorkSubject(protagonist.p
 /**
  * [Chains] on an engine scope whose tasks count in [work], as a host counts a staged engine's. With [ticked] the engine
  * kind ends its ticks only when the test calls [tickEnds]; without, it has no ticks and chains start at once. Every chain
- * runs in [context], where an engine puts what takes its stored writes.
+ * runs in [context], where an engine puts what takes its stored writes, and at most [workers] of them run at once.
  */
 class ChainKit(
     ticked: Boolean = true,
     context: CoroutineContext = EmptyCoroutineContext,
+    workers: Int = 4,
 ) : AutoCloseable {
     val work = InFlightWork()
 
@@ -38,7 +39,7 @@ class ChainKit(
     val ticks: ManualTicks? = if (ticked) ManualTicks() else null
     val runtime = work.of(WorkRuntime("engine"))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.countedIn(runtime, "engine task") + context)
-    val chains = Chains(runtime, scope, ticks)
+    val chains = Chains(runtime, scope, ticks, workers)
 
     /** Ends the current tick on the engine kind's thread, as Paper's tick end does. */
     fun tickEnds() = checkNotNull(ticks) { "This engine kind has no ticks." }.end()

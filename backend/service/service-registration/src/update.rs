@@ -17,7 +17,9 @@ use otel_wasi::ResultWithSlug;
 use serde::Deserialize;
 use wasmcloud_utils::{
     database::{RecordId, service::ServiceRecord, transaction_query},
-    publication::{CommittedChange, PublicationEffect, PublicationExecutor, TransientFact},
+    publication::{
+        CommittedChange, ProjectionRefresh, PublicationEffect, PublicationExecutor, TransientFact,
+    },
     skir::base::service::v1::{
         organization::{
             OrganizationServicesChanged, ServiceUpdateValidationError,
@@ -35,6 +37,8 @@ use wasmcloud_utils::{
 enum ServiceUpdateOutcome {
     Updated {
         service: ServiceRecord,
+        /// The services that host the Realms its engine is attached to.
+        realm_services: Vec<RecordId>,
     },
     /// A stale request whose name is already stored; nothing was written.
     Unchanged {
@@ -66,7 +70,8 @@ impl ServiceUpdateOutcome {
 /// returns the current service and the caller's expected revision, allowing the caller to
 /// reconcile against canonical state. Invalid names and services outside the organization
 /// map to their contract responses without a metadata publication.
-/// After a successful commit, the organization service watch receives the updated projection. A
+/// After a successful commit, the organization service watch receives the updated projection, and
+/// the hosts of the Realms its engine is attached to learn the engine's new name. A
 /// publication failure occurs after durable mutation and is therefore not rolled back.
 #[tracing::instrument(skip(request))]
 pub async fn handle_update(
@@ -120,7 +125,11 @@ pub async fn handle_update(
                 revision = $current.revision + 1
                 RETURN AFTER;
 
-            LET $result = { outcome: 'updated', service: $updated };
+            LET $result = {
+                outcome: 'updated',
+                service: $updated,
+                realm_services: fn::service::service_engine_changed($updated.id),
+            };
             RETURN $result;
         };
 
@@ -139,10 +148,13 @@ pub async fn handle_update(
 
     let result = wasmcloud_utils::skir_domain_result!(UpdateOrganizationServiceResponse, result);
     otel_wasi::main_attribute!("service.outcome" = result.as_str());
-    let service = match result {
-        ServiceUpdateOutcome::Updated { service } | ServiceUpdateOutcome::Unchanged { service } => {
-            Service::try_from(service)?
-        }
+    let (service, realm_services) = match result {
+        ServiceUpdateOutcome::Updated {
+            service,
+            realm_services,
+        } => (Service::try_from(service)?, realm_services),
+        // A Realm host that missed the first publish learns the name when it next opens its watch.
+        ServiceUpdateOutcome::Unchanged { service } => (Service::try_from(service)?, Vec::new()),
         ServiceUpdateOutcome::ConflictError { actual } => {
             return Ok(skir_variant!(
                 UpdateOrganizationServiceResponse::ConflictError {
@@ -161,6 +173,14 @@ pub async fn handle_update(
         }
     };
 
+    publish_update(org_id, service, realm_services).await
+}
+
+async fn publish_update(
+    org_id: &str,
+    service: Service,
+    realm_services: Vec<RecordId>,
+) -> Result<UpdateOrganizationServiceResponse, otel_wasi::Error> {
     CommittedChange::new(
         UpdateOrganizationServiceResponse::Success(Box::new(service.clone())),
         [PublicationEffect::CapturedTransient(
@@ -168,10 +188,14 @@ pub async fn handle_update(
                 organization: org_id.to_owned(),
                 event: OrganizationServicesChanged::Update(Box::new(service)),
             },
-        )],
+        )]
+        .into_iter()
+        .chain(realm_services.into_iter().map(|service| {
+            PublicationEffect::Refresh(ProjectionRefresh::DesiredExecution { service })
+        })),
     )
     .publish_with(&PublicationExecutor {
-        refresher: wasmcloud_utils::publication::CapturedOnly,
+        refresher: crate::publication::ServiceProjectionRefresher,
     })
     .await
 }

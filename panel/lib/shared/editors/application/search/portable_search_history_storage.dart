@@ -87,6 +87,8 @@ final class PortableLocalSearchHistoryStorage implements SearchHistoryStorage {
           skir.DataValue.serializer.toBytes(selectedValue),
         ),
       },
+      // What the servers say of it would be out of date when it comes back.
+      PortableReportedSearchPayload() => null,
     };
   }
 

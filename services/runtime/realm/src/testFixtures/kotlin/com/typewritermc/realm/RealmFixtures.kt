@@ -34,15 +34,22 @@ import com.typewritermc.discovery.RuntimeRegistrarId
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.discovery.assemble
 import com.typewritermc.discovery.contributionKey
+import com.typewritermc.events.EnginePart
+import com.typewritermc.events.EnginePartDependencies
+import com.typewritermc.events.EnginePartProvider
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.ArtifactKind
 import com.typewritermc.imprint.ArtifactRequirement
 import com.typewritermc.imprint.ArtifactVersion
+import com.typewritermc.imprint.CapabilityExtensionSourcePart
 import com.typewritermc.imprint.CommonExtensionSourcePart
 import com.typewritermc.imprint.ContributionName
 import com.typewritermc.imprint.ContributionSourceId
 import com.typewritermc.imprint.EngineExtensionSourcePart
+import com.typewritermc.imprint.EngineManifest
 import com.typewritermc.imprint.ExtensionManifest
+import com.typewritermc.imprint.ExtensionSourcePart
+import com.typewritermc.imprint.PluginRequirement
 import com.typewritermc.imprint.ProducerId
 import com.typewritermc.imprint.RealmManifest
 import com.typewritermc.imprint.ResolvedArtifact
@@ -217,6 +224,7 @@ import java.util.jar.JarOutputStream
 import kotlin.io.path.extension
 import kotlin.io.path.name
 import kotlin.io.path.nameWithoutExtension
+import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.seconds
 
 internal fun settings(vararg values: Pair<String, String>): RealmSettings = RealmSettings(configuration = mapOf(*values))
@@ -837,7 +845,7 @@ internal class RealmLifecycleFixture(
             name = "test.realm.start",
             unhandledFailureSlug = ErrorSlug.of("test-realm-start-failed"),
         ) {
-            realm.start("realm")
+            realm.start("realm", hostService = "realm_host")
         }
         databaseOpen shouldBe true
     }
@@ -955,7 +963,20 @@ internal val ALLOWED: Map<String, Set<String>> =
         "edit" to setOf("formula", "authoring", "catalog", "storage"),
         "operation" to setOf("edit", "checking", "authoring", "catalog"),
         "publication" to setOf("checking", "authoring", "catalog", "storage"),
-        "routes" to setOf("storage", "operation", "publication", "edit", "checking", "collection", "search", "authoring", "catalog"),
+        "routes" to
+            setOf(
+                "session",
+                "storage",
+                "operation",
+                "publication",
+                "edit",
+                "checking",
+                "formula",
+                "collection",
+                "search",
+                "authoring",
+                "catalog",
+            ),
         ROOT to setOf("routes", "operation", "publication", "edit", "checking", "authoring", "catalog", "storage", "session"),
     )
 
@@ -1081,7 +1102,10 @@ class BlockedRealmCheckProvider : GeneratedCheckProvider {
     }
 }
 
-/** A Realm runtime and one extension with a common part of [disposition] and a paper engine part. */
+/**
+ * A Realm runtime and one extension with a common part of [disposition], a paper engine part and [capabilityParts],
+ * deployed with [engine] when there is one.
+ */
 internal class ExtensionPackage(
     val artifacts: List<GeneratedProviderArtifact>,
 ) {
@@ -1092,8 +1116,11 @@ internal class ExtensionPackage(
 internal fun extensionPackage(
     disposition: SourcePartDisposition = SourcePartDisposition.Ineligible(listOf("No local engine is available.")),
     providers: List<Triple<String, Class<*>, String>> = REALM_COMMON_PROVIDERS,
+    capabilityParts: List<ExtensionSourcePart> = emptyList(),
+    engine: EngineManifest? = null,
 ): ExtensionPackage {
     val directory = Files.createTempDirectory("realm-common-providers")
+    val engineJar = directory.resolve("engine.jar").also { providerJar(it, emptyList()) }
     val runtime = directory.resolve("realm.jar").also { providerJar(it, emptyList()) }
     val extension =
         directory.resolve("extension.jar").also {
@@ -1112,7 +1139,7 @@ internal fun extensionPackage(
                         ResolvedArtifact(ArtifactId("fixture:paper"), ArtifactVersion("1.0.0"), ArtifactKind.ENGINE),
                         emptyList(),
                     ),
-                ),
+                ) + capabilityParts,
             buildProvenance = emptyList(),
             contributions = emptyList(),
         )
@@ -1141,9 +1168,96 @@ internal fun extensionPackage(
                         ),
                     ),
                 ),
-            catalogArtifacts = emptyList(),
+            catalogArtifacts = listOfNotNull(engine?.let { HostedArtifact(engineJar, it) }),
         ).realmProviderArtifacts(),
     )
+}
+
+/** A source part of an extension that needs the capability [needs]. */
+internal fun capabilityPart(
+    name: String,
+    needs: ArtifactId = CAPABILITY,
+    includes: List<String> = emptyList(),
+    plugins: List<PluginRequirement> = emptyList(),
+) = CapabilityExtensionSourcePart(
+    name = name,
+    requirements = listOf(ArtifactRequirement(needs, VersionConstraint("^1"))),
+    resolved = listOf(ResolvedArtifact(needs, ArtifactVersion("1.0.0"), ArtifactKind.CAPABILITY)),
+    includes = includes,
+    plugins = plugins,
+)
+
+/** An engine that bundles [CAPABILITY]. */
+internal fun engineWithCapability() =
+    EngineManifest(
+        id = ArtifactId("fixture:paper"),
+        version = ArtifactVersion("1.0.0"),
+        hostApi = VersionConstraint("^1"),
+        runtimeEntrypointClass = "fixture.Engine",
+        directCapabilities = emptyList(),
+        resolvedCapabilities = listOf(ResolvedArtifact(CAPABILITY, ArtifactVersion("1.0.0"), ArtifactKind.CAPABILITY)),
+        bundledComponents = emptyList(),
+        contributions = emptyList(),
+    )
+
+private val CAPABILITY = ArtifactId("fixture:capability")
+
+/** A Realm runtime and the JAR of an engine it does not run, which bundles a capability that declares a type and a part. */
+internal fun enginePackage(): ExtensionPackage {
+    val directory = Files.createTempDirectory("realm-engine-providers")
+    val engine = engineWithCapability()
+    val providers =
+        listOf(
+            Triple("type", RealmCommonTypeProvider::class.java, "main"),
+            Triple("enginePart", CapabilityPartProvider::class.java, "main"),
+            Triple("enginePart", PlatformPartProvider::class.java, "main"),
+        )
+    val realmJar = directory.resolve("realm.jar").also { providerJar(it, emptyList()) }
+    val engineJar =
+        directory.resolve("engine.jar").also {
+            providerJar(it, providers) { type ->
+                if (type == PlatformPartProvider::class.java) engine.id.value else CAPABILITY.value
+            }
+        }
+    return ExtensionPackage(
+        HostedArtifactPackage(
+            runtimeArtifact =
+                HostedArtifact(
+                    realmJar,
+                    RealmManifest(
+                        id = ArtifactId("fixture:realm"),
+                        version = ArtifactVersion("1.0.0"),
+                        hostApi = VersionConstraint("^1"),
+                        runtimeEntrypointClass = "fixture.Runtime",
+                        contributions = emptyList(),
+                    ),
+                ),
+            extensions = emptyList(),
+            catalogArtifacts = listOf(HostedArtifact(engineJar, engine)),
+        ).realmProviderArtifacts(),
+    )
+}
+
+object CapabilityPart : EnginePart
+
+/** A part of the capability, which every host of the engine's catalog can build. */
+class CapabilityPartProvider : EnginePartProvider {
+    override val type = CapabilityPart::class
+    override val binds = listOf(CapabilityPart::class, EnginePart::class)
+
+    override fun create(dependencies: EnginePartDependencies) = CapabilityPart
+}
+
+/** A part of the engine itself. Its platform's classes are missing everywhere else, so even loading it there fails. */
+class PlatformPartProvider : EnginePartProvider {
+    override val type = CapabilityPart::class
+    override val binds = emptyList<KClass<*>>()
+
+    init {
+        error("The engine's platform is not here.")
+    }
+
+    override fun create(dependencies: EnginePartDependencies) = CapabilityPart
 }
 
 object RealmProviderFixture {
@@ -1214,10 +1328,15 @@ class RealmTargetedTypeProvider : GeneratedTypeProvider {
 internal fun providerJar(
     path: Path,
     providers: List<Triple<String, Class<*>, String>>,
+    declaredBy: (Class<*>) -> String = { EXTENSION.value },
 ) {
     JarOutputStream(Files.newOutputStream(path)).use { archive ->
         archive.putNextEntry(JarEntry(GENERATED_PROVIDER_INDEX_PATH))
-        archive.write(providers.joinToString("") { (kind, type, part) -> "$kind\t${type.name}\t$part\n" }.encodeToByteArray())
+        archive.write(
+            providers
+                .joinToString("") { (kind, type, part) -> "$kind\t${type.name}\t$part\t${declaredBy(type)}\n" }
+                .encodeToByteArray(),
+        )
         archive.closeEntry()
         providers.forEach { (_, type, _) ->
             val name = type.name.replace('.', '/') + ".class"

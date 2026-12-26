@@ -5,13 +5,16 @@ use typewriter_component_test::{
         InvalidHostConfiguration, arrange_host_configuration, configure_host, engine, engine_in,
         expect_configuration_change, expect_desired_execution, expect_no_topology_change,
         organization_with_hosts, paper, realm_only, realm_with_engine, register_host,
-        report_execution, seed_organization_services,
+        rename_service, report_execution, seed_organization_services,
     },
+};
+use wasmcloud_utils::skir::base::service::v1::organization::{
+    OrganizationServicesChanged, UpdateOrganizationServiceResponse,
 };
 use wasmcloud_utils::skir::base::service::v1::topology::{
     ChildRuntimeStatus, ConfigureServiceHostResponse, EngineTarget, GetMemberNameRequest,
     GetMemberNameResponse, GetServiceMessagingScopeRequest, GetServiceMessagingScopeResponse,
-    HostExecutionConfiguration, HostRuntimeStatus, OrganizationTopologyChanged,
+    HostExecutionConfiguration, HostRuntimeStatus, OrganizationTopologyChanged, RealmEngines,
     RegisterServiceHostRequest, RegisterServiceHostResponse, ReportHostExecutionResponse,
     SupportedEngine, WatchHostExecutionRequest, WatchHostExecutionResponse,
     WatchOrganizationTopologyRequest, WatchOrganizationTopologyResponse,
@@ -165,13 +168,40 @@ async fn a_service_learns_the_names_of_its_own_organizations_members_only(
     assert_eq!(
         names,
         [
-            Some(ada().username.clone()),
-            Some(grace().username.clone()),
+            Some(Some(ada().username.clone())),
+            Some(Some(grace().username.clone())),
             None,
             None,
             None,
             None
         ]
+    );
+    Ok(())
+}
+
+#[component_test(ServiceRegistration)]
+async fn a_member_whose_login_has_no_name_is_still_a_member(
+    context: &mut TestContext<ServiceRegistration>,
+) -> TestResult {
+    seed_organization_services(context, &acme(), ada(), &["lobby"]).await?;
+    Seed::new()
+        .statement("UPDATE user SET name = NONE;")
+        .apply(context)
+        .await?;
+
+    let reply: GetMemberNameResponse = context
+        .request(
+            from_service("lobby", "member.name"),
+            &GetMemberNameRequest {
+                user_id: ada().id(),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    assert!(
+        matches!(&reply, GetMemberNameResponse::Found(found) if found.name.is_none()),
+        "expected a member without a name, received {reply:?}"
     );
     Ok(())
 }
@@ -334,6 +364,10 @@ async fn configuring_an_engine_in_another_realm_removes_the_hosted_realm(
         matches!(desired, WatchHostExecutionResponse::Desired(desired)
             if desired.realm.is_none()
                 && desired.engine.as_ref().is_some_and(|engine| engine.realm.realm_id == attached))
+    })?;
+    expect_desired_execution(context, "arena", |desired| {
+        matches!(desired, WatchHostExecutionResponse::Desired(desired)
+            if desired.realm_engines.as_ref().is_some_and(|engines| engines.engines.len() == 1))
     })?;
 
     let reply = configure_host(context, "lobby", 2, engine_in(external.clone(), paper())).await?;
@@ -499,6 +533,8 @@ async fn repeated_engine_in_another_realm_after_it_landed_answers_the_stored_sta
         arrange_host_configuration(context, "lobby", 1, engine_in(realm.clone(), paper())).await?;
     expect_configuration_change(context, &acme(), |change| change.host.revision == 2)?;
     expect_desired_execution(context, "lobby", |_| true)?;
+    // The Realm's host is told again too, since the first publish may never have reached it.
+    expect_desired_execution(context, "arena", |_| true)?;
 
     let reply = configure_host(context, "lobby", 1, engine_in(realm, paper())).await?;
 
@@ -568,6 +604,163 @@ async fn watch_returns_desired_execution(
     assert_eq!(desired_realm.owner_host.name, "lobby");
     assert!(desired.engine.is_none());
     Ok(())
+}
+
+#[component_test(ServiceRegistration)]
+async fn a_realm_host_learns_every_engine_of_its_realm_with_the_service_that_runs_it(
+    context: &mut TestContext<ServiceRegistration>,
+) -> TestResult {
+    organization_with_hosts(context, &acme(), ada(), &["lobby", "arena"], &["paper"]).await?;
+    let lobby = arrange_host_configuration(context, "lobby", 1, realm_with_engine(paper())).await?;
+    let own = lobby.engine.expect("lobby runs an engine").engine_id;
+    let realm = lobby.realm.expect("lobby hosts a Realm").realm_id;
+    let arena = arrange_host_configuration(context, "arena", 1, engine_in(realm, paper())).await?;
+    let attached = arena.engine.expect("arena runs an engine").engine_id;
+
+    let host = watched_engines(context, "lobby").await?;
+    let guest = watched_engines(context, "arena").await?;
+
+    let mut expected = [
+        (own.key.to_string(), "lobby".to_owned()),
+        (attached.key.to_string(), "arena".to_owned()),
+    ];
+    expected.sort_unstable();
+    assert_eq!(attachments(&host.expect("lobby hosts a Realm")), expected);
+    assert!(guest.is_none(), "{guest:?}");
+    Ok(())
+}
+
+#[component_test(ServiceRegistration)]
+async fn a_realm_host_hears_of_an_engine_that_comes_and_goes_on_another_host(
+    context: &mut TestContext<ServiceRegistration>,
+) -> TestResult {
+    organization_with_hosts(context, &acme(), ada(), &["lobby", "arena"], &["paper"]).await?;
+    let lobby = arrange_host_configuration(context, "lobby", 1, realm_only(paper())).await?;
+    let topology = lobby.host.topology_revision.desired;
+    let realm = lobby.realm.expect("lobby hosts a Realm").realm_id;
+    let before = watched_engines(context, "lobby")
+        .await?
+        .expect("lobby hosts a Realm")
+        .revision;
+    expect_configuration_change(context, &acme(), |change| change.engine.is_some())?;
+    expect_desired_execution(context, "arena", |_| true)?;
+    // The host keeps its own topology revision, so the change starts nothing again there.
+    expect_desired_execution(context, "lobby", move |desired| {
+        matches!(desired, WatchHostExecutionResponse::Desired(desired)
+        if desired.topology_revision == topology
+            && desired.realm_engines.as_ref().is_some_and(|engines| {
+                engines.revision > before
+                    && attachments(engines).iter().map(|(_, service)| service).eq(["arena"])
+            }))
+    })?;
+    configure_host(context, "arena", 1, engine_in(realm, paper())).await?;
+    let attached = watched_engines(context, "lobby")
+        .await?
+        .expect("lobby hosts a Realm")
+        .revision;
+    expect_configuration_change(context, &acme(), |change| change.engine.is_none())?;
+    expect_desired_execution(
+        context,
+        "arena",
+        |desired| matches!(desired, WatchHostExecutionResponse::Desired(desired) if desired.engine.is_none()),
+    )?;
+    expect_desired_execution(context, "lobby", move |desired| {
+        matches!(desired, WatchHostExecutionResponse::Desired(desired)
+        if desired.topology_revision == topology
+            && desired.realm_engines.as_ref().is_some_and(|engines| {
+                engines.revision > attached && engines.engines.is_empty()
+            }))
+    })?;
+
+    configure_host(context, "arena", 2, HostExecutionConfiguration::default()).await?;
+
+    let left = watched_engines(context, "lobby")
+        .await?
+        .expect("lobby hosts a Realm");
+    assert!(left.engines.is_empty(), "{left:?}");
+    Ok(())
+}
+
+#[component_test(ServiceRegistration)]
+async fn a_realm_host_hears_the_new_name_of_a_service_that_runs_an_engine_of_its_realm(
+    context: &mut TestContext<ServiceRegistration>,
+) -> TestResult {
+    organization_with_hosts(context, &acme(), ada(), &["lobby", "arena"], &["paper"]).await?;
+    let lobby = arrange_host_configuration(context, "lobby", 1, realm_only(paper())).await?;
+    let realm = lobby.realm.expect("lobby hosts a Realm").realm_id;
+    arrange_host_configuration(context, "arena", 1, engine_in(realm, paper())).await?;
+    let before = watched_engines(context, "lobby")
+        .await?
+        .expect("lobby hosts a Realm");
+    assert_eq!(names(&before), ["arena"]);
+    let revision = before.revision;
+    context.expect_publish(
+        to_organization(&acme(), "services.watch"),
+        |event: &OrganizationServicesChanged| {
+            matches!(event, OrganizationServicesChanged::Update(_))
+        },
+    )?;
+    expect_desired_execution(context, "lobby", move |desired| {
+        matches!(desired, WatchHostExecutionResponse::Desired(desired)
+        if desired.realm_engines.as_ref().is_some_and(|engines| {
+            engines.revision > revision && names(engines) == ["colosseum"]
+        }))
+    })?;
+
+    let reply: UpdateOrganizationServiceResponse = context
+        .request(
+            from_member(ada(), &acme(), "services.update"),
+            &rename_service("arena", 1, "colosseum"),
+        )
+        .await?;
+
+    assert!(
+        matches!(reply, UpdateOrganizationServiceResponse::Success(_)),
+        "{reply:?}"
+    );
+    Ok(())
+}
+
+/// The name of the service behind each engine of `engines`.
+fn names(engines: &RealmEngines) -> Vec<&str> {
+    engines
+        .engines
+        .iter()
+        .map(|engine| engine.name.as_str())
+        .collect()
+}
+
+/// The engines the host `key` is told are attached to its Realm.
+async fn watched_engines(
+    context: &TestContext<ServiceRegistration>,
+    key: &str,
+) -> anyhow::Result<Option<RealmEngines>> {
+    let reply: WatchHostExecutionResponse = context
+        .request(
+            from_service(key, "execution.watch"),
+            &WatchHostExecutionRequest::default(),
+        )
+        .await?;
+    let WatchHostExecutionResponse::Desired(desired) = reply else {
+        anyhow::bail!("expected the desired execution, received {reply:?}");
+    };
+    Ok(desired.realm_engines.clone())
+}
+
+/// Each engine of `engines` with its service, in order.
+fn attachments(engines: &RealmEngines) -> Vec<(String, String)> {
+    let mut attached = engines
+        .engines
+        .iter()
+        .map(|engine| {
+            (
+                engine.engine_id.key.to_string(),
+                engine.service_id.key.to_string(),
+            )
+        })
+        .collect::<Vec<_>>();
+    attached.sort_unstable();
+    attached
 }
 
 #[component_test(ServiceRegistration)]

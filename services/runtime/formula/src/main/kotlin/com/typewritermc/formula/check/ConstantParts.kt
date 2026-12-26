@@ -17,9 +17,10 @@ private fun CheckedExpression.collect(found: MutableList<CheckedExpression>): Bo
     return false
 }
 
-private val CheckedExpression.canBeConstant: Boolean
+/** Whether this reads nothing when no part of it does. */
+internal val CheckedExpression.canBeConstant: Boolean
     get() =
-        this is Constant || this is Construct || this is ListOf || this is MapOf ||
-            (this is FunctionCall && !function.readsTime && !function.rolls && function.live == null)
+        this is Constant || this is KeyLiteral || this is Construct || this is ListOf || this is MapOf ||
+            (this is FunctionCall && !function.readsTime && !function.rolls && function.live == null && !function.reported)
 
 private fun CheckedExpression.builds(): Boolean = this is Construct || parts.any { it.builds() }

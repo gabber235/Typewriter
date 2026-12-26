@@ -11,9 +11,10 @@ import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.engine.values.StoredRows
 import com.typewritermc.identity.Identity
 import com.typewritermc.loader.api.HostedDeploymentContext
+import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.work.WorkItem
 import com.typewritermc.loader.api.work.WorkSubjects
-import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.RealmServiceRouteScope
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Committed
@@ -21,6 +22,9 @@ import com.typewritermc.stored.Decision
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.Refused
+import com.typewritermc.stored.ServerReport
+import com.typewritermc.stored.Settable
+import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
@@ -39,11 +43,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -58,6 +64,7 @@ import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Logger
 import kotlin.time.Duration.Companion.seconds
 
 /** Delivery enters the same serialized update as claims, publications and provider changes. */
@@ -140,6 +147,13 @@ class EngineStoredData(
     suspend fun rows(query: StoredPlace): Map<StoredPlace, DataValue> =
         (active.value ?: throw NotLoaded("The stored runtime activation")).rows(query)
 
+    /** The row at [place] now. It waits until the realm answered for it. */
+    @Suppress("UNCHECKED_CAST")
+    internal suspend fun <T : Stored> read(place: Settable<T>): T? {
+        val wire = identities.wire(place.place)
+        return rows(wire)[wire]?.let { identities.record(it) as T }
+    }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal fun confirmed(places: (PublishedValues) -> Set<Place>) = active.flatMapLatest { it?.confirmed(places) ?: emptyFlow() }
 
@@ -150,6 +164,12 @@ class EngineStoredData(
     /** A local session can be visible before the realm admits its owner. Only admission supplies a lifetime. */
     suspend fun awaitAdmission(owner: Identity) {
         values.awaitAdmission(identities.encode(owner))
+    }
+
+    /** The lifetime the realm gave [owner], and each later one. It is null until the realm admits it, and once it ended. */
+    internal fun lifetimes(owner: Identity): Flow<String?> {
+        val key = identities.encode(owner)
+        return values.map { it.lifetimes[key] }.distinctUntilChanged()
     }
 
     suspend fun purge(
@@ -167,6 +187,12 @@ class EngineStoredData(
         synchronized(lock) { graph }?.followStored(view, emptySet())
     }
 }
+
+/** How large this call is, and how it reaches the realm. */
+private fun EncodedStoredCall.size(): String =
+    kept?.let { "${it.size} bytes, which the realm keeps apart" } ?: "${payload.size} bytes in one message"
+
+private val log: Logger = Logger.getLogger(EngineStoredData::class.java.name)
 
 /** Owns one engine's durable submissions, committed follow and predicted view. */
 private class StoredActivation(
@@ -242,11 +268,7 @@ private class StoredActivation(
                     context.host.messaging
                         .filterNotNull()
                         .first()
-                NatsStoredTransport(
-                    session.communicator,
-                    RealmRouteScope(session.organizationId, context.identity.realmId),
-                    holding.engine.id.value,
-                ).commit(id, payload)
+                transport(session).commit(id, payload)
             },
             changed = ::changed,
             awaitVisible = { id -> visible.first { it >= id.sequence } },
@@ -263,11 +285,8 @@ private class StoredActivation(
                 }
                 while (currentCoroutineContext().isActive) {
                     try {
-                        NatsStoredTransport(
-                            session.communicator,
-                            RealmRouteScope(session.organizationId, context.identity.realmId),
-                            holding.engine.id.value,
-                        ).follow(outbox.engineEpoch, demand)
+                        transport(session)
+                            .follow(outbox.engineEpoch, demand)
                             .collect { update ->
                                 withContext(io) {
                                     synchronized(lock) {
@@ -342,6 +361,13 @@ private class StoredActivation(
             }
         }
 
+    private fun transport(session: HostedMessagingSession) =
+        NatsStoredTransport(
+            session.communicator,
+            RealmServiceRouteScope(session.organizationId, context.identity.realmId, context.identity.serviceId),
+            holding.engine.id.value,
+        )
+
     private suspend fun <T> counted(
         name: String,
         run: suspend () -> T,
@@ -385,11 +411,7 @@ private class StoredActivation(
                         .filterNotNull()
                         .first()
                 val transport =
-                    NatsStoredTransport(
-                        session.communicator,
-                        RealmRouteScope(session.organizationId, context.identity.realmId),
-                        holding.engine.id.value,
-                    )
+                    transport(session)
                 val decision = transport.purge(previous, kind)
                 if (decision == Committed) current.first { it.observedPurge(previous, kind) }
                 decision
@@ -401,10 +423,10 @@ private class StoredActivation(
         requires: Boolean,
         call: (StoredCodec) -> DataValue,
     ): EncodedStoredCall {
-        val publication = publications.filterNotNull().first()
-        val codec = StoredCodec(publication.catalog, publication.bindings)
+        val publication = publicationFor(requires, call)
+        val codec = publication?.let { StoredCodec(it.catalog, it.bindings) } ?: identities
         val encoded = call(codec)
-        val guarded = requires || publication.execution.canRefuse(codec.inputs(encoded))
+        val guarded = requires || publication?.execution?.canRefuse(codec.inputs(encoded)) == true
         val inputOwners = codec.identities(encoded)
         // Its id stays with the write. Its time only finds which rows the write reads; each prediction runs at the time
         // the outbox admits it.
@@ -415,11 +437,16 @@ private class StoredActivation(
             val queries = linkedSetOf<StoredPlace>()
             var view = if (guarded) current.first { it.ready } else lastReady.filterNotNull().first()
             while (true) {
-                codec.probe(encoded, view, run, publication) { queries += it }
-                val wanted = StoredDemand(queries.toSet(), inputOwners + queries.flatMapTo(linkedSetOf(), ::owners))
+                val probed = codec.probe(encoded, view, run, publication) { queries += it }
+                // What this server says of itself replaces what it said before unread, so the realm need not send that here.
+                val reports = probed.changes.filterValues { it is ServerReport }.keys
+                val read = queries - reports.mapTo(hashSetOf(), codec::wire)
+                val wanted = StoredDemand(read, inputOwners + queries.flatMapTo(linkedSetOf(), ::owners))
                 held.update(wanted)
                 if (view.canPredict(wanted)) {
                     val result = codec.capture(encoded, view, guarded, run, publication).copy(retained = held)
+                    result.kept?.let { context.host.sharedArtifacts.keep(it) }
+                    if (reports.isNotEmpty()) log.info("A report takes ${result.size()}.")
                     transferred = true
                     return result
                 }
@@ -428,6 +455,19 @@ private class StoredActivation(
         } finally {
             if (!transferred) held.close()
         }
+    }
+
+    /**
+     * The publication [call] is made in. A guarded call that names no published content, such as a server report, does
+     * not wait for the first one. An unguarded call does, because only a publication shows what it predicts.
+     */
+    private suspend fun publicationFor(
+        guarded: Boolean,
+        call: (StoredCodec) -> DataValue,
+    ): PublishedValues? {
+        publications.value?.let { return it }
+        if (guarded && !identities.namesPublished(call(identities))) return null
+        return publications.filterNotNull().first()
     }
 
     private suspend fun awaitInputs(wanted: StoredDemand): StoredView =
@@ -467,7 +507,12 @@ private class StoredActivation(
             }
         val places = linkedSetOf<StoredPlace>()
         val unresolved = base.pending.toMutableSet()
-        val predicted = if (codec == null) base.values else codec.predicted(base, pending, publication, unresolved) { places += it }
+        val predicted =
+            if (codec == null) {
+                identities.predictedUnpublished(base, pending, unresolved) { places += it }
+            } else {
+                codec.predicted(base, pending, publication, unresolved) { places += it }
+            }
         val wanted = wanted(places, pending)
         demand.value = wanted
         // Demand can grow while an installed stream still covers every previously warm read.
@@ -574,7 +619,7 @@ private class StoredActivation(
         }
 }
 
-private class CaptureRefused(
+internal class CaptureRefused(
     message: String,
 ) : Exception(message)
 

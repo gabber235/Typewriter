@@ -129,14 +129,28 @@ private class EvaluatorState(
             projection(expression)?.let { return evaluateProjection(it) }
             when (expression) {
                 is ExpressionNode.LiteralWrapper -> Availability.Available(literal(expression.value))
+
                 is ExpressionNode.AndWrapper -> logical(expression.value.left, expression.value.right, conjunction = true)
+
                 is ExpressionNode.OrWrapper -> logical(expression.value.left, expression.value.right, conjunction = false)
+
                 is ExpressionNode.ConditionalWrapper -> conditional(expression.value)
+
                 is ExpressionNode.OrElseWrapper -> orElse(expression.value)
+
                 is ExpressionNode.FieldWrapper -> field(expression.value.source, expression.value.path.requireValidPath())
+
                 is ExpressionNode.CallWrapper -> call(expression.value)
+
                 is ExpressionNode.LambdaWrapper -> throw illTyped("A lambda is only an argument of a lambda parameter.")
+
+                is ExpressionNode.BoundPathWrapper -> throw OperationFailure(
+                    EvaluatorFailure.OutsideRuleProfile,
+                    "Realm does not evaluate the place of an input.",
+                )
+
                 is ExpressionNode.InputWrapper, is ExpressionNode.LocalWrapper -> error("Projection roots are evaluated above.")
+
                 is ExpressionNode.Unknown -> throw OperationFailure(EvaluatorFailure.UnknownExpression, "Unknown expression node.")
             }
         } catch (failure: OperationFailure) {

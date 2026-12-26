@@ -161,6 +161,10 @@ private fun fitsScalar(
             value is DataValue.TypeUseWrapper
         }
 
+        ScalarKind.VALUE_LOCATION -> {
+            value is DataValue.ValueLocationWrapper
+        }
+
         is ScalarKind.IntegerWrapper -> {
             value is DataValue.IntegerWrapper && value.bigInteger in integerRange(kind)
         }

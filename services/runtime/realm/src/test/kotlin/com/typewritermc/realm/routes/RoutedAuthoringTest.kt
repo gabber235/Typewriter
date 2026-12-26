@@ -23,6 +23,7 @@ import com.typewritermc.library.title
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringChanged
 import com.typewritermc.realm.catalog.RealmCatalogStore
+import com.typewritermc.realm.edit.FieldEditAuthority
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.RealmStorage
@@ -122,12 +123,13 @@ val RoutedAuthoringTest by testSuite(testConfig = TestConfig.testScope(isEnabled
 
                 fun client(transport: MessageTransport) = Communicator(transport, telemetry.telemetry, ContextPropagators.noop())
                 val server = client(transport("_INBOX.realm."))
+                val fieldEdits = FieldEditAuthority("realm_host", { null }, server)
                 RealmCatalogStore().use { catalogs ->
                     catalogs.replace(routeFixtureCatalog.incarnation(generation.value))
                     val router =
                         server.createRouter(
                             communicatorRoutes {
-                                AuthoringRoutes(owner, views, { emptyList() }, address = address).register(this)
+                                AuthoringRoutes(owner, views, { emptyList() }, fieldEdits, address = address).register(this)
                                 EditorCatalogRoutes(
                                     RetainedRealmEditorCatalogSource(catalogs),
                                     UnusedInitialization,
@@ -535,7 +537,7 @@ private fun EditReads.titleOf(book: ResourceId): String =
 private fun <T> Availability<T>.value(): T = shouldBeInstanceOf<Availability.Available<T>>().value
 
 /** A connection of an engine that loses the messages a test names by a part of their address. */
-private class UnreliableTransport(
+internal class UnreliableTransport(
     private val delegate: MessageTransport,
 ) : MessageTransport by delegate {
     private val lostRequests = ConcurrentHashMap<String, AtomicInteger>()

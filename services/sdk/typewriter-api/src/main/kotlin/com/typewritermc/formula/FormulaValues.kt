@@ -1,5 +1,6 @@
 package com.typewritermc.formula
 
+import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import java.math.BigDecimal
@@ -28,10 +29,13 @@ data class NamedValue(
 
 /**
  * A stored Var or function typed value not yet read. A formula that uses it evaluates it then, at [at], so its reads
- * land on that formula, and a failing Var nobody uses stops no reader.
+ * land on that formula, and a failing Var nobody uses stops no reader. One inside a record type's default is read from
+ * the defaults of [defaultsOf]. A [body] is a function, which reading does not run.
  */
 data class Deferred(
     val at: ValueLocation,
+    val defaultsOf: NamedTypeUse? = null,
+    val body: Boolean = false,
 )
 
 /**

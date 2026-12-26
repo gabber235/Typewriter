@@ -1,5 +1,8 @@
 package com.typewritermc.expression.operations
 
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.types.bytes
 import com.typewritermc.types.duration
 import com.typewritermc.types.floatScalar
@@ -15,6 +18,9 @@ import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
+import skirout.kernel.v1.resource_id.ResourceId
 import java.math.BigInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -41,6 +47,8 @@ val PortableScalarTextTest by testSuite {
                 ScalarKind.TIMESTAMP to DataValue.timestamp(Instant.fromEpochMilliseconds(1_700_000_000_000)),
                 ScalarKind.DURATION to DataValue.duration(90.seconds),
                 ScalarKind.TYPE to DataValue.TypeUseWrapper(TypeUse.ScalarWrapper(ScalarKind.TEXT)),
+                ScalarKind.VALUE_LOCATION to
+                    DataValue.ValueLocationWrapper(ValueLocation.of(ResourceId(value = "quest"), ValuePath.root.field("name"))),
             )
         stored.forEach { (kind, value) ->
             withClue(kind) { portableScalarText(value.scalarValue(kind)) shouldBe PortableValueKernel.toText(value) }
