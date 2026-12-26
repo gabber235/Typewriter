@@ -66,11 +66,11 @@ component-test-core = { path = "crates/component-test-core" }
 component-test-macros = { path = "crates/component-test-macros" }
 component-test = { path = "crates/component-test" }
 typewriter-component-test = { path = "crates/typewriter-component-test" }
-wasmtime-wasi = { version = "48.0.8", default-features = false, features = [
+wasmtime-wasi = { version = "48.0.12", default-features = false, features = [
     "p2",
     "p3",
 ] }
-wasmtime-wasi-http = { version = "48.0.8", default-features = false, features = [
+wasmtime-wasi-http = { version = "48.0.12", default-features = false, features = [
     "p2",
     "p3",
 ] }
@@ -79,14 +79,13 @@ wasmcloud-utils = { path = "../../wasmcloud-utils" }
 nats-permissions = { path = "../../access/nats-permissions" }
 nats-broker = { path = "../../testing/nats-broker" }
 
-wash-runtime = { git = "https://github.com/gabber235/wasmCloud", rev = "67e9e198742e6061dcc6fc8b378d02daa9b3a2a7", default-features = false, features = [
+wash-runtime = { git = "https://github.com/gabber235/wasmCloud", rev = "51cf6208021078ef38efc15d1d0d21318d754b18", default-features = false, features = [
     "wasmcloud-nats",
     "wasi-config",
-    "wasi-logging",
     "wasi-otel",
     "wasm_component_model_implements",
 ] }
-wasmcloud-plugin-surrealdb = { git = "https://github.com/Seamlezz/wasmCloud-host", rev = "3c4b0f5aaef436ff46011f479f01033c69c7bc3c" }
+wasmcloud-plugin-surrealdb = { git = "https://github.com/Seamlezz/wasmCloud-host", rev = "01b4c3a00d736733eeeb35049da5ed65687967c3" }
 
 [profile.dev]
 debug = 0
