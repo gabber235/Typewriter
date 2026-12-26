@@ -508,7 +508,6 @@ where
                     .filter_map(|name| configuration.environment.get(name).cloned())
             }),
     );
-    let workload_id = uuid::Uuid::new_v4().to_string();
     let mut running = None;
     diagnostic.phase("host-start/workload-start");
     if failures.is_empty() {
@@ -517,7 +516,6 @@ where
             &mut builder,
             &artifacts,
             provision,
-            workload_id.clone(),
             telemetry.clone(),
         )
         .await
@@ -617,34 +615,12 @@ where
     }
     diagnostic.phase("stopping workload");
     if let Some(fixture) = running {
-        use wash_runtime::{
-            host::HostApi,
-            types::{WorkloadState, WorkloadStopRequest},
-        };
-        match tokio::time::timeout(
-            builder.stop_timeout,
-            fixture.host.workload_stop(WorkloadStopRequest {
-                workload_id: fixture.workload_id.clone(),
-            }),
-        )
-        .await
-        {
-            Ok(Ok(response))
-                if response.workload_status.workload_state == WorkloadState::Stopping
-                    || response.workload_status.workload_state == WorkloadState::Completed
-                    || response.workload_status.workload_state == WorkloadState::NotFound => {}
-            Ok(Ok(response)) => failures.push(format!(
-                "stopping workload: {:?}: {}",
-                response.workload_status.workload_state, response.workload_status.message
-            )),
-            Ok(Err(error)) => failures.push(format!("stopping workload: {error:#}")),
-            Err(_) => failures.push(format!(
-                "stopping workload: timed out after {:?}",
-                builder.stop_timeout
-            )),
-        }
-        for line in fixture.diagnostics.lines() {
-            context.diagnostic(line);
+        for workload_id in &fixture.workload_ids {
+            if let Err(error) =
+                runtime::stop_workload(&fixture.host, workload_id, builder.stop_timeout).await
+            {
+                failures.push(format!("stopping workload `{workload_id}`: {error:#}"));
+            }
         }
         diagnostic.phase("stopping host");
         if let Err(error) = tokio::time::timeout(builder.stop_timeout, fixture.host.stop())

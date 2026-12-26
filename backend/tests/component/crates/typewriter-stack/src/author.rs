@@ -71,8 +71,7 @@ impl Author {
         Ok(panel_reply_inbox_prefix(
             &self
                 .owner
-                .as_str()
-                .try_into()
+                .parse::<SubjectToken>()
                 .map_err(|error| anyhow!("{error}"))?,
             &self.connection_session()?,
         ))
