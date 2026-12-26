@@ -138,10 +138,6 @@ struct AuthoringCapabilityDefinition(84050020) {
   input: OperationInputDefinition? = 2;
 }
 
-method InvokeRealmComputation(
-  CapabilityInvocationRequest
-): ComputationResult = 940501;
+method InvokeRealmComputation(CapabilityInvocationRequest): ComputationResult = 940501;
 
-method InvokeRealmCommand(
-  CapabilityInvocationRequest
-): CommandResult = 940502;
+method InvokeRealmCommand(CapabilityInvocationRequest): CommandResult = 940502;

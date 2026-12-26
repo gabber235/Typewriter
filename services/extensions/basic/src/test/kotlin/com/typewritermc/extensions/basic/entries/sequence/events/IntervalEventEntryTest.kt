@@ -55,7 +55,7 @@ val IntervalEventEntryTest by testSuite {
     listOf(
         Triple(
             "a tick of an interval entry starts its links for every player this engine holds",
-            Var.Value(true),
+            Var.Value<Boolean, BookContext>(true),
             listOf<Identity>(alex, sam),
         ),
         Triple(

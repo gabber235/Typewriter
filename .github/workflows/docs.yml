@@ -36,7 +36,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       # The full history: the site shows when each page last changed.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: ./.github/actions/devenv
@@ -55,7 +55,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ inputs.branch || github.event.ref }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/devenv
       - if: github.event_name == 'pull_request'
         run: devenv shell -- cargo xtask docs unpublish --pr ${{ github.event.number }}

@@ -89,7 +89,7 @@ pub(crate) async fn update_state(
     let organization_id = organization.key.raw_identity()?;
 
     wasmcloud_utils::transport_routes::OrganizationServicesWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .publish(OrganizationServicesChanged::Update(Box::new(service)))
     .await?;

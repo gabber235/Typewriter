@@ -176,7 +176,7 @@ async fn publish_configuration(
     change: &HostConfigurationChange,
 ) -> Result<(), otel_wasi::Error> {
     wasmcloud_utils::transport_routes::OrganizationTopologyWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .publish(OrganizationTopologyChanged::ConfigurationChanged(Box::new(
         change.clone(),
@@ -184,7 +184,7 @@ async fn publish_configuration(
     .await?;
     let service_id = change.host.service_id.key.raw_identity()?;
     wasmcloud_utils::transport_routes::HostExecutionWatchRoute::delivery(
-        &wasmcloud_utils::transport::ServiceScope::try_from(service_id)?,
+        &wasmcloud_utils::transport::ServiceScope::from_tokens(service_id)?,
     )
     .publish(skir_variant!(WatchHostExecutionResponse::Desired {
         topology_revision: change.host.topology_revision.desired,

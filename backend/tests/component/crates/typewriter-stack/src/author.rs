@@ -71,8 +71,7 @@ impl Author {
         Ok(panel_reply_inbox_prefix(
             &self
                 .owner
-                .as_str()
-                .try_into()
+                .parse::<SubjectToken>()
                 .map_err(|error| anyhow!("{error}"))?,
             &self.connection_session()?,
         ))
@@ -80,8 +79,10 @@ impl Author {
 
     /// The service reply prefix required by stored routes.
     pub fn stored_inbox(&self) -> Result<String> {
-        let service =
-            SubjectToken::try_from(self.service()?.as_str()).map_err(|error| anyhow!("{error}"))?;
+        let service = self
+            .service()?
+            .parse::<SubjectToken>()
+            .map_err(|error| anyhow!("{error}"))?;
         Ok(service_reply_inbox_prefix(&service))
     }
 
@@ -196,7 +197,9 @@ impl Author {
     }
 
     fn connection_session(&self) -> Result<ConnectionSession> {
-        ConnectionSession::try_from(self.session.as_str()).map_err(|error| anyhow!("{error}"))
+        self.session
+            .parse::<ConnectionSession>()
+            .map_err(|error| anyhow!("{error}"))
     }
 }
 

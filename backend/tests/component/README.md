@@ -41,9 +41,9 @@ impl FixtureSpec for Example {
 }
 ```
 
-The primary component is always explicit. Add real dependencies through repeated `dependency(package = ..., target = ...)` declarations and configure them with `builder.dependency(...)`. All real components share one workload, so their workload-level interfaces must be compatible.
+The primary component is always explicit. Add real dependencies through repeated `dependency(package = ..., target = ...)` declarations and configure them with `builder.dependency(...)`. Each component runs as its own workload on one host, as the cluster deploys it. Incoming HTTP reaches the primary component.
 
-Each case gets a fresh host, workload, plugins, database, mocks, ports, IDs, and temporary resources. Only the Wasmtime engine, verified artifact bytes, and compiled-component cache are shared.
+Each case gets a fresh host, workloads, plugins, database, mocks, ports, IDs, and temporary resources. Only the Wasmtime engine, verified artifact bytes, and compiled-component cache are shared.
 
 ## Writing tests
 
@@ -140,7 +140,7 @@ What a test file may keep and what grows this kit follows the typewriter-testing
 
 ## Failure behavior
 
-The runner catches panics while polling the async body, drains messaging, verifies strict mocks, stops workload before host, cleans extensions in reverse order, prints one redacted report, then resumes the original panic. The report includes fixture/test/case identity, phase timings, artifacts and hashes, workload state, guest logs, mock transcripts, cleanup failures, and completed OpenTelemetry spans with their component resources, attributes, events, and links. Passing tests remain quiet.
+The runner catches panics while polling the async body, drains messaging, verifies strict mocks, stops the workloads before the host, cleans extensions in reverse order, prints one redacted report, then resumes the original panic. The report includes fixture/test/case identity, phase timings, artifacts and hashes, workload state, mock transcripts, cleanup failures, and completed OpenTelemetry spans with their component resources, attributes, events, and links. Passing tests remain quiet.
 
 Sensitive environment values and authorization/cookie headers are redacted before buffering.
 

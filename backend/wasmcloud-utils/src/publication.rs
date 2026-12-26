@@ -144,12 +144,12 @@ impl MembershipFact {
     async fn persist(self) -> Result<(), crate::otel_wasi::Error> {
         match self {
             Self::UserOrganizations { user, event } => {
-                UserOrganizationsWatchRoute::delivery(&UserScope::try_from(user.as_str())?)
+                UserOrganizationsWatchRoute::delivery(&UserScope::from_tokens(user.as_str())?)
                     .persist(event)
                     .await
             }
             Self::UserJoinRequests { user, event } => {
-                UserJoinRequestsWatchRoute::delivery(&UserScope::try_from(user.as_str())?)
+                UserJoinRequestsWatchRoute::delivery(&UserScope::from_tokens(user.as_str())?)
                     .persist(event)
                     .await
             }
@@ -157,7 +157,7 @@ impl MembershipFact {
                 organization,
                 event,
             } => {
-                OrganizationMembersWatchRoute::delivery(&OrganizationScope::try_from(
+                OrganizationMembersWatchRoute::delivery(&OrganizationScope::from_tokens(
                     organization.as_str(),
                 )?)
                 .persist(event)
@@ -167,7 +167,7 @@ impl MembershipFact {
                 organization,
                 event,
             } => {
-                OrganizationJoinRequestsWatchRoute::delivery(&OrganizationScope::try_from(
+                OrganizationJoinRequestsWatchRoute::delivery(&OrganizationScope::from_tokens(
                     organization.as_str(),
                 )?)
                 .persist(event)
@@ -177,7 +177,7 @@ impl MembershipFact {
                 organization,
                 event,
             } => {
-                OrganizationJoinCodesWatchRoute::delivery(&OrganizationScope::try_from(
+                OrganizationJoinCodesWatchRoute::delivery(&OrganizationScope::from_tokens(
                     organization.as_str(),
                 )?)
                 .persist(event)
@@ -194,7 +194,7 @@ impl TransientFact {
                 organization,
                 event,
             } => {
-                OrganizationServicesWatchRoute::delivery(&OrganizationScope::try_from(
+                OrganizationServicesWatchRoute::delivery(&OrganizationScope::from_tokens(
                     organization.as_str(),
                 )?)
                 .publish(event)
@@ -204,14 +204,14 @@ impl TransientFact {
                 organization,
                 event,
             } => {
-                OrganizationTopologyWatchRoute::delivery(&OrganizationScope::try_from(
+                OrganizationTopologyWatchRoute::delivery(&OrganizationScope::from_tokens(
                     organization.as_str(),
                 )?)
                 .publish(event)
                 .await
             }
             Self::DesiredExecution { service, event } => {
-                HostExecutionWatchRoute::delivery(&ServiceScope::try_from(service.as_str())?)
+                HostExecutionWatchRoute::delivery(&ServiceScope::from_tokens(service.as_str())?)
                     .publish(event)
                     .await
             }

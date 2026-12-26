@@ -39,7 +39,8 @@ pub(crate) struct NatsDriver {
     pub credentials: Credentials,
     pub plugin: Arc<WasmcloudNats>,
     client: async_nats::Client,
-    workload_id: String,
+    /// The fixture's workloads that subscribe.
+    subscribers: Vec<String>,
     observer: Arc<Mutex<Option<Observer>>>,
 }
 
@@ -55,7 +56,7 @@ impl Drop for Observer {
 }
 
 impl NatsDriver {
-    pub async fn start(workload_id: &str, streams: &[Stream]) -> Result<Self> {
+    pub async fn start(subscribers: Vec<String>, streams: &[Stream]) -> Result<Self> {
         let account = Broker::shared().await?.account().await?;
         let credentials = account.admin()?;
         let client = credentials
@@ -78,7 +79,7 @@ impl NatsDriver {
             account,
             credentials,
             client,
-            workload_id: workload_id.into(),
+            subscribers,
             plugin: Arc::new(WasmcloudNats::new()),
             observer: Arc::new(Mutex::new(None)),
         })
@@ -150,7 +151,8 @@ impl NatsDriver {
 
     pub async fn wait_idle(&self) -> Result<()> {
         wash_runtime::plugin::wasmcloud_nats::synchronize(&self.client).await?;
-        self.plugin.wait_core_idle(&self.workload_id).await?;
+        let subscribers: Vec<&str> = self.subscribers.iter().map(String::as_str).collect();
+        self.plugin.wait_core_idle(&subscribers).await?;
         wash_runtime::plugin::wasmcloud_nats::synchronize(&self.client).await?;
         let observer = self.observer.lock().await;
         if let Some(observer) = &*observer {

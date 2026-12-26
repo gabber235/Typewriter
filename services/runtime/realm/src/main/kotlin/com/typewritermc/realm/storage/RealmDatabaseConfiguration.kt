@@ -55,7 +55,11 @@ sealed interface DatabaseEndpoint {
         data class Memory(
             override val retention: String? = null,
         ) : Embedded {
-            override val connectionString: String = embeddedConnectionString("mem", null, retention)
+            init {
+                require(retention == null) { "The memory engine does not support database retention" }
+            }
+
+            override val connectionString: String = "mem://"
         }
 
         data class SurrealKv(
@@ -129,7 +133,7 @@ sealed interface DatabaseAuthentication {
 
 private fun embeddedConnectionString(
     scheme: String,
-    path: Path?,
+    path: Path,
     retention: String?,
 ): String {
     require(retention == null || retention.isNotBlank()) { "Database retention must not be blank" }
@@ -138,7 +142,6 @@ private fun embeddedConnectionString(
             add("versioned=true")
             retention?.let { add("retention=${encodeUriComponent(it)}") }
         }.joinToString("&")
-    if (path == null) return "$scheme://?$query"
 
     val normalizedPath = path.normalize().toString().replace('\\', '/')
     require(normalizedPath.isNotBlank()) { "Embedded database path must not be blank" }

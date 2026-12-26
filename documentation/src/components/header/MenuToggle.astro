@@ -1,0 +1,55 @@
+---
+import { Icon } from "@astrojs/starlight/components";
+
+// Opens the site's own drawer (Sidebar.astro), which keeps `aria-expanded` current. Starlight's toggle
+// only works beside Starlight's own sidebar.
+---
+
+<button
+  data-sidebar-toggle
+  aria-expanded="false"
+  aria-label={Astro.locals.t("menuButton.accessibleLabel")}
+  aria-controls="starlight__sidebar"
+  class="sl-flex md:sl-hidden print:hidden">
+  <Icon name="bars" class="open-menu" />
+  <Icon name="close" class="close-menu" />
+</button>
+
+<style>
+  @layer starlight.core {
+    button {
+      position: fixed;
+      top: calc((var(--sl-nav-height) - var(--sl-menu-button-size)) / 2);
+      inset-inline-end: var(--sl-nav-pad-x);
+      z-index: var(--sl-z-index-navbar);
+      border: 0;
+      border-radius: 50%;
+      width: var(--sl-menu-button-size);
+      height: var(--sl-menu-button-size);
+      padding: 0.5rem;
+      background-color: var(--sl-color-white);
+      color: var(--sl-color-black);
+      box-shadow: var(--sl-shadow-md);
+      cursor: pointer;
+    }
+
+    :global([data-theme="light"]) button {
+      background-color: var(--sl-color-black);
+      color: var(--sl-color-white);
+    }
+
+    button[aria-expanded="true"] {
+      background-color: var(--sl-color-gray-2);
+      box-shadow: none;
+    }
+
+    :global([data-theme="light"]) button[aria-expanded="true"] {
+      background-color: var(--sl-color-gray-5);
+    }
+
+    button[aria-expanded="true"] :global(.open-menu),
+    button[aria-expanded="false"] :global(.close-menu) {
+      display: none;
+    }
+  }
+</style>

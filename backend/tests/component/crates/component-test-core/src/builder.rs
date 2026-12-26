@@ -164,7 +164,7 @@ impl<F: FixtureDeclaration> FixtureBuilder<F> {
         self.volumes.push(volume);
         self
     }
-    /// Enables incoming HTTP using the supplied host name.
+    /// Routes incoming HTTP for the supplied host name to the primary component.
     pub fn http(mut self, host: impl Into<String>) -> Self {
         self.http_host = Some(host.into());
         self

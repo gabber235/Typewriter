@@ -350,9 +350,7 @@ struct ResourceAppearance(84060035) {
   icon: Icon = 2;
 }
 
-method FetchEditorCatalog(
-  CatalogFetchRequest
-): CatalogFetchResult = 940601;
+method FetchEditorCatalog(CatalogFetchRequest): CatalogFetchResult = 940601;
 
 method WatchEditorCatalog(
   struct {}
@@ -361,6 +359,4 @@ method WatchEditorCatalog(
   internal_error: InternalError = 2;
 } = 940602;
 
-method PrepareValue(
-  PreparationOperation
-): PrepareValueResult = 940603;
+method PrepareValue(PreparationOperation): PrepareValueResult = 940603;

@@ -108,7 +108,7 @@ mod tests {
             &request_body(),
             ServiceScope::from_tokens("s1"),
             async |scope: ServiceScope, request: GetEntityPermissionRequest| {
-                assert_eq!(scope.service, SubjectToken::try_from("s1").unwrap());
+                assert_eq!(scope.service, "s1".parse::<SubjectToken>().unwrap());
                 assert_eq!(request.jwt_claims, b"claims");
                 Ok(response.clone())
             },
@@ -180,7 +180,7 @@ mod tests {
             },
         ))
         .unwrap();
-        assert_eq!(seen, Some(SubjectToken::try_from("s1").unwrap()));
+        assert_eq!(seen, Some("s1".parse::<SubjectToken>().unwrap()));
 
         let undecodable = block_on(serve_event::<HeartbeatRoute>(
             nats_message("typewriter.from.service.s1.heartbeat", b"not skir"),

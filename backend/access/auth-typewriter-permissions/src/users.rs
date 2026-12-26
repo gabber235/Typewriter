@@ -70,9 +70,10 @@ pub async fn handle_panel_user(
         }
     };
     let organization_id = user_qualifier.organization_id;
-    let connection_session =
-        ConnectionSession::try_from(user_qualifier.connection_session.as_str())?;
-    let actor = SubjectToken::try_from(user_id.as_str())?;
+    let connection_session = user_qualifier
+        .connection_session
+        .parse::<ConnectionSession>()?;
+    let actor = user_id.parse::<SubjectToken>()?;
 
     main_attribute!(
         "auth.entity.id" = user_id.clone(),
@@ -114,7 +115,7 @@ pub async fn handle_panel_user(
                 organization_record.table
             ));
             main_attribute!("auth.permissions.organization_access" = "allowed");
-            let organization = SubjectToken::try_from(organization_identity)?;
+            let organization = organization_identity.parse::<SubjectToken>()?;
             OrganizationActorScope {
                 user: actor.clone(),
                 organization,
