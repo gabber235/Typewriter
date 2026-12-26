@@ -6,15 +6,18 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// Replaces the three organization projections the panel watches over NATS:
 /// the user's organization list, each organization's topology and its
-/// services. Every realm runs on its own host whose service keeps reporting,
-/// so the realm counts as online until a test takes the connection away. It
-/// remembers changes made through it and holds no service rules.
+/// services. Every realm runs on its own host whose service reported in when
+/// the panel asked, so the realm counts as online until a test takes the
+/// connection away or lets more time pass than a host may be silent without
+/// calling [report]. It remembers changes made through it and holds no service
+/// rules.
 final class FakeOrganizations {
   FakeOrganizations();
 
   final _members = <String, List<skir.Organization>>{};
   final _realms = <skir.RecordId, List<skir.RealmInstance>>{};
   final _changes = StreamController<void>.broadcast(sync: true);
+  final _reports = StreamController<void>.broadcast(sync: true);
   final _stopped = <skir.RecordId>{};
 
   /// Makes [user] a member of [organization].
@@ -85,6 +88,9 @@ final class FakeOrganizations {
     _changes.add(null);
   }
 
+  /// Every running service reports in now, the way a real one keeps doing.
+  void report() => _reports.add(null);
+
   /// The topology of [organization]: its realms and the hosts running them.
   skir.OrganizationTopologySnapshot topology(skir.RecordId organization) {
     final realms = [...?_realms[organization]];
@@ -146,7 +152,10 @@ final class FakeOrganizations {
   ];
 
   /// Ends every open projection.
-  Future<void> close() => _changes.close();
+  Future<void> close() async {
+    await _changes.close();
+    await _reports.close();
+  }
 }
 
 final class _NoJoinRequests extends UserJoinRequests {
@@ -191,8 +200,7 @@ final class _Services extends CanonicalOrganizationServices {
   @override
   Stream<List<skir.Service>> build(skir.RecordId organizationId) async* {
     yield _backend.services(organizationId);
-    yield* _backend._changes.stream.map(
-      (_) => _backend.services(organizationId),
-    );
+    yield* MergeStream([_backend._changes.stream, _backend._reports.stream])
+        .map((_) => _backend.services(organizationId));
   }
 }

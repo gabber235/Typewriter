@@ -52,13 +52,19 @@ final class _ServicesService extends Trait {
       ..onStart((started) {
         final user = world.user;
         if (user == null || world.organizations.isEmpty) return;
-        create()
+        final backend = create()
           ..latency = world.latency
           ..serve(
             started.nats,
             user: user.id,
             organizations: world.organizations,
           );
+        started.addReporter(
+          () => backend.report(
+            started.nats,
+            organization: world.organizations.first.organizationId,
+          ),
+        );
       });
   }
 }

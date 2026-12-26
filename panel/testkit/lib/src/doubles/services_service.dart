@@ -26,10 +26,19 @@ final class FakeServicesService {
     this.latency = Duration.zero,
   }) : _services = services == null ? null : [...services],
        _topology =
-           topology ?? skir.OrganizationTopologySnapshot.defaultInstance;
+           topology ?? skir.OrganizationTopologySnapshot.defaultInstance {
+    _running = {
+      for (final service in this.services)
+        if (service.state?.isConnectedAt(clock.now()) ?? false)
+          service.serviceId,
+    };
+  }
 
   final List<skir.Service>? _services;
   skir.OrganizationTopologySnapshot _topology;
+
+  /// The services that were connected when they were added.
+  late final Set<skir.RecordId> _running;
 
   /// Whether the topology arrives; false keeps it loading or failing.
   final bool topologyArrives;
@@ -137,11 +146,45 @@ final class FakeServicesService {
     );
   }
 
+  /// Every running service reports in now to who watches [organization] on
+  /// [nats], the way a real one keeps doing.
+  void report(FakeNats nats, {required skir.RecordId organization}) {
+    final services = _services;
+    if (services == null) return;
+    for (final (index, service) in services.indexed) {
+      if (!_running.contains(service.serviceId)) continue;
+      services[index] = skir.Service(
+        serviceId: service.serviceId,
+        revision: service.revision,
+        name: service.name,
+        role: service.role,
+        createdAt: service.createdAt,
+        organization: service.organization,
+        state: skir.ServiceState(
+          status: skir.ServiceStatus.online,
+          lastSeen: clock.now(),
+        ),
+        registration: service.registration,
+      );
+    }
+    final event = skir.OrganizationServicesChanged.serializer.toBytes(
+      skir.OrganizationServicesChanged.wrapReplace(services),
+    );
+    for (final connection in nats.connections) {
+      connection.emitMessageOnSubject(
+        "cloud.from.organization.${organization.id.transportIdentity}"
+        ".services.watch",
+        event,
+      );
+    }
+  }
+
   skir.BindServiceResponse _bind(
     skir.BindServiceRequest request,
     skir.RecordId organization,
   ) {
     final name = "service_${++_bound}";
+    _running.add(skir.recordId("service:$name"));
     final role = skir.ServiceRole.createCustom(
       name: "integration",
       version: "1.0.0",

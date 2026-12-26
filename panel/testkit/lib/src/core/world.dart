@@ -228,6 +228,7 @@ final class World {
   late final ProviderContainer container;
 
   final _cleanups = <FutureOr<void> Function()>[];
+  late final _reporters = <void Function()>[organizations.report];
   final _timers = <Timer>[];
   var _started = false;
   var _disposed = false;
@@ -276,6 +277,21 @@ final class World {
   /// Runs [effect] after [delay], unless the world was disposed first.
   void schedule(Duration delay, void Function() effect) =>
       _timers.add(Timer(delay, effect));
+
+  /// Every running service reports in now.
+  ///
+  /// The panel counts a service that stays silent as disconnected. A world
+  /// reports nothing by itself, so a test decides how time passes; one that is
+  /// shown to a person calls this again and again.
+  void reportServices() {
+    if (_disposed) return;
+    for (final report in _reporters) {
+      report();
+    }
+  }
+
+  /// Runs [report] with every [reportServices].
+  void addReporter(void Function() report) => _reporters.add(report);
 
   /// Releases [cleanup] when the world is disposed, after the container.
   void addCleanup(FutureOr<void> Function() cleanup) => _cleanups.add(cleanup);

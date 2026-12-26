@@ -29,6 +29,10 @@ class Story extends HookWidget {
   /// starts open. See [StoryKnobs.startsOpen].
   final List<Press> presses;
 
+  /// How often the running services of a story report in, well within the time
+  /// the panel lets one be silent. A story may stay open for hours.
+  static const _reportsEvery = Duration(seconds: 30);
+
   @override
   Widget build(BuildContext context) {
     final widgetbook = WidgetbookState.maybeOf(context);
@@ -56,6 +60,12 @@ class Story extends HookWidget {
           );
       return world;
     }, [identity]);
+    useEffect(() {
+      final reports = Timer.periodic(_reportsEvery, (_) {
+        world.reportServices();
+      });
+      return reports.cancel;
+    }, [world]);
     final stage = PressedAtStart(
       key: ValueKey(identity),
       presses: presses,
