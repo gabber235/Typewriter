@@ -14,8 +14,13 @@ typedef SizeResolver = double Function(double startSize, double delta);
 /// Arrow keys on a focused handle move focus like anywhere else, so a handle
 /// never traps directional navigation. Enter or Space starts keyboard
 /// resizing: the arrows along [axis] then resize, Home and End jump to the
-/// bounds, and Escape, Enter or leaving the handle ends it. Assistive
+/// bounds, and Escape, Enter or leaving the handle ends it. A double click, or
+/// a key while resizing, brings [normalSize] back. Assistive
 /// technology hears whether the handle is resizing through its hint.
+///
+/// The bar is short and quiet under the mouse, takes the focus color with the
+/// keyboard, and grows in that color for as long as the user holds it, with
+/// the mouse or while keyboard resizing is on.
 ///
 /// The handle owns only the gesture session and cursor override. The caller
 /// remains authoritative for the resized value through [getSize] and
@@ -26,6 +31,7 @@ class DragHandle extends HookConsumerWidget {
     required this.axis,
     required this.getSize,
     required this.onSizeChange,
+    required this.normalSize,
     super.key,
     this.minSize,
     this.maxSize,
@@ -55,6 +61,9 @@ class DragHandle extends HookConsumerWidget {
 
   /// Called with the clamped new size when the user drags the handle.
   final SizeChanged onSizeChange;
+
+  /// The size the area has before anyone resizes it.
+  final double normalSize;
 
   /// Optional minimum size when dragging.
   final double? minSize;
@@ -138,12 +147,24 @@ class DragHandle extends HookConsumerWidget {
       maxSize: maxSize,
       sizeResolver: sizeResolver,
     );
-    final showHandle =
-        !showOnHover || hovering.value || focused.value || isDragging.value;
+    final held = isDragging.value || resizing.value;
+    final showHandle = !showOnHover || hovering.value || focused.value || held;
 
     final defaultCursor = axis == Axis.horizontal
         ? SystemMouseCursors.resizeColumn
         : SystemMouseCursors.resizeRow;
+
+    // A double tap recognizer would hold back the focus of a single click.
+    final lastClick = useRef<DateTime?>(null);
+    void onClick() {
+      focusNode.requestFocus();
+      final previous = lastClick.value;
+      final now = clock.now();
+      final isDouble =
+          previous != null && now.difference(previous) <= kDoubleTapTimeout;
+      lastClick.value = isDouble ? null : now;
+      if (isDouble) resize.to(normalSize);
+    }
 
     void onStart(DragStartDetails details) {
       startSize.value = getSize();
@@ -172,14 +193,17 @@ class DragHandle extends HookConsumerWidget {
       ref.read(cursorControllerProvider.notifier).reset();
     }
 
-    final barColor =
-        color ?? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3);
+    final barColor = held || focused.value
+        ? context.colors.focusRing
+        : color ??
+              Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.3);
 
     Widget buildBar(BoxConstraints constraints) {
       final extentMax = axis == Axis.horizontal
           ? constraints.maxHeight
           : constraints.maxWidth;
-      final extent = min(extentMax * handleExtentFactor, maxHandleExtent);
+      final longest = min(extentMax * handleExtentFactor, maxHandleExtent);
+      final extent = held ? longest : longest / 2;
 
       final width = axis == Axis.horizontal ? handleThickness : extent;
       final height = axis == Axis.horizontal ? extent : handleThickness;
@@ -206,11 +230,13 @@ class DragHandle extends HookConsumerWidget {
       ),
     );
 
-    return RegisteredActionShortcuts(
+    return ManagedActionSet(
       shortcuts: [
         // Enter and Space start or end keyboard resizing.
         ActionShortcut(
           command: ItemCommands.activate,
+          label: "Resize",
+          show: !resizing.value,
           priority: 0,
           onInvoke: (_) => resizing.value = !resizing.value,
         ),
@@ -218,12 +244,14 @@ class DragHandle extends HookConsumerWidget {
         if (resizing.value) ...[
           ActionShortcut(
             command: NavigationCommands.dismiss,
+            label: "Done",
             priority: 0,
             onInvoke: (_) => resizing.value = false,
           ),
           ActionShortcut.direction(
             command: FieldCommands.changeValue,
-            priority: 0,
+            label: "Change size",
+            priority: 1,
             onDirection: (_, direction) => switch ((axis, direction)) {
               (Axis.horizontal, TraversalDirection.left) ||
               (
@@ -238,15 +266,23 @@ class DragHandle extends HookConsumerWidget {
               _ => null,
             },
           ),
+          ActionShortcut(
+            command: FieldCommands.normalSize,
+            show: getSize() != normalSize,
+            priority: 0,
+            onInvoke: (_) => resize.to(normalSize),
+          ),
           if (minSize != null)
             ActionShortcut(
               command: FieldCommands.first,
+              show: false,
               priority: 0,
               onInvoke: (_) => resize.toBound(DimensionResizeBound.minimum),
             ),
           if (maxSize != null)
             ActionShortcut(
               command: FieldCommands.last,
+              show: false,
               priority: 0,
               onInvoke: (_) => resize.toBound(DimensionResizeBound.maximum),
             ),
@@ -272,49 +308,39 @@ class DragHandle extends HookConsumerWidget {
               .toString(),
           onIncrease: enabled ? () => resize.by(keyboardStep) : null,
           onDecrease: enabled ? () => resize.by(-keyboardStep) : null,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: focused.value
-                    ? context.colors.focusRing
-                    : context.colors.focusRing.withValues(alpha: 0),
-                width: 2,
-              ),
-            ),
-            child: MouseRegion(
-              cursor: cursor ?? defaultCursor,
-              onEnter: (_) => hovering.value = true,
-              onExit: (_) => hovering.value = false,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                dragStartBehavior: DragStartBehavior.down,
-                onTap: enabled ? focusNode.requestFocus : null,
-                onHorizontalDragStart: enabled && axis == Axis.horizontal
-                    ? onStart
-                    : null,
-                onHorizontalDragUpdate: enabled && axis == Axis.horizontal
-                    ? onUpdate
-                    : null,
-                onHorizontalDragEnd: enabled && axis == Axis.horizontal
-                    ? (_) => onEnd()
-                    : null,
-                onHorizontalDragCancel: enabled && axis == Axis.horizontal
-                    ? onEnd
-                    : null,
-                onVerticalDragStart: enabled && axis == Axis.vertical
-                    ? onStart
-                    : null,
-                onVerticalDragUpdate: enabled && axis == Axis.vertical
-                    ? onUpdate
-                    : null,
-                onVerticalDragEnd: enabled && axis == Axis.vertical
-                    ? (_) => onEnd()
-                    : null,
-                onVerticalDragCancel: enabled && axis == Axis.vertical
-                    ? onEnd
-                    : null,
-                child: sizedBox,
-              ),
+          child: MouseRegion(
+            cursor: cursor ?? defaultCursor,
+            onEnter: (_) => hovering.value = true,
+            onExit: (_) => hovering.value = false,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              dragStartBehavior: DragStartBehavior.down,
+              onTap: enabled ? onClick : null,
+              onHorizontalDragStart: enabled && axis == Axis.horizontal
+                  ? onStart
+                  : null,
+              onHorizontalDragUpdate: enabled && axis == Axis.horizontal
+                  ? onUpdate
+                  : null,
+              onHorizontalDragEnd: enabled && axis == Axis.horizontal
+                  ? (_) => onEnd()
+                  : null,
+              onHorizontalDragCancel: enabled && axis == Axis.horizontal
+                  ? onEnd
+                  : null,
+              onVerticalDragStart: enabled && axis == Axis.vertical
+                  ? onStart
+                  : null,
+              onVerticalDragUpdate: enabled && axis == Axis.vertical
+                  ? onUpdate
+                  : null,
+              onVerticalDragEnd: enabled && axis == Axis.vertical
+                  ? (_) => onEnd()
+                  : null,
+              onVerticalDragCancel: enabled && axis == Axis.vertical
+                  ? onEnd
+                  : null,
+              child: sizedBox,
             ),
           ),
         ),

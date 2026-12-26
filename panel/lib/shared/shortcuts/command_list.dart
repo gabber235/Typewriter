@@ -433,6 +433,14 @@ abstract final class FieldCommands {
     ]),
     reach: CommandReach.page,
   );
+  static const normalSize = ItemCommand(
+    place: CommandPlace.sidePanel,
+    id: "normal_size",
+    label: "Normal size",
+    description: "Give the side panel you are in its normal size back.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.slash)]),
+    reach: CommandReach.page,
+  );
   static const togglePicker = ItemCommand(
     place: CommandPlace.picker,
     id: "toggle_picker",
@@ -584,6 +592,7 @@ abstract final class FieldCommands {
   static const group = CommandGroup("Side panels, search and fields", [
     moveEdgeLeft,
     moveEdgeRight,
+    normalSize,
     togglePicker,
     favoriteColor,
     chooseColorFormat,

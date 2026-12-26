@@ -49,9 +49,13 @@ class Timeline extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tickerProvider = useSingleTickerProvider();
+    final normalHeaderWidth = context.responsive<double>(
+      mobile: 100,
+      desktop: 200,
+    );
     final controller = useTimelineController(
       tickerProvider: tickerProvider,
-      headerWidth: context.responsive(mobile: 100, desktop: 200),
+      headerWidth: normalHeaderWidth,
     );
     final planeGlobalKey = useGlobalKey();
 
@@ -352,6 +356,7 @@ class Timeline extends HookConsumerWidget {
                     child: DragHandle(
                       semanticLabel: "Timeline header width",
                       axis: Axis.horizontal,
+                      normalSize: normalHeaderWidth,
                       getSize: () => controller.headerWidth,
                       onSizeChange: controller.setHeaderWidth,
                       minSize: style.minHeaderWidth,

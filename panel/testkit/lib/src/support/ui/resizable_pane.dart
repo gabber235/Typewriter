@@ -19,7 +19,7 @@ final class ResizablePane extends StatefulWidget {
   /// The direction the handle resizes along.
   final Axis axis;
 
-  /// The pane size before any resize.
+  /// The pane size before any resize, and its normal size.
   final double initialSize;
 
   /// The smallest size the handle allows.
@@ -57,6 +57,7 @@ class _ResizablePaneState extends State<ResizablePane> {
             enabled: widget.enabled,
             minSize: widget.minSize,
             maxSize: widget.maxSize,
+            normalSize: widget.initialSize,
             getSize: () => size,
             onSizeChange: (value) => setState(() => size = value),
             sizeResolver: widget.resolver,

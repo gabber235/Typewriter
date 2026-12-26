@@ -115,6 +115,69 @@ void main() {
     },
   );
 
+  testWidgets("the action row teaches how to resize by keyboard", (
+    tester,
+  ) async {
+    final panel = await tester.showComponent(
+      const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ResizablePane(initialSize: 300, minSize: 150, maxSize: 700),
+          SizedBox(width: 1000, child: ActionRow()),
+        ],
+      ),
+    );
+    expect(find.text("Resize"), findsNothing);
+
+    await panel.tapOn(panel.labeled(handle));
+    expect(find.text("Resize"), findsOneWidget);
+    expect(find.text("Change size"), findsNothing);
+
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(find.text("Resize"), findsNothing);
+    expect(find.text("Change size"), findsOneWidget);
+    expect(find.text("Done"), findsOneWidget);
+
+    await panel.press(LogicalKeyboardKey.escape);
+    expect(find.text("Resize"), findsOneWidget);
+  });
+
+  testWidgets("a double click or a key brings the normal size back", (
+    tester,
+  ) async {
+    final panel = await tester.showComponent(
+      ResizablePane(initialSize: 300, minSize: 150, maxSize: 700),
+    );
+    await panel.dragBy(panel.labeled(handle), const Offset(80, 0));
+    expect(panel.boundsOf("Pane").width, 380);
+
+    await tester.tap(panel.labeled(handle));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(panel.labeled(handle));
+    await panel.settle();
+    expect(panel.boundsOf("Pane").width, 300);
+
+    await panel.press(LogicalKeyboardKey.enter);
+    await panel.press(LogicalKeyboardKey.arrowRight);
+    expect(panel.boundsOf("Pane").width, 308);
+    await panel.press(LogicalKeyboardKey.slash);
+    expect(panel.boundsOf("Pane").width, 300);
+  });
+
+  testWidgets("two slow clicks on the handle keep the size", (tester) async {
+    final panel = await tester.showComponent(
+      ResizablePane(initialSize: 300, minSize: 150, maxSize: 700),
+    );
+    await panel.dragBy(panel.labeled(handle), const Offset(80, 0));
+
+    await tester.tap(panel.labeled(handle));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(panel.labeled(handle));
+    await panel.settle();
+
+    expect(panel.boundsOf("Pane").width, 380);
+  });
+
   testWidgets("a disabled handle does not resize the pane", (tester) async {
     final panel = await tester.showComponent(
       ResizablePane(

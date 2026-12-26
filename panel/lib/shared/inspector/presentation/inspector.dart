@@ -242,6 +242,7 @@ class DesktopInspector extends HookConsumerWidget {
                 axis: Axis.horizontal,
                 minSize: minSize,
                 maxSize: maxSize,
+                normalSize: kInspectorDefaultSize,
                 getSize: () => effectiveSize,
                 onSizeChange: (v) {
                   ref
@@ -274,6 +275,14 @@ class DesktopInspector extends HookConsumerWidget {
                   command: FieldCommands.moveEdgeRight,
                   priority: -1,
                   onInvoke: (_) => moveEdge(1),
+                ),
+                ActionShortcut(
+                  command: FieldCommands.normalSize,
+                  priority: -1,
+                  show: effectiveSize != kInspectorDefaultSize,
+                  onInvoke: (_) => ref
+                      .read(inspectorSizeProvider.notifier)
+                      .size(kInspectorDefaultSize.clamp(minSize, maxSize)),
                 ),
               ],
               child: Padding(

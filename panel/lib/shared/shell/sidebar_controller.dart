@@ -53,6 +53,12 @@ _SidebarController _useSidebarController(BuildContext context, WidgetRef ref) {
       priority: -1,
       onInvoke: (_) => moveEdge(1),
     ),
+    ActionShortcut(
+      command: FieldCommands.normalSize,
+      priority: -1,
+      show: effectiveSize != kSidebarDefaultSize,
+      onInvoke: (_) => resize.to(kSidebarDefaultSize),
+    ),
   ];
 
   return _SidebarController(
