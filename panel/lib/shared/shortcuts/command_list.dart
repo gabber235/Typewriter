@@ -25,6 +25,7 @@ abstract final class GeneralCommands {
     label: "Search",
     description: "Find and open anything.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyK, primary: true)]),
+    reach: CommandReach.everywhere,
   );
   static const showShortcuts = ModeCommand(
     mode: CommandMode.normal,
@@ -59,6 +60,7 @@ abstract final class GeneralCommands {
     description: "Start or stop following the chosen player.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF, shift: true)]),
     repeats: false,
+    reach: CommandReach.page,
   );
 
   static const group = CommandGroup("Anywhere", [
@@ -97,6 +99,7 @@ abstract final class ItemCommands {
     description: "Create a new item in the list you are in.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyN)]),
     repeats: false,
+    reach: CommandReach.page,
   );
   static const delete = ItemCommand(
     id: "delete",
@@ -216,6 +219,7 @@ abstract final class BoardCommands {
     label: "Slide the timeline",
     description: "Look at another part of the timeline.",
     keys: DirectionKeys(alt: true, optionalShift: true),
+    reach: CommandReach.page,
   );
   static const zoomIn = ItemCommand(
     id: "zoom_in",
@@ -233,6 +237,7 @@ abstract final class BoardCommands {
         optionalPrimary: true,
       ),
     ]),
+    reach: CommandReach.page,
   );
   static const zoomOut = ItemCommand(
     id: "zoom_out",
@@ -245,6 +250,7 @@ abstract final class BoardCommands {
         optionalPrimary: true,
       ),
     ]),
+    reach: CommandReach.page,
   );
   static const zoomReset = ItemCommand(
     id: "zoom_reset",
@@ -253,6 +259,7 @@ abstract final class BoardCommands {
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.digit0, optionalPrimary: true),
     ]),
+    reach: CommandReach.page,
   );
 
   static const group = CommandGroup("Pages and timelines", [
@@ -385,6 +392,7 @@ abstract final class NavigationCommands {
     label: "Normal mode",
     description: "Stop typing, moving or resizing.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.escape)]),
+    reach: CommandReach.mode,
   );
 
   static const group = CommandGroup("Moving around", [
@@ -413,6 +421,7 @@ abstract final class FieldCommands {
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.comma, optionalShift: true),
     ]),
+    reach: CommandReach.page,
   );
   static const moveEdgeRight = ItemCommand(
     place: CommandPlace.sidePanel,
@@ -422,6 +431,7 @@ abstract final class FieldCommands {
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.period, optionalShift: true),
     ]),
+    reach: CommandReach.page,
   );
   static const togglePicker = ItemCommand(
     place: CommandPlace.picker,

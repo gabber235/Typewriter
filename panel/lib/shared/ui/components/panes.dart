@@ -466,6 +466,7 @@ class _GlobalPaneNavigatorState extends State<GlobalPaneNavigator> {
         ActionShortcut.direction(
           command: NavigationCommands.switchPane,
           priority: -10,
+          show: false,
           onDirection: (_, direction) =>
               _coordinator.queueNavigation(switch (direction) {
                 TraversalDirection.up => AxisDirection.up,

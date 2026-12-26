@@ -59,4 +59,68 @@ void main() {
 
     expect(chip.isTappable, isTrue);
   });
+
+  group("the row", () {
+    ActionShortcut offers(Command command, String label, {int priority = 0}) =>
+        ActionShortcut(
+          command: command,
+          label: label,
+          priority: priority,
+          onInvoke: (_) {},
+        );
+
+    /// A page around a focused item, each with its actions.
+    Future<void> show(WidgetTester tester, {double width = 1000}) =>
+        tester.pumpPanel(
+          const [],
+          at: PanelLocation.component(
+            ManagedActionSet(
+              shortcuts: [
+                offers(GeneralCommands.search, "Search", priority: -12),
+                offers(GeneralCommands.showShortcuts, "All", priority: -11),
+                offers(ItemCommands.create, "New book", priority: 100),
+                offers(ItemCommands.copy, "Copy selection", priority: 100),
+                offers(BoardCommands.moveItems, "Move", priority: 100),
+              ],
+              child: ActionSurface([
+                offers(ItemCommands.showDetails, "Details"),
+              ], rowWidth: width),
+            ),
+          ),
+        );
+
+    testWidgets("puts what is closest to the user furthest to the right", (
+      tester,
+    ) async {
+      await show(tester);
+
+      final places = [
+        for (final label in ["Search", "New book", "Copy selection", "Details"])
+          tester.getRect(find.text(label)).left,
+      ];
+      expect(places, [...places]..sort());
+      final row = tester.getRect(find.byType(ActionRow));
+      expect(places.first - row.left, lessThan(80));
+      // The key of the last action closes the row.
+      expect(row.right - tester.getRect(find.text("E")).right, lessThan(80));
+    });
+
+    testWidgets("leaves out the furthest first, but never the way to all", (
+      tester,
+    ) async {
+      await show(tester, width: 400);
+
+      expect(find.text("All").hitTestable(), findsOneWidget);
+
+      expect(find.text("Search").hitTestable(), findsNothing);
+      expect(find.text("New book").hitTestable(), findsNothing);
+      expect(find.text("Details").hitTestable(), findsOneWidget);
+    });
+
+    testWidgets("keeps back what another mode offers", (tester) async {
+      await show(tester);
+
+      expect(find.text("Move"), findsNothing);
+    });
+  });
 }

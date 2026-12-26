@@ -48,6 +48,7 @@ class RealmInboxShortcut extends HookConsumerWidget {
         ActionShortcut(
           command: GeneralCommands.realmInbox,
           priority: 20,
+          show: false,
           onInvoke: (_) => popup.openFocused(),
         ),
     ];

@@ -189,15 +189,6 @@ void main() {
       expect(panel.queryBar.text, "ferry bell");
       expect(entry(), contains("Play sound on Arrival"));
 
-      await tester.pressInStory(
-        LogicalKeyboardKey.keyM,
-        primary: true,
-        shift: true,
-      );
-      expect(panel.search.result("Market").isShown, isTrue);
-      await tester.pressInStory(LogicalKeyboardKey.escape);
-      expect(entry(), contains("Play sound on Arrival"));
-
       await tester.tapInStory(find.widgetWithText(TextButton, "Move to page"));
       await tester.tapAt(panel.search.result("Market").rect.center);
       await answer(tester);

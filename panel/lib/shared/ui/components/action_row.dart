@@ -1,31 +1,37 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Displays the visible registered actions for desktop sized surfaces.
+/// Teaches the shortcuts that fit what the user is doing right now.
 ///
-/// Actions are ordered by priority and laid out from the right. If the row is
-/// too narrow, lower priority actions are omitted while the highest priority
-/// suffix remains visible. The row is empty on mobile breakpoints.
-class ActionRow extends HookConsumerWidget {
-  const ActionRow({this.spacing = 0, super.key});
-
-  final double spacing;
+/// The action closest to the user stands at the far right, see
+/// [compareCloseness]. What works everywhere stands quietly at the left, since
+/// it never changes. A narrow row leaves out the furthest actions first, except
+/// the one that opens the overview of all of them. On a phone the row is empty.
+class ActionRow extends ConsumerWidget {
+  const ActionRow({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final actionsMap = ref.watch(actionShortcutsProvider);
-    if (context.isMobile || actionsMap.isEmpty) {
+    final registered = ref.watch(actionShortcutsProvider);
+    final mode = ref.watch(activeCommandModeProvider);
+    if (context.isMobile || registered.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    final actions = useMemoized(() {
-      final filtered =
-          actionsMap.values
-              .where((a) => a.owner == null || a.owner!.currentContext != null)
-              .where((a) => a.show)
-              .toList()
-            ..sort((a, b) => a.priority.compareTo(b.priority));
-      return filtered;
-    }, [actionsMap]);
+    bool works(ActionShortcut action) => switch (action.command) {
+      ModeCommand(mode: final own) => own == mode,
+      _ => true,
+    };
+    final actions = [
+      for (final action in registered.values)
+        if (action.show &&
+            works(action) &&
+            (action.owner == null || action.owner!.currentContext != null))
+          action,
+    ];
+    mergeSort(actions, compare: compareCloseness);
+    final everywhere = actions
+        .where((action) => action.command.reach == CommandReach.everywhere)
+        .length;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -35,39 +41,84 @@ class ActionRow extends HookConsumerWidget {
         context.spacing.space2,
       ),
       child: _ActionRowLayout(
-        spacing: spacing,
+        leading: everywhere,
+        kept: actions.indexWhere(
+          (action) => action.command == GeneralCommands.showShortcuts,
+        ),
         children: [
-          for (final action in actions)
-            _ActionShortcutButton(
-              key: ValueKey(action.command),
-              action: action,
-            ),
+          for (final (index, action) in actions.indexed)
+            if (index < everywhere)
+              _ActionShortcutButton(
+                key: ValueKey(action.command),
+                action: action,
+                quiet: true,
+              )
+            else
+              _Arrival(
+                key: ValueKey(action.command),
+                child: _ActionShortcutButton(action: action),
+              ),
         ],
       ),
     );
   }
 }
 
+/// Fades in an action that just became possible, which is the moment to learn
+/// its key.
+class _Arrival extends StatelessWidget {
+  const _Arrival({required this.child, super.key});
+
+  static const _rise = 8.0;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : 320.ms,
+    curve: Curves.easeOutCubic,
+    builder: (context, shown, child) => Opacity(
+      opacity: shown,
+      child: Transform.translate(
+        offset: Offset(0, _rise * (1 - shown)),
+        child: child,
+      ),
+    ),
+    child: child,
+  );
+}
+
 class _ActionRowParentData extends ContainerBoxParentData<RenderBox> {
   bool isVisible = false;
 }
 
+/// Puts the first [leading] children at the left and the others at the right.
+///
+/// The last child matters most: what does not fit is left out from the first
+/// child on. The child at [kept] always stays, unless that is negative.
 class _ActionRowLayout extends MultiChildRenderObjectWidget {
-  const _ActionRowLayout({required this.spacing, super.children});
+  const _ActionRowLayout({
+    required this.leading,
+    required this.kept,
+    super.children,
+  });
 
-  final double spacing;
+  final int leading;
+  final int kept;
 
   @override
-  RenderObject createRenderObject(BuildContext context) {
-    return _RenderActionRowLayout(spacing: spacing);
-  }
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderActionRowLayout(leading: leading, kept: kept);
 
   @override
   void updateRenderObject(
     BuildContext context,
     covariant _RenderActionRowLayout renderObject,
   ) {
-    renderObject.spacing = spacing;
+    renderObject
+      ..leading = leading
+      ..kept = kept;
   }
 }
 
@@ -75,13 +126,21 @@ class _RenderActionRowLayout extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ActionRowParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ActionRowParentData> {
-  _RenderActionRowLayout({required this._spacing});
+  _RenderActionRowLayout({required this._leading, required this._kept});
 
-  double _spacing;
-  double get spacing => _spacing;
-  set spacing(double value) {
-    if (_spacing == value) return;
-    _spacing = value;
+  int _leading;
+  int get leading => _leading;
+  set leading(int value) {
+    if (_leading == value) return;
+    _leading = value;
+    markNeedsLayout();
+  }
+
+  int _kept;
+  int get kept => _kept;
+  set kept(int value) {
+    if (_kept == value) return;
+    _kept = value;
     markNeedsLayout();
   }
 
@@ -108,24 +167,21 @@ class _RenderActionRowLayout extends RenderBox
 
     final maxWidth = constraints.maxWidth;
 
-    var visibleCount = 0;
-    var totalWidth = 0.0;
+    var totalWidth = kept < 0 ? 0.0 : childSizes[children[kept]]!.width;
+    var startIndex = children.length;
     for (var i = children.length - 1; i >= 0; i--) {
-      final childSize = childSizes[children[i]]!;
-      final additionalWidth =
-          childSize.width + (visibleCount > 0 ? spacing : 0);
-      if (totalWidth + additionalWidth > maxWidth) break;
-      totalWidth += additionalWidth;
-      visibleCount++;
+      if (i != kept) {
+        totalWidth += childSizes[children[i]]!.width;
+        if (totalWidth > maxWidth) break;
+      }
+      startIndex = i;
     }
-
-    final startIndex = children.length - visibleCount;
     var maxHeight = 0.0;
 
     for (var i = 0; i < children.length; i++) {
       final c = children[i];
       final parentData = c.parentData! as _ActionRowParentData
-        ..isVisible = i >= startIndex;
+        ..isVisible = i >= startIndex || i == kept;
       if (parentData.isVisible) {
         final childSize = childSizes[c]!;
         if (childSize.height > maxHeight) {
@@ -134,14 +190,26 @@ class _RenderActionRowLayout extends RenderBox
       }
     }
 
-    var xOffset = maxWidth - totalWidth;
-    for (var i = startIndex; i < children.length; i++) {
+    var fromLeft = 0.0;
+    var fromRight = maxWidth;
+    for (var i = 0; i < leading; i++) {
       final c = children[i];
-      final parentData = c.parentData! as _ActionRowParentData;
+      if (!(c.parentData! as _ActionRowParentData).isVisible) continue;
       final childSize = childSizes[c]!;
-      final yOffset = (maxHeight - childSize.height) / 2;
-      parentData.offset = Offset(xOffset, yOffset);
-      xOffset += childSize.width + spacing;
+      (c.parentData! as _ActionRowParentData).offset = Offset(
+        fromLeft,
+        (maxHeight - childSize.height) / 2,
+      );
+      fromLeft += childSize.width;
+    }
+    for (var i = children.length - 1; i >= max(startIndex, leading); i--) {
+      final c = children[i];
+      final childSize = childSizes[c]!;
+      fromRight -= childSize.width;
+      (c.parentData! as _ActionRowParentData).offset = Offset(
+        fromRight,
+        (maxHeight - childSize.height) / 2,
+      );
     }
 
     size = constraints.constrain(Size(maxWidth, maxHeight));
@@ -156,6 +224,14 @@ class _RenderActionRowLayout extends RenderBox
         context.paintChild(child, parentData.offset + offset);
       }
       child = childAfter(child);
+    }
+  }
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final parentData = child.parentData! as _ActionRowParentData;
+      if (parentData.isVisible) visitor(child);
     }
   }
 
@@ -182,14 +258,23 @@ class _RenderActionRowLayout extends RenderBox
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
     super.debugFillProperties(properties);
-    properties.add(DoubleProperty("spacing", spacing));
+    properties
+      ..add(IntProperty("leading", leading))
+      ..add(IntProperty("kept", kept));
   }
 }
 
 class _ActionShortcutButton extends HookConsumerWidget {
-  const _ActionShortcutButton({required this.action, super.key});
+  const _ActionShortcutButton({
+    required this.action,
+    this.quiet = false,
+    super.key,
+  });
 
   final ActionShortcut action;
+
+  /// Whether the action steps back behind those that fit the moment.
+  final bool quiet;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -210,6 +295,9 @@ class _ActionShortcutButton extends HookConsumerWidget {
     }, [controller, action]);
     final loading = controller.isLoading;
     final hasInvoke = action.pressInvoke != null && !loading;
+    final color = quiet
+        ? context.colors.contentSecondary
+        : Theme.of(context).colorScheme.onSurface;
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: context.spacing.space2,
@@ -229,7 +317,15 @@ class _ActionShortcutButton extends HookConsumerWidget {
         Flexible(
           child: Text(action.shownLabel, overflow: TextOverflow.ellipsis),
         ),
-        CommandKeysDisplay(action.command),
+        CommandKeysDisplay(
+          action.command,
+          style: quiet
+              ? KeyStyle.outline(
+                  foregroundColor: color,
+                  borderColor: color.withValues(alpha: 0.45),
+                )
+              : const KeyStyle.solid(),
+        ),
       ],
     );
 
@@ -240,12 +336,9 @@ class _ActionShortcutButton extends HookConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: DefaultTextStyle(
           style: Theme.of(context).textTheme.labelMedium!
-              .copyWith(color: Theme.of(context).colorScheme.onSurface),
+              .copyWith(color: color),
           child: IconTheme(
-            data: IconThemeData(
-              size: 12,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
+            data: IconThemeData(size: 12, color: color),
             child: content,
           ),
         ),

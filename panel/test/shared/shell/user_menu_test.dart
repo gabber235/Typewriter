@@ -35,6 +35,7 @@ void main() {
         if (compact) ada.name,
         "Appearance",
         if (compact) ...["Support", "Documentation"],
+        "Keyboard shortcuts",
         "Copy support details",
         "Sign out",
       ]);

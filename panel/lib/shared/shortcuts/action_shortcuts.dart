@@ -22,7 +22,10 @@ typedef NumberInvoke = FutureOr<void> Function(WidgetRef ref, int index);
 /// cannot bind a key the shortcut overview does not know. Give a [label] only
 /// where a more exact word helps, such as "Revoke join code" for deleting.
 /// Within one registry the greater [priority] wins when mounted sets offer the
-/// same command. Keyboard dispatch follows Flutter's nearest shortcut scope.
+/// same command, and it orders the actions of one set. How close an action is
+/// to the user comes from [Command.reach] and from where its set stands, so a
+/// priority never has to outbid other widgets. Keyboard dispatch follows
+/// Flutter's nearest shortcut scope.
 @Freezed(copyWith: true)
 sealed class ActionShortcut with _$ActionShortcut {
   const factory ActionShortcut({
@@ -92,6 +95,23 @@ sealed class ActionShortcut with _$ActionShortcut {
         _ => null,
       },
   };
+}
+
+/// Orders actions from the furthest to the closest to what the user is doing.
+///
+/// First by [Command.reach], then by how deep the set that offers the action
+/// stands: only sets around the focus take part, so the deepest is the nearest
+/// to it. Actions of one set follow their priority.
+int compareCloseness(ActionShortcut a, ActionShortcut b) {
+  int depth(ActionShortcut action) =>
+      (action.owner?.currentContext as Element?)?.depth ?? 0;
+  final reach = a.command.reach.index.compareTo(b.command.reach.index);
+  if (reach != 0) return reach;
+  // Nothing that works everywhere is nearer than the rest of it.
+  final distance = a.command.reach == CommandReach.everywhere
+      ? 0
+      : depth(a).compareTo(depth(b));
+  return distance != 0 ? distance : a.priority.compareTo(b.priority);
 }
 
 /// Riverpod registry of mounted action sets and their winning actions.

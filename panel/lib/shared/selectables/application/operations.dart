@@ -66,7 +66,8 @@ abstract class ShortcutableOperation extends SelectionOperation {
     label: name,
     description: description,
     onInvoke: executeOn,
-    priority: 10,
+    // The most likely thing to do stands closest.
+    priority: command == ItemCommands.mainAction ? 11 : 10,
   );
 }
 

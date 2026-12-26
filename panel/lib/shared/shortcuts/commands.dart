@@ -14,6 +14,7 @@ sealed class Command {
     required this.keys,
     this.intent,
     this.repeats = true,
+    this.reach = CommandReach.item,
   });
 
   /// Never changes, since saved keys refer to it.
@@ -31,6 +32,10 @@ sealed class Command {
 
   /// Whether holding the key runs the command again and again.
   final bool repeats;
+
+  /// How close to what the user is doing the command is. The action row shows
+  /// the closest commands first.
+  final CommandReach reach;
 
   /// Whether both commands can answer at the same moment, so that they may not
   /// share a key.
@@ -56,6 +61,22 @@ sealed class Command {
   };
 }
 
+/// What a command is about, from the furthest to the closest to what the user
+/// is doing.
+enum CommandReach {
+  /// The whole panel, the same on every page.
+  everywhere,
+
+  /// The page or the part of the screen the user is in.
+  page,
+
+  /// The item the user is on, or the selected items.
+  item,
+
+  /// What the user is in the middle of, such as moving an item.
+  mode,
+}
+
 /// Works wherever the user is.
 final class GlobalCommand extends Command {
   const GlobalCommand({
@@ -65,6 +86,7 @@ final class GlobalCommand extends Command {
     required super.keys,
     super.intent,
     super.repeats,
+    super.reach,
   });
 }
 
@@ -78,6 +100,7 @@ final class ItemCommand extends Command {
     this.place,
     super.intent,
     super.repeats,
+    super.reach,
   });
 
   final CommandPlace? place;
@@ -107,7 +130,14 @@ final class ModeCommand extends Command {
     required super.description,
     required super.keys,
     super.repeats,
-  });
+    CommandReach? reach,
+  }) : super(
+         reach:
+             reach ??
+             (mode == CommandMode.normal
+                 ? CommandReach.everywhere
+                 : CommandReach.mode),
+       );
 
   final CommandMode mode;
 }

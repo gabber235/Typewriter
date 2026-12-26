@@ -32,6 +32,7 @@ class NormalMode extends InteractionMode
     ActionShortcut.direction(
       command: NavigationCommands.moveFocus,
       priority: -11,
+      show: false,
       onDirection: invokeCurrentModeDirection,
     ),
   ];

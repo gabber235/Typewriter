@@ -55,8 +55,11 @@ class ContextMenuRegion extends HookWidget {
       items: items,
       matchWidth: matchWidth,
       onClose: onClose,
-      builder: builder,
-      child: child,
+      builder: builder == null
+          ? null
+          : (context, controller, child) =>
+                _ModeDirections(child: builder!(context, controller, child)),
+      child: child == null ? null : _ModeDirections(child: child!),
     );
 
     final menu = RegisteredActionShortcuts(
@@ -158,6 +161,27 @@ class ContextMenuRegion extends HookWidget {
           }
       }
     };
+  }
+}
+
+/// Keeps the direction keys of the interaction mode working below a
+/// [RawMenuAnchor], which binds the arrows to moving the focus for itself.
+class _ModeDirections extends ConsumerWidget {
+  const _ModeDirections({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(currentInteractionModeProvider);
+    final suspended = ref.watch(interactionSuspendedProvider);
+    return RegisteredActionShortcuts(
+      shortcuts: [
+        if (mode is ModeShortcut && !suspended)
+          ...mode.getShortcuts().whereType<DirectionActionShortcut>(),
+      ],
+      child: child,
+    );
   }
 }
 

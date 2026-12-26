@@ -63,6 +63,7 @@ class PlayerShortcuts extends ConsumerWidget {
         ActionShortcut(
           command: GeneralCommands.choosePlayer,
           priority: 10,
+          show: false,
           onInvoke: (_) => popup.openFocused(),
         ),
       if (active && follow != null && act != null)
