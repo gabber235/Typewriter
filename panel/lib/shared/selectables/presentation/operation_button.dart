@@ -25,7 +25,7 @@ class OperationButton extends StatelessWidget {
     super.key,
   }) : _variant = _OperationButtonVariant.outlined;
 
-  /// Operation whose shortcut is shown when it can currently invoke.
+  /// Operation whose shortcut is shown.
   final ShortcutableOperation operation;
   final Widget icon;
   final Widget label;
@@ -35,12 +35,8 @@ class OperationButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shortcut = operation.shortcut;
-    final shortcuts = shortcut.canInvoke
-        ? shortcut.shortcuts
-        : const <ShortcutActivator>[];
     final operationLabel = _OperationButtonLabel(
-      shortcuts: shortcuts,
+      command: operation.shortcut.command,
       child: label,
     );
 
@@ -62,9 +58,9 @@ class OperationButton extends StatelessWidget {
 }
 
 class _OperationButtonLabel extends StatelessWidget {
-  const _OperationButtonLabel({required this.shortcuts, required this.child});
+  const _OperationButtonLabel({required this.command, required this.child});
 
-  final List<ShortcutActivator> shortcuts;
+  final Command command;
   final Widget child;
 
   @override
@@ -80,18 +76,16 @@ class _OperationButtonLabel extends StatelessWidget {
             child: child,
           ),
         ),
-        if (shortcuts.isNotEmpty) ...[
-          SizedBox(width: context.spacing.space2),
-          Builder(
-            builder: (context) {
-              final foregroundColor = DefaultTextStyle.of(context).style.color;
-              return RotatingShortcuts(
-                shortcuts: shortcuts,
-                style: KeyStyle.outline(foregroundColor: foregroundColor),
-              );
-            },
-          ),
-        ],
+        SizedBox(width: context.spacing.space2),
+        Builder(
+          builder: (context) {
+            final foregroundColor = DefaultTextStyle.of(context).style.color;
+            return CommandKeysDisplay(
+              command,
+              style: KeyStyle.outline(foregroundColor: foregroundColor),
+            );
+          },
+        ),
       ],
     );
   }

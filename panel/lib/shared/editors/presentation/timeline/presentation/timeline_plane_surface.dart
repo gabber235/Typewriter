@@ -52,8 +52,7 @@ class TimelinePlaneSurface extends HookWidget {
       )) {
         final pointerDevice = event.kind;
         final zoomIntent =
-            HardwareKeyboard.instance.isMetaPressed ||
-            HardwareKeyboard.instance.isControlPressed ||
+            HeldCommands.zoomWithWheel.isHeld ||
             pointerDevice == PointerDeviceKind.trackpad;
         if (zoomIntent) {
           final scaleDelta = exp(-scrollDelta.dy * 0.0025);

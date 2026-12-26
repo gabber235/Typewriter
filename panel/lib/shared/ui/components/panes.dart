@@ -461,59 +461,26 @@ class _GlobalPaneNavigatorState extends State<GlobalPaneNavigator> {
 
   @override
   Widget build(BuildContext context) {
-    final multiplePanes = _coordinator.eligibleCount > 1;
+    final shortcuts = [
+      if (_coordinator.eligibleCount > 1)
+        ActionShortcut.direction(
+          command: NavigationCommands.switchPane,
+          priority: -10,
+          onDirection: (_, direction) =>
+              _coordinator.queueNavigation(switch (direction) {
+                TraversalDirection.up => AxisDirection.up,
+                TraversalDirection.down => AxisDirection.down,
+                TraversalDirection.left => AxisDirection.left,
+                TraversalDirection.right => AxisDirection.right,
+              }),
+        ),
+    ];
     return _PaneCoordinatorScope(
       coordinator: _coordinator,
-      child: Actions(
-        actions: {
-          NavigatePaneIntent: NavigationAction(
-            isActionEnabled: multiplePanes,
-            callback: _coordinator.queueNavigation,
-          ),
-        },
-        child: ActionSet(
-          shortcuts: [
-            if (multiplePanes)
-              ActionShortcut(
-                id: "global_nav_panes",
-                label: "Switch Panes",
-                description: "Move between panes directionally",
-                activators: [
-                  SortedLogicalKeyActivator.fromList([
-                    LogicalKeyboardKey.control,
-                    LogicalKeyboardKey.arrowLeft,
-                    LogicalKeyboardKey.arrowDown,
-                    LogicalKeyboardKey.arrowUp,
-                    LogicalKeyboardKey.arrowRight,
-                  ]),
-                  SortedLogicalKeyActivator.fromList([
-                    LogicalKeyboardKey.control,
-                    LogicalKeyboardKey.keyH,
-                    LogicalKeyboardKey.keyJ,
-                    LogicalKeyboardKey.keyK,
-                    LogicalKeyboardKey.keyL,
-                  ]),
-                ],
-                priority: -10,
-              ),
-          ],
-          child: widget.child,
-        ),
+      child: RegisteredActionShortcuts(
+        shortcuts: shortcuts,
+        child: ActionSet(shortcuts: shortcuts, child: widget.child),
       ),
     );
-  }
-}
-
-/// Adapts a [NavigatePaneIntent] to the pane coordinator callback.
-class NavigationAction extends Action<NavigatePaneIntent> {
-  NavigationAction({required this.isActionEnabled, required this.callback});
-  @override
-  final bool isActionEnabled;
-  final void Function(AxisDirection) callback;
-
-  @override
-  Object? invoke(NavigatePaneIntent intent) {
-    callback(intent.direction);
-    return null;
   }
 }

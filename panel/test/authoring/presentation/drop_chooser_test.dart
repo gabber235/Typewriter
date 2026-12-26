@@ -5,7 +5,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  testWidgets("arrow keys move between offers where the platform does not", (
+  testWidgets("arrow keys move between offers and Enter chooses one", (
     tester,
   ) async {
     final offers = [
@@ -22,18 +22,8 @@ void main() {
     await tester.pumpPanel(
       const [],
       at: PanelLocation.component(
-        // Web platform defaults bind arrow keys to scrolling, never to focus
-        // traversal.
-        Shortcuts(
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.arrowDown):
-                DoNothingAndStopPropagationIntent(),
-            SingleActivator(LogicalKeyboardKey.arrowUp):
-                DoNothingAndStopPropagationIntent(),
-          },
-          child: Center(
-            child: DropChooser(offers: offers, onChoose: chosen.add),
-          ),
+        Center(
+          child: DropChooser(offers: offers, onChoose: chosen.add),
         ),
       ),
     );

@@ -66,31 +66,20 @@ class ColorPickerSurface extends HookConsumerWidget {
       onChanged(value);
     }
 
-    KeyEventResult handleKey(FocusNode node, KeyEvent event) {
-      if (event is! KeyDownEvent) return KeyEventResult.ignored;
-      final primary =
-          HardwareKeyboard.instance.isControlPressed ||
-          HardwareKeyboard.instance.isMetaPressed;
-      if (!primary) return KeyEventResult.ignored;
-      final format = switch (event.logicalKey) {
-        LogicalKeyboardKey.digit1 => ColorFieldFormat.hex,
-        LogicalKeyboardKey.digit2 => ColorFieldFormat.rgb,
-        LogicalKeyboardKey.digit3 => ColorFieldFormat.hsl,
-        _ => null,
-      };
-
-      if (format == null || !showFormatSelector) return KeyEventResult.ignored;
-
-      setFormat(format);
-      return KeyEventResult.handled;
-    }
-
     return FocusScope(
       child: FocusTraversalGroup(
         policy: OrderedTraversalPolicy(),
-        child: Focus(
-          canRequestFocus: false,
-          onKeyEvent: handleKey,
+        child: RegisteredActionShortcuts(
+          shortcuts: [
+            if (showFormatSelector)
+              ActionShortcut.number(
+                command: FieldCommands.chooseColorFormat,
+                priority: 0,
+                count: ColorFieldFormat.values.length,
+                onNumber: (_, index) =>
+                    setFormat(ColorFieldFormat.values[index]),
+              ),
+          ],
           child: Surface(
             color: Theme.of(context).colorScheme.surfaceContainer,
             foreground: context.colors.contentPrimary,

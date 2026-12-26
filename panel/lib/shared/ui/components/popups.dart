@@ -106,21 +106,17 @@ class ConfirmationDialogue extends HookWidget {
     return ManagedActionSet(
       shortcuts: [
         if (canConfirm && !confirmController.isLoading)
-          ActionShortcut.intent(
-            id: "dialog.confirm",
+          ActionShortcut(
+            command: ItemCommands.mainAction,
             label: confirmText,
-            description: "$confirmText this action",
-            intent: PrimaryActionIntent,
             priority: 100,
             onInvoke: (_) {
               confirmController.trigger();
             },
           ),
-        ActionShortcut.intent(
-          id: "dialog.dismiss",
+        ActionShortcut(
+          command: NavigationCommands.dismiss,
           label: cancelText,
-          description: "Dismiss this dialog",
-          intent: DismissIntent,
           priority: 99,
           onInvoke: (_) => cancel(),
           show: false,
@@ -188,13 +184,7 @@ Future<bool> showConfirmationDialogue({
   Function? onCancel,
 }) async {
   // Shift bypasses a zero second dialog and removes longer countdowns below.
-  final hasShiftDown =
-      HardwareKeyboard.instance.isLogicalKeyPressed(
-        LogicalKeyboardKey.shiftLeft,
-      ) ||
-      HardwareKeyboard.instance.isLogicalKeyPressed(
-        LogicalKeyboardKey.shiftRight,
-      );
+  final hasShiftDown = HeldCommands.skipQuestion.isHeld;
   if (hasShiftDown && delayConfirm.inSeconds == 0) {
     await onConfirm?.call();
     return true;
@@ -252,7 +242,7 @@ Future<T?> showAdvancedDialog<T>({
       child: Consumer(
         builder: (context, ref, child) {
           return Shortcuts(
-            shortcuts: typewriterShortcuts,
+            shortcuts: flutterShortcuts(ref.watch(keyBindingsProvider)),
             child: GlobalModeShortcut(
               child: ManagedActionSet(
                 shortcuts: ref.watch(dialogShortcutsProvider),

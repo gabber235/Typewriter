@@ -208,20 +208,36 @@ class _TimeNumberField extends HookWidget {
         decreasedValue: value > 0 ? "${value - 1}" : null,
         onIncrease: enabled && value < maximum ? () => update(value + 1) : null,
         onDecrease: enabled && value > 0 ? () => update(value - 1) : null,
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                update(value + 1),
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                update(value - 1),
-            const SingleActivator(LogicalKeyboardKey.home): () => update(0),
-            const SingleActivator(LogicalKeyboardKey.end): () =>
-                update(maximum),
-            const SingleActivator(LogicalKeyboardKey.pageUp): () =>
-                update(value + pageStep),
-            const SingleActivator(LogicalKeyboardKey.pageDown): () =>
-                update(value - pageStep),
-          },
+        child: RegisteredActionShortcuts(
+          shortcuts: [
+            ActionShortcut.direction(
+              command: FieldCommands.stepNumber,
+              priority: 0,
+              onDirection: (_, direction) => update(
+                direction == TraversalDirection.up ? value + 1 : value - 1,
+              ),
+            ),
+            ActionShortcut(
+              command: FieldCommands.first,
+              priority: 0,
+              onInvoke: (_) => update(0),
+            ),
+            ActionShortcut(
+              command: FieldCommands.last,
+              priority: 0,
+              onInvoke: (_) => update(maximum),
+            ),
+            ActionShortcut(
+              command: FieldCommands.bigStepUp,
+              priority: 0,
+              onInvoke: (_) => update(value + pageStep),
+            ),
+            ActionShortcut(
+              command: FieldCommands.bigStepDown,
+              priority: 0,
+              onInvoke: (_) => update(value - pageStep),
+            ),
+          ],
           child: ValidatedTextField<int>(
             key: ValueKey("date_time_${label.toLowerCase()}"),
             value: value,

@@ -59,39 +59,13 @@ abstract class SelectionOperation {
 abstract class ShortcutableOperation extends SelectionOperation {
   const ShortcutableOperation();
 
-  /// Returns the shortcut registration for this operation.
-  ActionShortcut get shortcut;
-}
+  /// The command that runs this operation from the keyboard.
+  Command get command;
 
-abstract class ActivatorShortcutOperation extends ShortcutableOperation {
-  const ActivatorShortcutOperation();
-
-  /// Keyboard activators that trigger this operation.
-  List<ShortcutActivator> get activators;
-
-  @override
   ActionShortcut get shortcut => ActionShortcut(
-    id: "operation_${name.snakeCase()}",
+    command: command,
     label: name,
     description: description,
-    activators: activators,
-    onInvoke: executeOn,
-    priority: 10,
-  );
-}
-
-abstract class IntentShortcutOperation extends ShortcutableOperation {
-  const IntentShortcutOperation();
-
-  /// Intent type that triggers this operation.
-  Type get intent;
-
-  @override
-  ActionShortcut get shortcut => ActionShortcut.intent(
-    id: "operation_${name.snakeCase()}",
-    label: name,
-    description: description,
-    intent: intent,
     onInvoke: executeOn,
     priority: 10,
   );

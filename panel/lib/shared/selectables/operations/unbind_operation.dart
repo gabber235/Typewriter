@@ -13,19 +13,17 @@ class UnbindSelectionCapability extends SelectionCapability {
 ///
 /// Successful items are removed from canonical selection. Failed items remain
 /// selected and are reported together after the batch completes.
-class UnbindOperation extends ActivatorShortcutOperation {
+class UnbindOperation extends ShortcutableOperation {
   const UnbindOperation();
 
   @override
-  String get name => "Unbind";
+  String get name => "Unlink";
 
   @override
-  String get description => "Unbind selected items";
+  String get description => "Unlink selected items";
 
   @override
-  List<ShortcutActivator> get activators => [
-    AdaptiveSingleActivator(LogicalKeyboardKey.backspace, control: true),
-  ];
+  Command get command => ItemCommands.unlink;
 
   @override
   bool canExecuteOn(List<Selectable> selection) =>
@@ -41,9 +39,9 @@ class UnbindOperation extends ActivatorShortcutOperation {
 
     final confirmed = await showConfirmationDialogue(
       context: context,
-      title: "Unbind ${selection.length} item(s)?",
+      title: "Unlink ${selection.length} item(s)?",
       content: "This will disconnect the selected items.",
-      confirmText: "Unbind",
+      confirmText: "Unlink",
       confirmColor: backgroundColor,
       onConfirmColor: foregroundColor,
     );
@@ -72,14 +70,14 @@ class UnbindOperation extends ActivatorShortcutOperation {
         .toList();
     ref.read(selectionProvider.notifier).unselectAll(removed);
     if (errors.isEmpty) return;
-    await showOperationErrorsPopup(ref.context, errors, "Unbind");
+    await showOperationErrorsPopup(ref.context, errors, "Unlink");
   }
 
   @override
   MenuItem menuItem(WidgetRef ref) {
     return MenuItem(
       icon: const Icon(Icons.link_off),
-      label: "Unbind",
+      label: "Unlink",
       color: Colors.orange,
       onPressed: () => executeOn(ref),
     );
@@ -116,7 +114,7 @@ class UnbindOperationButton extends HookConsumerWidget {
       ),
       icon: const Icon(Icons.link_off, size: 16),
       label: Text(
-        selection.length > 1 ? "Unbind (${selection.length})" : "Unbind",
+        selection.length > 1 ? "Unlink (${selection.length})" : "Unlink",
       ),
     );
   }

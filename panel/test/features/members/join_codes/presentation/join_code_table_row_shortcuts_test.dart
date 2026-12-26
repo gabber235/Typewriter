@@ -5,20 +5,20 @@ import "package:typewriter_testkit/testing.dart";
 final _code = joinCode("code", createdAt: DateTime.utc(2024));
 
 void main() {
-  for (final (selected, key, shifted, invoked) in [
+  for (final (selected, key, primary, invoked) in [
     (false, LogicalKeyboardKey.space, false, ["toggle"]),
-    (false, LogicalKeyboardKey.space, true, ["select all"]),
-    (false, LogicalKeyboardKey.keyC, false, ["copy"]),
+    (false, LogicalKeyboardKey.keyA, true, ["select all"]),
+    (false, LogicalKeyboardKey.keyC, true, ["copy"]),
     (true, LogicalKeyboardKey.escape, false, ["clear"]),
-    (true, LogicalKeyboardKey.keyC, false, <String>[]),
+    (true, LogicalKeyboardKey.keyC, true, <String>[]),
     (true, LogicalKeyboardKey.delete, false, ["revoke selection"]),
   ]) {
-    testWidgets("${keyName(key, shifted: shifted)} on "
+    testWidgets("${keyName(key, primary: primary)} on "
         "${selected ? "a selected" : "an unselected"} join code row invokes "
         "${invoked.isEmpty ? "nothing" : invoked.single}", (tester) async {
       final row = await tester.pumpJoinCodeRow(_code, selected: selected);
 
-      await row.press(key, shifted: shifted);
+      await row.press(key, primary: primary);
 
       expect(row.invoked, invoked);
       expect(row.panel.dialog.showing("Revoke this join code?"), isFalse);

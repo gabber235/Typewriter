@@ -15,6 +15,9 @@ class InsertMode extends InteractionMode with ModeDisplay, ModeShortcut {
   String get name => "Insert";
 
   @override
+  CommandMode get commandMode => CommandMode.typing;
+
+  @override
   Widget buildDisplay(BuildContext context) {
     return ModeDisplayChip(
       label: "Insert",

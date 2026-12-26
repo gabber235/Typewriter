@@ -50,21 +50,22 @@ class _ColorChannelSliderState extends State<ColorChannelSlider> {
     if (event is! KeyDownEvent || !widget.enabled) {
       return KeyEventResult.ignored;
     }
-    final key = event.logicalKey;
     final step = 1 / widget.divisions;
-    if (key == LogicalKeyboardKey.arrowRight ||
-        key == LogicalKeyboardKey.arrowUp) {
-      _set(widget.value + step);
-    } else if (key == LogicalKeyboardKey.arrowLeft ||
-        key == LogicalKeyboardKey.arrowDown) {
-      _set(widget.value - step);
-    } else if (key == LogicalKeyboardKey.pageUp) {
+    if (FieldCommands.changeValue.read(event)?.argument
+        case final TraversalDirection direction) {
+      _set(switch (direction) {
+        TraversalDirection.right ||
+        TraversalDirection.up => widget.value + step,
+        TraversalDirection.left ||
+        TraversalDirection.down => widget.value - step,
+      });
+    } else if (FieldCommands.bigStepUp.read(event) != null) {
       _set(widget.value + step * 10);
-    } else if (key == LogicalKeyboardKey.pageDown) {
+    } else if (FieldCommands.bigStepDown.read(event) != null) {
       _set(widget.value - step * 10);
-    } else if (key == LogicalKeyboardKey.home) {
+    } else if (FieldCommands.first.read(event) != null) {
       _set(0);
-    } else if (key == LogicalKeyboardKey.end) {
+    } else if (FieldCommands.last.read(event) != null) {
       _set(1);
     } else {
       return KeyEventResult.ignored;

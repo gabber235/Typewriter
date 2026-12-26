@@ -2,18 +2,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 enum DimensionResizeBound { minimum, maximum }
 
-final class ResizeDimensionIntent extends Intent {
-  const ResizeDimensionIntent({required this.delta});
-
-  final double delta;
-}
-
-final class ResizeDimensionToBoundIntent extends Intent {
-  const ResizeDimensionToBoundIntent(this.bound);
-
-  final DimensionResizeBound bound;
-}
-
 /// Shared bounded resize policy for pointer, keyboard, and semantic actions.
 ///
 /// The caller owns the current size. Relative updates pass through

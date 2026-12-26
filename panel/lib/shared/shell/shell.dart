@@ -5,5 +5,6 @@ library;
 export "appbar_item.dart";
 export "custom_appbar.dart";
 export "custom_appbar_layout.dart";
+export "keyboard_shortcuts.dart";
 export "sidebar.dart";
 export "sign_out_button.dart";

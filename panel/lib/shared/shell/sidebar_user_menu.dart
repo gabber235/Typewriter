@@ -70,6 +70,12 @@ class UserMenu extends HookConsumerWidget {
       ),
       const MenuItem.divider(),
       MenuItem(
+        label: "Keyboard shortcuts",
+        icon: const Icon(Icons.keyboard_outlined),
+        command: GeneralCommands.showShortcuts,
+        onPressed: () => showKeyboardShortcuts(context),
+      ),
+      MenuItem(
         label: "Help & Support",
         icon: Icones(MaterialSymbols.contact_support_rounded),
         onPressed: () => Uri.parse(discordUrl).launchExternally(),

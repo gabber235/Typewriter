@@ -154,9 +154,7 @@ class _QueryBarHelperRow extends StatelessWidget {
                         TextSpan(text: " Press "),
                         WidgetSpan(
                           alignment: PlaceholderAlignment.middle,
-                          child: ShortcutDisplay(
-                            shortcut: SingleActivator(LogicalKeyboardKey.enter),
-                          ),
+                          child: CommandKeysDisplay(FieldCommands.useResult),
                         ),
                         TextSpan(text: " to select first result."),
                       ],

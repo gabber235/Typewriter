@@ -56,6 +56,37 @@ void main() {
     expect(ancestorCancellations, 1);
   });
 
+  testWidgets("Enter starts editing, and then belongs to the text", (
+    tester,
+  ) async {
+    final controller = InputFieldController();
+    addTearDown(controller.dispose);
+    await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        InputFieldContainer(
+          controller: controller,
+          child: Focus(
+            focusNode: controller.inputFocusNode,
+            child: const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    controller.requestSurroundingFocus();
+    await tester.pump();
+
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter), isTrue);
+    await tester.pump();
+    expect(controller.inputFocusNode.hasPrimaryFocus, isTrue);
+
+    expect(
+      await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter),
+      isFalse,
+      reason: "A key the panel handles never becomes a new line",
+    );
+  });
+
   testWidgets("endInteraction only ends the controller interaction", (
     tester,
   ) async {

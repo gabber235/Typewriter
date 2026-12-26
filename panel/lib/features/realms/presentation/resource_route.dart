@@ -150,14 +150,9 @@ class ResourceSurface extends HookConsumerWidget {
           shortcuts: [
             if (creation != null)
               ActionShortcut(
-                id: "resource.create",
+                command: ItemCommands.create,
                 label: creation.label,
                 description: creation.label,
-                activators: const [
-                  SingleActivator(LogicalKeyboardKey.keyN),
-                  SingleActivator(LogicalKeyboardKey.keyA),
-                  SingleActivator(LogicalKeyboardKey.numpadAdd),
-                ],
                 priority: 100,
                 icon: const Icon(Icons.add),
                 onInvoke: (_) => ref.createSelectedResource(

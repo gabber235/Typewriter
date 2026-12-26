@@ -15,7 +15,7 @@ void main() {
     await panel.item("Target").select();
     expect(panel.container.read(selectionProvider), [target]);
 
-    await panel.press(LogicalKeyboardKey.keyR);
+    await panel.press(LogicalKeyboardKey.keyE);
 
     expect(operation.executions, 1);
   });
@@ -43,7 +43,7 @@ void main() {
 
     await panel.tapOn(panel.labeled("Name"));
     expect(panel.focused, "Name");
-    await panel.press(LogicalKeyboardKey.keyR);
+    await panel.press(LogicalKeyboardKey.keyE);
 
     expect(operation.executions, 0);
     expect(panel.container.read(selectionProvider), [target]);
@@ -63,7 +63,7 @@ void main() {
         .read(currentInteractionModeProvider.notifier)
         .setMode(InsertMode("elsewhere"));
     await panel.settle();
-    await panel.press(LogicalKeyboardKey.keyR);
+    await panel.press(LogicalKeyboardKey.keyE);
     await panel.press(LogicalKeyboardKey.escape);
 
     expect(operation.executions, 0);

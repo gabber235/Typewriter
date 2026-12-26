@@ -140,7 +140,7 @@ void main() {
     );
   });
 
-  testWidgets("action eligibility follows removal, disabled, and zero size", (
+  testWidgets("only a visible, enabled pane can be switched to", (
     tester,
   ) async {
     final showTarget = ValueNotifier(true);
@@ -179,36 +179,26 @@ void main() {
     ]);
 
     await tester.pump();
-    final intent = const NavigatePaneIntent(AxisDirection.right);
-    expect(Actions.find<NavigatePaneIntent>(panes.context), isNotNull);
-    expect(
-      Actions.find<NavigatePaneIntent>(panes.context).isEnabled(intent),
-      isTrue,
-    );
+    bool targetFocused() =>
+        FocusScope.of(tester.element(find.text("target"))).hasFocus;
 
     targetWidth.value = 0;
     await tester.pump();
     await tester.pump();
-    expect(
-      Actions.find<NavigatePaneIntent>(panes.context).isEnabled(intent),
-      isFalse,
-    );
+    await panes.navigate(AxisDirection.right);
+    expect(targetFocused(), isFalse);
 
     targetWidth.value = 80;
     await tester.pump();
     await tester.pump();
-    expect(
-      Actions.find<NavigatePaneIntent>(panes.context).isEnabled(intent),
-      isTrue,
-    );
+    await panes.navigate(AxisDirection.right);
+    expect(targetFocused(), isTrue);
+
     showTarget.value = false;
     await tester.pump();
-
     await tester.pump();
-    expect(
-      Actions.find<NavigatePaneIntent>(panes.context).isEnabled(intent),
-      isFalse,
-    );
+    await panes.navigate(AxisDirection.right);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -245,10 +235,7 @@ void main() {
       rememberedFocus.requestFocus();
 
       await tester.pump();
-      Actions.invoke(
-        panes.context,
-        const NavigatePaneIntent(AxisDirection.right),
-      );
+      await panes.press(AxisDirection.right);
       expect(rememberedFocus.hasFocus, isTrue);
       FocusScope.of(tester.element(find.text("target"))).requestFocus();
       await tester.pump();
@@ -350,10 +337,7 @@ void main() {
       ]);
 
       await tester.pump();
-      Actions.invoke(
-        panes.context,
-        const NavigatePaneIntent(AxisDirection.right),
-      );
+      await panes.press(AxisDirection.right);
       await tester.pump();
       expect(tester.takeException(), isAssertionError);
     },
@@ -421,10 +405,7 @@ void main() {
     ]);
 
     await tester.pump();
-    Actions.invoke(
-      panes.context,
-      const NavigatePaneIntent(AxisDirection.right),
-    );
+    await panes.press(AxisDirection.right);
 
     show.value = false;
     await tester.pump();
@@ -438,10 +419,7 @@ void main() {
     ]);
 
     await tester.pump();
-    Actions.invoke(
-      panes.context,
-      const NavigatePaneIntent(AxisDirection.right),
-    );
+    await panes.press(AxisDirection.right);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -492,7 +470,7 @@ void main() {
 
     unawaited(navigator.currentState!.push(route("incoming")));
     await tester.pump(Duration.zero, EnginePhase.build);
-    Actions.invoke(panes.context, const NavigatePaneIntent(AxisDirection.left));
+    await panes.press(AxisDirection.left);
     await tester.pump();
 
     expect(tester.takeException(), isNull);
@@ -526,14 +504,8 @@ void main() {
     ]);
 
     await tester.pump();
-    Actions.invoke(
-      panes.context,
-      const NavigatePaneIntent(AxisDirection.right),
-    );
-    Actions.invoke(
-      panes.context,
-      const NavigatePaneIntent(AxisDirection.right),
-    );
+    await panes.press(AxisDirection.right);
+    await panes.press(AxisDirection.right);
     await tester.pump();
 
     expect(FocusScope.of(tester.element(find.text("three"))).hasFocus, isTrue);

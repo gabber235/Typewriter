@@ -14,6 +14,7 @@ export "animated_table.dart";
 export "appbar_control.dart";
 export "blur_reveal.dart";
 export "centered_sliver_main_axis_group.dart";
+export "command_keys_display.dart";
 export "content_size_tab_bar_view.dart";
 export "context_menu.dart";
 export "countdown_badge.dart";

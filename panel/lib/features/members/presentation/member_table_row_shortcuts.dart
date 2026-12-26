@@ -37,38 +37,30 @@ class MemberTableRowShortcuts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ManagedActionSet(
       shortcuts: [
-        ActionShortcut.intent(
-          id: "select_table_member_${member.userId}",
+        ActionShortcut(
+          command: ItemCommands.activate,
           label: "Select member",
-          description: "Toggle selection for this member",
-          intent: ActivateIntent,
           priority: 1,
           onInvoke: (_) => onToggleSelection(),
         ),
-        ActionShortcut.intent(
-          id: "select_all_table_members_${member.userId}",
+        ActionShortcut(
+          command: ItemCommands.selectAll,
           label: "Select all members",
-          description: "Select all visible members",
-          intent: ActivateAllIntent,
           priority: 1,
           onInvoke: (_) => onSelectAll(),
         ),
         if (hasSelection)
-          ActionShortcut.intent(
-            id: "clear_table_member_selection_${member.userId}",
+          ActionShortcut(
+            command: NavigationCommands.dismiss,
             label: "Clear selection",
-            description: "Clear selected members",
-            intent: DismissIntent,
             priority: 1,
             onInvoke: (_) {
               onClearSelection();
             },
           ),
-        ActionShortcut.intent(
-          id: "remove_table_member_${member.userId}",
+        ActionShortcut(
+          command: ItemCommands.delete,
           label: "Remove member",
-          description: "Remove this member",
-          intent: DeleteIntent,
           priority: 1,
           onInvoke: (_) => hasSelection && isSelected
               ? onRemoveSelection()

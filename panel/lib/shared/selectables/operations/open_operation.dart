@@ -17,7 +17,7 @@ class OpenSelectionCapability extends SelectionCapability {
 ///
 /// A multi item open is available only when every capability allows it. Items
 /// are opened in selection order.
-class OpenOperation extends IntentShortcutOperation {
+class OpenOperation extends ShortcutableOperation {
   const OpenOperation();
 
   @override
@@ -27,7 +27,7 @@ class OpenOperation extends IntentShortcutOperation {
   String get description => "Open selected items";
 
   @override
-  Type get intent => PrimaryActionIntent;
+  Command get command => ItemCommands.mainAction;
 
   @override
   bool canExecuteOn(List<Selectable> selection) {

@@ -16,9 +16,9 @@ final class FocusedRowDriver {
   /// The names of the row callbacks the pressed keys invoked, in order.
   final List<String> invoked;
 
-  /// Presses [key], with Shift held when [shifted].
-  Future<void> press(LogicalKeyboardKey key, {bool shifted = false}) =>
-      shifted ? panel.pressShifted(key) : panel.press(key);
+  /// Presses [key], with the primary modifier held when [primary].
+  Future<void> press(LogicalKeyboardKey key, {bool primary = false}) =>
+      primary ? panel.pressPrimary(key) : panel.press(key);
 }
 
 /// Mounting a table row's shortcuts for a keyboard test.
@@ -52,7 +52,7 @@ extension PumpFocusedRow on WidgetTester {
   }
 }
 
-/// How a test names [key] pressed with Shift held when [shifted], such as
-/// `Shift+Space`.
-String keyName(LogicalKeyboardKey key, {bool shifted = false}) =>
-    "${shifted ? "Shift+" : ""}${key.keyLabel}";
+/// How a test names [key] pressed with the primary modifier held when
+/// [primary], such as `Primary+A`.
+String keyName(LogicalKeyboardKey key, {bool primary = false}) =>
+    "${primary ? "Primary+" : ""}${key.keyLabel}";

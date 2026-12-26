@@ -38,44 +38,34 @@ class JoinCodeTableRowShortcuts extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ManagedActionSet(
       shortcuts: [
-        ActionShortcut.intent(
-          id: "select_table_join_code_${code.code}",
+        ActionShortcut(
+          command: ItemCommands.activate,
           label: "Select join code",
-          description: "Toggle selection for this join code",
-          intent: ActivateIntent,
           priority: 1,
           onInvoke: (_) => onToggleSelection(),
         ),
-        ActionShortcut.intent(
-          id: "select_all_table_join_codes_${code.code}",
+        ActionShortcut(
+          command: ItemCommands.selectAll,
           label: "Select all join codes",
-          description: "Select all visible join codes",
-          intent: ActivateAllIntent,
           priority: 1,
           onInvoke: (_) => onSelectAll(),
         ),
-        ActionShortcut.intent(
-          id: "clear_table_join_code_selection_${code.code}",
+        ActionShortcut(
+          command: NavigationCommands.dismiss,
           label: "Clear selection",
-          description: "Clear selected join codes",
-          intent: DismissIntent,
           priority: 1,
           onInvoke: (_) => onClearSelection(),
         ),
         if (!hasSelection)
           ActionShortcut(
-            id: "copy_table_join_code_${code.code}",
+            command: ItemCommands.copy,
             label: "Copy join code",
-            description: "Copy this join code",
-            activators: const [SingleActivator(LogicalKeyboardKey.keyC)],
             priority: 1,
             onInvoke: (_) => onCopy(),
           ),
-        ActionShortcut.intent(
-          id: "revoke_table_join_code_${code.code}",
+        ActionShortcut(
+          command: ItemCommands.delete,
           label: "Revoke join code",
-          description: "Revoke this join code",
-          intent: DeleteIntent,
           priority: 1,
           onInvoke: (_) => hasSelection && isSelected
               ? onRevokeSelection()

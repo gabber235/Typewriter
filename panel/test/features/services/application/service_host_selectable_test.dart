@@ -207,7 +207,7 @@ void main() {
         for (final field in visibleTextFields())
           if (field.spoken.startsWith("Name")) field.spoken,
       ], hasLength(1));
-      expect(panel.inspector.operations, ["Unbind (2)"]);
+      expect(panel.inspector.operations, ["Unlink (2)"]);
 
       await panel.inspector.toggle("Host a Realm");
 

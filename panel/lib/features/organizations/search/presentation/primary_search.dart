@@ -51,14 +51,7 @@ class PrimarySearchButton extends ConsumerWidget {
         compact: compact,
         icon: const Icon(Icons.search_rounded, size: 18),
         label: "Search",
-        shortcut: ShortcutDisplay(
-          shortcut: AdaptiveSingleActivator(
-            LogicalKeyboardKey.keyK,
-            control: true,
-          ),
-          size: 10,
-          style: .solid(),
-        ),
+        shortcut: const CommandKeysDisplay(GeneralCommands.search, size: 10),
       ),
       tooltip: "Search",
       semanticLabel: "Search",
@@ -84,11 +77,8 @@ class PrimarySearchShortcut extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ManagedActionSet(
       shortcuts: [
-        ActionShortcut.intent(
-          id: "primary_search",
-          label: "Search",
-          description: "Open primary search",
-          intent: OpenSearchIntent,
+        ActionShortcut(
+          command: GeneralCommands.search,
           priority: -12,
           icon: const Icon(Icons.search_rounded),
           onInvoke: (ref) => openPrimarySearch(context, ref),

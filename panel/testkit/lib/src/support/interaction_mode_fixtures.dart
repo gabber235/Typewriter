@@ -1,7 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/drivers/panel_driver.dart";
 
-/// A mode whose R key counts how often it ran.
+/// A mode whose E key counts how often it ran.
 class CountingMode extends InteractionMode with ModeShortcut {
   int runs = 0;
 
@@ -9,12 +9,13 @@ class CountingMode extends InteractionMode with ModeShortcut {
   String get name => "Counting";
 
   @override
+  CommandMode get commandMode => CommandMode.normal;
+
+  @override
   List<ActionShortcut> getShortcuts() => [
     ActionShortcut(
-      id: "count",
+      command: ItemCommands.showDetails,
       label: "Count",
-      description: "Counts each press",
-      activators: [SingleActivator(LogicalKeyboardKey.keyR)],
       priority: 0,
       onInvoke: (_) => runs++,
     ),
@@ -27,6 +28,9 @@ class DisplayTestMode extends InteractionMode with ModeDisplay {
   String get name => "TestWithDisplay";
 
   @override
+  CommandMode get commandMode => CommandMode.normal;
+
+  @override
   Widget buildDisplay(BuildContext context) {
     return const Text("Test Display");
   }
@@ -36,12 +40,18 @@ class DisplayTestMode extends InteractionMode with ModeDisplay {
 class PlainTestMode extends InteractionMode {
   @override
   String get name => "TestWithoutDisplay";
+
+  @override
+  CommandMode get commandMode => CommandMode.normal;
 }
 
 /// A mode that shows "Editing" and ends on Escape.
 class EditingTestMode extends InteractionMode with ModeDisplay, ModeShortcut {
   @override
   String get name => "Edit";
+
+  @override
+  CommandMode get commandMode => CommandMode.normal;
 
   @override
   Widget buildDisplay(BuildContext context) => const Text("Editing");

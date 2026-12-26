@@ -67,7 +67,7 @@ class TypewriterPanel extends HookConsumerWidget {
                   RouteSettlingObserver(ref.read(routeSettlingProvider)),
                 ],
               ),
-              shortcuts: typewriterShortcuts,
+              shortcuts: flutterShortcuts(ref.watch(keyBindingsProvider)),
               scrollBehavior: GlobalCustomScrollBehavior(),
               builder: shell,
             ),

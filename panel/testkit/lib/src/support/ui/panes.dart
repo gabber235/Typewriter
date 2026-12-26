@@ -48,13 +48,23 @@ final class PaneNavigator {
 
   final WidgetTester _tester;
 
-  /// A context inside the stack, where pane navigation intents dispatch.
-  late BuildContext context;
+  /// Presses the keys that switch to the next pane in [direction], without
+  /// letting the panel react yet.
+  Future<void> press(AxisDirection direction) async {
+    await _tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await _tester.sendKeyEvent(switch (direction) {
+      AxisDirection.up => LogicalKeyboardKey.arrowUp,
+      AxisDirection.down => LogicalKeyboardKey.arrowDown,
+      AxisDirection.left => LogicalKeyboardKey.arrowLeft,
+      AxisDirection.right => LogicalKeyboardKey.arrowRight,
+    });
+    await _tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  }
 
-  /// Moves focus to the next pane in [direction], the way the pane
-  /// navigation shortcut does, and lets the focus change land.
+  /// Moves focus to the next pane in [direction] with the keyboard and lets
+  /// the focus change land.
   Future<void> navigate(AxisDirection direction) async {
-    Actions.invoke(context, NavigatePaneIntent(direction));
+    await press(direction);
     await _tester.pump(const Duration(milliseconds: 1));
     await _tester.pump(const Duration(milliseconds: 1));
   }
@@ -66,11 +76,12 @@ extension ShowPanes on WidgetTester {
   Future<PaneNavigator> showPanes(List<Widget> panes) async {
     final navigator = PaneNavigator._(this);
     await showComponent(
-      Builder(
-        builder: (inside) {
-          navigator.context = inside;
-          return Stack(children: panes);
-        },
+      // Focus starts beside the panes, as when the panel just opened.
+      Stack(
+        children: [
+          const Focus(autofocus: true, child: SizedBox.shrink()),
+          ...panes,
+        ],
       ),
     );
     return navigator;

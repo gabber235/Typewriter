@@ -44,11 +44,9 @@ List<ActionShortcut> selectionClearingShortcuts(Ref ref) => [
 ];
 
 /// Clears the selection, or narrows a multi selection to the focused item.
-final _unselectSelection = ActionShortcut.intent(
-  id: "normal_unselect_selection",
+final _unselectSelection = ActionShortcut(
+  command: NavigationCommands.dismiss,
   label: "Unselect Selection",
-  description: "Unselect the currently selected item",
-  intent: DismissIntent,
   priority: -11,
   show: false,
   onInvoke: (ref) {

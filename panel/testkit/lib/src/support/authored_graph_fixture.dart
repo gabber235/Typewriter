@@ -639,7 +639,7 @@ extension AuthoredGraphViews on AuthoredGraphFixture {
     GraphMoveCommit? onMove,
     GraphResizeCommit? onResize,
     ValueNotifier<bool>? readOnlySource,
-    Map<Type, Action<Intent>>? actions,
+    List<ActionShortcut> shortcuts = const [],
   }) async {
     final panel = await tester.pumpPanel(this.realm);
     final binding = workspace.attach(
@@ -656,8 +656,8 @@ extension AuthoredGraphViews on AuthoredGraphFixture {
     );
     final entries = graphEntries;
     await panel.showAbove(
-      Actions(
-        actions: actions ?? const {},
+      RegisteredActionShortcuts(
+        shortcuts: shortcuts,
         child: SizedBox(
           width: 900,
           height: 600,

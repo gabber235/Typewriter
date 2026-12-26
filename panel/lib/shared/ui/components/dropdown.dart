@@ -138,16 +138,10 @@ class Dropdown<T extends Object> extends HookWidget {
           ...?menuActions,
           if (onCustomValue != null)
             ActionShortcut(
-              id: "choice_custom_value",
+              command: ItemCommands.mainAction,
               priority: 1002,
               label: "Use typed value",
               description: "Use the current query as a custom value",
-              activators: [
-                AdaptiveSingleActivator(
-                  LogicalKeyboardKey.enter,
-                  control: true,
-                ),
-              ],
               onInvoke: (_) {
                 if (enabled && controller.text.isNotEmpty) {
                   onCustomValue!(controller.text);
@@ -168,10 +162,8 @@ class Dropdown<T extends Object> extends HookWidget {
                     previous?.call(node, event) ?? KeyEventResult.ignored;
                 if (result != KeyEventResult.ignored) return result;
                 if (node.hasPrimaryFocus &&
-                    shortcutsFor(DismissIntent).any(
-                      (shortcut) =>
-                          shortcut.accepts(event, HardwareKeyboard.instance),
-                    )) {
+                    event is KeyDownEvent &&
+                    NavigationCommands.dismiss.read(event) != null) {
                   Actions.invoke(inputContext, const DismissIntent());
                   return KeyEventResult.handled;
                 }

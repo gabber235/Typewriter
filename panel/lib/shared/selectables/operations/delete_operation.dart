@@ -14,7 +14,7 @@ class DeleteSelectionCapability extends SelectionCapability {
 ///
 /// Successful callbacks are committed independently. Failed callbacks remain
 /// selected and are reported together after the batch completes.
-class DeleteOperation extends IntentShortcutOperation {
+class DeleteOperation extends ShortcutableOperation {
   const DeleteOperation({this.canMutate});
 
   /// Reads the invoking surface's current mutation access, including after
@@ -28,7 +28,7 @@ class DeleteOperation extends IntentShortcutOperation {
   String get description => "Delete selected items";
 
   @override
-  Type get intent => DeleteIntent;
+  Command get command => ItemCommands.delete;
 
   @override
   bool canExecuteOn(List<Selectable> selection) =>

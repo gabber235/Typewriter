@@ -247,11 +247,9 @@ class RealmInboxView extends StatelessWidget {
     return ManagedActionSet(
       shortcuts: [
         if (state.publication case ReadyRealmPublication(:final command))
-          ActionShortcut.intent(
-            id: "realm_inbox_publish",
+          ActionShortcut(
+            command: ItemCommands.mainAction,
             label: "Publish",
-            description: "Publish the reviewed saved changes",
-            intent: PrimaryActionIntent,
             priority: 100,
             onInvoke: (_) => _publish(context, command),
           ),

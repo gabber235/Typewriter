@@ -133,7 +133,7 @@ class _ComponentShell extends ConsumerWidget {
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
           themeMode: ref.watch(appearanceProvider),
-          shortcuts: typewriterShortcuts,
+          shortcuts: flutterShortcuts(ref.watch(keyBindingsProvider)),
           scrollBehavior: GlobalCustomScrollBehavior(),
           builder: TypewriterPanel.shell,
           home: Center(child: child),

@@ -45,11 +45,8 @@ class RealmInboxShortcut extends HookConsumerWidget {
         !ref.watch(realmInteractionProvider).suspended;
     final actions = <ActionShortcut>[
       if (enabled)
-        ActionShortcut.intent(
-          id: "realm_inbox_open",
-          label: "Realm inbox",
-          description: "Review realm issues and saved changes",
-          intent: OpenRealmInboxIntent,
+        ActionShortcut(
+          command: GeneralCommands.realmInbox,
           priority: 20,
           onInvoke: (_) => popup.openFocused(),
         ),
@@ -151,7 +148,7 @@ class RealmInboxButton extends HookConsumerWidget {
           ),
           label: displayed.label,
         ),
-        tooltip: "Realm inbox (Shift + P in Normal mode)",
+        tooltip: "Realm inbox",
         semanticLabel: displayed.semanticLabel,
         style: displayed.buttonStyle(context),
         onPressed: open,

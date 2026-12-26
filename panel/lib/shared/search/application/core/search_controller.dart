@@ -209,7 +209,7 @@ class SearchController<T> extends ChangeNotifier
     final selected = isSelected(id);
     final multiSelect =
         selectionMode == SearchSelectionMode.multiple &&
-        (isMultiSelect ?? HardwareKeyboard.instance.isShiftPressed);
+        (isMultiSelect ?? HeldCommands.selectMore.isHeld);
     switch ((selected, multiSelect)) {
       case (true, true):
         _selectedIds.remove(id);
@@ -473,21 +473,12 @@ Map<SearchCommandId, SearchCommand> _indexCommands(
   List<SearchCommand> commands,
 ) {
   final indexed = <SearchCommandId, SearchCommand>{};
-  final shortcuts = <ShortcutActivator>{};
   for (final command in commands) {
     if (indexed.containsKey(command.id)) {
       throw ArgumentError.value(
         commands,
         "commands",
         "Duplicate search command ID ${command.id.value}.",
-      );
-    }
-    final shortcut = command.presentation.shortcut;
-    if (shortcut != null && !shortcuts.add(shortcut)) {
-      throw ArgumentError.value(
-        commands,
-        "commands",
-        "Duplicate search command shortcut $shortcut.",
       );
     }
     indexed[command.id] = command;

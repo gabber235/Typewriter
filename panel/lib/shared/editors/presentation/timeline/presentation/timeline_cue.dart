@@ -42,22 +42,9 @@ class TimelineCue extends HookConsumerWidget {
     if (id == null) {
       return GestureDetector(onTap: onOpen, child: _cue(context, false));
     }
-    final mode = ref.watch(currentInteractionModeProvider);
-    final directionalMode =
-        mode is TimelineMoveMode || mode is TimelineResizeMode
-        ? mode as DirectionalInteractionMode
-        : null;
     return Selector(
       selectableId: id,
       focusNode: focus,
-      shortcuts: {
-        if (directionalMode != null)
-          for (final entry in movementShortcuts.entries)
-            for (final key in entry.key)
-              SingleActivator(key): directionalMode.intentForDirection(
-                entry.value,
-              ),
-      },
       onDoubleTap: onOpen,
       builder: (selected, focused, _) => _cue(context, selected || focused),
     );

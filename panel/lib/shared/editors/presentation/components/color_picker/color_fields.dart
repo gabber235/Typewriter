@@ -274,13 +274,15 @@ class _ChannelField extends StatelessWidget {
         if (!enabled || event is! KeyDownEvent) {
           return KeyEventResult.ignored;
         }
-        final direction = switch (event.logicalKey) {
-          LogicalKeyboardKey.arrowUp => 1,
-          LogicalKeyboardKey.arrowDown => -1,
+        final direction = switch (FieldCommands.stepNumber
+            .read(event)
+            ?.argument) {
+          TraversalDirection.up => 1,
+          TraversalDirection.down => -1,
           _ => 0,
         };
         if (direction == 0) return KeyEventResult.ignored;
-        final step = HardwareKeyboard.instance.isShiftPressed ? 10 : 1;
+        final step = HeldCommands.biggerSteps.isHeld ? 10 : 1;
         onChanged((value + direction * step).clamp(0, maximum));
         return KeyEventResult.handled;
       },

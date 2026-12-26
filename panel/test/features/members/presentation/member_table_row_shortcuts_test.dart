@@ -5,17 +5,17 @@ import "package:typewriter_testkit/testing.dart";
 final _member = member("Grace", joinedAt: DateTime.utc(2024));
 
 void main() {
-  for (final (key, shifted, invoked) in [
+  for (final (key, primary, invoked) in [
     (LogicalKeyboardKey.space, false, "toggle"),
-    (LogicalKeyboardKey.space, true, "select all"),
+    (LogicalKeyboardKey.keyA, true, "select all"),
     (LogicalKeyboardKey.escape, false, "clear"),
     (LogicalKeyboardKey.delete, false, "remove selection"),
   ]) {
-    testWidgets("${keyName(key, shifted: shifted)} on a selected "
+    testWidgets("${keyName(key, primary: primary)} on a selected "
         "member row invokes $invoked", (tester) async {
       final row = await tester.pumpMemberRow(_member, selected: true);
 
-      await row.press(key, shifted: shifted);
+      await row.press(key, primary: primary);
 
       expect(row.invoked, [invoked]);
       expect(row.panel.dialog.showing("Remove Grace?"), isFalse);

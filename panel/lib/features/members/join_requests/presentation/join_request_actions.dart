@@ -61,26 +61,20 @@ class BulkJoinRequestActions extends HookConsumerWidget {
       shortcuts: [
         if (bulkRoles.value.isNotEmpty && !isAccepting.value)
           ActionShortcut(
-            id: "accept_bulk_join_requests",
+            command: ItemCommands.mainAction,
             label: "Accept requests",
-            description: "Accept selected join requests",
-            activators: const [SingleActivator(LogicalKeyboardKey.keyA)],
             priority: 2,
             onInvoke: (_) => acceptSelected(),
           ),
-        ActionShortcut.intent(
-          id: "decline_bulk_join_requests_key",
+        ActionShortcut(
+          command: ItemCommands.delete,
           label: "Decline requests",
-          description: "Decline selected join requests",
-          intent: DeleteIntent,
           priority: 2,
           onInvoke: (_) => onDecline(),
         ),
-        ActionShortcut.intent(
-          id: "clear_bulk_join_requests",
+        ActionShortcut(
+          command: NavigationCommands.dismiss,
           label: "Clear selection",
-          description: "Clear selected join requests",
-          intent: DismissIntent,
           priority: 2,
           onInvoke: (_) => onClearSelection(),
         ),

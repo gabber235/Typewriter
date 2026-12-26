@@ -114,14 +114,13 @@ void main() {
       tester,
       readOnly: true,
       sidebar: true,
-      actions: {
-        DeleteIntent: CallbackAction<DeleteIntent>(
-          onInvoke: (_) {
-            inheritedDeletes++;
-            return null;
-          },
+      shortcuts: [
+        ActionShortcut(
+          command: ItemCommands.delete,
+          priority: 0,
+          onInvoke: (_) => inheritedDeletes++,
         ),
-      },
+      ],
     );
 
     await panel.item("entry:source").select();

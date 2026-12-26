@@ -3,24 +3,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  test("primary action uses adaptive Enter keys without repeats", () {
-    final shortcuts = shortcutsFor(PrimaryActionIntent);
-
-    expect(shortcuts, hasLength(2));
-    expect(
-      shortcuts,
-      everyElement(
-        isA<SingleActivator>()
-            .having((value) => value.control || value.meta, "modifier", isTrue)
-            .having((value) => value.includeRepeats, "includeRepeats", isFalse),
-      ),
-    );
-    expect(
-      shortcuts.map((value) => (value as SingleActivator).trigger),
-      containsAll([LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter]),
-    );
-  });
-
   testWidgets("a focused action set shows its action and runs it on its key", (
     tester,
   ) async {
@@ -33,9 +15,33 @@ void main() {
     );
 
     expect(panel.shows("Action 0"), isTrue);
-    await panel.press(LogicalKeyboardKey.keyA);
+    await panel.press(LogicalKeyboardKey.keyE);
 
     expect(invocations, 1);
+  });
+
+  testWidgets("of two actions on one key the greater priority runs", (
+    tester,
+  ) async {
+    final ran = <String>[];
+    ActionShortcut answering(Command command, int priority) => ActionShortcut(
+      command: command,
+      priority: priority,
+      onInvoke: (_) => ran.add(command.id),
+    );
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        ActionSurface([
+          answering(ItemCommands.activate, 1),
+          answering(FieldCommands.useResult, 2),
+        ]),
+      ),
+    );
+
+    await panel.press(LogicalKeyboardKey.enter);
+
+    expect(ran, [FieldCommands.useResult.id]);
   });
 
   testWidgets("a removed action leaves the row and its key does nothing", (
@@ -65,8 +71,8 @@ void main() {
 
     expect(panel.shows("Action 0"), isTrue);
     expect(panel.shows("Action 1"), isFalse);
-    await panel.press(LogicalKeyboardKey.keyB);
-    await panel.press(LogicalKeyboardKey.keyA);
+    await panel.press(LogicalKeyboardKey.keyN);
+    await panel.press(LogicalKeyboardKey.keyE);
     expect(invocations, [0]);
   });
 

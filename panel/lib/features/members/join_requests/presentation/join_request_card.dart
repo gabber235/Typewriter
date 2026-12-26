@@ -103,49 +103,36 @@ class JoinRequestCard extends HookConsumerWidget {
   ) {
     return ManagedActionSet(
       shortcuts: [
-        ActionShortcut.intent(
-          id: "select_join_request_${request.requestId}",
+        ActionShortcut(
+          command: ItemCommands.activate,
           label: "Select request",
-          description: "Toggle selection for this request",
-          intent: ActivateIntent,
           priority: 1,
           onInvoke: (_) => onSelectionChanged(!isSelected),
         ),
-        ActionShortcut.intent(
-          id: "select_all_join_requests_${request.requestId}",
+        ActionShortcut(
+          command: ItemCommands.selectAll,
           label: "Select all requests",
-          description: "Select all visible requests",
-          intent: ActivateAllIntent,
           priority: 1,
           onInvoke: (_) => onSelectAll(),
         ),
         if (hasSelection)
-          ActionShortcut.intent(
-            id: "clear_join_request_selection_${request.requestId}",
+          ActionShortcut(
+            command: NavigationCommands.dismiss,
             label: "Clear selection",
-            description: "Clear selected requests",
-            intent: DismissIntent,
             priority: 1,
             onInvoke: (_) => onClearSelection(),
           ),
-        ActionShortcut.intent(
-          id: "decline_${request.requestId}",
+        ActionShortcut(
+          command: ItemCommands.delete,
           label: "Decline",
-          description: "Decline this join request",
-          intent: DeleteIntent,
           priority: 1,
           onInvoke: (ref) => hasSelection && isSelected
               ? onDeclineSelection()
               : _confirmDeclineRequest(context, ref),
         ),
         ActionShortcut(
-          id: "accept_${request.requestId}",
+          command: ItemCommands.mainAction,
           label: "Accept",
-          description: "Accept this join request",
-          activators: const [
-            SingleActivator(LogicalKeyboardKey.keyA),
-            SingleActivator(LogicalKeyboardKey.space),
-          ],
           priority: 1,
           onInvoke: (ref) {
             expansibleController.toggle();

@@ -19,8 +19,8 @@ void main() {
       frames: (start: 7, end: 20),
     ),
     (
-      name: "Shift E moves the selected cue's end",
-      mode: LogicalKeyboardKey.keyE,
+      name: "Shift R moves the selected cue's end",
+      mode: LogicalKeyboardKey.keyR,
       shown: "RESIZE",
       step: LogicalKeyboardKey.arrowRight,
       frames: (start: 10, end: 23),
@@ -80,7 +80,7 @@ void main() {
     for (final mode in [
       LogicalKeyboardKey.keyM,
       LogicalKeyboardKey.keyS,
-      LogicalKeyboardKey.keyE,
+      LogicalKeyboardKey.keyR,
     ]) {
       await panel.pressShifted(mode);
       expect(panel.shows("MOVE"), isFalse);

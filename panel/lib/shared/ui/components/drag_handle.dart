@@ -206,132 +206,115 @@ class DragHandle extends HookConsumerWidget {
       ),
     );
 
-    return FocusableActionDetector(
-      focusNode: focusNode,
-      enabled: enabled,
-      onShowFocusHighlight: (value) => focused.value = value,
-      shortcuts: {
-        const SingleActivator(LogicalKeyboardKey.enter): const ActivateIntent(),
-        const SingleActivator(LogicalKeyboardKey.space): const ActivateIntent(),
-        if (resizing.value) ...{
-          const SingleActivator(LogicalKeyboardKey.escape):
-              const DismissIntent(),
-          SingleActivator(
-            axis == Axis.horizontal
-                ? LogicalKeyboardKey.arrowLeft
-                : LogicalKeyboardKey.arrowUp,
-          ): ResizeDimensionIntent(
-            delta: -keyboardStep,
-          ),
-          SingleActivator(
-            axis == Axis.horizontal
-                ? LogicalKeyboardKey.arrowRight
-                : LogicalKeyboardKey.arrowDown,
-          ): ResizeDimensionIntent(
-            delta: keyboardStep,
-          ),
-          if (minSize != null)
-            const SingleActivator(
-              LogicalKeyboardKey.home,
-            ): const ResizeDimensionToBoundIntent(
-              DimensionResizeBound.minimum,
-            ),
-          if (maxSize != null)
-            const SingleActivator(
-              LogicalKeyboardKey.end,
-            ): const ResizeDimensionToBoundIntent(
-              DimensionResizeBound.maximum,
-            ),
-        },
-      },
-      actions: {
-        // Enter and Space activate: they start or end keyboard resizing.
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            resizing.value = !resizing.value;
-            return null;
-          },
+    return RegisteredActionShortcuts(
+      shortcuts: [
+        // Enter and Space start or end keyboard resizing.
+        ActionShortcut(
+          command: ItemCommands.activate,
+          priority: 0,
+          onInvoke: (_) => resizing.value = !resizing.value,
         ),
         // Escape ends resizing; otherwise it stays with the panel.
-        if (resizing.value)
-          DismissIntent: CallbackAction<DismissIntent>(
-            onInvoke: (_) {
-              resizing.value = false;
-              return null;
+        if (resizing.value) ...[
+          ActionShortcut(
+            command: NavigationCommands.dismiss,
+            priority: 0,
+            onInvoke: (_) => resizing.value = false,
+          ),
+          ActionShortcut.direction(
+            command: FieldCommands.changeValue,
+            priority: 0,
+            onDirection: (_, direction) => switch ((axis, direction)) {
+              (Axis.horizontal, TraversalDirection.left) ||
+              (
+                Axis.vertical,
+                TraversalDirection.up,
+              ) => resize.by(-keyboardStep),
+              (Axis.horizontal, TraversalDirection.right) ||
+              (
+                Axis.vertical,
+                TraversalDirection.down,
+              ) => resize.by(keyboardStep),
+              _ => null,
             },
           ),
-        ResizeDimensionIntent: CallbackAction<ResizeDimensionIntent>(
-          onInvoke: (intent) {
-            if (enabled) resize.by(intent.delta);
-            return null;
-          },
-        ),
-        ResizeDimensionToBoundIntent:
-            CallbackAction<ResizeDimensionToBoundIntent>(
-              onInvoke: (intent) {
-                if (enabled) resize.toBound(intent.bound);
-                return null;
-              },
+          if (minSize != null)
+            ActionShortcut(
+              command: FieldCommands.first,
+              priority: 0,
+              onInvoke: (_) => resize.toBound(DimensionResizeBound.minimum),
             ),
-      },
-      child: Semantics(
-        label: semanticLabel,
-        hint: resizing.value
-            ? "Resizing. Arrows change the size, Escape ends"
-            : "Press Enter to resize",
-        value: getSize().round().toString(),
-        increasedValue: resize
-            .resolve(getSize(), keyboardStep)
-            .round()
-            .toString(),
-        decreasedValue: resize
-            .resolve(getSize(), -keyboardStep)
-            .round()
-            .toString(),
-        onIncrease: enabled ? () => resize.by(keyboardStep) : null,
-        onDecrease: enabled ? () => resize.by(-keyboardStep) : null,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: focused.value
-                  ? context.colors.focusRing
-                  : context.colors.focusRing.withValues(alpha: 0),
-              width: 2,
+          if (maxSize != null)
+            ActionShortcut(
+              command: FieldCommands.last,
+              priority: 0,
+              onInvoke: (_) => resize.toBound(DimensionResizeBound.maximum),
             ),
-          ),
-          child: MouseRegion(
-            cursor: cursor ?? defaultCursor,
-            onEnter: (_) => hovering.value = true,
-            onExit: (_) => hovering.value = false,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              dragStartBehavior: DragStartBehavior.down,
-              onTap: enabled ? focusNode.requestFocus : null,
-              onHorizontalDragStart: enabled && axis == Axis.horizontal
-                  ? onStart
-                  : null,
-              onHorizontalDragUpdate: enabled && axis == Axis.horizontal
-                  ? onUpdate
-                  : null,
-              onHorizontalDragEnd: enabled && axis == Axis.horizontal
-                  ? (_) => onEnd()
-                  : null,
-              onHorizontalDragCancel: enabled && axis == Axis.horizontal
-                  ? onEnd
-                  : null,
-              onVerticalDragStart: enabled && axis == Axis.vertical
-                  ? onStart
-                  : null,
-              onVerticalDragUpdate: enabled && axis == Axis.vertical
-                  ? onUpdate
-                  : null,
-              onVerticalDragEnd: enabled && axis == Axis.vertical
-                  ? (_) => onEnd()
-                  : null,
-              onVerticalDragCancel: enabled && axis == Axis.vertical
-                  ? onEnd
-                  : null,
-              child: sizedBox,
+        ],
+      ],
+      child: FocusableActionDetector(
+        focusNode: focusNode,
+        enabled: enabled,
+        onShowFocusHighlight: (value) => focused.value = value,
+        child: Semantics(
+          label: semanticLabel,
+          hint: resizing.value
+              ? "Resizing. Arrows change the size, Escape ends"
+              : "Press Enter to resize",
+          value: getSize().round().toString(),
+          increasedValue: resize
+              .resolve(getSize(), keyboardStep)
+              .round()
+              .toString(),
+          decreasedValue: resize
+              .resolve(getSize(), -keyboardStep)
+              .round()
+              .toString(),
+          onIncrease: enabled ? () => resize.by(keyboardStep) : null,
+          onDecrease: enabled ? () => resize.by(-keyboardStep) : null,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: focused.value
+                    ? context.colors.focusRing
+                    : context.colors.focusRing.withValues(alpha: 0),
+                width: 2,
+              ),
+            ),
+            child: MouseRegion(
+              cursor: cursor ?? defaultCursor,
+              onEnter: (_) => hovering.value = true,
+              onExit: (_) => hovering.value = false,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                dragStartBehavior: DragStartBehavior.down,
+                onTap: enabled ? focusNode.requestFocus : null,
+                onHorizontalDragStart: enabled && axis == Axis.horizontal
+                    ? onStart
+                    : null,
+                onHorizontalDragUpdate: enabled && axis == Axis.horizontal
+                    ? onUpdate
+                    : null,
+                onHorizontalDragEnd: enabled && axis == Axis.horizontal
+                    ? (_) => onEnd()
+                    : null,
+                onHorizontalDragCancel: enabled && axis == Axis.horizontal
+                    ? onEnd
+                    : null,
+                onVerticalDragStart: enabled && axis == Axis.vertical
+                    ? onStart
+                    : null,
+                onVerticalDragUpdate: enabled && axis == Axis.vertical
+                    ? onUpdate
+                    : null,
+                onVerticalDragEnd: enabled && axis == Axis.vertical
+                    ? (_) => onEnd()
+                    : null,
+                onVerticalDragCancel: enabled && axis == Axis.vertical
+                    ? onEnd
+                    : null,
+                child: sizedBox,
+              ),
             ),
           ),
         ),
