@@ -23,8 +23,10 @@ okio = "3.18.2"
 nats = "typewriter-round-trip-5f126be5df69"
 cryptography = "0.6.0"
 surrealdb-server = "3.3.0"
-surrealdb-embedded = "4.0.2"
-surrealdb-java-sdk = "3.0.0"
+# SDK 2.2.0 fixes native leaks. SDK 3.0.0 embeds 4.0.2, which can truncate concurrent
+# SurrealKV scans without an error (https://github.com/surrealdb/surrealdb/issues/7765).
+surrealdb-embedded = "3.3.5"
+surrealdb-java-sdk = "2.2.0"
 
 # Held: from 1.12.0 the default Json refuses nesting past 400, and skir client decodes through it
 # below the 576 levels BoundedDecoding admits.
