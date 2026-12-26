@@ -39,15 +39,10 @@ class QueryBar extends HookWidget {
     this.textAlign = TextAlign.start,
     this.autofocus = EditorTextFieldAutoFocus.none,
     this.onSubmitted,
-    this.onEditingComplete,
-    this.onDone,
-    this.onInputFocus,
     this.onDismiss,
     this.onCancel,
     this.textFieldActions,
     this.selectAllOnFocus = false,
-    this.enabled = true,
-    this.readOnly = false,
     super.key,
   });
 
@@ -78,15 +73,10 @@ class QueryBar extends HookWidget {
   /// An open popup consumes submissions, including when it shows only a
   /// completion warning. Accepted suggestions go through [onQueryChanged].
   final ValueChanged<String>? onSubmitted;
-  final VoidCallback? onEditingComplete;
-  final ValueChanged<String>? onDone;
-  final VoidCallback? onInputFocus;
   final VoidCallback? onDismiss;
   final VoidCallback? onCancel;
   final List<ActionShortcut>? textFieldActions;
   final bool selectAllOnFocus;
-  final bool enabled;
-  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {

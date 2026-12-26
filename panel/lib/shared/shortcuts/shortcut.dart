@@ -25,17 +25,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class SortedLogicalKeyActivator
     with Diagnosticable
     implements ShortcutActivator {
-  /// A constructor for making a [SortedLogicalKeyActivator] of up to four keys.
+  /// A constructor for making a [SortedLogicalKeyActivator] of up to three keys.
   ///
-  /// If you need more than four keys, use [SortedLogicalKeyActivator.fromList].
+  /// If you need more than three keys, use [SortedLogicalKeyActivator.fromList].
   ///
   /// The same [LogicalKeyboardKey] may not appear more than once in the set.
   SortedLogicalKeyActivator(
     LogicalKeyboardKey key1, [
     LogicalKeyboardKey? key2,
     LogicalKeyboardKey? key3,
-    LogicalKeyboardKey? key4,
-  ]) : _orderedKeys = <LogicalKeyboardKey>[key1, ?key2, ?key3, ?key4] {
+  ]) : _orderedKeys = <LogicalKeyboardKey>[key1, ?key2, ?key3] {
     _validateUnique();
   }
 

@@ -15,9 +15,7 @@ abstract class SearchCommandPresentation with _$SearchCommandPresentation {
   @Assert("label != \"\"", "Command label must not be empty.")
   const factory SearchCommandPresentation({
     required String label,
-    @Default(0) int priority,
     String? icon,
-    Color? color,
   }) = _SearchCommandPresentation;
 }
 

@@ -14,9 +14,6 @@ extension RefSkirMutation on Ref {
   PreparedCommit<TResponse> prepareSkir<TResponse>(
     SkirRouteOperation<TResponse> operation, {
     required String label,
-    String Function(TResponse)? rejectionMessage,
-    Future<void> Function(TResponse)? onResponse,
-    String? submissionId,
     Set<Object> resources = const {},
     SubmissionReplay replay = SubmissionReplay.unsupported,
   }) {
@@ -25,15 +22,7 @@ extension RefSkirMutation on Ref {
           () => read(natsProvider.future),
           () => read(panelTelemetryProvider.future),
         )
-        .prepare(
-          operation,
-          label: label,
-          rejectionMessage: rejectionMessage,
-          onResponse: onResponse,
-          submissionId: submissionId,
-          resources: resources,
-          replay: replay,
-        )
+        .prepare(operation, label: label, resources: resources, replay: replay)
         .copyWith(dispose: retention.close);
   }
 
@@ -44,22 +33,9 @@ extension RefSkirMutation on Ref {
   Future<TResponse> mutateSkir<TResponse>(
     SkirRouteOperation<TResponse> operation, {
     required String label,
-    String Function(TResponse)? rejectionMessage,
-    Future<void> Function(TResponse)? onResponse,
-    String? submissionId,
-    Set<Object> resources = const {},
-    SubmissionReplay replay = SubmissionReplay.unsupported,
-  }) => read(localWorkControllerProvider).execute(
-    prepareSkir(
-      operation,
-      label: label,
-      rejectionMessage: rejectionMessage,
-      onResponse: onResponse,
-      submissionId: submissionId,
-      resources: resources,
-      replay: replay,
-    ),
-  );
+  }) =>
+      read(localWorkControllerProvider)
+          .execute(prepareSkir(operation, label: label));
 }
 
 /// Bridges typed Skir mutations to the shared submission owner.
@@ -85,13 +61,12 @@ final class SkirMutationClient {
   /// returns the complete reply, however large. The response is decoded here,
   /// where the Skir serializer belongs, while transport failures remain
   /// transport failures for the caller to handle. Completing [cancelled] stops
-  /// the request with [TransferCancelled]. [limits] are the route's payload
-  /// framing limits; routes that keep the manifest defaults omit them.
+  /// the request with [TransferCancelled]. The route keeps the
+  /// manifest's default payload framing limits.
   Future<T> request<T>(
     FutureOr<String> subject,
     Uint8List bytes,
     skir.Serializer<T> serializer, {
-    TransportLimits limits = transportLimits,
     Future<void>? cancelled,
   }) async {
     final destination = await subject;
@@ -104,7 +79,7 @@ final class SkirMutationClient {
       operation: (headers) => client.request(
         destination,
         bytes,
-        limits: limits,
+        limits: transportLimits,
         headers: headers,
         timeout: const Duration(seconds: 10),
         cancelled: cancelled,

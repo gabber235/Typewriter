@@ -27,22 +27,18 @@ typedef TimelineCommit = Future<void> Function(
 /// The widget derives layout and placement from [data], owns transient focus,
 /// pan, zoom, and preview lifecycle, and delegates source mutation to
 /// [onElementsCommited]. A missing callback disables keyboard edit modes and
-/// drops pointer previews at gesture completion. [resolveTargets] lets an enclosing selection
-/// model expand one focused element into a multi element edit.
+/// drops pointer previews at gesture completion.
 class Timeline extends HookConsumerWidget {
   const Timeline({
     required this.data,
     this.style,
     this.onElementsCommited,
-    this.resolveTargets,
     super.key,
   });
 
   final TimelineData data;
   final TimelineStyle? style;
   final TimelineCommit? onElementsCommited;
-  final List<TimelineIdentifier> Function(TimelineIdentifier? focusedId)?
-  resolveTargets;
 
   int framesJump() => HeldCommands.biggerSteps.isHeld ? 10 : 1;
 
@@ -141,21 +137,8 @@ class Timeline extends HookConsumerWidget {
             }, [canApplyInitialZoom]);
 
             List<MoveTimelinePreview> resolveMovePreviews(
-              TimelineIdentifier primaryId,
-            ) {
-              final targetIds = resolveTargets?.call(primaryId);
-              final orderedIds = targetIds == null || targetIds.isEmpty
-                  ? {primaryId}
-                  : targetIds.toSet();
-
-              final previews = <MoveTimelinePreview>[];
-              for (final targetId in orderedIds) {
-                final preview = data.movePreview(targetId);
-                if (preview == null) continue;
-                previews.add(preview);
-              }
-              return previews;
-            }
+              TimelineIdentifier id,
+            ) => [?data.movePreview(id)];
 
             TimelinePreview? buildResizePreview(
               TimelineSegment segment,
@@ -253,17 +236,11 @@ class Timeline extends HookConsumerWidget {
               TimelineIdentifier id,
               TimelineInteractionMode mode,
             ) {
-              final ids = resolveTargets?.call(id) ?? [id];
-              return ids
-                  .map((id) => data.elementsById[id])
-                  .whereType<TimelineSegment>()
-                  .map((element) => buildResizePreview(element, mode))
-                  .nonNulls
-                  .expand((preview) {
-                    final adjacent = findAdjacentPreview(preview.id, mode);
-                    return adjacent == null ? [preview] : [preview, adjacent];
-                  })
-                  .toList();
+              final segment = data.elementsById[id];
+              if (segment is! TimelineSegment) return [];
+              final preview = buildResizePreview(segment, mode);
+              if (preview == null) return [];
+              return [preview, ?findAdjacentPreview(preview.id, mode)];
             }
 
             Future<void> commitPreviews(List<TimelinePreview> previews) async {

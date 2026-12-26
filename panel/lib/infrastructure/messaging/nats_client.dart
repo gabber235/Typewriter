@@ -188,11 +188,7 @@ abstract interface class NatsClient {
 
   /// Publishes bytes without waiting for an application response.
   /// The returned future covers transport acceptance, not feature integration.
-  Future<void> publish(
-    String subject,
-    Uint8List payload, {
-    Map<String, String> headers = const {},
-  });
+  Future<void> publish(String subject, Uint8List payload);
 
   /// Subscribes to a subject. The returned subscription owns delivery until
   /// [NatsSubscription.unsubscribe] or connection shutdown.

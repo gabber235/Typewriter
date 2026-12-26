@@ -290,29 +290,16 @@ class _RenderAfterDot extends RenderShiftedBox {
 }
 
 /// Displays the primary result label, truncating it to one line.
-///
-/// Deprecated definitions remain discoverable but receive a wavy strike through. The widget
-/// does not decide whether a result is deprecated; its caller maps domain metadata to [deprecated].
 class SearchResultTitle extends StatelessWidget {
-  const SearchResultTitle({
-    required this.title,
-    this.deprecated = false,
-    super.key,
-  });
+  const SearchResultTitle({required this.title, super.key});
 
   final String title;
-  final bool deprecated;
 
   @override
   Widget build(BuildContext context) {
     return Text(
       title,
-      style: _titleStyle(context).copyWith(
-        decoration: deprecated ? TextDecoration.lineThrough : null,
-        decorationThickness: 2.8,
-        decorationColor: Theme.of(context).colorScheme.surface,
-        decorationStyle: TextDecorationStyle.wavy,
-      ),
+      style: _titleStyle(context),
       overflow: TextOverflow.ellipsis,
       maxLines: 1,
     );

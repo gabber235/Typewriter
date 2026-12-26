@@ -4,9 +4,7 @@ part "services_packed_models.freezed.dart";
 
 /// A graph node before grid coordinates are assigned.
 ///
-/// Width and height use graph cells. [priority] affects neither topology nor
-/// selection; it is carried through so the shared graph renderer can preserve
-/// its draw ordering contract.
+/// Width and height use graph cells.
 @freezed
 abstract class ServicesPackedNode with _$ServicesPackedNode {
   const factory ServicesPackedNode({
@@ -14,7 +12,6 @@ abstract class ServicesPackedNode with _$ServicesPackedNode {
     required int width,
     required int height,
     required WidgetBuilder builder,
-    @Default(0) int priority,
   }) = _ServicesPackedNode;
 }
 

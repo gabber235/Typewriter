@@ -256,13 +256,11 @@ class RealmSurfaceNavigation {
     return true;
   }
 
-  /// Opens the surface of [location]'s resource, then reveals its control in
-  /// [presentation].
+  /// Opens the surface of [location]'s resource, then reveals its control.
   Future<bool> reveal(
     AuthoringScope scope,
     skir.ValueLocation location, {
     bool Function()? isCurrent,
-    skir.PresentationRole? presentation,
   }) async {
     if (!await open(scope, location.resource, isCurrent: isCurrent)) {
       return false;
@@ -270,7 +268,7 @@ class RealmSurfaceNavigation {
     if (!ref.mounted || !(isCurrent?.call() ?? true)) return false;
     ref
         .read(realmLocationRevealProvider(scope))
-        .request(location, presentation: presentation, isCurrent: isCurrent);
+        .request(location, isCurrent: isCurrent);
     return true;
   }
 

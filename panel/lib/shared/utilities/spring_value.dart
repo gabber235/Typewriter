@@ -5,22 +5,15 @@
 /// target values but preserves velocity; assigning the current value does
 /// nothing.
 class SpringValue {
-  SpringValue({
-    required double value,
-    double? targetValue,
-    this.velocity = 0,
-    this.stiffness = 300.0,
-    this.damping = 25.0,
-  }) : _value = value,
-       target = targetValue ?? value;
+  SpringValue({required double value}) : _value = value, target = value;
 
   static const double epsilon = 0.001;
+  static const _stiffness = 300.0;
+  static const _damping = 25.0;
 
   double _value;
   double target;
-  double velocity;
-  double stiffness;
-  double damping;
+  double _velocity = 0;
 
   /// The current simulated value.
   double get value => _value;
@@ -32,7 +25,7 @@ class SpringValue {
 
   /// Whether another frame is needed to settle within [epsilon].
   bool get isAnimating {
-    return (value - target).abs() > epsilon || velocity.abs() > epsilon;
+    return (value - target).abs() > epsilon || _velocity.abs() > epsilon;
   }
 
   /// Advances the spring by [delta] and returns the new current value.
@@ -42,9 +35,9 @@ class SpringValue {
   double tick(Duration delta) {
     final dt = delta.inMicroseconds / 1000000;
 
-    final acceleration = stiffness * (target - value) - damping * velocity;
+    final acceleration = _stiffness * (target - value) - _damping * _velocity;
 
-    velocity += acceleration * dt;
-    return _value += velocity * dt;
+    _velocity += acceleration * dt;
+    return _value += _velocity * dt;
   }
 }

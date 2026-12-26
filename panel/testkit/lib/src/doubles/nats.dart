@@ -281,11 +281,7 @@ final class FakeNatsClient implements NatsClient {
   }
 
   @override
-  Future<void> publish(
-    String subject,
-    Uint8List payload, {
-    Map<String, String> headers = const {},
-  }) async {
+  Future<void> publish(String subject, Uint8List payload) async {
     if (_connectionState is! NatsConnected) {
       throw const NatsClientException(
         kind: NatsFailureKind.unavailable,

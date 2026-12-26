@@ -35,12 +35,10 @@ extension NullableListX<T> on List<T>? {
 /// Ordering and type filtering operations for iterables.
 extension IterableX<T> on Iterable<T> {
   /// Returns the item with the smallest projected value, or `null` when empty.
-  T? minByOrNull<S>(S Function(T) orderBy, {int Function(S, S)? compare}) =>
-      minBy(this, orderBy, compare: compare);
+  T? minByOrNull<S>(S Function(T) orderBy) => minBy(this, orderBy);
 
   /// Returns the item with the largest projected value, or `null` when empty.
-  T? maxByOrNull<S>(S Function(T) orderBy, {int Function(S, S)? compare}) =>
-      maxBy(this, orderBy, compare: compare);
+  T? maxByOrNull<S>(S Function(T) orderBy) => maxBy(this, orderBy);
 }
 
 /// Converts an iterable of entries into a map.

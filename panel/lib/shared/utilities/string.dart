@@ -33,15 +33,8 @@ extension StringX on String {
   }
 
   /// Replaces [suffix] only when it occurs at the end of this string.
-  String replaceSuffix(
-    String suffix,
-    String replacement, {
-    bool caseSensitive = true,
-  }) {
-    if (caseSensitive && !endsWith(suffix)) return this;
-    if (!caseSensitive && !toLowerCase().endsWith(suffix.toLowerCase())) {
-      return this;
-    }
+  String replaceSuffix(String suffix, String replacement) {
+    if (!endsWith(suffix)) return this;
     return replaceRange(length - suffix.length, length, replacement);
   }
 }

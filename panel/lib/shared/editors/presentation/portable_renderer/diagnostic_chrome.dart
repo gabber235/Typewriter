@@ -18,11 +18,9 @@ class PortableDiagnosticFrame extends HookWidget {
     this.labelTrailing,
     this.description,
     this.scope,
-    this.appearance,
     super.key,
   });
   final PortablePresentationScope? scope;
-  final skir.InputAppearance? appearance;
   final String? label;
 
   /// What stands at the end of the line of [label], if there is a label.
@@ -93,7 +91,7 @@ class PortableDiagnosticFrame extends HookWidget {
               : _controlStyle(
                   context,
                   scope!,
-                  appearance,
+                  null,
                   environment: PresentationValueEnvironment.of(context)
                       .copyWith(
                         interaction: nativeInteraction.copyWith(
@@ -105,11 +103,10 @@ class PortableDiagnosticFrame extends HookWidget {
           return _diagnostic(failure.message);
         }
         final authoredLabelColor =
-            appearance?.labelStyle?.color != null ||
-            (scope?.appearanceLayers.any(
-                  (layer) => layer.appearance.labelStyle?.color != null,
-                ) ??
-                false);
+            scope?.appearanceLayers.any(
+              (layer) => layer.appearance.labelStyle?.color != null,
+            ) ??
+            false;
         final title = ExcludeSemantics(
           child: LabeledMessage(
             label: label,

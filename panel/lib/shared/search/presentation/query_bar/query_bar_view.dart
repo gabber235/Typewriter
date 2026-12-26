@@ -120,13 +120,8 @@ class _QueryBarView extends StatelessWidget {
                     ...controller.shortcuts,
                   ],
                   selectAllOnFocus: bar.selectAllOnFocus,
-                  enabled: bar.enabled,
-                  readOnly: bar.readOnly,
-                  onInputFocus: bar.onInputFocus,
                   onDismiss: bar.onDismiss,
                   onChanged: controller.onQueryChanged,
-                  onDone: bar.onDone,
-                  onEditingComplete: bar.onEditingComplete,
                   onSubmitted: controller.onSubmitted,
                 ),
                 overlayBuilder: (context, _) => _buildSuggestionPanel(

@@ -23,13 +23,11 @@ class AppBarPalette extends ConsumerStatefulWidget {
     required this.navigation,
     required this.actions,
     required this.child,
-    this.height = 48,
     super.key,
   });
 
   final Widget navigation;
   final List<AppBarItem> actions;
-  final double height;
   final Widget child;
 
   @override
@@ -38,6 +36,7 @@ class AppBarPalette extends ConsumerStatefulWidget {
 
 class _AppBarPaletteState extends ConsumerState<AppBarPalette>
     with TickerProviderStateMixin {
+  static const _height = 48.0;
   late final _fold = PaletteFold(this);
   final _strip = GlobalKey();
   final _trigger = GlobalKey();
@@ -140,7 +139,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
   Widget build(BuildContext context) {
     final ring = context.isMobile ? 0.0 : _ring;
     final rest =
-        MediaQuery.paddingOf(context).top + _margin + 2 * ring + widget.height;
+        MediaQuery.paddingOf(context).top + _margin + 2 * ring + _height;
     return ManagedActionSet(
       shortcuts: [
         ActionShortcut(
@@ -223,7 +222,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
             child: CustomPaint(
               painter: PaletteBackdrop(
                 fold: _fold,
-                strip: widget.height,
+                strip: _height,
                 closed: rest,
                 open: open,
                 radius: radius,
@@ -233,7 +232,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     SizedBox(
-                      height: widget.height,
+                      height: _height,
                       child: surface(rest, _stripOf(context)),
                     ),
                     if (session != null)

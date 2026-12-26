@@ -68,15 +68,11 @@ final class PortableExpressionBinding {
 final class PortableExpressionEvaluator {
   PortableExpressionEvaluator(
     Map<skir.ExpressionBindingId, skir.DataValue> bindings, {
-    required this.budget,
-    CheckedEditorCatalog? catalog,
-    this.queries,
-    this.subject,
-  }) : catalog = catalog ?? queries?.catalog,
-       _bindings = Map.unmodifiable({
+    required skir.EvaluationBudget budget,
+  }) : this.located({
          for (final entry in bindings.entries)
            entry.key: PortableExpressionBinding(value: entry.value),
-       });
+       }, budget: budget);
 
   PortableExpressionEvaluator.located(
     Map<skir.ExpressionBindingId, PortableExpressionBinding> bindings, {

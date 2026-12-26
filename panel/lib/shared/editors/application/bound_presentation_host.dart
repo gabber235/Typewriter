@@ -57,15 +57,12 @@ final class BoundPresentationHost extends ChangeNotifier
     required this.root,
     required Iterable<BoundPresentationBinding> bindings,
     required this.budget,
-    this._enabled = true,
     this.readOnly = false,
     this.capabilities = const PortablePresentationCapabilities(),
     this.candidates,
     this.role,
     this.material,
     this.contextInputs,
-    this.activePresentations = const {},
-    this.slots = const {},
   }) : _bindings = _indexBindings(bindings) {
     _document = _snapshot();
     for (final owner in _owners) {
@@ -82,15 +79,11 @@ final class BoundPresentationHost extends ChangeNotifier
 
   /// Context inputs of a presentation built without material.
   final List<skir.PresentationContextInput>? contextInputs;
-  final Set<skir.PresentationId> activePresentations;
-  final Map<String, skir.PresentationNode> slots;
   late PortablePresentationDocument _document;
   bool _disposed = false;
 
-  final bool _enabled;
-
   @override
-  bool get enabled => _enabled && !_disposed;
+  bool get enabled => !_disposed;
 
   @override
   final bool readOnly;
@@ -284,8 +277,6 @@ final class BoundPresentationHost extends ChangeNotifier
     role: role,
     material: material,
     contextInputs: contextInputs,
-    activePresentations: activePresentations,
-    slots: slots,
   );
 
   void _changed() {

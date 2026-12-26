@@ -36,10 +36,6 @@ class QueryRange {
   QueryRange expandTo(QueryRange other) {
     return QueryRange(min(start, other.start), max(end, other.end));
   }
-
-  QueryRange copyWith({int? start, int? end}) {
-    return QueryRange(start ?? this.start, end ?? this.end);
-  }
 }
 
 /// Converts a PetitParser token range to the query range model.

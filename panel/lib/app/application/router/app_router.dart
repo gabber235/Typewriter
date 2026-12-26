@@ -10,11 +10,6 @@ part "guards/work_session_loss_guard.dart";
 part "work_session_navigation.dart";
 part "organization_access_redirect.dart";
 
-typedef WorkSessionLossRouteConfirmation = Future<bool> Function(
-  NavigationResolver resolver,
-);
-typedef WorkSessionLossPopConfirmation = Future<bool> Function();
-
 /// Creates the process wide router and its route access owners.
 ///
 /// The provider keeps one router for the application lifetime. Its disposal
@@ -51,37 +46,27 @@ Raw<AppRouter> appRouter(Ref ref) {
 /// before leaving the current local work scope, including platform URL changes.
 @AutoRouterConfig(replaceInRouteName: "Page,Route")
 class AppRouter extends NavigationRouter {
-  AppRouter(
-    this.access,
-    this.workSessionLoss, {
-    this.confirmWorkSessionLoss,
-    this.confirmWorkSessionPop,
-  }) : _authGuard = _AuthGuard(access.authentication),
-       _unAuthGuard = _UnAuthGuard(
-         access.authentication,
-         _IndexRedirectCoordinator(),
-       ),
-       _organizationGuard = _OrganizationGuard(
-         access.organizations,
-         _IndexRedirectCoordinator(),
-       );
+  AppRouter(this.access, this.workSessionLoss)
+    : _authGuard = _AuthGuard(access.authentication),
+      _unAuthGuard = _UnAuthGuard(
+        access.authentication,
+        _IndexRedirectCoordinator(),
+      ),
+      _organizationGuard = _OrganizationGuard(
+        access.organizations,
+        _IndexRedirectCoordinator(),
+      );
 
   final RouteAccessCoordinator access;
   final WorkSessionLossController workSessionLoss;
   final _AuthGuard _authGuard;
   final _UnAuthGuard _unAuthGuard;
   final _OrganizationGuard _organizationGuard;
-  final WorkSessionLossRouteConfirmation? confirmWorkSessionLoss;
-  final WorkSessionLossPopConfirmation? confirmWorkSessionPop;
 
   /// Asks before navigation drops protected work. The dialog needs the
   /// navigator's own context: a guard's resolver context sits above it.
   late final _WorkSessionLossGuard _workSessionLossGuard =
-      _WorkSessionLossGuard(
-        access,
-        workSessionLoss,
-        confirmWorkSessionLoss ?? (_) => _confirmWithDialog(),
-      );
+      _WorkSessionLossGuard(access, workSessionLoss, _confirmWithDialog);
 
   @override
   int get navigationRevision => _navigationRevision;
@@ -101,7 +86,7 @@ class AppRouter extends NavigationRouter {
       final allowed = await workSessionLoss.allowScopeLoss(
         destination: destination,
         forced: _scopeLossIsForced(access, current),
-        confirm: _confirmPop,
+        confirm: _confirmWithDialog,
       );
       if (!allowed || !observation.matches(this)) return true;
     }
@@ -120,12 +105,6 @@ class AppRouter extends NavigationRouter {
           ? null
           : skir.recordId("organization:$organizationId"),
     );
-  }
-
-  Future<bool> _confirmPop() {
-    final supplied = confirmWorkSessionPop;
-    if (supplied != null) return supplied();
-    return _confirmWithDialog();
   }
 
   Future<bool> _confirmWithDialog() {
@@ -263,16 +242,10 @@ class AppRouter extends NavigationRouter {
     final observation = _WorkRouteObservation.capture(this);
     final source = workSessionLoss.currentScope;
     final destination = _workDestinationScope(matches, source);
-    final resolver = NavigationResolver(
-      this,
-      Completer<ResolverResult>(),
-      matches.first,
-      pendingRoutes: matches.skip(1).toList(),
-    );
     final allowed = await workSessionLoss.allowScopeLoss(
       destination: destination,
       forced: _scopeLossIsForced(access, source),
-      confirm: () => _workSessionLossGuard.confirm(resolver),
+      confirm: _confirmWithDialog,
     );
     if (!allowed ||
         !observation.matches(this) ||

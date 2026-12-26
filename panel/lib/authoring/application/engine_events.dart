@@ -56,7 +56,6 @@ class EngineEvents {
   Stream<ActionAvailability> watch(
     skir.DataValue event, {
     skir.EventTarget target = skir.EventTarget.single,
-    String? publication,
   }) {
     late final StreamController<ActionAvailability> answers;
     StreamSubscription<void>? starting;
@@ -66,7 +65,7 @@ class EngineEvents {
       again?.cancel();
       final question = ++asked;
       final answer = await _questions.take(
-        () => _check(event, target, publication),
+        () => _check(event, target),
         wanted: () => question == asked,
       );
       if (answer == null || question != asked) return;
@@ -101,7 +100,6 @@ class EngineEvents {
   Future<ActionAvailability> _check(
     skir.DataValue event,
     skir.EventTarget target,
-    String? publication,
   ) async {
     try {
       final response = await request(
@@ -109,7 +107,7 @@ class EngineEvents {
           tab: skir.SessionId(value: tab),
           event: event,
           target: target,
-          publication: publication,
+          publication: null,
         ),
       ).timeout(_answerWithin);
       return switch (response) {
@@ -137,7 +135,6 @@ class EngineEvents {
   Future<EngineEventResult> send(
     skir.DataValue event, {
     skir.EventTarget target = skir.EventTarget.single,
-    String? publication,
   }) async {
     final occurrence = const Uuid().v4();
     // A gateway that changed before anything was sent to it is opened once
@@ -153,7 +150,7 @@ class EngineEvents {
           tab: skir.SessionId(value: tab),
           event: event,
           target: target,
-          publication: publication,
+          publication: null,
           deadline: gateway.now().add(_deadline),
         ),
       );

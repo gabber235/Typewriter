@@ -114,8 +114,7 @@ class _GuidanceOrEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final guidance = snapshot.guidance.toList()
-      ..sort((a, b) => a.priority.compareTo(b.priority));
+    final guidance = snapshot.guidance;
     if (SearchResultLayout.of(context) == SearchResultLayout.inline) {
       return SearchInlineMessage(
         child: guidance.isEmpty

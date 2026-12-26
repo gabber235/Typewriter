@@ -34,8 +34,6 @@ Future<T?> showReferencePicker<T extends Object>(
   ValueChanged<String>? onQueryChanged,
   VoidCallback? onBack,
   Future<void>? cancelled,
-  String? problem,
-  skir.LinkCandidatePolicyId? candidatePolicy,
   SearchResultRowBuilder? rowBuilder,
 }) {
   final byId = {for (final candidate in candidates) candidate.id: candidate};
@@ -48,11 +46,7 @@ Future<T?> showReferencePicker<T extends Object>(
       contributionBuilder: (_) => SearchContribution(
         session: SearchSession(
           initialQuery: initialQuery,
-          source: _ReferencePickerSearchSource(
-            candidates,
-            problem: problem,
-            candidatePolicy: candidatePolicy,
-          ),
+          source: _ReferencePickerSearchSource(candidates),
           interaction: SearchInteraction(
             activation: SearchActivation.custom(
               dependencies: const [],
@@ -85,15 +79,10 @@ Future<T?> showReferencePicker<T extends Object>(
 /// Pure search over choices supplied by reference planning and creation.
 final class _ReferencePickerSearchSource<T extends Object>
     implements SearchSource {
-  _ReferencePickerSearchSource(
-    Iterable<ReferencePickerCandidate<T>> candidates, {
-    this.problem,
-    this.candidatePolicy,
-  }) : candidates = List.unmodifiable(candidates);
+  _ReferencePickerSearchSource(Iterable<ReferencePickerCandidate<T>> candidates)
+    : candidates = List.unmodifiable(candidates);
 
   final List<ReferencePickerCandidate<T>> candidates;
-  final String? problem;
-  final skir.LinkCandidatePolicyId? candidatePolicy;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
@@ -120,9 +109,7 @@ final class _ReferencePickerSearchSource<T extends Object>
     );
     _snapshots.add(
       SearchSourceSnapshot(
-        status: problem == null
-            ? SearchSourceStatus.ready
-            : SearchSourceStatus.error,
+        status: SearchSourceStatus.ready,
         nodes: [
           if (matches.isNotEmpty)
             SearchNode.section(
@@ -140,24 +127,6 @@ final class _ReferencePickerSearchSource<T extends Object>
                     ),
                   ),
               ],
-            ),
-        ],
-        errorSummaries: [
-          if (problem case final message?)
-            SearchErrorSummary(
-              id: "authoring.link.prepare",
-              message: message,
-              severity: SearchErrorSeverity.error,
-              sourceLabel: "Linked resource",
-            ),
-        ],
-        guidance: [
-          if (candidatePolicy case final policy?)
-            SearchGuidance(
-              id: "authoring.link.candidate_policy",
-              title: "Candidate policy",
-              description: policy.value,
-              visibility: SearchGuidanceVisibility.always,
             ),
         ],
       ),

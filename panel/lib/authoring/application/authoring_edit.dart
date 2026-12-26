@@ -118,14 +118,14 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     return result;
   }
 
-  AuthoringDocument toDocument({int revision = 0}) => AuthoringDocument(
+  AuthoringDocument toDocument() => AuthoringDocument(
     catalog: catalog ?? (throw StateError("The editor catalog is unavailable")),
     entries: {
       for (final entry in _resources.entries)
         entry.key: skir.AuthoringResource(id: entry.key, content: entry.value),
     },
     links: List.unmodifiable(_links),
-    revision: revision,
+    revision: 0,
     initializationFindings: initializationFindings,
   );
   @override

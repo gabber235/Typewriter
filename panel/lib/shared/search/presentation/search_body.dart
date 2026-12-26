@@ -32,7 +32,6 @@ class SearchBody extends HookConsumerWidget {
     this.onQueryDismiss,
     this.textFieldActions,
     this.selectAllOnFocus = false,
-    this.openableSections = false,
     super.key,
   });
 
@@ -42,8 +41,6 @@ class SearchBody extends HookConsumerWidget {
   final List<ActionShortcut>? textFieldActions;
   final bool selectAllOnFocus;
 
-  /// Whether each group of results can be shown on its own as a full list.
-  final bool openableSections;
   final SearchSurfaceStyle? surfaceStyle;
   final InputDecoration? queryDecoration;
   final TextStyle? queryStyle;
@@ -158,7 +155,6 @@ class SearchBody extends HookConsumerWidget {
               shrinkWrap: shrinkWrap,
               empty: empty,
               loading: loading,
-              openableSections: openableSections,
               onFocusLost: inputFieldController.requestSurroundingFocus,
             ),
           ),

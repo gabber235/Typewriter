@@ -9,16 +9,14 @@ class GraphViewportController {
   GraphViewportController({
     required TickerProvider tickerProvider,
     required Matrix4 initialTransform,
-    this.minScale = 0.6,
-    this.maxScale = 2.5,
   }) : transformation = TransformationController(initialTransform),
        _animation = AnimationController(
          vsync: tickerProvider,
          duration: const Duration(milliseconds: 250),
        );
 
-  final double minScale;
-  final double maxScale;
+  static const _minScale = 0.6;
+  static const _maxScale = 2.5;
   final TransformationController transformation;
   final AnimationController _animation;
   VoidCallback? _valueListener;
@@ -55,11 +53,14 @@ class GraphViewportController {
       ..forward();
   }
 
-  /// Zooms around a viewport point while respecting the configured scale range.
+  /// Zooms around a viewport point while respecting the scale limits.
   void zoomAt(Offset focalPoint, double scaleFactor) {
     final scenePoint = transformation.toScene(focalPoint);
     final currentScale = transformation.value.getMaxScaleOnAxis();
-    final targetScale = (currentScale * scaleFactor).clamp(minScale, maxScale);
+    final targetScale = (currentScale * scaleFactor).clamp(
+      _minScale,
+      _maxScale,
+    );
     final appliedScale = targetScale / currentScale;
     final target = Matrix4.copy(transformation.value)
       ..translateByDouble(scenePoint.dx, scenePoint.dy, 0, 1)

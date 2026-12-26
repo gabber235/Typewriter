@@ -13,8 +13,6 @@ class RoleMultiselectChips extends StatelessWidget {
     required this.availableRoles,
     required this.selectedRoles,
     required this.onRolesChanged,
-    this.spacing = 8.0,
-    this.runSpacing = 8.0,
     super.key,
   });
 
@@ -27,17 +25,11 @@ class RoleMultiselectChips extends StatelessWidget {
   /// Receives the requested selection. The caller owns submission and errors.
   final ValueChanged<List<skir.OrganizationRole>> onRolesChanged;
 
-  /// Horizontal spacing between chips.
-  final double spacing;
-
-  /// Vertical spacing between chip rows.
-  final double runSpacing;
-
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: spacing,
-      runSpacing: runSpacing,
+      spacing: context.spacing.space2,
+      runSpacing: context.spacing.space2,
       children: availableRoles.map((role) {
         final isSelected = selectedRoles.contains(role);
         return _RoleFilterChip(

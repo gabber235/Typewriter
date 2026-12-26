@@ -4,7 +4,6 @@ Widget _controlFrame(
   skir.BoundControl control,
   PortablePresentationScope childScope,
   Widget child, {
-  skir.InputAppearance? appearance,
   bool renderPrefix = false,
   bool labelsInput = false,
   Widget? labelTrailing,
@@ -45,7 +44,6 @@ Widget _controlFrame(
               states.update(WidgetState.focused, focused),
           child: PortableDiagnosticFrame(
             scope: childScope,
-            appearance: appearance,
             target: childScope.diagnosticTarget(control.binding),
             value: childScope.read(control.binding),
             label: label,

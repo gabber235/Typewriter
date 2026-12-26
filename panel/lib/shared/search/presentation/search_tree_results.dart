@@ -611,7 +611,6 @@ class _SearchTreeResultRow extends HookConsumerWidget {
               MenuItem(
                 label: resolved.command.presentation.label,
                 icon: ElasticSwitcher(child: commandIcon(resolved.command)),
-                color: resolved.command.presentation.color,
                 onPressed:
                     commandsBusy || resolved.state is! SearchCommandEnabled
                     ? null

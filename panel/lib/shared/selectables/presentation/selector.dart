@@ -58,7 +58,6 @@ class Selector extends HookConsumerWidget {
     required this.selectableId,
     required this.builder,
     required this.focusNode,
-    this.onFocusChange,
     this.onDoubleTap,
     super.key,
   });
@@ -72,11 +71,6 @@ class Selector extends HookConsumerWidget {
 
   /// {@macro flutter.widgets.Focus.focusNode}
   final FocusNode focusNode;
-
-  /// A function that will be called when the focus changes.
-  ///
-  /// Called with true if the [focusNode] has primary focus.
-  final ValueChanged<bool>? onFocusChange;
 
   /// Optional callback for a double tap without changing selection semantics.
   final VoidCallback? onDoubleTap;
@@ -105,9 +99,8 @@ class Selector extends HookConsumerWidget {
     useFocusedChange(focusNode, ({required hasFocus}) {
       isFocused.value = hasFocus;
       if (!hasFocus) pendingContextPosition.value = null;
-      onFocusChange?.call(hasFocus);
       return null;
-    }, [focusNode, onFocusChange]);
+    }, [focusNode]);
 
     void activateContext(
       Offset globalPosition, {

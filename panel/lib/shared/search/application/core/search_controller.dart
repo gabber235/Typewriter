@@ -101,11 +101,7 @@ class SearchController<T> extends ChangeNotifier
           ),
         )
         .where((resolved) => resolved.state is! SearchCommandHidden)
-        .sorted(
-          (left, right) => right.command.presentation.priority.compareTo(
-            left.command.presentation.priority,
-          ),
-        );
+        .toList();
   }
 
   /// The command that activating [result] runs, null when activating it does

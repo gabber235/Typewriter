@@ -120,7 +120,6 @@ abstract class SearchGuidance with _$SearchGuidance {
     String? description,
     @Default(SearchGuidanceVisibility.emptyOnly)
     SearchGuidanceVisibility visibility,
-    @Default(0) int priority,
     @Default(false) bool offersNewOrder,
   }) = _SearchGuidance;
 }
@@ -165,12 +164,10 @@ abstract class SearchSourceSnapshot with _$SearchSourceSnapshot {
   factory SearchSourceSnapshot.idle({
     List<SearchNode> nodes = const [],
     List<SearchGuidance> guidance = const [],
-    List<SearchSelectorValidation> selectorValidations = const [],
   }) => SearchSourceSnapshot(
     status: SearchSourceStatus.idle,
     nodes: nodes,
     guidance: guidance,
-    selectorValidations: selectorValidations,
   );
 
   factory SearchSourceSnapshot.loading({

@@ -7,23 +7,22 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// [ServicesPackedPacker]. The returned graph contains every valid node and only
 /// drawable edges, allowing partial live topology snapshots to render safely.
 class ServicesPackedLayout {
-  const ServicesPackedLayout({this.gap = 1});
+  const ServicesPackedLayout();
 
   /// Number of grid cells kept between adjacent rectangles.
-  final int gap;
+  static const _gap = 1;
 
   /// Builds the immutable graph snapshot consumed by the shared graph widgets.
   ///
   /// [cellSize] is forwarded unchanged as logical pixels per grid cell. Nodes
-  /// retain their supplied builders and priorities; only their positions and
+  /// retain their supplied builders; only their positions and
   /// valid edge endpoints are resolved here.
   GraphData layout({
     required double cellSize,
     required List<ServicesPackedNode> nodes,
     required List<ServicesPackedConnection> connections,
   }) {
-    assert(gap >= 0);
-    final packer = ServicesPackedPacker(gap: gap);
+    const packer = ServicesPackedPacker(gap: _gap);
     final orderedNodes = nodes.toList()
       ..sort(ServicesPackedPacker.compareNodes);
     final nodesById = {for (final node in orderedNodes) node.id: node};
@@ -48,7 +47,6 @@ class ServicesPackedLayout {
           y: placements[node.id]!.y,
           width: node.width,
           height: node.height,
-          priority: node.priority,
           builder: node.builder,
         ),
     ];

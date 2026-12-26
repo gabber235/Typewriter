@@ -85,7 +85,6 @@ final class GlobalCommand extends Command {
     required super.description,
     required super.keys,
     super.intent,
-    super.repeats,
     super.reach,
   });
 }

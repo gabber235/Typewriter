@@ -6,12 +6,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// flight can finish after a newer request arrives. Exhaustive results can serve
 /// narrower partials with the same selector and expression scope.
 final class QuerySuggestionSession {
-  QuerySuggestionSession({
-    required this.completeSelector,
-    this.debounceDuration = const Duration(milliseconds: 150),
-  }) {
+  QuerySuggestionSession({required this.completeSelector}) {
     _subscription = _requests
-        .debounceTime(debounceDuration)
+        .debounceTime(_debounce)
         .where((request) => request == _activeRequest)
         .flatMap(_complete)
         .listen(_publish);
@@ -21,7 +18,7 @@ final class QuerySuggestionSession {
     SearchSelectorCompletionRequest request,
   )?
   completeSelector;
-  final Duration debounceDuration;
+  static const _debounce = Duration(milliseconds: 150);
 
   final _requests = PublishSubject<SearchSelectorCompletionRequest>(sync: true);
   final _results = BehaviorSubject<SearchSelectorCompletionResult>.seeded(

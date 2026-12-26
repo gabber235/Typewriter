@@ -37,14 +37,12 @@ class SidebarLink extends HookConsumerWidget {
     required this.text,
     required this.route,
     this.trailing,
-    this.expand = true,
     super.key,
   });
   final Widget icon;
   final String text;
   final PageRouteInfo route;
   final Widget? trailing;
-  final bool expand;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -94,20 +92,13 @@ class SidebarLink extends HookConsumerWidget {
                   child: icon,
                 ),
 
-                if (expand)
-                  Expanded(
-                    child: Text(
-                      text,
-                      style: Theme.of(context).textTheme.labelLarge!
-                          .copyWith(color: color),
-                    ),
-                  )
-                else
-                  Text(
+                Expanded(
+                  child: Text(
                     text,
                     style: Theme.of(context).textTheme.labelLarge!
                         .copyWith(color: color),
                   ),
+                ),
 
                 ?trailing,
               ],
@@ -125,7 +116,6 @@ class ExternalSidebarLink extends StatelessWidget {
     required this.icon,
     required this.text,
     required this.url,
-    this.trailing,
     this.expand = true,
     super.key,
   });
@@ -133,7 +123,6 @@ class ExternalSidebarLink extends StatelessWidget {
   final Widget icon;
   final String text;
   final String url;
-  final Widget? trailing;
   final bool expand;
 
   @override
@@ -179,7 +168,6 @@ class ExternalSidebarLink extends StatelessWidget {
                         .copyWith(color: color),
                   ),
 
-                ?trailing,
                 IconTheme(
                   data: IconThemeData(color: color, size: 18),
                   child: Icones(MaterialSymbols.open_in_new),

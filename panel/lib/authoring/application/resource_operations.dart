@@ -42,7 +42,6 @@ Future<skir.ResolvedResourceOperations> resourceOperations(
 skir.OperationInvocation captureResourceOperationInvocation({
   required AuthoringDocument document,
   required Iterable<skir.ResourceId> targets,
-  skir.OperationOrigin? origin,
   skir.InvocationId? invocationId,
 }) {
   final ids = targets.toSet().toList(growable: false);
@@ -81,12 +80,10 @@ skir.OperationInvocation captureResourceOperationInvocation({
     invocationId: invocationId ?? skir.InvocationId(value: const Uuid().v4()),
     catalog: document.generation,
     targets: ids,
-    origin:
-        origin ??
-        skir.OperationOrigin(
-          container: owners.length == 1 ? owners.single : null,
-          occurrences: occurrences,
-        ),
+    origin: skir.OperationOrigin(
+      container: owners.length == 1 ? owners.single : null,
+      occurrences: occurrences,
+    ),
   );
 }
 

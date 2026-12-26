@@ -75,10 +75,9 @@ class SearchCommandInfo extends HookConsumerWidget {
         },
       ),
     );
-    final text = Text("Running ${presentation?.label ?? "command"}...");
-    return switch (presentation?.color) {
-      final color? => Admonition(color: color, icon: icon, child: text),
-      null => Admonition.info(icon: icon, child: text),
-    };
+    return Admonition.info(
+      icon: icon,
+      child: Text("Running ${presentation?.label ?? "command"}..."),
+    );
   }
 }

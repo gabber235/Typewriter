@@ -35,7 +35,6 @@ class ColorPickerField extends HookConsumerWidget {
     this.onCommittedDone,
     this.onPickerCommitted,
     this.display,
-    this.validator,
     this.overlayConfig,
     this.popupConstraints,
     this.enabled = true,
@@ -69,7 +68,6 @@ class ColorPickerField extends HookConsumerWidget {
     this.onCommittedDone,
     this.onPickerCommitted,
     this.display,
-    this.validator,
     this.overlayConfig,
     this.popupConstraints,
     this.enabled = true,
@@ -98,7 +96,6 @@ class ColorPickerField extends HookConsumerWidget {
   final ValueChanged<TextEditingValue>? onCommittedDone;
   final ValueChanged<Color>? onPickerCommitted;
   final String Function(Color)? display;
-  final String? Function(Color)? validator;
   final AnchoredOverlayConfig? overlayConfig;
   final BoxConstraints? popupConstraints;
   final Color? color;
@@ -266,7 +263,6 @@ class ColorPickerField extends HookConsumerWidget {
           statesController: statesController,
           onCommittedDone: onCommittedDone,
           display: display,
-          validator: validator,
           deserialize: (value) => value.toEditorColorText(
             format: editingFormat,
             includeAlpha: includeAlpha,

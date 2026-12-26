@@ -220,12 +220,10 @@ Widget _collectionHeaderLine({
   required List<Widget> before,
   required List<Widget> after,
   required List<Widget> secondary,
-  Widget? permittedHandle,
-  Widget? primaryOperation,
 }) => _PortableHeaderRow(
-  before: [...before, ?permittedHandle],
+  before: before,
   title: titleOrEditor,
-  after: [...after, ?primaryOperation],
+  after: after,
   end: secondary,
 );
 
@@ -740,7 +738,6 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
     required String addLabel,
     required IconData addIcon,
     required void Function(BuildContext) add,
-    List<_SuppliedHeaderControl> parentRowControls = const [],
     Widget Function(_ScopedCollectionHeader, Widget)? headerBuilder,
   }) => _MountedCollectionInteraction(
     key: ValueKey(sourceScope.authoredAliases.resolve(reference)),
@@ -765,7 +762,7 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
         final scopedHeader = _ScopedCollectionHeader(
           header: sourceHeader?.header,
           scope: sourceHeader?.scope ?? sourceScope,
-          controls: [?addControl, ...parentRowControls],
+          controls: [?addControl],
         );
         if (headerBuilder != null) return headerBuilder(scopedHeader, body);
         return _AuthoredPresentationHeader(

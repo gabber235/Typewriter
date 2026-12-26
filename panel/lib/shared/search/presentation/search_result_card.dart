@@ -23,7 +23,6 @@ class SearchResultCard extends HookWidget {
     this.focused = false,
     this.available = true,
     this.onTap,
-    this.onLongPress,
     super.key,
   });
 
@@ -39,7 +38,6 @@ class SearchResultCard extends HookWidget {
   final bool available;
 
   final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +109,6 @@ class SearchResultCard extends HookWidget {
                   statesController: states,
                   borderRadius: borderRadius,
                   onTap: onTap,
-                  onLongPress: onLongPress,
                   onFocusChange: (value) => keyboardFocused.value = value,
                   focusColor: Colors.transparent,
                   hoverColor: inPalette

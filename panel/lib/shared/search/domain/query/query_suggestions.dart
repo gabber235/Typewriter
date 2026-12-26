@@ -181,8 +181,9 @@ class QuerySuggestionEngine {
       }
       final diff = partialKey.replaceSuffix(newPartialKey, "");
       partialKey = newPartialKey;
-      activeRange = activeRange.copyWith(
-        start: activeRange.start + diff.length,
+      activeRange = QueryRange(
+        activeRange.start + diff.length,
+        activeRange.end,
       );
     }
 

@@ -275,17 +275,6 @@ class TimelineController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setPixelsPerFrame(double pixelsPerFrame, {bool animate = true}) {
-    if (_pixelsPerFrame.target == pixelsPerFrame) return;
-    if (animate) {
-      _pixelsPerFrame.target = pixelsPerFrame;
-      _startTicker();
-    } else {
-      _pixelsPerFrame.value = pixelsPerFrame;
-      notifyListeners();
-    }
-  }
-
   void panBy({double dx = 0, double dy = 0, bool animate = true}) {
     if (dx == 0 && dy == 0) return;
     final nextHorizontalOffset = max(0.0, _horizontalOffset.target + dx);
@@ -383,11 +372,7 @@ class TimelineController extends ChangeNotifier {
     return true;
   }
 
-  void centerOn(
-    TimelineViewport viewport,
-    TimelinePlacedElement element, {
-    bool animate = true,
-  }) {
+  void centerOn(TimelineViewport viewport, TimelinePlacedElement element) {
     final elementRect = element.rect;
     final targetOffset = elementRect.center;
     final targetHorizontalOffset = max(
@@ -398,15 +383,9 @@ class TimelineController extends ChangeNotifier {
       0.0,
       targetOffset.dy - viewport.planeHeight / 2,
     );
-    if (animate) {
-      _horizontalOffset.target = targetHorizontalOffset;
-      _verticalOffset.target = targetVerticalOffset;
-      _startTicker();
-    } else {
-      _horizontalOffset.value = targetHorizontalOffset;
-      _verticalOffset.value = targetVerticalOffset;
-      notifyListeners();
-    }
+    _horizontalOffset.target = targetHorizontalOffset;
+    _verticalOffset.target = targetVerticalOffset;
+    _startTicker();
   }
 
   /// Starts a replacement draft session for the selected elements.
@@ -478,29 +457,14 @@ class TimelineController extends ChangeNotifier {
 TimelineController useTimelineController({
   required TickerProvider tickerProvider,
   double headerWidth = 200,
-  double pixelsPerFrame = 6,
-  List<Object?>? keys,
 }) {
-  return use(
-    _TimelineControllerHook(
-      headerWidth,
-      pixelsPerFrame,
-      tickerProvider,
-      keys: keys,
-    ),
-  );
+  return use(_TimelineControllerHook(headerWidth, tickerProvider));
 }
 
 class _TimelineControllerHook extends Hook<TimelineController> {
-  const _TimelineControllerHook(
-    this.headerWidth,
-    this.pixelsPerFrame,
-    this.tickerProvider, {
-    super.keys,
-  });
+  const _TimelineControllerHook(this.headerWidth, this.tickerProvider);
 
   final double headerWidth;
-  final double pixelsPerFrame;
   final TickerProvider tickerProvider;
 
   @override
@@ -516,7 +480,6 @@ class _TimelineControllerHookState
     super.initHook();
     controller = TimelineController(
       headerWidth: hook.headerWidth,
-      pixelsPerFrame: hook.pixelsPerFrame,
       tickerProvider: hook.tickerProvider,
     );
     controller.addListener(_onUpdate);
@@ -531,9 +494,6 @@ class _TimelineControllerHookState
     super.didUpdateHook(oldHook);
     if (hook.headerWidth != oldHook.headerWidth) {
       controller.setHeaderWidth(hook.headerWidth);
-    }
-    if (hook.pixelsPerFrame != oldHook.pixelsPerFrame) {
-      controller.setPixelsPerFrame(hook.pixelsPerFrame);
     }
   }
 

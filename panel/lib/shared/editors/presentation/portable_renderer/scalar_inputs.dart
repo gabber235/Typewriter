@@ -14,9 +14,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
     skir.ValueMappings? mappings,
     skir.TextEntryInteractionOptions? entry,
     TextInputType keyboardType = TextInputType.text,
-    List<TextInputFormatter> formatters = const [],
     String? Function(skir.DataValue)? validate,
-    Widget? trailing,
     Widget Function(
       BuildContext,
       void Function(skir.DataValue? Function(PortablePresentationScope)),
@@ -62,7 +60,6 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                 final diagnostics = PortableControlDiagnostics.of(context);
                 final outsideTrailing = <Widget>[
                   ?trailingBuilder?.call(context, mutate),
-                  ?trailing,
                   if (externalSuffix) ?suffix,
                 ];
                 return _entryComposition(
@@ -89,7 +86,6 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                       selectAllOnFocus: entry?.selectAllOnFocus ?? false,
                       statesController: states,
                       keyboardType: keyboardType,
-                      inputFormatters: formatters,
                       style: style.valueStyle,
                       textAlign: style.alignment,
                       decoration: style.decoration.copyWith(

@@ -10,24 +10,18 @@ extension ResourceCreationActions on WidgetRef {
   /// Creates [type] in the selected Realm and reveals the new resource.
   ///
   /// With an [owner], the new resource joins that owning link field, such as
-  /// a link field of the routed resource. [supplied] holds initial field
-  /// values.
+  /// a link field of the routed resource.
   Future<void> createSelectedResource({
     required BuildContext context,
     required skir.TypeDefinitionId type,
     skir.ValueLocation? owner,
-    List<skir.FieldValue> supplied = const [],
   }) async {
     final scope = read(selectedAuthoringScopeProvider);
     if (scope == null ||
         read(selectedResourceCreationTemplateProvider(type)) == null) {
       throw StateError("Resource creation is unavailable");
     }
-    await read(resourceCreationProvider(scope)).createOwnedResource(
-      context: context,
-      type: type,
-      owner: owner,
-      supplied: supplied,
-    );
+    await read(resourceCreationProvider(scope))
+        .createOwnedResource(context: context, type: type, owner: owner);
   }
 }

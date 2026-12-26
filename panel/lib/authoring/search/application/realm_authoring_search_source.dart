@@ -63,7 +63,6 @@ final class RealmAuthoringSearchSource
     required this.ref,
     required this.organizationId,
     required this.realmId,
-    this.target,
     this.hostContext = HostContext.empty,
   });
 
@@ -73,7 +72,6 @@ final class RealmAuthoringSearchSource
   final Ref ref;
   final skir.RecordId organizationId;
   final skir.RecordId realmId;
-  final skir.NamedTypeUse? target;
 
   /// Host values every hit's presentation may read.
   final HostContext hostContext;
@@ -358,7 +356,7 @@ final class RealmAuthoringSearchSource
     source: skir.CollectionReadSource.createResources(
       contexts: const [],
       roots: types,
-      target: target,
+      target: null,
     ),
     search: query.normalizedQuery,
     range: skir.CollectionReadRange(from: read.from, limit: rangeSize),
