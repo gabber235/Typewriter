@@ -95,11 +95,8 @@ class LogicalKeyBoardDisplay extends StatelessWidget {
     }
 
     // If the trigger is a Unicode character producing key, then use the character
-    if (keyBoardKey.keyId & LogicalKeyboardKey.planeMask == 0x0) {
-      return Text(
-        String.fromCharCode(keyBoardKey.keyId & LogicalKeyboardKey.valueMask)
-            .toUpperCase(),
-      );
+    if (keyBoardKey.isCharacter) {
+      return Text(String.fromCharCode(keyBoardKey.keyId).toUpperCase());
     }
     // Fallback to key label if no specific case is matched
     return Text(keyBoardKey.keyLabel);

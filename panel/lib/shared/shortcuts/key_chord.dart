@@ -1,5 +1,13 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+extension CharacterKey on LogicalKeyboardKey {
+  /// Whether this key stands for a character, rather than a name such as F10.
+  ///
+  /// Compares instead of masking with [LogicalKeyboardKey.planeMask], because
+  /// `&` keeps only 32 bits in a browser and would call every key a character.
+  bool get isCharacter => keyId <= LogicalKeyboardKey.valueMask;
+}
+
 /// One key a user presses, with the modifiers held along with it.
 ///
 /// [primary] is Command on Apple platforms and Control elsewhere, so one chord
@@ -43,7 +51,7 @@ final class KeyChord {
     // Without Shift a colon or a brace is a key of its own on some keyboards.
     final key =
         twinOf != null &&
-            (keyboard.isShiftPressed || !_isCharacter(event.logicalKey))
+            (keyboard.isShiftPressed || !event.logicalKey.isCharacter)
         ? twinOf
         : event.logicalKey;
     if (_modifiers.contains(key)) return null;
@@ -53,7 +61,7 @@ final class KeyChord {
     // is the whole key.
     final shifted = keyboard.isShiftPressed;
     final symbol =
-        key == event.logicalKey && _isCharacter(key) && !_isLetterOrDigit(key);
+        key == event.logicalKey && key.isCharacter && !_isLetterOrDigit(key);
     return KeyChord(
       key,
       primary: isApple ? keyboard.isMetaPressed : control,
@@ -133,7 +141,7 @@ final class KeyChord {
       !primary &&
       !control &&
       !(alt && !isApple) &&
-      (_isCharacter(key) || _numpadSymbols.contains(key));
+      (key.isCharacter || _numpadSymbols.contains(key));
 
   /// Whether this key erases text or moves through it.
   bool get editsText => !primary && !control && !alt && _textKeys.contains(key);
@@ -229,14 +237,11 @@ final class KeyChord {
     if (key == LogicalKeyboardKey.space) "Space" else key.keyLabel,
   ].join(" ");
 
-  static bool _isCharacter(LogicalKeyboardKey key) =>
-      key.keyId & LogicalKeyboardKey.planeMask == 0;
-
   static bool _isLetterOrDigit(LogicalKeyboardKey key) =>
       RegExp(r"^[\p{L}\p{N}]$", unicode: true).hasMatch(key.keyLabel);
 
   static bool _isShiftedSymbol(LogicalKeyboardKey key) =>
-      _isCharacter(key) && !_isLetterOrDigit(key);
+      key.isCharacter && !_isLetterOrDigit(key);
 
   static final _numpadSymbols = {
     LogicalKeyboardKey.numpadMultiply,

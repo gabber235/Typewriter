@@ -158,6 +158,45 @@ void main() {
     );
   });
 
+  test("a key that writes nothing works while typing", () {
+    const f2 = KeyChord(LogicalKeyboardKey.f2);
+
+    final change = possible(defaults.change(GeneralCommands.search, f2));
+
+    expect(change.bindings.chordsOf(GeneralCommands.search), contains(f2));
+  });
+
+  testWidgets("a pressed key keeps Shift unless Shift makes the character", (
+    tester,
+  ) async {
+    KeyChord? pressed;
+    bool listen(KeyEvent event) {
+      if (event is KeyDownEvent) pressed = KeyChord.pressed(event) ?? pressed;
+      return false;
+    }
+
+    HardwareKeyboard.instance.addHandler(listen);
+    addTearDown(() => HardwareKeyboard.instance.removeHandler(listen));
+    await tester.sendKeyDownEvent(
+      LogicalKeyboardKey.shiftLeft,
+      platform: "web",
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10, platform: "web");
+    expect(pressed, const KeyChord(LogicalKeyboardKey.f10, shift: true));
+
+    await tester.sendKeyEvent(
+      LogicalKeyboardKey.question,
+      platform: "web",
+      physicalKey: PhysicalKeyboardKey.slash,
+    );
+    expect(
+      pressed,
+      const KeyChord(LogicalKeyboardKey.question, optionalShift: true),
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft, platform: "web");
+  });
+
   test("a removed key leaves the command without a key", () {
     final bindings = defaults.without(
       ItemCommands.create,
