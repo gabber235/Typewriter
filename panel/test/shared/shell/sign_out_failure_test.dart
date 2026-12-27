@@ -12,7 +12,8 @@ void main() {
     ], at: PanelLocation.component(const SignOutButton()));
     panel.world.session.signOutFailure = _failure;
 
-    await panel.tapOn(find.text("Sign out"));
+    await tester.hold(find.text("Sign out"), weight: .light);
+    await tester.pump();
 
     expect(find.text(_failureMessage), findsOneWidget);
     expect(tester.takeException(), same(_failure));
@@ -26,7 +27,8 @@ void main() {
     panel.world.session.signOutFailure = _failure;
 
     await panel.tapOn(find.text(ada.name));
-    await panel.tapOn(find.text("Sign out"));
+    await tester.hold(find.text("Sign out"), weight: .light);
+    await tester.pump();
 
     expect(find.text(_failureMessage), findsOneWidget);
     expect(tester.takeException(), same(_failure));

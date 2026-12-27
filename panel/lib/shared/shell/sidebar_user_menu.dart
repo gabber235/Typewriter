@@ -72,6 +72,7 @@ class UserMenu extends HookConsumerWidget {
         label: "Sign out",
         icon: Icones(MaterialSymbols.logout),
         color: context.colors.contentDanger,
+        hold: const ButtonHold.light("You have to sign in again."),
         onPressed: () async {
           try {
             await ref.signOutVoluntarily(context);

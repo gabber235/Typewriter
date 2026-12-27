@@ -12,12 +12,14 @@ void main() {
     panel.container.read(localWorkProvider.notifier).register(UnsavedWork());
     await panel.settle();
 
-    await panel.tapOn(find.text("Sign out"));
+    await tester.hold(find.text("Sign out"), weight: .light);
+    await tester.pump();
     expect(panel.dialog.showing("Leave this work session?"), isTrue);
     await panel.dialog.choose("Stay", message: "Leave this work session?");
     expect(panel.world.session.user, ada);
 
-    await panel.tapOn(find.text("Sign out"));
+    await tester.hold(find.text("Sign out"), weight: .light);
+    await tester.pump();
     await panel.dialog.choose("Leave", message: "Leave this work session?");
     expect(panel.world.session.user, isNull);
   });
