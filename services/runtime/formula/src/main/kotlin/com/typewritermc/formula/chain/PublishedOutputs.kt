@@ -91,7 +91,7 @@ private fun DataValue.fields(): Collection<FieldValue> = (this as? DataValue.Rec
  */
 fun AvailableOutputs.readable(
     entry: ResourceIdentity<*>,
-    given: LinkOutputs?,
+    given: Set<DeclaredOutput>?,
 ): List<FormulaOutput> {
     val available = if (given == null) this else producing(entry, given)
     return available.all.entries

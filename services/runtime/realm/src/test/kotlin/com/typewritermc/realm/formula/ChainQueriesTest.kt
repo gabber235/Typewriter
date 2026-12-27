@@ -3,21 +3,14 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
-import com.typewritermc.engine.events.EventEntry
-import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.RefusalDefinition
-import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.refused
 import com.typewritermc.engine.events.triggers
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.sequencePage
-import com.typewritermc.events.InteractionContext
-import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.condition
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
-import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.TextSpan
@@ -28,8 +21,6 @@ import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.realm.authoring.readNow
-import com.typewritermc.realm.routeFixtureCatalog
-import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.delete
 import com.typewritermc.realm.testing.displayOf
@@ -41,10 +32,7 @@ import com.typewritermc.realm.testing.setFormula
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
-import com.typewritermc.setup.SetupHandle
-import com.typewritermc.setup.SetupList
 import com.typewritermc.setup.setup
-import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -184,20 +172,20 @@ val ChainQueriesTest by testSuite {
         }
     }
 
-    test("a second entry that gives the same leaves a saved name alone, and offers a new one only after its entry") {
+    test("a second entry that gives the same leaves a saved name alone, and neither is offered while only some ways bring it") {
         withSetup(formulas, catalog = chainCatalog) { entries ->
             val start = entries.getValue("start")
             val short = entries.getValue("short")
             commit(setTriggers(entries.getValue("other"), triggersOf(start))).shouldBeCommitted()
 
-            errorCodesOn(short) shouldBe emptyList()
+            errorCodesOn(short) shouldBe listOf("formula_output_sometimes")
             references(short) shouldBe listOf(TextSpan(0, 11) to start)
-            offeredAt(short).toSet() shouldBe setOf("start.event", "other.event")
+            offeredAt(short) shouldBe emptyList()
 
             commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
 
             // Changing the comparison leaves the bound name untouched. Only a fresh name needs disambiguation.
-            errorCodesOn(short) shouldBe emptyList()
+            errorCodesOn(short) shouldBe listOf("formula_output_sometimes")
             references(short) shouldBe listOf(TextSpan(0, 11) to start)
             commit(setFormula(short, "false")).shouldBeCommitted()
             commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
@@ -247,29 +235,3 @@ private fun setTriggers(
     entry: ResourceId,
     links: DataValue,
 ): EditIntent = EditIntent.createSetValue(at = ValueLocation.of(entry, ValuePath.root.field("triggers")), value = links)
-
-private fun SetupList<SequenceEntry>.happening(
-    key: String,
-    next: List<Link> = emptyList(),
-    otherwise: List<Link> = emptyList(),
-): SetupHandle<EventEntry<FixtureHappening>> =
-    eventEntry<FixtureHappening>(key, FixtureHappeningDefinition.id.use()) {
-        name(key)
-        triggers(next)
-        refused(otherwise)
-    }
-
-private fun SetupList<SequenceEntry>.step(
-    key: String,
-    next: List<Link> = emptyList(),
-    condition: Var<Boolean, InteractionContext> = Var.Value(true),
-): SetupHandle<SimpleActionEntry> =
-    simpleActionEntry(key) {
-        name(key)
-        triggers(next)
-        condition(condition)
-    }
-
-/** The catalog of a deployment whose chains have an action for a step. */
-private val chainCatalog =
-    RealmCatalog(artifacts = routeFixtureCatalog.artifacts + RealmCatalog.extension("typewritermc:basic", SimpleActionEntry::class))

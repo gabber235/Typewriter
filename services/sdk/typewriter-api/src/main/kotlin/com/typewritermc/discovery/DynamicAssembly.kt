@@ -307,13 +307,11 @@ private class DynamicCollector(
         override fun field(
             name: String,
             type: TypeUse,
-            optional: Boolean,
-        ) = add(name, type.toTemplate(), optional)
+        ) = add(name, type.toTemplate())
 
         override fun field(
             name: String,
             type: BindParameter<*>,
-            optional: Boolean,
         ) {
             val parameter =
                 this@DynamicCollector
@@ -322,16 +320,15 @@ private class DynamicCollector(
                     .takeIf { type.key.owner == owner }
                     ?.firstNotNullOfOrNull { declaration -> declaration.definition.parameters.firstOrNull { it.name == type.key.name } }
             requireNotNull(parameter) { "$owner has no type parameter ${type.key.name}, which its output $name needs." }
-            add(name, TypeTemplate.ParameterWrapper(parameter.key), optional)
+            add(name, TypeTemplate.ParameterWrapper(parameter.key))
         }
 
         private fun add(
             name: String,
             type: TypeTemplate,
-            optional: Boolean,
         ) {
             require(outputs.none { it.name == name }) { "The output $name is declared twice for one field of $owner." }
-            outputs += OutputDeclaration(name, type, optional)
+            outputs += OutputDeclaration(name, type)
         }
     }
 }

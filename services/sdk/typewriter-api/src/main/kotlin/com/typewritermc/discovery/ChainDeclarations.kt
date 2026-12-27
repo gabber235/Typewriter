@@ -9,7 +9,6 @@ import skirout.editor.v1.type_catalog.TypeUse
 data class OutputDeclaration(
     val name: String,
     val type: TypeTemplate,
-    val optional: Boolean,
 )
 
 /** What following a link in [field] gives, for every resource of [definition] and its subtypes. */

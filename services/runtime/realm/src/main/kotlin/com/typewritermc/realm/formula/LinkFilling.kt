@@ -14,6 +14,8 @@ import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.chain.DeclaredChains
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.filledIn
+import com.typewritermc.formula.check.CheckedFormula
+import com.typewritermc.formula.check.NameMeaning
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.syntax.writtenName
@@ -69,45 +71,63 @@ private fun filling(
     link: LinkProjection,
     proposed: AuthoringView,
 ): List<EditIntent> {
-    val stored = link.firstLocation ?: return emptyList()
-    val at = ValueLocation.of(link.first, ValuePath(segments = stored.segments.dropLast(1)))
-    val record = (tracked().authoredValue(at) as? Availability.Available)?.value ?: return emptyList()
-    val list = proposed.catalog.checked.filledListOf(record) ?: return emptyList()
-    val filled = record.filledIn().mapTo(hashSetOf()) { it.input }
-    return reads.read(InputsOf(link.second)).filter { it.key !in filled }.mapNotNull { input ->
-        val item = ItemId(value = input.key)
-        val value = sameNamed(input, at.append(ValuePath.root.field(list).item(item)), proposed) ?: return@mapNotNull null
-        EditIntent.createInsert(at = at.append(ValuePath.root.field(list)), after = null, item = ListItem(id = item, value = value))
+    val record = link.linkRecord(proposed) ?: return emptyList()
+    return reads.read(InputsOf(link.second)).filter { it.key !in record.filled }.mapNotNull { input ->
+        record.filling(input, listOf(writtenName(input.name)), proposed) { checked ->
+            checked.problems.isEmpty() && checked.names.singleOrNull()?.meaning is NameMeaning.Output
+        }
     }
 }
 
-/** What fills in [input] with the value of its own name, stored [at] an item of the link, or null when nothing the chain has fits. */
+/** The record [at] which one link sits beside its [list] of what it fills in, where that already has the inputs [filled]. */
+internal class LinkRecord(
+    val at: ValueLocation,
+    private val list: String,
+    val filled: Set<String>,
+) {
+    /** What fills in [input] with the first of [texts] that [fits] it as this link would read it, or null when none does. */
+    context(reads: RealmReads)
+    fun filling(
+        input: DeclaredOutput,
+        texts: List<String>,
+        proposed: AuthoringView,
+        fits: (CheckedFormula) -> Boolean,
+    ): EditIntent? {
+        val use = InputValueDefinition.id.namedUse(listOf(input.type))
+        val held =
+            proposed.catalog.checked
+                .fieldsOf(use.use)[InputValue<*>::value.name]
+                ?.named ?: return null
+        val expected = held.arguments.firstNotNullOfOrNull { it.function } ?: return null
+        val item = ItemId(value = input.key)
+        val inputs = at.append(ValuePath.root.field(list))
+        val holder = inputs.append(ValuePath.root.item(item).field(InputValue<*>::value.name))
+        val formula =
+            texts.firstNotNullOfOrNull { text ->
+                val site = FormulaSite(holder.append(ValuePath.root.field(FORMULA)), StoredFormula(text), expected, holder, body = false)
+                site.boundAs(text, kept = null).takeIf { fits(site.checked(site.at, it)) }
+            } ?: return null
+        val value =
+            DataValue.record(
+                InputValue<*>::input.name to DataValue.StringValueWrapper(input.key),
+                InputValue<*>::value.name to
+                    DataValue.named(
+                        VarComputedDefinition.id.namedUse(held.arguments),
+                        DataValue.record(FORMULA to formula.toDataValue(proposed.catalog, at.resource)),
+                    ),
+            )
+        return EditIntent.createInsert(at = inputs, after = null, item = ListItem(id = item, value = DataValue.named(use, value)))
+    }
+}
+
+/** Where this link of [proposed] is stored with what it fills in, or null when it fills in nothing. */
 context(reads: RealmReads)
-private fun sameNamed(
-    input: DeclaredOutput,
-    at: ValueLocation,
-    proposed: AuthoringView,
-): DataValue? {
-    val use = InputValueDefinition.id.namedUse(listOf(input.type))
-    val held =
-        proposed.catalog.checked
-            .fieldsOf(use.use)[InputValue<*>::value.name]
-            ?.named ?: return null
-    val expected = held.arguments.firstNotNullOfOrNull { it.function } ?: return null
-    val written = StoredFormula(writtenName(input.name))
-    val holder = at.append(ValuePath.root.field(InputValue<*>::value.name))
-    val site = FormulaSite(holder.append(ValuePath.root.field(FORMULA)), written, expected, holder, body = false)
-    val bound = site.boundAs(written.source, kept = null)
-    val fits = bound.references.singleOrNull()?.output != null && site.checked(site.at, bound).problems.isEmpty()
-    if (!fits) return null
-    val formula = DataValue.record(FORMULA to bound.toDataValue(proposed.catalog, at.resource))
-    return DataValue.named(
-        use,
-        DataValue.record(
-            InputValue<*>::input.name to DataValue.StringValueWrapper(input.key),
-            InputValue<*>::value.name to DataValue.named(VarComputedDefinition.id.namedUse(held.arguments), formula),
-        ),
-    )
+internal fun LinkProjection.linkRecord(proposed: AuthoringView): LinkRecord? {
+    val stored = firstLocation ?: return null
+    val at = ValueLocation.of(first, ValuePath(segments = stored.segments.dropLast(1)))
+    val record = (tracked().authoredValue(at) as? Availability.Available)?.value ?: return null
+    val list = proposed.catalog.checked.filledListOf(record) ?: return null
+    return LinkRecord(at, list, record.filledIn().mapTo(hashSetOf()) { it.input })
 }
 
 /** The field of the link stored as [record] that lists what it fills in, or null when a link of its type fills in nothing. */

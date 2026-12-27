@@ -13,6 +13,7 @@ import com.typewritermc.formula.testing.function
 import com.typewritermc.formula.testing.int
 import com.typewritermc.formula.testing.item
 import com.typewritermc.formula.testing.npc
+import com.typewritermc.formula.testing.nullable
 import com.typewritermc.formula.testing.player
 import com.typewritermc.formula.testing.refType
 import com.typewritermc.formula.testing.reward
@@ -49,7 +50,7 @@ val FormulaCompletionsTest by testSuite {
     }
 
     val event = output(chat, "event", reward)
-    val refusal = output(crossing, "refusal", item, always = false)
+    val refusal = output(crossing, "refusal", nullable(item))
     val world = passing(event, refusal)
 
     fun offered(

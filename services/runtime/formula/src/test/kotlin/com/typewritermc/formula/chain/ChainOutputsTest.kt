@@ -26,20 +26,20 @@ val ChainOutputsTest by testSuite {
     fun analyse(
         starts: Set<String>,
         links: Set<ChainLink>,
-        vararg declared: Pair<Pair<String, String>, LinkOutputs>,
+        vararg declared: Pair<Pair<String, String>, Set<DeclaredOutput>>,
         inputs: Map<String, Set<DeclaredOutput>> = emptyMap(),
     ): ChainOutputs {
-        val outputs: Map<Pair<ResourceIdentity<*>, String>, LinkOutputs> =
+        val outputs: Map<Pair<ResourceIdentity<*>, String>, Set<DeclaredOutput>> =
             declared.associate { (at, given) -> Pair(entry(at.first), at.second) to given }
         return ChainOutputs.analyse(
             links.flatMap { listOf(it.source, it.target) }.toSet() + starts.map(::entry),
             starts.mapTo(mutableSetOf(), ::entry),
             links,
             inputsOf = { inputs[it.resource.value].orEmpty() },
-        ) { source, field -> outputs[Pair(source, field)] ?: LinkOutputs.NONE }
+        ) { source, field -> outputs[Pair(source, field)] ?: emptySet() }
     }
 
-    fun always(vararg outputs: DeclaredOutput) = LinkOutputs(guaranteed = outputs.toSet())
+    fun always(vararg outputs: DeclaredOutput) = outputs.toSet()
 
     fun ChainOutputs.at(id: String) = at(entry(id))
 
@@ -82,17 +82,6 @@ val ChainOutputsTest by testSuite {
         outputs.at("stranded")?.of(entry("crossing")) shouldBe mapOf(refusal to Presence.Always)
         outputs.at("join")?.of(entry("crossing")) shouldBe mapOf(removed to Presence.Sometimes, refusal to Presence.Sometimes)
         outputs.at("join")?.of(entry("start")) shouldBe mapOf(location to Presence.Always)
-    }
-
-    test("an optional output is never certain, also when every path declares it") {
-        val outputs =
-            analyse(
-                setOf("start"),
-                setOf(link("start", "end")),
-                ("start" to "triggers") to LinkOutputs(guaranteed = setOf(location), optional = setOf(removed)),
-            )
-
-        outputs.at("end")?.of(entry("start")) shouldBe mapOf(location to Presence.Always, removed to Presence.Sometimes)
     }
 
     test("a loop does not promise on the first visit what only a later one has, and its other exit takes that back") {

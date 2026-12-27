@@ -4,7 +4,8 @@ import kotlin.reflect.KClass
 
 /**
  * On a link field of an entry: what a chain carries on once it follows one of those links. Each output is named after its
- * type, so `Chosen` is read as `question.chosen`. An entry gives all of the [outputs] and any of the [optional] ones.
+ * type, so `Chosen` is read as `question.chosen`. An entry gives all of the [outputs]. It can leave out one
+ * of the [optional] ones, which a formula then reads as null.
  *
  * ```kotlin
  * @Produces(Chosen::class, optional = [Tip::class])

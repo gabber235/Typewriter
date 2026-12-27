@@ -186,7 +186,7 @@ private class ValueOffers(
 
     /** Each output by its name where that means one thing, and after its entry elsewhere. */
     private fun outputOffers(): List<Offer> =
-        checker.outputs.filterNot { it.isConflicting }.mapNotNull { output ->
+        checker.outputs.filter { it.isReadable }.mapNotNull { output ->
             val name = output.called
             val type = checker.normalize(output.slot.type)
             if (!output.isCovered && name !in taken && bindings(name) == 1) return@mapNotNull Offer(name, CompletionKind.Value, type)
@@ -348,7 +348,7 @@ private fun Checker.memberOffers(
     val known = fields.mapTo(hashSetOf()) { it.label }
     val given =
         (target as? ResourceRead)
-            ?.let { entry -> outputs.filter { it.name.producer == entry.id && !it.isConflicting && it.called !in known } }
+            ?.let { entry -> outputs.filter { it.name.producer == entry.id && it.isReadable && it.called !in known } }
             .orEmpty()
             .map { Offer(it.called, CompletionKind.Value, normalize(it.slot.type)) }
     known += given.map { it.label }

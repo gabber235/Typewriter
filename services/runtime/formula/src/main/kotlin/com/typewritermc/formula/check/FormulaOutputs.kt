@@ -31,7 +31,7 @@ data class OutputName(
 }
 
 /**
- * An output a formula can read where it runs. One that not [always] comes along reads as null when it did not. Links of one
+ * An output a formula can read where it runs. Reading one that does not [always] come along is a problem. Links of one
  * entry can give it under one name with [others] than [type]. No formula can then read it, since it has no one type.
  */
 data class FormulaOutput(
@@ -48,10 +48,13 @@ data class FormulaOutput(
 ) {
     val isConflicting: Boolean get() = others.isNotEmpty()
 
-    val slot: FunctionParameterUse get() = FunctionParameterUse(name = name.slot, type = if (always) type else type.orNull())
+    /** Whether reading it here is no problem. */
+    val isReadable: Boolean get() = always && !isConflicting
+
+    val slot: FunctionParameterUse get() = FunctionParameterUse(name = name.slot, type = type)
 }
 
-/** Whether this slot holds an output that may not have come along, or the engine of one, which then reads as null. */
+/** Whether this slot holds an output that may be empty, or the engine of one, which then reads as null. */
 val FunctionParameterUse.mayBeAbsent: Boolean get() = !isDeclared && type.isNullable
 
 /** Whether the position of the formula declares this slot, unlike that of an output or an engine. */
@@ -170,6 +173,13 @@ private fun Checker.readOutput(
     name: Name,
 ): LocalRead {
     val slot = output.slot
+    if (!output.always) {
+        report(
+            name.span,
+            "formula_output_sometimes",
+            "Only some ways to get here bring `${output.called}`. Ask for it with an input where those ways come together",
+        )
+    }
     trace.outputs += output
     trace.context += slot.name
     return LocalRead(slot.name, normalize(slot.type), name.span)

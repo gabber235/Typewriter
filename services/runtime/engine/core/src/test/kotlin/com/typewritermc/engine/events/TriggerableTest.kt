@@ -537,15 +537,15 @@ val TriggerableTest by testSuite {
     }
 }
 
-/** Has the steps of these tests always give what they heard, and lets them give an amount on either kind of link, and a note only when they went well. */
+/** Has the steps of these tests always give what they heard, and lets them leave out the amount they give on either kind of link, and the note they give when they went well. */
 private object StepOutputs : DynamicProvider {
     override fun Dynamics.register() {
         listOf(StepEntryFields.triggers, StepEntryFields.refused).forEach { links -> produces(links) { field("heard", text) } }
         produces(StepEntryFields.triggers) {
-            field("amount", int, optional = true)
-            field("note", text, optional = true)
+            field("amount", int.nullable())
+            field("note", text.nullable())
         }
-        produces(StepEntryFields.refused) { field("amount", int, optional = true) }
+        produces(StepEntryFields.refused) { field("amount", int.nullable()) }
     }
 }
 

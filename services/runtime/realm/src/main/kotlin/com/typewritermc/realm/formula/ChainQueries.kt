@@ -12,12 +12,14 @@ import com.typewritermc.formula.chain.ChainStop
 import com.typewritermc.formula.chain.DeclaredChains
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.FormulaPlace
+import com.typewritermc.formula.chain.JoinedInputs
 import com.typewritermc.formula.chain.askedInputs
 import com.typewritermc.formula.chain.chainLink
 import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.chain.readable
 import com.typewritermc.formula.chain.sequencesOf
 import com.typewritermc.formula.check.FormulaOutput
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.Table
 import com.typewritermc.formula.values.ResourceKey
@@ -61,6 +63,23 @@ internal data class ChainOutputsAt(
         if (sequence != null) return reads.read(SequenceOutputs(sequence)).at(entry)
         return declaredChains().analyse(listOf(entry), emptyList()) { stopAt(it) }.at(entry)
     }
+}
+
+/**
+ * How [reader] can have [output] for certain when only some ways bring it, where an entry [asking] for it already stays as
+ * it is. Null when no link brings anything to it.
+ */
+context(reads: RealmReads)
+internal fun joinedInputs(
+    reader: ResourceId,
+    output: OutputName,
+    asking: (ResourceId) -> Boolean,
+): JoinedInputs? {
+    val sequence = reads.read(SequenceOf(reader)) ?: return null
+    val carried = reads.read(ChainOutputsAt(reader)) ?: return null
+    val produced =
+        carried.all.keys.singleOrNull { it.producer.resource == output.producer && it.output.key == output.output } ?: return null
+    return reads.read(SequenceOutputs(sequence)).joining(produced, reader.chained) { asking(it.resource.toSkir()) }
 }
 
 /**

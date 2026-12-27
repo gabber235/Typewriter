@@ -5,6 +5,7 @@
 import {
   AuthoringInvalid,
   CatalogChanged,
+  PreparedEdit,
 } from "editor/v1/authoring.skir";
 import {
   OperationWorkingContext,
@@ -15,6 +16,7 @@ import {
   ValueLocation,
 } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
+import { ResourceId } from "kernel/v1/resource_id.skir";
 
 /// From start up to, but not including, end.
 struct FormulaTextSpan(84160001) {
@@ -135,3 +137,35 @@ method ExplainFormula(
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
 } = 941603;
+
+/// Lets the formula have a value for certain that only some ways to its entry bring. Each entry of asked gets an input
+/// called name for it, and the formula then reads as text. A link that has the value fills it in. Each of waiting is a
+/// link that has not, so its author still says what the value is there. Nothing is saved until edit is committed.
+struct FormulaInputFix(84160010) {
+  name: string = 0;
+  asked: [ResourceId] = 1;
+  waiting: [ValueLocation] = 2;
+  text: string = 3;
+  edit: PreparedEdit = 4;
+}
+
+/// One for each such value, in the order the formula reads them. A value has none where an entry that needs an input
+/// cannot have one.
+struct FormulaInputFixes(84160011) {
+  items: [FormulaInputFix] = 0;
+}
+
+/// at is the formula itself, read as it is in context.
+method PrepareInputFixes(
+  struct {
+    generation: CatalogGeneration = 0;
+    context: OperationWorkingContext = 1;
+    at: ValueLocation = 2;
+  }
+): enum {
+  fixes: FormulaInputFixes = 1;
+  stale_observation_error: StaleAuthoringObservation = 2;
+  catalog_changed_error: CatalogChanged = 3;
+  invalid_error: AuthoringInvalid = 4;
+  internal_error: InternalError = 5;
+} = 941604;

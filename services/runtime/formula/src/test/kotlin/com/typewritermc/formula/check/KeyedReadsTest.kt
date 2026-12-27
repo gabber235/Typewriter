@@ -79,7 +79,7 @@ val KeyedReadsTest by testSuite {
         check("kills", int, passing(event, input)).reads.outputs shouldBe setOf(input)
 
         check("kills", int, passing()) shouldAnswer problem("formula_context_unfillable")
-        check("kills", int, passing(event.copy(always = false))) shouldAnswer problem("formula_context_unfillable")
+        check("kills", int, passing(event.copy(always = false))) shouldAnswer problem("formula_output_sometimes")
         val other = event.copy(name = OutputName(gate, "event"))
         check("kills", int, passing(event, other)) shouldAnswer problem("formula_ambiguous_name")
         with(passing(input)) { checkFormula(written, emptyList(), emptyList(), int) } shouldAnswer problem("formula_output_unavailable")

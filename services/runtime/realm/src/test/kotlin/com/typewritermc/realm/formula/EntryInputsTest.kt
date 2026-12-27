@@ -3,37 +3,18 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
-import com.typewritermc.authoring.root
-import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.linkTo
-import com.typewritermc.engine.pages.SequenceEntry
-import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.name
-import com.typewritermc.engine.pages.sequencePage
-import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.variable
-import com.typewritermc.events.InteractionContext
-import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.condition
 import com.typewritermc.extensions.basic.entries.sequence.actions.inputs
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
-import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
-import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.formula.EntryInput
-import com.typewritermc.formula.EntryInputDefinition
-import com.typewritermc.formula.Formula
 import com.typewritermc.formula.TextSpan
-import com.typewritermc.formula.Var
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.values.FormulasOf
-import com.typewritermc.identity.Protagonist
-import com.typewritermc.identity.ProtagonistDefinition
-import com.typewritermc.library.book
-import com.typewritermc.library.library
 import com.typewritermc.realm.authoring.readNow
-import com.typewritermc.realm.routeFixtureCatalog
-import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.displayOf
 import com.typewritermc.realm.testing.errorCodesOn
@@ -47,16 +28,9 @@ import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
 import com.typewritermc.realm.testing.withSetup
-import com.typewritermc.setup.Setup
-import com.typewritermc.setup.SetupHandle
-import com.typewritermc.setup.SetupList
-import com.typewritermc.setup.setup
-import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.Type
-import com.typewritermc.types.namedUse
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
-import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.authoring.EditIntent
@@ -65,7 +39,6 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** The inputs an entry asks for: how formulas read them, what a link fills in for them, and what is wrong with either. */
@@ -78,7 +51,7 @@ val EntryInputsTest by testSuite {
                     step("reward", inputs = mapOf("amount" to intUse), next = listOf(linkTo(behind)), condition = reading("amount > 1"))
                 mapOf("reward" to reward, "behind" to behind)
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             val reward = entries.getValue("reward")
             val behind = entries.getValue("behind")
 
@@ -106,7 +79,7 @@ val EntryInputsTest by testSuite {
                     "count" to step("count", inputs = asked, condition = reading("amount.coins > 5")),
                 )
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             val revenge = entries.getValue("revenge")
             errorCodesOn(revenge) shouldBe emptyList()
             errorCodesOn(entries.getValue("count")) shouldBe listOf("formula_unknown_member")
@@ -133,7 +106,7 @@ val EntryInputsTest by testSuite {
                     "alone" to step("alone", condition = reading("coins > 5")),
                 )
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             val first = entries.getValue("first")
             val second = entries.getValue("second")
             val last = entries.getValue("last")
@@ -169,7 +142,7 @@ val EntryInputsTest by testSuite {
                         },
                 )
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             settle()
 
             entries.mapValues { (_, entry) -> errorsOn(entry).map { it.code to it.message } } shouldBe
@@ -190,7 +163,7 @@ val EntryInputsTest by testSuite {
                 val first = step("first", inputs = mapOf("amount" to intUse), next = listOf(linkTo(second)))
                 mapOf("first" to first, "second" to second, "last" to last)
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             val first = entries.getValue("first")
             val second = entries.getValue("second")
             val last = entries.getValue("last")
@@ -214,7 +187,7 @@ val EntryInputsTest by testSuite {
                 val first = step("first", inputs = mapOf("amount" to intUse, "note" to textUse), next = listOf(linkTo(reward)))
                 mapOf("first" to first, "reward" to reward)
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             val first = entries.getValue("first")
             settle()
 
@@ -233,7 +206,7 @@ val EntryInputsTest by testSuite {
                 val first = step("first", inputs = mapOf("amount" to intUse), next = listOf(linkTo(reward)))
                 mapOf("first" to first, "reward" to reward)
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             val first = entries.getValue("first")
             val reward = entries.getValue("reward")
             errorCodesOn(first) shouldBe emptyList()
@@ -259,7 +232,7 @@ val EntryInputsTest by testSuite {
                     "twice" to step("twice"),
                 )
             }
-        withSetup(content, catalog = inputCatalog) { entries ->
+        withSetup(content, catalog = chainCatalog) { entries ->
             commit(ask(entries.getValue("twice"), "amount" to intUse, "amount" to textUse)).shouldBeCommitted()
             settle()
 
@@ -273,62 +246,7 @@ val EntryInputsTest by testSuite {
     }
 }
 
-private val player: TypeUse = ProtagonistDefinition.id.use()
-
-private typealias Steps = SetupList<SequenceEntry>
-
-/** The [entries] of one sequence page, beside [variables] every player has a number of. */
-private fun chain(
-    name: String,
-    variables: List<String> = emptyList(),
-    entries: Steps.() -> Map<String, SetupHandle<*>>,
-): Setup<Map<String, ResourceId>> =
-    setup(name) {
-        library {
-            books.book("harbour") {
-                pages.staticPage("score") {
-                    variables.forEach { variable ->
-                        elements.variable<Protagonist, Int>(variable, ProtagonistDefinition.id.use(), intUse) {
-                            this.name(variable)
-                            default(Var.Value(0))
-                        }
-                    }
-                }
-                pages.sequencePage("crossing") { elements.entries().mapValues { (_, handle) -> handle.id.toSkir() } }
-            }
-        }
-    }
-
-private fun reading(source: String): Var<Boolean, InteractionContext> = Var.Computed(Formula(source))
-
-private fun Steps.step(
-    key: String,
-    inputs: Map<String, TypeUse> = emptyMap(),
-    next: List<Link> = emptyList(),
-    condition: Var<Boolean, InteractionContext> = Var.Value(true),
-): SetupHandle<SimpleActionEntry> =
-    simpleActionEntry(key) {
-        name(key)
-        inputs(inputs.map { (name, type) -> EntryInput(name, Type(type)) })
-        triggers(next)
-        condition(condition)
-    }
-
 private fun RealmFixture.inputsOf(entry: ResourceId): List<DeclaredOutput> = readNow(InputsOf(entry)).toList()
-
-private val INPUTS = ValuePath.root.field("inputs")
-
-/** Has [entry] ask for exactly [inputs]. */
-private fun RealmFixture.ask(
-    entry: ResourceId,
-    vararg inputs: Pair<String, TypeUse>,
-): EditIntent {
-    val list = StandardTypes.list.namedUse(listOf(EntryInputDefinition.id.use())).use
-    return EditIntent.createSetValue(
-        at = ValueLocation.of(entry, INPUTS),
-        value = encoder.encode(list, inputs.map { (name, type) -> EntryInput(name, Type(type)) }),
-    )
-}
 
 private fun RealmFixture.renameInput(
     entry: ResourceId,
@@ -348,7 +266,3 @@ private fun RealmFixture.setInput(
     val input = ItemId(value = inputsOf(entry).first().key)
     return EditIntent.createSetValue(at = ValueLocation.of(entry, INPUTS.item(input).field(field)), value = value)
 }
-
-/** The catalog of a deployment whose chains have an action for a step. */
-private val inputCatalog =
-    RealmCatalog(artifacts = routeFixtureCatalog.artifacts + RealmCatalog.extension("typewritermc:basic", SimpleActionEntry::class))

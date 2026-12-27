@@ -167,14 +167,13 @@ interface Dynamics {
     )
 }
 
-/** The outputs of one link field. An output is always given, unless it is optional. */
+/** The outputs of one link field. Every link gives them all. One of a nullable type reads as null when a handler left it out. */
 @TypewriterDsl
 interface OutputsBuilder {
     /** An output called [name] of [type]. */
     fun field(
         name: String,
         type: TypeUse,
-        optional: Boolean = false,
     )
 
     /**
@@ -184,7 +183,6 @@ interface OutputsBuilder {
     fun field(
         name: String,
         type: BindParameter<*>,
-        optional: Boolean = false,
     )
 }
 

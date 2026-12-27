@@ -60,7 +60,7 @@ private fun nameFindings(resource: ResourceId): List<ContentFinding> {
 
 /** Whether the formulas of [resource] read a variable by [name]. */
 context(reads: RealmReads)
-private fun isVariable(
+internal fun isVariable(
     resource: ResourceId,
     name: String,
 ): Boolean =

@@ -6,13 +6,16 @@ import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.formulaComplete
 import com.typewritermc.protocol.transport.generated.formulaDisplay
 import com.typewritermc.protocol.transport.generated.formulaExplain
+import com.typewritermc.protocol.transport.generated.formulaFix
 import com.typewritermc.realm.authoring.AuthoringViewStore
+import com.typewritermc.realm.edit.inputFixes
 import com.typewritermc.realm.formula.completions
 import com.typewritermc.realm.formula.explained
 import com.typewritermc.realm.formula.formulaAt
 import com.typewritermc.realm.formula.shown
 import com.typewritermc.realm.operation.OperationCatalogChanged
 import com.typewritermc.realm.operation.StaleOperationObservation
+import com.typewritermc.realm.operation.observe
 import com.typewritermc.realm.operation.observeOver
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.types.requireValid
@@ -27,9 +30,12 @@ import skirout.editor.v1.formula.ExplainFormulaResponse
 import skirout.editor.v1.formula.FormulaCompletion
 import skirout.editor.v1.formula.FormulaCompletionKind
 import skirout.editor.v1.formula.FormulaDisplayName
+import skirout.editor.v1.formula.FormulaInputFix
 import skirout.editor.v1.formula.FormulaTextPart
 import skirout.editor.v1.formula.FormulaTextProblem
 import skirout.editor.v1.formula.FormulaTextSpan
+import skirout.editor.v1.formula.PrepareInputFixesRequest
+import skirout.editor.v1.formula.PrepareInputFixesResponse
 
 /** Answers what a creator reads and can write in a formula, from the caller's working observation. */
 internal class FormulaRoutes(
@@ -41,6 +47,7 @@ internal class FormulaRoutes(
             unary(address.formulaComplete) { call -> complete(call.request) }
             unary(address.formulaDisplay) { call -> display(call.request) }
             unary(address.formulaExplain) { call -> explain(call.request) }
+            unary(address.formulaFix) { call -> fix(call.request) }
         }
 
     private fun complete(request: CompleteFormulaRequest): CompleteFormulaResponse =
@@ -108,6 +115,25 @@ internal class FormulaRoutes(
             ExplainFormulaResponse.createCatalogChangedError(actualGeneration = changed.actual)
         } catch (invalid: IllegalArgumentException) {
             ExplainFormulaResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_explanation")))
+        }
+
+    private fun fix(request: PrepareInputFixesRequest): PrepareInputFixesResponse =
+        try {
+            request.at.resource.requireValid()
+            val fixes = views.observe(request.generation, request.context.decodeWorkingContext()) { it.inputFixes(request.at) }
+            requireNotNull(fixes) { "There is no formula at this place." }
+            PrepareInputFixesResponse.createFixes(
+                items =
+                    fixes.map {
+                        FormulaInputFix(name = it.name, asked = it.asked, waiting = it.waiting, text = it.text, edit = it.edit)
+                    },
+            )
+        } catch (stale: StaleOperationObservation) {
+            PrepareInputFixesResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
+        } catch (changed: OperationCatalogChanged) {
+            PrepareInputFixesResponse.createCatalogChangedError(actualGeneration = changed.actual)
+        } catch (invalid: IllegalArgumentException) {
+            PrepareInputFixesResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_fix")))
         }
 }
 

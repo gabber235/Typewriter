@@ -58,11 +58,19 @@ val FormulaOutputsTest by testSuite {
         }
     }
 
-    test("an output that only some ways bring along may be null, however it is written") {
-        check("crossing.refusal?.is_ok", nullable(boolean), world) shouldAnswer type(nullable(boolean))
-        check("is_ok", nullable(boolean), world) shouldAnswer type(nullable(boolean))
-        check("is_ok", boolean, world) shouldAnswer problem("formula_type_mismatch")
-        check("crossing.refusal.is_ok", boolean, world) shouldAnswer problem("formula_nullable_read")
+    test("an output that only some ways bring along is a problem, however it is written, and has its own type") {
+        listOf("refusal.is_ok" to 0..7, "crossing.refusal.is_ok" to 9..16, "is_ok" to 0..5).forEach { (source, at) ->
+            withClue(source) { check(source, boolean, world) shouldAnswer problem("formula_output_sometimes", at = at) }
+        }
+    }
+
+    test("an output that may be empty is there on every way, and is read as what may be null") {
+        val empty = passing(output(crossing, "refusal", nullable(item)))
+
+        check("crossing.refusal?.is_ok", nullable(boolean), empty) shouldAnswer type(nullable(boolean))
+        check("is_ok", nullable(boolean), empty) shouldAnswer type(nullable(boolean))
+        check("is_ok", boolean, empty) shouldAnswer problem("formula_type_mismatch")
+        check("crossing.refusal.is_ok", boolean, empty) shouldAnswer problem("formula_nullable_read")
     }
 
     test("a name two entries give has to say which entry it means") {
@@ -135,19 +143,19 @@ val FormulaOutputsTest by testSuite {
         check("chat.event(3)", int, world) shouldAnswer problem("formula_not_callable")
     }
 
-    test("a function that only some ways bring along is called through a safe read") {
-        val sometimes = passing(output(chat, "price", function("level" to int, result = int), always = false))
+    test("an output that may hold no function is called through a safe read") {
+        val empty = passing(output(chat, "price", nullable(function("level" to int, result = int))))
 
-        check("chat.price(3)", int, sometimes) shouldAnswer problem("formula_nullable_read", at = 5..10)
-        check("price(3)", int, sometimes) shouldAnswer problem("formula_nullable_read", at = 0..5)
-        check("chat?.price(3)", nullable(int), sometimes) shouldAnswer type(nullable(int))
+        check("chat.price(3)", int, empty) shouldAnswer problem("formula_nullable_read", at = 5..10)
+        check("price(3)", int, empty) shouldAnswer problem("formula_nullable_read", at = 0..5)
+        check("chat?.price(3)", nullable(int), empty) shouldAnswer type(nullable(int))
     }
 
     test("a function in a field of what may be null is called through a safe read") {
-        val sometimes = passing(output(chat, "shop", shop, always = false))
+        val empty = passing(output(chat, "shop", nullable(shop)))
 
-        check("chat.shop.price(3)", int, sometimes) shouldAnswer problem("formula_nullable_read", at = 5..9)
-        check("chat.shop?.price(3)", nullable(int), sometimes) shouldAnswer type(nullable(int))
+        check("chat.shop.price(3)", int, empty) shouldAnswer problem("formula_nullable_read", at = 5..9)
+        check("chat.shop?.price(3)", nullable(int), empty) shouldAnswer type(nullable(int))
         check("chat.shop.price(3)", int, passing(output(chat, "shop", shop))) shouldAnswer type(int)
     }
 

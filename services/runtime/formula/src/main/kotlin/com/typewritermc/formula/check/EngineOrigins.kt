@@ -254,7 +254,7 @@ private fun Checker.engineOf(
     origin: String,
     span: TextSpan,
 ): LocalRead {
-    val mayBeAbsent = outputs.any { it.slot.name == origin && !it.always }
+    val mayBeAbsent = outputs.any { it.slot.name == origin && it.type.isNullable }
     return engineRead(FunctionParameterUse(name = EngineSlot.Of(origin).slot, type = if (mayBeAbsent) ENGINE.orNull() else ENGINE), span)
 }
 

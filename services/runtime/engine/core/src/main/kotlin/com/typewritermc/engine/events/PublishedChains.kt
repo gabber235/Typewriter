@@ -8,7 +8,6 @@ import com.typewritermc.events.Supplied
 import com.typewritermc.formula.chain.AvailableOutputs
 import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.DeclaredOutput
-import com.typewritermc.formula.chain.LinkOutputs
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.chain.identity
 import com.typewritermc.identity.ResourceIdentity
@@ -44,7 +43,7 @@ class PublishedChains(
                 .orEmpty()
         }, graph.edges, declarations, catalog)
     private val links = available.links.toSet()
-    private val outputs = ConcurrentHashMap<Pair<ResourceIdentity<*>, String>, LinkOutputs>()
+    private val outputs = ConcurrentHashMap<Pair<ResourceIdentity<*>, String>, Set<DeclaredOutput>>()
     private val native = ConcurrentHashMap<TypeUse, NativeBinding<Any?>>()
 
     /** What the conditions and action inputs of [entry] can read, or null when no chain gets there. */
@@ -58,7 +57,7 @@ class PublishedChains(
         entry: ResourceIdentity<*>,
         field: String?,
         given: Collection<Supplied<*>>,
-    ) = failOn(entry, problem(field?.let { outputsOf(entry, it) } ?: LinkOutputs.NONE, given))
+    ) = failOn(entry, problem(field?.let { outputsOf(entry, it) }.orEmpty(), given))
 
     /** Fails when [entry] is of a type that says nothing of beginning a chain, since the entries after it then count on more. */
     fun requireBeginning(entry: ResourceIdentity<*>) {
@@ -86,7 +85,7 @@ class PublishedChains(
         field: String,
         given: Collection<Supplied<*>>,
     ): List<Supplied<*>> {
-        val names = outputsOf(entry, field).let { it.guaranteed + it.optional }.mapTo(hashSetOf()) { it.name }
+        val names = outputsOf(entry, field).mapTo(hashSetOf()) { it.name }
         return given.filter { it.output.name in names }
     }
 
@@ -100,15 +99,15 @@ class PublishedChains(
     private fun outputsOf(
         entry: ResourceIdentity<*>,
         field: String,
-    ): LinkOutputs = outputs.getOrPut(entry to field) { types[entry]?.let { available.declared.outputs(it, field) } ?: LinkOutputs.NONE }
+    ): Set<DeclaredOutput> = outputs.getOrPut(entry to field) { types[entry]?.let { available.declared.outputs(it, field) }.orEmpty() }
 
     private fun problem(
-        expected: LinkOutputs,
+        expected: Set<DeclaredOutput>,
         given: Collection<Supplied<*>>,
     ): String? {
         val names = given.mapTo(hashSetOf()) { it.output.name }
-        expected.guaranteed.firstOrNull { it.name !in names }?.let { return "does not give ${it.name}, which its links always give" }
-        val known = (expected.guaranteed + expected.optional).associateBy { it.name }
+        expected.firstOrNull { it.name !in names && !it.mayBeNull }?.let { return "does not give ${it.name}, which its links always give" }
+        val known = expected.associateBy { it.name }
         given.forEach { supplied ->
             val output = known[supplied.output.name] ?: return "gives ${supplied.output.name}, which its links do not declare"
             if (!output.takes(supplied.value)) return "gives ${output.name} a value that is not of its declared type"

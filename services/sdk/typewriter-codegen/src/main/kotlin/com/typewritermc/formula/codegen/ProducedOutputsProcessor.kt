@@ -143,7 +143,10 @@ internal class ProducedOutputsProcessor(
         val body = CodeBlock.builder()
         fields.forEach { (link, declared) ->
             body.beginControlFlow("produces(%T.%N)", names.fields, link.simpleName.asString())
-            declared.forEach { body.addStatement("field(%S, %T.id.%M(), optional = %L)", it.name, it.definition, USE, it.optional) }
+            declared.forEach { output ->
+                val type = CodeBlock.of("%T.id.%M()", output.definition, USE)
+                body.addStatement("field(%S, %L)", output.name, if (output.optional) CodeBlock.of("%L.%M()", type, NULLABLE) else type)
+            }
             body.endControlFlow()
         }
         return TypeSpec
@@ -173,6 +176,7 @@ internal class ProducedOutputsProcessor(
         const val NOT_LINKS = "Only a link field of a resource type produces outputs."
         val TYPE_OF = MemberName("kotlin.reflect", "typeOf")
         val USE = MemberName("com.typewritermc.types", "use", isExtension = true)
+        val NULLABLE = MemberName("com.typewritermc.types", "nullable", isExtension = true)
     }
 }
 

@@ -110,8 +110,8 @@ val EngineOriginsTest by testSuite {
         checked.reads.outputs shouldBe setOf(block)
     }
 
-    test("the server of an output that may not have come along may be missing too") {
-        val block = output("block", always = false)
+    test("the server of an output that may be empty may be missing too") {
+        val block = output("block").let { it.copy(type = nullable(it.type)) }
         val checked = check("scan.block?.depth", function(context = listOf("event" to npc), result = nullable(int)), world(block))
 
         checked shouldAnswer type(nullable(int))

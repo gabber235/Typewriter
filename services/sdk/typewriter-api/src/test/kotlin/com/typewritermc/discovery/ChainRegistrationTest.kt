@@ -51,7 +51,7 @@ val ChainRegistrationTest by testSuite {
                     begins(BIND_BOARD)
                     produces(links(BIND_BOARD)) {
                         field("chosen", boardParameter("V"))
-                        field("note", text, optional = true)
+                        field("note", text)
                     }
                     afterChanges(links(BIND_BOARD, "refused"))
                 },
@@ -67,8 +67,8 @@ val ChainRegistrationTest by testSuite {
                         BIND_BOARD,
                         "triggers",
                         listOf(
-                            OutputDeclaration("chosen", TypeTemplate.ParameterWrapper(ParameterKey(owner = BIND_BOARD, index = 1)), false),
-                            OutputDeclaration("note", text.toTemplate(), true),
+                            OutputDeclaration("chosen", TypeTemplate.ParameterWrapper(ParameterKey(owner = BIND_BOARD, index = 1))),
+                            OutputDeclaration("note", text.toTemplate()),
                         ),
                     ),
                 ),
