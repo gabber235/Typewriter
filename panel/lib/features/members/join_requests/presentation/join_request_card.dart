@@ -216,8 +216,9 @@ class JoinRequestCard extends HookConsumerWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               if (request.userEmail != null)
-                Text(
+                HiddenText(
                   request.userEmail!,
+                  what: "email address",
                   style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 14,

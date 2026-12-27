@@ -34,7 +34,6 @@ class MemberRowActions extends ConsumerWidget {
 }
 
 extension MemberRemoval on skir.OrganizationMember {
-  ButtonHold get removal => ButtonHold.heavy(
-    "${name ?? email ?? "This member"} loses access straight away.",
-  );
+  ButtonHold get removal =>
+      ButtonHold.heavy("${name ?? "This member"} loses access straight away.");
 }

@@ -50,13 +50,13 @@ class JoinRequestResponsiveContent extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   if (request.userEmail != null)
-                    Text(
+                    HiddenText(
                       request.userEmail!,
+                      what: "email address",
                       style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 13,
                       ),
-                      overflow: TextOverflow.ellipsis,
                     ),
                 ],
               ),

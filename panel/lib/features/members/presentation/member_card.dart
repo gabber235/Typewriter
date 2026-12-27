@@ -123,14 +123,14 @@ class MemberTabletCard extends HookConsumerWidget {
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                             if (member.email != null)
-                              Text(
+                              HiddenText(
                                 member.email!,
+                                what: "email address",
                                 style: Theme.of(context).textTheme.bodyMedium!
                                     .copyWith(
                                       color: theme.colorScheme.onSurfaceVariant,
                                       fontSize: 13,
                                     ),
-                                overflow: TextOverflow.ellipsis,
                               ),
                           ],
                         ),
