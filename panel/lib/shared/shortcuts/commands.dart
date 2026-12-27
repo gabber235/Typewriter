@@ -43,6 +43,9 @@ sealed class Command {
     if (identical(this, other)) return false;
     final (mode, otherMode) = (_mode, other._mode);
     if (mode != null && otherMode != null && mode != otherMode) return false;
+    // A command with a plain letter rests while the user types.
+    if (mode == CommandMode.typing && !other.avoidsTyping) return false;
+    if (otherMode == CommandMode.typing && !avoidsTyping) return false;
     return !placeExcludes(other);
   }
 

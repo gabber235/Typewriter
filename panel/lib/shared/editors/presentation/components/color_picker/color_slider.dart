@@ -35,6 +35,7 @@ class ColorChannelSlider extends StatelessWidget {
     gradient: gradient,
     checkered: checkerboard,
     display: (value) => "${(value * divisions).round()}",
+    typedUnit: 1 / divisions,
     onChanged: enabled ? onChanged : null,
   );
 }

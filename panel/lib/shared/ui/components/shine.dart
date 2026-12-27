@@ -9,12 +9,16 @@ class Shine extends HookWidget {
     required this.child,
     this.borderRadius = BorderRadius.zero,
     this.active = true,
+    this.color,
     super.key,
   });
 
   final Widget child;
   final BorderRadius borderRadius;
   final bool active;
+
+  /// The light at its strongest, or null for light in the color of text.
+  final Color? color;
 
   /// Light in the color of text, for a surface without a color of its own.
   static Color neutral(BuildContext context) => context.colors.contentPrimary
@@ -33,7 +37,7 @@ class Shine extends HookWidget {
       return null;
     }, [lit]);
 
-    final color = neutral(context);
+    final color = this.color ?? neutral(context);
     return MouseRegion(
       opaque: false,
       onEnter: (event) {

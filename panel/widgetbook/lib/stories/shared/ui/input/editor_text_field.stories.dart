@@ -1,114 +1,186 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
-import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The name of a page in every state one field can have.
+/// Everything a text field can have, as the form of one character.
+///
+/// Each part works with every other. The arrows only stand on a field and
+/// Enter goes in. Once someone types, Tab carries the typing on to the next.
 @widgetbook.UseCase(
   name: "Text field",
   type: EditorTextField,
   path: "Building blocks/Text fields",
 )
-Widget editorTextFieldUseCase(BuildContext context) {
-  final state = context.knobs.object.segmented(
-    label: "State",
-    options: const ["Normal", "Error", "Warning", "Read only", "Disabled"],
-  );
-  final icon = context.knobs.boolean(label: "Icon", initialValue: true);
-  final help = context.knobs.boolean(label: "Help");
-  final empty = context.knobs.boolean(label: "Empty");
-  final narrow = context.knobs.boolean(label: "Narrow");
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      SizedBox(
-        width: narrow ? 200 : 420,
-        child: EditorTextField(
-          semanticLabel: "Page name",
-          text: empty ? "" : "Arrival",
-          readOnly: state == "Read only",
-          enabled: state != "Disabled",
-          look: FieldLook(
-            hint: "Page name",
-            help: help ? "Players never see this name" : null,
-            error: state == "Error"
-                ? "A page with this name already exists"
-                : null,
-            warning: state == "Warning" ? "This name is very short" : null,
-            leading: icon ? const Icon(Icons.description_outlined) : null,
-          ),
-        ),
-      ),
-    ),
-  );
-}
+Widget textFieldUseCase(BuildContext context) => const Story(
+  [],
+  at: PanelLocation.component(SizedBox(width: 460, child: _CharacterForm())),
+);
 
-/// Several fields after each other, to move between them with the keyboard.
-/// The arrows and letters only stand on a field and Enter goes in. Once someone
-/// types, Tab carries the typing on to the next field.
-@widgetbook.UseCase(
-  name: "Several fields",
-  type: InputFieldContainer,
-  path: "Building blocks/Text fields",
-)
-Widget severalFieldsUseCase(BuildContext context) => Story(
-  const [],
-  at: PanelLocation.component(
-    SizedBox(
-      width: 420,
+class _CharacterForm extends HookWidget {
+  const _CharacterForm();
+
+  @override
+  Widget build(BuildContext context) {
+    final delay = useState<int?>(30);
+    final speed = useState<int?>(null);
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(context.spacing.space6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
+        spacing: context.spacing.space8,
         children: [
-          const EditorTextField(
-            semanticLabel: "Name",
-            text: "Old Fisherman",
-            look: FieldLook(hint: "Name", leading: Icon(Icons.person_outline)),
-          ),
-          EditorTextField(
-            semanticLabel: "Email",
-            text: "fisherman@harbor",
-            validator: (text) => text != null && text.contains(".")
-                ? null
-                : "Write the whole address, such as name@example.com",
-            look: const FieldLook(
-              hint: "Email",
-              leading: Icon(Icons.mail_outline),
+          _Part("Around the text: an icon, a unit, a button", [
+            const EditorTextField(
+              semanticLabel: "Name",
+              text: "Old Fisherman",
+              look: FieldLook(
+                hint: "Name",
+                leading: Icon(Icons.person_outline),
+              ),
             ),
-          ),
-          EditorTextField(
-            semanticLabel: "Respawn delay",
-            text: "30",
-            keyboardType: TextInputType.number,
-            selectAllOnFocus: true,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            look: const FieldLook(
-              hint: "0",
-              unit: "seconds",
-              leading: Icon(Icons.timer_outlined),
+            _Seconds(
+              label: "Respawn delay",
+              value: delay.value,
+              onChanged: (value) => delay.value = value,
             ),
-          ),
-          const EditorTextField(
-            semanticLabel: "Greeting",
-            singleLine: false,
-            minLines: 3,
-            maxLines: 6,
-            maxLength: 160,
-            text:
-                "You there! Have you seen my lantern?\n"
-                "I lost it near the old pier.",
-            look: FieldLook(hint: "What does he say first?"),
-          ),
-          const EditorTextField(
-            semanticLabel: "Identifier",
-            readOnly: true,
-            text: "old_fisherman",
-            look: FieldLook(help: "Made from the name"),
-          ),
+            EditorTextField(
+              semanticLabel: "Skin",
+              look: FieldLook(
+                hint: "Name of a player with the skin",
+                trailing: Button.icon(
+                  label: "Choose a skin",
+                  icon: const Icon(Icons.checkroom_rounded),
+                  size: ButtonSize.small,
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ]),
+          _Part("Below it: help, a length, a warning, a problem", [
+            const EditorTextField(
+              semanticLabel: "Nickname",
+              text: "Fish",
+              maxLength: 16,
+              look: FieldLook(help: "Players see this above their head"),
+            ),
+            const EditorTextField(
+              semanticLabel: "Title",
+              text: "Mr",
+              look: FieldLook(warning: "This title is very short"),
+            ),
+            const EditorTextField(
+              semanticLabel: "Identifier",
+              text: "old_fisherman",
+              look: FieldLook(error: "Another character already has this"),
+            ),
+          ]),
+          _Part("Checked: try an address without a dot, or letters", [
+            EditorTextField(
+              semanticLabel: "Email",
+              text: "fisherman@harbor.com",
+              validator: (text) => text != null && text.contains(".")
+                  ? null
+                  : "Write the whole address, such as name@example.com",
+              look: const FieldLook(
+                hint: "Email",
+                leading: Icon(Icons.mail_outline),
+              ),
+            ),
+            _Seconds(
+              label: "Walking pause",
+              mixed: speed.value == null,
+              value: speed.value,
+              onChanged: (value) => speed.value = value,
+            ),
+          ]),
+          const _Part("Several lines", [
+            EditorTextField(
+              semanticLabel: "Greeting",
+              singleLine: false,
+              minLines: 3,
+              maxLines: 6,
+              maxLength: 160,
+              text:
+                  "You there! Have you seen my lantern?\n"
+                  "I lost it near the old pier.",
+              look: FieldLook(hint: "What do they say first?"),
+            ),
+          ]),
+          const _Part("Not to change: read only, unavailable", [
+            EditorTextField(
+              semanticLabel: "Made from the name",
+              readOnly: true,
+              text: "old_fisherman",
+              look: FieldLook(help: "Made from the name"),
+            ),
+            EditorTextField(
+              semanticLabel: "Unavailable",
+              enabled: false,
+              text: "Harbor",
+              look: FieldLook(leading: Icon(Icons.place_outlined)),
+            ),
+          ]),
         ],
       ),
-    ),
-  ),
-);
+    );
+  }
+}
+
+class _Part extends StatelessWidget {
+  const _Part(this.title, this.fields);
+
+  final String title;
+  final List<Widget> fields;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: context.spacing.space3,
+    children: [
+      Text(
+        title,
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: context.colors.contentSecondary),
+      ),
+      ...fields,
+    ],
+  );
+}
+
+/// A time in whole seconds, up to an hour.
+class _Seconds extends StatelessWidget {
+  const _Seconds({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.mixed = false,
+  });
+
+  final String label;
+  final int? value;
+  final bool mixed;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ValidatedTextField<int>(
+    semanticLabel: label,
+    value: value,
+    mixed: mixed,
+    name: label.toLowerCase(),
+    icon: Ic.round_timer,
+    keyboardType: TextInputType.number,
+    look: const FieldLook(unit: "seconds"),
+    serialize: (text) {
+      final seconds = int.tryParse(text.trim());
+      if (seconds == null || seconds < 0) {
+        throw const FormatException("Enter whole seconds");
+      }
+      return seconds;
+    },
+    validator: (value) => value > 3600 ? "Use at most 3600 seconds" : null,
+    onChanged: onChanged,
+    onCleared: mixed ? null : () => onChanged(null),
+  );
+}

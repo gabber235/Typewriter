@@ -139,7 +139,7 @@ class Dropdown<T extends Object> extends StatelessWidget {
                 ),
               ],
             ),
-        face: (input) =>
+        face: (input, {aimed}) =>
             input ??
             DefaultTextStyle.merge(
               textAlign: textAlign,
@@ -208,6 +208,10 @@ class MultiDropdown<T extends Object> extends StatelessWidget {
         if (selected.contains(choice.value)) choice,
     ];
     final available = enabled && onChanged != null;
+    final removable = [
+      for (final choice in picked)
+        if (choice.enabled) choice,
+    ];
     return _DropdownField(
       enabled: available,
       semanticLabel: semanticLabel,
@@ -223,10 +227,8 @@ class MultiDropdown<T extends Object> extends StatelessWidget {
           : const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       count: choices.length,
       searchable: searchable,
-      onErase: () {
-        final last = picked.where((choice) => choice.enabled).lastOrNull;
-        if (last != null) _set(last.value, picked: false);
-      },
+      chips: removable.length,
+      onTakeOut: (index) => _set(removable[index].value, picked: false),
       menu: (search, {required width, required close, required leave}) =>
           ChoiceMenu(
             width: width,
@@ -256,7 +258,7 @@ class MultiDropdown<T extends Object> extends StatelessWidget {
               ),
             ],
           ),
-      face: (input) => picked.isEmpty
+      face: (input, {aimed}) => picked.isEmpty
           ? input ??
                 Text(
                   look.hint ?? "Choose any",
@@ -276,6 +278,7 @@ class MultiDropdown<T extends Object> extends StatelessWidget {
                     key: ValueKey(choice.value),
                     label: choice.label,
                     color: choice.color,
+                    aimed: aimed != null && choice == removable[aimed],
                     onRemoved: available && choice.enabled
                         ? () => _set(choice.value, picked: false)
                         : null,
@@ -300,12 +303,16 @@ class PickedChip extends HookWidget {
   const PickedChip({
     required this.label,
     this.color,
+    this.aimed = false,
     this.onRemoved,
     super.key,
   });
 
   final String label;
   final Color? color;
+
+  /// Whether the keyboard is on it, so that Backspace takes it out.
+  final bool aimed;
 
   /// Takes it out, or null when it has to stay.
   final VoidCallback? onRemoved;
@@ -316,7 +323,11 @@ class PickedChip extends HookWidget {
     final colors = context.colors;
     final fill = Color.alphaBlend(
       (color ?? colors.contentPrimary).withValues(
-        alpha: color == null ? 0.12 : 0.24,
+        alpha: aimed
+            ? 0.9
+            : color == null
+            ? 0.12
+            : 0.24,
       ),
       Surface.colorOf(context),
     );
@@ -415,7 +426,8 @@ class _DropdownField extends HookWidget {
     this.searchable,
     this.searchHint,
     this.textStyle,
-    this.onErase,
+    this.chips = 0,
+    this.onTakeOut,
     this.semanticLabel,
     this.semanticHint,
     this.semanticValue,
@@ -431,8 +443,8 @@ class _DropdownField extends HookWidget {
   final _DropdownMenuBuilder menu;
 
   /// Shows what is chosen. While the list is open it gets the search to put in
-  /// its place, or null when there is none.
-  final Widget Function(Widget? input) face;
+  /// its place, or null when there is none, and the chip the keyboard is on.
+  final Widget Function(Widget? input, {int? aimed}) face;
 
   /// How many choices there are.
   final int count;
@@ -440,8 +452,9 @@ class _DropdownField extends HookWidget {
   final String? searchHint;
   final TextStyle? textStyle;
 
-  /// Takes out the last choice while nothing is typed.
-  final VoidCallback? onErase;
+  /// How many chosen chips stand before the search and can be taken out.
+  final int chips;
+  final ValueChanged<int>? onTakeOut;
   final String? semanticLabel;
   final String? semanticHint;
   final String? semanticValue;
@@ -466,7 +479,13 @@ class _DropdownField extends HookWidget {
     final writes = searchable ?? (!usesTouch || count > ChoiceMenu.glance);
     search.writes = writes;
     final focused = useState(false);
-    final held = useRef(false);
+    // The cursor walks on from the start of the text over the chips.
+    final aim = useState<int?>(null);
+    int? aimedNow() => switch (aim.value) {
+      final at? when open && at < chips => at,
+      _ => null,
+    };
+    final aimed = aimedNow();
     final still = MediaQuery.disableAnimationsOf(context);
     final field = useMemoized(GlobalKey.new);
     // The list is as wide as the field, which has no size while it builds.
@@ -486,6 +505,7 @@ class _DropdownField extends HookWidget {
     useEffect(() {
       if (!open) return null;
       search.query.clear();
+      aim.value = null;
       final keyboard = writes ? typing : node;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) keyboard.requestFocus();
@@ -513,6 +533,61 @@ class _DropdownField extends HookWidget {
       WidgetsBinding.instance.addPostFrameCallback((_) => popup.close());
       return null;
     }, [enabled]);
+
+    useEffect(() {
+      var text = search.query.text;
+      void typed() {
+        if (search.query.text != text) aim.value = null;
+        text = search.query.text;
+      }
+
+      search.query.addListener(typed);
+      return () => search.query.removeListener(typed);
+    }, [search]);
+
+    /// Walks over the chips with [event]. False when it is not about them.
+    bool walk(KeyEvent event) {
+      // Keys may come faster than frames.
+      final aimed = aimedNow();
+      if (!writes || event is KeyUpEvent) return false;
+      if (HeldCommands.biggerSteps.isHeld) return false;
+      final forward = switch (FieldCommands.changeValue.read(event)?.argument) {
+        TraversalDirection.left => false,
+        TraversalDirection.right => true,
+        final Object? other => () {
+          // On to the list, so the chips let go.
+          if (other != null) aim.value = null;
+          return null;
+        }(),
+      };
+      if (forward == null) return false;
+      if (aimed == null) {
+        final cursor = search.query.selection;
+        if (forward || chips == 0) return false;
+        if (!cursor.isCollapsed || cursor.baseOffset > 0) return false;
+        aim.value = chips - 1;
+      } else if (forward) {
+        aim.value = aimed + 1 < chips ? aimed + 1 : null;
+      } else {
+        aim.value = max(0, aimed - 1);
+      }
+      return true;
+    }
+
+    /// Takes out a chip with [event]. False when it is not about them.
+    ///
+    /// Read as a key and not as a text intent, which a browser never sends.
+    bool erase(KeyEvent event) {
+      final aimed = aimedNow();
+      if (!writes || event is KeyUpEvent) return false;
+      if (aimed == null && search.query.text.isNotEmpty) return false;
+      if (FieldCommands.eraseBefore.read(event) == null) return false;
+      // Holding the key that empties the search must not go on to the chips.
+      if (chips == 0 || event is KeyRepeatEvent) return true;
+      onTakeOut?.call(aimed ?? chips - 1);
+      aim.value = aimed == null || chips == 1 ? null : max(0, aimed - 1);
+      return true;
+    }
 
     void close() => popup.close();
     void leave({required bool forward}) {
@@ -564,31 +639,24 @@ class _DropdownField extends HookWidget {
 
     final valueStyle = Theme.of(context).textTheme.bodyMedium!.merge(textStyle);
     final input = open && writes
-        ? Actions(
-            actions: {
-              DeleteCharacterIntent: _EraseAction(
-                query: search.query,
-                held: () => held.value,
-                onErase: onErase,
+        ? TextField(
+            controller: search.query,
+            focusNode: typing,
+            showCursor: aimed == null,
+            onTap: () => aim.value = null,
+            style: valueStyle,
+            cursorColor: colors.focusRing,
+            decoration: InputDecoration(
+              isCollapsed: true,
+              contentPadding: EdgeInsets.zero,
+              filled: false,
+              hintText: searchHint ?? "Search",
+              hintStyle: valueStyle.copyWith(
+                color: colors.contentSecondary.withValues(alpha: 0.75),
               ),
-            },
-            child: TextField(
-              controller: search.query,
-              focusNode: typing,
-              style: valueStyle,
-              cursorColor: colors.focusRing,
-              decoration: InputDecoration(
-                isCollapsed: true,
-                contentPadding: EdgeInsets.zero,
-                filled: false,
-                hintText: searchHint ?? "Search",
-                hintStyle: valueStyle.copyWith(
-                  color: colors.contentSecondary.withValues(alpha: 0.75),
-                ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
             ),
           )
         : null;
@@ -637,7 +705,7 @@ class _DropdownField extends HookWidget {
                             ? context.spacing.space1
                             : context.spacing.space2,
                       ),
-                  child: face(input),
+                  child: face(input, aimed: aimed),
                 ),
               ),
               ?look.trailing,
@@ -699,9 +767,11 @@ class _DropdownField extends HookWidget {
                   includeSemantics: false,
                   onKeyEvent: (_, event) {
                     if (!open) return KeyEventResult.ignored;
-                    held.value = event is KeyRepeatEvent;
                     if (NavigationCommands.dismiss.read(event) != null) {
                       if (event is KeyDownEvent) close();
+                      return KeyEventResult.handled;
+                    }
+                    if (walk(event) || erase(event)) {
                       return KeyEventResult.handled;
                     }
                     return search.read(event);
@@ -750,30 +820,5 @@ class _DropdownField extends HookWidget {
         ],
       ),
     );
-  }
-}
-
-/// Deletes what is typed, and the last choice once nothing is.
-class _EraseAction extends Action<DeleteCharacterIntent> {
-  _EraseAction({
-    required this.query,
-    required this.held,
-    required this.onErase,
-  });
-
-  final TextEditingController query;
-
-  /// Whether the key repeats. Holding the key that empties the search must not
-  /// go on through the choices.
-  final bool Function() held;
-  final VoidCallback? onErase;
-
-  @override
-  void invoke(DeleteCharacterIntent intent) {
-    if (query.text.isNotEmpty || intent.forward) {
-      callingAction?.invoke(intent);
-    } else if (!held()) {
-      onErase?.call();
-    }
   }
 }

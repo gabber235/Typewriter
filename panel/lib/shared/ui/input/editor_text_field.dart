@@ -63,7 +63,8 @@ class EditorTextField extends HookWidget {
   /// widget's build method.
   final String? text;
 
-  /// Validates the text field's input.
+  /// Says what is wrong with the text, or null. A [Form] around the field asks
+  /// too; without one the field tells it itself, see [Complaint].
   final FormFieldValidator<String>? validator;
 
   /// Called any time the text changes.
@@ -286,6 +287,7 @@ class EditorTextField extends HookWidget {
         child: _FormValue(
           controller: controller,
           validator: validator,
+          focusNode: focusNode,
           onError: (message) => invalid.value = message,
           child: TextField(
             statesController: states,
@@ -343,17 +345,19 @@ class EditorTextField extends HookWidget {
   }
 }
 
-/// Lets a [Form] around the field check its text.
+/// Checks the text of a field, by itself and for a [Form] around it.
 class _FormValue extends HookWidget {
   const _FormValue({
     required this.controller,
     required this.validator,
+    required this.focusNode,
     required this.onError,
     required this.child,
   });
 
   final TextEditingController controller;
   final FormFieldValidator<String>? validator;
+  final FocusNode focusNode;
   final ValueChanged<String?> onError;
   final Widget child;
 
@@ -361,26 +365,36 @@ class _FormValue extends HookWidget {
   Widget build(BuildContext context) {
     final validator = this.validator;
     final reported = useRef<String?>(null);
+    final complaint = useComplaint();
+    final edited = useRef(false);
     final field = useMemoized(GlobalKey<FormFieldState<String>>.new);
     useEffect(() {
-      // A problem disappears as soon as the text no longer has it.
       void changed() {
         final state = field.currentState;
-        if (state == null) return;
-        if (state.value != controller.text) state.didChange(controller.text);
+        if (state == null || state.value == controller.text) return;
+        state.didChange(controller.text);
+        if (!focusNode.hasFocus) return;
+        edited.value = true;
+        complaint.typed(wrong: validator?.call(controller.text) != null);
+        // A problem disappears as soon as the text no longer has it.
         if (state.hasError) state.validate();
       }
 
       controller.addListener(changed);
       return () => controller.removeListener(changed);
-    }, [controller]);
+    }, [controller, focusNode, validator]);
+    useFocusedChange(focusNode, ({required hasFocus}) {
+      // Passing through an empty field is no mistake yet.
+      if (!hasFocus && edited.value) complaint.tell();
+    });
     if (validator == null) return child;
     return FormField<String>(
       key: field,
       initialValue: controller.text,
       validator: (_) => validator(controller.text),
       builder: (state) {
-        final message = state.errorText;
+        final message =
+            state.errorText ?? complaint.shown(validator(controller.text));
         if (message != reported.value) {
           reported.value = message;
           WidgetsBinding.instance.addPostFrameCallback((_) {

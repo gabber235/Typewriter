@@ -442,6 +442,18 @@ abstract final class FieldCommands {
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, control: true)]),
     repeats: false,
   );
+  static const eraseBefore = ModeCommand(
+    mode: CommandMode.typing,
+    id: "erase_before",
+    label: "Erase",
+    description:
+        "Take out the chosen item you are on or right after, or the last digit "
+        "you typed.",
+    keys: FixedKeys([
+      KeyChord(LogicalKeyboardKey.backspace),
+      KeyChord(LogicalKeyboardKey.delete),
+    ]),
+  );
   static const moveEdgeLeft = ItemCommand(
     place: CommandPlace.sidePanel,
     id: "move_edge_left",
@@ -616,6 +628,7 @@ abstract final class FieldCommands {
   static const group = CommandGroup("Side panels, search and fields", [
     suggestFormula,
     explainFormula,
+    eraseBefore,
     moveEdgeLeft,
     moveEdgeRight,
     normalSize,

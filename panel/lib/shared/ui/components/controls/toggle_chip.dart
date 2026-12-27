@@ -34,18 +34,13 @@ class ToggleChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final surface = Surface.colorOf(context);
-    final own = color ?? colors.brand;
-    final fill = selected
-        ? Color.alphaBlend(own.withValues(alpha: 0.26), surface)
-        : Color.alphaBlend(
-            colors.contentPrimary.withValues(alpha: 0.08),
-            surface,
-          );
-    final ink = selected
-        ? own.readableOn(fill, contrast: identityTextContrast)
-        : colors.contentPrimary.withValues(alpha: 0.82);
+    final colors = ButtonPalette.of(
+      context,
+      strength: ButtonStrength.soft,
+      color: selected ? color ?? context.colors.brand : null,
+      available: true,
+    );
+    const radius = 8.0;
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -56,77 +51,62 @@ class ToggleChip extends StatelessWidget {
           focusNode: focusNode,
           tooltip: tooltip,
           onPressed: onChanged == null ? null : () => onChanged!(!selected),
-          builder: (context, touch) => CustomPaint(
-            painter: _ToggleChipPainter(
-              fill: fill,
-              touch: touch,
-              ring: colors.focusRing,
-            ),
-            child: Transform.translate(
-              offset: Offset(0, -1.5 * touch.popped + touch.press),
-              child: Padding(
-                padding:
-                    padding ??
-                    EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: context.spacing.space1,
+          builder: (context, touch) {
+            // Hovering looks exactly like it does on a button.
+            final paint = ButtonPaint(
+              strength: ButtonStrength.soft,
+              colors: colors,
+              radius: radius,
+              hover: touch.reach,
+              press: touch.press,
+              focused: touch.ring,
+            );
+            return CustomPaint(
+              painter: paint.base,
+              child: Transform.translate(
+                offset: Offset(0, paint.travel),
+                child: CustomPaint(
+                  painter: paint.face,
+                  child: Shine(
+                    active: onChanged != null,
+                    color: colors.light,
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(radius),
                     ),
-                child: IconTheme.merge(
-                  data: IconThemeData(size: 14, color: ink),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      ?icon,
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.chipLabel!
-                              .copyWith(color: ink)
-                              .merge(labelStyle),
-                        ),
-                      ),
-                    ],
+                    child: _content(context, colors.content),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
   }
-}
 
-final class _ToggleChipPainter extends CustomPainter {
-  const _ToggleChipPainter({
-    required this.fill,
-    required this.touch,
-    required this.ring,
-  });
-
-  final Color fill;
-  final ControlTouch touch;
-  final Color ring;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shape = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(8),
-    );
-    paintPiece(
-      canvas,
-      shape,
-      color: fill,
-      popped: touch.popped,
-      pressed: touch.press,
-    );
-    if (touch.ring) paintRing(canvas, shape, ring, gap: 2);
-  }
-
-  @override
-  bool shouldRepaint(_ToggleChipPainter old) => true;
+  Widget _content(BuildContext context, Color ink) => Padding(
+    padding:
+        padding ??
+        EdgeInsets.symmetric(horizontal: 10, vertical: context.spacing.space1),
+    child: IconTheme.merge(
+      data: IconThemeData(size: 14, color: ink),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          ?icon,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.chipLabel!
+                  .copyWith(color: ink)
+                  .merge(labelStyle),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }

@@ -26,7 +26,8 @@ class _Valid<T> extends _State {
 /// valid value during invalid drafts.
 ///
 /// [deserialize] and [serialize] define the representation boundary. Invalid
-/// input is shown locally and is not sent to [onChanged]. Set [mixed] when
+/// input is explained locally, once a [Complaint] allows it, and is not sent to
+/// [onChanged]. Set [mixed] when
 /// selected owners have differing values; a null value without mixed is empty.
 /// The first valid edit of a mixed selection replaces the
 /// selected values. Supply [onCleared] to allow empty text to remove the value.
@@ -187,6 +188,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
     final focus =
         inputFieldController?.inputFocusNode ?? focusNode ?? fallbackFocus;
     final state = useState<_State>(_initial);
+    final complaint = useComplaint();
     final focused = useState(focus.hasFocus);
     useFocusedChange(focus, ({required hasFocus}) {
       focused.value = hasFocus;
@@ -219,12 +221,13 @@ class ValidatedTextField<T> extends HookConsumerWidget {
 
     useEffect(() {
       state.value = _initial;
+      complaint.forget();
       return null;
     }, [focus, if (ownEcho) null else formattedValue]);
 
-    final validationMessage = state.value is _Invalid
-        ? (state.value as _Invalid).message
-        : null;
+    final validationMessage = complaint.shown(
+      state.value.cast<_Invalid>()?.message,
+    );
     final currentReporter = useRef(onValidationChanged)
       ..value = onValidationChanged;
     useEffect(() {
@@ -238,12 +241,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
     }, [validationMessage, validationIdentity]);
 
     useFocusedChange(focus, ({required hasFocus}) {
-      if (!hasFocus && !keepErrorVisibleWhenUnfocused) {
-        state.value = _initial;
-        return;
-      }
-
-      if (hasFocus) state.value = _initial;
+      if (!hasFocus && !keepErrorVisibleWhenUnfocused) state.value = _initial;
     }, [formattedValue]);
 
     final base = mixed ? look.forMixedValue : look;
@@ -255,7 +253,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
           ? explain?.call(current) ?? base.help
           : base.help,
       error: showValidationMessage
-          ? state.value.cast<_Invalid>()?.message ?? base.error
+          ? validationMessage ?? base.error
           : base.error,
     );
 
@@ -286,10 +284,12 @@ class ValidatedTextField<T> extends HookConsumerWidget {
       onChanged: (value) {
         if (_clears(value)) {
           state.value = _initial;
+          complaint.typed(wrong: false);
           onCleared!();
           return;
         }
         final object = _updateState(value, state);
+        complaint.typed(wrong: state.value is _Invalid);
         if (object != null) {
           ownValue.value = object;
           hasOwnValue.value = true;
@@ -300,6 +300,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
       onDone: (value) {
         if (keepErrorVisibleWhenUnfocused) {
           final object = _updateState(value, state);
+          complaint.tell();
           if (object != null) onDone?.call(object);
         }
         onInputBlur?.call();
@@ -308,6 +309,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
       onCommittedDone: onCommittedDone,
       onSubmitted: (value) {
         final object = _updateState(value, state);
+        complaint.tell();
         if (object != null) onSubmitted?.call(object);
       },
       onInputFocus: onInputFocus,

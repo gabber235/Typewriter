@@ -122,6 +122,7 @@ Widget sliderUseCase(BuildContext context) => _Column(
         semanticLabel: "Volume",
         value: volume.value,
         display: (value) => "${(value * 100).round()}%",
+        typedUnit: 0.01,
         onChanged: (value) => volume.value = value,
       ),
       const SizedBox(height: 12),

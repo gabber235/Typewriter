@@ -44,7 +44,7 @@ enum _Generation {
 @widgetbook.UseCase(
   name: "Secret field",
   type: SecretField,
-  path: "Building blocks/Text fields",
+  path: "Organization/Joining",
 )
 Widget secretFieldUseCase(BuildContext context) {
   final generation = context.knobs.object.dropdown(

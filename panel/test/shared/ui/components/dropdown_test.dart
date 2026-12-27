@@ -65,6 +65,51 @@ void main() {
     expect(panel.focused, "Next control");
   });
 
+  testWidgets("the arrows walk over the chosen chips to take one out", (
+    tester,
+  ) async {
+    var chosen = ["Owner", "Admin", "Writer"];
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 420,
+        child: StatefulBuilder(
+          builder: (context, setState) => MultiDropdown<String>(
+            selected: chosen,
+            choices: [
+              for (final role in ["Owner", "Admin", "Writer", "Guest"])
+                Choice(value: role, label: role),
+            ],
+            onChanged: (roles) => setState(() => chosen = roles),
+          ),
+        ),
+      ),
+    );
+    String? aimed() => tester
+        .widgetList<PickedChip>(find.byType(PickedChip))
+        .where((chip) => chip.aimed)
+        .firstOrNull
+        ?.label;
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.press(LogicalKeyboardKey.enter);
+
+    await panel.press(LogicalKeyboardKey.arrowLeft);
+    expect(aimed(), "Writer");
+    await panel.press(LogicalKeyboardKey.arrowLeft);
+    expect(aimed(), "Admin");
+    await panel.press(LogicalKeyboardKey.backspace);
+    expect(chosen, ["Owner", "Writer"]);
+    expect(aimed(), "Owner");
+    await panel.press(LogicalKeyboardKey.arrowRight);
+    await panel.press(LogicalKeyboardKey.arrowRight);
+    expect(aimed(), isNull, reason: "back in the search");
+
+    await panel.press(LogicalKeyboardKey.arrowLeft);
+    await tester.enterText(find.byType(EditableText), "g");
+    await tester.pump();
+    expect(aimed(), isNull, reason: "typing goes on in the search");
+    expect(chosen, ["Owner", "Writer"]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets("a long list is searched by typing", (tester) async {
     final chosen = <String>[];
     final panel = await tester.showComponent(

@@ -121,6 +121,7 @@ void main() {
         ),
       );
       await tester.enterText(find.bySemanticsLabel("Amount"), "invalid");
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
 
       Color? painted(String text) => tester.paragraphOf(text).text.style?.color;

@@ -4,7 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// The knob lies flat in its groove and pops out a little once a person reaches
 /// it. The arrow keys along the slider change the value, with Shift in bigger
-/// steps, and the other two arrows go on to the next control.
+/// steps, and the other two arrows go on to the next control. A person can also
+/// type the number: the knob follows every digit.
 class Slider extends HookWidget {
   const Slider({
     required this.value,
@@ -15,6 +16,7 @@ class Slider extends HookWidget {
     this.divisions,
     this.axis = Axis.horizontal,
     this.display,
+    this.typedUnit = 1,
     this.showTicks = true,
     this.showBubble = true,
     this.jumps = true,
@@ -47,6 +49,9 @@ class Slider extends HookWidget {
 
   /// Writes a value the way a person should read it.
   final String Function(double value)? display;
+
+  /// What a typed one stands for, such as 0.01 where [display] writes percents.
+  final double typedUnit;
   final bool showTicks;
 
   /// Whether the value stands above the knob while it moves.
@@ -109,6 +114,15 @@ class Slider extends HookWidget {
           () => nudgeEnd.value?.cancel(),
       const [],
     );
+    // What a person is typing, and the value from before they began.
+    final typed = useState("");
+    final before = useRef(value);
+    final typedEnd = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => typedEnd.value?.cancel(),
+      const [],
+    );
     final available = onChanged != null;
     final ownNode = useFocusNode(debugLabel: "Slider");
     final node = focusNode ?? ownNode;
@@ -125,7 +139,9 @@ class Slider extends HookWidget {
       damping: 70,
     );
     final bubble = useSpringTo(
-      showBubble && (held.value || nudged.value) ? 1 : 0,
+      typed.value.isNotEmpty || showBubble && (held.value || nudged.value)
+          ? 1
+          : 0,
       still: still,
       stiffness: 1200,
       damping: 60,
@@ -145,7 +161,54 @@ class Slider extends HookWidget {
       if (settled != value) onChanged?.call(settled);
     }
 
+    void finishTyping() {
+      typedEnd.value?.cancel();
+      if (typed.value.isEmpty) return;
+      typed.value = "";
+      onChangeEnd?.call(last.value);
+    }
+
+    void type(String next) {
+      if (typed.value.isEmpty) before.value = value;
+      typed.value = next;
+      typedEnd.value?.cancel();
+      typedEnd.value = Timer(_typingPause, () {
+        if (context.mounted) finishTyping();
+      });
+      final number = double.tryParse(next.replaceAll(",", "."));
+      set(number == null ? before.value : number * typedUnit);
+    }
+
+    /// Reads [event] as part of a number. False when it is something else.
+    bool readTyped(KeyEvent event) {
+      final now = typed.value;
+      if (now.isNotEmpty) {
+        if (NavigationCommands.dismiss.read(event) != null) {
+          set(before.value);
+          finishTyping();
+          return true;
+        }
+        if (ItemCommands.activate.read(event) != null) {
+          finishTyping();
+          return true;
+        }
+        if (FieldCommands.eraseBefore.read(event) != null) {
+          type(now.substring(0, now.length - 1));
+          return true;
+        }
+      }
+      if (HeldKey.primary.isHeld) return false;
+      final character = event.character ?? "";
+      final next = "$now$character";
+      final fits =
+          character.isNotEmpty &&
+          RegExp(minimum < 0 ? _signedNumber : _number).hasMatch(next);
+      if (fits) type(next);
+      return fits;
+    }
+
     void nudge(double by) {
+      finishTyping();
       set(value + by);
       onChangeEnd?.call(last.value);
       nudged.value = true;
@@ -172,6 +235,7 @@ class Slider extends HookWidget {
     void start(Offset position) {
       // The arrow keys go on from where the pointer put the knob.
       node.requestFocus();
+      finishTyping();
       last.value = value;
       final share = along(position);
       final length =
@@ -200,6 +264,7 @@ class Slider extends HookWidget {
 
     KeyEventResult key(FocusNode node, KeyEvent event) {
       if (!available || event is KeyUpEvent) return KeyEventResult.ignored;
+      if (readTyped(event)) return KeyEventResult.handled;
       final direction = FieldCommands.changeValue.read(event)?.argument;
       final leftToRight = Directionality.of(context) == TextDirection.ltr;
       final by = switch ((axis, direction)) {
@@ -260,7 +325,7 @@ class Slider extends HookWidget {
           ring: colors.focusRing,
           bubble: bubble.value,
           bubbleFill: colors.surfaceEmphasized,
-          text: _text(value),
+          text: typed.value.isEmpty ? _text(value) : typed.value,
           textStyle: Theme.of(context).textTheme.labelMedium!
               .copyWith(color: colors.contentPrimary),
         ),
@@ -287,6 +352,9 @@ class Slider extends HookWidget {
           focusNode: node,
           onShowHoverHighlight: (on) => hovered.value = on,
           onShowFocusHighlight: (on) => focused.value = on,
+          onFocusChange: (has) {
+            if (!has) finishTyping();
+          },
           mouseCursor: available
               ? SystemMouseCursors.click
               : SystemMouseCursors.basic,
@@ -322,6 +390,11 @@ class Slider extends HookWidget {
   }
 
   static const _bigger = 10;
+
+  /// A digit after this starts a new number.
+  static const _typingPause = Duration(milliseconds: 1400);
+  static const _number = r"^\d*[.,]?\d*$";
+  static const _signedNumber = r"^-?\d*[.,]?\d*$";
 }
 
 final class _SliderPainter extends CustomPainter {

@@ -151,32 +151,27 @@ final class _RadioPainter extends CustomPainter {
       ),
       Radius.circular(diameter / 2),
     );
-    final amount = clampDouble(filled, 0, 1);
-    final shape = round(size.width);
-    paintWell(
-      canvas,
-      shape,
-      colors: WellColors(
-        fill: Color.lerp(well.fill, color, amount)!,
-        shade: Color.lerp(
-          well.shade,
-          Color.lerp(color, Colors.black, 0.38),
-          amount,
-        )!,
-        light: well.light,
-      ),
-      sunk: max(touch.reach, amount),
-      depth: 2,
-    );
-    if (amount > 0) {
-      paintPiece(
+    final hole = round(size.width);
+    paintWell(canvas, hole, colors: well, sunk: touch.reach, depth: 2);
+    var lift = 0.0;
+    if (filled > 0) {
+      // The whole disc is the piece that pops out, and its dot rides along.
+      final diameter = size.width * filled * (1 + 0.12 * touch.popped);
+      lift = paintPiece(
         canvas,
-        round(size.width * 0.46 * filled),
-        color: Colors.white,
+        round(diameter),
+        color: color,
         popped: touch.popped,
+        pressed: touch.press,
+      );
+      canvas.drawRRect(
+        round(diameter * 0.44).shift(Offset(0, lift)),
+        Paint()..color = Colors.white,
       );
     }
-    if (touch.ring) paintRing(canvas, shape, ring, gap: 3);
+    if (touch.ring) {
+      paintRing(canvas, hole.shift(Offset(0, lift)), ring, gap: 4);
+    }
   }
 
   @override
