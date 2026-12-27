@@ -129,6 +129,10 @@ private fun DataValue.portable(depth: Int): DataValue {
             apply { value.requireValid() }
         }
 
+        is DataValue.ValueLocationWrapper -> {
+            apply { value.requireValid() }
+        }
+
         else -> {
             throw IllegalArgumentException("Unknown value variant.")
         }

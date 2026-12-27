@@ -14,8 +14,8 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
  * Replaces the ordinary main inputs with common and declared target source sets. Common output and explicit
  * included parts are visible during target compilation; engine, capability and plugin API dependencies remain
  * compile only, and a plugin's API reaches only the parts that use it and the parts that include them.
- * Each part receives its own KSP origin context, tests see every part, and the final thin JAR rejects duplicate
- * resources except the provider indexes, which it merges into one.
+ * Each part receives its own KSP origin context, tests see every part with its dependencies as [configureExtensionTests]
+ * describes, and the final thin JAR rejects duplicate resources except the provider indexes, which it merges into one.
  */
 internal fun Project.configureExtensionProject(declaration: DeclaredArtifact) {
     configureArtifactVersion(declaration)
@@ -92,11 +92,7 @@ internal fun Project.configureExtensionProject(declaration: DeclaredArtifact) {
         created.keys.associate { sourcePart -> "ksp${sourcePart.capitalized()}Kotlin" to sourcePart },
     )
 
-    val test = sourceSets.getByName(SourceSet.TEST_SOURCE_SET_NAME)
-    created.values.forEach { sourceSet ->
-        test.compileClasspath += sourceSet.output
-        test.runtimeClasspath += sourceSet.output
-    }
+    configureExtensionTests(sourceSets.getByName(SourceSet.TEST_SOURCE_SET_NAME), created.values, relationships)
 
     tasks.register("typewriterSourceSets") { task ->
         task.group = "typewriter"
@@ -121,6 +117,41 @@ internal fun Project.configureExtensionProject(declaration: DeclaredArtifact) {
             copy.into(GENERATED_PROVIDER_INDEX_PATH.substringBeforeLast('/'))
             copy.rename { GENERATED_PROVIDER_INDEX_PATH.substringAfterLast('/') }
         }
+    }
+}
+
+/**
+ * Gives the tests every part's output and what the parts declare: engine core, the extension API, the engines and
+ * capabilities they target, and their own implementation and runtime only dependencies. An engine loads a part next to
+ * these, so a test needs them at runtime too, although the parts only compile against them.
+ *
+ * What a part adds to its own compile only bucket and the APIs of its plugins stay out. The server provides those, and
+ * they may need a newer JVM than the tests run on, as Paper's API does. A test that needs one declares it itself.
+ */
+private fun Project.configureExtensionTests(
+    test: SourceSet,
+    parts: Collection<SourceSet>,
+    relationships: List<ConfiguredRelationship>,
+) {
+    parts.forEach { part ->
+        test.compileClasspath += part.output
+        test.runtimeClasspath += part.output
+    }
+    // A hosted engine also bundles core and its capabilities. Load their own jars first so discovery reads each
+    // declaration from its owner, even when several engines bundle the same capability.
+    val (engines, capabilities) = relationships.partition { it.expectedKind == ArtifactKind.ENGINE }
+    engines.forEach { engine ->
+        test.compileClasspath += engine.configuration
+        test.runtimeClasspath += engine.configuration
+    }
+    configurations.named(test.implementationConfigurationName) { configuration ->
+        configuration.extendsFrom(configurations.getByName(ENGINE_CORE_CONFIGURATION))
+        configuration.extendsFrom(configurations.getByName(EXTENSION_API_CONFIGURATION))
+        capabilities.forEach { configuration.extendsFrom(it.configuration) }
+        parts.forEach { configuration.extendsFrom(configurations.getByName(it.implementationConfigurationName)) }
+    }
+    configurations.named(test.runtimeOnlyConfigurationName) { configuration ->
+        parts.forEach { configuration.extendsFrom(configurations.getByName(it.runtimeOnlyConfigurationName)) }
     }
 }
 

@@ -20,6 +20,7 @@ import com.typewritermc.time.Recurrence
     com.typewritermc.live.DecidesLive::class,
     com.typewritermc.live.WatchedEntry::class,
     com.typewritermc.stored.Stored::class,
+    com.typewritermc.stored.ServerReport::class,
     com.typewritermc.stored.StoredCall::class,
     com.typewritermc.stored.Write::class,
     com.typewritermc.stored.GuardedWrite::class,

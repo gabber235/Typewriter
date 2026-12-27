@@ -107,7 +107,23 @@ data class CatalogContributions(
     val dynamics: List<OwnedDynamic> = emptyList(),
     val formulas: List<OwnedFormulaFunction> = emptyList(),
     val configurationUses: List<OwnedConfigurationUse> = emptyList(),
-)
+) {
+    operator fun plus(other: CatalogContributions): CatalogContributions =
+        CatalogContributions(
+            declarations = declarations + other.declarations,
+            relations = relations + other.relations,
+            endpointBindings = endpointBindings + other.endpointBindings,
+            configurations = configurations + other.configurations,
+            presentations = presentations + other.presentations,
+            nativeBindings = nativeBindings + other.nativeBindings,
+            checks = checks + other.checks,
+            operations = operations + other.operations,
+            displays = displays + other.displays,
+            dynamics = dynamics + other.dynamics,
+            formulas = formulas + other.formulas,
+            configurationUses = configurationUses + other.configurationUses,
+        )
+}
 
 internal class ImmutableOwnedProviderRegistry(
     private val ownedConfigurations: List<OwnedConfiguration>,

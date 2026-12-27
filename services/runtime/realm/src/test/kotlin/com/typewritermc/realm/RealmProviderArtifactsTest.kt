@@ -28,6 +28,7 @@ import com.typewritermc.imprint.ArtifactVersion
 import com.typewritermc.imprint.CommonExtensionSourcePart
 import com.typewritermc.imprint.EngineExtensionSourcePart
 import com.typewritermc.imprint.ExtensionManifest
+import com.typewritermc.imprint.PluginRequirement
 import com.typewritermc.imprint.RealmManifest
 import com.typewritermc.imprint.ResolvedArtifact
 import com.typewritermc.imprint.VersionConstraint
@@ -75,17 +76,49 @@ val RealmProviderArtifactsTest by testSuite {
         SourcePartDisposition.Eligible(setOf(RuntimePlacement.PRIMARY_ENGINE)),
         SourcePartDisposition.Ineligible(listOf("No local engine is available.")),
     ).forEach { disposition ->
-        test("Realm accepts only the common source part of an extension whose common part is $disposition") {
+        test("Realm accepts only the common source part of an extension without capability parts whose common part is $disposition") {
             val extension = extensionPackage(disposition)
 
             extension.artifacts.single { it.artifact == EXTENSION }.acceptedSourceParts shouldBe setOf("common")
         }
     }
 
+    // Whoever adds an entry on the Realm needs its type, also when only another host runs the engine.
+    test("Realm accepts the source parts whose capabilities an engine of the deployment bundles, unless they need a plugin") {
+        val extension =
+            extensionPackage(
+                capabilityParts =
+                    listOf(
+                        capabilityPart("movement"),
+                        capabilityPart("travel", includes = listOf("movement")),
+                        capabilityPart("magic", needs = ArtifactId("fixture:absent")),
+                        capabilityPart("spells", includes = listOf("magic")),
+                        capabilityPart("economy", plugins = listOf(PluginRequirement("Vault"))),
+                    ),
+                engine = engineWithCapability(),
+            )
+
+        extension.artifacts.single { it.artifact == EXTENSION }.acceptedSourceParts shouldBe setOf("common", "movement", "travel")
+    }
+
+    test("Realm leaves out a capability source part when no engine of the deployment bundles the capability") {
+        val extension = extensionPackage(capabilityParts = listOf(capabilityPart("movement")))
+
+        extension.artifacts.single { it.artifact == EXTENSION }.acceptedSourceParts shouldBe setOf("common")
+    }
+
     test("Realm never constructs providers of an engine targeted source part") {
         extensionPackage().load { deployment ->
             deployment.providers.contributions.declarations
                 .map { it.origin.artifact to it.origin.sourcePart } shouldBe listOf(EXTENSION to "common")
+        }
+    }
+
+    test("Realm reads what an engine and its capabilities declare, and builds the capabilities' parts but none of the engine's own") {
+        enginePackage().load { deployment ->
+            deployment.providers.contributions.declarations
+                .map { it.definition.id } shouldBe listOf(RealmProviderFixture.type)
+            deployment.providers.engineParts.map { it.type.simpleName } shouldBe listOf("CapabilityPart")
         }
     }
 

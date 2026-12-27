@@ -441,31 +441,84 @@ final class _InspectorField extends HookWidget {
     Future<EditStageResult> Function(skir.ConfigurationChange) change,
   ) async {
     // A shared formula would bind inherited to a different source here.
-    final initial =
-        field.layers.firstWhereOrNull(
-          (layer) =>
-              section.local != null && layer.at?.resource == section.local,
-        ) ??
-        (field.canPin ? field.layers.firstOrNull : null);
+    final own = field.layers.firstWhereOrNull(
+      (layer) => section.local != null && layer.at?.resource == section.local,
+    );
+    final initial = own ?? (field.canPin ? field.layers.firstOrNull : null);
     final draft = OperationInputDraft(
       catalog: binding.document.catalog,
       type: field.type,
       value: initial?.value ?? skir.DataValue.unfilled,
     );
-    final host = draft.createHost(
-      capabilities: PortablePresentationCapabilities(
-        prepareValue: commands.prepareValue,
-        watchSearch: commands.watchSearch,
-        openResource: openResource,
+    // A server fills the override itself. Without one there is nothing saved
+    // here to fill, and a shared source is never filled from this field.
+    final followed = switch (own?.at) {
+      final at? => FollowedDraft(
+        editing: binding.workspace,
+        draft: draft,
+        at: at,
       ),
+      null => null,
+    };
+    final capabilities = PortablePresentationCapabilities(
+      prepareValue: commands.prepareValue,
+      watchSearch: commands.watchSearch,
+      openResource: openResource,
+    );
+    final host = draft.createHost(
+      savedAt: own?.at,
+      reported: (type) => RealmReportedRows(
+        editing: binding.workspace,
+        read: commands.readCollection,
+        type: type,
+      ),
+      capabilities: capabilities,
     );
     try {
       await showDialog<void>(
         context: context,
-        builder: (dialog) => HookBuilder(
-          builder: (_) {
+        builder: (dialog) => HookConsumer(
+          builder: (editor, ref, _) {
             final sending = useState(false);
+            final filling = useState(false);
             final error = useState<String?>(null);
+            final scope = ref.watch(selectedAuthoringScopeProvider);
+            final engines = scope == null
+                ? null
+                : EngineActions.watch(editor, ref, scope);
+            final availabilityOf = useMemoized(() => engines?.availabilityOf, [
+              engines?.events,
+              engines?.destination,
+            ]);
+            Future<PortablePresentationWriteResult> fill(
+              skir.DataValue event,
+              skir.ValueLocation into,
+            ) async {
+              error.value = null;
+              if (followed == null || !followed.showsSaved) {
+                return PortablePresentationWriteResult.rejected([
+                  PortablePresentationDiagnostic(
+                    code: "override_changed",
+                    message:
+                        "This value is not the saved one. Set the override and "
+                        "save it first, or cancel",
+                    severity: skir.DiagnosticSeverity.error,
+                  ),
+                ]);
+              }
+              filling.value = true;
+              try {
+                return await engines!.fill(event, into);
+              } finally {
+                if (editor.mounted) filling.value = false;
+              }
+            }
+
+            host.capabilities = capabilities.copyWith(
+              emitEvent: engines?.emit,
+              fillField: engines == null ? null : fill,
+              watchEvent: availabilityOf,
+            );
             return PopScope(
               canPop: !sending.value,
               child: AlertDialog(
@@ -481,7 +534,12 @@ final class _InspectorField extends HookWidget {
                           absorbing: sending.value,
                           child: ExcludeFocus(
                             excluding: sending.value,
-                            child: PortablePresentationRenderer(host: host),
+                            child: PortablePresentationRenderer(
+                              host: host,
+                              hostContext:
+                                  engines?.hostContext() ?? HostContext.empty,
+                              onStatus: (message) => error.value = message,
+                            ),
                           ),
                         ),
                         if (error.value case final message?) Text(message),
@@ -497,7 +555,7 @@ final class _InspectorField extends HookWidget {
                     child: const Text("Cancel"),
                   ),
                   FilledButton(
-                    onPressed: sending.value
+                    onPressed: sending.value || filling.value
                         ? null
                         : () async {
                             if (!context.mounted) {
@@ -525,6 +583,7 @@ final class _InspectorField extends HookWidget {
         ),
       );
     } finally {
+      followed?.dispose();
       host.dispose();
       draft.dispose();
     }

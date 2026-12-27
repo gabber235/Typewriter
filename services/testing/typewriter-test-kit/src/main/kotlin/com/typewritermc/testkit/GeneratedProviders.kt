@@ -34,6 +34,6 @@ fun generatedTypeCatalog(generation: String): DefaultCheckedCatalog =
         CatalogGeneration(value = generation),
         StandardTypes.definitions +
             generatedProviders<GeneratedTypeProvider>(GeneratedProviderKind.Type)
-                .map(GeneratedTypeProvider::definition)
+                .flatMap { it.cases + it.definition }
                 .distinctBy(TypeDefinition::id),
     )

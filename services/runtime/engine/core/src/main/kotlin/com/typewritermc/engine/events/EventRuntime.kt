@@ -1,5 +1,6 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.delivery.Delivery
 import com.typewritermc.engine.delivery.EngineDelivery
@@ -48,6 +49,7 @@ import com.typewritermc.events.Event
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.EventShape
+import com.typewritermc.events.FieldFiller
 import com.typewritermc.events.HandlerPlan
 import com.typewritermc.events.HasChat
 import com.typewritermc.events.LiveWriter
@@ -82,6 +84,8 @@ import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.RunRefused
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
@@ -112,6 +116,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.coroutines.EmptyCoroutineContext
@@ -302,7 +307,8 @@ class EventRuntime(
                     id: OccurrenceId,
                     event: Event,
                     origin: Origin?,
-                ) = this@EventRuntime.observed(id, event, origin)
+                    source: EngineId,
+                ) = this@EventRuntime.observed(id, event, origin, source)
             },
             producers.declarations,
         )
@@ -610,11 +616,23 @@ class EventRuntime(
      */
     private fun startHere(event: Event) = emit(event, Lineage(here = subjectOf(event)))
 
-    /** What a chain about [event] carries when it starts: the event, and which happening of it was [raised]. */
+    /**
+     * What a chain about [event] carries when it starts: the event, which happening of it was [raised], and [from] where it
+     * came when another engine raised it. The event is also the `event` that the rules on it read, which the steps behind
+     * them do not have.
+     */
     private fun occurring(
         event: Event,
         raised: OccurrenceEvidence,
-    ): Context = Context.EMPTY.with(event).with(raised.id)
+        from: EventOrigin? = null,
+    ): Context {
+        val here =
+            Context.EMPTY
+                .with(event)
+                .with(raised.id)
+                .withInput(EVENT, event)
+        return if (from == null) here else here.with(from)
+    }
 
     /** As [startHere], without waiting for a tick: [rechecks] finds a change of a live value after the tick it is about. */
     private fun tellNow(event: Event) {
@@ -797,12 +815,14 @@ class EventRuntime(
         lineage: Lineage,
         received: OccurrenceEvidence,
     ): Delivered {
-        val handling = handling(event, lineage, received)
+        // A delivery proves the service that sent it and not which engine that is, so what it came from stays unknown.
+        val from = if (evidence.raisedHere(received.id)) null else EventOrigin(null)
+        val handling = handling(event, lineage, received, occurring(event, received, from))
         if (handling == null) {
             received.record(EvidenceStep.Dropped, EvidenceReasons.PUBLICATION_REPLACED)
             return PUBLICATION_CHANGED
         }
-        val report = Report()
+        val report = Report(checkNotNull(delivery) { "Only a delivered event has a sender to report to." })
         val decision = decideOn(event, handling, report)
         wrote(decision.outcome)
         after(handling, decision, lineage, report)
@@ -810,7 +830,11 @@ class EventRuntime(
     }
 
     /** What the rules of one delivered occurrence did, for its sender. */
-    private class Report {
+    private class Report(
+        private val delivery: EngineDelivery,
+    ) : FieldFiller {
+        private val given = AtomicReference<Delivered?>(null)
+
         /** Whether a rule was started, so it may have had an effect. */
         @Volatile
         var began = false
@@ -827,9 +851,19 @@ class EventRuntime(
                 outcome is Outcome.Denied -> Delivered.Denied(outcome.reason)
                 replaced -> if (began) PUBLICATION_REPLACED else PUBLICATION_CHANGED
                 failed -> Delivered.Failed(EventReason("rule_failed", "A rule failed on the event."))
-                began -> Delivered.Done
+                began -> given.get() ?: Delivered.Done
                 else -> Delivered.NotHandled
             }
+
+        override fun fill(
+            into: BoundPath<*>,
+            value: Any?,
+        ) = answer(delivery.filled(into, value))
+
+        override fun unavailable(reason: EventReason) = answer(Delivered.Unavailable(reason))
+
+        private fun answer(answer: Delivered) =
+            check(given.compareAndSet(null, answer)) { "The field of this event already has its answer." }
     }
 
     private fun <E : Event> sink(): Sink<E> =
@@ -865,13 +899,14 @@ class EventRuntime(
         }
 
     /**
-     * Runs the after handlers here on [event], which a source of another engine raised and allowed, for the connections
+     * Runs the after handlers here on [event], which a source of the engine [source] raised and allowed, for the connections
      * of its subject this engine holds. Its live values and its outcome belong to that engine.
      */
     private fun observed(
         id: OccurrenceId,
         event: Event,
         origin: Origin?,
+        source: EngineId,
     ) {
         val subject = subjectOf(event) ?: return
         val claims = holding.select(subject).orEmpty()
@@ -881,7 +916,8 @@ class EventRuntime(
         val lineage = Lineage(origin = origin, claims = claims)
         chains.start(subject, nameOf(event), evidence = received) {
             if (!holding.stillHolds(claims)) return@start dropped.disconnected(event, subject)
-            after(checkNotNull(handling(event, lineage, received)), Decision(Outcome.Allowed(event), emptyList()), lineage)
+            val context = occurring(event, received, EventOrigin(Engine(source)))
+            after(checkNotNull(handling(event, lineage, received, context)), Decision(Outcome.Allowed(event), emptyList()), lineage)
         }
     }
 
@@ -1000,7 +1036,7 @@ class EventRuntime(
         report: Report? = null,
     ) = withContext(
         ChainEmitter(handling.published, lineage.copy(causes = handling.evidence.asCause()), handling.evidence, handling.context) +
-            (handling.pin ?: EmptyCoroutineContext),
+            (handling.pin ?: EmptyCoroutineContext) + (report ?: EmptyCoroutineContext),
     ) {
         followUps(handling, decision, report)
         val event = decision.outcome.event
@@ -1047,12 +1083,16 @@ class EventRuntime(
             return plan.resolve(runReads().slots + ("subject" to subject))?.single() as? HasChat
         }
 
-        override fun emit(event: Event) = this@EventRuntime.emit(event, lineage)
+        override fun emit(event: Event) {
+            requireNoStep(event)
+            this@EventRuntime.emit(event, lineage)
+        }
 
         override suspend fun send(
             event: Event,
             to: SendTo,
         ): SendResult {
+            requireNoStep(event)
             val delivery =
                 delivery ?: return SendResult.Refused(EventReason("delivery_unavailable", "This engine sends no events."))
             // An event about nobody happens on this engine.
@@ -1065,7 +1105,7 @@ class EventRuntime(
          * listed several times starts that many times.
          */
         suspend fun fire(
-            targets: List<ResourceId>,
+            targets: List<ResourceIdentity<Entry>>,
             context: Context,
             subject: Identity,
         ) {
@@ -1073,12 +1113,12 @@ class EventRuntime(
             val started = lineage.copy(origin = null)
             val occurrence = context.get(OccurrenceId::class) ?: checkNotNull(running.get(OccurrenceId::class))
             val seed = context.get(ChainSeed::class) ?: running.get(ChainSeed::class) ?: ChainSeed.of(occurrence, null, subject)
-            val carried = context.with(occurrence)
+            val carried = context.forNextStep().with(occurrence)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
             targets
                 .mapNotNull { target ->
-                    published.entry(ResourceIdentity<Entry>(target)).also {
-                        if (it == null) skipped(target, EvidenceReasons.ENTRY_NOT_PUBLISHED, subject)
+                    published.entry(target).also {
+                        if (it == null) skipped(target.resource, EvidenceReasons.ENTRY_NOT_PUBLISHED, subject)
                     }
                 }.filter { linked ->
                     graph.await(AppliesTo(linked.id, subject)).also { applies ->
@@ -1090,6 +1130,24 @@ class EventRuntime(
                     val begun = TriggeredEvent(linked.id, linked.entry, subject)
                     start(begun, carried.with(seed.into(linked.id, repeat)), repeat, started, raised(begun, started))
                 }
+        }
+
+        /** A step runs with what the entries before it gave, which an event raised by itself does not bring along. */
+        private fun requireNoStep(event: Event) =
+            require(event !is TriggeredEvent<*>) { "The step ${nameOf(event)} runs through a link into it, never as an event of its own." }
+
+        /** Records that [entry] was refused at [stage]. Why is a text for people, so only the stage is told. */
+        fun refused(
+            entry: ResourceIdentity<*>,
+            stage: RefusalStage,
+            subject: Identity?,
+        ) {
+            val reason =
+                when (stage) {
+                    RefusalStage.Action -> EvidenceReasons.ACTION_REFUSED
+                    RefusalStage.Changes -> EvidenceReasons.CHANGES_REFUSED
+                }
+            evidence.record(EvidenceStep.Refused, reason, entry = entry.resource, subject = subject)
         }
 
         private fun skipped(

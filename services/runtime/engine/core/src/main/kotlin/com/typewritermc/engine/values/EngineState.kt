@@ -1,6 +1,7 @@
 package com.typewritermc.engine.values
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.live.LiveProducers
 import com.typewritermc.engine.live.LiveValue
@@ -12,9 +13,12 @@ import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.engine.stored.covers
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.graph.InputKey
+import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.UntrackedEnvironment
 import com.typewritermc.formula.values.RecordValues
@@ -175,6 +179,31 @@ internal data class PublishedExport(
     override fun read(environment: EngineState): CompiledExport? = environment.content.values?.exports[resource]
 }
 
+/** What chains carry through the applied publication, worked out anew for each one. */
+internal data object ChainsPublished : InputKey<EngineState, PublishedOutputs?> {
+    override fun read(environment: EngineState): PublishedOutputs? = environment.content.values?.outputs
+}
+
+/**
+ * What a formula of [entry] can read of the entries before it. Its answer cuts off, so a publication that changes nothing
+ * here checks no formula of the entry again.
+ */
+private data class OutputsAt(
+    val entry: ResourceId,
+    val changes: Boolean,
+) : Query<EngineState, List<FormulaOutput>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): List<FormulaOutput> = reads.read(ChainsPublished)?.readable(entry, changes).orEmpty()
+}
+
+/** The name of every output [entry] declares, which cuts off as [OutputsAt] does. */
+private data class OutputNamesOf(
+    val entry: ResourceId,
+) : Query<EngineState, Set<String>> {
+    context(reads: QueryReads<EngineState>)
+    override fun compute(): Set<String> = reads.read(ChainsPublished)?.names(entry).orEmpty()
+}
+
 /** The content types the applied publication declares: the catalog every value is read in changes only with them. */
 internal data object ContentTypes : InputKey<EngineState, List<TypeDefinition>> {
     override fun read(environment: EngineState): List<TypeDefinition> =
@@ -214,6 +243,8 @@ private class EngineValueReads(
 
     override val typeExtensions: Set<ExtensionName> get() = published.formulas.typeExtensions
 
+    override val literals: LiteralNames get() = published.formulas.literals
+
     override fun owner(resource: ResourceId): ResourceId? = reads.read(PublishedOwner(resource))
 
     override fun record(resource: ResourceId): AuthoringRecord? = reads.read(PublishedRecord(resource))
@@ -244,6 +275,13 @@ private class EngineValueReads(
         at: ValueLocation,
         name: String,
     ): List<ResourceId> = emptyList()
+
+    override fun outputs(
+        entry: ResourceId,
+        changes: Boolean,
+    ): List<FormulaOutput> = reads.read(OutputsAt(entry, changes))
+
+    override fun outputNames(entry: ResourceId): Set<String> = reads.read(OutputNamesOf(entry))
 
     override fun exportOf(resource: ResourceId): CompiledExport? = reads.read(PublishedExport(resource))
 }

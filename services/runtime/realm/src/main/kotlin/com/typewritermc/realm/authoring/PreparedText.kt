@@ -24,7 +24,12 @@ import java.util.concurrent.atomic.AtomicReference
 internal class SearchText(
     val name: String?,
     val content: String,
-)
+) {
+    companion object {
+        /** The text of something that is only a [name]. */
+        fun named(name: String) = SearchText(name.searchWords().joinToString(" ").ifEmpty { null }, "")
+    }
+}
 
 /** How a resource matches a search, the best match first. */
 internal enum class SearchRank {

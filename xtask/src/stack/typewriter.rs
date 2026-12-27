@@ -57,6 +57,16 @@ pub fn game() -> StackSpec {
         .with(BindEngine)
 }
 
+/// The panel stack, with a Realm host that also deploys the extension that checks the oldest
+/// supported Paper, plus the binder that binds that Paper's loader as the Realm's Paper engine.
+pub fn oldest_paper() -> StackSpec {
+    with_realm_host(backend(), RealmHost::OLDEST_PAPER).with(BindEngine)
+}
+
+/// The Gradle property that puts the module of the oldest Paper's checks in the build; without it
+/// no build, check or suite spends time on that module.
+pub const OLDEST_PAPER_PROPERTY: (&str, &str) = ("typewriter.oldestPaper", "true");
+
 /// The `typewriter-stack` binary most services run. It links the wasm host, so its dependencies
 /// take minutes to compile; it is reused while nothing its last build read changed
 /// ([`CargoBuild`]).
@@ -84,6 +94,19 @@ pub static REALM_HOST_BUILD: Build<PathBuf> = Build {
 pub static GAME_REALM_HOST_BUILD: Build<PathBuf> = Build {
     name: "the standalone Realm host with the game extensions",
     how: How::Gradle(|ctx| realm_host_build(ctx, &["installGameExtensions"])),
+};
+
+/// [`REALM_HOST_BUILD`] plus the test only extension that checks the oldest supported Paper.
+pub static OLDEST_PAPER_REALM_HOST_BUILD: Build<PathBuf> = Build {
+    name: "the standalone Realm host with the oldest Paper's checks",
+    how: How::Gradle(|ctx| {
+        let mut build = realm_host_build(ctx, &["installOldestPaperExtension"]);
+        let (property, value) = OLDEST_PAPER_PROPERTY;
+        build
+            .properties
+            .push((property.to_owned(), value.to_owned()));
+        build
+    }),
 };
 
 /// The Realm host's Gradle build: its loader, the artifacts its inbox starts with, and `extra`
@@ -486,6 +509,10 @@ impl RealmHost {
     pub const GAME: RealmHost = RealmHost {
         build: &GAME_REALM_HOST_BUILD,
     };
+    /// The Realm host of the oldest Paper's stack, which also deploys that Paper's checks.
+    pub const OLDEST_PAPER: RealmHost = RealmHost {
+        build: &OLDEST_PAPER_REALM_HOST_BUILD,
+    };
 
     /// The JVM flag that caps the Realm's heap; it ran its 1156 MiB peak with a heap of 800 MiB.
     const HEAP: &str = "-Xmx798m";
@@ -496,6 +523,8 @@ impl Service for RealmHost {
     fn builds(&self) -> &'static [&'static dyn AnyBuild] {
         if std::ptr::eq(self.build, &GAME_REALM_HOST_BUILD) {
             const { &[&GAME_REALM_HOST_BUILD] }
+        } else if std::ptr::eq(self.build, &OLDEST_PAPER_REALM_HOST_BUILD) {
+            const { &[&OLDEST_PAPER_REALM_HOST_BUILD] }
         } else {
             const { &[&REALM_HOST_BUILD] }
         }
@@ -777,6 +806,30 @@ mod tests {
         let installs = |tasks: Vec<String>| tasks.contains(&"installGameExtensions".to_owned());
         assert!(installs(game_build(ctx.ctx).tasks));
         assert!(!installs(panel_build(ctx.ctx).tasks));
+    }
+
+    #[test]
+    fn only_the_oldest_paper_stack_brings_the_oldest_paper_module_into_its_build() {
+        assert!(runs_build(&oldest_paper(), &OLDEST_PAPER_REALM_HOST_BUILD));
+        assert!(!runs_build(&oldest_paper(), &REALM_HOST_BUILD));
+        assert!(!runs_build(&oldest_paper(), &GAME_REALM_HOST_BUILD));
+        let root = TempRoot::new();
+        let ctx = stack_context(&root);
+        let asks = |build: &Build<PathBuf>| {
+            let How::Gradle(plan) = build.how else {
+                panic!("the Realm host is a Gradle build")
+            };
+            let plan = plan(ctx.ctx);
+            let (property, _) = OLDEST_PAPER_PROPERTY;
+            (
+                plan.properties.iter().any(|(key, _)| key == property),
+                plan.tasks
+                    .contains(&"installOldestPaperExtension".to_owned()),
+            )
+        };
+        assert_eq!(asks(&OLDEST_PAPER_REALM_HOST_BUILD), (true, true));
+        assert_eq!(asks(&GAME_REALM_HOST_BUILD), (false, false));
+        assert_eq!(asks(&REALM_HOST_BUILD), (false, false));
     }
 
     #[test]

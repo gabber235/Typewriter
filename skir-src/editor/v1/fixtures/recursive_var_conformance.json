@@ -1,0 +1,2987 @@
+{
+  "type": {
+    "kind": "named",
+    "value": {
+      "definition": {"type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570001"}}, "revision": 1},
+      "arguments": []
+    }
+  },
+  "typeDefinitions": [
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}}, "revision": 1},
+      "parameters": [
+        {
+          "key": {
+            "owner": {
+              "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+              "revision": 1
+            },
+            "index": 0
+          },
+          "name": "T",
+          "bounds": [],
+          "derived": false
+        },
+        {
+          "key": {
+            "owner": {
+              "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+              "revision": 1
+            },
+            "index": 1
+          },
+          "name": "F",
+          "bounds": [],
+          "derived": false
+        }
+      ],
+      "representation": {
+        "kind": "record",
+        "value": {
+          "fields": [],
+          "form": {
+            "kind": "closed",
+            "value": {
+              "cases": [
+                {
+                  "definition": {
+                    "type_id": {
+                      "kind": "member",
+                      "value": {
+                        "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                        "name": "Value"
+                      }
+                    },
+                    "revision": 1
+                  },
+                  "arguments": [
+                    {
+                      "kind": "parameter",
+                      "value": {
+                        "owner": {
+                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                          "revision": 1
+                        },
+                        "index": 0
+                      }
+                    },
+                    {
+                      "kind": "parameter",
+                      "value": {
+                        "owner": {
+                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                          "revision": 1
+                        },
+                        "index": 1
+                      }
+                    }
+                  ]
+                },
+                {
+                  "definition": {
+                    "type_id": {
+                      "kind": "member",
+                      "value": {
+                        "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                        "name": "Computed"
+                      }
+                    },
+                    "revision": 1
+                  },
+                  "arguments": [
+                    {
+                      "kind": "parameter",
+                      "value": {
+                        "owner": {
+                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                          "revision": 1
+                        },
+                        "index": 0
+                      }
+                    },
+                    {
+                      "kind": "parameter",
+                      "value": {
+                        "owner": {
+                          "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                          "revision": 1
+                        },
+                        "index": 1
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "parents": []
+    },
+    {
+      "id": {
+        "type_id": {
+          "kind": "member",
+          "value": {
+            "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+            "name": "Value"
+          }
+        },
+        "revision": 1
+      },
+      "parameters": [
+        {
+          "key": {
+            "owner": {
+              "type_id": {
+                "kind": "member",
+                "value": {
+                  "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                  "name": "Value"
+                }
+              },
+              "revision": 1
+            },
+            "index": 0
+          },
+          "name": "T",
+          "bounds": [],
+          "derived": false
+        },
+        {
+          "key": {
+            "owner": {
+              "type_id": {
+                "kind": "member",
+                "value": {
+                  "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                  "name": "Value"
+                }
+              },
+              "revision": 1
+            },
+            "index": 1
+          },
+          "name": "F",
+          "bounds": [],
+          "derived": false
+        }
+      ],
+      "representation": {
+        "kind": "record",
+        "value": {
+          "fields": [
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                      "name": "Value"
+                    }
+                  },
+                  "revision": 1
+                },
+                "name": "value"
+              },
+              "type": {
+                "kind": "parameter",
+                "value": {
+                  "owner": {
+                    "type_id": {
+                      "kind": "member",
+                      "value": {
+                        "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                        "name": "Value"
+                      }
+                    },
+                    "revision": 1
+                  },
+                  "index": 0
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            }
+          ],
+          "form": "concrete"
+        }
+      },
+      "parents": [
+        {
+          "definition": {
+            "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+            "revision": 1
+          },
+          "arguments": [
+            {
+              "kind": "parameter",
+              "value": {
+                "owner": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                      "name": "Value"
+                    }
+                  },
+                  "revision": 1
+                },
+                "index": 0
+              }
+            },
+            {
+              "kind": "parameter",
+              "value": {
+                "owner": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                      "name": "Value"
+                    }
+                  },
+                  "revision": 1
+                },
+                "index": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": {
+        "type_id": {
+          "kind": "member",
+          "value": {
+            "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+            "name": "Computed"
+          }
+        },
+        "revision": 1
+      },
+      "parameters": [
+        {
+          "key": {
+            "owner": {
+              "type_id": {
+                "kind": "member",
+                "value": {
+                  "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                  "name": "Computed"
+                }
+              },
+              "revision": 1
+            },
+            "index": 0
+          },
+          "name": "T",
+          "bounds": [],
+          "derived": false
+        },
+        {
+          "key": {
+            "owner": {
+              "type_id": {
+                "kind": "member",
+                "value": {
+                  "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                  "name": "Computed"
+                }
+              },
+              "revision": 1
+            },
+            "index": 1
+          },
+          "name": "F",
+          "bounds": [],
+          "derived": false
+        }
+      ],
+      "representation": {
+        "kind": "record",
+        "value": {
+          "fields": [
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                      "name": "Computed"
+                    }
+                  },
+                  "revision": 1
+                },
+                "name": "formula"
+              },
+              "type": {
+                "kind": "named",
+                "value": {
+                  "definition": {
+                    "type_id": {"kind": "declared", "value": {"value": "a2ac548560b44c90a92d929a273eacc5"}},
+                    "revision": 1
+                  },
+                  "arguments": []
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            }
+          ],
+          "form": "concrete"
+        }
+      },
+      "parents": [
+        {
+          "definition": {
+            "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+            "revision": 1
+          },
+          "arguments": [
+            {
+              "kind": "parameter",
+              "value": {
+                "owner": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                      "name": "Computed"
+                    }
+                  },
+                  "revision": 1
+                },
+                "index": 0
+              }
+            },
+            {
+              "kind": "parameter",
+              "value": {
+                "owner": {
+                  "type_id": {
+                    "kind": "member",
+                    "value": {
+                      "owner": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                      "name": "Computed"
+                    }
+                  },
+                  "revision": 1
+                },
+                "index": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "a2ac548560b44c90a92d929a273eacc5"}}, "revision": 1},
+      "parameters": [],
+      "representation": {
+        "kind": "record",
+        "value": {
+          "fields": [
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "a2ac548560b44c90a92d929a273eacc5"}},
+                  "revision": 1
+                },
+                "name": "source"
+              },
+              "type": {"kind": "scalar", "value": "text"},
+              "overrides": [],
+              "fallback": null
+            }
+          ],
+          "form": "concrete"
+        }
+      },
+      "parents": []
+    },
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570005"}}, "revision": 1},
+      "parameters": [
+        {
+          "key": {
+            "owner": {
+              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570005"}},
+              "revision": 1
+            },
+            "index": 0
+          },
+          "name": "E",
+          "bounds": [],
+          "derived": false
+        }
+      ],
+      "representation": {
+        "kind": "sequence",
+        "value": {
+          "item": {
+            "kind": "parameter",
+            "value": {
+              "owner": {
+                "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570005"}},
+                "revision": 1
+              },
+              "index": 0
+            }
+          },
+          "kind": "list"
+        }
+      },
+      "parents": []
+    },
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570006"}}, "revision": 1},
+      "parameters": [
+        {
+          "key": {
+            "owner": {
+              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570006"}},
+              "revision": 1
+            },
+            "index": 0
+          },
+          "name": "K",
+          "bounds": [],
+          "derived": false
+        },
+        {
+          "key": {
+            "owner": {
+              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570006"}},
+              "revision": 1
+            },
+            "index": 1
+          },
+          "name": "V",
+          "bounds": [],
+          "derived": false
+        }
+      ],
+      "representation": {
+        "kind": "mapping",
+        "value": {
+          "key": {
+            "kind": "parameter",
+            "value": {
+              "owner": {
+                "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570006"}},
+                "revision": 1
+              },
+              "index": 0
+            }
+          },
+          "value": {
+            "kind": "parameter",
+            "value": {
+              "owner": {
+                "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570006"}},
+                "revision": 1
+              },
+              "index": 1
+            }
+          }
+        }
+      },
+      "parents": []
+    },
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570003"}}, "revision": 1},
+      "parameters": [],
+      "representation": {"kind": "record", "value": {"fields": [], "form": "open"}},
+      "parents": []
+    },
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570004"}}, "revision": 1},
+      "parameters": [],
+      "representation": {
+        "kind": "record",
+        "value": {
+          "fields": [
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570004"}},
+                  "revision": 1
+                },
+                "name": "yaw"
+              },
+              "type": {"kind": "scalar", "value": {"kind": "float", "value": {"width": "sixty_four"}}},
+              "overrides": [],
+              "fallback": null
+            }
+          ],
+          "form": "concrete"
+        }
+      },
+      "parents": [
+        {
+          "definition": {
+            "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570003"}},
+            "revision": 1
+          },
+          "arguments": []
+        }
+      ]
+    },
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}}, "revision": 1},
+      "parameters": [],
+      "representation": {
+        "kind": "record",
+        "value": {
+          "fields": [
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                  "revision": 1
+                },
+                "name": "yaw"
+              },
+              "type": {"kind": "scalar", "value": {"kind": "float", "value": {"width": "sixty_four"}}},
+              "overrides": [],
+              "fallback": null
+            },
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                  "revision": 1
+                },
+                "name": "label"
+              },
+              "type": {"kind": "nullable", "value": {"value": {"kind": "scalar", "value": "text"}}},
+              "overrides": [],
+              "fallback": null
+            },
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                  "revision": 1
+                },
+                "name": "place"
+              },
+              "type": {
+                "kind": "named",
+                "value": {
+                  "definition": {
+                    "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570003"}},
+                    "revision": 1
+                  },
+                  "arguments": []
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            },
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                  "revision": 1
+                },
+                "name": "tags"
+              },
+              "type": {
+                "kind": "named",
+                "value": {
+                  "definition": {
+                    "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570005"}},
+                    "revision": 1
+                  },
+                  "arguments": [{"kind": "scalar", "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}}]
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            },
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                  "revision": 1
+                },
+                "name": "odds"
+              },
+              "type": {
+                "kind": "named",
+                "value": {
+                  "definition": {
+                    "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570006"}},
+                    "revision": 1
+                  },
+                  "arguments": [
+                    {"kind": "scalar", "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}},
+                    {"kind": "scalar", "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}}
+                  ]
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            },
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                  "revision": 1
+                },
+                "name": "judge"
+              },
+              "type": {
+                "kind": "function",
+                "value": {
+                  "context": [],
+                  "parameters": [
+                    {
+                      "name": "level",
+                      "type": {"kind": "scalar", "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}}
+                    }
+                  ],
+                  "result": {"kind": "scalar", "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}}
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            },
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                  "revision": 1
+                },
+                "name": "inner"
+              },
+              "type": {
+                "kind": "named",
+                "value": {
+                  "definition": {
+                    "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                    "revision": 1
+                  },
+                  "arguments": [
+                    {"kind": "scalar", "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}},
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [{"name": "other", "type": {"kind": "scalar", "value": "text"}}],
+                        "parameters": [],
+                        "result": {
+                          "kind": "scalar",
+                          "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            }
+          ],
+          "form": "concrete"
+        }
+      },
+      "parents": []
+    },
+    {
+      "id": {"type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570001"}}, "revision": 1},
+      "parameters": [],
+      "representation": {
+        "kind": "record",
+        "value": {
+          "fields": [
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570001"}},
+                  "revision": 1
+                },
+                "name": "yaw"
+              },
+              "type": {"kind": "scalar", "value": {"kind": "float", "value": {"width": "sixty_four"}}},
+              "overrides": [],
+              "fallback": null
+            },
+            {
+              "owner": {
+                "definition": {
+                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570001"}},
+                  "revision": 1
+                },
+                "name": "spot"
+              },
+              "type": {
+                "kind": "named",
+                "value": {
+                  "definition": {
+                    "type_id": {"kind": "declared", "value": {"value": "acacc4ba2c064f5484d99d06a597d05b"}},
+                    "revision": 1
+                  },
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "overrides": [],
+              "fallback": null
+            }
+          ],
+          "form": "concrete"
+        }
+      },
+      "parents": []
+    }
+  ],
+  "cases": [
+    {
+      "id": "record_field",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "yaw": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "scalar",
+                                          "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "optional_value",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "label": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "nullable",
+                                      "value": {"value": {"kind": "scalar", "value": "text"}}
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "nullable",
+                                          "value": {"value": {"kind": "scalar", "value": "text"}}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "list_item_beside_a_plain_item",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "tags": {
+                                "named": {
+                                  "declared": "0000000000000000000000007e570005",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    }
+                                  ],
+                                  "payload": {
+                                    "list": [
+                                      {"id": "b", "value": {"integer": "2"}},
+                                      {
+                                        "id": "a",
+                                        "value": {
+                                          "named": {
+                                            "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                            "member": "Computed",
+                                            "revision": 1,
+                                            "arguments": [
+                                              {
+                                                "kind": "scalar",
+                                                "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                              },
+                                              {
+                                                "kind": "function",
+                                                "value": {
+                                                  "context": [
+                                                    {
+                                                      "name": "chain",
+                                                      "type": {
+                                                        "kind": "scalar",
+                                                        "value": {
+                                                          "kind": "integer",
+                                                          "value": {"width": "signed_thirty_two"}
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "parameters": [],
+                                                  "result": {
+                                                    "kind": "scalar",
+                                                    "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                                  }
+                                                }
+                                              }
+                                            ],
+                                            "payload": {
+                                              "record": {
+                                                "formula": {
+                                                  "named": {
+                                                    "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                                    "revision": 1,
+                                                    "arguments": [],
+                                                    "payload": {"record": {"source": {"string": "chain"}}}
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "whole_list",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "tags": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "named",
+                                      "value": {
+                                        "definition": {
+                                          "type_id": {
+                                            "kind": "declared",
+                                            "value": {"value": "0000000000000000000000007e570005"}
+                                          },
+                                          "revision": 1
+                                        },
+                                        "arguments": [
+                                          {
+                                            "kind": "scalar",
+                                            "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "named",
+                                          "value": {
+                                            "definition": {
+                                              "type_id": {
+                                                "kind": "declared",
+                                                "value": {"value": "0000000000000000000000007e570005"}
+                                              },
+                                              "revision": 1
+                                            },
+                                            "arguments": [
+                                              {
+                                                "kind": "scalar",
+                                                "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "map_key",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "odds": {
+                                "named": {
+                                  "declared": "0000000000000000000000007e570006",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    },
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    }
+                                  ],
+                                  "payload": {
+                                    "map": [
+                                      {
+                                        "id": "a",
+                                        "key": {
+                                          "named": {
+                                            "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                            "member": "Computed",
+                                            "revision": 1,
+                                            "arguments": [
+                                              {
+                                                "kind": "scalar",
+                                                "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                              },
+                                              {
+                                                "kind": "function",
+                                                "value": {
+                                                  "context": [
+                                                    {
+                                                      "name": "chain",
+                                                      "type": {
+                                                        "kind": "scalar",
+                                                        "value": {
+                                                          "kind": "integer",
+                                                          "value": {"width": "signed_thirty_two"}
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "parameters": [],
+                                                  "result": {
+                                                    "kind": "scalar",
+                                                    "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                                  }
+                                                }
+                                              }
+                                            ],
+                                            "payload": {
+                                              "record": {
+                                                "formula": {
+                                                  "named": {
+                                                    "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                                    "revision": 1,
+                                                    "arguments": [],
+                                                    "payload": {"record": {"source": {"string": "chain"}}}
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "value": {"integer": "1"}
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "map_value",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "odds": {
+                                "named": {
+                                  "declared": "0000000000000000000000007e570006",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    },
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    }
+                                  ],
+                                  "payload": {
+                                    "map": [
+                                      {
+                                        "id": "a",
+                                        "key": {"integer": "1"},
+                                        "value": {
+                                          "named": {
+                                            "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                            "member": "Computed",
+                                            "revision": 1,
+                                            "arguments": [
+                                              {
+                                                "kind": "scalar",
+                                                "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                              },
+                                              {
+                                                "kind": "function",
+                                                "value": {
+                                                  "context": [
+                                                    {
+                                                      "name": "chain",
+                                                      "type": {
+                                                        "kind": "scalar",
+                                                        "value": {
+                                                          "kind": "integer",
+                                                          "value": {"width": "signed_thirty_two"}
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "parameters": [],
+                                                  "result": {
+                                                    "kind": "scalar",
+                                                    "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                                  }
+                                                }
+                                              }
+                                            ],
+                                            "payload": {
+                                              "record": {
+                                                "formula": {
+                                                  "named": {
+                                                    "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                                    "revision": 1,
+                                                    "arguments": [],
+                                                    "payload": {"record": {"source": {"string": "chain"}}}
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "whole_interface_value",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "place": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "named",
+                                      "value": {
+                                        "definition": {
+                                          "type_id": {
+                                            "kind": "declared",
+                                            "value": {"value": "0000000000000000000000007e570003"}
+                                          },
+                                          "revision": 1
+                                        },
+                                        "arguments": []
+                                      }
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "named",
+                                          "value": {
+                                            "definition": {
+                                              "type_id": {
+                                                "kind": "declared",
+                                                "value": {"value": "0000000000000000000000007e570003"}
+                                              },
+                                              "revision": 1
+                                            },
+                                            "arguments": []
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "field_of_an_implementation",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "place": {
+                                "named": {
+                                  "declared": "0000000000000000000000007e570004",
+                                  "revision": 1,
+                                  "arguments": [],
+                                  "payload": {
+                                    "record": {
+                                      "yaw": {
+                                        "named": {
+                                          "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                          "member": "Computed",
+                                          "revision": 1,
+                                          "arguments": [
+                                            {
+                                              "kind": "scalar",
+                                              "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                            },
+                                            {
+                                              "kind": "function",
+                                              "value": {
+                                                "context": [
+                                                  {
+                                                    "name": "chain",
+                                                    "type": {
+                                                      "kind": "scalar",
+                                                      "value": {
+                                                        "kind": "integer",
+                                                        "value": {"width": "signed_thirty_two"}
+                                                      }
+                                                    }
+                                                  }
+                                                ],
+                                                "parameters": [],
+                                                "result": {
+                                                  "kind": "scalar",
+                                                  "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                                }
+                                              }
+                                            }
+                                          ],
+                                          "payload": {
+                                            "record": {
+                                              "formula": {
+                                                "named": {
+                                                  "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                                  "revision": 1,
+                                                  "arguments": [],
+                                                  "payload": {"record": {"source": {"string": "chain"}}}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "whole_var",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Computed",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "formula": {
+                        "named": {
+                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {"record": {"source": {"string": "chain"}}}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "inner_var_reads_its_own_context",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "inner": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [{"name": "other", "type": {"kind": "scalar", "value": "text"}}],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "scalar",
+                                          "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": []
+    },
+    {
+      "id": "inner_var_refuses_the_context_around_it",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "inner": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "scalar",
+                                          "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.spot.value.inner"]
+    },
+    {
+      "id": "field_outside_a_var",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "yaw": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Computed",
+                  "revision": 1,
+                  "arguments": [
+                    {"kind": "scalar", "value": {"kind": "float", "value": {"width": "sixty_four"}}},
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {"kind": "scalar", "value": {"kind": "float", "value": {"width": "sixty_four"}}}
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "formula": {
+                        "named": {
+                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {"record": {"source": {"string": "chain"}}}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.yaw"]
+    },
+    {
+      "id": "direct_value_of_a_plain_var",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                          "member": "Computed",
+                          "revision": 1,
+                          "arguments": [
+                            {
+                              "kind": "named",
+                              "value": {
+                                "definition": {
+                                  "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                                  "revision": 1
+                                },
+                                "arguments": []
+                              }
+                            },
+                            {
+                              "kind": "function",
+                              "value": {
+                                "context": [
+                                  {
+                                    "name": "chain",
+                                    "type": {
+                                      "kind": "scalar",
+                                      "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                    }
+                                  }
+                                ],
+                                "parameters": [],
+                                "result": {
+                                  "kind": "named",
+                                  "value": {
+                                    "definition": {
+                                      "type_id": {
+                                        "kind": "declared",
+                                        "value": {"value": "0000000000000000000000007e570002"}
+                                      },
+                                      "revision": 1
+                                    },
+                                    "arguments": []
+                                  }
+                                }
+                              }
+                            }
+                          ],
+                          "payload": {
+                            "record": {
+                              "formula": {
+                                "named": {
+                                  "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                  "revision": 1,
+                                  "arguments": [],
+                                  "payload": {"record": {"source": {"string": "chain"}}}
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.spot.value"]
+    },
+    {
+      "id": "function_position",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "judge": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [],
+                                        "parameters": [
+                                          {
+                                            "name": "level",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "result": {
+                                          "kind": "scalar",
+                                          "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "function",
+                                          "value": {
+                                            "context": [],
+                                            "parameters": [
+                                              {
+                                                "name": "level",
+                                                "type": {
+                                                  "kind": "scalar",
+                                                  "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                                }
+                                              }
+                                            ],
+                                            "result": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.spot.value.judge"]
+    },
+    {
+      "id": "wrong_context",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "yaw": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [{"name": "other", "type": {"kind": "scalar", "value": "text"}}],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "scalar",
+                                          "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.spot.value.yaw"]
+    },
+    {
+      "id": "wrong_result",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "yaw": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {"kind": "scalar", "value": "text"},
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {"kind": "scalar", "value": "text"}
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                          "revision": 1,
+                                          "arguments": [],
+                                          "payload": {"record": {"source": {"string": "chain"}}}
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.spot.value.yaw"]
+    },
+    {
+      "id": "formula_field_holds_text",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "yaw": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "scalar",
+                                          "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {"record": {"formula": {"string": "chain"}}}
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.spot.value.yaw.formula"]
+    },
+    {
+      "id": "formula_field_holds_a_computed_value",
+      "value": {
+        "named": {
+          "declared": "0000000000000000000000007e570001",
+          "revision": 1,
+          "arguments": [],
+          "payload": {
+            "record": {
+              "spot": {
+                "named": {
+                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                  "member": "Value",
+                  "revision": 1,
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "value": {
+                        "definition": {
+                          "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                          "revision": 1
+                        },
+                        "arguments": []
+                      }
+                    },
+                    {
+                      "kind": "function",
+                      "value": {
+                        "context": [
+                          {
+                            "name": "chain",
+                            "type": {
+                              "kind": "scalar",
+                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                            }
+                          }
+                        ],
+                        "parameters": [],
+                        "result": {
+                          "kind": "named",
+                          "value": {
+                            "definition": {
+                              "type_id": {"kind": "declared", "value": {"value": "0000000000000000000000007e570002"}},
+                              "revision": 1
+                            },
+                            "arguments": []
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "payload": {
+                    "record": {
+                      "value": {
+                        "named": {
+                          "declared": "0000000000000000000000007e570002",
+                          "revision": 1,
+                          "arguments": [],
+                          "payload": {
+                            "record": {
+                              "yaw": {
+                                "named": {
+                                  "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                  "member": "Computed",
+                                  "revision": 1,
+                                  "arguments": [
+                                    {
+                                      "kind": "scalar",
+                                      "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                    },
+                                    {
+                                      "kind": "function",
+                                      "value": {
+                                        "context": [
+                                          {
+                                            "name": "chain",
+                                            "type": {
+                                              "kind": "scalar",
+                                              "value": {"kind": "integer", "value": {"width": "signed_thirty_two"}}
+                                            }
+                                          }
+                                        ],
+                                        "parameters": [],
+                                        "result": {
+                                          "kind": "scalar",
+                                          "value": {"kind": "float", "value": {"width": "sixty_four"}}
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "payload": {
+                                    "record": {
+                                      "formula": {
+                                        "named": {
+                                          "declared": "acacc4ba2c064f5484d99d06a597d05b",
+                                          "member": "Computed",
+                                          "revision": 1,
+                                          "arguments": [
+                                            {
+                                              "kind": "named",
+                                              "value": {
+                                                "definition": {
+                                                  "type_id": {
+                                                    "kind": "declared",
+                                                    "value": {"value": "a2ac548560b44c90a92d929a273eacc5"}
+                                                  },
+                                                  "revision": 1
+                                                },
+                                                "arguments": []
+                                              }
+                                            },
+                                            {
+                                              "kind": "function",
+                                              "value": {
+                                                "context": [
+                                                  {
+                                                    "name": "chain",
+                                                    "type": {
+                                                      "kind": "scalar",
+                                                      "value": {
+                                                        "kind": "integer",
+                                                        "value": {"width": "signed_thirty_two"}
+                                                      }
+                                                    }
+                                                  }
+                                                ],
+                                                "parameters": [],
+                                                "result": {
+                                                  "kind": "named",
+                                                  "value": {
+                                                    "definition": {
+                                                      "type_id": {
+                                                        "kind": "declared",
+                                                        "value": {"value": "a2ac548560b44c90a92d929a273eacc5"}
+                                                      },
+                                                      "revision": 1
+                                                    },
+                                                    "arguments": []
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ],
+                                          "payload": {
+                                            "record": {
+                                              "formula": {
+                                                "named": {
+                                                  "declared": "a2ac548560b44c90a92d929a273eacc5",
+                                                  "revision": 1,
+                                                  "arguments": [],
+                                                  "payload": {"record": {"source": {"string": "chain"}}}
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "problems": ["holder.spot.value.yaw.formula"]
+    }
+  ]
+}

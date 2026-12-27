@@ -27,6 +27,14 @@ sealed class PortableSearchPayload with _$PortableSearchPayload {
     required String providerPath,
     required SearchQueryContext query,
   }) = PortableCustomSearchPayload;
+
+  /// The value of [row], which the game servers report.
+  const factory PortableSearchPayload.reported({
+    required skir.DataValue selectedValue,
+    required skir.ReportedRow row,
+    required String providerPath,
+    required SearchQueryContext query,
+  }) = PortableReportedSearchPayload;
 }
 
 @freezed

@@ -397,14 +397,14 @@ function permissionsFor(...names: string[]): string[] {
     );
 }
 
-test("stored commits and follows go to the coordinator and only the coordinator publishes changed batches", () => {
+test("a service writes and follows stored data as nobody but itself, and only the coordinator publishes changed batches", () => {
   const permissions = permissionsFor("stored_commit", "stored_follow", "stored_purge", "engine_changed");
   const realm = "{realm}.organization.{organization}.realm";
   expect(permissions.sort()).toEqual(
     [
       ...["commit", "follow", "purge"].flatMap((operation) => [
-        `realm_participant publish service.to.${realm}.stored.${operation}`,
-        `realm_coordinator subscribe service.to.${realm}.stored.${operation}`,
+        `realm_participant publish service.to.${realm}.stored.${operation}.service.{service}`,
+        `realm_coordinator subscribe service.to.${realm}.stored.${operation}.service.*`,
       ]),
       `realm_coordinator publish service.from.${realm}.engine.*.changed`,
       `realm_participant subscribe service.from.${realm}.engine.*.changed`,
@@ -421,6 +421,14 @@ test("a service sends events as nobody but itself, only the realm's host sends a
     "realm_participant subscribe service.from.{realm}.organization.{organization}.realm.engine.*.action",
     "organization_member publish service.to.*.organization.{organization}.realm.event.emit.user.{user}",
     "realm_participant subscribe service.to.{realm}.organization.{organization}.realm.event.emit.user.*",
+  ]);
+});
+
+test("only the realm's host submits what a server gave for a field, as itself, and only the realm hears it", () => {
+  const route = "service.from.{realm}.organization.{organization}.realm.editor.authoring.field.commit.service";
+  expect(permissionsFor("authoring_field_commit")).toEqual([
+    `realm_coordinator publish ${route}.{service}`,
+    `realm_coordinator subscribe ${route}.*`,
   ]);
 });
 

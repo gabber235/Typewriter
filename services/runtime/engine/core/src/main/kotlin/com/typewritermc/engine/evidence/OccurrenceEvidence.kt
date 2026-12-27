@@ -90,6 +90,8 @@ private val Delivered.code: String
     get() =
         when (this) {
             Delivered.Done -> "done"
+            is Delivered.Filled -> "filled"
+            is Delivered.Unavailable -> "unavailable"
             is Delivered.Denied -> "denied"
             Delivered.NotHandled -> "not_handled"
             is Delivered.Failed -> "failed"

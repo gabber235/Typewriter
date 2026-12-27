@@ -10,8 +10,10 @@ import com.typewritermc.loader.rollout.testing.RealmRolloutFixture
 import com.typewritermc.loader.rollout.testing.deploymentContent
 import com.typewritermc.loader.rollout.testing.integrations
 import com.typewritermc.loader.rollout.testing.projectionFor
+import com.typewritermc.services.libs.registrar.ServiceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
@@ -49,6 +51,21 @@ val RealmRolloutTest by testSuite {
         }
     }
 
+    test("a Realm reads the catalog of an engine that runs on another host, and its host does not run that engine") {
+        runTest {
+            val fixture = RealmRolloutFixture(this)
+            val realm = fixture.host("realm-service", realmAndPanel)
+            fixture.host("game", engine)
+            fixture.start()
+
+            fixture.until(2.minutes) { fixture.committedGeneration() == 1L }.shouldNotBeNull()
+
+            realm.staged.map { it.identity.placement }.toSet() shouldBe realmAndPanel
+            val given = realm.staged.first { it.identity.placement == RuntimePlacement.REALM }
+            given.artifacts.catalogArtifacts.map { it.manifest.id } shouldContain given.publicationTarget.engine.id
+        }
+    }
+
     test("an engine host that enables the plugin later is staged again and loads the part") {
         runTest {
             val fixture = RealmRolloutFixture(this, extensions = listOf(vaultIntegration))
@@ -60,6 +77,20 @@ val RealmRolloutTest by testSuite {
             later.plugins = vault
 
             fixture.until(2.minutes) { fixture.partOn(later, "vault") == SourcePartDisposition.Eligible(engine) }.shouldNotBeNull()
+        }
+    }
+
+    test("the Realm learns which services answer, and that one stopped") {
+        runTest {
+            val fixture = RealmRolloutFixture(this)
+            fixture.host("realm-service", realmAndPanel)
+            val survival = fixture.host("survival", engine)
+            fixture.start()
+            fixture.until(1.minutes) { fixture.present.value == setOf(ServiceId("realm-service"), ServiceId("survival")) }.shouldNotBeNull()
+
+            survival.responding = false
+
+            fixture.until(1.minutes) { fixture.present.value == setOf(ServiceId("realm-service")) }.shouldNotBeNull()
         }
     }
 

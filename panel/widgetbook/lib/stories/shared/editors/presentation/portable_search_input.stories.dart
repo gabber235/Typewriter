@@ -16,7 +16,7 @@ Widget authoredSearchInputUseCase(BuildContext context) {
   );
   final choices = context.knobs.object.segmented(
     label: "Choices",
-    options: const ["Rewards", "None"],
+    options: const ["Rewards", "None", "Servers"],
     initialOption: "Rewards",
   );
   final readOnly = context.knobs.boolean(label: "Read only");
@@ -26,15 +26,105 @@ Widget authoredSearchInputUseCase(BuildContext context) {
     at: PanelLocation.component(
       SizedBox(
         width: width,
-        child: _SearchInputStory(
-          key: ValueKey((readOnly, customValue, choices)),
-          readOnly: readOnly,
-          customValue: customValue,
-          rewards: choices == "Rewards",
-        ),
+        child: choices == "Servers"
+            ? _ReportedStory(readOnly: readOnly)
+            : _SearchInputStory(
+                key: ValueKey((readOnly, customValue, choices)),
+                readOnly: readOnly,
+                customValue: customValue,
+                rewards: choices == "Rewards",
+              ),
       ),
     ),
   );
+}
+
+/// A world field whose choices come from the game servers: one they agree on,
+/// one that differs, one an offline server lacks and one nobody can use.
+final class _ReportedStory extends HookWidget {
+  const _ReportedStory({required this.readOnly});
+
+  final bool readOnly;
+
+  static final _target = skir.ExpressionBindingId(value: "target");
+  static final _servers = FakeReportingServers([
+    reportedRow(
+      "minecraft:overworld",
+      servers: [
+        reportedOn("Lobby", detail: "from height -64 to 319"),
+        reportedOn("Survival", detail: "from height -64 to 319"),
+      ],
+    ),
+    reportedRow(
+      "quests:arena",
+      servers: [
+        reportedOn("Lobby", detail: "from height 0 to 255"),
+        reportedOn("Survival", detail: "from height -64 to 319"),
+      ],
+    ),
+    reportedRow(
+      "quests:castle",
+      servers: [
+        reportedOn("Lobby"),
+        reportedOn("Survival", connected: false, says: skir.ServerFact.missing),
+      ],
+      refusal: "Does not exist on Survival.",
+    ),
+  ], guidance: "Creative never told what it has.");
+
+  @override
+  Widget build(BuildContext context) {
+    final value = useRef(skir.DataValue.wrapStringValue("minecraft:overworld"));
+    final host = useMemoized(
+      () => BoundPresentationHost(
+        catalog: skir.EditorCatalog.defaultInstance.asTrustedLocalCatalog(),
+        root: () => skir.PresentationNode(
+          nodeId: "world.search",
+          properties: skir.PresentationProperties.defaultInstance,
+          element: skir.PresentationElement.wrapSearchInput(
+            searchControl(
+              control: skir.BoundControl(
+                binding: skir.BindingRef(
+                  bindingId: _target,
+                  path: editorRootPath,
+                ),
+                label: skir.ExpressionNode.wrapLiteral(
+                  skir.DataValue.wrapStringValue("World"),
+                ),
+                description: null,
+                prefix: null,
+                semanticLabel: null,
+              ),
+              provider: skir.SearchProvider.createReported(
+                type: reportedTestType,
+              ),
+              queryBinding: declareNamedBinding("query", textTemplate),
+              summaryBinding: declareNamedBinding("summary", textTemplate),
+              maximumExtent: 400,
+            ),
+          ),
+          header: null,
+        ),
+        bindings: [
+          BoundPresentationBinding(
+            id: _target,
+            use: skir.TypeUse.wrapScalar(skir.ScalarKind.text),
+            read: (_) => value.value,
+            write: (_, next) async {
+              value.value = next;
+              return const PortablePresentationWriteApplied();
+            },
+          ),
+        ],
+        budget: skir.EvaluationBudget(maxSteps: 1000, maxCollectionItems: 1000),
+        reported: _servers.openReportedRows,
+        readOnly: readOnly,
+      ),
+      [readOnly],
+    );
+    useEffect(() => host.dispose, [host]);
+    return PortablePresentationRenderer(host: host);
+  }
 }
 
 /// A reward field that searches a fixed list of rewards and keeps the one

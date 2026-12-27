@@ -1,12 +1,16 @@
 package com.typewritermc.realm.testing
 
 import com.typewritermc.authoring.bind
+import com.typewritermc.authoring.edit.toDataValue
 import com.typewritermc.authoring.orNull
 import com.typewritermc.elements.ElementFields
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.VarDefinition
+import com.typewritermc.formula.check.StoredFormula
+import com.typewritermc.formula.check.StoredReference
+import com.typewritermc.formula.check.restating
 import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.library.PageFields
@@ -59,6 +63,19 @@ fun RealmFixture.setFormula(
     source: String,
     references: List<Pair<TextSpan, ResourceId>> = emptyList(),
 ): EditIntent = EditIntent.createSetValue(at = formulaOf(resource).at, value = encoder.encode(FORMULA_USE.use, spanned(source, references)))
+
+/**
+ * Replaces the formula of [resource] with [source], stating which names its creator left alone, as a panel does: each span
+ * of [kept] still means its resource, or with null a deleted one, and every other name is new.
+ */
+fun RealmFixture.restateFormula(
+    resource: ResourceId,
+    source: String,
+    kept: List<Pair<TextSpan, ResourceId?>>,
+): EditIntent {
+    val stated = StoredFormula(source).restating(kept.map { (at, target) -> StoredReference(at, target?.toResourceId()) })
+    return EditIntent.createSetValue(at = formulaOf(resource).at, value = views.read { stated.toDataValue(it.catalog, resource) })
+}
 
 /** A Definition's value computed by [source] with [references] as a client sent them, each span pointing at its resource. */
 fun RealmFixture.spannedComputedVar(

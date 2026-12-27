@@ -65,17 +65,21 @@ final class OperationInputDraft extends ChangeNotifier {
   ///
   /// Without a declared [presentation], fields named in [candidateSearches]
   /// get a search input over what [candidates] opens for that capability; every
-  /// other field gets its default control.
+  /// other field gets its default control. A server can only fill a field of a
+  /// draft of the value saved at [savedAt], and fills it there.
   BoundPresentationHost createHost({
     skir.PresentationId? presentation,
     Map<String, skir.CapabilityId> candidateSearches = const {},
     PortableCandidates? Function(skir.CapabilityId capability)? candidates,
+    PortableReportedRows? Function(skir.TypeDefinitionId type)? reported,
     PortablePresentationCapabilities capabilities =
         const PortablePresentationCapabilities(),
+    skir.ValueLocation? savedAt,
   }) => BoundPresentationHost(
     catalog: catalog,
     capabilities: capabilities,
     candidates: candidates,
+    reported: reported,
     root: () => presentation == null && candidateSearches.isNotEmpty
         ? _generatedForm(candidateSearches)
         : _node(
@@ -92,6 +96,7 @@ final class OperationInputDraft extends ChangeNotifier {
         read: read,
         write: write,
         owner: this,
+        savedAt: savedAt,
       ),
     ],
     budget: skir.EvaluationBudget(maxSteps: 10000, maxCollectionItems: 10000),

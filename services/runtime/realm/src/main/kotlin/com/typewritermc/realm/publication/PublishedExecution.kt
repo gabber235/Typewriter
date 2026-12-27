@@ -5,6 +5,7 @@ import com.typewritermc.engine.RESOURCE_GRAPH_FORMAT_REVISION
 import com.typewritermc.engine.RESOURCE_GRAPH_MEDIA_TYPE
 import com.typewritermc.engine.RESOURCE_GRAPH_PROJECTION
 import com.typewritermc.engine.decodeResourceGraphShard
+import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
@@ -94,8 +95,9 @@ internal class PublishedExecution(
             val types = facts.flatMap { it.types }.filter { it.id.contentOwner() != null }.distinct()
             val catalog = if (types.isEmpty()) lease.checked else lease.checked.withContent(contentTypesOf(types))
             val bindings = if (types.isEmpty()) lease.nativeBindings else lease.nativeBindings.over(catalog)
-            val content =
-                ExecutionRecords(facts.flatMap { it.resources }.distinct(), types, facts.flatMap { it.edges }.distinct(), lease.relations)
+            val resources = facts.flatMap { it.resources }.distinct()
+            val edges = facts.flatMap { it.edges }.distinct()
+            val content = ExecutionRecords(resources, types, edges, lease.relations)
             ExecutionValues(
                 content.records,
                 content.exports,
@@ -105,6 +107,8 @@ internal class PublishedExecution(
                 lease.formulaTypeNames,
                 lease.formulaExtensions,
                 owners = content.rootOwners,
+                outputs = PublishedOutputs.of(resources, edges, lease.extensions.chains, catalog),
+                literals = lease.extensions.literals,
             ).also {
                 loaded =
                     Loaded(publication, lease.nativeBindings, it)

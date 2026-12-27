@@ -274,7 +274,8 @@ final class RealmAuthoringSearchSource
             return _fail(const [
               "Realm could not complete the search",
             ], capture);
-          case skir.ReadCollectionResponse_unknown():
+          case skir.ReadCollectionResponse_reportedWrapper() ||
+              skir.ReadCollectionResponse_unknown():
             return _fail(const [
               "Realm returned an unknown search response",
             ], capture);

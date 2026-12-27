@@ -39,7 +39,8 @@ internal data class ChainSeed(
 }
 
 /** What this carries apart from what it rolls from. Starts that carry the same are equal, whichever event each came from. */
-internal val Context.carried: Set<Any> get() = all.filterNotTo(linkedSetOf()) { it is OccurrenceId || it is ChainSeed }
+internal val Context.carried: Any
+    get() = all.filterNotTo(linkedSetOf<Any>()) { it is OccurrenceId || it is ChainSeed } to outputs
 
 /**
  * What this step draws from: the same numbers for the same step of the same event, and others each time a chain starts

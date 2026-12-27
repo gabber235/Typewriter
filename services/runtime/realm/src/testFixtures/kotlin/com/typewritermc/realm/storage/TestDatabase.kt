@@ -24,7 +24,7 @@ internal fun TestTimeSource.storedClock(): Clock {
 
 /** Each scenario owns an isolated database with the production stored schema. */
 internal suspend fun storedDatabase(
-    publication: String = "publication",
+    publication: String? = "publication",
     keptRefusals: Int = 10,
     clock: Clock = Clock.systemUTC(),
     body: suspend (StoredRepository) -> Unit,
@@ -33,7 +33,7 @@ internal suspend fun storedDatabase(
         database.openTestDatabase("stored")
         database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
         val store = StoredRepository(database, clock, keptRefusals)
-        store.publication(publication)
+        if (publication != null) store.publication(publication)
         body(store)
     }
 }

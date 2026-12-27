@@ -24,8 +24,8 @@ import java.nio.file.Path
 /**
  * The artifacts the stack's Realm loads, read from where its host keeps the artifacts of its Realm's committed
  * deployment: `STACK_REALM_HOST_ARTIFACTS`, which `cargo xtask e2e game` hands the test JVM. They are the Realm host's own
- * runtimes and the extensions it deployed, packaged as the host stages them for its Realm and chosen as the Realm itself
- * chooses them.
+ * runtimes, the primary engine and the extensions it deployed, packaged as the host stages them for its Realm and
+ * chosen as the Realm itself chooses them.
  */
 internal suspend fun stackRealmArtifacts(): List<GeneratedProviderArtifact> =
     realmArtifacts(Path.of(stackValue("STACK_REALM_HOST_ARTIFACTS")), RealmId(stackValue("STACK_REALM")))
@@ -66,7 +66,7 @@ private suspend fun realmArtifacts(
                         sourceParts = extension.sourceParts.map { HostedSourcePart(it.name, it.disposition) },
                     )
                 },
-            catalogArtifacts = runtimes.values.distinctBy { it.path },
+            catalogArtifacts = (runtimes.values + hosted(projection.publicationTarget.engine.digest)).distinctBy { it.path },
         ),
     )
 }

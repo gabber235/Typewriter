@@ -6,16 +6,25 @@ import com.typewritermc.configuration.ruleProfileViolations
 import com.typewritermc.expression.operations.CheckFailure
 import com.typewritermc.expression.operations.RoundingMode
 import com.typewritermc.expression.operations.toDataValue
+import com.typewritermc.expression.shortcuts.rule
+import com.typewritermc.formula.formulaCatalog
+import com.typewritermc.formula.varOf
+import com.typewritermc.testkit.integerField
+import com.typewritermc.testkit.nullableIntegerField
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
+import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.resolve
 import com.typewritermc.types.floatScalar
 import com.typewritermc.types.integer
 import com.typewritermc.types.integerScalar
+import com.typewritermc.types.nullable
 import com.typewritermc.types.qualified
 import com.typewritermc.types.template
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.expression.ExpressionInput
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.expression.OperationId
 import skirout.editor.v1.type_catalog.CatalogGeneration
@@ -32,6 +41,7 @@ import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 
 val PortableExpressionCheckingTest by testSuite {
@@ -201,5 +211,67 @@ val PortableExpressionCheckingTest by testSuite {
         ExpressionNode.createAnd(left = checkCall("boolean.not", checkInput(parent)), right = formatted).ruleProfileViolations() shouldBe
             listOf(CheckFailure.OutsideRuleProfile)
         checkCall("text.trim_end", checkInput(candidate)).ruleProfileViolations() shouldBe emptyList()
+    }
+
+    test("a place names a field for the type it takes, also when it holds a formula, and may be missing") {
+        val places = PortableExpressionChecker(formulaCatalog::resolve)
+
+        fun codes(
+            held: TypeUse,
+            filled: ScalarKind,
+            expected: ScalarKind = filled,
+        ) = places.checkExpressionCodes(
+            ExpressionNode.createBoundPath(input = ExpressionInput(binding = candidate, path = ValuePath.root), type = filled.template),
+            mapOf(candidate to nominalExpressionType(held, true)),
+            nominalExpressionType(StandardTypes.BoundPath.id.use(listOf(expected.use)), true),
+        )
+
+        listOf(text, text.nullable(), varOf(text)).map { codes(it, ScalarKind.TEXT) } shouldBe List(3) { emptyList() }
+        listOf(text, varOf(text)).map { codes(it, ScalarKind.BOOLEAN) } shouldBe List(2) { listOf(CheckFailure.InvalidOperandType) }
+        codes(text, ScalarKind.TEXT, expected = ScalarKind.BOOLEAN) shouldBe listOf(CheckFailure.IncompatibleExpressionResultType)
+    }
+
+    test("places are the same type only when they take the same type") {
+        val places = PortableExpressionChecker(formulaCatalog::resolve)
+
+        fun placeOf(type: TypeUse) = StandardTypes.BoundPath.id.use(listOf(type))
+
+        fun codes(expected: TypeUse) =
+            places.checkExpressionCodes(
+                checkInput(candidate),
+                mapOf(candidate to nominalExpressionType(placeOf(text))),
+                nominalExpressionType(expected),
+            )
+
+        codes(placeOf(text)) shouldBe emptyList()
+        listOf(placeOf(text.nullable()), placeOf(ScalarKind.BOOLEAN.use), ScalarKind.VALUE_LOCATION.use).map(::codes) shouldBe
+            List(3) { listOf(CheckFailure.IncompatibleExpressionResultType) }
+    }
+
+    test("a rule for when a value is present is checked without the null, and any other rule with it") {
+        fun codes(
+            rule: ExpressionNode,
+            use: TypeUse,
+        ): List<String> {
+            val subject = (catalog.resolve(use) as Resolution.Ready).value
+            return PortableExpressionChecker(catalog::resolve, profileId).checkRule(rule, subject).map { it.code }
+        }
+        val whenPresent = rule { nullableIntegerField(it).whenPresent { between(1, 3) } }
+        val invalid = listOf(CheckFailure.InvalidOperandType.value)
+
+        codes(whenPresent, int32.nullable()) shouldBe emptyList()
+        codes(whenPresent, ScalarKind.UNIT.use.nullable()) shouldBe invalid
+        codes(rule { integerField(it).between(1, 3) }, int32) shouldBe emptyList()
+        codes(rule { integerField(it).between(1, 3) }, int32.nullable()) shouldBe invalid
+    }
+
+    test("no rule names a place") {
+        val place =
+            ExpressionNode.createBoundPath(
+                input = ExpressionInput(binding = candidate, path = ValuePath.root),
+                type = ScalarKind.TEXT.template,
+            )
+
+        checkCall("value.is_null", place).ruleProfileViolations() shouldBe listOf(CheckFailure.OutsideRuleProfile)
     }
 }

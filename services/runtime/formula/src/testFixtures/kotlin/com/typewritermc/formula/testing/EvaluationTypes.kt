@@ -130,6 +130,37 @@ data class RewardStyle(
     val reward: Var<Reward, DefinitionScope>,
 )
 
+/** A plain record any part of which a formula may give once a Var holds it. */
+@TypewriterType(id = "f0000000000000000000000000000011")
+data class Haul(
+    val gold: Int,
+    val rewards: List<Reward>,
+    val tags: Set<Int>,
+    val odds: Map<Int, Int>,
+)
+
+@TypewriterType(id = "f0000000000000000000000000000012")
+data class Loot(
+    val loot: Var<Haul, ChainContext>,
+) : Resource
+
+/** A resource whose value is a function that may read where it runs, beside what it is called with. */
+@TypewriterType(id = "f0000000000000000000000000000013")
+data class Judged(
+    val judge: Var<(level: Int) -> Int, ChainContext>,
+) : Resource
+
+/** A type string templates make, which keeps where each part came from. */
+@TypewriterType(id = "f0000000000000000000000000000014")
+data class Notice(
+    val text: String,
+)
+
+@TypewriterType(id = "f0000000000000000000000000000015")
+data class NoticePart(
+    val text: String,
+)
+
 /** Providers the interpreter tests call, each stating what a provider receives or returns. */
 @TypewriterFormulaProvider
 object EvaluationFormulas {
@@ -185,6 +216,26 @@ object EvaluationFormulas {
 
     /** Half of [ratio]; fails unless it got a Kotlin Float. */
     fun half(ratio: Float): Float = ratio / 2
+
+    fun template(parts: List<NoticePart>): Notice = Notice(parts.joinToString("") { it.text })
+
+    fun String.markup(): NoticePart = NoticePart("<$this>")
+
+    fun String.interpolate(): NoticePart = NoticePart("($this)")
+
+    fun Notice.interpolate(): NoticePart = NoticePart("[$text]")
+
+    /** Every notice after [title], in order. */
+    fun board(
+        title: String,
+        notices: List<Notice>,
+    ): String = title + notices.joinToString("") { it.text }
+
+    fun announce(text: String): String = "text $text"
+
+    fun announce(notice: Notice): String = "notice ${notice.text}"
+
+    fun <T> same(value: T): T = value
 
     fun brokenMood(): Mood = Mood(Var.Computed(Formula("1")))
 }

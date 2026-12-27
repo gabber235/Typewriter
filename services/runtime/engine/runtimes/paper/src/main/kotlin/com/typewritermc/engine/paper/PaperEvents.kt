@@ -2,8 +2,23 @@ package com.typewritermc.engine.paper
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent
 import com.typewritermc.engine.events.TickEnds
+import com.typewritermc.engine.minecraft.item.Hands
+import com.typewritermc.engine.minecraft.item.Inventory
+import com.typewritermc.engine.minecraft.player.CanBurn
+import com.typewritermc.engine.minecraft.player.CanMove
+import com.typewritermc.engine.minecraft.player.CanSwitchServer
+import com.typewritermc.engine.minecraft.player.HasInventory
+import com.typewritermc.engine.minecraft.player.HasPotionEffects
+import com.typewritermc.engine.minecraft.player.HasRichChat
+import com.typewritermc.engine.minecraft.player.TargetBlock
+import com.typewritermc.engine.minecraft.space.Location
+import com.typewritermc.engine.minecraft.space.Position
+import com.typewritermc.engine.minecraft.space.Rotation
+import com.typewritermc.engine.minecraft.text.RichText
+import com.typewritermc.engine.paper.item.PaperItems
+import com.typewritermc.engine.paper.item.PaperStacks
+import com.typewritermc.engine.paper.text.toComponent
 import com.typewritermc.events.EventKey
-import com.typewritermc.events.HasChat
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleInput
@@ -19,6 +34,7 @@ import com.typewritermc.identity.Session
 import com.typewritermc.identity.minecraftSession
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.FluidCollisionMode
 import org.bukkit.GameMode
 import org.bukkit.entity.Player
 import org.bukkit.event.Cancellable
@@ -43,8 +59,10 @@ import org.bukkit.event.Event as BukkitEvent
  * conversion:
  *
  * ```kotlin
- * class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak, Unit> by
- *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) { BlockBreak(player.protagonist, block.type.key.asString()) }
+ * class BlockBreakSource(paper: PaperEvents, stacks: PaperStacks) : Source<BlockBreak, Unit> by
+ *     paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) {
+ *         BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player))
+ *     }
  * ```
  *
  * Registration happens before [listen] returns, on the calling thread: Bukkit's handler lists are synchronized, so
@@ -79,21 +97,23 @@ class PaperEvents(
         )
         return AutoCloseable {
             listeners -= listener
-            onMain { HandlerList.unregisterAll(listener) }
+            HandlerList.unregisterAll(listener)
         }
     }
 
     override fun close() {
         val registered = listeners.toList()
         listeners.clear()
-        onMain { registered.forEach(HandlerList::unregisterAll) }
+        // HandlerList synchronizes removal too. Paper rejects scheduled tasks during plugin shutdown.
+        registered.forEach(HandlerList::unregisterAll)
     }
 
     /**
      * The source of [event] from Paper's [type]: each [type] event of a [player] whose protagonist the source serves is
      * converted by [convert], which returns null when it does not apply, and decided with the player's session as its
-     * origin. A deny cancels a cancellable Paper event; [apply] applies anything else of the outcome, such as a change.
-     * A Paper event already cancelled before Typewriter's listener is skipped. The listener registers when the source
+     * origin. A deny cancels a cancellable Paper event, or does [PaperEventPolicy.deny] for an event that is refused another way; [apply]
+     * applies anything else of the outcome, such as a change. A Paper event already cancelled before Typewriter's
+     * listener is skipped, unless [PaperEventPolicy.ignoreCancelled] leaves that to [convert]. The listener registers when the source
      * is made and lives until [close], because Paper fixes the listeners of an event when it raises it: a source the
      * engine opens while Paper raises a join, for the session that join claimed, still converts that join. While the
      * source is closed or serves no protagonist it converts nothing.
@@ -102,11 +122,11 @@ class PaperEvents(
         type: KClass<B>,
         event: KClass<E>,
         player: B.() -> Player?,
-        priority: EventPriority = EventPriority.NORMAL,
+        policy: PaperEventPolicy<B> = PaperEventPolicy(),
         apply: B.(Outcome<E>) -> Unit = {},
         convert: B.() -> E?,
     ): Source<E, Unit> {
-        val paper = PaperSource(type, event, player, priority, apply, convert)
+        val paper = PaperSource(type, event, player, policy, apply, convert)
         // An object rather than a class of its own: the engine finds its parts by class, and builds this one through
         // the extension's source that delegates to it.
         return object : Source<E, Unit> {
@@ -121,17 +141,17 @@ class PaperEvents(
     fun <B : PlayerEvent, E : TypewriterEvent> playerSource(
         type: KClass<B>,
         event: KClass<E>,
-        priority: EventPriority = EventPriority.NORMAL,
+        policy: PaperEventPolicy<B> = PaperEventPolicy(),
         apply: B.(Outcome<E>) -> Unit = {},
         convert: B.() -> E?,
-    ): Source<E, Unit> = source(type, event, { player }, priority, apply, convert)
+    ): Source<E, Unit> = source(type, event, { player }, policy, apply, convert)
 
     /** The listening of a Paper event source, which [PaperEvents.source] serves as a [Source]. */
     private inner class PaperSource<B : BukkitEvent, E : TypewriterEvent>(
         private val type: KClass<B>,
         private val event: KClass<E>,
         private val player: B.() -> Player?,
-        private val priority: EventPriority,
+        policy: PaperEventPolicy<B>,
         private val apply: B.(Outcome<E>) -> Unit,
         private val convert: B.() -> E?,
     ) {
@@ -141,13 +161,15 @@ class PaperEvents(
         private val serving = AtomicReference<OpenSource<E>?>(null)
 
         init {
-            listen(type, priority) { raised ->
+            listen(type, policy.priority, policy.ignoreCancelled) { raised ->
                 val open = serving.get() ?: return@listen
                 val cause = raised.player() ?: return@listen
                 if (cause.protagonist !in open.served) return@listen
                 val occurrence = raised.convert() ?: return@listen
                 open.sink.decide(occurrence, cause.eventOrigin) { outcome ->
-                    if (outcome is Outcome.Denied) raised.cancel()
+                    if (outcome is Outcome.Denied) {
+                        policy.deny?.invoke(raised) ?: raised.cancel()
+                    }
                     raised.apply(outcome)
                 }
             }
@@ -177,14 +199,17 @@ class PaperEvents(
         }
     }
 
-    private fun onMain(block: () -> Unit) {
-        if (plugin.server.isPrimaryThread) block() else plugin.server.scheduler.runTask(plugin, Runnable(block))
-    }
-
     private companion object {
         val logger: Logger = Logger.getLogger(PaperEvents::class.java.name)
     }
 }
+
+/** When to listen for a Paper event and how to deny it when ordinary cancellation does not apply. */
+class PaperEventPolicy<B : BukkitEvent>(
+    val priority: EventPriority = EventPriority.NORMAL,
+    val ignoreCancelled: Boolean = true,
+    val deny: (B.() -> Unit)? = null,
+)
 
 /** The sink of an open Paper event source with the protagonists it serves; each change replaces it whole. */
 private data class OpenSource<E : TypewriterEvent>(
@@ -192,17 +217,43 @@ private data class OpenSource<E : TypewriterEvent>(
     val served: Set<Identity?>,
 )
 
-/** The live object of an online protagonist on this Paper: a player that can be messaged. */
-class PaperProtagonist(
+/** The live object of an online protagonist on this Paper: a player that can be messaged, moved and changed. */
+class PaperProtagonist private constructor(
     val player: Player,
-) : HasChat {
+    body: PaperBody,
+    inventory: PaperInventory,
+    effects: PaperPotionEffects,
+    servers: PaperServerSwitch,
+) : HasRichChat,
+    CanMove by body,
+    CanBurn by body,
+    HasInventory by inventory,
+    HasPotionEffects by effects,
+    CanSwitchServer by servers {
+    internal constructor(
+        player: Player,
+        plugin: Plugin,
+        items: PaperItems,
+        stacks: PaperStacks,
+    ) : this(
+        player,
+        PaperBody(player, plugin),
+        PaperInventory(player, plugin, items, stacks),
+        PaperPotionEffects(player, plugin),
+        PaperServerSwitch(player, plugin),
+    )
+
     override fun send(message: String) = player.sendMessage(Component.text(message))
+
+    override fun send(message: RichText) = player.sendMessage(message.toComponent())
 }
 
 /** Finds the online player of a Minecraft protagonist; any other protagonist has no live object here. */
 class PaperProtagonists(
     private val plugin: Plugin,
     private val online: SessionListener,
+    private val items: PaperItems,
+    private val stacks: PaperStacks,
 ) : RuleProvider {
     override val id = "typewriter.paper.protagonist"
     override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
@@ -215,7 +266,8 @@ class PaperProtagonists(
 
     override suspend fun resolve(values: List<Any?>): PaperProtagonist? = find(values.single() as Protagonist)
 
-    private fun find(identity: Protagonist): PaperProtagonist? = online.player(plugin, identity)?.let(::PaperProtagonist)
+    private fun find(identity: Protagonist): PaperProtagonist? =
+        online.player(plugin, identity)?.let { PaperProtagonist(it, plugin, items, stacks) }
 }
 
 /**
@@ -225,18 +277,40 @@ class PaperProtagonists(
  */
 class PaperPlayerState internal constructor(
     private val player: Player,
+    private val stacks: PaperStacks,
 ) {
     val protagonist: Protagonist get() = player.protagonist
     val session: Session get() = player.session
     val name: String get() = player.name
     val health: Double get() = player.health
     val gameMode: GameMode get() = player.gameMode
+    val position: Position get() = player.location.position
+    val rotation: Rotation get() = position.let { Rotation(it.yaw, it.pitch) }
+    val inventory: Inventory get() = stacks.inventory(player)
+
+    /** What the player holds in both hands, or null when an item there cannot be fully read. */
+    val hands: Hands? get() = stacks.hands(player)
+
+    /** The block the player looks at, through fluids, as far away as the game's own debug screen names one. */
+    val targetBlock: TargetBlock?
+        get() {
+            val hit = player.rayTraceBlocks(TARGET_RANGE, FluidCollisionMode.NEVER) ?: return null
+            val block = hit.hitBlock?.place ?: return null
+            val side = hit.hitBlockFace?.side ?: return null
+            val point = hit.hitPosition
+            return TargetBlock(block, side, Location(block.world, point.x, point.y, point.z))
+        }
+
+    private companion object {
+        const val TARGET_RANGE = 20.0
+    }
 }
 
 /** Finds what the online player of a Minecraft protagonist is like now, for live writers. */
 class PaperPlayerStates(
     private val plugin: Plugin,
     private val online: SessionListener,
+    private val stacks: PaperStacks,
 ) : RuleProvider {
     override val id = "typewriter.paper.player_state"
     override val inputs = listOf(RuleInput("protagonist", typeOf<Protagonist>()))
@@ -249,11 +323,11 @@ class PaperPlayerStates(
 
     override suspend fun resolve(values: List<Any?>): PaperPlayerState? = find(values.single() as Protagonist)
 
-    private fun find(identity: Protagonist): PaperPlayerState? = online.player(plugin, identity)?.let(::PaperPlayerState)
+    private fun find(identity: Protagonist): PaperPlayerState? = online.player(plugin, identity)?.let { PaperPlayerState(it, stacks) }
 }
 
 /** The online player of [identity], or null for one that is no Minecraft player here. */
-private fun SessionListener.player(
+internal fun SessionListener.player(
     plugin: Plugin,
     identity: Protagonist,
 ): Player? {

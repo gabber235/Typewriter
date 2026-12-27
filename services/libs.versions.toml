@@ -23,9 +23,10 @@ okio = "3.18.2"
 nats = "typewriter-round-trip-5f126be5df69"
 cryptography = "0.6.0"
 surrealdb-server = "3.3.0"
-surrealdb-embedded = "3.1.5"
-# Held: SDK 2.2.0 bundles SurrealDB 3.3, which refuses versioning on the memory engine that realm requests it for.
-surrealdb-java-sdk = "2.1.2"
+# SDK 2.2.0 fixes native leaks. SDK 3.0.0 embeds 4.0.2, which can truncate concurrent
+# SurrealKV scans without an error (https://github.com/surrealdb/surrealdb/issues/7765).
+surrealdb-embedded = "3.3.5"
+surrealdb-java-sdk = "2.2.0"
 
 # Held: from 1.12.0 the default Json refuses nesting past 400, and skir client decodes through it
 # below the 576 levels BoundedDecoding admits.
@@ -47,6 +48,10 @@ fabric-loader = "0.20.1"
 fabric-api = "0.166.2+26.3"
 minecraft = "26.3"
 paper-build = "255"
+# The oldest server Typewriter supports: Paper refuses a plugin that asks for a newer one, and
+# `cargo xtask e2e oldest-paper` runs this one.
+oldest-minecraft = "1.21.4"
+oldest-paper-build = "232"
 
 [libraries]
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }

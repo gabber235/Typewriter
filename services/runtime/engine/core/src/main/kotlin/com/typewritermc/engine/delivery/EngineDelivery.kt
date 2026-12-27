@@ -1,5 +1,6 @@
 package com.typewritermc.engine.delivery
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.engine.events.Holding
@@ -7,6 +8,7 @@ import com.typewritermc.engine.events.Lineage
 import com.typewritermc.engine.evidence.OccurrenceEvidence
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.events.ActionRequest
+import com.typewritermc.events.Delivered
 import com.typewritermc.events.Event
 import com.typewritermc.events.ExposedEvent
 import com.typewritermc.events.Origin
@@ -179,6 +181,12 @@ class EngineDelivery(
 
     /** The event [value] encodes; a value this engine cannot read throws. */
     fun read(value: DataValue): Event = codec.event(value)
+
+    /** What an event tells its sender when a rule gave [value] for [into]. */
+    internal fun filled(
+        into: BoundPath<*>,
+        value: Any?,
+    ): Delivered.Filled = Delivered.Filled(into.location, into.expected, codec.fieldValue(into, value))
 
     /** Whom [event] is about, or null for an event about nobody. */
     fun subjectOf(event: Event): Identity? = target.subjectOf(event)

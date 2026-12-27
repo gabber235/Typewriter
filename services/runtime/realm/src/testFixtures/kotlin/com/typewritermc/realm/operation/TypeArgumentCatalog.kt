@@ -2,10 +2,22 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.with
+import com.typewritermc.formula.ContentReferences
+import com.typewritermc.formula.FormulaDefinition
+import com.typewritermc.formula.FormulaReferenceDefinition
+import com.typewritermc.formula.TextSpanDefinition
+import com.typewritermc.formula.VarComputedDefinition
+import com.typewritermc.formula.VarDefinition
+import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.realm.testing.DefinitionCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.codes
 import com.typewritermc.realm.testing.value
+import com.typewritermc.testkit.definitions
+import com.typewritermc.types.ResourceDefinition
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.functionTemplate
+import com.typewritermc.types.functionUse
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
 import com.typewritermc.types.namedTemplate
@@ -14,6 +26,7 @@ import com.typewritermc.types.of
 import com.typewritermc.types.qualified
 import com.typewritermc.types.record
 import com.typewritermc.types.template
+import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import io.kotest.matchers.types.shouldBeInstanceOf
 import skirout.editor.v1.authoring.PrepareTypeArgumentChangeResponse
@@ -46,6 +59,7 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeParameter
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -232,6 +246,41 @@ internal val linkedDual =
     )
 
 internal val REPAIR_CATALOG = DefinitionCatalog(REPAIR_DEFINITIONS, listOf(DUAL_RELATION))
+
+internal val GIFT = definition("gift")
+private val GIFT_PARAMETER = ParameterKey(owner = GIFT, index = 0)
+internal val gift = ResourceId(value = "gift")
+
+/** The repair types with a gift, whose `prize` is a Var of a coin bundle that reads what it is given `by`, its type argument. */
+internal val GIFT_CATALOG =
+    DefinitionCatalog(
+        REPAIR_DEFINITIONS + StandardTypes.definitions +
+            listOf(
+                ResourceDefinition.definition,
+                ContentReferences.Source.Definition.definition,
+                VarDefinition.definition,
+                VarValueDefinition.definition,
+                VarComputedDefinition.definition,
+                FormulaDefinition.definition,
+                FormulaReferenceDefinition.definition,
+                TextSpanDefinition.definition,
+            ) +
+            definitions {
+                record(GIFT, parameters = listOf(TypeParameter.partial(key = GIFT_PARAMETER, name = "by"))) {
+                    val prize = BUNDLE_COIN.use.toTemplate()
+                    val reading = functionTemplate(context = listOf("by" to GIFT_PARAMETER.template), result = prize)
+                    field("prize", VarDefinition.id.template(listOf(prize, reading)))
+                }
+            },
+        listOf(DUAL_RELATION),
+    )
+
+/** The case [case] of a Var of [held] whose formulas read what a gift is given [by]. */
+internal fun givenVar(
+    case: TypeDefinitionId,
+    held: TypeUse,
+    by: NamedTypeUse,
+): NamedTypeUse = case.namedUse(listOf(held, functionUse(context = listOf("by" to by.use), result = held)))
 
 /** Previews changing [resource] to [requested] on the state the Realm holds now. */
 internal fun RealmFixture.preview(

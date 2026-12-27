@@ -117,7 +117,7 @@ extension on _ResourceCreationOperation {
   }
 
   Future<skir.TypeSelection?> _chooseConcreteType(skir.TypeSelection expected) {
-    if (catalog.concreteRecordSelections(expected).length == 1) {
+    if (catalog.concreteCreationChoices(expected).length == 1) {
       return showCreationConcreteTypePicker(
         context,
         expected: expected,

@@ -11,6 +11,9 @@ import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.extensions.basic.events.Tick
 import com.typewritermc.extensions.basic.events.TickSubscription
+import com.typewritermc.formula.DynamicProvider
+import com.typewritermc.formula.Dynamics
+import com.typewritermc.formula.TypewriterDynamicProvider
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
@@ -54,6 +57,14 @@ suspend fun Tick<IntervalEventEntry>.start(
     entry: Candidate<IntervalEventEntry>,
 ) {
     entry.fire()
+}
+
+/** An interval starts chains of its own, without an entry before it. */
+@TypewriterDynamicProvider
+object IntervalChains : DynamicProvider {
+    override fun Dynamics.register() {
+        begins(IntervalEventEntryDefinition.id)
+    }
 }
 
 const val INTERVAL_EVENT_ENTRY_TYPE_ID = "6bbaf8ac6ffc422abe9f7ec18dc8258a"

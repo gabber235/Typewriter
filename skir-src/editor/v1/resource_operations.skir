@@ -31,7 +31,7 @@ import {
 import { InternalError } from "kernel/v1/errors.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
-struct OperationOrigin(84190001) {
+struct OperationOrigin(84200001) {
   container: ResourceId? = 0;
   occurrences: [LinkOccurrence] = 1;
 }
@@ -39,47 +39,47 @@ struct OperationOrigin(84190001) {
 /// Captures the operation selection and its exact origin occurrences under one catalog.
 /// invocation_id correlates requests and supplies stable preparation allocation identity; it does
 /// not make requests durable or guarantee server deduplication.
-struct OperationInvocation(84190002) {
+struct OperationInvocation(84200002) {
   invocation_id: InvocationId = 0;
   catalog: CatalogGeneration = 1;
   targets: [ResourceId] = 2;
   origin: OperationOrigin = 3;
 }
 
-struct OperationResourceUpsert(84190003) {
+struct OperationResourceUpsert(84200003) {
   resource: ResourceId = 0;
   content: AuthoringRecord = 1;
 }
 
 /// Proposed replacements and removals layered over the confirmed saved observation for this request.
 /// These values are validated before callbacks run and are not saved by resolve or preparation.
-struct OperationWorkingOverlay(84190004) {
+struct OperationWorkingOverlay(84200004) {
   upserts: [OperationResourceUpsert] = 0;
   removals: [ResourceId] = 1;
 }
 
 /// Couples a local overlay to the saved observation it was built from. A stale observation must
 /// be refreshed rather than silently applying the overlay to a different saved graph.
-struct OperationWorkingContext(84190005) {
+struct OperationWorkingContext(84200005) {
   confirmed_observation: AuthoringObservationId = 0;
   overlay: OperationWorkingOverlay = 1;
 }
 
-struct PreparationChoiceId(84190006) {
+struct PreparationChoiceId(84200006) {
   value: string = 0;
 }
 
-struct PreparationSourceOption(84190007) {
+struct PreparationSourceOption(84200007) {
   label: string = 0;
   occurrence: LinkOccurrence = 1;
 }
 
-struct PreparationCounterpartOption(84190008) {
+struct PreparationCounterpartOption(84200008) {
   label: string = 0;
   counterpart: CounterpartChoice = 1;
 }
 
-enum PreparationChoice(84190009) {
+enum PreparationChoice(84200009) {
   source: struct {
     choice_id: PreparationChoiceId = 0;
     label: string = 1;
@@ -93,7 +93,7 @@ enum PreparationChoice(84190009) {
   } = 2;
 }
 
-enum PreparationChoiceAnswer(84190010) {
+enum PreparationChoiceAnswer(84200010) {
   source: struct {
     choice_id: PreparationChoiceId = 0;
     occurrence: LinkOccurrence = 1;
@@ -104,31 +104,31 @@ enum PreparationChoiceAnswer(84190010) {
   } = 2;
 }
 
-struct OperationInputProblem(84190011) {
+struct OperationInputProblem(84200011) {
   path: ValuePath = 0;
   code: string = 1;
   message: string = 2;
 }
 
-enum OperationSelectionEffect(84190012) {
+enum OperationSelectionEffect(84200012) {
   unchanged = 1;
   replace: [ResourceId] = 2;
 }
 
-struct StaleAuthoringObservation(84190013) {
+struct StaleAuthoringObservation(84200013) {
   actual: AuthoringObservationId = 0;
 }
 
-struct ResourceOperationFailure(84190014) {
+struct ResourceOperationFailure(84200014) {
   diagnostics: [AuthoringDiagnostic] = 0;
 }
 
-struct ResolveResourceOperationsRequest(84190015) {
+struct ResolveResourceOperationsRequest(84200015) {
   invocation: OperationInvocation = 0;
   context: OperationWorkingContext = 1;
 }
 
-enum ResolveResourceOperationsResult(84190016) {
+enum ResolveResourceOperationsResult(84200016) {
   resolved: ResolvedResourceOperations = 1;
   stale_observation_error: StaleAuthoringObservation = 2;
   invalid_error: ResourceOperationFailure = 3;
@@ -140,14 +140,14 @@ enum ResolveResourceOperationsResult(84190016) {
 
 /// Replays preparation with current input and choice answers. input_revision orders client responses;
 /// it is echoed in successful preparation results and is independent of saved resource versions.
-struct PrepareAuthoringActionRequest(84190017) {
+struct PrepareAuthoringActionRequest(84200017) {
   invocation: OperationInvocation = 0;
   action: AuthoringAction = 1;
   context: OperationWorkingContext = 2;
   input_revision: int32 = 3;
 }
 
-struct AuthoringActionNeedsInput(84190018) {
+struct AuthoringActionNeedsInput(84200018) {
   invocation_id: InvocationId = 0;
   input_revision: int32 = 1;
   normalized_input: DataValue? = 2;
@@ -157,7 +157,7 @@ struct AuthoringActionNeedsInput(84190018) {
 
 /// Proposed edit and client effects after preparation. Selection replacement applies when the
 /// preview is staged; confirmation describes the proposed action and does not persist it.
-struct AuthoringActionPreview(84190019) {
+struct AuthoringActionPreview(84200019) {
   invocation_id: InvocationId = 0;
   input_revision: int32 = 1;
   edit: PreparedEdit = 2;
@@ -168,7 +168,7 @@ struct AuthoringActionPreview(84190019) {
 /// Separates missing interactive input from a usable preview, stale baseline, unavailable action,
 /// validation rejection, permission failure, and callback failure. Refresh catalog or saved state
 /// when requested before attempting preparation again.
-enum AuthoringActionResult(84190020) {
+enum AuthoringActionResult(84200020) {
   needs_input: AuthoringActionNeedsInput = 1;
   preview: AuthoringActionPreview = 2;
   stale_observation_error: StaleAuthoringObservation = 3;
@@ -181,7 +181,7 @@ enum AuthoringActionResult(84190020) {
 }
 
 /// Gives operation input search the same selection, working observation, and input revision as preparation.
-struct OperationSearchContext(84190021) {
+struct OperationSearchContext(84200021) {
   invocation: OperationInvocation = 0;
   context: OperationWorkingContext = 1;
   input_revision: int32 = 2;
@@ -189,21 +189,21 @@ struct OperationSearchContext(84190021) {
 
 /// Destinations one operation accepts for the dragged resources, from its declared candidates and
 /// accepts. complete is false when the list was capped.
-struct DropCandidates(84190022) {
+struct DropCandidates(84200022) {
   operation: ResourceOperationId = 0;
   destinations: [ResourceId] = 1;
   complete: bool = 2;
 }
 
 /// invocation targets are the dragged resources.
-struct ResolveDropCandidatesRequest(84190023) {
+struct ResolveDropCandidatesRequest(84200023) {
   invocation: OperationInvocation = 0;
   context: OperationWorkingContext = 1;
 }
 
 /// Resolved once when a drag starts, so hovering is a local lookup. Only enabled operations that
 /// declare a drop field contribute candidates.
-enum ResolveDropCandidatesResult(84190024) {
+enum ResolveDropCandidatesResult(84200024) {
   resolved: [DropCandidates] = 1;
   stale_observation_error: StaleAuthoringObservation = 2;
   invalid_error: ResourceOperationFailure = 3;
@@ -214,7 +214,7 @@ enum ResolveDropCandidatesResult(84190024) {
 }
 
 /// Pin carries the literal shown to the creator so preparation can detect a stale display.
-enum ConfigurationChange(84190025) {
+enum ConfigurationChange(84200025) {
   set: DataValue = 1;
   pin: DataValue = 2;
   unset = 3;
@@ -226,7 +226,7 @@ enum ConfigurationChange(84190025) {
 }
 
 /// Configuration edits target the inspected subject. The realm chooses the destination.
-enum AuthoringAction(84190026) {
+enum AuthoringAction(84200026) {
   operation: struct {
     capability: CapabilityId = 0;
     input: DataValue? = 1;
@@ -240,25 +240,25 @@ enum AuthoringAction(84190026) {
 }
 
 /// A contribution keeps its identity as sources change or disappear.
-struct InspectorSectionId(84190027) {
+struct InspectorSectionId(84200027) {
   part: PresentationPartId = 0;
   subject_type: NamedTypeUse = 1;
 }
 
-struct InspectorExpansion(84190028) {
+struct InspectorExpansion(84200028) {
   section: InspectorSectionId = 0;
   path: ValuePath = 1;
 }
 
 /// A declaration default has no authored address. Expressions remain in stored form.
-struct InspectorLayer(84190029) {
+struct InspectorLayer(84200029) {
   at: ValueLocation? = 0;
   value: DataValue = 1;
 }
 
 /// The path is relative to the contributed record. Layers are ordered with the winner first.
 /// Expandable rows request their children separately and have no combined stored value.
-struct InspectorField(84190030) {
+struct InspectorField(84200030) {
   path: ValuePath = 0;
   type: TypeUse = 1;
   layers: [InspectorLayer] = 2;
@@ -266,7 +266,7 @@ struct InspectorField(84190030) {
   can_pin: bool = 4;
 }
 
-enum InspectorWriter(84190031) {
+enum InspectorWriter(84200031) {
   read_only = 1;
   configuration = 2;
   /// The section names a style that can get a new shared set. It has no fields.
@@ -274,7 +274,7 @@ enum InspectorWriter(84190031) {
 }
 
 /// Sources include resources with no contribution to the currently visible fields.
-struct InspectorSection(84190032) {
+struct InspectorSection(84200032) {
   id: InspectorSectionId = 0;
   sources: [ResourceId] = 1;
   local: ResourceId? = 2;
@@ -282,7 +282,7 @@ struct InspectorSection(84190032) {
   writer: InspectorWriter = 4;
 }
 
-struct InspectResourceRequest(84190033) {
+struct InspectResourceRequest(84200033) {
   subject: ResourceId = 0;
   catalog: CatalogGeneration = 1;
   context: OperationWorkingContext = 2;
@@ -290,7 +290,7 @@ struct InspectResourceRequest(84190033) {
   expand: InspectorExpansion? = 4;
 }
 
-enum InspectResourceResult(84190034) {
+enum InspectResourceResult(84200034) {
   resolved: struct {
     revision: int32 = 0;
     sections: [InspectorSection] = 1;
@@ -304,16 +304,16 @@ enum InspectResourceResult(84190034) {
 
 method ResolveResourceOperations(
   ResolveResourceOperationsRequest
-): ResolveResourceOperationsResult = 941901;
+): ResolveResourceOperationsResult = 942001;
 
 method PrepareAuthoringAction(
   PrepareAuthoringActionRequest
-): AuthoringActionResult = 941902;
+): AuthoringActionResult = 942002;
 
 method ResolveDropCandidates(
   ResolveDropCandidatesRequest
-): ResolveDropCandidatesResult = 941903;
+): ResolveDropCandidatesResult = 942003;
 
 method InspectResource(
   InspectResourceRequest
-): InspectResourceResult = 941904;
+): InspectResourceResult = 942004;

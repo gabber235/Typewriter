@@ -55,17 +55,35 @@ extension PortableEventActionReading on skir.EmitEventAction {
     );
   }
 
-  /// Sends the event through [emit] with the values [context] holds now.
+  /// Sends the event with the values [evaluate] gives now. An event that names
+  /// a field to fill is an edit, so [readOnly] refuses it.
   Future<PortablePresentationWriteResult> send(
     PortableExpressionResult Function(skir.ExpressionNode expression) evaluate,
-    Future<PortablePresentationWriteResult> Function(skir.DataValue event)?
-    emit,
-  ) async => switch (read(evaluate)) {
-    PortableEventReady(:final event) when emit != null => await emit(event),
-    PortableEventReady() => _unavailable("Engines cannot be reached here"),
-    PortableEventMissing(:final field, :final failure) => _unavailable(
-      failure ?? "The value of ${field.name} is missing",
-    ),
+    PortablePresentationCapabilities capabilities, {
+    required bool readOnly,
+  }) async {
+    switch (read(evaluate)) {
+      case PortableEventMissing(:final field, :final failure):
+        return _unavailable(failure ?? field.missingReason);
+      case PortableEventReady(:final event):
+        final into = event.destination;
+        if (into != null && readOnly) return _unavailable(readOnlyDestination);
+        final sent = into == null
+            ? capabilities.emitEvent?.call(event)
+            : capabilities.fillField?.call(event, into);
+        return await sent ?? _unavailable("Engines cannot be reached here");
+    }
+  }
+}
+
+/// Why an event that fills a field cannot be sent from a read only editor.
+const readOnlyDestination = "This field cannot be changed here";
+
+extension MissingEventField on skir.EmitFieldValue {
+  String get missingReason => switch (value) {
+    skir.ExpressionNode_boundPathWrapper() =>
+      "Only a field of a saved resource can be filled",
+    _ => "The value of $name is missing",
   };
 }
 

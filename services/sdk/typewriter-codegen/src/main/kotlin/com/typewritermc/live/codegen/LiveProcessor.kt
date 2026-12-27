@@ -51,7 +51,7 @@ import skirout.editor.v1.type_catalog.TypeDefinitionId
 
 private val typeOf = MemberName("kotlin.reflect", "typeOf")
 
-/** The parts a Realm loads: the common part of an extension, and the only part of any other artifact. */
+/** The parts every Realm loads: the common part of an extension, and the only part of any other artifact. */
 private val REALM_SOURCE_PARTS = setOf(COMMON_SOURCE_PART, "main")
 
 /**
@@ -94,8 +94,8 @@ internal class LiveProcessor(
     }
 
     /**
-     * Generates how formulas read the generic live type [alias] stands for. A Realm loads only the common part of an
-     * extension, so an alias in another part is refused: its reader would exist where no formula is checked.
+     * Generates how formulas read the generic live type [alias] stands for. Only the common part of an extension is on
+     * every Realm, so an alias in another part is refused: its reader could be missing where formulas are checked.
      */
     context(resolver: Resolver)
     fun alias(alias: KSTypeAlias) {
@@ -115,7 +115,7 @@ internal class LiveProcessor(
         alias: KSTypeAlias,
     ): String? {
         if (sourcePart in REALM_SOURCE_PARTS) return null
-        return "Formulas know a ${type.name} by its alias, and they never see the $sourcePart source part. " +
+        return "Formulas know a ${type.name} by its alias, and a Realm can be without the $sourcePart source part. " +
             "Move ${alias.simpleName.asString()} to the $COMMON_SOURCE_PART source part."
     }
 

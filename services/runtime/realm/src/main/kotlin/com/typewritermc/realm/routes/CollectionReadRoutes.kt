@@ -8,6 +8,7 @@ import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.SearchQuery
 import com.typewritermc.realm.collection.readLinkTargets
 import com.typewritermc.realm.collection.readProjectedCollection
+import com.typewritermc.realm.collection.readReported
 import com.typewritermc.realm.operation.OperationCatalogChanged
 import com.typewritermc.realm.operation.OperationResolutionFailure
 import com.typewritermc.realm.operation.StaleOperationObservation
@@ -50,11 +51,17 @@ internal class CollectionReadRoutes(
         try {
             require(request.range.limit in 1..MAX_ROWS) { "A read asks for between 1 and $MAX_ROWS rows." }
             val among = request.among?.asked()
-            val rows =
-                views.observe(request.generation, request.context.decodeWorkingContext()) { view ->
-                    view.rows(request.source, request.search, request.range, among)
+            views.observe(request.generation, request.context.decodeWorkingContext()) { view ->
+                val source = request.source
+                if (source is CollectionReadSource.ReportedWrapper) {
+                    require(among == null) { "Reported values are no resources, so a read cannot name resources among them." }
+                    ReadCollectionResponse.ReportedWrapper(
+                        view.readReported(source.value, request.search, request.range.from, request.range.limit),
+                    )
+                } else {
+                    ReadCollectionResponse.RowsWrapper(view.rows(source, request.search, request.range, among))
                 }
-            ReadCollectionResponse.RowsWrapper(rows)
+            }
         } catch (stale: StaleOperationObservation) {
             ReadCollectionResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
         } catch (stale: OperationCatalogChanged) {
@@ -92,6 +99,7 @@ private fun AuthoringView.rows(
         is CollectionReadSource.LinkTargetsWrapper -> linkTargetRows(source.value, search, range, among)
         is CollectionReadSource.OperationCandidatesWrapper -> candidateRows(source.value, search, range, among)
         is CollectionReadSource.ProjectedWrapper -> projectedRows(source.value, search, range, among)
+        is CollectionReadSource.ReportedWrapper -> throw IllegalArgumentException("The source of the read lists no resources.")
         is CollectionReadSource.Unknown -> throw IllegalArgumentException("The source of the read is unknown.")
     }
 

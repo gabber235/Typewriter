@@ -48,13 +48,14 @@ internal fun collectPlans(
     return plans
 }
 
-/** The plan that reports a provider whose register threw its own failure, under [origin]. */
+/** The plan that reports [failure], the one at [index] of the provider under [origin], as when its register threw. */
 internal fun registrationFailure(
     origin: RuleOrigin,
     code: String,
     failure: Throwable,
+    index: Int = 0,
 ): CheckPlan.RegistrationFailure {
-    val rule = RuleId(origin = origin, localIndex = 0)
+    val rule = RuleId(origin = origin, localIndex = index)
     return CheckPlan.RegistrationFailure(
         rule = rule,
         diagnostic =

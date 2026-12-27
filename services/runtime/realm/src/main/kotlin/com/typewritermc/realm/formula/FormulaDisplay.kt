@@ -3,6 +3,7 @@ package com.typewritermc.realm.formula
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.StoredReference
+import com.typewritermc.formula.check.statedOver
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.realm.authoring.RealmQuery
@@ -13,7 +14,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * The text a creator reads for the formula at [at]: derived, never stored. Layer 2 sends it in the WatchFormula
- * snapshot and maps diagnostic spans through [Displayed] as well.
+ * snapshot and maps diagnostic spans through [Displayed] as well. An editor asks for it through [shown].
  */
 internal data class DisplayOf(
     val at: ValueLocation,
@@ -29,21 +30,39 @@ internal data class DisplayOf(
             .orEmpty()
 }
 
-/** A formula's source with each filled reference showing its target's current name, and where each reference now sits. */
+/**
+ * What the author of these unsaved edits reads for the formula here, where the saved state holds [saved], or null when
+ * there is no formula. Text only they have is as they wrote it, without references: those it holds, if any, are still those
+ * of the saved text, or what their editor states itself.
+ */
+context(reads: RealmReads)
+internal fun ValueLocation.shown(saved: StoredFormula?): Displayed? {
+    val formula = reads.read(FormulasOf(resource)).firstOrNull { it.at == this }?.formula ?: return null
+    val unsaved = saved != null && (saved.source != formula.source || formula.statedOver(saved) != null)
+    return if (unsaved) Displayed(formula.source, emptyList()) else formula.displayed(this)
+}
+
+/**
+ * A formula's source with each filled reference showing its target's current name, and where each reference now sits.
+ * [stored] holds, in the same order, where the source has them.
+ */
 internal data class Displayed(
     val text: String,
     val references: List<StoredReference>,
+    val stored: List<TextSpan> = references.map { it.at },
 )
 
 /**
  * The one mapping from source to display. A filled reference shows the name the formula at [at] sees for its target,
- * written as source writes it; an emptied one, or a target out of scope, keeps the text it covers. Spans are safe to
- * trust, because the realm wrote every stored reference.
+ * written as source writes it; an emptied one, a target out of scope, or an output, which is not named after its entry,
+ * keeps the text it covers. Spans are safe to trust, because the realm wrote every stored reference. The text always reads
+ * back as this formula: a name gets the backticks or the braces it needs where it stands.
  */
 context(reads: RealmReads)
 internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
     val text = StringBuilder()
     val moved = mutableListOf<StoredReference>()
+    val stored = mutableListOf<TextSpan>()
     var cursor = 0
     references
         .filter { it.at.start >= 0 && it.at.start < it.at.end && it.at.end <= source.length }
@@ -51,19 +70,38 @@ internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
         .forEach { reference ->
             if (reference.at.start < cursor) return@forEach
             text.append(source, cursor, reference.at.start)
-            val shown = reference.target?.let { at.nameOf(it.toSkir()) }?.let(::writtenName) ?: textAt(reference.at)
+            val named = reference.target.takeIf { reference.output == null }
+            val shown = named?.let { at.nameOf(it.toSkir()) }?.let { writtenAt(reference.at, it) } ?: textAt(reference.at)
+            // A hole without braces ends where a plain name does.
+            val braced = shown.startsWith('`') && source.getOrNull(reference.at.start - 1) == '$'
+            if (braced) text.append('{')
             val start = text.length
             text.append(shown)
-            moved += StoredReference(TextSpan(start, text.length), reference.target)
+            moved += reference.copy(at = TextSpan(start, text.length))
+            stored += reference.at
+            if (braced) text.append('}')
             cursor = reference.at.end
         }
     text.append(source, cursor, source.length)
-    return Displayed(text.toString(), moved)
+    return Displayed(text.toString(), moved, stored)
+}
+
+/**
+ * [name] as this source can write it at [span], or null when no source can. A plain name right against another word, which
+ * only the backticks of the old one kept apart, keeps backticks.
+ */
+private fun StoredFormula.writtenAt(
+    span: TextSpan,
+    name: String,
+): String? {
+    if (name.isEmpty() || name.any { it == '`' || it == '\n' }) return null
+    val beside = listOfNotNull(source.getOrNull(span.start - 1), source.getOrNull(span.end))
+    return if (beside.any { it.isLetterOrDigit() || it.isSurrogate() || it == '_' }) "`$name`" else writtenName(name)
 }
 
 /** The name a formula at this location sees for [target]: the nearest level that holds it, with what that level includes. Null when it is out of scope. */
 context(reads: RealmReads)
-private fun ValueLocation.nameOf(target: ResourceId): String? =
+internal fun ValueLocation.nameOf(target: ResourceId): String? =
     levelsAt(this).firstNotNullOfOrNull { level ->
         withIncludes(level)
             .flatMap {

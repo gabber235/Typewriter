@@ -53,105 +53,117 @@ class OrganizationScaffold extends ConsumerWidget {
     return PlayerShortcuts(
       scope: scope,
       enabled: !interaction.suspended,
-      child: RealmInboxShortcut(
-        child: PrimarySearchShortcut(
-          child: SimpleScaffold(
-            appBar: CustomAppBar(
-              navigation: AppBarBreadcrumbs(
-                children: [
-                  if (organizationId != null) ...[
-                    const OrganizationSelector(),
-                    if (realmId != null) ...[
-                      const RealmSelector(),
-                      const ResourceBreadcrumbs(),
+      child: RealmUndoShortcuts(
+        scope: scope,
+        enabled: !interaction.suspended,
+        child: RealmInboxShortcut(
+          child: PrimarySearchShortcut(
+            child: SimpleScaffold(
+              appBar: CustomAppBar(
+                navigation: AppBarBreadcrumbs(
+                  children: [
+                    if (organizationId != null) ...[
+                      const OrganizationSelector(),
+                      if (realmId != null) ...[
+                        const RealmSelector(),
+                        const ResourceBreadcrumbs(),
+                      ],
                     ],
                   ],
-                ],
-              ),
-              primary: AppBarItem.adaptive(
-                key: const ValueKey("search"),
-                collapseOrder: 0,
-                child: const PrimarySearchButton(),
-              ),
-              actions: [
-                if (scope != null) ...[
-                  AppBarItem.adaptive(
-                    key: const ValueKey("player"),
-                    collapseOrder: 3,
-                    child: RealmSuspensionInline(
-                      suspended: interaction.suspended,
-                      child: PlayerSelector(scope: scope),
-                    ),
-                  ),
-                  AppBarItem.fixed(
-                    key: const ValueKey("follow"),
-                    child: RealmSuspensionInline(
-                      suspended: interaction.suspended,
-                      child: PlayerFollowButton(scope: scope),
-                    ),
-                  ),
-                ],
-                AppBarItem.adaptive(
-                  key: const ValueKey("activity"),
-                  collapseOrder: 1,
-                  child: const WorkspaceActivityButton(),
                 ),
-                AppBarItem.expandedOnly(
-                  key: const ValueKey("mode"),
-                  collapseOrder: 2,
-                  child: RealmSuspensionInline(
-                    suspended: interaction.suspended,
-                    child: const ModeDisplayWidget(),
-                  ),
+                primary: AppBarItem.adaptive(
+                  key: const ValueKey("search"),
+                  collapseOrder: 0,
+                  child: const PrimarySearchButton(),
                 ),
-                AppBarItem.compactOnly(
-                  key: const ValueKey("sidebar"),
-                  collapseOrder: 2,
-                  child: SidebarMenuButton(
-                    sidebar: OrganizationSidebarContent(
-                      suspended: interaction.suspended,
+                actions: [
+                  if (scope != null) ...[
+                    AppBarItem.adaptive(
+                      key: const ValueKey("player"),
+                      collapseOrder: 3,
+                      child: RealmSuspensionInline(
+                        suspended: interaction.suspended,
+                        child: PlayerSelector(scope: scope),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                if (!context.isMobile)
-                  Sidebar(
-                    child: OrganizationSidebarContent(
-                      suspended: interaction.suspended,
+                    AppBarItem.fixed(
+                      key: const ValueKey("follow"),
+                      child: RealmSuspensionInline(
+                        suspended: interaction.suspended,
+                        child: PlayerFollowButton(scope: scope),
+                      ),
                     ),
-                  ),
-                Expanded(
-                  child: RealmSuspensionBarrier(
-                    interaction: interaction,
-                    realm: selectedRealm,
-                    onRetry: retryConnection,
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: InspectorScaffold(
-                            margin: EdgeInsets.only(
-                              top: context.spacing.space2,
-                              right: context.spacing.space2,
-                            ),
-                            showInspector:
-                                scope == null ||
-                                ref.watch(showsSideInspectorProvider(scope)),
-                            // The nested router's route barriers block the
-                            // semantics of earlier painted siblings up to the
-                            // nearest boundary; without this one they hide the
-                            // app bar and sidebar from assistive technology.
-                            child: Semantics(container: true, child: child),
-                          ),
+                    if (context.isMobile)
+                      AppBarItem.fixed(
+                        key: const ValueKey("history"),
+                        child: RealmSuspensionInline(
+                          suspended: interaction.suspended,
+                          child: RealmHistoryButton(scope: scope),
                         ),
-                        ActionRow(),
-                      ],
+                      ),
+                  ],
+                  AppBarItem.adaptive(
+                    key: const ValueKey("activity"),
+                    collapseOrder: 1,
+                    child: const WorkspaceActivityButton(),
+                  ),
+                  AppBarItem.expandedOnly(
+                    key: const ValueKey("mode"),
+                    collapseOrder: 2,
+                    child: RealmSuspensionInline(
+                      suspended: interaction.suspended,
+                      child: const ModeDisplayWidget(),
                     ),
                   ),
-                ),
-              ],
+                  AppBarItem.compactOnly(
+                    key: const ValueKey("sidebar"),
+                    collapseOrder: 2,
+                    child: SidebarMenuButton(
+                      sidebar: OrganizationSidebarContent(
+                        suspended: interaction.suspended,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  if (!context.isMobile)
+                    Sidebar(
+                      child: OrganizationSidebarContent(
+                        suspended: interaction.suspended,
+                      ),
+                    ),
+                  Expanded(
+                    child: RealmSuspensionBarrier(
+                      interaction: interaction,
+                      realm: selectedRealm,
+                      onRetry: retryConnection,
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: InspectorScaffold(
+                              margin: EdgeInsets.only(
+                                top: context.spacing.space2,
+                                right: context.spacing.space2,
+                              ),
+                              showInspector:
+                                  scope == null ||
+                                  ref.watch(showsSideInspectorProvider(scope)),
+                              // The nested router's route barriers block the
+                              // semantics of earlier painted siblings up to the
+                              // nearest boundary; without this one they hide the
+                              // app bar and sidebar from assistive technology.
+                              child: Semantics(container: true, child: child),
+                            ),
+                          ),
+                          ActionRow(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

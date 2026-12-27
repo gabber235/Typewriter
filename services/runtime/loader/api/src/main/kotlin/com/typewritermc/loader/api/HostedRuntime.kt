@@ -151,7 +151,8 @@ data class HostedRuntimeDirectories(
 )
 
 /**
- * Separates executable artifacts from the complete manifest catalog.
+ * Separates executable artifacts from the complete manifest catalog. On the Realm's host, [catalogArtifacts] holds the
+ * deployment's primary engine even when only other hosts run it.
  *
  * Consumers must still apply domain and placement rules when loading generated contributions. Every artifact carries
  * the manifest decoded from its materialized bytes.
@@ -232,6 +233,19 @@ data class HostedMessagingSession(
     val buckets: com.typewritermc.services.libs.communicator.kv.KeyValueBuckets,
 )
 
+private val unknownEngines = MutableStateFlow<Map<String, String>?>(null).asStateFlow()
+
+private val unknownServers = MutableStateFlow<Map<String, GameServer>?>(null).asStateFlow()
+
+/**
+ * One game server a Realm's topology lists. Creators know it by [name]. It is [connected] unless its host stopped
+ * answering the Realm's host.
+ */
+data class GameServer(
+    val name: String,
+    val connected: Boolean,
+)
+
 /**
  * Exposes loader owned capabilities across the runtime class loader boundary.
  *
@@ -251,6 +265,22 @@ interface HostedRuntimeHost {
      */
     val engineCoverage: StateFlow<EngineCoverage>
         get() = EngineCoverage.unknown
+
+    /**
+     * Every engine attached to this host's Realm, on whichever host and whether or not it runs now, with the id of the
+     * service that runs it. It is null until the topology is known. Only the Realm's host learns it; on every other
+     * host it stays null.
+     */
+    val attachedEngines: StateFlow<Map<String, String>?>
+        get() = unknownEngines
+
+    /**
+     * The game servers of this host's Realm, each by the id of the engine it runs: every one the topology lists, whether
+     * or not it runs now. The panel engine is none of them. It is null until the topology is known, and on any host but
+     * the Realm's.
+     */
+    val gameServers: StateFlow<Map<String, GameServer>?>
+        get() = unknownServers
 
     val messaging: StateFlow<HostedMessagingSession?>
     val openTelemetry: OpenTelemetry

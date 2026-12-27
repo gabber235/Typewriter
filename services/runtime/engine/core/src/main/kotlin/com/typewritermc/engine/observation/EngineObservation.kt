@@ -77,11 +77,12 @@ internal interface ObservationTarget {
 
     fun subjectOf(event: Event): Identity?
 
-    /** Runs this engine's after handlers on [event], which another engine's source raised and allowed. */
+    /** Runs this engine's after handlers on [event], which a source of the engine [source] raised and allowed. */
     fun observed(
         id: OccurrenceId,
         event: Event,
         origin: Origin?,
+        source: EngineId,
     )
 }
 
@@ -227,7 +228,7 @@ class EngineObservation(
         ids: Set<String>,
         id: OccurrenceId,
     ) {
-        if (RULES in ids) target.observed(id, heard.event, heard.origin)
+        if (RULES in ids) target.observed(id, heard.event, heard.origin, heard.source)
         watches.forEach { if (it is OpenEventWatch<*> && it.id in ids) it.offer(heard) }
     }
 

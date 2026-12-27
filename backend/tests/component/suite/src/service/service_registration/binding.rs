@@ -4,8 +4,9 @@ use json_matcher::assert_jm;
 use typewriter_component_test::{
     prelude::*,
     service::{
-        arrange_host_configuration, paper, realm_with_engine, register_host,
-        seed_organization_services, seed_registration_lease, unbind_service,
+        arrange_host_configuration, engine_in, expect_desired_execution, organization_with_hosts,
+        paper, realm_only, realm_with_engine, register_host, seed_organization_services,
+        seed_registration_lease, unbind_service,
     },
 };
 use wasmcloud_utils::skir::base::service::v1::{
@@ -14,7 +15,7 @@ use wasmcloud_utils::skir::base::service::v1::{
         BindServiceRequest, BindServiceResponse, ServiceBoundNotification, UnbindServiceResponse,
     },
     service::ServiceRole,
-    topology::OrganizationTopologyChanged,
+    topology::{OrganizationTopologyChanged, WatchHostExecutionResponse},
 };
 
 use super::ServiceRegistration;
@@ -185,6 +186,36 @@ async fn unbind_removes_service_and_topology_from_organization_views(
             .read("RETURN [record::exists(service_host:lobby), record::exists($realm), record::exists($engine)]", &[("realm", realm.realm_id.clone()), ("engine", engine.engine_id.clone())])
             .await?,
         [true, true, true]
+    );
+    Ok(())
+}
+
+#[component_test(ServiceRegistration)]
+async fn unbinding_a_service_takes_its_engine_from_the_realm_on_another_host(
+    context: &mut TestContext<ServiceRegistration>,
+) -> TestResult {
+    organization_with_hosts(context, &acme(), ada(), &["lobby", "arena"], &["paper"]).await?;
+    let lobby = arrange_host_configuration(context, "lobby", 1, realm_only(paper())).await?;
+    let realm = lobby.realm.expect("lobby hosts a Realm").realm_id;
+    arrange_host_configuration(context, "arena", 1, engine_in(realm, paper())).await?;
+    context.expect_publish(
+        to_organization(&acme(), "services.watch"),
+        |_: &OrganizationServicesChanged| true,
+    )?;
+    context.expect_publish(
+        to_organization(&acme(), "topology.watch"),
+        |_: &OrganizationTopologyChanged| true,
+    )?;
+    expect_desired_execution(context, "lobby", |desired| {
+        matches!(desired, WatchHostExecutionResponse::Desired(desired)
+            if desired.realm_engines.as_ref().is_some_and(|engines| engines.engines.is_empty()))
+    })?;
+
+    let reply = unbind_service(context, "arena").await?;
+
+    assert!(
+        matches!(reply, UnbindServiceResponse::Success(_)),
+        "{reply:?}"
     );
     Ok(())
 }

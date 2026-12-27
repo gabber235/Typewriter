@@ -86,7 +86,7 @@ val OccurrenceRollsTest by testSuite {
         val reached =
             StepsReached { step ->
                 passes += step.rolls()
-                if (passes.size % PASSES != 0) step.complete()
+                if (passes.size % PASSES != 0) step.complete(eventOutput(Said::class).of(Said(alex, "hello")))
             }
         EventHarness(
             said,
@@ -141,6 +141,19 @@ val OccurrenceRollsTest by testSuite {
             repeat(2) { events.tick() }
 
             reached.names shouldContainExactly listOf("reward")
+        }
+    }
+
+    test("starts that bring along what different entries produced each run, also for one event in one tick") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached()
+        EventHarness(said, Event_startHandler(), reached.handler).use { events ->
+            val starts = listOf("first", "second").map { saidEntry(it, next = listOf("reward")) }
+            events.publish(FormulaPublication(*starts.toTypedArray(), saidEntry("reward", Var.Value(false))).content())
+            said.fire(Said(alex, "hello"))
+            repeat(2) { events.tick() }
+
+            reached.names shouldContainExactly listOf("reward", "reward")
         }
     }
 

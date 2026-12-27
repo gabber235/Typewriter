@@ -66,7 +66,7 @@ internal suspend fun withStagedTool(
         }
     val directory = Files.createTempDirectory("staged-engine")
     try {
-        val engine = EngineDeployment(kind).stage(deployment(connection, serviceId, directory))
+        val engine = EngineDeployment(kind).stage(engineDeployment(connection, serviceId, directory))
         try {
             // Staging builds every engine part before it returns.
             use(opened.getCompleted())
@@ -78,7 +78,8 @@ internal suspend fun withStagedTool(
     }
 }
 
-private fun deployment(
+/** What the loader hands the engine `engine` of the service [serviceId], which keeps its state below [directory]. */
+internal fun engineDeployment(
     connection: AuthoringConnection,
     serviceId: String,
     directory: Path,

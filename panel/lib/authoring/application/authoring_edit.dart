@@ -177,6 +177,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
       _observeWrite(location);
       final pruned = value.pruneParents(location.path, catalog);
       _resources[location.resource] = pruned;
+      _dropLostLinks(location, record);
       _intents.add(skir.EditIntent.wrapUnsetField(location));
       return PortablePathValue(pruned);
     }
@@ -323,10 +324,31 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     final updated = writableRecord.replaceAt(location.path, value);
     if (updated case PortablePathValue(value: final stagedRecord)) {
       _resources[location.resource] = stagedRecord;
+      _dropLostLinks(location, record);
       _intents.add(skir.EditIntent.createSetValue(at: location, value: value));
       return updated;
     }
     return rollback(updated);
+  }
+
+  /// Forgets the links at or below [location] that a write took away from
+  /// [before]. A link in a row that stayed or moved is still held at its place.
+  /// The Realm binds what a new formula names.
+  void _dropLostLinks(
+    skir.ValueLocation location,
+    skir.AuthoringRecord before,
+  ) {
+    final after = _resources[location.resource];
+    bool lost(skir.ResourceId end, skir.ValuePath? path) =>
+        end == location.resource &&
+        path != null &&
+        path.isAtOrBelow(location.path) &&
+        after?.readAt(path) != before.readAt(path);
+    _links.removeWhere(
+      (link) =>
+          lost(link.first, link.firstLocation) ||
+          lost(link.second, link.secondLocation),
+    );
   }
 
   Future<PortablePathResult<skir.AuthoringRecord>> _setWithInitialization(
@@ -1146,6 +1168,7 @@ final class AuthoringEdit implements PortableAuthoringEdit {
     final staged = record.replaceAt(location.path, changed);
     if (staged case PortablePathValue(:final value)) {
       _resources[location.resource] = value;
+      _dropLostLinks(location, record);
       _intents.add(intent);
     }
     return staged;
@@ -1324,8 +1347,14 @@ skir.DataValue? _replaceCollectionItems(
   _ => null,
 };
 
+/// Whether [value] holds a link that only relation operations may change. The
+/// links of a formula follow its source, and the Realm keeps them, so they do
+/// not count.
 bool _containsLink(skir.DataValue value) => switch (value) {
   skir.DataValue_linkWrapper() => true,
+  skir.DataValue_namedWrapper(:final value)
+      when value.actualType.definition == skir.formulaUse.definition =>
+    false,
   skir.DataValue_namedWrapper(:final value) => _containsLink(value.payload),
   skir.DataValue_recordWrapper(:final value) => value.fields.any(
     (field) => _containsLink(field.value),

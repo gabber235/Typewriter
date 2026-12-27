@@ -41,7 +41,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     skir.PresentationRole? role,
     skir.PresentationMaterial? material,
     skir.TypeSelection? materialSubject,
-    Set<skir.PresentationId> activePresentations = const {},
+    Set<skir.PresentationId> initialPresentationIds = const {},
     Set<ActiveFieldPresentation> activeFieldPresentations = const {},
     skir.BoundControl? associatedControl,
     ResolvedFieldAssociation? fieldAssociation,
@@ -78,7 +78,15 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     role: role,
     material: material,
     materialSubject: materialSubject,
-    activePresentations: Set.unmodifiable(activePresentations),
+    activePresentations: Set.unmodifiable({
+      for (final presentation in initialPresentationIds)
+        ActivePresentation(
+          presentation: presentation,
+          at:
+              bindings[configuredValueBindingId]?.location ??
+              bindings[configuredValueBindingId]?.savedAt,
+        ),
+    }),
     activeFieldPresentations: Set.unmodifiable(activeFieldPresentations),
     associatedControl: associatedControl,
     fieldAssociation: fieldAssociation,
@@ -129,7 +137,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     /// The material's subject as delegation entered it. Its type arguments
     /// close the type templates of the material's declared bindings and calls.
     required skir.TypeSelection? materialSubject,
-    required Set<skir.PresentationId> activePresentations,
+    required Set<ActivePresentation> activePresentations,
     required Set<ActiveFieldPresentation> activeFieldPresentations,
     required skir.BoundControl? associatedControl,
     required ResolvedFieldAssociation? fieldAssociation,
@@ -325,6 +333,86 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     return host?.expectedType(reference, context: invocation);
   }
 
+  /// The position at [reference] in the resource or document value that holds
+  /// it, so a Var above an alias still counts.
+  PortablePosition? position(skir.BindingRef reference) {
+    final checked = queries?.catalog ?? catalog ?? host?.document.catalog;
+    if (checked == null) return null;
+    if (location(reference) case final located?) {
+      return _savedPosition(checked, located);
+    }
+    final source = sourceReference(reference);
+    final binding = host?.document.bindings[source?.bindingId];
+    return switch (binding?.schema) {
+      CompletePortablePresentationBinding(:final use) => checked.positionIn(
+        use,
+        source!.path,
+        binding!.value,
+      ),
+      _ => null,
+    };
+  }
+
+  PortablePosition? _savedPosition(
+    CheckedEditorCatalog checked,
+    skir.ValueLocation at,
+  ) {
+    final record = queries?.authored?.resource(at.resource);
+    return record == null
+        ? null
+        : checked.positionAt(
+            record.configuration,
+            at.path,
+            skir.DataValue.createRecord(fields: record.fields),
+          );
+  }
+
+  /// The position at [at] in a draft of the saved value that holds it.
+  PortablePosition? _draftPosition(
+    CheckedEditorCatalog checked,
+    skir.ValueLocation at,
+  ) {
+    for (final binding
+        in host?.document.bindings.values ??
+            const <PortablePresentationBinding>[]) {
+      final base = binding.savedAt;
+      if (base == null || base.resource != at.resource) continue;
+      if (!at.path.isAtOrBelow(base.path)) continue;
+      if (binding.schema case CompletePortablePresentationBinding(:final use)) {
+        return checked.positionIn(
+          use,
+          skir.ValuePath(
+            segments: at.path.segments.skip(base.path.segments.length),
+          ),
+          binding.value,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Whether the field [event] asks a server to fill takes what it would give.
+  /// The presentation of an open type also shows a field of one kind alone,
+  /// which takes no other. A field whose type is not known here counts as one
+  /// that does, since the Realm judges it anyway.
+  bool _takesFill(skir.DataValue event) {
+    final into = event.destination;
+    final given = event.filledType;
+    final checked = queries?.catalog ?? catalog;
+    if (into == null || given == null || checked == null) return true;
+    final position =
+        _savedPosition(checked, into) ?? _draftPosition(checked, into);
+    final declared = position?.declared;
+    if (declared == null || checked.isReadableAs(given, declared)) return true;
+    final plain = switch (declared.withoutNullableWrappers) {
+      skir.TypeUse_namedWrapper(:final value)
+          when value.definition == skir.varDefinition =>
+        value.arguments.first,
+      _ => null,
+    };
+    return plain != null && checked.isReadableAs(given, plain);
+  }
+
   skir.TypeUse? expectedPayloadType(skir.BindingRef reference) {
     final expected = expectedType(reference);
     final unwrapped = expected.withoutNullableWrappers;
@@ -493,6 +581,11 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
       return "No game server can be reached from here";
     }
     return switch (action.value.read(evaluate)) {
+      PortableEventReady(:final event)
+          when readOnly && event.destination != null =>
+        readOnlyDestination,
+      PortableEventReady(:final event) when !_takesFill(event) =>
+        "This field takes another kind of value",
       PortableEventReady(:final event) => switch (eventAvailability[event]) {
         ActionAvailable() => null,
         ActionUnavailable(:final reason) => reason,
@@ -500,8 +593,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
       },
       PortableEventMissing(:final field) when _readsTarget(field.value) =>
         "Choose a player first",
-      PortableEventMissing(:final field) =>
-        "The value of ${field.name} is missing",
+      PortableEventMissing(:final field) => field.missingReason,
     };
   }
 
@@ -647,18 +739,15 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
         : source.value.readAt(reference.path);
     if (resolved case PortablePathUnavailable()) return null;
     final value = (resolved as PortablePathValue<skir.DataValue>).value;
-    final baseLocation = source.location;
-    final location = baseLocation == null
+    skir.ValueLocation? below(skir.ValueLocation? base) => base == null
         ? null
         : skir.ValueLocation(
-            resource: baseLocation.resource,
+            resource: base.resource,
             path: skir.ValuePath(
-              segments: [
-                ...baseLocation.path.segments,
-                ...reference.path.segments,
-              ],
+              segments: [...base.path.segments, ...reference.path.segments],
             ),
           );
+    final location = below(source.location);
     final originalWriter = projectedWriters[reference.bindingId];
     final nextWriters = {...projectedWriters}..remove(id);
     if (originalWriter != null || source.location == null) {
@@ -690,6 +779,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
         id: PortableExpressionBinding(
           value: value,
           location: location,
+          savedAt: below(source.savedAt),
           schema:
               declared ??
               (reference.path.segments.isEmpty
@@ -765,7 +855,30 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
 
   PortablePresentationScope withActivePresentation(
     skir.PresentationId presentation,
-  ) => copyWith(activePresentations: {...activePresentations, presentation});
+  ) => copyWith(
+    activePresentations: {
+      ...activePresentations,
+      ActivePresentation(presentation: presentation, at: _configuredLocation),
+    },
+  );
+
+  /// Whether [presentation] already shows the configured value, so showing it
+  /// again would never end. One value inside another may use the presentation
+  /// of the outer one, as an item in a container does: values are finite.
+  /// Without a location the two cannot be told apart, so it counts as the same
+  /// value.
+  bool isPresentedBy(skir.PresentationId presentation) {
+    final here = _configuredLocation;
+    return activePresentations.any(
+      (active) =>
+          active.presentation == presentation &&
+          (here == null || active.at == null || active.at == here),
+    );
+  }
+
+  skir.ValueLocation? get _configuredLocation =>
+      bindings[configuredValueBindingId]?.location ??
+      bindings[configuredValueBindingId]?.savedAt;
 
   PortablePresentationScope withMaterial(skir.PresentationMaterial value) =>
       withMaterialContext(value).withAuthoredLayout(value.layout);
@@ -824,7 +937,7 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
       resource: projected.resource,
       searchHistoryNamespace: searchHistoryNamespace,
       role: selected.resolvedRole,
-      activePresentations: {selected.material.provider},
+      initialPresentationIds: {selected.material.provider},
       openResource: openResource,
       routedResource: this.routedResource,
       host: host,

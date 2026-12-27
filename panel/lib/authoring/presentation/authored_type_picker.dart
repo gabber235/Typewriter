@@ -134,6 +134,8 @@ final _authoredScalarTypes = <skir.ScalarKind>[
   skir.ScalarKind.createFloat(width: skir.FloatWidth.sixtyFour),
 ];
 
+/// Asks which concrete type to create for [expected], with one choice per
+/// type argument a creator can pick. A single choice needs no question.
 Future<skir.TypeSelection?> showCreationConcreteTypePicker(
   BuildContext context, {
   required skir.TypeSelection expected,
@@ -142,15 +144,11 @@ Future<skir.TypeSelection?> showCreationConcreteTypePicker(
   ValueChanged<String>? onQueryChanged,
   VoidCallback? onBack,
   Future<void>? cancelled,
-}) {
-  final candidates = catalog.concreteRecordSelections(expected)
-    ..sort(
-      (left, right) => catalog
-          .typeSelectionName(left)
-          .compareTo(catalog.typeSelectionName(right)),
-    );
-  if (candidates.length == 1) return Future.value(candidates.single);
-  return showTypeSearch(
+}) async {
+  final candidates = catalog.concreteCreationChoices(expected)
+    ..sort((left, right) => left.label.compareTo(right.label));
+  if (candidates.length == 1) return candidates.single.configuration;
+  final chosen = await showTypeSearch(
     context,
     searchHint: "Search resource types",
     initialQuery: initialQuery,
@@ -158,10 +156,11 @@ Future<skir.TypeSelection?> showCreationConcreteTypePicker(
     onBack: onBack,
     cancelled: cancelled,
     candidates: candidates,
-    id: _selectionSearchId,
-    label: catalog.typeSelectionName,
-    display: catalog.selectionDisplay,
+    id: (choice) => _selectionSearchId(choice.configuration),
+    label: (choice) => choice.label,
+    display: (choice) => choice.display,
   );
+  return chosen?.configuration;
 }
 
 final class _TypeUseCompositionPicker extends StatefulWidget {

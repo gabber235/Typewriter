@@ -18,11 +18,12 @@ import kotlin.reflect.KClass
 
 /**
  * The content of one applied publication: every published entry of [graph] with its page's priority and book and the
- * event its type argument names, and the [values] the engine graph reads entry values from.
+ * event its type argument names, the [values] the engine graph reads entry values from, and the [chains] through them.
  */
 class CompiledContent(
     graph: CompiledResourceGraph,
     override val values: PublishedValues,
+    override val chains: PublishedChains,
     override val publication: String? = null,
 ) : EngineContent {
     private val published: List<PublishedEntry<*>> =

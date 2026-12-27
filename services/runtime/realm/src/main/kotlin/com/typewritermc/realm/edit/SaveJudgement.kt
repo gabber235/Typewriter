@@ -11,6 +11,7 @@ import com.typewritermc.authoring.edit.projectionKey
 import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.unavailableType
+import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.values.changedValueRows
 import com.typewritermc.realm.authoring.AuthoringView
@@ -48,6 +49,8 @@ internal sealed interface Proposal {
     class Accepted(
         val plan: AuthoringMutationPlan,
         val view: AuthoringView,
+        /** What the edit said its creator left alone in each formula they changed. */
+        val stated: Map<ValueLocation, StoredFormula>,
     ) : Proposal
 }
 
@@ -94,6 +97,7 @@ private fun AuthoringView.judged(
         return Proposal.Accepted(
             AuthoringMutationPlan(replayed.resources, replayed.removed, judgement.relations, replayed.deletionReads),
             proposed,
+            replayed.stated,
         )
     } catch (
         // Any failure releases the proposed view's catalog, and the caller still sees it.

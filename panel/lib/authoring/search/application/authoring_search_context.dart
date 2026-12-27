@@ -332,10 +332,7 @@ extension AuthoringQueryOperations on SearchQueryContext {
         .nominalDefinitions(configuration)
         .any(
           (definition) =>
-              catalog
-                  .typeSelectionName(catalog.beginSelection(definition))
-                  .toLowerCase() ==
-              requested,
+              catalog.typeDefinitionName(definition).toLowerCase() == requested,
         );
   }
 

@@ -6,7 +6,7 @@ import com.typewritermc.formula.eval.evaluate
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.FormulaRun
-import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.FormulasIn
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.evaluated
@@ -58,9 +58,9 @@ internal fun QueryReads<ValueSource>.answerFor(
     at: ValueLocation,
     input: (String) -> Any?,
 ): Evaluation<Any?> {
-    val site = read(FormulasOf(at.resource)).firstOrNull { it.holder == at } ?: return evaluated(at)
+    val site = read(FormulasIn(at)).firstOrNull { it.holder == at } ?: return evaluated(at)
     val checked = read(CheckFormula(site.at))
-    if (checked == null || checked.problems.isNotEmpty() || checked.reads.stored) return Evaluation.NotEvaluated
+    if (checked == null || checked.problems.isNotEmpty() || checked.reads.stored || checked.reads.reported) return Evaluation.NotEvaluated
     val locals = checked.reads.context.associateWith(input)
     // Not kept as an answer of the graph: every write brings other values, and the graph outlives them.
     return with(SourceEvaluationEnvironment(this, locals, place = at, run = FormulaRun.Once)) { checked.tree.evaluate(locals, at) }

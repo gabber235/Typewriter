@@ -66,12 +66,16 @@ extension CreationDrivers on PanelDriver {
 
 /// Reading what a creation search offers.
 extension CreationSearchResults on SourceController {
+  /// Every creation option the search offers, in the order it shows them.
+  List<AuthoringCreationOption> get creationOptions => [
+    for (final section in snapshot.nodes.whereType<SearchSectionNode>())
+      for (final node in section.children.whereType<SearchResultNode>())
+        node.result.payload as AuthoringCreationOption,
+  ];
+
   /// The one creation option the search offers for [type].
   AuthoringCreationOption creationOption(skir.TypeDefinitionId type) =>
-      (snapshot.nodes.single as SearchSectionNode).children
-          .whereType<SearchResultNode>()
-          .map((node) => node.result.payload as AuthoringCreationOption)
-          .singleWhere((option) => option.type == type);
+      creationOptions.singleWhere((option) => option.type == type);
 }
 
 /// The container's own [Ref], for panel code that reads providers through

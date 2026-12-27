@@ -388,6 +388,11 @@ final class ResourceOperationRunner {
           ),
         _ => null,
       },
+      reported: (type) => RealmReportedRows(
+        editing: workspace,
+        read: readCandidates,
+        type: type,
+      ),
       capabilities: PortablePresentationCapabilities(
         watchSearch: (request) async* {
           final revision = input.revision;

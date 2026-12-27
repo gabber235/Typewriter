@@ -32,13 +32,15 @@ fun interface EngineContentGateway {
  *
  * Every artifact must be a resource graph shard whose payload matches its manifest and passes admission against the
  * execution catalog. [graph] changes only after the whole publication is admitted, so any decoding or admission
- * failure retains the previous graph, and [applied] hears each new publication as the content an engine runs. The
- * delivery owner serializes [apply].
+ * failure retains the previous graph, and [applied] hears each new publication as the content an engine runs. [support]
+ * says whether a book that uses types this engine lacks refuses the publication or is left out of it. The delivery owner
+ * serializes [apply].
  */
 class ResourceGraphContentGateway(
     private val catalog: CheckedCatalog,
     private val bindings: NativeBindingRegistry,
     private val relations: Collection<RelationContract>,
+    private val support: ContentSupport = ContentSupport.COMPLETE,
     private val applied: (AdmittedPublication) -> Unit = {},
 ) : EngineContentGateway {
     @Volatile
@@ -49,7 +51,13 @@ class ResourceGraphContentGateway(
         require(content.descriptor.formatRevision == PUBLISHED_CONTENT_FORMAT_REVISION) {
             "Unsupported compiled content format ${content.descriptor.formatRevision}."
         }
-        val decoded = content.artifacts.map { it.decodedFacts() }
+        val received = content.artifacts.map { it.decodedFacts() }
+        val supported =
+            when (support) {
+                ContentSupport.COMPLETE -> SupportedContent(received, emptyList())
+                ContentSupport.PER_BOOK -> received.supportedBy(catalog, relations)
+            }
+        val decoded = supported.facts
         // One catalog per publication: creator types travel with the content, and the overlay validates them as the realm's does.
         val declared = decoded.flatMap { it.types }.filter { it.id.contentOwner() != null }.distinct()
         val published = if (declared.isEmpty()) catalog else catalog.withContent(contentTypesOf(declared))
@@ -57,7 +65,9 @@ class ResourceGraphContentGateway(
         val publishedBindings = if (declared.isEmpty()) bindings else bindings.over(published)
         decoded.forEach { it.requireAccepted(published, relations) }
         val assembled = CompiledResourceGraph.assemble(decoded, relations, published, publishedBindings)
-        applied(AdmittedPublication(content.descriptor.publication, assembled, published, publishedBindings, declared))
+        applied(
+            AdmittedPublication(content.descriptor.publication, assembled, published, publishedBindings, declared, supported.leftOut),
+        )
         graph = assembled
     }
 
@@ -82,7 +92,7 @@ class ResourceGraphContentGateway(
 
 /**
  * One publication the gateway admitted: its id ([publication]), its compiled [graph], the [catalog] with the
- * [contentTypes] it declares, and the [bindings] over that catalog.
+ * [contentTypes] it declares, the [bindings] over that catalog, and the published content [leftOut] of the graph.
  */
 class AdmittedPublication(
     val publication: PublicationId,
@@ -90,6 +100,7 @@ class AdmittedPublication(
     val catalog: CheckedCatalog,
     val bindings: NativeBindingRegistry,
     val contentTypes: List<TypeDefinition>,
+    val leftOut: List<LeftOutContent> = emptyList(),
 )
 
 /** Reports whether the complete publication was installed or was already current. */

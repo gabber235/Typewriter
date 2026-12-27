@@ -4,6 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "authored_presentation_actions.dart";
 part "authored_presentation_collections.dart";
+part "authored_presentation_formulas.dart";
 part "authored_presentation_links.dart";
 part "authored_presentation_resources.dart";
 
@@ -23,7 +24,11 @@ final class AuthoredPresentationHost extends ChangeNotifier
         PortableCollectionMutationHost,
         PortableCollectionProjectionHost,
         PortableProjectedRowsHost,
+        PortableReportedRowsHost,
         PortableLinkHost,
+        PortableFormulaCompletionHost,
+        PortableFormulaDisplayHost,
+        PortableFormulaExplanationHost,
         PortableResourcesHost {
   AuthoredPresentationHost({
     required this.resource,
@@ -36,6 +41,9 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.readOnly = false,
     this.prepareValue,
     this.readCollection,
+    this.completeFormula,
+    this.displayFormula,
+    this.explainFormula,
     this.edit,
     this.issues,
   });
@@ -59,6 +67,26 @@ final class AuthoredPresentationHost extends ChangeNotifier
     skir.ReadCollectionRequest request,
   )?
   readCollection;
+
+  /// Asks the Realm what a formula can read; null where no Realm answers.
+  Future<skir.CompleteFormulaResponse> Function(
+    skir.CompleteFormulaRequest request,
+  )?
+  completeFormula;
+
+  /// Asks the Realm how a saved formula reads now; null where no Realm
+  /// answers.
+  Future<skir.DisplayFormulaResponse> Function(
+    skir.DisplayFormulaRequest request,
+  )?
+  displayFormula;
+
+  /// Asks the Realm what the text of a formula means; null where no Realm
+  /// answers.
+  Future<skir.ExplainFormulaResponse> Function(
+    skir.ExplainFormulaRequest request,
+  )?
+  explainFormula;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
   var _disposed = false;
@@ -74,6 +102,12 @@ final class AuthoredPresentationHost extends ChangeNotifier
     prepareValue,
     Future<skir.ReadCollectionResponse> Function(skir.ReadCollectionRequest)?
     readCollection,
+    Future<skir.CompleteFormulaResponse> Function(skir.CompleteFormulaRequest)?
+    completeFormula,
+    Future<skir.DisplayFormulaResponse> Function(skir.DisplayFormulaRequest)?
+    displayFormula,
+    Future<skir.ExplainFormulaResponse> Function(skir.ExplainFormulaRequest)?
+    explainFormula,
   }) {
     _source = source;
     this.issues = issues;
@@ -82,6 +116,9 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.readOnly = readOnly;
     this.prepareValue = prepareValue;
     this.readCollection = readCollection;
+    this.completeFormula = completeFormula;
+    this.displayFormula = displayFormula;
+    this.explainFormula = explainFormula;
   }
 
   @override
@@ -306,10 +343,32 @@ final class AuthoredPresentationHost extends ChangeNotifier
   }) => _openProjectedRows(sourceId, material: material, where: where);
 
   @override
+  PortableReportedRows? openReportedRows(skir.TypeDefinitionId type) =>
+      switch ((edit, readCollection)) {
+        (final binding?, final read?) => RealmReportedRows(
+          editing: binding.workspace,
+          read: read,
+          type: type,
+        ),
+        _ => null,
+      };
+
+  @override
   PortableResourceProjection? projectResource(
     skir.ResourceId resource, {
     required PortableInvocationContext context,
   }) => _projectResource(resource, context: context);
+
+  @override
+  FormulaCompleter? formulaCompleter(skir.ValueLocation at) =>
+      _formulaCompleter(at);
+
+  @override
+  FormulaExplainer? formulaExplainer(skir.ValueLocation at) =>
+      _formulaExplainer(at);
+
+  @override
+  SavedFormula? savedFormula(skir.ValueLocation at) => _savedFormula(at);
 
   @override
   PortableLinkTargets? openLinkTargets(

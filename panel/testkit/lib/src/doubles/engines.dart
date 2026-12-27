@@ -33,8 +33,8 @@ final class FakeEngines {
     );
     _nats.registerHandler(
       emit.subject,
-      (bytes) => emit.responseSerializer.toBytes(
-        _run(skir.EmitEventRequest.serializer.fromBytes(bytes)),
+      (bytes) async => emit.responseSerializer.toBytes(
+        await _run(skir.EmitEventRequest.serializer.fromBytes(bytes)),
       ),
     );
   }
@@ -127,6 +127,12 @@ final class FakeEngines {
 
   /// Simulates one lost transient update while renewal requests still work.
   bool loseNextChange = false;
+
+  /// Answers an event that asks for the value of a field; by default no engine
+  /// here can fill one. The panel engine would save the value, so an answer
+  /// that commits saves it with [FakeRealm.fill].
+  FutureOr<skir.FieldEditOutcome> Function(skir.EmitEventRequest_Edit edit)?
+  answerEdit;
 
   /// The user chooses the player named [name] in another tab, or nobody.
   void remember(String? name) => _remember(name == null ? null : _player(name));
@@ -249,8 +255,20 @@ final class FakeEngines {
     _sharing.clear();
   }
 
-  /// Runs the one event the engines here know, a choice of the user.
-  skir.EmitEventResponse _run(skir.EmitEventRequest request) {
+  /// Runs the events the engines here know: a choice of the user, and one that
+  /// fills a field while [answerEdit] is set.
+  Future<skir.EmitEventResponse> _run(skir.EmitEventRequest request) async {
+    if (answerEdit case final answer?) {
+      switch (request) {
+        case skir.EmitEventRequest_checkWrapper():
+          return skir.EmitEventResponse.wrapChecked(
+            skir.EventAvailability.available,
+          );
+        case skir.EmitEventRequest_editWrapper(:final value):
+          return skir.EmitEventResponse.wrapEdited(await answer(value));
+        default:
+      }
+    }
     if (request is! skir.EmitEventRequest_emitWrapper) {
       return skir.EmitEventResponse.createOpened(
         gateway: "run-$_runs",

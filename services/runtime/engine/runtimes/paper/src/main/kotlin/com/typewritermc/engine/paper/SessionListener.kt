@@ -50,7 +50,7 @@ class SessionListener(
 }
 
 /** Runs [block] on the server's main thread and returns its result. */
-private suspend fun <T> Plugin.onMainThread(block: () -> T): T {
+internal suspend fun <T> Plugin.onMainThread(block: () -> T): T {
     if (server.isPrimaryThread) return block()
     // The main thread delivers it: the block runs on the next tick, so the wait is not work.
     @Suppress("ForbiddenMethodCall/engineWaits")

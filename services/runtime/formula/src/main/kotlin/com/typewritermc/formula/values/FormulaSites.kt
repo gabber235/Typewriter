@@ -1,19 +1,24 @@
 package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.MisfitCause
+import com.typewritermc.authoring.Position
 import com.typewritermc.authoring.ValueVisitor
 import com.typewritermc.authoring.ValueWalk
+import com.typewritermc.authoring.append
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
+import com.typewritermc.authoring.root
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.StoredFormula
+import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.field
+import com.typewritermc.types.function
 import com.typewritermc.types.named
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AuthoringRecord
@@ -21,9 +26,11 @@ import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.FunctionTypeUse
+import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
@@ -64,6 +71,45 @@ fun AuthoringRecord.formulaSites(
     }
 }
 
+/**
+ * The formulas a read of the value at [at] can run: the one that gives it, else each one a part of its plain value
+ * holds. Of a plain Var read only along [projection], those its value holds elsewhere do not count.
+ */
+fun List<FormulaSite>.readAt(
+    at: ValueLocation,
+    projection: ValuePath = ValuePath.root,
+): List<FormulaSite> {
+    val projected = listOf(at.append(projection), at.field("value").append(projection)).map { it.path.segments }
+    return filter { site ->
+        val segments = site.holder.path.segments
+        site.holder.resource == at.resource &&
+            segments.startsWith(at.path.segments) &&
+            (projection.segments.isEmpty() || projected.any { it.startsWith(segments) || segments.startsWith(it) })
+    }
+}
+
+/**
+ * What the formulas of these sites read of where they run, by name: each slot [keeps] takes, given what its formula
+ * was found to use. All of them run in one context, so two that give one name different types cannot.
+ */
+context(reads: QueryReads<ValueSource>)
+fun List<FormulaSite>.slots(
+    defaultsOf: NamedTypeUse? = null,
+    keeps: (slot: FunctionParameterUse, used: Set<String>) -> Boolean,
+): List<FunctionParameterUse> {
+    val slots =
+        flatMap { site ->
+            val needed = reads.read(CheckFormula(site.at, defaultsOf))?.reads
+            val used = needed?.context.orEmpty()
+            (site.expected.context + needed?.undeclaredSlots.orEmpty()).filter { keeps(it, used) }
+        }.distinct()
+    val twice = slots.groupBy { it.name }.filterValues { it.size > 1 }.keys
+    check(twice.isEmpty()) { "The formulas of one value read ${twice.joinToString()} as different types." }
+    return slots
+}
+
+private fun <T> List<T>.startsWith(prefix: List<T>): Boolean = size >= prefix.size && subList(0, prefix.size) == prefix
+
 /** A continuation is supplied on demand. Ordinary declared context remains required even if unused. */
 internal fun FormulaSite.inputs(used: Set<String>) = expected.context.filterNot { inherits && it.name == "inherited" && it.name !in used }
 
@@ -78,7 +124,7 @@ private fun FormulaSite.withInherited(): FormulaSite {
 /**
  * Collects formula locations: a Var or function typed position is where a formula may sit. A computed Var is checked
  * against the Var type its field declares now, so a changed alias or declaration rechecks it; a plain Var is walked
- * on into its value, which may hold formulas of its own. A value that does not fit is FitOf's to report.
+ * on into its value, whose parts may each hold a formula that reads the same context. A value that does not fit is FitOf's to report.
  */
 private class FormulaSitesVisitor(
     private val sites: MutableList<FormulaSite>,
@@ -89,21 +135,24 @@ private class FormulaSitesVisitor(
     override fun defers(use: TypeUse): Boolean = use.isVar() || use is TypeUse.FunctionWrapper
 
     override fun deferred(
-        value: DataValue,
+        position: Position,
         use: TypeUse,
-        at: ValueLocation,
     ) {
+        val at = position.at
         if (use is TypeUse.FunctionWrapper) {
-            value.storedFormula()?.let { sites += FormulaSite(at, it, use.value, holder = at, body = true) }
+            position.value.storedFormula()?.let {
+                sites += FormulaSite(at, it, use.value.reading(position.enclosing.orEmpty()), holder = at, body = true)
+            }
             return
         }
-        val named = value as? DataValue.NamedWrapper ?: return
+        val named = position.value as? DataValue.NamedWrapper ?: return
         val arguments = (use as TypeUse.NamedWrapper).value.arguments
         val held = arguments.firstOrNull() ?: return
+        val reads = arguments.getOrNull(1)?.function
         val payload = named.value.payload as? DataValue.RecordWrapper ?: return
         when (named.value.actualType.definition) {
-            VarComputedDefinition.id -> computed(payload, held, arguments.getOrNull(1), at)
-            VarValueDefinition.id -> plain(payload, held, at)
+            VarComputedDefinition.id -> computed(payload, held, reads, at)
+            VarValueDefinition.id -> plain(position, payload, held, reads, at)
         }
     }
 
@@ -111,16 +160,16 @@ private class FormulaSitesVisitor(
     private fun computed(
         payload: DataValue.RecordWrapper,
         held: TypeUse,
-        context: TypeUse?,
+        reads: FunctionTypeUse?,
         at: ValueLocation,
     ) {
-        val reads = context as? TypeUse.FunctionWrapper ?: return
+        if (reads == null) return
         val formula = payload.field("formula")?.storedFormula() ?: return
         sites +=
             FormulaSite(
                 at.field("formula"),
                 formula,
-                reads.value,
+                reads,
                 holder = at,
                 body = false,
                 computedAtFunction = held is TypeUse.FunctionWrapper,
@@ -130,16 +179,27 @@ private class FormulaSitesVisitor(
 
     /** A Var.Value: a function body when the Var holds a function, else a value whose own formulas are walked. */
     private fun plain(
+        position: Position,
         payload: DataValue.RecordWrapper,
         held: TypeUse,
+        reads: FunctionTypeUse?,
         at: ValueLocation,
     ) {
         val inner = payload.field("value") ?: return
         if (held is TypeUse.FunctionWrapper) {
-            inner.storedFormula()?.let { sites += FormulaSite(at.field("value"), it, held.value, holder = at, body = true) }
+            inner.storedFormula()?.let {
+                val expected = held.value.reading(reads?.context.orEmpty())
+                sites += FormulaSite(at.field("value"), it, expected, holder = at, body = true)
+            }
         } else {
-            walk.walk(inner, held, at.field("value"))
+            walk.walk(position.below(held, inner, at.field("value")))
         }
+    }
+
+    /** This function, whose body also reads the [enclosing] context of the Var around it. Its own names win. */
+    private fun FunctionTypeUse.reading(enclosing: List<FunctionParameterUse>): FunctionTypeUse {
+        val own = (context + parameters).mapTo(mutableSetOf()) { it.name }
+        return copy(context = context + enclosing.filter { it.name !in own })
     }
 
     override fun problem(

@@ -24,6 +24,7 @@ import {
   ListItem,
   NamedTypeUse,
   TypeDefinition,
+  TypeDefinitionId,
   TypeSelection,
   ValueLocation,
   ValuePath,
@@ -31,6 +32,7 @@ import {
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
+import { EngineId } from "kernel/v1/session_id.skir";
 
 struct AuthoringResource(84020001) {
   id: ResourceId = 0;
@@ -214,17 +216,29 @@ struct AuthoringCommitId(84020028) {
   value: string = 0;
 }
 
+/// How a value came into a field that a user asked a server to fill.
+struct FieldFill(84020029) {
+  /// The realm's host, which checked the user and submitted the value. The transport proves it.
+  service: PrincipalId = 0;
+  /// The engine that gave the value, as the host names it.
+  engine: EngineId = 1;
+  /// The event the user sent for it.
+  event: TypeDefinitionId = 2;
+}
+
 /// Who made a commit. The transport proves principal. A service names the others: the person whose act it carried out
-/// and everyone who contributed to the change.
-struct AuthoringActor(84020029) {
+/// and everyone who contributed to the change. With filled, the user asked for the value and the realm's host proved the
+/// user, so principal is that user and the commit is theirs to undo.
+struct AuthoringActor(84020030) {
   principal: PrincipalId = 0;
   initiated_by: PrincipalId? = 1;
   participants: [PrincipalId] = 2;
+  filled: FieldFill? = 3;
 }
 
 /// Names one save attempt. The client makes a new key of 1 to 128 characters per attempt and resends the same request,
 /// byte for byte, while its result is unknown. Keys of different callers never meet.
-struct EditSubmission(84020030) {
+struct EditSubmission(84020031) {
   key: string = 0;
   window: AdmissionWindow = 1;
   /// Accepted only from a service.
@@ -236,52 +250,52 @@ struct EditSubmission(84020030) {
 }
 
 /// Confirms one commit. commit stays the same however often the attempt is resent; state is the saved state now.
-struct AuthoringReceipt(84020031) {
+struct AuthoringReceipt(84020032) {
   commit: AuthoringCommitId = 0;
   state: AuthoringState = 1;
 }
 
 /// A saved value before and after a commit. An absent side was not authored, which differs from null and from unfilled.
-struct SavedValueChange(84020032) {
+struct SavedValueChange(84020033) {
   before: DataValue? = 0;
   after: DataValue? = 1;
 }
 
-struct SavedResourceChange(84020033) {
+struct SavedResourceChange(84020034) {
   before: AuthoringRecord? = 0;
   after: AuthoringRecord? = 1;
 }
 
-struct SavedConfigurationChange(84020034) {
+struct SavedConfigurationChange(84020035) {
   before: TypeSelection = 0;
   after: TypeSelection = 1;
 }
 
-struct SavedTypesChange(84020035) {
+struct SavedTypesChange(84020036) {
   before: [TypeDefinition] = 0;
   after: [TypeDefinition] = 1;
 }
 
 /// An item with the item it followed; absent when it was the first.
-struct PlacedItem(84020036) {
+struct PlacedItem(84020037) {
   item: ListItem = 0;
   after: ItemId? = 1;
 }
 
-struct MovedItem(84020037) {
+struct MovedItem(84020038) {
   item: ItemId = 0;
   before: ItemId? = 1;
   after: ItemId? = 2;
 }
 
 /// How the membership and order of one list or set changed. An item that stayed changes at its own location.
-struct SavedItemsChange(84020038) {
+struct SavedItemsChange(84020039) {
   deleted: [PlacedItem] = 0;
   inserted: [PlacedItem] = 1;
   moved: [MovedItem] = 2;
 }
 
-enum SavedChangeKind(84020039) {
+enum SavedChangeKind(84020040) {
   resource: SavedResourceChange = 1;
   configuration: SavedConfigurationChange = 2;
   types: SavedTypesChange = 3;
@@ -290,14 +304,14 @@ enum SavedChangeKind(84020039) {
 }
 
 /// One change of a commit at its stable location, including what the realm wrote along with the edit.
-struct SavedChange(84020040) {
+struct SavedChange(84020041) {
   at: ValueLocation = 0;
   change: SavedChangeKind = 1;
 }
 
 /// One commit of the authoring log. An undo is a commit of its own that names the one it reverses. A save that left
 /// every value as it was is a commit without changes, so its submission has a receipt like any other.
-struct AuthoringCommit(84020041) {
+struct AuthoringCommit(84020042) {
   id: AuthoringCommitId = 0;
   position: int64 = 1;
   actor: AuthoringActor = 2;
@@ -306,7 +320,7 @@ struct AuthoringCommit(84020041) {
   undoes: AuthoringCommitId? = 5;
 }
 
-enum UndoObstacle(84020042) {
+enum UndoObstacle(84020043) {
   /// A later commit wrote here, even if the value is the same again.
   changed_by: AuthoringCommitId = 1;
   /// The saved value is not what the commit left, and no commit explains it.
@@ -315,13 +329,13 @@ enum UndoObstacle(84020042) {
   relied_on = 3;
 }
 
-struct UndoConflict(84020043) {
+struct UndoConflict(84020044) {
   at: ValueLocation = 0;
   obstacle: UndoObstacle = 1;
 }
 
 /// A commit an [AuthoringChanged] tells about: who made it and what it wrote.
-struct ChangedCommit(84020044) {
+struct ChangedCommit(84020045) {
   commit: AuthoringCommitId = 0;
   actor: AuthoringActor = 1;
   resources: [ResourceId] = 2;
@@ -329,7 +343,7 @@ struct ChangedCommit(84020044) {
 
 /// Hints that clients should query saved authoring state or findings. This is not an edit log or revision counter: a
 /// hint can be lost, merged or repeated, and findings can change on resources it does not name.
-struct AuthoringChanged(84020045) {
+struct AuthoringChanged(84020046) {
   generation: CatalogGeneration = 0;
   /// The commits since the last hint that fit, oldest first.
   commits: [ChangedCommit] = 1;
@@ -337,14 +351,14 @@ struct AuthoringChanged(84020045) {
   more: bool = 2;
 }
 
-enum LinkRepairIntent(84020046) {
+enum LinkRepairIntent(84020047) {
   clear: LinkOccurrenceId = 1;
   remove: LinkOccurrenceId = 2;
 }
 
 /// Proposes a fixed definition type configuration change together with all value and link repairs.
 /// Preparation rechecks expectations and regenerates repairs before yielding a committable edit.
-struct TypeArgumentChangePreview(84020047) {
+struct TypeArgumentChangePreview(84020048) {
   resource: ResourceId = 0;
   next: TypeSelection = 1;
   edit: PreparedEdit = 2;
@@ -352,14 +366,14 @@ struct TypeArgumentChangePreview(84020047) {
   cleared_locations: [ValueLocation] = 4;
 }
 
-struct ArgumentLocation(84020048) {
+struct ArgumentLocation(84020049) {
   index: int32 = 0;
 }
 
 /// Identifies one saved authoring observation without ordering resource changes.
 /// A local operation overlay echoes this identity while carrying separate proposed values; a
 /// changed saved view requires refreshing the baseline.
-struct AuthoringObservationId(84020049) {
+struct AuthoringObservationId(84020050) {
   value: string = 0;
 }
 
@@ -400,6 +414,52 @@ method CommitPreparedEdit(
   unknown_submission_error = 8;
 } = 940202;
 
+/// The saved facts a user looked at when they asked a server to fill a field. They stay as they were at the click: a
+/// newer read never replaces them.
+struct FieldEditBasis(84020051) {
+  catalog: CatalogGeneration = 0;
+  window: AdmissionWindow = 1;
+  expectations: [EditExpectation] = 2;
+}
+
+/// One click of a user who wants a server to fill a field. The panel makes it once and never changes it. It goes to
+/// another run of the panel engine only when no earlier attempt can have arrived. The realm saves at most one value for
+/// it.
+struct FieldEditAsk(84020052) {
+  /// Names the attempt among all submissions of the user, as in EditSubmission.
+  key: string = 0;
+  basis: FieldEditBasis = 1;
+  /// The event the server runs. It names exactly one field, with a BoundPath of the type the field must take.
+  event: DataValue = 2;
+}
+
+/// Saves the value a server gave for the field an ask names, as a commit of the user who asked. Only the realm's host may
+/// call it, because its panel engine proved the user. The realm makes the edit itself, so the caller can write nothing
+/// but this field: a value for a Var is saved as its plain value. The first value saved for an ask stands: sent again,
+/// also with another value, it gives the same commit. The user asks QueryAuthoringSubmission what became of an ask and
+/// undoes its commit as any other of theirs. forbidden_error says who may not do this: another service than the host, a
+/// user who left the organization, or an engine that is not attached to the realm. unverified_error means the realm could
+/// not check that now. Neither saved anything. The other answers are as for CommitPreparedEdit.
+method CommitFieldEdit(
+  struct {
+    user: string = 0;
+    ask: FieldEditAsk = 1;
+    value: DataValue = 2;
+    /// The engine that gave the value.
+    engine: EngineId = 3;
+  }
+): enum {
+  committed: AuthoringCommitId = 1;
+  conflict_error: [ExpectationConflict] = 2;
+  rejected_error: [ValueProblem] = 3;
+  catalog_changed_error: CatalogGeneration = 4;
+  invalid_error: AuthoringInvalid = 5;
+  internal_error: InternalError = 6;
+  unknown_submission_error = 7;
+  forbidden_error: AuthoringInvalid = 8;
+  unverified_error = 9;
+} = 940203;
+
 /// Reverses one commit as a new commit, all of it or nothing. It keeps every later change it does not
 /// touch. undo_conflict_error names what stands in the way; history_unavailable_error means the log no
 /// longer holds the commit. A caller may undo only its own commits; when a service names who
@@ -420,7 +480,7 @@ method UndoAuthoringCommit(
   internal_error: InternalError = 8;
   /// Names the commit that undid it. Undo that one to do the change again.
   already_undone_error: AuthoringCommitId = 9;
-} = 940203;
+} = 940204;
 
 /// Tells what became of a submission of this caller. It only reads: it admits nothing, so a lost reply can
 /// be settled without sending the edit again. not_committed holds for this moment, a request still on its
@@ -429,8 +489,8 @@ method QueryAuthoringSubmission(
   struct {
     key: string = 0;
     window: AdmissionWindow = 1;
-    /// The lowercase hex SHA-256 of the binary form of the whole request the submission was sent in. A key used again
-    /// for another request never answers for this one.
+    /// The lowercase hex SHA-256 of the binary form of the whole request the submission was sent in, or of the
+    /// FieldEditAsk for a field a server filled. A key used again for another request never answers for this one.
     request: string = 2;
   }
 ): enum {
@@ -439,7 +499,7 @@ method QueryAuthoringSubmission(
   unknown_submission_error = 3;
   invalid_error: AuthoringInvalid = 4;
   internal_error: InternalError = 5;
-} = 940204;
+} = 940205;
 
 /// Lists commits newest first, those before the given position when there is one.
 method QueryAuthoringHistory(
@@ -451,7 +511,7 @@ method QueryAuthoringHistory(
   commits: [AuthoringCommit] = 1;
   invalid_error: AuthoringInvalid = 2;
   internal_error: InternalError = 3;
-} = 940205;
+} = 940206;
 
 method PreviewTypeArgumentChange(
   struct {
@@ -465,7 +525,7 @@ method PreviewTypeArgumentChange(
   incomplete: [ArgumentLocation] = 3;
   rejected_error: [ValueProblem] = 4;
   internal_error: InternalError = 5;
-} = 940206;
+} = 940207;
 
 /// Revalidates a preview and returns proposed intent. CommitPreparedEdit performs the separate saved write.
 method PrepareTypeArgumentChange(
@@ -475,4 +535,4 @@ method PrepareTypeArgumentChange(
   needs_input: [ValueLocation] = 2;
   rejected_error: [ValueProblem] = 3;
   internal_error: InternalError = 4;
-} = 940207;
+} = 940208;

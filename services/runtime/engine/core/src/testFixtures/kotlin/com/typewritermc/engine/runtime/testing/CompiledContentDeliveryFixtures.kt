@@ -25,6 +25,7 @@ import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 
 private const val REALM = "realm"
@@ -53,11 +54,23 @@ fun TestScope.delivery(
 
 /** The reply of a realm that has no published content: the query answers with an absent response. */
 fun absentContentReply(request: OutboundMessage): TransportResult<InboundMessage> =
+    contentReply(request, QueryPublishedContentResponse.createAbsent())
+
+/** The reply of a realm that publishes [content]. */
+fun publishedContentReply(
+    request: OutboundMessage,
+    content: PublishedContent,
+): TransportResult<InboundMessage> = contentReply(request, QueryPublishedContentResponse.ContentWrapper(content))
+
+private fun contentReply(
+    request: OutboundMessage,
+    response: QueryPublishedContentResponse,
+): TransportResult<InboundMessage> =
     TransportResult.Success(
         InboundMessage(
             request.address,
             queryAddress.authoringCompiledQuery.replies.codec
-                .encode(QueryPublishedContentResponse.createAbsent()),
+                .encode(response),
         ),
     )
 

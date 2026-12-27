@@ -1,3 +1,4 @@
+import com.typewritermc.buildlogic.generateItemSources
 import com.typewritermc.buildlogic.realmDatabaseCredentials
 import xyz.jpenilla.runpaper.task.RunServer
 import java.nio.file.Files
@@ -10,6 +11,8 @@ plugins {
     id("com.typewritermc.game-test")
     `java-test-fixtures`
 }
+
+generateItemSources("adapters")
 
 val loaderPlugin =
     configurations.create("loaderPlugin") {
@@ -104,6 +107,8 @@ dependencies {
     testFixturesImplementation(project(":telemetry"))
     // The unit tests check what an attempt writes on a Realm without the network.
     testImplementation(testFixtures(project(":realm")))
+    // One value of every item component, which must survive every release.
+    testImplementation(testFixtures(project(":engine-minecraft")))
 }
 
 // The game Paper runs the Typewriter loader against the stack `cargo xtask e2e game` runs the game

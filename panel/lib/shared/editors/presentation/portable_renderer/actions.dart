@@ -1,6 +1,18 @@
 part of "../portable_presentation_renderer.dart";
 
 extension _PortableScopeActions on PortablePresentationScope {
+  /// What [editorAction] runs as now. Two controls that would send the same
+  /// event share one operation.
+  PortableOperationKey operationKeyOf(skir.EditorAction editorAction) {
+    final event = switch (editorAction) {
+      skir.EditorAction_emitWrapper(:final value) => value.read(evaluate),
+      _ => null,
+    };
+    return event is PortableEventReady
+        ? PortableOperationKey.emit(event.event)
+        : PortableOperationKey.execute(sourceAction(editorAction));
+  }
+
   Future<void> executeAction(
     skir.EditorAction editorAction, {
     VoidCallback? onApplied,
@@ -8,16 +20,13 @@ extension _PortableScopeActions on PortablePresentationScope {
     final target = host;
     if (!canExecuteActionFor(editorAction) || target == null) return;
     final context = invocation;
-    final event = switch (editorAction) {
-      skir.EditorAction_emitWrapper(:final value) => value.read(evaluate),
-      _ => null,
-    };
-    final key = event is PortableEventReady
-        ? PortableOperationKey.emit(event.event)
-        : PortableOperationKey.execute(sourceAction(editorAction));
+    final key = operationKeyOf(editorAction);
     // A second press while the same event is on its way asks for the same
     // thing, so it waits for the first instead of acting twice.
-    if (event != null && operations.isPending(key)) return;
+    if (editorAction is skir.EditorAction_emitWrapper &&
+        operations.isPending(key)) {
+      return;
+    }
     await operations.run(
       key: key,
       onApplied: onApplied,
@@ -140,16 +149,37 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
               scope: childScope,
             ),
           );
-    final content = icon == null
-        ? Text(label)
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              icon,
-              SizedBox(width: context.spacing.space2),
-              Text(label),
-            ],
-          );
+    // The button stays enabled while its event is on its way, as a disabled
+    // one loses the keyboard focus. Pressing it again sends nothing more.
+    final content = ListenableBuilder(
+      listenable: childScope.operations,
+      builder: (context, _) {
+        final running =
+            button.action is skir.EditorAction_emitWrapper &&
+            childScope.operations.isPending(
+              childScope.operationKeyOf(button.action),
+            );
+        final leading = running
+            ? SizedBox.square(
+                dimension: resolved.iconSize,
+                child: CircularProgressIndicator(
+                  semanticsLabel: "Loading",
+                  strokeWidth: 2,
+                  color: DefaultTextStyle.of(context).style.color,
+                ),
+              )
+            : icon;
+        if (leading == null) return Text(label);
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            leading,
+            SizedBox(width: context.spacing.space2),
+            Text(label),
+          ],
+        );
+      },
+    );
     return _nativeActionButton(
       variant: button.appearance?.variant ?? skir.ButtonVariant.filled,
       states: states,
@@ -160,6 +190,22 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
       child: content,
     );
   }, action: button.action);
+
+  Widget _renderSecondaryAction(
+    skir.SecondaryAction secondary,
+    PortablePresentationScope childScope,
+  ) => KeyedSubtree(
+    key: ValueKey(secondary.actionId),
+    child: _renderIconButton(
+      skir.IconButtonElement(
+        icon: secondary.icon,
+        semanticLabel: secondary.label,
+        action: secondary.action,
+        appearance: null,
+      ),
+      childScope,
+    ),
+  );
 
   Widget _renderIconButton(
     skir.IconButtonElement button,
@@ -179,8 +225,8 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
       size: resolved.iconSize,
       color: resolved.iconColor,
     );
-    // The button shows progress until the action settles and refuses
-    // another press meanwhile.
+    // The button shows progress until the action settles and ignores another
+    // press meanwhile.
     final callback = childScope.canExecuteActionFor(button.action)
         ? () => childScope.executeAction(button.action)
         : null;

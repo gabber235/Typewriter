@@ -3,6 +3,8 @@ package com.typewritermc.engine.values
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.events.ChainSeed
+import com.typewritermc.engine.events.EventOrigin
+import com.typewritermc.engine.events.originOf
 import com.typewritermc.engine.events.seed
 import com.typewritermc.events.ConfigurationRoot
 import com.typewritermc.events.RecordRoot
@@ -11,8 +13,12 @@ import com.typewritermc.events.Triggered
 import com.typewritermc.events.Values
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.check.CheckedFormula
+import com.typewritermc.formula.check.EngineSlot
+import com.typewritermc.formula.check.OutputName
+import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.eval.Evaluation
+import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.call
 import com.typewritermc.formula.eval.evaluationTime
@@ -24,18 +30,25 @@ import com.typewritermc.formula.values.ConfigurationCursor
 import com.typewritermc.formula.values.ConfigurationRequirements
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.EvaluateConfiguration
+import com.typewritermc.formula.values.FormulaAbove
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulaSite
-import com.typewritermc.formula.values.FormulasOf
+import com.typewritermc.formula.values.FormulasIn
+import com.typewritermc.formula.values.GivenPart
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.asked
+import com.typewritermc.formula.values.readable
+import com.typewritermc.formula.values.slots
 import com.typewritermc.formula.values.storedAt
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.stored.Changes
+import com.typewritermc.types.Resource
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.fromValueAny
 import com.typewritermc.types.toSkir
@@ -45,6 +58,7 @@ import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.FunctionTypeUse
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -65,8 +79,9 @@ interface EntryReads {
  * The one entry reader of an engine. A value is read at the location of the scope's resource and path, so a scope that
  * outlives its publication reads the one applied now: a plain value as stored, decoded as its declared type, a `Var` as
  * its value for the scope through [Evaluate], its formula given the scope's subject as `protagonist` and each other
- * context parameter the record of its type from the scope's context, such as the `event`. What it rolls comes from the
- * event or chain the scope is of. Nothing stored reads as null.
+ * context parameter the record of its type from the scope's context, such as the `event`. A place inside what a formula
+ * gives is read out of that value. What it rolls comes from the event or chain the scope is of. Nothing stored reads as
+ * null.
  * A formula with problems or a failed evaluation throws [FormulaReadException], which fails the handler or derive.
  */
 class EntryValueReader(
@@ -159,7 +174,8 @@ internal fun valueAt(
 /**
  * What a formula reads that is asked of someone rather than by a chain, such as a book's condition or an audience's
  * criterion: that [protagonist], when there is one, this engine, and what [more] gives for any other parameter, already
- * as a formula takes it. [owner] names what the formula belongs to.
+ * as a formula takes it. No chain brings anything along, so an output reads as one that did not come. [owner] names what
+ * the formula belongs to.
  */
 context(values: QueryReads<EngineState>)
 internal fun askedOf(
@@ -171,12 +187,16 @@ internal fun askedOf(
         val known =
             when (parameter.name) {
                 PROTAGONIST -> protagonist
-                ENGINE -> values.read(ThisEngine)
+                ENGINE, EngineSlot.Local.slot -> values.read(ThisEngine)
                 else -> null
             }
         known?.let { bindingOf(parameter.type).toValueAny(it, environment) }
             ?: more(parameter)
-            ?: throw FormulaReadException("The formula of $owner reads ${parameter.name}, which it does not have.")
+            ?: if (parameter.mayBeAbsent) {
+                null
+            } else {
+                throw FormulaReadException("The formula of $owner reads ${parameter.name}, which it does not have.")
+            }
     }
 
 context(values: QueryReads<EngineState>)
@@ -184,6 +204,7 @@ private fun entryField(
     at: ValueLocation,
     owner: String,
 ): FieldRead? {
+    values.read(FormulaAbove(at))?.let { above -> return FieldRead(above.holder, above.declared, owner, within = above.rest) }
     val (declared, stored) = values.read(StoredAt(at)) ?: return null
     return if (stored.isEmpty()) null else FieldRead(at, declared, owner)
 }
@@ -208,13 +229,17 @@ internal class Invocation(
     }
 }
 
-/** The selected source, the requested result type and, for a configuration, the remaining sources. */
+/**
+ * The selected source, the requested result type and, for a configuration, the remaining sources. [within] leads from
+ * that source to the place read, when a formula gives what that place lies inside.
+ */
 internal class FieldRead(
     private val at: ValueLocation,
     private val declared: TypeUse,
     private val owner: String,
     private val cursor: ConfigurationCursor? = null,
     private val defaultsOf: NamedTypeUse? = null,
+    private val within: List<PathSegment> = emptyList(),
 ) {
     context(values: QueryReads<EngineState>)
     fun evaluate(
@@ -229,11 +254,17 @@ internal class FieldRead(
         val signature = (type as? TypeUse.FunctionWrapper)?.value
         if (signature != null && invocation == null) return CallableField(signature)
         if (invocation != null && invocation.type != signature) throw FormulaReadException("The signature of $owner changed.")
-        val site = facts.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at }
-        val checked = site?.let { facts.read(CheckFormula(it.at, defaultsOf)) }
+        val sites = facts.read(FormulasIn(at, defaultsOf))
+        val site = sites.firstOrNull { it.holder == at }
         val environment = SourceEvaluationEnvironment(values, time = time, place = at, run = run)
-        if (site?.changes == true) return changes(site.expected.context, checked, environment, instance, contextOf)
-        val context = inputs(facts, site, checked).associate { it.name to contextOf(it, environment) }
+        if (site?.changes == true) {
+            val checked = facts.read(CheckFormula(site.at, defaultsOf))
+            val slots = site.expected.context + checked?.reads?.undeclaredSlots.orEmpty()
+            return changes(slots, checked, environment, instance, contextOf)
+        }
+        // Every part of the value is evaluated in this one context.
+        val context = inputs(facts, sites).associate { it.name to readable(it, contextOf(it, environment), facts, environment) }
+        val whole = SourceEvaluationEnvironment(values, context, time, at, run)
         val evaluated =
             asked(time, run) { now, rolled ->
                 if (cursor == null) {
@@ -242,28 +273,51 @@ internal class FieldRead(
                     EvaluateConfiguration(cursor, context, now, rolled)
                 }
             }
-        val result =
-            if (invocation != null && evaluated is Evaluation.Value) {
-                val function = evaluated.value as? FunctionValue ?: throw FormulaReadException("$owner has no callable value at $at.")
-                invocation.call(function, environment)
-            } else {
-                evaluated
+        val result = invokeIfRequested(evaluated, invocation, whole)
+        val part =
+            when (result) {
+                is Evaluation.Value -> whole.part(signature?.result ?: type, result.value, within, at)
+                is Evaluation.Failed -> result
+                Evaluation.NotEvaluated -> Evaluation.NotEvaluated
             }
-        return native(result, signature?.result ?: type, environment, checked)
+        return native(part, whole) { place ->
+            val failing = sites.firstOrNull { it.holder == place }
+            failing
+                ?.let { facts.read(CheckFormula(it.at, defaultsOf)) }
+                ?.problems
+                .orEmpty()
+                .joinToString { it.message }
+        }
     }
+
+    private fun invokeIfRequested(
+        evaluated: Evaluation<Any?>,
+        invocation: Invocation?,
+        environment: SourceEvaluationEnvironment,
+    ): Evaluation<Any?> {
+        if (invocation == null || evaluated !is Evaluation.Value) return evaluated
+        val function = evaluated.value as? FunctionValue ?: throw FormulaReadException("$owner has no callable value at $at.")
+        return invocation.call(function, environment)
+    }
+
+    private fun readable(
+        slot: FunctionParameterUse,
+        given: Any?,
+        facts: QueryReads<EngineState>,
+        environment: SourceEvaluationEnvironment,
+    ): Any? =
+        try {
+            with(facts) { slot.readable(given, at, environment) }
+        } catch (failed: FailedEvaluation) {
+            throw FormulaReadException("$owner failed to read $at: ${failed.reason}.", failed, failed.reason)
+        }
 
     private fun inputs(
         facts: QueryReads<EngineState>,
-        site: FormulaSite?,
-        checked: CheckedFormula?,
+        sites: List<FormulaSite>,
     ): Collection<FunctionParameterUse> {
         if (cursor != null) return facts.read(ConfigurationRequirements(cursor)).inputs
-        val used = checked?.reads?.context.orEmpty()
-        return site
-            ?.expected
-            ?.context
-            .orEmpty()
-            .filter { it.name == PROTAGONIST || it.name in used }
+        return with(facts) { sites.slots(defaultsOf) { slot, used -> slot.name == PROTAGONIST || slot.name in used } }
     }
 
     /** Capture inputs now. The stored transaction evaluates the changes when the chain completes. */
@@ -283,23 +337,23 @@ internal class FieldRead(
 
     context(values: QueryReads<EngineState>)
     private fun native(
-        result: Evaluation<Any?>,
-        type: TypeUse,
+        result: Evaluation<GivenPart?>,
         environment: SourceEvaluationEnvironment,
-        checked: CheckedFormula?,
+        problemsAt: (ValueLocation) -> String,
     ): Any? =
         when (result) {
             is Evaluation.Value -> {
-                result.value?.let { bindingOf(type).fromValueAny(environment.force(it), environment) }
+                result.value?.let { part -> part.value?.let { bindingOf(part.type).fromValueAny(it, environment) } }
             }
 
             is Evaluation.Failed -> {
-                throw FormulaReadException("$owner failed to read ${result.at}: ${result.reason}.", reason = result.reason)
+                val problems = problemsAt(result.at)
+                val because = if (problems.isEmpty()) "${result.reason}" else "its formula has problems: $problems"
+                throw FormulaReadException("$owner failed to read ${result.at}: $because.", reason = result.reason)
             }
 
             Evaluation.NotEvaluated -> {
-                val problems = checked?.problems.orEmpty().joinToString { it.message }
-                throw FormulaReadException("The formula of $owner at ${at.path} has problems: $problems.")
+                throw FormulaReadException("The formula of $owner at ${at.path} has problems: ${problemsAt(at)}.")
             }
         }
 }
@@ -353,8 +407,9 @@ internal fun bindingOf(type: TypeUse) =
     }
 
 /**
- * The evaluation value [parameter] takes for this scope: its subject as `protagonist`, any other the record of its type
- * in the scope's context.
+ * A named step input takes precedence over a chain record of the same type, even when explicitly null.
+ * The protagonist always comes from the subject. An output is what the entry that produced it last gave this chain, so
+ * neither an input nor a record of its type ever stands in for it.
  */
 context(reads: QueryReads<EngineState>)
 private fun Values<*>.contextValue(
@@ -362,18 +417,59 @@ private fun Values<*>.contextValue(
     environment: SourceEvaluationEnvironment,
 ): Any? {
     val binding = bindingOf(parameter.type)
+    OutputName.of(parameter.name)?.let { name ->
+        val given = output(name)
+        if (given == null && !parameter.mayBeAbsent) {
+            val entry = resource.resource.value
+            throw FormulaReadException("$entry reads ${name.output} of ${name.producer.value}, which this chain did not bring along.")
+        }
+        return given?.let { binding.toValueAny(it, environment) }
+    }
+    EngineSlot.of(parameter.name)?.let { slot -> return engineOf(slot)?.let { binding.toValueAny(it, environment) } }
+    if (parameter.name != PROTAGONIST && parameter.name in context.inputs) {
+        return binding.toValueAny(context.inputs.getValue(parameter.name), environment)
+    }
     val value =
         if (parameter.name == PROTAGONIST) {
-            when (val subject = subject) {
-                is Protagonist -> subject
-                is Session -> subject.protagonist
-                else -> null
-            }
+            protagonistOfSubject()
         } else {
             context.all.firstOrNull { record -> binding.nativeClass?.isInstance(record) == true }
         } ?: throw FormulaReadException("${resource.resource.value} reads ${parameter.name}, which this run does not have.")
     return binding.toValueAny(value, environment)
 }
+
+private fun Values<*>.protagonistOfSubject(): Protagonist? =
+    when (val subject = subject) {
+        is Protagonist -> subject
+        is Session -> subject.protagonist
+        else -> null
+    }
+
+/** The engine [slot] names for this run, or null when it is that of an output the chain did not bring along. */
+context(reads: QueryReads<EngineState>)
+private fun Values<*>.engineOf(slot: EngineSlot): Engine? {
+    val origin =
+        when (slot) {
+            EngineSlot.Local -> {
+                null
+            }
+
+            is EngineSlot.Of -> {
+                val name = OutputName.of(slot.origin)
+                if (name != null && output(name) == null) return null
+                if (name == null) context.get(EventOrigin::class) else context.originOf(producer(name))
+            }
+        } ?: return reads.read(ThisEngine)
+    return origin.engine
+        ?: throw FormulaReadException(
+            "${resource.resource.value} asks the server its event came from, and nothing says which that is. Pass `engine` by name.",
+        )
+}
+
+private fun Values<*>.producer(name: OutputName) = ResourceIdentity<Resource>(name.producer, resource.path)
+
+/** What the producer of [name] gave this chain, as the instance of it this entry belongs to; null when it gave nothing. */
+private fun Values<*>.output(name: OutputName): Any? = context.outputs[producer(name)]?.get(name.output)?.value
 
 /** The context parameter a formula reads the protagonist it runs for through. */
 internal const val PROTAGONIST = "protagonist"

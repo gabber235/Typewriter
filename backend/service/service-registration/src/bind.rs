@@ -28,6 +28,8 @@ use wasmcloud_utils::database::service::ServiceRecord;
 #[derive(Debug, Deserialize)]
 struct BindResult {
     service: ServiceRecord,
+    /// The services whose Realm the engine of this service is attached to again.
+    realm_services: Vec<RecordId>,
 }
 
 /// Binds the service identified by a valid registration token to the addressed organization.
@@ -74,6 +76,7 @@ pub async fn handle_bind(
 
             RETURN {
                 service: $updated,
+                realm_services: fn::service::service_engine_changed($updated.id),
             };
         };
         COMMIT TRANSACTION;
@@ -101,6 +104,7 @@ pub async fn handle_bind(
         "service.id" = service_id.clone(),
         "service.outcome" = "bound"
     );
+    let realm_engines = crate::publication::realm_engines(result.realm_services, &service_id);
     CommittedChange::new(
         skir_variant!(BindServiceResponse::Success {
             service_id,
@@ -114,7 +118,9 @@ pub async fn handle_bind(
             PublicationEffect::Refresh(ProjectionRefresh::ServiceBinding {
                 service: result.service.id,
             }),
-        ],
+        ]
+        .into_iter()
+        .chain(realm_engines),
     )
     .publish_with(&PublicationExecutor {
         refresher: crate::publication::ServiceProjectionRefresher,

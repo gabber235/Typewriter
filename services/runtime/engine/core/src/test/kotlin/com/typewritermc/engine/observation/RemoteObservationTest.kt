@@ -9,8 +9,11 @@ import com.typewritermc.engine.audiences.audienceParts
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.delivery.testing.LostReply
 import com.typewritermc.engine.delivery.testing.shared
+import com.typewritermc.engine.events.EventEntry
+import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.TestSource
+import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.live.Beats
 import com.typewritermc.engine.live.ComputedStanding
@@ -29,10 +32,15 @@ import com.typewritermc.engine.values.testing.Announced
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.definition
+import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
+import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.events.Candidate
 import com.typewritermc.events.EventKey
 import com.typewritermc.events.EventShape
+import com.typewritermc.events.Param
 import com.typewritermc.events.Source
+import com.typewritermc.events.ruleType
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.Engine
@@ -479,6 +487,33 @@ val RemoteObservationTest by testSuite {
 
         reader.heard shouldBe listOf("at once")
         source.heard shouldBe emptyList()
+    }
+
+    test("a rule tells the server an event happened on from the one it runs on") {
+        val sessions = testScope.sessions()
+        val session = sessions.player()
+        val chat = plainSource(Said::class)
+        val happenedHere = mutableMapOf<String, Boolean>()
+
+        fun rule(engine: String) =
+            after(Said::class, Param.Candidate(EventEntry::class.ruleType(), ofEvent = true)) { _, values ->
+                @Suppress("UNCHECKED_CAST")
+                val candidate = values.single() as Candidate<EventEntry<Said>>
+                happenedHere[engine] = candidate.condition()
+            }
+        val source =
+            DeliveryEngine.start(sessions, "engine-a", parts = listOf(chat, shared(Said::class), rule("engine-a")), hears = emptySet())
+        val reader = DeliveryEngine.start(sessions, "engine-b", parts = listOf(shared(Said::class), rule("engine-b")), hears = emptySet())
+        val content = FormulaPublication(saidEntry("start", Var.Computed(formula("event.engine == engine")))).content()
+        listOf(source, reader).forEach { it.runtime.publish(content) }
+        sessions.joined(source.engine, session)
+        sessions.joined(reader.engine, Session(session.protagonist, SessionId("panel")))
+        sessions.passes()
+
+        chat.fire(Said(session.protagonist, "hello"))
+        sessions.passes()
+
+        happenedHere shouldBe mapOf("engine-a" to true, "engine-b" to false)
     }
 
     test("OBSERVE-15 a value the next engine produces after a move still dates from the player's session") {

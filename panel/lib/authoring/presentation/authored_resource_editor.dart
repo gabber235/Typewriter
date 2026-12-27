@@ -66,16 +66,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     final issues =
         projected?.value ?? ResourceIssues.evaluate(document: observation);
     final workScope = ref.watch(localWorkScopeProvider);
-    final userId = scope == null ? null : ref.watch(userIdProvider).value;
-    final target = scope == null
+    final engines = scope == null
         ? null
-        : ref.watch(chosenTargetProvider(scope));
-    final events = scope == null
-        ? null
-        : ref.watch(engineEventsProvider(scope));
-    final destination = target == null
-        ? skir.EventTarget.single
-        : skir.EventTarget.wrapSelected(target.session);
+        : EngineActions.watch(context, ref, scope);
     final record = observation.resource(resource);
     final catalog = observation.catalog;
     final selected = record == null
@@ -83,23 +76,30 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         : catalog.selectPresentation(record.configuration, role);
     final capabilities = PortablePresentationCapabilities(
       invokeCommand: invokeCommand,
+      compute: scope == null
+          ? null
+          : ({
+              required capabilityId,
+              required payload,
+              required expectedResultType,
+            }) => ref
+                .read(authoredResourceCommandsProvider(scope))
+                .compute(
+                  capabilityId: capabilityId,
+                  payload: payload,
+                  expectedResultType: expectedResultType,
+                ),
       watchSearch: watchSearch,
       reload: reload,
       openResource: openResource,
       prepareValue: prepareValue,
       live: scope == null ? null : EngineLiveViews(scope),
-      emitEvent: events == null
-          ? null
-          : (event) async {
-              final result = await events.send(event, target: destination);
-              return result.toWriteResult(selected: target);
-            },
-      watchEvent: useMemoized(
-        () => events == null
-            ? null
-            : (event) => events.watch(event, target: destination),
-        [events, destination],
-      ),
+      emitEvent: engines?.emit,
+      fillField: engines?.fill,
+      watchEvent: useMemoized(() => engines?.availabilityOf, [
+        engines?.events,
+        engines?.destination,
+      ]),
       resourceAction: scope == null
           ? null
           : (action, invocation) async {
@@ -170,6 +170,21 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     ) => ref
         .read(authoredResourceCommandsProvider(scope!))
         .readCollection(request);
+    Future<skir.CompleteFormulaResponse> completeFormula(
+      skir.CompleteFormulaRequest request,
+    ) => ref
+        .read(authoredResourceCommandsProvider(scope!))
+        .completeFormula(request);
+    Future<skir.DisplayFormulaResponse> displayFormula(
+      skir.DisplayFormulaRequest request,
+    ) => ref
+        .read(authoredResourceCommandsProvider(scope!))
+        .displayFormula(request);
+    Future<skir.ExplainFormulaResponse> explainFormula(
+      skir.ExplainFormulaRequest request,
+    ) => ref
+        .read(authoredResourceCommandsProvider(scope!))
+        .explainFormula(request);
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
           ? AuthoredPresentationHost(
@@ -184,6 +199,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               readOnly: readOnly || edit == null,
               prepareValue: prepareValue,
               readCollection: scope == null ? null : readCollection,
+              completeFormula: scope == null ? null : completeFormula,
+              displayFormula: scope == null ? null : displayFormula,
+              explainFormula: scope == null ? null : explainFormula,
               issues: issues,
             )
           : null,
@@ -210,6 +228,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       readOnly: readOnly || edit == null,
       prepareValue: prepareValue,
       readCollection: scope == null ? null : readCollection,
+      completeFormula: scope == null ? null : completeFormula,
+      displayFormula: scope == null ? null : displayFormula,
+      explainFormula: scope == null ? null : explainFormula,
     );
     if (record == null) {
       return _diagnostic(context, "The authored resource is absent");
@@ -219,8 +240,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         host!,
         capabilities,
         authoringScope: scope,
-        target: target,
-        userId: userId,
+        hostContext:
+            engines?.hostContext(activeResource: routedResource) ??
+            HostContext(activeResource: routedResource),
         searchHistoryNamespace: workScope.searchHistoryNamespace,
       ),
       MissingEditorPresentation() => _diagnostic(
@@ -256,24 +278,13 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     AuthoredPresentationHost host,
     PortablePresentationCapabilities capabilities, {
     required AuthoringScope? authoringScope,
-    required OnlinePlayer? target,
-    required String? userId,
+    required HostContext hostContext,
     required String? searchHistoryNamespace,
   }) {
     final renderer = PortablePresentationRenderer(
       key: ValueKey(resource),
       host: host,
-      hostContext: HostContext(
-        activeResource: routedResource,
-        session: userId == null
-            ? null
-            : skir.Session(
-                protagonist: skir.PrincipalId(kind: "user", id: userId),
-                id: skir.SessionId(value: tabSessionId()),
-              ),
-        targetProtagonist: target?.session.protagonist,
-        targetName: target?.name,
-      ),
+      hostContext: hostContext,
       fillAvailableSpace: fillAvailableSpace,
       onStatus: onStatus,
       scopeBuilder:
@@ -300,7 +311,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             searchHistoryNamespace: searchHistoryNamespace,
             role: document.role,
             material: document.material,
-            activePresentations: document.activePresentations,
+            initialPresentationIds: document.activePresentations,
             slots: document.slots,
             host: host,
           ),

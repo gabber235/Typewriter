@@ -46,7 +46,7 @@ data class ContentFinding(
  * What a creator sees of one resource's content. One reporter per fact: a hook that failed on it, each structure rule
  * it breaks, each way it cannot follow its variable, each value that does not fit its schema or its Kotlin type refuses, each broken link it holds, each emptied reference once per distinct name at a formula, and
  * each problem the checker found, each formula whose evaluation failed by itself, each that needs a live value it decides, and each that rolls where
- * nothing rolls it again. The checker stays silent on an
+ * nothing rolls it again, each formula that would give an owner, and each that repeats a key or element. The checker stays silent on an
  * emptied reference, so it is reported once, here; a value that needed something missing or broken elsewhere is silent,
  * since that source has its own finding.
  */
@@ -71,16 +71,18 @@ internal data class ContentFindings(
             addAll(reads.read(FitOf(resource)))
             addAll(reads.read(LinkProblemsOf(resource)))
             addAll(reads.read(LiveSelfReads(resource)))
-            reads.read(FormulasOf(resource)).forEach { site ->
+            val sites = reads.read(FormulasOf(resource))
+            addAll(computedOwnership(sites))
+            addAll(computedRepeats(sites))
+            sites.forEach { site ->
                 if (site.computedAtFunction) {
                     add(ContentFinding("formula_computed_function", "A function's body is stored as its value, not computed.", site.at))
                     return@forEach
                 }
-                site.formula.references
-                    .filter { it.target == null }
-                    .map { site.formula.textAt(it.at) }
-                    .distinct()
-                    .forEach { name -> add(ContentFinding("formula_deleted_reference", "`$name` was deleted.", site.at)) }
+                site.formula
+                    .deletedNames()
+                    .distinctBy { it.message }
+                    .forEach { add(ContentFinding(it.code, it.message, site.at)) }
                 val checked = reads.read(CheckFormula(site.at))
                 checked?.problems?.forEach { add(ContentFinding(it.code, it.message, site.at)) }
                 val failures = checked?.let { constantFailures(it, site.at) }.orEmpty()
@@ -191,6 +193,7 @@ internal fun failureOf(evaluation: Evaluation<Any?>): String? =
     when (val reason = (evaluation as? Evaluation.Failed)?.reason) {
         null, is FormulaFailure.Unfilled, is FormulaFailure.Dependency, is FormulaFailure.NoValue -> null
         FormulaFailure.NoTime, FormulaFailure.NoRun -> null
+        is FormulaFailure.Duplicate -> null
         is FormulaFailure.ProviderThrew -> "This formula failed: ${reason.message}"
         FormulaFailure.Overflow -> "This formula failed: a number got too large."
         FormulaFailure.DivisionByZero -> "This formula failed: it divides by zero."

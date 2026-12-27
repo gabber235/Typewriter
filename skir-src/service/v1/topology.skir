@@ -207,7 +207,21 @@ method WatchOrganizationTopology(
   internal_error: InternalError;
 } = 931002;
 
+// An engine attached to a Realm, with the service that runs it and the name creators know that service by. Only that service may speak for the engine.
+struct AttachedEngine(83100023) {
+  engine_id: RecordId;
+  service_id: RecordId;
+  name: string;
+}
+
+// Every engine attached to one Realm, on whichever host. The revision grows with each change, so an older list that arrives late can be told apart.
+struct RealmEngines(83100024) {
+  revision: int64;
+  engines: [AttachedEngine];
+}
+
 // Reads the desired child assignments for one service host. The topology revision identifies the assignment version to report.
+// Realm engines is present when the host runs a Realm. It can change while the topology revision stays the same.
 method WatchHostExecution(
   struct {}
 ): enum {
@@ -215,6 +229,7 @@ method WatchHostExecution(
     topology_revision: int64;
     realm: RealmInstance?;
     engine: EngineInstance?;
+    realm_engines: RealmEngines?;
   };
 
   internal_error: InternalError;
@@ -237,7 +252,7 @@ method ReportHostExecution(
 } = 931004;
 
 // Identifies the organization and Realm relationships needed to route messages for a service.
-struct ServiceMessagingScope(83100023) {
+struct ServiceMessagingScope(83100025) {
   organization_id: string;
   owned_realm: RecordId?;
   attached_realm: RecordId?;
@@ -255,17 +270,18 @@ method GetServiceMessagingScope(
   internal_error: InternalError;
 } = 931005;
 
-// Tells a service what to call a member of the organization it belongs to, by the name of their verified login. It
-// names nobody of another organization, and gives nothing else of the profile.
+// Tells a service whether a user is a member of the organization it belongs to now, and what to call them, by the name of
+// their verified login. It names nobody of another organization, and gives nothing else of the profile.
 method GetMemberName(
   struct {
     user_id: RecordId;
   }
 ): enum {
   found: struct {
-    name: string;
+    /// Absent for a member whose login has no name.
+    name: string?;
   };
-  /// Not a member of the service's organization, or a member without a name.
+  /// Not a member of the service's organization.
   not_found_error: struct {};
   invalid_record_id_error: InvalidRecordIdError;
   internal_error: InternalError;

@@ -1,7 +1,10 @@
 package com.typewritermc.formula.eval
 
+import com.typewritermc.discovery.ReportedAnswer
+import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.check.Assign
 import com.typewritermc.formula.check.CheckedChanges
+import com.typewritermc.identity.Engine
 import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.Settable
 import com.typewritermc.types.ResourceId
@@ -28,6 +31,12 @@ internal class ChangeEnvironment(
         resource: ResourceId,
         field: String,
     ): Any? = base().fieldOf(resource, field)
+
+    override fun fact(
+        about: ReportedKey,
+        value: Any,
+        engine: Engine,
+    ): ReportedAnswer? = base().fact(about, value, engine)
 
     override fun binding(type: TypeUse) = base().binding(type)
 

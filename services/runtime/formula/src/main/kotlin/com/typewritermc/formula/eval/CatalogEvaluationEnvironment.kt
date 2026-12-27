@@ -50,15 +50,30 @@ abstract class CatalogEvaluationEnvironment(
 
     override fun ensureCurrent() = Unit
 
-    override fun resolve(value: Any?): Any? = if (value is Deferred) evaluateDeferred(value) else value
+    override fun resolve(value: Any?): Any? =
+        when (value) {
+            is Deferred -> resolve(evaluateDeferred(value))
+            is UnreadSet -> value.distinct(::read)
+            is UnreadMap -> value.distinct(::read)
+            else -> value
+        }
 
-    final override fun force(value: Any?): Any? =
-        when (val resolved = resolve(value)) {
-            is RecordValue -> resolved.copy(fields = resolved.fields.mapValues { (_, field) -> force(field) })
-            is NamedValue -> resolved.copy(value = force(resolved.value))
-            is List<*> -> resolved.map(::force)
-            is Set<*> -> resolved.mapTo(LinkedHashSet(), ::force)
-            is Map<*, *> -> resolved.entries.associateTo(LinkedHashMap()) { (key, item) -> force(key) to force(item) }
+    /** [value] with every part of it read. A function stays unread: no two are equal, so comparing needs none of them. */
+    private fun read(value: Any?): Any? = parts(if (value is Deferred && value.body) value else resolve(value), ::read)
+
+    final override fun force(value: Any?): Any? = parts(resolve(value), ::force)
+
+    /** [resolved] with [each] part directly inside it replaced. */
+    private fun parts(
+        resolved: Any?,
+        each: (Any?) -> Any?,
+    ): Any? =
+        when (resolved) {
+            is RecordValue -> resolved.copy(fields = resolved.fields.mapValues { (_, field) -> each(field) })
+            is NamedValue -> resolved.copy(value = each(resolved.value))
+            is List<*> -> resolved.map(each)
+            is Set<*> -> resolved.mapTo(LinkedHashSet(), each)
+            is Map<*, *> -> resolved.entries.associateTo(LinkedHashMap()) { (key, item) -> each(key) to each(item) }
             else -> resolved
         }
 

@@ -76,6 +76,16 @@ abstract class PortableRecordFieldOwner with _$PortableRecordFieldOwner {
   }) = _PortableRecordFieldOwner;
 }
 
+/// A presentation that shows the value [at] a saved place, or a value that is
+/// not saved anywhere.
+@freezed
+abstract class ActivePresentation with _$ActivePresentation {
+  const factory ActivePresentation({
+    required skir.PresentationId presentation,
+    required skir.ValueLocation? at,
+  }) = _ActivePresentation;
+}
+
 @freezed
 abstract class ActiveFieldPresentation with _$ActiveFieldPresentation {
   const factory ActiveFieldPresentation({

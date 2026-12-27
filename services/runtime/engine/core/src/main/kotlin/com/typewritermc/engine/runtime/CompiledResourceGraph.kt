@@ -10,6 +10,7 @@ import com.typewritermc.library.Page
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.actualType
 import com.typewritermc.types.catalog.CheckedCatalog
+import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.relation
 import com.typewritermc.types.use
@@ -22,12 +23,14 @@ import kotlin.reflect.KClass
 
 /**
  * Hydrated resource roles and compiled links. [values] keeps records, exports and variable addresses
- * from the same publication. [typeArguments] holds each resource's type arguments as Kotlin classes.
+ * from the same publication. [types] holds the type each resource was published with, and [typeArguments] its type
+ * arguments as Kotlin classes.
  */
 class CompiledResourceGraph private constructor(
     val resources: Map<CompiledResourceKey, Any>,
     val edges: List<CompiledEdge>,
     val values: ExecutionRecords,
+    val types: Map<CompiledResourceKey, CheckedType>,
     val typeArguments: Map<CompiledResourceKey, List<KClass<*>>>,
 ) {
     val elements: Map<CompiledResourceKey, Element> =
@@ -61,25 +64,15 @@ class CompiledResourceGraph private constructor(
             catalog: CheckedCatalog,
             bindings: NativeBindingRegistry,
         ): CompiledResourceGraph {
-            val records = linkedMapOf<CompiledResourceKey, CompiledResource>()
-            val edges = linkedSetOf<CompiledEdge>()
-            facts.forEach { compilation ->
-                require(compilation.resources.any { it.key == compilation.root }) {
-                    "Compiled Page root is absent from its shard."
-                }
-                compilation.resources.forEach { record ->
-                    require(records.putIfAbsent(record.key, record) == null) {
-                        "Compiled resource ${record.key} appears in more than one shard."
-                    }
-                }
-                edges.addAll(compilation.edges)
-            }
+            val records = facts.recordsByKey()
+            val edges = facts.flatMapTo(linkedSetOf()) { it.edges }
             val knownRelations = relations.associateBy(RelationContract::id)
             edges.forEach { edge ->
                 require(edge.relation in knownRelations) {
                     "Compiled edge uses unknown relation ${edge.relation.value}."
                 }
             }
+            val types = linkedMapOf<CompiledResourceKey, CheckedType>()
             val decoded =
                 records.mapValues { (key, record) ->
                     require(record.value.actualType == record.actualType) {
@@ -97,6 +90,7 @@ class CompiledResourceGraph private constructor(
                                 )
                             }
                         }
+                    types[key] = checked
                     val complete =
                         when (val result = checked.complete(record.dataValue)) {
                             is CompletenessResult.Complete -> result.value
@@ -122,8 +116,25 @@ class CompiledResourceGraph private constructor(
                 decoded,
                 edges.toList(),
                 values,
+                types,
                 typeArguments,
             )
         }
     }
+}
+
+/** Every published resource by its key. Each shard holds its own root, and no resource is in two shards. */
+internal fun List<RuntimeCompilationFacts>.recordsByKey(): Map<CompiledResourceKey, CompiledResource> {
+    val records = linkedMapOf<CompiledResourceKey, CompiledResource>()
+    forEach { compilation ->
+        require(compilation.resources.any { it.key == compilation.root }) {
+            "Compiled Page root is absent from its shard."
+        }
+        compilation.resources.forEach { record ->
+            require(records.putIfAbsent(record.key, record) == null) {
+                "Compiled resource ${record.key} appears in more than one shard."
+            }
+        }
+    }
+    return records
 }

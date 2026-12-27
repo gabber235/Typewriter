@@ -2,7 +2,7 @@ part of "portable_search_compiler.dart";
 
 /// Shows the candidates of an operation input field as rows of [provider].
 final class _PortableCandidateSearchSource
-    extends _PortableFoundSearchSource<PortableCandidates> {
+    extends _PortableFoundSearchSource<skir.ResourceId, PortableCandidates> {
   _PortableCandidateSearchSource({
     required PortableCandidates candidates,
     required this.provider,

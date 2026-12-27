@@ -52,6 +52,7 @@ export "popup_focus_hold.dart";
 export "popups.dart";
 export "presentation_interaction_scope.dart";
 export "responsive.dart";
+export "revealed_actions.dart";
 export "rive.dart";
 export "riverpod.dart";
 export "secret_field.dart";

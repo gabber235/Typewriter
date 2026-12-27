@@ -6,12 +6,18 @@ import com.typewritermc.authoring.FieldPath
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.checking.DraftType
 import com.typewritermc.dsl.TypewriterDsl
+import com.typewritermc.identity.Engine
+import com.typewritermc.stored.Reported
+import com.typewritermc.stored.ReportedChoices
 import com.typewritermc.types.Ref
 import com.typewritermc.types.catalog.BindKey
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
+import kotlin.reflect.KClass
+import kotlin.reflect.KProperty1
 
 /**
  * Says what content means: which names the formulas of a resource can see, what others get when they name it, and
@@ -49,6 +55,118 @@ interface Dynamics {
     fun <D> bind(
         parameter: BindParameter<D>,
         bind: BindBuilder.(D) -> Unit,
+    )
+
+    /** The links of [relation] lead a chain on, from the resource at its first end to the entry at its second. */
+    fun chains(relation: RelationId)
+
+    /**
+     * Resources of [definition] and its subtypes can begin a chain, which then carries nothing yet. A link into an entry
+     * that nothing leads to from such a resource is followed by no chain.
+     */
+    fun begins(definition: TypeDefinitionId)
+
+    /**
+     * What a chain carries on once it follows a link in the field [links], for every resource of the type that field
+     * belongs to and its subtypes. Entries after it read [outputs] by name, checked against what is declared here, and an
+     * entry that gives anything else fails when it runs. Only the artifact that declares the type may say this.
+     */
+    fun produces(
+        links: FieldPath,
+        outputs: OutputsBuilder.() -> Unit,
+    )
+
+    /**
+     * The links in the field [links] are followed only when the entry was refused, so its own changes never read what
+     * those links alone give. Only the artifact that declares the type may say this.
+     */
+    fun refuses(links: FieldPath)
+
+    /**
+     * Each value of the key type of [reported] in content must be one the game servers have. A server that lacks it
+     * blocks publication, and one that never reported gives a warning. Only the artifact that declares the key type may
+     * say this.
+     *
+     * With [Engine] as its key type, [reported] is what a server says of itself, such as its game version. Any artifact
+     * may say that. Formulas read each field from the server, as in `event.engine.gameVersion`, and nothing has to exist.
+     */
+    fun reported(reported: Reported<*, *, *>)
+
+    /**
+     * Creators pick each value of the type of [choices] by what servers say of the reported value it holds. The editor of
+     * its fields stays below that picker. Only the artifact that declares the type may say this.
+     */
+    fun choices(choices: ReportedChoices<*, *, *>)
+
+    /**
+     * What must also hold for each value of [type] and its subtypes on every server that has the [key] it holds, such as
+     * a height between the top and the bottom of its world. [problem] tells a creator what is wrong, given what that
+     * server says of the key, or is null when the value fits. It is about [field], or about the whole value.
+     */
+    fun <V : Any, K : Any, F : Any> fits(
+        type: KClass<V>,
+        reported: Reported<K, *, F>,
+        key: (V) -> K,
+        field: KProperty1<V, *>? = null,
+        problem: (V, F) -> String?,
+    )
+
+    /**
+     * What a creator should know about each value of [type] and its subtypes on every server that has the [key] it
+     * holds, such as formatting an older server shows as plain text. It is [fits] for a value that still works, so the
+     * [problem] is a warning and never blocks publication.
+     */
+    fun <V : Any, K : Any, F : Any> warns(
+        type: KClass<V>,
+        reported: Reported<K, *, F>,
+        key: (V) -> K,
+        field: KProperty1<V, *>? = null,
+        problem: (V, F) -> String?,
+    )
+
+    /**
+     * What must hold for each value of [type] and its subtypes on every server, given what that server says of itself in
+     * [reported], such as that an item needs a newer game version. [problem] is as in [fits].
+     */
+    fun <V : Any, F : Any> fitsServer(
+        type: KClass<V>,
+        reported: Reported<Engine, *, F>,
+        field: KProperty1<V, *>? = null,
+        problem: (V, F) -> String?,
+    )
+
+    /**
+     * Lets formulas write out a value of [type] as its name after [domain] and [name], such as
+     * `minecraft.block.diamond_ore`. [read] gives the value a written name means, and throws with words for a creator
+     * when it means none. It is asked while a formula is checked, so it must depend on nothing but that name. Only the
+     * artifact that declares the type may say this.
+     */
+    fun <K : Any> literals(
+        domain: String,
+        name: String,
+        type: KClass<K>,
+        read: (String) -> K,
+    )
+}
+
+/** The outputs of one link field. An output is always given, unless it is optional. */
+@TypewriterDsl
+interface OutputsBuilder {
+    /** An output called [name] of [type]. */
+    fun field(
+        name: String,
+        type: TypeUse,
+        optional: Boolean = false,
+    )
+
+    /**
+     * An output called [name] of what [type] is for the resource, such as the event an event entry is about. With a type
+     * parameter a bind computes, the content of the resource decides the type.
+     */
+    fun field(
+        name: String,
+        type: BindParameter<*>,
+        optional: Boolean = false,
     )
 }
 

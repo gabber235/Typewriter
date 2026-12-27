@@ -1,5 +1,7 @@
 # Capture
 
+> See the [node 10 design](node-10.md) for the current proposal. Use ordinary exposed actions and guarded edits. The capture event and formula transport below are superseded.
+
 An author can copy the exact value shown in the inspector, or ask a Minecraft tool to sample a value on the player’s engine. Both operations are [guarded draft edits](authoring-writes.md#editing-a-saved-draft). This example describes the latter.
 
 Nothing here is built yet. See [Not proven](#not-proven).

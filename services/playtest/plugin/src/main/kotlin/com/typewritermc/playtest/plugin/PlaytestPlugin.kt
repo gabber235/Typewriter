@@ -44,6 +44,9 @@ class PlaytestPlugin :
     private val ground = GroundAhead(this)
     private lateinit var pool: Link
 
+    /** The name the game pool started this Paper under. */
+    val paper: String = System.getProperty("playtest.paper.name", "paper")
+
     override fun onEnable() {
         val port = Integer.getInteger("playtest.pool.port", -1)
         check(port >= 0) { "playtest.pool.port is not set: only the game pool runs this plugin" }
@@ -56,8 +59,7 @@ class PlaytestPlugin :
 
     private fun connect(port: Int) {
         try {
-            val name = System.getProperty("playtest.paper.name", "paper")
-            pool = Link.open(port, Hello(role = Role.PAPER, name = name), { message -> onMainThread { receive(message) } }, ::poolLost)
+            pool = Link.open(port, Hello(role = Role.PAPER, name = paper), { message -> onMainThread { receive(message) } }, ::poolLost)
         } catch (unreachable: IOException) {
             poolLost(unreachable)
         }

@@ -1,5 +1,7 @@
 # Domains
 
+> See the [node 10 design](node-10.md) for the current proposal. Use typed per-engine reports and check every intended target. The key-only report and any-engine check below are superseded.
+
 A domain is a type whose valid values live somewhere else: worlds and items on a server, skills in MythicMobs, custom sounds in a resource pack. The code holds no list of them. Three questions have one answer for every domain: list them, does this one exist, and which reporters know it. Decided 2026-11-04 in the layer 10 rough design. It replaces `ReportedId` and the `minecraft` capability root, and builds only on types, providers, stored values, handlers, presentations, search, and checks.
 
 Nothing here is built yet. See [Not proven](#not-proven).

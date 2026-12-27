@@ -5,6 +5,7 @@ import com.typewritermc.authoring.complete
 import com.typewritermc.types.FactoryNativeBindingRegistry
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.TypewriterKotlinOnly
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
@@ -22,12 +23,15 @@ import skirout.editor.v1.type_catalog.ScalarKind
 @TypewriterType(id = "a0000000000000000000000000000901")
 enum class Door { OPEN, @SerialName("shut") CLOSED }
 
-// A sealed type lists its nested subtypes as cases named inside it.
+// A sealed type lists its nested subtypes as cases named inside it, except one that only Kotlin sees.
 @TypewriterType(id = "a0000000000000000000000000000902")
 sealed interface NpcLocation {
     data class Spawned(val position: Int) : NpcLocation
 
     data object NotSpawned : NpcLocation
+
+    @TypewriterKotlinOnly
+    class Wandering(val steps: Sequence<Int>) : NpcLocation
 }
 
 // Cases declared beside their sealed parent keep the order of the source, not of their names.

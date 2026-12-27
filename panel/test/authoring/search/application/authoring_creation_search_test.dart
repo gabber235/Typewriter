@@ -189,4 +189,64 @@ void main() {
       ),
     );
   });
+
+  testWidgets("every event an entry can be about is a choice of its own", (
+    tester,
+  ) async {
+    final fixture = ResourceCreationFixture(events: true);
+    final panel = await tester.pumpPanel(adaServing(fixture.document()));
+    final controller = await panel.creationSearch();
+
+    controller.updateQuery("On ");
+    await panel.settle();
+
+    expect(
+      [
+        for (final option in controller.creationOptions)
+          (option.label, option.display?.description, option.disabledReason),
+      ],
+      [
+        ("On block break", "Cancelable entry. A player breaks a block.", null),
+        ("On block break", "Event entry. A player breaks a block.", null),
+        ("On join", "Event entry. A player joins.", null),
+      ],
+    );
+    expect(controller.creationOptions.map((option) => option.configuration), [
+      fixture.eventRequest("Cancelable entry", "On block break").configuration,
+      fixture.eventRequest("Event entry", "On block break").configuration,
+      fixture.eventRequest("Event entry", "On join").configuration,
+    ]);
+  });
+
+  testWidgets("the name of the entry finds its events, as text and as type:", (
+    tester,
+  ) async {
+    final fixture = ResourceCreationFixture(events: true);
+    final panel = await tester.pumpPanel(adaServing(fixture.document()));
+    final controller = await panel.creationSearch();
+
+    for (final query in ["cancelable", 'type:"Cancelable entry"']) {
+      controller.updateQuery(query);
+      await panel.settle();
+      expect(controller.creationOptions.map((option) => option.label), [
+        "On block break",
+      ], reason: query);
+    }
+  });
+
+  testWidgets("a type that takes any argument still cannot be created", (
+    tester,
+  ) async {
+    final fixture = ResourceCreationFixture(events: true);
+    final panel = await tester.pumpPanel(adaServing(fixture.document()));
+    final controller = await panel.creationSearch();
+
+    controller.updateQuery("Value entry");
+    await panel.settle();
+
+    expect(
+      controller.creationOptions.single.disabledReason,
+      "This type requires concrete type arguments",
+    );
+  });
 }

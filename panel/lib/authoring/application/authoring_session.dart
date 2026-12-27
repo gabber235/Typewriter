@@ -268,6 +268,15 @@ class AuthoringSession extends _$AuthoringSession {
     skir.CommitPreparedEditRequest commit,
   ) => _repository.prepareCommit(commit);
 
+  Future<skir.QueryAuthoringHistoryResponse> readHistory(
+    skir.QueryAuthoringHistoryRequest request,
+  ) => _repository.readHistory(request);
+
+  PreparedCommit<skir.UndoAuthoringCommitResponse> prepareUndo(
+    skir.UndoAuthoringCommitRequest request, {
+    required Set<skir.ResourceId> resources,
+  }) => _repository.prepareUndo(request, resources: resources);
+
   Future<skir.PreviewTypeArgumentChangeResponse> previewTypeArguments({
     required skir.ResourceId resource,
     required skir.TypeSelection requested,
@@ -326,6 +335,18 @@ class AuthoringSession extends _$AuthoringSession {
     skir.ReadCollectionRequest request,
   ) => _repository.readCollection(request);
 
+  Future<skir.CompleteFormulaResponse> completeFormula(
+    skir.CompleteFormulaRequest request,
+  ) => _repository.completeFormula(request);
+
+  Future<skir.DisplayFormulaResponse> displayFormula(
+    skir.DisplayFormulaRequest request,
+  ) => _repository.displayFormula(request);
+
+  Future<skir.ExplainFormulaResponse> explainFormula(
+    skir.ExplainFormulaRequest request,
+  ) => _repository.explainFormula(request);
+
   Future<skir.CommandResult> invokeCommand({
     required skir.CapabilityId capabilityId,
     required skir.DataValue payload,
@@ -340,6 +361,25 @@ class AuthoringSession extends _$AuthoringSession {
       generation: catalog.snapshot.generation,
       capabilityId: capabilityId,
       payload: payload,
+    );
+  }
+
+  Future<skir.ComputationResult> compute({
+    required skir.CapabilityId capabilityId,
+    required skir.DataValue payload,
+    required skir.TypeTemplate expectedResultType,
+  }) {
+    final catalog = state.catalog;
+    if (catalog == null) throw StateError("The editor catalog is not loaded");
+    return NatsAuthoredCapabilityTransport(
+      ref: ref,
+      organizationId: _organizationId,
+      realmId: _realmId,
+    ).computation(
+      generation: catalog.snapshot.generation,
+      capabilityId: capabilityId,
+      payload: payload,
+      expectedResultType: expectedResultType,
     );
   }
 

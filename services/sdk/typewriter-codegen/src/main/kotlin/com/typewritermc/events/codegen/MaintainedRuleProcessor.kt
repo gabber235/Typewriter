@@ -215,6 +215,7 @@ internal class MaintainedRuleProcessor(
                             StandardTypes.set to StandardTypes.Set::class.asClassName(),
                             StandardTypes.map to StandardTypes.Map::class.asClassName(),
                             StandardTypes.intRange to StandardTypes.IntRange::class.asClassName(),
+                            StandardTypes.BoundPath.id to StandardTypes.BoundPath::class.asClassName(),
                         ),
                 )
             return context(references) { CodeBlock.of("%T.TypeWrapper(%L)", ResourceMatch::class, named.value.kotlinCode()) }

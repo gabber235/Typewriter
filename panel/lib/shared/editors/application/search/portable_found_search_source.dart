@@ -1,11 +1,14 @@
 part of "portable_search_compiler.dart";
 
-/// Shows resources the Realm finds as results.
+/// Shows rows the Realm finds as results.
 ///
-/// The Realm decides which resources belong and their order. Rows found before
+/// The Realm decides which rows belong and their order. Rows found before
 /// an ordinary failure stay. Losing access ends the search and takes back every
 /// row it ever gave.
-abstract base class _PortableFoundSearchSource<F extends PortableFoundResources>
+abstract base class _PortableFoundSearchSource<
+  R,
+  F extends PortableFoundRows<R>
+>
     extends _PortableLeafSearchSource
     implements CancellableSearchSource, RangedSearchSource {
   _PortableFoundSearchSource({
@@ -28,10 +31,13 @@ abstract base class _PortableFoundSearchSource<F extends PortableFoundResources>
 
   /// The result each of [held] shows as the working document has it now, or
   /// why none can be shown.
-  ({Map<skir.ResourceId, SearchResultNode> results, String? problem}) resultsOf(
-    List<skir.ResourceId> held,
+  ({Map<R, SearchResultNode> results, String? problem}) resultsOf(
+    List<R> held,
     SearchQueryContext query,
   );
+
+  /// What this source tells about its results, beside their order.
+  List<SearchGuidance> get guidance => const [];
 
   @override
   void initialize(SearchQueryContext context) {
@@ -65,7 +71,7 @@ abstract base class _PortableFoundSearchSource<F extends PortableFoundResources>
     );
   }
 
-  /// A gap shows no resource and keeps its ID.
+  /// A gap shows no row and keeps its ID.
   Set<String> _foundRowsOf(Set<String> shown) => {
     for (final id in shown) _foundRows[id] ?? id,
   };
@@ -84,19 +90,20 @@ abstract base class _PortableFoundSearchSource<F extends PortableFoundResources>
         ),
       );
     }
-    final held = <skir.ResourceId>[];
-    found.ranges.nodes((resource) {
-      held.add(resource);
+    final held = <R>[];
+    found.ranges.nodes((row) {
+      held.add(row);
       return null;
     });
     final (:results, :problem) = resultsOf(held, query);
     _foundRows = {
-      for (final MapEntry(key: resource, value: node) in results.entries)
-        node.result.id: resource.value,
+      for (final MapEntry(key: row, value: node) in results.entries)
+        node.result.id: found.ranges.idOf(row),
     };
     if (problem != null) return emit(_searchError(providerPath, problem));
-    final nodes = found.ranges.nodes((resource) => results[resource]);
+    final nodes = found.ranges.nodes((row) => results[row]);
     final guidance = [
+      ...this.guidance,
       if (found.orderWaits)
         SearchGuidance(
           id: "$providerPath.order",

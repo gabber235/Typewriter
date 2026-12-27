@@ -18,14 +18,16 @@ use wasmcloud_utils::{
         transaction_query_file,
     },
     skir::base::service::v1::topology::{
-        EngineRuntimeObservation, HostExecutionObservation, OrganizationTopologyChanged,
-        RealmRuntimeObservation, ReportHostExecutionRequest, ReportHostExecutionResponse,
+        AttachedEngine, EngineRuntimeObservation, HostExecutionObservation,
+        OrganizationTopologyChanged, RealmEngines, RealmRuntimeObservation,
+        ReportHostExecutionRequest, ReportHostExecutionResponse,
         ReportHostExecutionResponse_StaleRevisionError, ReportHostExecutionResponse_Success,
         WatchHostExecutionRequest, WatchHostExecutionResponse, WatchHostExecutionResponse_Desired,
     },
     skir_utils::RecordIdKeyIdentity,
     skir_variant,
     transport::ServiceScope,
+    transport_routes::HostExecutionWatchRoute,
 };
 
 #[derive(Debug, Deserialize)]
@@ -33,6 +35,16 @@ struct DesiredExecutionRecord {
     host: Option<ServiceHostRecord>,
     realm: Option<RealmInstanceViewRecord>,
     engine: Option<EngineInstanceViewRecord>,
+    /// Absent when the host runs no Realm.
+    engines_revision: Option<i64>,
+    attached_engines: Vec<AttachedEngineRecord>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AttachedEngineRecord {
+    engine_id: RecordId,
+    service_id: RecordId,
+    name: String,
 }
 
 /// Committed topology views of a host after its report was applied.
@@ -57,47 +69,64 @@ enum ReportExecutionOutcome {
 ///
 /// The revision travels with the assignment so the runtime can report observations against the
 /// same desired state. The query returns joined resource views, which preserves owner and Realm
-/// context for the runtime without exposing database records directly.
+/// context for the runtime without exposing database records directly. A Realm host also learns
+/// every engine attached to its Realm, with the service that runs it.
 pub async fn handle_watch(
     scope: ServiceScope,
     _request: WatchHostExecutionRequest,
 ) -> Result<WatchHostExecutionResponse, otel_wasi::Error> {
-    let service_id = RecordId::new("service", scope.service.as_str());
-    let desired = read_query!(
-        r#"
-        LET $host = array::first(SELECT * FROM service_host WHERE service_id = $service_id);
-        RETURN {
-            host: $host,
-            realm: array::first(
-                (SELECT * FROM realm_instance
-                    WHERE owner_host_id = $host.id)
-                    .map(|$row| fn::service::realm_view($row))
-            ),
-            engine: array::first(
-                (SELECT * FROM engine_instance
-                    WHERE owner_host_id = $host.id)
-                    .map(|$row| fn::service::engine_view($row))
-            ),
-        };
-        "#,
-    )
-    .bind("service_id", service_id)
-    .execute()
-    .await
-    .error_with_slug("host-execution-watch-query-failed")?
-    .parse::<DesiredExecutionRecord>()
-    .error_with_slug("host-execution-watch-result-parse-failed")?;
-    let Some(host) = desired.host else {
-        return Err(wasi_error!(
-            "host-not-found",
-            "host was not found for service"
-        ));
+    let service = RecordId::new("service", scope.service.as_str());
+    desired(&service)
+        .await?
+        .ok_or_else(|| wasi_error!("host-not-found", "host was not found for service"))
+}
+
+/// Tells the host of `service` what it should run now, when it has a host.
+///
+/// This reads after the change that caused it, so it can include a later one. Two of these can
+/// arrive in the wrong order, which the receiver sees from the revisions they carry.
+pub async fn publish_desired(service: &RecordId) -> Result<(), otel_wasi::Error> {
+    let Some(desired) = desired(service).await? else {
+        return Ok(());
     };
-    Ok(skir_variant!(WatchHostExecutionResponse::Desired {
+    HostExecutionWatchRoute::delivery(&ServiceScope::try_from(service.key.raw_identity()?)?)
+        .publish(desired)
+        .await
+}
+
+async fn desired(
+    service: &RecordId,
+) -> Result<Option<WatchHostExecutionResponse>, otel_wasi::Error> {
+    let desired = read_query!("RETURN fn::service::desired_execution($service)")
+        .bind("service", service)
+        .execute()
+        .await
+        .error_with_slug("host-execution-watch-query-failed")?
+        .parse::<DesiredExecutionRecord>()
+        .error_with_slug("host-execution-watch-result-parse-failed")?;
+    let Some(host) = desired.host else {
+        return Ok(None);
+    };
+    let engines = desired
+        .attached_engines
+        .into_iter()
+        .map(|engine| AttachedEngine {
+            engine_id: engine.engine_id.into(),
+            service_id: engine.service_id.into(),
+            name: engine.name,
+            ..Default::default()
+        })
+        .collect();
+    Ok(Some(skir_variant!(WatchHostExecutionResponse::Desired {
         topology_revision: host.topology_revision.0.desired,
         realm: desired.realm.map(Into::into),
         engine: desired.engine.map(Into::into),
-    }))
+        realm_engines: desired.engines_revision.map(|revision| RealmEngines {
+            revision,
+            engines,
+            ..Default::default()
+        }),
+    })))
 }
 
 #[tracing::instrument(skip_all)]

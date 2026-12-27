@@ -1,5 +1,7 @@
 # Minecraft value types
 
+> See the [node 10 design](node-10.md) for the current proposal. Keep the value inventory. The new item, version and formula decisions supersede the corresponding sketches below.
+
 Value types that Minecraft capabilities and Paper extensions use in entry fields, formulas, and stored data. They live under the Minecraft capability; core primitives never depend on them (see [overview.md](overview.md)). Build order: layer 10 in [closed-beta-roadmap.md](closed-beta-roadmap.md).
 
 ## Type identity

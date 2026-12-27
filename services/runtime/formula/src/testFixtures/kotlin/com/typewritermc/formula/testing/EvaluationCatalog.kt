@@ -48,6 +48,7 @@ import com.typewritermc.types.catalog.DerivedTarget
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.content
 import com.typewritermc.types.catalog.contentField
+import com.typewritermc.types.functionUse
 import com.typewritermc.types.member
 import com.typewritermc.types.namedTemplate
 import com.typewritermc.types.toTemplate
@@ -88,6 +89,9 @@ val bountyUse: TypeUse = TypeDefinitionId.contentField(contentOwner, "bounty").u
 
 /** An alias of `Box<Reward>`: the type the field `chest` of the declaring resource holds. */
 val rewardBoxUse: TypeUse = TypeDefinitionId.contentField(contentOwner, "chest").use()
+
+/** An alias of `(level: Int) -> Int`: the type the field `judging` of the declaring resource holds. */
+val judgingUse: TypeUse = TypeDefinitionId.contentField(contentOwner, "judging").use()
 
 private val parcelId: TypeDefinitionId = TypeDefinitionId.content(contentOwner, "parcel")
 
@@ -248,6 +252,11 @@ private val codeCatalog: DefaultCheckedCatalog =
                 ChainedDefinition.definition,
                 ScoringDefinition.definition,
                 RewardStyleDefinition.definition,
+                HaulDefinition.definition,
+                LootDefinition.definition,
+                JudgedDefinition.definition,
+                NoticeDefinition.definition,
+                NoticePartDefinition.definition,
                 DateDefinition.definition,
                 DayOfWeekDefinition.definition,
                 TimeZoneDefinition.definition,
@@ -276,6 +285,7 @@ val evaluationCatalog: CheckedCatalog =
                     field == "alias" -> prizeUse
                     field == "award" -> prizeAliasUse
                     field == "bounty" -> RewardDefinition.id.use()
+                    field == "judging" -> functionUse(parameters = listOf("level" to int), result = int)
                     field == "chest" -> BoxDefinition.id.use(listOf(RewardDefinition.id.use()))
                     else -> null
                 }
@@ -315,6 +325,10 @@ val evaluationBindings: NativeBindingRegistry =
             SignalTunedNativeBindingFactory,
             ChainedNativeBindingFactory,
             RewardStyleNativeBindingFactory,
+            HaulNativeBindingFactory,
+            LootNativeBindingFactory,
+            NoticeNativeBindingFactory,
+            NoticePartNativeBindingFactory,
             DateNativeBindingFactory,
             DayOfWeekNativeBindingFactory,
             TimeZoneNativeBindingFactory,

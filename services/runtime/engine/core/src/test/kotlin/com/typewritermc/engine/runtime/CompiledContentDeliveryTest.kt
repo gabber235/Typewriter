@@ -6,6 +6,8 @@ import com.typewritermc.engine.runtime.EngineContentDeliveryHealth
 import com.typewritermc.engine.runtime.testing.absentContentReply
 import com.typewritermc.engine.runtime.testing.delivery
 import com.typewritermc.engine.runtime.testing.deliveryHost
+import com.typewritermc.engine.runtime.testing.publicationOf
+import com.typewritermc.engine.runtime.testing.publishedContentReply
 import com.typewritermc.engine.runtime.testing.queryDeadline
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.services.libs.communicator.client.Communicator
@@ -14,6 +16,7 @@ import com.typewritermc.services.libs.communicator.transport.TransportError
 import com.typewritermc.services.libs.communicator.transport.TransportResult
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.async
@@ -22,6 +25,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import java.util.logging.Handler
+import java.util.logging.LogRecord
+import java.util.logging.Logger
 import kotlin.time.Duration.Companion.milliseconds
 
 val CompiledContentDeliveryTest by testSuite {
@@ -82,6 +88,59 @@ val CompiledContentDeliveryTest by testSuite {
 
                 delivery.health.value shouldBe EngineContentDeliveryHealth.Watching
                 transport.activeSubscriptionCount shouldBe 1
+                delivery.stop()
+                transport.close()
+            }
+        }
+    }
+
+    test("a publication the engine cannot apply is logged once with its reason, and a realm that does not answer is not") {
+        runTest {
+            TelemetryTestHarness.create().use { telemetry ->
+                val transport = FakeMessageTransport()
+                val published = publicationOf().descriptor
+                transport.respondWith { _, _ -> TransportResult.Failure(TransportError.Unavailable()) }
+                repeat(2) { transport.respondWith { request, _ -> publishedContentReply(request, published) } }
+                val session =
+                    HostedMessagingSession(
+                        1,
+                        "organization",
+                        Communicator(transport, telemetry.telemetry, ContextPropagators.noop()),
+                        com.typewritermc.services.libs.communicator.testing.UnreachableKeyValueBuckets,
+                    )
+                val records = mutableListOf<LogRecord>()
+                val log = Logger.getAnonymousLogger()
+                log.useParentHandlers = false
+                log.addHandler(
+                    object : Handler() {
+                        override fun publish(record: LogRecord) {
+                            records += record
+                        }
+
+                        override fun flush() = Unit
+
+                        override fun close() = Unit
+                    },
+                )
+                val refusal = IllegalStateException("the type is missing")
+                var attempts = 0
+                val delivery = MessagingEngineContentDelivery(deliveryHost(session, telemetry), REALM, backgroundScope, log)
+                delivery.start {
+                    attempts++
+                    throw refusal
+                }
+                runCurrent()
+                records.shouldBeEmpty()
+
+                repeat(2) {
+                    advanceTimeBy(CONTENT_DELIVERY_RETRY_DELAY)
+                    runCurrent()
+                }
+
+                attempts shouldBe 2
+                val record = records.single()
+                record.message shouldBe "Could not apply published content publication:admission: the type is missing"
+                record.thrown shouldBe refusal
                 delivery.stop()
                 transport.close()
             }

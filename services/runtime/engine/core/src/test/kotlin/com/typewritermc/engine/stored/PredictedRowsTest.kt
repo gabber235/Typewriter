@@ -26,21 +26,31 @@ import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.protocol.transport.generated.TRANSPORT_LIMITS
+import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
+import com.typewritermc.stored.BeginEngineRun
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Declaration
+import com.typewritermc.stored.EngineRun
+import com.typewritermc.stored.LARGEST_REPORT_BYTES
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.stored.engineRun
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import okio.ByteString.Companion.toByteString
+import skirout.editor.v1.stored.KeptCall
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
+import skirout.editor.v1.stored.SubmittedCall
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
@@ -91,6 +101,68 @@ val PredictedRowsTest by testSuite {
         val captured = codec.capture(write, view, WriteRun.first(Instant.EPOCH), values)
         val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
         submission.lifetimes.associate { it.owner to it.token } shouldBe view.lifetimes
+    }
+
+    test("a write the transport cannot carry is refused before it could hold up later writes") {
+        val values = FormulaPublication(saidEntry("start")).content().values
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val player = protagonist("player")
+        val view = StoredView(emptyMap(), mapOf(codec.encode(player) to "known"), 0L, true)
+        val write = SelectPlaytestContent(player, "x".repeat(TRANSPORT_LIMITS.requestMaxBytes.toInt()))
+
+        shouldThrow<CaptureRefused> { codec.capture(write, view, WriteRun.first(Instant.EPOCH)) }.message shouldBe CALL_TOO_LARGE
+    }
+
+    test("a report too large for one message is kept by its digest, and only its name waits in the queue") {
+        val values = FormulaPublication(saidEntry("start")).content().values
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val server = Engine(EngineId("server"))
+        val view = StoredView(emptyMap(), mapOf(codec.encode(server) to "known"), 0L, true)
+
+        fun report(bytes: Int) = BeginEngineRun(server, "x".repeat(bytes), after = null)
+        val large = report(TRANSPORT_LIMITS.requestMaxBytes.toInt())
+
+        val captured = codec.capture(large, view, WriteRun.first(Instant.EPOCH))
+
+        val kept = captured.kept.shouldNotBeNull()
+        DataValue.serializer.fromBytes(kept.toByteString()) shouldBe codec.encode(large)
+        val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
+        submission.call shouldBe
+            SubmittedCall.KeptWrapper(KeptCall(digest = ArtifactDigest.sha256(kept).value, size = kept.size.toLong()))
+        submission.lifetimes.map { it.token } shouldBe listOf("known")
+        codec.capture(report(1), view, WriteRun.first(Instant.EPOCH)).kept shouldBe null
+        // The engine shows what the realm made of it, and predicts nothing until then.
+        DurableOutbox(Files.createTempDirectory("report").resolve("queue"), 4).use { outbox ->
+            outbox.admit(captured.payload)
+            codec.predicted(view, outbox.predictions()) shouldBe emptyMap()
+        }
+
+        shouldThrow<CaptureRefused> { codec.capture(report(LARGEST_REPORT_BYTES), view, WriteRun.first(Instant.EPOCH)) }
+            .message shouldBe CALL_TOO_LARGE
+    }
+
+    test("without a publication a waiting begin shows, unless it is refused or follows a write that needs the publication") {
+        val loot = written("loot", int, 0, "loot = random(1, 1_000_000)")
+        val codec = StoredCodec(loot.values.catalog, loot.values.bindings)
+        val server = Engine(EngineId("server"))
+        val place = codec.wire(engineRun(server).place)
+
+        fun current(run: String) =
+            StoredView(mapOf(place to codec.encode(EngineRun(server, run))), mapOf(codec.encode(server) to "known"), 0L, true)
+        val view = current("previous")
+        val begin = codec.capture(BeginEngineRun(server, "stopped", after = "previous"), view, WriteRun.first(Instant.EPOCH))
+        val directory = Files.createTempDirectory("unpublished")
+
+        DurableOutbox(directory.resolve("begin"), 4).use { outbox ->
+            outbox.admit(begin.payload)
+            codec.predictedUnpublished(view, outbox.predictions()) shouldBe current("stopped").values
+            codec.predictedUnpublished(current("newer"), outbox.predictions()) shouldBe current("newer").values
+        }
+        DurableOutbox(directory.resolve("behind"), 4).use { outbox ->
+            outbox.admit(loot.captured().payload)
+            outbox.admit(begin.payload)
+            codec.predictedUnpublished(view, outbox.predictions()) shouldBe view.values
+        }
     }
 
     test("an outage allows local admission only for previously loaded queries and current owner tokens") {

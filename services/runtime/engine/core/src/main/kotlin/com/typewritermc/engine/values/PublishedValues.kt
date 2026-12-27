@@ -2,9 +2,10 @@ package com.typewritermc.engine.values
 
 import com.typewritermc.configurations.ConfigurationsDefinition
 import com.typewritermc.discovery.OwnedConfigurationUse
+import com.typewritermc.engine.runtime.AdmittedPublication
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.eval.NoAnswerYet
-import com.typewritermc.formula.execution.ExecutionRecords
 import com.typewritermc.formula.execution.PublishedCatalog
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -13,17 +14,19 @@ import skirout.editor.v1.type_catalog.TypeDefinition
 /**
  * The values of one applied publication, as the engine graph reads them: each resource's stored [records], what a
  * formula naming it reads ([exports], as the realm compiled them), the [catalog] that reads them, with the
- * [contentTypes] the publication declares, its [bindings], and what formulas call and name ([formulas]).
+ * [contentTypes] the publication declares, its [bindings], what formulas call and name ([formulas]), and the [outputs]
+ * chains carry through it, without which no formula reads one.
  */
 class PublishedValues(
-    content: ExecutionRecords,
-    catalog: CheckedCatalog,
-    val bindings: NativeBindingRegistry,
+    publication: AdmittedPublication,
     val formulas: EngineFormulas,
-    val contentTypes: List<TypeDefinition>,
     uses: List<OwnedConfigurationUse>,
+    val outputs: PublishedOutputs,
 ) {
-    val catalog: CheckedCatalog = PublishedCatalog(catalog)
+    private val content = publication.graph.values
+    val bindings: NativeBindingRegistry = publication.bindings
+    val contentTypes: List<TypeDefinition> = publication.contentTypes
+    val catalog: CheckedCatalog = PublishedCatalog(publication.catalog)
     val records = content.records
     val exports = content.exports
     val owners = content.rootOwners
@@ -38,6 +41,8 @@ class PublishedValues(
             formulas.typeNames,
             formulas.typeExtensions,
             owners = owners,
+            outputs = outputs,
+            literals = formulas.literals,
         )
     }
     val configurations = records.entries.singleOrNull { it.value.configuration.definition == ConfigurationsDefinition.id }?.key

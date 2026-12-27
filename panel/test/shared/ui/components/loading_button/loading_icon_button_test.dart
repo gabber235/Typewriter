@@ -39,6 +39,39 @@ void main() {
         });
       });
 
+      testWidgets("keeps the keyboard focus and starts once while running", (
+        tester,
+      ) async {
+        final completer = Completer<void>();
+        final focus = FocusNode();
+        addTearDown(focus.dispose);
+        var invocations = 0;
+        final panel = await tester.showComponent(
+          variant.button(
+            icon: const Icon(Icons.add, semanticLabel: "Add"),
+            focusNode: focus,
+            onPressed: () {
+              invocations++;
+              return completer.future;
+            },
+          ),
+        );
+        focus.requestFocus();
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await panel.eventually(() => expect(panel.shows("Loading"), isTrue));
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+
+        expect(focus.hasFocus, isTrue);
+        expect(invocations, 1);
+
+        completer.complete();
+        await panel.eventually(() => expect(panel.shows("Add"), isTrue));
+        expect(focus.hasFocus, isTrue);
+      });
+
       testWidgets("shows a snackbar and tooltip on failure", (tester) async {
         final panel = await tester.showComponent(
           variant.button(

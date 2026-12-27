@@ -1,6 +1,7 @@
 package com.typewritermc.engine.stored
 
 import com.typewritermc.protocol.transport.RealmRouteScope
+import com.typewritermc.protocol.transport.RealmServiceRouteScope
 import com.typewritermc.protocol.transport.generated.EngineChangedAddress
 import com.typewritermc.protocol.transport.generated.engineChanged
 import com.typewritermc.protocol.transport.generated.storedCommit
@@ -66,12 +67,17 @@ data class StoredUpdate(
     val outcomes: List<StoredOutcome> = emptyList(),
 )
 
-/** Typed broker boundary. It never interprets a missing reply as a refused transaction. */
+/**
+ * Typed broker boundary. It never interprets a missing reply as a refused transaction. It sends as the service of
+ * [address], which the broker proves, and the realm lets only the service that runs [engine] use that name.
+ */
 class NatsStoredTransport(
     private val communicator: Communicator,
-    private val address: RealmRouteScope,
+    private val address: RealmServiceRouteScope,
     private val engine: String,
 ) : StoredCommitTransport {
+    private val realm = RealmRouteScope(organizationId = address.organizationId, realmId = address.realmId)
+
     override suspend fun commit(
         id: SubmissionId,
         payload: ByteArray,
@@ -131,11 +137,11 @@ class NatsStoredTransport(
         channelFlow {
             val state = StoredFollow<FollowKey, FollowValue>(accepts = ::matches)
             val changed = Channel<Unit>(Channel.CONFLATED)
-            val contract = address.engineChanged(engine)
+            val contract = realm.engineChanged(engine)
             val router =
                 communicator.createRouter(
                     communicatorRoutes {
-                        eventAt(contract, EngineChangedAddress(address, engine), parallelism = 1) { event ->
+                        eventAt(contract, EngineChangedAddress(realm, engine), parallelism = 1) { event ->
                             if (event.event.engineEpoch == epoch.toString()) {
                                 state.push(event.event.toBatch(), System.nanoTime())
                                 changed.trySend(Unit)

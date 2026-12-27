@@ -9,6 +9,7 @@ import com.typewritermc.authoring.root
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.check.StoredFormula
+import com.typewritermc.formula.check.statedOver
 import com.typewritermc.formula.values.referenceTarget
 import com.typewritermc.formula.values.storedFormula
 import com.typewritermc.formula.values.storedReference
@@ -72,7 +73,8 @@ private fun ListItem.target(): ResourceId? = (value.unwrapNamed() as? DataValue.
 /**
  * This record with the references the realm owns, after an edit that [saved] was the stored form of, or a new record
  * when [saved] is null. A formula whose source stayed keeps its saved references, with each whose target is in
- * [removed] emptied; one whose source changed loses them, for the commit to bind again. A new record keeps a
+ * [removed] emptied; one whose source changed, or whose creator stated what they left alone in it
+ * ([statedFormulas]), loses them, for the commit to bind again. A new record keeps a
  * reference whose span lies in its text and whose target [exists], or that is already emptied. So whatever a client
  * sent for references never reaches storage unchecked.
  */
@@ -85,23 +87,45 @@ fun AuthoringRecord.withRealmReferences(
         payload.mapFormulas(ValuePath.root) { at, formula ->
             val source = formula.storedFormula()?.source ?: return@mapFormulas formula
             if (saved == null) {
-                return@mapFormulas formula.withReferenceItems { items ->
-                    items.filter { item ->
-                        val reference = item.value.storedReference() ?: return@filter false
-                        val inText = reference.at.start >= 0 && reference.at.start < reference.at.end && reference.at.end <= source.length
-                        val target = item.target()
-                        inText && (target == null || exists(target))
-                    }
-                }
+                return@mapFormulas formula.withValidReferences(source, exists)
             }
             val before = saved.valueAt(at)?.takeIf { it.isFormula() } as? DataValue.NamedWrapper
-            if (before != null && before.storedFormula()?.source == source) {
+            if (before != null && before.storedFormula()?.source == source && formula.statedOver(before) == null) {
                 before.withReferenceItems { items -> items.map { if (it.target() in removed) it.emptied() else it } }
             } else {
                 formula.withReferenceItems { emptyList() }
             }
         }
     return if (next === payload) this else copy(fields = next.fields)
+}
+
+private fun DataValue.NamedWrapper.withValidReferences(
+    source: String,
+    exists: (ResourceId) -> Boolean,
+) = withReferenceItems { items ->
+    items.filter { item ->
+        val reference = item.value.storedReference() ?: return@filter false
+        val inText = reference.at.start >= 0 && reference.at.start < reference.at.end && reference.at.end <= source.length
+        val target = item.target()
+        inText && (target == null || exists(target))
+    }
+}
+
+/** What the formulas of this edited record state over [saved], by where each is. */
+internal fun AuthoringRecord.statedFormulas(saved: AuthoringRecord): Map<ValuePath, StoredFormula> {
+    val stated = linkedMapOf<ValuePath, StoredFormula>()
+    payload.mapFormulas(ValuePath.root) { at, formula ->
+        val before = saved.valueAt(at)?.takeIf { it.isFormula() } as? DataValue.NamedWrapper
+        before?.let(formula::statedOver)?.let { stated[at] = it }
+        formula
+    }
+    return stated
+}
+
+/** What this formula states over [saved], or null when that is nothing, or no more than [saved] already says. */
+private fun DataValue.NamedWrapper.statedOver(saved: DataValue.NamedWrapper): StoredFormula? {
+    val before = saved.storedFormula() ?: return null
+    return storedFormula()?.statedOver(before)?.takeIf { it.source != before.source || it.references.toSet() != before.references.toSet() }
 }
 
 private fun RecordPayload.mapFormulas(
@@ -189,7 +213,8 @@ fun StoredFormula.toDataValue(
 
     @Suppress("UNCHECKED_CAST")
     val binding = catalog.nativeBindings.bind(checked) as NativeBinding<Formula>
-    val encoded = binding.encode(Formula(source, references.map { FormulaReference(it.at, Ref(it.target ?: holder.toResourceId())) }))
+    val stored = references.map { FormulaReference(it.at, Ref(it.target ?: holder.toResourceId()), it.output) }
+    val encoded = binding.encode(Formula(source, stored))
     val emptied = references.mapIndexedNotNull { index, reference -> index.takeIf { reference.target == null } }.toSet()
     if (emptied.isEmpty()) return encoded
     return (encoded as DataValue.NamedWrapper).withReferenceItems { items ->

@@ -6,6 +6,7 @@ Read `overview.md` first; it introduces the seven primitives. Use the [build gra
 
 | File | Covers |
 | --- | --- |
+| [node-10.md](node-10.md) | Minecraft values, nested formulas, chain outputs, server reports, field edits and end-to-end proof |
 | [live-gameplay-and-editing.md](live-gameplay-and-editing.md) | Approved implementation plan for live values, actions, draft tools, inspection and shared rehearsal |
 | [overview.md](overview.md) | The seven primitives on one page and how they fit together |
 | [events-and-handlers.md](events-and-handlers.md) | Events, sources, demand, handlers, verdicts, threads, chains, commands |

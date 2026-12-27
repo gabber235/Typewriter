@@ -3,6 +3,8 @@ package com.typewritermc.capability
 import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
+import com.typewritermc.stored.Reported
+import com.typewritermc.stored.ServerReport
 import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingException
 import com.typewritermc.types.NativeBindingRegistry
@@ -100,7 +102,22 @@ interface RealmSearchContext : RealmInvocationContext {
     val operationContext: ResourceOperationSearchContext? get() = null
 }
 
-interface RealmComputationContext : RealmInvocationContext
+interface RealmComputationContext : RealmInvocationContext {
+    /**
+     * What each game server of the realm last reported about [value], in the order creators read the servers. It is null
+     * while the realm does not know its servers or their reports. A server that is offline keeps its last report.
+     */
+    fun <K : Any, R : ServerReport, F : Any> serversOn(
+        reported: Reported<K, R, F>,
+        value: K,
+    ): List<ServerSaid<F>>? = null
+}
+
+/** The [fact] the server creators call [server] gives of a value, or null when it lacks the value, cannot tell or never reported. */
+data class ServerSaid<out F : Any>(
+    val server: String,
+    val fact: F?,
+)
 
 interface RealmCommandContext : RealmInvocationContext
 

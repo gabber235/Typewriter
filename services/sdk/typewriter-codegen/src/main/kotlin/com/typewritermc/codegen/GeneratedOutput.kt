@@ -24,6 +24,7 @@ internal class GeneratedOutput(
     private val codeGenerator: CodeGenerator,
     private val logger: KSPLogger,
     private val sourcePart: String,
+    private val artifact: String,
 ) {
     /** Each written file with the qualified name of the declaration it was generated for. */
     private val written = mutableMapOf<String, String?>()
@@ -66,7 +67,7 @@ internal class GeneratedOutput(
         provider: ClassName,
         kind: GeneratedProviderKind,
     ) {
-        entries += GeneratedProviderIndexEntry(kind, provider.reflectionName(), sourcePart)
+        entries += GeneratedProviderIndexEntry(kind, provider.reflectionName(), sourcePart, artifact)
     }
 
     /** Writes one resource aggregated over every source file, such as metadata gathered across all rounds. */

@@ -4,6 +4,7 @@ import com.typewritermc.authoring.AuthoredReads
 import com.typewritermc.authoring.with
 import com.typewritermc.realm.authoring.CapturedAuthoringReads
 import com.typewritermc.realm.testing.BrokenDynamics
+import com.typewritermc.realm.testing.ForeignDynamics
 import com.typewritermc.realm.testing.ItemFailingDynamics
 import com.typewritermc.realm.testing.UnlinkableDynamics
 import com.typewritermc.realm.testing.allFindingCodes
@@ -333,6 +334,12 @@ val ScopeLookupTest by testSuite {
             allFindingCodes().count { it == "dynamic_registration_failed" } shouldBe 1
             meaningOf(lib.named("user"), "smith") shouldBe listOf(lib.named("smith"))
             namingType(lib.named("base_reward")) shouldBe intUse
+        }
+    }
+
+    test("every rejected registration of one provider gives a finding of its own") {
+        withSetup(library, catalog = hookCatalog(ForeignDynamics)) {
+            allFindingCodes().count { it == "chain_foreign_type" } shouldBe 2
         }
     }
 

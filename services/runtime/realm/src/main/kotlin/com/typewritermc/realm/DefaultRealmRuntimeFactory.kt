@@ -12,11 +12,12 @@ import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.discovery.GeneratedProviderDeployment
 import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.discovery.assemble
-import com.typewritermc.imprint.COMMON_SOURCE_PART
+import com.typewritermc.imprint.EngineManifest
 import com.typewritermc.imprint.ExtensionManifest
 import com.typewritermc.loader.api.HostedArtifact
 import com.typewritermc.loader.api.HostedArtifactPackage
 import com.typewritermc.loader.api.HostedDeploymentContext
+import com.typewritermc.loader.api.platformFreeSourceParts
 import com.typewritermc.presentation.DefaultPresentationRuntime
 import com.typewritermc.presentation.PresentationRuntime
 import com.typewritermc.realm.catalog.RealmCatalogIncarnation
@@ -58,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Stages the Realm services and generated authoring catalog for one hosted deployment.
  *
- * Common extension contributions are loaded for authoring independently of engine source part eligibility.
+ * Extension contributions that need no engine of their own are loaded for authoring, also when no engine runs here.
  * The catalog store takes ownership of discovery; the returned managed runtime owns that store, its application
  * scope, and logging bridge. Activation opens database and editor services through [Realm]. The loader supplies
  * shared artifact storage and telemetry, which remain borrowed across Realm activation and quiescence.
@@ -146,6 +147,10 @@ class DefaultRealmRuntimeFactory : RealmRuntimeFactory {
     }
 }
 
+/**
+ * What the Realm's catalog reads: its own runtime, every engine of the deployment with the capabilities it bundles,
+ * whether or not that engine runs beside the Realm, and the parts of every extension that need no more than those.
+ */
 internal fun HostedArtifactPackage.realmProviderArtifacts(): List<GeneratedProviderArtifact> {
     val physical =
         buildList {
@@ -157,16 +162,14 @@ internal fun HostedArtifactPackage.realmProviderArtifacts(): List<GeneratedProvi
     require(duplicateIdentities.isEmpty()) {
         "Generated provider artifact identities must resolve to one physical path: ${duplicateIdentities.keys.joinToString()}."
     }
+    val engines = physical.map { it.manifest }.filterIsInstance<EngineManifest>()
     return physical.distinctBy { it.manifest.id }.map { artifact ->
         GeneratedProviderArtifact(
             artifact = artifact.manifest.id,
             path = artifact.path,
-            acceptedSourceParts =
-                if (artifact.manifest is ExtensionManifest) {
-                    setOf(COMMON_SOURCE_PART)
-                } else {
-                    null
-                },
+            acceptedSourceParts = (artifact.manifest as? ExtensionManifest)?.platformFreeSourceParts(engines),
+            // The Realm runs no engine, so it has no platform to build an engine's own parts with.
+            ownEngineParts = artifact.manifest !is EngineManifest,
         )
     }
 }
@@ -261,7 +264,7 @@ private suspend fun startRealm(
     ) {
         attribute("workflow.stage", "database")
     }
-    realm.start(context.identity.realmId)
+    realm.start(context.identity.realmId, hostService = context.identity.serviceId)
     main.annotate { stage("database") { outcome("ready") } }
     main.event(
         name = "workflow.stage.completed",

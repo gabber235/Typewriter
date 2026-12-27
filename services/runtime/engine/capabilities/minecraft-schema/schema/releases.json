@@ -1,0 +1,18 @@
+{
+"source":"https://github.com/misode/mcmeta, registries/data.json of each <release>-summary tag",
+"releases":[
+{"added":["attribute_modifiers","banner_patterns","base_color","bees","block_entity_data","block_state","bucket_entity_data","bundle_contents","can_break","can_place_on","charged_projectiles","consumable","container","container_loot","creative_slot_lock","custom_data","custom_model_data","custom_name","damage","damage_resistant","death_protection","debug_stick_state","dyed_color","enchantable","enchantment_glint_override","enchantments","entity_data","equippable","firework_explosion","fireworks","food","glider","hide_additional_tooltip","hide_tooltip","instrument","intangible_projectile","item_model","item_name","jukebox_playable","lock","lodestone_tracker","lore","map_color","map_decorations","map_id","map_post_processing","max_damage","max_stack_size","note_block_sound","ominous_bottle_amplifier","pot_decorations","potion_contents","profile","rarity","recipes","repair_cost","repairable","stored_enchantments","suspicious_stew_effects","tool","tooltip_style","trim","unbreakable","use_cooldown","use_remainder","writable_book_content","written_book_content"],"release":"1.21.4","removed":[]},
+{"added":["axolotl/variant","blocks_attacks","break_sound","cat/collar","cat/variant","chicken/variant","cow/variant","fox/variant","frog/variant","horse/variant","llama/variant","mooshroom/variant","painting/variant","parrot/variant","pig/variant","potion_duration_scale","provides_banner_patterns","provides_trim_material","rabbit/variant","salmon/size","sheep/color","shulker/color","tooltip_display","tropical_fish/base_color","tropical_fish/pattern","tropical_fish/pattern_color","villager/variant","weapon","wolf/collar","wolf/sound_variant","wolf/variant"],"release":"1.21.5","removed":["hide_additional_tooltip","hide_tooltip"]},
+{"added":[],"release":"1.21.6","removed":[]},
+{"added":[],"release":"1.21.7","removed":[]},
+{"added":[],"release":"1.21.8","removed":[]},
+{"added":[],"release":"1.21.9","removed":[]},
+{"added":[],"release":"1.21.10","removed":[]},
+{"added":["attack_range","damage_type","kinetic_weapon","minimum_attack_charge","piercing_weapon","swing_animation","use_effects","zombie_nautilus/variant"],"release":"1.21.11","removed":[]},
+{"added":["additional_trade_cost","cat/sound_variant","chicken/sound_variant","cow/sound_variant","dye","pig/sound_variant"],"release":"26.1","removed":[]},
+{"added":[],"release":"26.1.1","removed":[]},
+{"added":[],"release":"26.1.2","removed":[]},
+{"added":["sulfur_cube_content"],"release":"26.2","removed":[]},
+{"added":["attack_animation","block_transformer","brewing_fuel","compostable","cooking_fuel","cushion/color","interact_animation","mob_visibility","provides_pottery_pattern","sign_text_back","sign_text_front","villager_food","waxed"],"release":"26.3","removed":["map_color","swing_animation"]}
+]
+}

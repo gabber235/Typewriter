@@ -7,7 +7,8 @@ import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.TypeUse
 
 // Lookup order: lambda and block levels, the function's own context and parameters, then names the source stores
-// references for, cases of the expected union, provider functions, and catalog types.
+// references for, cases of the expected union, provider functions, and catalog types. A name none of those knows can still
+// be a field of an output a chain brings along, and `engine` is then the one the formula runs on.
 
 /** One value a scope level binds. A local function still being checked without a result type has a null [type]. */
 internal data class Bound(
@@ -15,6 +16,8 @@ internal data class Bound(
     val type: TypeUse?,
     val meaning: NameMeaning,
     val isContext: Boolean = false,
+    /** Where its value came from, which only what asks an engine about it needs. */
+    val origins: Lazy<Origins> = lazyOf(Origins.UNKNOWN),
 )
 
 /** A level of names. Levels never change, so a `let` opens a new level and a later `let` of the same name shadows it. */
@@ -32,6 +35,9 @@ internal class Scope private constructor(
         name: String,
         type: TypeUse,
     ): Scope = Scope(this, emptyMap(), mapOf(name to type))
+
+    /** Every name bound here, innermost first. */
+    val names: Set<String> get() = generateSequence(this, Scope::parent).flatMapTo(linkedSetOf()) { it.bound.keys }
 
     /** The innermost binding of [name], at its narrowed type when a narrowing is nearer than the binding. */
     fun find(name: String): Found {
@@ -69,7 +75,10 @@ internal class Scope private constructor(
             context: List<FunctionParameterUse>,
             parameters: List<FunctionParameterUse>,
         ): Scope {
-            val contextLevel = context.map { Bound(it.name, it.type, NameMeaning.Parameter, isContext = true) }
+            val contextLevel =
+                context.map {
+                    Bound(it.name, it.type, NameMeaning.Parameter, isContext = true, origins = lazyOf(Origins.ofContext(it.name, it.type)))
+                }
             val parameterLevel = parameters.map { Bound(it.name, it.type, NameMeaning.Parameter) }
             return Scope(null, contextLevel.associateBy(Bound::name), emptyMap()).with(parameterLevel)
         }
@@ -106,30 +115,51 @@ internal fun Checker.lookup(
     expected: TypeUse?,
     scope: Scope,
 ): Named {
+    caret?.reach(name, expected) { CaretPlace.Value(scope) }
     val found = scope.find(name.text)
     found.bound?.let { bound -> return local(name, bound, found.narrowed) }
-    referenceAt[name.span]?.let { stored -> return stored.target?.let { resource(name, it, found.narrowed) } ?: emptied(name) }
+    referenceAt[name.span]?.let { stored ->
+        val target = stored.target ?: return emptied(name, stored.output)
+        val output = stored.output ?: return resource(name, target, found.narrowed)
+        return storedOutput(name, OutputName(target, output), found.narrowed)
+    }
     val candidates = environment.inScope(name.text)
     caseNamed(name.text, expected)?.let { case ->
         answer(name, NameMeaning.Case, candidates)
         return Named.Case(case)
     }
+    val outputs = outputsNamed(name.text)
     val functions = environment.functions(name.text)
     if (functions.isNotEmpty()) {
-        answer(name, NameMeaning.Provider, candidates)
+        answer(name, NameMeaning.Provider, candidates, outputs)
         return Named.Functions(functions)
     }
     builtinType(name.text)?.let { type ->
-        answer(name, NameMeaning.CatalogType, candidates)
+        answer(name, NameMeaning.CatalogType, candidates, outputs)
         return Named.Type(type)
     }
     val type = catalogType(emptyList(), name.text, name.span)
     if (type != null) {
-        answer(name, NameMeaning.CatalogType, candidates)
+        answer(name, NameMeaning.CatalogType, candidates, outputs)
         return if (type == ERROR) Named.Nothing else Named.Type(type)
     }
-    answer(name, NameMeaning.Unknown, candidates)
-    unknown(name, candidates)
+    return undeclared(name, candidates, outputs.ifEmpty { outputsNamed(name.text, fields = true) })
+}
+
+/** [name] where nothing is called so. It can still be `engine`, which any real name wins from, also an ambiguous one. */
+private fun Checker.undeclared(
+    name: Name,
+    candidates: List<ResourceId>,
+    offered: List<OutputName>,
+): Named {
+    if (candidates.isEmpty() && offered.isEmpty()) {
+        engineNamed(name)?.let { engine ->
+            answer(name, NameMeaning.Parameter, emptyList())
+            return Named.Value(engine)
+        }
+    }
+    answer(name, NameMeaning.Unknown, candidates, offered)
+    unknown(name, candidates, offered)
     return Named.Nothing
 }
 
@@ -174,19 +204,27 @@ private fun Checker.resource(
 }
 
 /**
- * A name whose stored reference a delete emptied: silent, since the reference has its own finding, and offering what
- * scope has for its text, so a commit can bind it again.
+ * A name whose stored reference a delete emptied: silent, since the reference has its own finding, and offering the
+ * resources scope has for its text, so a commit that makes one can bind it again. What another entry gives is never
+ * offered, since it comes from elsewhere however it is called; neither is anything for the [output] of a deleted entry.
  */
-internal fun Checker.emptied(name: Name): Named {
-    answer(name, NameMeaning.Deleted(name.text), environment.inScope(name.text))
+internal fun Checker.emptied(
+    name: Name,
+    output: String? = null,
+): Named {
+    answer(name, NameMeaning.Deleted(name.text, output), if (output == null) environment.inScope(name.text) else emptyList())
     return Named.Nothing
 }
 
 internal fun Checker.unknown(
     name: Name,
     candidates: List<ResourceId>,
+    outputs: List<OutputName> = emptyList(),
 ) {
-    if (candidates.size > 1) {
+    if (outputs.isNotEmpty() && candidates.size + outputs.size > 1) {
+        val message = "Several things are named `${name.text}` here; write the entry it comes from first, as in `entry.${name.text}`"
+        report(name.span, "formula_ambiguous_name", message)
+    } else if (candidates.size > 1) {
         report(name.span, "formula_ambiguous_name", "Several things are named `${name.text}` here; qualify which one")
     } else {
         report(name.span, "formula_unknown_name", "`${name.text}` is unknown")
@@ -197,6 +235,7 @@ internal fun Checker.answer(
     name: Name,
     meaning: NameMeaning,
     candidates: List<ResourceId>,
+    outputs: List<OutputName> = emptyList(),
 ) {
-    trace.names += NameAnswer(name.span, name.text, meaning, candidates)
+    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs)
 }
