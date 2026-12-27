@@ -118,6 +118,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -127,8 +129,6 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.editor.v1.type_catalog.ValuePath
 
 /** The engine parts the event runtime is built from, as the engine's Koin finds them. */
 class EventParts(
@@ -1041,7 +1041,13 @@ class EventRuntime(
         lineage: Lineage,
         report: Report? = null,
     ) = withContext(
-        ChainEmitter(handling.published, lineage.copy(causes = handling.evidence.asCause()), handling.evidence, handling.context, handling.reader) +
+        ChainEmitter(
+            handling.published,
+            lineage.copy(causes = handling.evidence.asCause()),
+            handling.evidence,
+            handling.context,
+            handling.reader,
+        ) +
             (handling.pin ?: EmptyCoroutineContext) + (report ?: EmptyCoroutineContext),
     ) {
         followUps(handling, decision, report)

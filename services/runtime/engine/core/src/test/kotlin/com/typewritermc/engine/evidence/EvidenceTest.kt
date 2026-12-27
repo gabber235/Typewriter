@@ -379,7 +379,13 @@ val EvidenceTest by testSuite {
             val first =
                 stepEntry(
                     "first",
-                    triggers = listOf(link("reward"), link("reward", Var.Value(false)), link("closed"), link("broken", Var.Computed(formula("nothing")))),
+                    triggers =
+                        listOf(
+                            link("reward"),
+                            link("reward", Var.Value(false)),
+                            link("closed"),
+                            link("broken", Var.Computed(formula("nothing"))),
+                        ),
                 )
             val content =
                 FormulaPublication(
@@ -395,7 +401,14 @@ val EvidenceTest by testSuite {
             repeat(3) { events.tick() }
 
             val page = events.page(playerLane)
-            val closed = page.records.filter { it.reason in setOf(EvidenceReasons.LINK_CONDITION_NOT_MET, EvidenceReasons.CONDITION_NOT_MET) }
+            val closed =
+                page.records.filter {
+                    it.reason in
+                        setOf(
+                            EvidenceReasons.LINK_CONDITION_NOT_MET,
+                            EvidenceReasons.CONDITION_NOT_MET,
+                        )
+                }
             closed.map { Triple(it.entry?.value, it.step, it.reason) } shouldBe
                 listOf(
                     Triple("reward", EvidenceStep.Skipped, EvidenceReasons.LINK_CONDITION_NOT_MET),
@@ -407,7 +420,13 @@ val EvidenceTest by testSuite {
                 content.graph.edges
                     .filter { it.source.source == ResourceId("first").toSkir() }
                     .map { (it.origin as CompiledEdgeOrigin.RelationWrapper).value.firstLocation }
-            val links = stored.map { ValueLocation.of(ResourceId("first").toSkir(), ValuePath(segments = checkNotNull(it).segments.dropLast(1))) }
+            val links =
+                stored.map {
+                    ValueLocation.of(
+                        ResourceId("first").toSkir(),
+                        ValuePath(segments = checkNotNull(it).segments.dropLast(1)),
+                    )
+                }
             closed.map { it.link } shouldBe listOf(links[1], links[3], null)
             page.counts.filter { it.reason == EvidenceReasons.LINK_CONDITION_NOT_MET }.map { it.link } shouldBe listOf(links[1], links[3])
         }

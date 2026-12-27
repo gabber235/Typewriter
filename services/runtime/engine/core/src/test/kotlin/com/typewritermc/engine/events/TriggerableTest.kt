@@ -307,7 +307,12 @@ val TriggerableTest by testSuite {
             stepEntry(
                 "first",
                 changes = Var.Value(paying),
-                triggers = listOf(link("had coins", met("coins >= 100")), link("broke", met("coins < 100")), link("gave", Var.Computed(gave))),
+                triggers =
+                    listOf(
+                        link("had coins", met("coins >= 100")),
+                        link("broke", met("coins < 100")),
+                        link("gave", Var.Computed(gave)),
+                    ),
             ),
             stepEntry("had coins"),
             stepEntry("broke"),
@@ -315,7 +320,8 @@ val TriggerableTest by testSuite {
             catalog = giving,
             coins = coins,
             writes = pays,
-        ) { if (it.event.entry.name == "first") it.complete(heard, amount.of(3)) } shouldContainExactlyInAnyOrder listOf("first", "broke", "gave")
+        ) { if (it.event.entry.name == "first") it.complete(heard, amount.of(3)) } shouldContainExactlyInAnyOrder
+            listOf("first", "broke", "gave")
     }
 
     test("two links to one entry are two ways there, each with its own condition") {
@@ -357,7 +363,15 @@ val TriggerableTest by testSuite {
             stepEntry("passed over"),
             stepEntry("chosen"),
         ) { step ->
-            step.complete(step.triggers()) { possible -> possible.also { offered += it.map { link -> link.to().target.value } }.takeLast(1) }
+            step.complete(step.triggers()) { possible ->
+                possible
+                    .also {
+                        offered +=
+                            it.map { link ->
+                                link.to().target.value
+                            }
+                    }.takeLast(1)
+            }
         } shouldContainExactly listOf("first", "chosen")
         offered shouldContainExactly listOf("passed over", "chosen")
     }

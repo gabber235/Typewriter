@@ -408,7 +408,14 @@ private fun RecordRoot.stored(path: ValuePath): DataValue? =
  * scope is of nothing that happens again.
  */
 private fun Values<*>?.run(): FormulaRun {
-    val id = if (this is Triggered || this is GoingOn) context.get(ChainSeed::class)?.chain else this?.context?.get(OccurrenceId::class)?.seed
+    val id =
+        if (this is Triggered ||
+            this is GoingOn
+        ) {
+            context.get(ChainSeed::class)?.chain
+        } else {
+            this?.context?.get(OccurrenceId::class)?.seed
+        }
     return id?.let(FormulaRun::Of) ?: FormulaRun.Once
 }
 

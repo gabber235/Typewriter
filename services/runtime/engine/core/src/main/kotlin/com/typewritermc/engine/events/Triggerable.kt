@@ -144,8 +144,7 @@ suspend fun Candidate<*>.fire(
  * for the changes and every entry after it. They take the place of all this entry gave on an earlier visit of the chain.
  * Outputs its links do not declare fail the step before it makes any change, and so does leaving out one they promise.
  */
-suspend fun <E> Triggered<E>.complete(vararg outputs: Supplied<*>) where E : Linking, E : Changing =
-    producing(outputs.asList()).goOn()
+suspend fun <E> Triggered<E>.complete(vararg outputs: Supplied<*>) where E : Linking, E : Changing = producing(outputs.asList()).goOn()
 
 /**
  * As the other [complete], through those of [links] that [pick] takes. It is asked once the changes are made, and gets only
@@ -161,7 +160,9 @@ suspend fun Triggered<Changing>.complete(
     step.checkGiven(ways)
     step.change(ways) { possible ->
         val offered = possible.associateBy { way -> links.first { it.recordPath == way.at } }
-        pick(offered.keys.toList()).map { checkNotNull(offered[it]) { "The entry ${resource.resource.value} picks a link it was not offered." } }
+        pick(
+            offered.keys.toList(),
+        ).map { checkNotNull(offered[it]) { "The entry ${resource.resource.value} picks a link it was not offered." } }
     }
 }
 

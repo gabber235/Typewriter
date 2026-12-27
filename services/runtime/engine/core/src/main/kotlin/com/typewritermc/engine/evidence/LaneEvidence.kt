@@ -66,7 +66,10 @@ internal class LaneEvidence(
         next = next,
         more = more,
         gap = gap,
-        counts = counts.map { (what, it) -> EvidenceCount(what.event, what.step, what.entry, what.rule, what.reason, it.times, it.last, what.link) },
+        counts =
+            counts.map { (what, it) ->
+                EvidenceCount(what.event, what.step, what.entry, what.rule, what.reason, it.times, it.last, what.link)
+            },
         forgottenCounts = forgotten,
         expires = expires,
     )
