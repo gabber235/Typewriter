@@ -123,6 +123,45 @@ class Notices extends _$Notices {
   }
 }
 
+/// Keeps the notices in the corner of a [NoticeBoard] below [child], such as an
+/// app bar whose buttons stay in reach.
+class NoticesBelow extends HookWidget {
+  const NoticesBelow({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bars = context.dependOnInheritedWidgetOfExactType<_Bars>()?.bars;
+    useEffect(() {
+      bars?.add(context);
+      return () => bars?.remove(context);
+    }, [bars]);
+    return child;
+  }
+}
+
+class _Bars extends InheritedWidget {
+  const _Bars({required this.bars, required super.child});
+
+  final Set<BuildContext> bars;
+
+  /// Where the lowest bar ends in [board], or null without one.
+  static double? endIn(RenderBox board, Set<BuildContext> bars) => bars
+      .map((bar) => bar.findRenderObject())
+      .whereType<RenderBox>()
+      .where((bar) => bar.hasSize)
+      .map(
+        (bar) => bar
+            .localToGlobal(bar.size.bottomLeft(Offset.zero), ancestor: board)
+            .dy,
+      )
+      .maxOrNull;
+
+  @override
+  bool updateShouldNotify(_Bars oldWidget) => oldWidget.bars != bars;
+}
+
 /// Shows the [Notices] over [child].
 class NoticeBoard extends HookConsumerWidget {
   const NoticeBoard({required this.child, super.key});
@@ -133,6 +172,8 @@ class NoticeBoard extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notices = ref.watch(noticesProvider);
     final board = useMemoized(GlobalKey.new);
+    final bars = useMemoized(() => <BuildContext>{});
+    final barsEnd = useState<double?>(null);
     final pinned = useState<({Notice notice, Rect at})?>(null);
     // The notices that have a place, at their thing or in the corner.
     final placed = useState(<Notice>[]);
@@ -162,6 +203,7 @@ class NoticeBoard extends HookConsumerWidget {
         placed.value = notices;
         final box = board.currentContext?.findRenderObject();
         final at = box is RenderBox ? fresh._placeIn(box) : null;
+        barsEnd.value = box is RenderBox ? _Bars.endIn(box, bars) : null;
         goOn();
         if (at != null) pinned.value = (notice: fresh, at: at);
       });
@@ -221,11 +263,12 @@ class NoticeBoard extends HookConsumerWidget {
         Listener(
           behavior: HitTestBehavior.translucent,
           onPointerDown: here == null ? null : (_) => goOn(),
-          child: child,
+          child: _Bars(bars: bars, child: child),
         ),
         Positioned.fill(
           child: _Corner(
             notices: cornered,
+            below: barsEnd.value,
             onDismiss: teller.dismiss,
             onUndo: undo,
           ),
@@ -305,11 +348,15 @@ class _Pinned extends HookWidget {
 class _Corner extends HookWidget {
   const _Corner({
     required this.notices,
+    required this.below,
     required this.onDismiss,
     required this.onUndo,
   });
 
   final List<Notice> notices;
+
+  /// Where the app bar ends, or null without one.
+  final double? below;
   final ValueChanged<Notice> onDismiss;
   final ValueChanged<Notice> onUndo;
 
@@ -342,8 +389,10 @@ class _Corner extends HookWidget {
     return SafeArea(
       minimum: EdgeInsets.fromLTRB(
         context.spacing.space4,
-        // Below the app bar.
-        phone ? context.spacing.space4 : 64,
+        switch (below) {
+          final below? when !phone => below + context.spacing.space2,
+          _ => context.spacing.space4,
+        },
         context.spacing.space4,
         context.spacing.space4,
       ),

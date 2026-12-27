@@ -116,13 +116,17 @@ class _SecretFieldContent extends StatelessWidget {
           runSpacing: context.spacing.space2,
           spacing: context.spacing.space2,
           children: [
-            if (state is SecretFieldRevealed) ...[
-              CountdownBadge(endDate: (state as SecretFieldRevealed).expiresAt),
-              SizedBox(width: context.spacing.space2),
-            ],
-
-            if (state is SecretFieldExpired) ...[
-              CountdownBadge(endDate: DateTime.fromMillisecondsSinceEpoch(0)),
+            // One badge, so it goes over from the one state into the other.
+            if (switch (state) {
+                  SecretFieldRevealed(:final createdAt, :final expiresAt) => (
+                    createdAt,
+                    expiresAt,
+                  ),
+                  SecretFieldExpired() => (DateTime(1970), DateTime(1970)),
+                  _ => null,
+                }
+                case (final start, final end)) ...[
+              CountdownBadge(start: start, end: end),
               SizedBox(width: context.spacing.space2),
             ],
           ],

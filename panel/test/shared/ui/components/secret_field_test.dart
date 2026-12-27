@@ -9,7 +9,8 @@ void main() {
     child: SecretField(
       title: "Join Code",
       description: "Invite new members.",
-      onGenerate: () => SecretFieldRevealed(value: secret, expiresAt: null),
+      onGenerate: () =>
+          SecretFieldRevealed(value: secret, createdAt: clock.now()),
     ),
   );
 
@@ -24,6 +25,7 @@ void main() {
           description: "Invite new members.",
           onGenerate: () => SecretFieldRevealed(
             value: secret,
+            createdAt: clock.now(),
             expiresAt: clock.now().add(const Duration(seconds: 30)),
           ),
         ),
@@ -69,7 +71,8 @@ void main() {
           title: "Join Code",
           description: "Invite new members.",
           copyOnGenerate: false,
-          onGenerate: () => SecretFieldRevealed(value: secret, expiresAt: null),
+          onGenerate: () =>
+              SecretFieldRevealed(value: secret, createdAt: clock.now()),
         ),
       ),
     );

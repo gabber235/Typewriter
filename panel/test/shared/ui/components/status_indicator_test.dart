@@ -34,4 +34,46 @@ void main() {
 
     expect(panel.shows("Online"), isTrue);
   });
+
+  testWidgets("how long something is gone shows in its mark", (tester) async {
+    Future<StatusTone> markOf(Duration? ago) async {
+      await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ConnectionIndicator(
+            isOnline: false,
+            lastSeen: ago == null ? null : clock.now().subtract(ago),
+          ),
+        ),
+      );
+      return tester.widget<StatusMark>(find.byType(StatusMark)).tone;
+    }
+
+    expect(await markOf(const Duration(seconds: 20)), StatusTone.justLeft);
+    expect(await markOf(const Duration(minutes: 42)), StatusTone.offline);
+    expect(await markOf(const Duration(days: 3)), StatusTone.longGone);
+    expect(await markOf(null), StatusTone.neverSeen);
+  });
+
+  testWidgets("every change of tone moves", (tester) async {
+    final tone = ValueNotifier(StatusTone.offline);
+    addTearDown(tone.dispose);
+    await tester.showComponent(
+      ValueListenableBuilder(
+        valueListenable: tone,
+        builder: (_, tone, _) => StatusIndicator(tone: tone, label: "Mark"),
+      ),
+    );
+    for (final next in [
+      StatusTone.working,
+      StatusTone.offline,
+      StatusTone.working,
+      StatusTone.active,
+    ]) {
+      tone.value = next;
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isTrue, reason: next.name);
+      await tester.pumpAndSettle();
+    }
+  });
 }

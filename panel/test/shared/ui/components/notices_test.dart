@@ -40,6 +40,33 @@ void main() {
     expect(find.text("The player left"), findsOneWidget);
   });
 
+  testWidgets("the corner starts at the top, or below an app bar", (
+    tester,
+  ) async {
+    Future<double> topOf(Widget page) async {
+      late BuildContext here;
+      final panel = await tester.showComponent(
+        Builder(
+          builder: (context) {
+            here = context;
+            return page;
+          },
+        ),
+      );
+      Notices.of(here).problem("The player left");
+      await panel.settle();
+      return tester.getTopLeft(find.text("The player left")).dy;
+    }
+
+    const bar = SizedBox(width: 1200, height: 700);
+    final alone = await topOf(bar);
+    expect(alone, lessThan(40));
+    expect(
+      await topOf(const NoticesBelow(child: bar)),
+      greaterThan(tester.getRect(find.byWidget(bar)).bottom),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets("telling the same again shows it once, and the oldest makes "
       "room for a fourth", (tester) async {
     await open(tester);

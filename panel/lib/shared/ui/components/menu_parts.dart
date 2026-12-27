@@ -109,29 +109,6 @@ class MenuDivider extends StatelessWidget {
   );
 }
 
-/// How the entry looks that a person is at.
-enum MenuRowLook {
-  /// Light falls on it where the pointer is, like on everything clickable.
-  lit,
-
-  /// It rises out of the menu, like a button.
-  raised,
-}
-
-/// Chooses the [MenuRowLook] below it.
-class MenuRowLooks extends InheritedWidget {
-  const MenuRowLooks({required this.look, required super.child, super.key});
-
-  final MenuRowLook look;
-
-  static MenuRowLook of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<MenuRowLooks>()?.look ??
-      MenuRowLook.lit;
-
-  @override
-  bool updateShouldNotify(MenuRowLooks old) => old.look != look;
-}
-
 /// How one entry of a menu looks. The menu around it owns the highlight, the
 /// input and what assistive technology hears.
 class MenuRow extends StatelessWidget {
@@ -197,29 +174,13 @@ class MenuRow extends StatelessWidget {
     }
 
     const radius = BorderRadius.all(Radius.circular(6));
-    final raised =
-        highlighted && MenuRowLooks.of(context) == MenuRowLook.raised;
     final still = MediaQuery.disableAnimationsOf(context);
     return AnimatedContainer(
       duration: still ? Duration.zero : const Duration(milliseconds: 110),
       curve: Curves.easeOut,
-      transform: Matrix4.translationValues(0, raised ? -1.5 : 0, 0),
       decoration: BoxDecoration(
         color: highlighted ? background : background.withValues(alpha: 0),
         borderRadius: radius,
-        boxShadow: [
-          if (raised) ...[
-            BoxShadow(
-              color: Color.lerp(background, colors.shadow, 0.4)!,
-              offset: const Offset(0, 2),
-            ),
-            BoxShadow(
-              color: colors.shadow.withValues(alpha: 0.3),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ],
       ),
       foregroundDecoration: BoxDecoration(
         borderRadius: radius,

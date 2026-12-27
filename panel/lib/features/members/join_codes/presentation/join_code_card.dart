@@ -142,7 +142,8 @@ class JoinCodeCard extends HookConsumerWidget {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               CountdownBadge(
-                                endDate: code.expiresAt,
+                                start: code.createdAt,
+                                end: code.expiresAt,
                                 onExpired: () {
                                   onSelectionChanged(false);
                                 },

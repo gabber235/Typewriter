@@ -18,6 +18,7 @@ sealed class SecretFieldState with _$SecretFieldState {
   /// A value is visible and copyable until the field observes [expiresAt].
   const factory SecretFieldState.revealed({
     required String value,
+    required DateTime createdAt,
     DateTime? expiresAt,
   }) = SecretFieldRevealed;
 

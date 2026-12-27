@@ -275,7 +275,8 @@ class JoinCodesTable extends HookConsumerWidget {
                 vertical: context.spacing.space3,
               ),
               child: CountdownBadge(
-                endDate: code.expiresAt,
+                start: code.createdAt,
+                end: code.expiresAt,
                 onExpired: () {
                   selectedCodes.value = selectedCodes.value
                       .where((selected) => selected != code.code)

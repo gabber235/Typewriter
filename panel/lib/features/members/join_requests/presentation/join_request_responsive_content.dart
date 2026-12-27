@@ -66,7 +66,11 @@ class JoinRequestResponsiveContent extends StatelessWidget {
         SizedBox(height: context.spacing.space3),
         Row(
           children: [
-            CountdownBadge(endDate: request.expiresAt, onExpired: onExpired),
+            CountdownBadge(
+              start: request.requestedAt,
+              end: request.expiresAt,
+              onExpired: onExpired,
+            ),
           ],
         ),
         SizedBox(height: context.spacing.space3),

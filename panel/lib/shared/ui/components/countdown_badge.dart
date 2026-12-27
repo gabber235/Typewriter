@@ -1,72 +1,148 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// How much time is left until [endDate], or that there is no end.
+/// How the time that is left is told, from calm to over.
+enum _Phase { endless, days, hours, minutes, seconds, over }
+
+/// How much of the time from [start] to [end] is left, or that it has no end.
 ///
-/// The ring empties like the hand of a clock: over a week while days are left,
-/// then over a day, over an hour, and over the last minute. The words only
-/// count seconds once those matter.
+/// The ring holds the whole time and only ever empties. The words only count
+/// seconds once those matter, and the color warns before the end. Between all
+/// of these the badge goes over smoothly.
 ///
 /// The first tick after the end calls [onExpired] once. What is over then
 /// belongs to the caller.
 class CountdownBadge extends HookWidget {
-  const CountdownBadge({required this.endDate, this.onExpired, super.key});
+  const CountdownBadge({
+    required this.start,
+    required this.end,
+    this.onExpired,
+    super.key,
+  });
 
-  final DateTime? endDate;
+  final DateTime start;
+  final DateTime? end;
   final VoidCallback? onExpired;
+
+  static const _change = Duration(milliseconds: 600);
 
   @override
   Widget build(BuildContext context) {
-    final ends = endDate;
-    final left = useState(ends?.difference(clock.now()));
+    final end = this.end;
+    final ticks = useState(0);
     useTimer(1.seconds, (timer) {
-      if (ends == null) return timer.cancel();
-      left.value = ends.difference(clock.now());
-      if (!left.value!.isNegative) return;
+      if (end == null) return timer.cancel();
+      ticks.value++;
+      if (end.isAfter(clock.now())) return;
       timer.cancel();
       onExpired?.call();
-    }, keys: [ends]);
+    }, keys: [end]);
 
+    final left = end?.difference(clock.now());
+    final phase = switch (left) {
+      null => _Phase.endless,
+      <= Duration.zero => _Phase.over,
+      < const Duration(minutes: 1) => _Phase.seconds,
+      < const Duration(hours: 1) => _Phase.minutes,
+      < const Duration(days: 1) => _Phase.hours,
+      _ => _Phase.days,
+    };
+    final before = usePrevious(phase);
+    final label = switch (phase) {
+      _Phase.endless => "Never expires",
+      _Phase.over => "Expired",
+      _ => _words(left!),
+    };
     final colors = context.colors;
-    final remaining = left.value;
-    if (ends == null || remaining == null) {
-      return _TimeLeft(
-        label: "Never expires",
-        ink: Surface.secondaryForegroundOf(context),
-        mark: const Icon(Icons.all_inclusive_rounded, size: 14),
-      );
-    }
-    if (remaining <= Duration.zero) {
-      return _TimeLeft(
-        label: "Expired",
-        ink: Surface.secondaryForegroundOf(context),
-        mark: const Icon(Icons.timer_off_outlined, size: 14),
-      );
-    }
-    final urgency = switch (remaining) {
-      <= const Duration(minutes: 1) => colors.contentDanger,
-      <= const Duration(minutes: 5) => colors.contentWarning,
+    final urgency = switch (phase) {
+      _Phase.seconds => colors.contentDanger,
+      _Phase.minutes when left! <= const Duration(minutes: 5) =>
+        colors.contentWarning,
       _ => null,
     };
+    final calm = phase == _Phase.endless || phase == _Phase.over
+        ? Surface.secondaryForegroundOf(context)
+        : Surface.foregroundOf(context);
+    final change = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : _change;
+
     return Semantics(
-      label: "${_words(remaining)} left",
+      label: phase == _Phase.endless || phase == _Phase.over
+          ? label
+          : "$label left",
       excludeSemantics: true,
-      child: _TimeLeft(
-        label: _words(remaining),
-        ink: urgency ?? Surface.foregroundOf(context),
-        urgent: urgency != null,
-        mark: TweenAnimationBuilder<double>(
-          tween: Tween(end: _share(remaining)),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-          builder: (context, share, _) => CustomPaint(
-            size: const Size.square(14),
-            painter: _RingPainter(
-              share: share,
-              color: IconTheme.of(context).color!,
+      child: TweenAnimationBuilder(
+        tween: ColorTween(end: urgency ?? calm),
+        duration: change,
+        curve: Curves.easeInOut,
+        builder: (context, ink, mark) => TweenAnimationBuilder(
+          // An urgent one lies in its own color, so it draws the eye.
+          tween: Tween<double>(end: urgency == null ? 0.07 : 0.14),
+          duration: change,
+          builder: (context, fill, _) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: ink!.withValues(alpha: fill),
+              borderRadius: context.shapes.smallBorderRadius,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.space2,
+                vertical: context.spacing.space1,
+              ),
+              child: IconTheme.merge(
+                data: IconThemeData(color: ink, size: 14),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    mark!,
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: ButtonLabel(
+                        text: label,
+                        rippling: false,
+                        // Every second would be too often.
+                        typed: before != null && before != phase,
+                        style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                          color: ink,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
+        ),
+        child: AnimatedSwitcher(
+          duration: change,
+          switchInCurve: const Interval(0.4, 1, curve: Curves.easeOutBack),
+          switchOutCurve: const Interval(0.6, 1, curve: Curves.easeOut),
+          transitionBuilder: (child, arrival) =>
+              ScaleTransition(scale: arrival, child: child),
+          child: switch (phase) {
+            _Phase.endless => const Icon(
+              Icons.all_inclusive_rounded,
+              key: ValueKey("endless"),
+            ),
+            _Phase.over => const Icon(
+              Icons.timer_off_outlined,
+              key: ValueKey("over"),
+            ),
+            _ => TweenAnimationBuilder<double>(
+              key: const ValueKey("ring"),
+              tween: Tween(end: _share(left!, of: end!.difference(start))),
+              duration: change,
+              curve: Curves.easeInOut,
+              builder: (context, share, _) => CustomPaint(
+                size: const Size.square(14),
+                painter: _RingPainter(
+                  share: share,
+                  color: IconTheme.of(context).color!,
+                ),
+              ),
+            ),
+          },
         ),
       ),
     );
@@ -87,62 +163,9 @@ class CountdownBadge extends HookWidget {
     return "${seconds}s";
   }
 
-  static double _share(Duration left) {
-    final round = switch (left) {
-      < const Duration(minutes: 1) => const Duration(minutes: 1),
-      < const Duration(hours: 1) => const Duration(hours: 1),
-      < const Duration(days: 1) => const Duration(days: 1),
-      _ => const Duration(days: 7),
-    };
-    return min(1, left.inMilliseconds / round.inMilliseconds);
-  }
-}
-
-class _TimeLeft extends StatelessWidget {
-  const _TimeLeft({
-    required this.label,
-    required this.ink,
-    required this.mark,
-    this.urgent = false,
-  });
-
-  final String label;
-  final Color ink;
-  final Widget mark;
-
-  /// Lies in its own color, so it draws the eye.
-  final bool urgent;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: ink.withValues(alpha: urgent ? 0.14 : 0.07),
-      borderRadius: context.shapes.smallBorderRadius,
-    ),
-    child: Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.space2,
-        vertical: context.spacing.space1,
-      ),
-      child: IconTheme.merge(
-        data: IconThemeData(color: ink),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            mark,
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+  static double _share(Duration left, {required Duration of}) => of <= left
+      ? 1
+      : clampDouble(left.inMilliseconds / of.inMilliseconds, 0, 1);
 }
 
 final class _RingPainter extends CustomPainter {

@@ -4,6 +4,9 @@ const _menuMargin = 8.0;
 const _menuMinWidth = 192.0;
 const _menuMaxWidth = 320.0;
 
+/// A submenu may be this narrow when that lets it stand beside its menu.
+const _submenuMinWidth = 120.0;
+
 /// Whether the menu that opens right now was asked for with the keyboard.
 /// Opening is synchronous, so the opened menu reads it before it is reset.
 bool _openingWithKeyboard = false;
@@ -262,11 +265,29 @@ class _MenuPosition extends SingleChildLayoutDelegate {
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
     final room = margin.deflateSize(constraints.biggest);
     final widest = min(width ?? maxWidth, max(0.0, room.width));
+    final narrowest = switch (placement) {
+      _MenuPlacement.below => _menuMinWidth,
+      _MenuPlacement.beside => clampDouble(
+        _besideRoom(constraints.biggest).roomiest,
+        _submenuMinWidth,
+        _menuMinWidth,
+      ),
+    };
     return BoxConstraints(
-      minWidth: min(width ?? _menuMinWidth, widest),
+      minWidth: min(width ?? narrowest, widest),
       maxWidth: widest,
       maxHeight: max(0, room.height),
     );
+  }
+
+  static const _besideGap = menuPadding + _gap / 2;
+
+  /// The room on both sides of the entry that opens a submenu.
+  ({double left, double right, double roomiest}) _besideRoom(Size size) {
+    final room = margin.deflateRect(Offset.zero & size);
+    final left = anchor.left - _besideGap - room.left;
+    final right = room.right - anchor.right - _besideGap;
+    return (left: left, right: right, roomiest: max(left, right));
   }
 
   @override
@@ -306,23 +327,21 @@ class _MenuPosition extends SingleChildLayoutDelegate {
                 : anchor.top - _gap - child.height,
           );
         case _MenuPlacement.beside:
-          final after = anchor.right + menuPadding + _gap / 2;
-          final before = anchor.left - menuPadding - _gap / 2 - child.width;
-          final fits = after + child.width <= room.right || before >= room.left;
-          wanted = fits
+          final beside = _besideRoom(size);
+          final forward = leftToRight ? beside.right : beside.left;
+          // Over the edge of its menu is still better than over the entries
+          // below, which a pointer would have to go around.
+          final toRight = (forward >= child.width || forward == beside.roomiest)
+              ? leftToRight
+              : !leftToRight;
+          wanted = beside.roomiest >= child.width / 2
               ? Offset(
-                  _side(
-                    forward: leftToRight,
-                    after: after,
-                    before: before,
-                    extent: child.width,
-                    start: room.left,
-                    end: room.right,
-                  ),
+                  toRight
+                      ? anchor.right + _besideGap
+                      : anchor.left - _besideGap - child.width,
                   anchor.top - menuPadding,
                 )
-              // A narrow screen has no room on either side, so the entry
-              // stays visible above its submenu.
+              // Beside it would hide the whole menu.
               : Offset(anchor.left + menuPadding, anchor.bottom + _gap);
       }
     }

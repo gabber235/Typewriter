@@ -73,6 +73,7 @@ extension GenerateOrganizationJoinCodeOutcome
       ):
         return SecretFieldRevealed(
           value: value.code.code.id,
+          createdAt: value.code.createdAt,
           expiresAt: value.code.expiresAt,
         );
     }

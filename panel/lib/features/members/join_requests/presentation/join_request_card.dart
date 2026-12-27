@@ -227,7 +227,8 @@ class JoinRequestCard extends HookConsumerWidget {
           ),
         ),
         CountdownBadge(
-          endDate: request.expiresAt,
+          start: request.requestedAt,
+          end: request.expiresAt,
           onExpired: () {
             onSelectionChanged(false);
           },

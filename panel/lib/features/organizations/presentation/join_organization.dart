@@ -217,7 +217,11 @@ class _PendingJoinRequestTile extends HookWidget {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CountdownBadge(endDate: request.expiresAt, onExpired: onExpire),
+                CountdownBadge(
+                  start: request.requestedAt,
+                  end: request.expiresAt,
+                  onExpired: onExpire,
+                ),
                 SizedBox(width: context.spacing.space2),
                 Button.icon(
                   label: "Cancel request",

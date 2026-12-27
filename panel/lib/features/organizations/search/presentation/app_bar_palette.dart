@@ -231,9 +231,11 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
-                      height: _height,
-                      child: surface(rest, _stripOf(context)),
+                    NoticesBelow(
+                      child: SizedBox(
+                        height: _height,
+                        child: surface(rest, _stripOf(context)),
+                      ),
                     ),
                     if (session != null)
                       PaletteReveal(

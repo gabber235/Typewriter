@@ -10,8 +10,9 @@ void main() {
     WidgetTester tester, {
     ButtonHold? hold,
     Command? delete,
+    List<Trait> traits = const [],
   }) => tester.pumpPanel(
-    const [],
+    traits,
     at: PanelLocation.component(
       ContextMenuRegion(
         items: [
@@ -166,6 +167,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Archive"), findsNothing);
     expect(highlighted(), "Open");
+  });
+
+  testWidgets("a submenu without room on its own side opens on the other, and "
+      "leaves the entries below in reach", (tester) async {
+    await pumpMenu(tester, traits: [window(const Size(390, 700))]);
+    await openWithPointer(tester);
+    final below = tester.getRect(find.text("Delete"));
+    await tester.tap(find.text("Move to"));
+    await tester.pumpAndSettle();
+
+    final submenu = tester.getRect(
+      find
+          .ancestor(
+            of: find.text("Archive"),
+            matching: find.byType(MenuSurface),
+          )
+          .first,
+    );
+    expect(submenu.right, lessThanOrEqualTo(below.left));
+    expect(submenu.left, greaterThanOrEqualTo(0));
   });
 
   testWidgets("an entry that must be held ignores a click and a press", (

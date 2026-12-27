@@ -33,6 +33,7 @@ enum _Generation {
     }
     return SecretFieldRevealed(
       value: "q7Lm2xKe9Rz4",
+      createdAt: DateTime.now(),
       expiresAt: DateTime.now().add(lifetime),
     );
   }
