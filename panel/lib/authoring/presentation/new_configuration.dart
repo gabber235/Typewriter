@@ -17,7 +17,7 @@ final class _NewConfigurationButton extends StatelessWidget {
     BuildContext context,
     _CreateConfiguration create,
   ) async {
-    final style = await showDialog<skir.InspectorSectionId>(
+    final style = await showAdvancedDialog<skir.InspectorSectionId>(
       context: context,
       builder: (context) => SimpleDialog(
         title: const Text("New configuration"),
@@ -31,7 +31,7 @@ final class _NewConfigurationButton extends StatelessWidget {
       ),
     );
     if (style == null || !context.mounted) return;
-    await showDialog<void>(
+    await showAdvancedDialog<void>(
       context: context,
       builder: (_) => _NewConfigurationDialog(
         title: styles[style]!,

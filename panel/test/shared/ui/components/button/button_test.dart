@@ -213,7 +213,7 @@ void main() {
           label: "Remove",
           busyLabel: "Removing",
           onPressed: () async {
-            await showDialog<void>(
+            await showAdvancedDialog<void>(
               context: context,
               builder: (context) => Button(
                 label: "Sure",

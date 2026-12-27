@@ -97,7 +97,8 @@ export "package:material_ui/material_ui.dart"
         Page,
         SearchController,
         TextButton,
-        Title;
+        Title,
+        showDialog;
 export "package:nats_core/nats_core.dart"
     hide
         NatsClosed,

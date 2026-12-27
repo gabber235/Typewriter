@@ -472,7 +472,7 @@ void main() {
               child: Button(
                 label: "Explain",
                 strength: ButtonStrength.plain,
-                onPressed: () => showDialog<void>(
+                onPressed: () => showAdvancedDialog<void>(
                   context: context,
                   builder: (context) => const AlertDialog(
                     content: TextField(

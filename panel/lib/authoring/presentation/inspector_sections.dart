@@ -79,7 +79,7 @@ final class _InspectorSections extends HookWidget {
         .typeUseName(skir.TypeUse.wrapNamed(id.subjectType))
         .titleCase();
     Future<void> choose() async {
-      final id = await showDialog<skir.InspectorSectionId>(
+      final id = await showAdvancedDialog<skir.InspectorSectionId>(
         context: context,
         builder: (context) => SimpleDialog(
           title: const Text("Add configuration"),
@@ -459,7 +459,7 @@ final class _InspectorField extends HookWidget {
       ),
     );
     try {
-      await showDialog<void>(
+      await showAdvancedDialog<void>(
         context: context,
         builder: (dialog) => HookBuilder(
           builder: (_) {

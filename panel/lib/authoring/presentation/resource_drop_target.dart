@@ -452,7 +452,8 @@ Future<DropOffer?> showDropChooser(
   Offset position,
   List<DropOffer> offers,
 ) => showGeneralDialog<DropOffer>(
-  context: context,
+  context: PanelRoot.navigatorOf(context).context,
+  useRootNavigator: false,
   barrierDismissible: true,
   barrierLabel: "Cancel drop",
   barrierColor: Colors.transparent,

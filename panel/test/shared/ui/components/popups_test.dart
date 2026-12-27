@@ -152,4 +152,40 @@ void main() {
     expect(panel.container.read(selectionProvider), isEmpty);
     expect(find.text("Inside"), findsOneWidget);
   });
+
+  // Widgetbook shows the panel inside an app of its own, which knows neither
+  // the panel's theme nor its texts.
+  testWidgets("a dialog stays inside the panel when another app holds it", (
+    tester,
+  ) async {
+    final stage = PanelStage(
+      const [],
+      at: PanelLocation.component(
+        confirmationDialogLauncher(onConfirm: () async {}),
+      ),
+    );
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: Colors.black,
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: stage,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text("Open"));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      find.descendant(
+        of: find.byType(MaterialApp),
+        matching: find.text("Are you sure?"),
+      ),
+      findsOneWidget,
+    );
+  });
 }

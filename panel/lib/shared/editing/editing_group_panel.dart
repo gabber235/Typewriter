@@ -30,7 +30,7 @@ final class EditingGroupPanel<S, E> extends HookWidget {
           Button(
             label: "View changes",
             strength: ButtonStrength.plain,
-            onPressed: () => showDialog<void>(
+            onPressed: () => showAdvancedDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
                 title: Text(group.label),

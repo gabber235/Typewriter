@@ -51,7 +51,7 @@ Future<skir.TypeUse?> showAuthoredTypeUsePicker(
     AuthoredTypeSelectionCandidate(:final selection) => switch (catalog
         .completeUse(selection)) {
       final value? => skir.TypeUse.wrapNamed(value),
-      null => showDialog<skir.TypeUse>(
+      null => showAdvancedDialog<skir.TypeUse>(
         context: context,
         barrierDismissible: false,
         builder: (context) => SelectionOperationsRoot(

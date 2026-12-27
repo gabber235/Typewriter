@@ -22,7 +22,7 @@ final class AuthoringConflictNotice extends StatelessWidget {
           child: Button(
             label: "Review changes",
             strength: ButtonStrength.plain,
-            onPressed: () => showDialog<void>(
+            onPressed: () => showAdvancedDialog<void>(
               context: context,
               builder: (dialogContext) => AlertDialog(
                 title: const Text("Review changes"),

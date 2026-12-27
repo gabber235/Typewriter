@@ -699,7 +699,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
         scope.reportStatus?.call("The action confirmation is unavailable");
         return;
       }
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showAdvancedDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(title),

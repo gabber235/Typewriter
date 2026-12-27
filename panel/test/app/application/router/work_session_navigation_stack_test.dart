@@ -83,7 +83,7 @@ void main() {
       final panel = await tester.pumpPanel(_working);
       final before = panel.path;
       unawaited(
-        showDialog<void>(
+        showAdvancedDialog<void>(
           context: panel.router.navigatorKey.currentContext!,
           builder: (_) => const AlertDialog(content: Text("Dialog")),
         ),

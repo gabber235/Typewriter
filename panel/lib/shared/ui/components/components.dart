@@ -42,6 +42,7 @@ export "loading_indicator.dart";
 export "menu_parts.dart";
 export "multiselect_dropdown.dart";
 export "page_heading.dart";
+export "panel_root.dart";
 export "panel_sheet.dart";
 export "panes.dart";
 export "pixel_scale_transition.dart";
