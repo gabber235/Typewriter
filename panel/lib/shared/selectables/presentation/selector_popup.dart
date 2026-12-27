@@ -175,7 +175,9 @@ class _SelectorButton extends StatelessWidget {
             maxWidth: _widest,
           ),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: narrow ? 6 : 8),
+            padding: EdgeInsets.symmetric(
+              horizontal: narrow ? 6 : context.spacing.space2,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -184,7 +186,7 @@ class _SelectorButton extends StatelessWidget {
                   child: face.icon,
                 ),
                 if (!narrow) ...[
-                  const SizedBox(width: 8),
+                  SizedBox(width: context.spacing.space2),
                   Flexible(
                     child: Text(
                       face.label,
@@ -194,7 +196,7 @@ class _SelectorButton extends StatelessWidget {
                           ?.copyWith(color: face.empty ? quiet : null),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  SizedBox(width: context.spacing.space1),
                   Icones(
                     MaterialSymbols.unfold_more_rounded,
                     size: 16,

@@ -100,54 +100,63 @@ class Dropdown<T extends Object> extends StatelessWidget {
         focusNode: focusNode,
         controller: controller,
         statesController: statesController,
-        menu: ({required width, required close, required leave}) => ChoiceMenu(
-          width: width,
-          searchable: searchable,
-          onLeave: leave,
-          typedLabel: onTyped == null ? null : (typed) => "Use “$typed”",
-          onTyped: onTyped == null
-              ? null
-              : (typed) {
-                  close();
-                  onTyped!(typed);
-                },
-          sections: [
-            ChoiceMenuSection(
-              entries: [
-                for (final choice in choices)
-                  ChoiceMenuEntry(
-                    label: choice.label,
-                    icon: choice.mark,
-                    detail: choice.detail,
-                    content: choice.content,
-                    enabled: choice.enabled,
-                    note: choice.note,
-                    checked: choice.value == selected,
-                    onSelected: () {
+        count: choices.length,
+        searchable: searchable ?? (onTyped != null ? true : null),
+        searchHint: current?.label ?? look.hint,
+        textStyle: textStyle,
+        menu: (search, {required width, required close, required leave}) =>
+            ChoiceMenu(
+              width: width,
+              search: search,
+              searchable: searchable,
+              onLeave: leave,
+              typedLabel: onTyped == null ? null : (typed) => "Use “$typed”",
+              onTyped: onTyped == null
+                  ? null
+                  : (typed) {
                       close();
-                      onSelected?.call(choice.value);
+                      onTyped!(typed);
                     },
-                  ),
+              sections: [
+                ChoiceMenuSection(
+                  entries: [
+                    for (final choice in choices)
+                      ChoiceMenuEntry(
+                        label: choice.label,
+                        icon: choice.mark,
+                        color: choice.color,
+                        detail: choice.detail,
+                        content: choice.content,
+                        enabled: choice.enabled,
+                        note: choice.note,
+                        checked: choice.value == selected,
+                        onSelected: () {
+                          close();
+                          onSelected?.call(choice.value);
+                        },
+                      ),
+                  ],
+                ),
               ],
             ),
-          ],
-        ),
-        child: DefaultTextStyle.merge(
-          textAlign: textAlign,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: current == null
-              ? Theme.of(context).textTheme.bodyMedium!
-                    .copyWith(color: context.colors.contentSecondary)
-                    .merge(look.hintStyle)
-              : Theme.of(context).textTheme.bodyMedium!.merge(textStyle),
-          child: SizedBox(
-            width: double.infinity,
-            child:
-                current?.content ??
-                Text(current?.label ?? look.hint ?? "Choose one"),
-          ),
-        ),
+        face: (input) =>
+            input ??
+            DefaultTextStyle.merge(
+              textAlign: textAlign,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: current == null
+                  ? Theme.of(context).textTheme.bodyMedium!
+                        .copyWith(color: context.colors.contentSecondary)
+                        .merge(look.hintStyle)
+                  : Theme.of(context).textTheme.bodyMedium!.merge(textStyle),
+              child: SizedBox(
+                width: double.infinity,
+                child:
+                    current?.content ??
+                    Text(current?.label ?? look.hint ?? "Choose one"),
+              ),
+            ),
       ),
     );
   }
@@ -212,43 +221,55 @@ class MultiDropdown<T extends Object> extends StatelessWidget {
       padding: picked.isEmpty
           ? null
           : const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      menu: ({required width, required close, required leave}) => ChoiceMenu(
-        width: width,
-        several: true,
-        searchable: searchable,
-        onLeave: leave,
-        sections: [
-          ChoiceMenuSection(
-            entries: [
-              for (final choice in choices)
-                ChoiceMenuEntry(
-                  label: choice.label,
-                  detail: choice.detail ?? choice.mark,
-                  content: choice.content,
-                  enabled: choice.enabled,
-                  note: choice.note,
-                  checked: selected.contains(choice.value),
-                  onSelected: () => _set(
-                    choice.value,
-                    picked: !selected.contains(choice.value),
-                  ),
-                ),
+      count: choices.length,
+      searchable: searchable,
+      onErase: () {
+        final last = picked.where((choice) => choice.enabled).lastOrNull;
+        if (last != null) _set(last.value, picked: false);
+      },
+      menu: (search, {required width, required close, required leave}) =>
+          ChoiceMenu(
+            width: width,
+            search: search,
+            several: true,
+            searchable: searchable,
+            onLeave: leave,
+            sections: [
+              ChoiceMenuSection(
+                entries: [
+                  for (final choice in choices)
+                    ChoiceMenuEntry(
+                      label: choice.label,
+                      color: choice.color,
+                      // Its color already shows in its name.
+                      detail: choice.detail ?? choice.icon,
+                      content: choice.content,
+                      enabled: choice.enabled,
+                      note: choice.note,
+                      checked: selected.contains(choice.value),
+                      onSelected: () => _set(
+                        choice.value,
+                        picked: !selected.contains(choice.value),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
-        ],
-      ),
-      child: picked.isEmpty
-          ? Text(
-              look.hint ?? "Choose any",
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium!
-                  .copyWith(color: context.colors.contentSecondary)
-                  .merge(look.hintStyle),
-            )
+      face: (input) => picked.isEmpty
+          ? input ??
+                Text(
+                  look.hint ?? "Choose any",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium!
+                      .copyWith(color: context.colors.contentSecondary)
+                      .merge(look.hintStyle),
+                )
           : Wrap(
               spacing: 6,
               runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 for (final choice in picked)
                   PickedChip(
@@ -258,6 +279,15 @@ class MultiDropdown<T extends Object> extends StatelessWidget {
                     onRemoved: available && choice.enabled
                         ? () => _set(choice.value, picked: false)
                         : null,
+                  ),
+                if (input != null)
+                  // It grows with what is typed and moves to a new line when
+                  // the chips leave too little room.
+                  IntrinsicWidth(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 48),
+                      child: input,
+                    ),
                   ),
               ],
             ),
@@ -363,20 +393,29 @@ class PickedChip extends HookWidget {
   }
 }
 
-typedef _DropdownMenuBuilder = Widget Function({
+typedef _DropdownMenuBuilder = Widget Function(
+  ChoiceSearch? search, {
   required double width,
   required VoidCallback close,
   required void Function({required bool forward}) leave,
 });
 
 /// The field both dropdowns share, and the list that hangs below it.
+///
+/// Opening it turns the field itself into the search, so a person types right
+/// where they are and the list only shows what is left.
 class _DropdownField extends HookWidget {
   const _DropdownField({
     required this.enabled,
     required this.look,
     required this.list,
     required this.menu,
-    required this.child,
+    required this.face,
+    required this.count,
+    this.searchable,
+    this.searchHint,
+    this.textStyle,
+    this.onErase,
     this.semanticLabel,
     this.semanticHint,
     this.semanticValue,
@@ -390,7 +429,19 @@ class _DropdownField extends HookWidget {
   final FieldLook look;
   final DropdownListLook list;
   final _DropdownMenuBuilder menu;
-  final Widget child;
+
+  /// Shows what is chosen. While the list is open it gets the search to put in
+  /// its place, or null when there is none.
+  final Widget Function(Widget? input) face;
+
+  /// How many choices there are.
+  final int count;
+  final bool? searchable;
+  final String? searchHint;
+  final TextStyle? textStyle;
+
+  /// Takes out the last choice while nothing is typed.
+  final VoidCallback? onErase;
   final String? semanticLabel;
   final String? semanticHint;
   final String? semanticValue;
@@ -399,12 +450,13 @@ class _DropdownField extends HookWidget {
   final WidgetStatesController? statesController;
   final EdgeInsetsGeometry? padding;
 
-  static double get _height => switch (defaultTargetPlatform) {
+  static bool get _touches => switch (defaultTargetPlatform) {
     TargetPlatform.android ||
     TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => 44,
-    _ => 36,
+    TargetPlatform.fuchsia => true,
+    _ => false,
   };
+  static double get _height => _touches ? 44 : 36;
 
   @override
   Widget build(BuildContext context) {
@@ -415,17 +467,47 @@ class _DropdownField extends HookWidget {
     final popup = controller ?? ownController;
     useListenable(popup);
     final open = popup.presentation == PopupPresentation.focused;
+    final typing = useFocusNode(debugLabel: "Dropdown search");
+    final search = useMemoized(ChoiceSearch.new);
+    useEffect(() => search.dispose, [search]);
+    // A short list on a touch screen is picked faster than its keyboard opens.
+    final writes = searchable ?? (!_touches || count > ChoiceMenu.glance);
+    search.writes = writes;
     final focused = useState(false);
     final still = MediaQuery.disableAnimationsOf(context);
     final field = useMemoized(GlobalKey.new);
     // The list is as wide as the field, which has no size while it builds.
     final fieldWidth = useRef(0.0);
     useEffect(() {
-      void measure() =>
-          fieldWidth.value = field.currentContext?.size?.width ?? 0;
-      popup.addListener(measure);
-      return () => popup.removeListener(measure);
-    }, [popup]);
+      void changed() {
+        fieldWidth.value = field.currentContext?.size?.width ?? 0;
+        // The search disappears with the list, so the field takes over.
+        if (popup.presentation == PopupPresentation.closed && typing.hasFocus) {
+          node.requestFocus();
+        }
+      }
+
+      popup.addListener(changed);
+      return () => popup.removeListener(changed);
+    }, [popup, node, typing]);
+    useEffect(() {
+      if (!open) return null;
+      search.query.clear();
+      final keyboard = writes ? typing : node;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) keyboard.requestFocus();
+      });
+      // The list has no use without its field. A window that loses the
+      // keyboard keeps it open, because there the focus rests on a scope.
+      void moved() {
+        final now = FocusManager.instance.primaryFocus;
+        if (now == null || now is FocusScopeNode) return;
+        if (now != typing && now != node) popup.close();
+      }
+
+      FocusManager.instance.addListener(moved);
+      return () => FocusManager.instance.removeListener(moved);
+    }, [open, writes, node]);
     useEffect(() {
       statesController
         ?..update(WidgetState.focused, focused.value || open)
@@ -452,10 +534,16 @@ class _DropdownField extends HookWidget {
     }
 
     Widget buildMenu(double width) {
-      final body = menu(width: width, close: close, leave: leave);
-      return list.padding == null
-          ? body
-          : Padding(padding: list.padding!, child: body);
+      final body = menu(search, width: width, close: close, leave: leave);
+      return TapRegion(
+        groupId: popup,
+        // A click in the list leaves the cursor in the search.
+        child: TextFieldTapRegion(
+          child: list.padding == null
+              ? body
+              : Padding(padding: list.padding!, child: body),
+        ),
+      );
     }
 
     void show(VoidCallback showPopup) {
@@ -466,6 +554,7 @@ class _DropdownField extends HookWidget {
         showPanelSheet<void>(
           context: context,
           builder: (sheet) => menu(
+            null,
             width: double.infinity,
             close: Navigator.of(sheet).pop,
             leave: ({required forward}) => Navigator.of(sheet).pop(),
@@ -480,7 +569,29 @@ class _DropdownField extends HookWidget {
         ? colors.contentPrimary
         : colors.contentSecondary;
 
-    Widget face(VoidCallback showPopup) => Well(
+    final valueStyle = Theme.of(context).textTheme.bodyMedium!.merge(textStyle);
+    final input = open && writes
+        ? TextField(
+            controller: search.query,
+            focusNode: typing,
+            style: valueStyle,
+            cursorColor: colors.focusRing,
+            decoration: InputDecoration(
+              isCollapsed: true,
+              contentPadding: EdgeInsets.zero,
+              filled: false,
+              hintText: searchHint ?? "Search",
+              hintStyle: valueStyle.copyWith(
+                color: colors.contentSecondary.withValues(alpha: 0.75),
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+            ),
+          )
+        : null;
+
+    Widget well(VoidCallback showPopup) => Well(
       open: open,
       enabled: enabled,
       ring: wrong
@@ -522,22 +633,31 @@ class _DropdownField extends HookWidget {
                             ? context.spacing.space1
                             : context.spacing.space2,
                       ),
-                  child: child,
+                  child: face(input),
                 ),
               ),
               ?look.trailing,
-              Padding(
-                padding: EdgeInsets.only(right: context.spacing.space2),
-                child: AnimatedRotation(
-                  turns: open ? 0.5 : 0,
-                  duration: still
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  curve: Curves.easeOutBack,
-                  child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 20,
-                    color: quiet,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: !enabled
+                    ? null
+                    : open
+                    ? close
+                    : () => show(showPopup),
+                child: Padding(
+                  padding: EdgeInsets.only(right: context.spacing.space2),
+                  child: AnimatedRotation(
+                    turns: open ? 0.5 : 0,
+                    duration: still
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    curve: Curves.easeOutBack,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: quiet,
+                    ),
                   ),
                 ),
               ),
@@ -550,7 +670,8 @@ class _DropdownField extends HookWidget {
     return AnchoredPopup(
       controller: popup,
       previews: false,
-      offset: const Offset(0, 4),
+      takesFocus: false,
+      offset: const Offset(0, 6),
       maxWidth: double.infinity,
       maxHeight: list.height ?? 340,
       color: list.color,
@@ -563,33 +684,67 @@ class _DropdownField extends HookWidget {
         children: [
           KeyedSubtree(
             key: field,
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              button: true,
-              expanded: open,
-              enabled: enabled,
-              label: semanticLabel,
-              hint: semanticHint,
-              value: semanticValue ?? look.hint,
-              onTap: enabled ? () => show(showPopup) : null,
-              child: FocusableActionDetector(
-                enabled: enabled,
-                focusNode: node,
-                onShowFocusHighlight: (on) => focused.value = on,
-                actions: {
-                  ActivateIntent: CallbackAction<ActivateIntent>(
-                    onInvoke: (_) {
-                      show(showPopup);
-                      return null;
-                    },
+            child: TapRegion(
+              groupId: popup,
+              onTapOutside: open ? (_) => close() : null,
+              // Around the keys of the list, which come first.
+              child: DefaultTextEditingShortcuts(
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  includeSemantics: false,
+                  onKeyEvent: (_, event) {
+                    if (!open) return KeyEventResult.ignored;
+                    if (onErase case final erase?
+                        when search.query.text.isEmpty &&
+                            event is! KeyUpEvent &&
+                            FieldCommands.removeLast.read(event) != null) {
+                      // Holding the key that emptied the search stops there.
+                      if (event is KeyDownEvent) erase();
+                      return KeyEventResult.handled;
+                    }
+                    if (NavigationCommands.dismiss.read(event) != null) {
+                      if (event is KeyDownEvent) close();
+                      return KeyEventResult.handled;
+                    }
+                    return search.read(event);
+                  },
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    button: true,
+                    expanded: open,
+                    enabled: enabled,
+                    label: semanticLabel,
+                    hint: semanticHint,
+                    value: semanticValue ?? look.hint,
+                    onTap: enabled ? () => show(showPopup) : null,
+                    child: FocusableActionDetector(
+                      enabled: enabled,
+                      focusNode: node,
+                      onShowFocusHighlight: (on) => focused.value = on,
+                      actions: {
+                        ActivateIntent: CallbackAction<ActivateIntent>(
+                          onInvoke: (_) {
+                            show(showPopup);
+                            return null;
+                          },
+                        ),
+                      },
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: !enabled
+                            ? null
+                            : !open
+                            ? () => show(showPopup)
+                            : writes
+                            ? typing.requestFocus
+                            : close,
+                        child: well(showPopup),
+                      ),
+                    ),
                   ),
-                },
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  onTap: enabled ? () => show(showPopup) : null,
-                  child: face(showPopup),
                 ),
               ),
             ),

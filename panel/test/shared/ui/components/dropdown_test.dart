@@ -32,9 +32,9 @@ void main() {
       LogicalKeyboardKey.arrowDown,
     ),
     (
-      "Space and the letters",
+      "Space and the arrows",
       LogicalKeyboardKey.space,
-      LogicalKeyboardKey.keyJ,
+      LogicalKeyboardKey.arrowDown,
     ),
   ]) {
     testWidgets("$name choose, skipping what is unavailable", (tester) async {
@@ -81,6 +81,7 @@ void main() {
       ),
     );
     await panel.tapOn(find.text("World 1"));
+    expect(find.byType(TextField), findsOneWidget);
     tester.testTextInput.enterText("17");
     await panel.settle();
     expect(find.text("World 2"), findsNothing);
@@ -88,6 +89,66 @@ void main() {
     await panel.press(LogicalKeyboardKey.enter);
 
     expect(chosen, ["World 17"]);
+  });
+
+  testWidgets("a list without a search is walked with the letters", (
+    tester,
+  ) async {
+    final chosen = <String>[];
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 300,
+        child: Dropdown<String>(
+          selected: "Alpha",
+          searchable: false,
+          choices: const [
+            Choice(value: "Alpha", label: "Alpha"),
+            Choice(value: "Beta", label: "Beta"),
+          ],
+          onSelected: chosen.add,
+        ),
+      ),
+    );
+    await panel.tapOn(find.text("Alpha"));
+    expect(find.byType(TextField), findsNothing);
+
+    await panel.press(LogicalKeyboardKey.keyJ);
+    await panel.press(LogicalKeyboardKey.enter);
+
+    expect(chosen, ["Beta"]);
+  });
+
+  testWidgets("a far choice is in view when its list opens", (tester) async {
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 300,
+        child: Dropdown<String>(
+          selected: "World 90",
+          choices: [
+            for (var index = 1; index <= 100; index++)
+              Choice(value: "World $index", label: "World $index"),
+          ],
+          onSelected: (_) {},
+        ),
+      ),
+    );
+    await panel.tapOn(find.text("World 90"));
+
+    expect(find.text("World 91"), findsOneWidget);
+    expect(find.text("World 1"), findsNothing);
+  });
+
+  testWidgets("clicking elsewhere closes the list and reaches what was "
+      "clicked", (tester) async {
+    final panel = await tester.showComponent(ChoiceDropdown(node));
+    await panel.tapOn(find.text("Alpha"));
+    expect(panel.shows("Unavailable"), isTrue);
+
+    await tester.tapAt(const Offset(4, 4));
+    await panel.settle();
+
+    expect(panel.shows("Unavailable"), isFalse);
+    expect(node.hasPrimaryFocus, isTrue);
   });
 
   group("several choices", () {
@@ -156,6 +217,47 @@ void main() {
 
       expect(panel.shows("Picked beta"), isTrue);
       expect(panel.shows("Blocked"), isFalse);
+    });
+
+    testWidgets("typing finds a choice, and Backspace takes out the last one", (
+      tester,
+    ) async {
+      final panel = await show(tester, picked: ["alpha"]);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.enter);
+
+      tester.testTextInput.enterText("be");
+      await panel.settle();
+      expect(panel.shows("Blocked"), isFalse);
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(panel.shows("Picked alpha, beta"), isTrue);
+
+      tester.testTextInput.enterText("");
+      await panel.settle();
+      await panel.press(LogicalKeyboardKey.backspace);
+      expect(panel.shows("Picked alpha"), isTrue);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets("moving through the list leaves every tick as it is", (
+      tester,
+    ) async {
+      final panel = await show(tester, picked: ["alpha"]);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.enter);
+      Element tick(String label) => tester.element(
+        find.descendant(
+          of: find.widgetWithText(MenuRow, label),
+          matching: find.byType(CheckMark),
+        ),
+      );
+      final alpha = tick("Alpha");
+      final beta = tick("Beta");
+
+      await panel.press(LogicalKeyboardKey.arrowDown);
+
+      // A tick that moved to another row would be drawn as if it changed.
+      expect(tick("Alpha"), same(alpha));
+      expect(tick("Beta"), same(beta));
     });
 
     testWidgets("a disabled one neither opens nor loses a choice", (

@@ -47,6 +47,7 @@ class AnchoredPopup extends StatefulWidget {
     this.maxHeight = 420,
     this.offset = Offset.zero,
     this.previews = true,
+    this.takesFocus = true,
     this.color,
     this.shape,
     super.key,
@@ -63,6 +64,11 @@ class AnchoredPopup extends StatefulWidget {
 
   /// Whether hovering already shows the popup.
   final bool previews;
+
+  /// Whether the keyboard goes into the popup. A field that filters its own
+  /// list keeps the keyboard, so nothing covers the page behind the popup
+  /// either, and the field closes it itself. The popup then never covers it.
+  final bool takesFocus;
 
   /// Replace the look of the surface.
   final Color? color;
@@ -83,6 +89,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
   FocusNode? _previousFocus;
   LocalHistoryEntry? _history;
   Timer? _hoverExit;
+  final _side = _PopupSide();
 
   @override
   void initState() {
@@ -130,7 +137,9 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
       return;
     }
     _presentation = next;
-    if (next == PopupPresentation.focused) {
+    if (next == PopupPresentation.focused && !widget.takesFocus) {
+      _side.above = null;
+    } else if (next == PopupPresentation.focused) {
       _previousFocus = FocusManager.instance.primaryFocus;
       final route = ModalRoute.of(context);
       if (route != null) {
@@ -219,7 +228,8 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
         info.childPaintTransform,
         Offset.zero & info.childSize,
       );
-      final focused = _presentation == PopupPresentation.focused;
+      final focused =
+          widget.takesFocus && _presentation == PopupPresentation.focused;
       return Positioned.fill(
         // The barrier blocks the semantics of everything painted before it
         // up to the nearest boundary; this one keeps that inside the popup,
@@ -243,6 +253,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
                   offset: widget.offset,
                   maxWidth: widget.maxWidth,
                   maxHeight: widget.maxHeight,
+                  side: widget.takesFocus ? null : _side,
                 ),
                 child: MouseRegion(
                   onEnter: _enter,
@@ -303,6 +314,12 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
   );
 }
 
+/// Where a list that changes while it is open hangs. It would jump from one
+/// side of its field to the other as it gets shorter.
+class _PopupSide {
+  bool? above;
+}
+
 class _PopupPosition extends SingleChildLayoutDelegate {
   const _PopupPosition({
     required this.anchor,
@@ -311,8 +328,11 @@ class _PopupPosition extends SingleChildLayoutDelegate {
     required this.offset,
     required this.maxWidth,
     required this.maxHeight,
+    this.side,
   });
 
+  /// Keeps the popup on one side of its control, and off the control itself.
+  final _PopupSide? side;
   final Rect anchor;
   final Alignment targetAnchor;
   final Alignment popupAnchor;
@@ -326,7 +346,17 @@ class _PopupPosition extends SingleChildLayoutDelegate {
       BoxConstraints.loose(
         Size(
           min(maxWidth, max(0, constraints.maxWidth - _margin * 2)),
-          min(maxHeight, max(0, constraints.maxHeight - _margin * 2)),
+          min(
+            maxHeight,
+            max(
+              0,
+              side == null
+                  ? constraints.maxHeight - _margin * 2
+                  : max(constraints.maxHeight - anchor.bottom, anchor.top) -
+                        _margin -
+                        offset.dy,
+            ),
+          ),
         ),
       );
 
@@ -338,10 +368,14 @@ class _PopupPosition extends SingleChildLayoutDelegate {
         popupAnchor.alongSize(childSize);
     final below = size.height - _margin - anchor.bottom;
     // A popup that hangs below its control goes above it rather than over it.
-    if (popupAnchor.y == -1 &&
-        targetAnchor.y == 1 &&
-        childSize.height + offset.dy > below &&
-        anchor.top - _margin >= childSize.height + offset.dy) {
+    final above =
+        side?.above ??
+        (popupAnchor.y == -1 &&
+            targetAnchor.y == 1 &&
+            childSize.height + offset.dy > below &&
+            anchor.top - _margin >= childSize.height + offset.dy);
+    side?.above = above;
+    if (above) {
       position = Offset(position.dx, anchor.top - offset.dy - childSize.height);
     }
     return Offset(

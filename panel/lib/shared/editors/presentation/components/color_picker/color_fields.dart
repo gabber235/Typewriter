@@ -325,7 +325,12 @@ class _ChannelField extends StatelessWidget {
               ),
             ),
           ),
-          padding: const EdgeInsets.fromLTRB(4, 8, 9, 8),
+          padding: EdgeInsets.fromLTRB(
+            context.spacing.space1,
+            context.spacing.space2,
+            9,
+            context.spacing.space2,
+          ),
         ),
         textAlign: TextAlign.right,
         onChanged: onChanged,

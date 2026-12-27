@@ -205,7 +205,7 @@ class _ColorSwatch extends StatelessWidget {
         tooltip: hex,
         onPressed: enabled ? onPressed : null,
         builder: (context, touch) => Padding(
-          padding: const EdgeInsets.all(4),
+          padding: EdgeInsets.all(context.spacing.space1),
           child: CustomPaint(
             painter: _SwatchPainter(
               color: color,

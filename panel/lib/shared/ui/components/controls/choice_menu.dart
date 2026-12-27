@@ -7,6 +7,7 @@ class ChoiceMenuEntry {
     required this.label,
     required this.onSelected,
     this.icon,
+    this.color,
     this.detail,
     this.content,
     this.checked = false,
@@ -16,6 +17,9 @@ class ChoiceMenuEntry {
 
   final String label;
   final Widget? icon;
+
+  /// Its own color, for a choice that people know by one.
+  final Color? color;
 
   /// Tells more about the entry, such as its status, at the end of its row.
   final Widget? detail;
@@ -42,6 +46,24 @@ class ChoiceMenuSection {
   final List<ChoiceMenuEntry> entries;
 }
 
+/// Connects a list to the field it belongs to. The field keeps the keyboard:
+/// what is typed there filters the list, and the list reads the keys that move
+/// through it.
+final class ChoiceSearch {
+  ChoiceSearch();
+
+  final query = TextEditingController();
+  KeyEventResult Function(KeyEvent event)? _keys;
+
+  /// Whether letters are written into the field, or move through the list.
+  bool writes = true;
+
+  KeyEventResult read(KeyEvent event) =>
+      _keys?.call(event) ?? KeyEventResult.ignored;
+
+  void dispose() => query.dispose();
+}
+
 /// The list behind everything that lets a person choose: dropdowns, the
 /// selectors in the app bar and the picker of several choices.
 ///
@@ -59,6 +81,7 @@ class ChoiceMenu extends StatefulWidget {
     this.typedLabel,
     this.onTyped,
     this.onLeave,
+    this.search,
     this.width = 300,
     super.key,
   }) : assert((typedLabel == null) == (onTyped == null));
@@ -83,29 +106,41 @@ class ChoiceMenu extends StatefulWidget {
   /// Goes on to the next or previous control, when the list belongs to a field
   /// in a form.
   final void Function({required bool forward})? onLeave;
+
+  /// The field that owns the keyboard, or null for a list that has its own.
+  final ChoiceSearch? search;
   final double width;
 
   /// The most entries a person takes in without searching.
-  static const _glance = 8;
+  static const glance = 8;
 
   @override
   State<ChoiceMenu> createState() => _ChoiceMenuState();
 }
 
 class _ChoiceMenuState extends State<ChoiceMenu> {
-  final _query = TextEditingController();
+  late final _query = widget.search?.query ?? TextEditingController();
+  String _filtered = "";
   final _scroll = ScrollController();
-  final _highlightedRow = GlobalKey();
-  late final _focus = FocusNode(debugLabel: "Choices", onKeyEvent: _keyPressed);
+
+  /// One for each entry. A single key for the highlighted row would carry the
+  /// state of a row along to the next one.
+  final _rows = <Object, GlobalKey>{};
+  GlobalKey? _highlightedRow;
+  late final _focus = FocusNode(
+    debugLabel: "Choices",
+    onKeyEvent: (_, event) => _keyPressed(event),
+  );
   late int _highlighted = max(0, _entries.indexWhere((entry) => entry.checked));
 
   /// Stays the same while the menu is open, so the search never disappears
   /// under a person's hands.
   late final bool _searches =
+      widget.search?.writes ??
       widget.searchable ??
       widget.onTyped != null ||
           widget.sections.fold(0, (sum, it) => sum + it.entries.length) >
-              ChoiceMenu._glance;
+              ChoiceMenu.glance;
 
   String get _typed => _query.text.trim();
 
@@ -145,15 +180,35 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
   @override
   void initState() {
     super.initState();
+    widget.search?._keys = _keyPressed;
+    _filtered = _query.text;
+    _query.addListener(_typedMore);
     _reveal();
   }
 
   @override
   void dispose() {
     _focus.dispose();
-    _query.dispose();
+    _query.removeListener(_typedMore);
+    if (widget.search case final search?) {
+      if (search._keys == _keyPressed) search._keys = null;
+    } else {
+      _query.dispose();
+    }
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _typedMore() {
+    if (_query.text == _filtered) return;
+    _filtered = _query.text;
+    final entries = _entries;
+    final start = _typed.isEmpty
+        ? entries.indexWhere((entry) => entry.checked)
+        : entries.indexWhere((entry) => entry.enabled);
+    setState(() => _highlighted = max(0, start));
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _reveal();
   }
 
   void _highlight(int index) {
@@ -179,10 +234,26 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
   }
 
   /// Scrolls no further than needed to show the highlighted row.
-  void _reveal() {
+  void _reveal({bool again = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final row = _highlightedRow.currentContext?.findRenderObject();
-      if (!mounted || row == null || !_scroll.hasClients) return;
+      if (!mounted || !_scroll.hasClients) return;
+      final row = _highlightedRow?.currentContext?.findRenderObject();
+      if (row == null) {
+        // A row far down a long list does not exist until it is near.
+        final position = _scroll.position;
+        final count = _entries.length;
+        if (!again || count == 0) return;
+        final whole = position.maxScrollExtent + position.viewportDimension;
+        _scroll.jumpTo(
+          clampDouble(
+            whole * _highlighted / count - position.viewportDimension / 2,
+            0,
+            position.maxScrollExtent,
+          ),
+        );
+        setState(() {});
+        return _reveal(again: false);
+      }
       for (final policy in [
         ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
         ScrollPositionAlignmentPolicy.keepVisibleAtStart,
@@ -192,7 +263,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     });
   }
 
-  KeyEventResult _keyPressed(FocusNode node, KeyEvent event) {
+  KeyEventResult _keyPressed(KeyEvent event) {
     final bindings = ProviderScope.containerOf(
       context,
       listen: false,
@@ -228,7 +299,8 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       return KeyEventResult.handled;
     }
     if (FieldCommands.useResult.read(event) != null ||
-        !_searches && FieldCommands.selectResult.read(event) != null) {
+        // A search never starts with a space, so until then it chooses.
+        _query.text.isEmpty && FieldCommands.selectResult.read(event) != null) {
       // Holding the key that opened the menu must not choose from it.
       if (event is KeyDownEvent) _choose(_highlighted);
       return KeyEventResult.handled;
@@ -258,6 +330,8 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     final reserveIcon = _entries.any((entry) => entry.icon != null);
     // The entries can change while the menu is open.
     _highlighted = _highlighted.clamp(0, max(0, _entries.length - 1));
+    _highlightedRow = null;
+    final namesakes = <String, int>{};
 
     final rows = <Widget Function()>[];
     var index = 0;
@@ -269,7 +343,19 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       }
       for (final entry in section.entries) {
         final own = index++;
-        rows.add(() => _buildEntry(entry, own, reserveIcon: reserveIcon));
+        final twin = namesakes.update(
+          entry.label,
+          (count) => count + 1,
+          ifAbsent: () => 0,
+        );
+        final key = _rows.putIfAbsent((entry.label, twin), GlobalKey.new);
+        if (own == _highlighted) _highlightedRow = key;
+        rows.add(
+          () => KeyedSubtree(
+            key: key,
+            child: _buildEntry(entry, own, reserveIcon: reserveIcon),
+          ),
+        );
       }
     }
 
@@ -277,7 +363,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_searches) ...[
+        if (_searches && widget.search == null) ...[
           _buildSearch(context),
           SizedBox(
             height: 1,
@@ -298,17 +384,20 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
           )
         else
           Flexible(
-            child: ListView.builder(
+            child: _FadingEdges(
               controller: _scroll,
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(menuPadding),
-              itemCount: rows.length,
-              itemBuilder: (context, index) => rows[index](),
+              child: ListView.builder(
+                controller: _scroll,
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(menuPadding),
+                itemCount: rows.length,
+                itemBuilder: (context, index) => rows[index](),
+              ),
             ),
           ),
       ],
     );
-    final body = _searches
+    final body = _searches || widget.search != null
         ? menu
         : Focus(
             focusNode: _focus,
@@ -342,10 +431,6 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
               focusNode: _focus,
               autofocus: true,
               style: style,
-              onChanged: (_) {
-                setState(() => _highlighted = 0);
-                if (_scroll.hasClients) _scroll.jumpTo(0);
-              },
               decoration: InputDecoration(
                 isCollapsed: true,
                 filled: false,
@@ -367,6 +452,30 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     );
   }
 
+  /// Its name, with the letters that were typed standing out.
+  Widget? _matched(String label) {
+    final at = _typed.isEmpty
+        ? -1
+        : label.toLowerCase().indexOf(_typed.toLowerCase());
+    if (at < 0) return null;
+    return Builder(
+      builder: (context) {
+        final ink = DefaultTextStyle.of(context).style.color;
+        final rest = DefaultTextStyle.of(context).style
+            .copyWith(color: ink?.withValues(alpha: 0.6));
+        return Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: label.substring(0, at), style: rest),
+              TextSpan(text: label.substring(at, at + _typed.length)),
+              TextSpan(text: label.substring(at + _typed.length), style: rest),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildEntry(
     ChoiceMenuEntry entry,
     int index, {
@@ -374,12 +483,16 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
   }) {
     final highlighted = index == _highlighted;
     final enabled = entry.enabled;
+    final picked = entry.checked && !widget.several;
+    final color = entry.color ?? (picked ? context.colors.contentBrand : null);
     final row = MenuRow(
       label: entry.label,
-      content: entry.content,
+      content: entry.content ?? _matched(entry.label),
+      color: enabled ? color : null,
       icon: widget.several && entry.onSelected != _typedEntry?.onSelected
           ? CheckMark(
               value: entry.checked,
+              color: entry.color,
               size: 18,
               touch: ControlTouch(
                 reach: highlighted && enabled ? 1 : 0,
@@ -391,14 +504,18 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       reserveIcon: reserveIcon,
       enabled: enabled,
       highlighted: highlighted && enabled,
-      checked: entry.checked && !widget.several,
+      checked: picked,
       // Without its reason an unavailable entry only looks broken.
       trailing:
           entry.detail ??
           (enabled || entry.note == null ? null : Text(entry.note!)),
     );
-    return KeyedSubtree(
-      key: highlighted ? _highlightedRow : null,
+    return DecoratedBox(
+      // The current choice stays easy to find while the highlight moves on.
+      decoration: BoxDecoration(
+        color: picked ? color?.withValues(alpha: 0.1) : null,
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
+      ),
       child: MouseRegion(
         cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         // Only real movement moves the highlight, so rows that scroll under a
@@ -422,4 +539,46 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       ),
     );
   }
+}
+
+/// Lets a list fade out where it goes on, instead of cutting a row in half.
+class _FadingEdges extends StatelessWidget {
+  const _FadingEdges({required this.controller, required this.child});
+
+  final ScrollController controller;
+  final Widget child;
+
+  static const _reach = 28.0;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    child: child,
+    builder: (context, child) => ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        final position = controller.hasClients ? controller.position : null;
+        final known = position != null && position.hasContentDimensions;
+        double edge(double beyond) => 1 - clampDouble(beyond / _reach, 0, 1);
+        final top = known ? edge(position.extentBefore) : 1.0;
+        final bottom = known ? edge(position.extentAfter) : 1.0;
+        final reach = clampDouble(_reach / max(1, bounds.height), 0, 0.5);
+        return LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            _solid.withValues(alpha: top),
+            _solid,
+            _solid,
+            _solid.withValues(alpha: bottom),
+          ],
+          stops: [0, reach, 1 - reach, 1],
+        ).createShader(bounds);
+      },
+      child: child,
+    ),
+  );
+
+  /// Only how solid it is counts for a mask.
+  static const _solid = Colors.black;
 }

@@ -176,40 +176,59 @@ class ChoiceBar<T extends Object> extends HookWidget {
       shown.controller,
     ]);
 
+    // The spring may pass the first and the last choice by a hair.
+    double placed() =>
+        clampDouble(place.value, 0, max(0, choices.length - 1).toDouble());
+
     Widget segment(int position) {
       final choice = choices[position];
       final picked = position == index;
       final available = enabled && choice.enabled;
-      final ink = !choice.enabled
+      final quiet = !choice.enabled
           ? colors.contentDisabled
-          : picked && choice.color != null
-          ? choice.color!.readableOn(
-              pieceOf(position),
-              contrast: identityTextContrast,
-            )
-          : picked || over.value == position && available
+          : over.value == position && available
           ? colors.contentPrimary
           : colors.contentSecondary;
+      final own = choice.color;
+      final onPiece = !choice.enabled
+          ? colors.contentDisabled
+          : own == null
+          ? colors.contentPrimary
+          : own.readableOn(pieceOf(position), contrast: identityTextContrast);
       Widget face = Padding(
         padding: padding ?? _paddingOf(context),
-        child: DefaultTextStyle.merge(
-          style: Theme.of(context).textTheme.labelMedium!.copyWith(color: ink),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          child: IconTheme.merge(
-            data: IconThemeData(size: 18, color: ink),
-            child:
-                choice.content ??
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: 6,
-                  children: [
-                    ?choice.icon,
-                    Flexible(child: Text(choice.label)),
-                  ],
-                ),
-          ),
+        child: ListenableBuilder(
+          listenable: motion,
+          // The ink changes as the piece slides under it.
+          builder: (context, child) {
+            final ink = Color.lerp(
+              quiet,
+              onPiece,
+              clampDouble(1 - (placed() - position).abs(), 0, 1) *
+                  clampDouble(shown.value, 0, 1),
+            )!;
+            return DefaultTextStyle.merge(
+              style: Theme.of(context).textTheme.labelMedium!
+                  .copyWith(color: ink),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              child: IconTheme.merge(
+                data: IconThemeData(size: 18, color: ink),
+                child: child!,
+              ),
+            );
+          },
+          child:
+              choice.content ??
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 6,
+                children: [
+                  ?choice.icon,
+                  Flexible(child: Text(choice.label)),
+                ],
+              ),
         ),
       );
       if (choice.note case final note? when !choice.enabled) {
@@ -259,9 +278,9 @@ class ChoiceBar<T extends Object> extends HookWidget {
           reversed: Directionality.of(context) == TextDirection.rtl,
           well: well,
           piece: Color.lerp(
-            pieceOf(place.value.floor()),
-            pieceOf(place.value.ceil()),
-            place.value - place.value.floor(),
+            pieceOf(placed().floor()),
+            pieceOf(placed().ceil()),
+            placed() - placed().floor(),
           )!,
           ring: colors.focusRing,
         ),

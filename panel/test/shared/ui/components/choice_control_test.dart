@@ -29,6 +29,34 @@ void main() {
     ),
   );
 
+  testWidgets("the piece slides back to the first choice in one go", (
+    tester,
+  ) async {
+    final picked = ValueNotifier("One");
+    addTearDown(picked.dispose);
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 360,
+        child: ValueListenableBuilder(
+          valueListenable: picked,
+          builder: (context, value, _) => ChoiceControl<String>(
+            choices: _choices(3),
+            selected: value,
+            onSelected: (value) => picked.value = value,
+          ),
+        ),
+      ),
+    );
+
+    await panel.tapOn(find.text("Three"));
+    await tester.tap(find.text("One"));
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(tester.takeException(), isNull, reason: "frame $frame");
+    }
+    expect(picked.value, "One");
+  });
+
   testWidgets("one choice that is picked leaves nothing to show", (
     tester,
   ) async {

@@ -20,9 +20,9 @@ const _worlds = [
   "Training Grounds",
 ];
 
-/// The world an entry belongs to. A long list gets a search, a short one moves
-/// with the letters of the keyboard. The field below it shows that Tab moves on
-/// from an open list.
+/// The world an entry belongs to. Once it is open, typing in the field itself
+/// searches the list. The field below it shows that Tab moves on from an open
+/// list.
 @widgetbook.UseCase(
   name: "Dropdown",
   type: Dropdown,
@@ -102,7 +102,8 @@ const _roles = {
 };
 
 /// The roles of a member. The list stays open while several are picked, and
-/// every picked role can also be taken away right in the field.
+/// typing searches it. Every picked role can also be taken away right in the
+/// field, the last one with Backspace.
 @widgetbook.UseCase(
   name: "Dropdown with several choices",
   type: MultiDropdown,

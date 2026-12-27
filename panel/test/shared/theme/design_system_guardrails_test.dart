@@ -33,18 +33,13 @@ final exemptions = <Exemption>[
   ),
   Exemption(
     "lib/shared/editors/presentation/components/color_picker/color_area.dart",
-    RegExp(r"Colors\.(?:white|black|black54|transparent)"),
+    RegExp(r"Colors\.(?:white|black|black54|transparent)|Color\(0x"),
     "intrinsic color field geometry",
   ),
   Exemption(
     "lib/shared/editors/presentation/components/color_picker/color_slider.dart",
     RegExp(r"Colors\.(?:white|black54)"),
     "contrast over arbitrary colors",
-  ),
-  Exemption(
-    "lib/shared/editors/presentation/components/color_picker/checkerboard.dart",
-    RegExp(r"Color\(0x"),
-    "alpha checkerboard colors",
   ),
   Exemption(
     "lib/shared/editors/presentation/components/color_picker/color_value.dart",
@@ -56,12 +51,34 @@ final exemptions = <Exemption>[
     RegExp(r"Colors\.(?:white|black|transparent)"),
     "light and shade over arbitrary colors",
   ),
-  for (final control in ["well", "switch", "slider", "radio", "choice_bar"])
+  for (final control in [
+    "well",
+    "switch",
+    "slider",
+    "radio",
+    "choice_bar",
+    "choice_menu",
+  ])
     Exemption(
       "lib/shared/ui/components/controls/$control.dart",
       RegExp(r"Colors\.(?:white|black|transparent)"),
       "light and shade over arbitrary colors",
     ),
+  Exemption(
+    "lib/shared/ui/components/controls/switch.dart",
+    RegExp(r"Color\(0x"),
+    "the knob is the same light piece in every theme",
+  ),
+  Exemption(
+    "lib/shared/ui/components/controls/checkers.dart",
+    RegExp(r"Color\(0x"),
+    "alpha checkerboard colors",
+  ),
+  Exemption(
+    "lib/shared/editors/presentation/components/color_picker/color_swatches.dart",
+    RegExp(r"Colors\.white"),
+    "light behind a color that lets it through",
+  ),
   Exemption(
     "lib/shared/ui/components/surface_container.dart",
     RegExp(r"Colors\.transparent"),
@@ -126,6 +143,7 @@ final exemptions = <Exemption>[
     "lib/shared/ui/components/countdown_badge.dart",
     "lib/shared/ui/components/controls/slider.dart",
     "lib/shared/ui/components/controls/toggle_chip.dart",
+    "lib/shared/editors/presentation/components/date_time_picker/date_time_day_cell.dart",
     "lib/shared/search/presentation/search_body.dart",
   ])
     Exemption(

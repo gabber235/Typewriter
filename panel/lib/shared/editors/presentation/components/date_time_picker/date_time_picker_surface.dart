@@ -49,7 +49,7 @@ class DateTimePickerSurface extends StatelessWidget {
           explicitChildNodes: true,
           label: "Date and time picker",
           child: Padding(
-            padding: popupPadding ?? const EdgeInsets.all(12),
+            padding: popupPadding ?? EdgeInsets.all(context.spacing.space3),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

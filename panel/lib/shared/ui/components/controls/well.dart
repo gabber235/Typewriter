@@ -28,6 +28,13 @@ final class WellColors {
     surface,
   );
 
+  /// The same well with a hint of [tint] on its floor.
+  WellColors tinted(Color tint) => WellColors(
+    fill: Color.alphaBlend(tint, fill),
+    shade: shade,
+    light: light,
+  );
+
   final Color fill;
 
   /// The shadow its upper edge throws into it once it sinks.
@@ -161,6 +168,12 @@ class Well extends HookWidget {
       stiffness: 1600,
       damping: 80,
     );
+    final working = useSpringTo(
+      open ? 1 : 0,
+      still: still,
+      stiffness: 1600,
+      damping: 80,
+    );
     final lastRing = useRef(ring);
     if (ring != null) lastRing.value = ring;
     final colors = WellColors.of(context, fill: fill);
@@ -170,14 +183,24 @@ class Well extends HookWidget {
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
       child: ListenableBuilder(
-        listenable: Listenable.merge([sink.controller, ringShown.controller]),
+        listenable: Listenable.merge([
+          sink.controller,
+          ringShown.controller,
+          working.controller,
+        ]),
         child: Surface(
           color: colors.fill,
           child: Opacity(opacity: enabled ? 1 : 0.38, child: child),
         ),
         builder: (context, child) => CustomPaint(
           painter: _WellPainter(
-            colors: colors,
+            colors: ring == null
+                ? colors
+                : colors.tinted(
+                    ring!.withValues(
+                      alpha: 0.09 * clampDouble(working.value, 0, 1),
+                    ),
+                  ),
             sunk: sink.value,
             borderRadius: borderRadius,
             side: side,
@@ -188,6 +211,7 @@ class Well extends HookWidget {
               alpha: clampDouble(ringShown.value, 0, 1),
             ),
             borderRadius: borderRadius,
+            working: clampDouble(working.value, 0, 1),
           ),
           // What stands in it keeps still. Text that moves less than a pixel
           // jitters.
@@ -239,16 +263,46 @@ final class _WellPainter extends CustomPainter {
 }
 
 final class _RingPainter extends CustomPainter {
-  const _RingPainter({required this.color, required this.borderRadius});
+  const _RingPainter({
+    required this.color,
+    required this.borderRadius,
+    required this.working,
+  });
 
   final Color color;
   final BorderRadius borderRadius;
 
+  /// How far a person is inside it, from zero to one.
+  final double working;
+
+  /// A thin line says that the keyboard stands on it. A thick one that glows
+  /// says that what a person types goes into it.
   @override
-  void paint(Canvas canvas, Size size) =>
-      paintRing(canvas, borderRadius.toRRect(Offset.zero & size), color);
+  void paint(Canvas canvas, Size size) {
+    if (color.a <= 0) return;
+    final shape = borderRadius.toRRect(Offset.zero & size);
+    final width = 1 + working;
+    if (working > 0) {
+      canvas.drawRRect(
+        shape.inflate(1.5),
+        Paint()
+          ..color = color.withValues(alpha: color.a * 0.28 * working)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+    }
+    canvas.drawRRect(
+      shape.deflate(width / 2),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width,
+    );
+  }
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.color != color || old.borderRadius != borderRadius;
+      old.color != color ||
+      old.borderRadius != borderRadius ||
+      old.working != working;
 }
