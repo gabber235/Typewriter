@@ -5,9 +5,8 @@ import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.pages.ChainEntry
 import com.typewritermc.engine.pages.ManifestEntry
 import com.typewritermc.engine.pages.ManifestPage
-import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.PlayerContext
 import com.typewritermc.formula.Var
-import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.DecidesLive
@@ -20,9 +19,7 @@ import com.typewritermc.types.TypewriterType
 import kotlin.time.Instant
 
 /** What the criterion of an audience reads: the protagonist it is asked about, this engine and who can take a place. */
-interface AudienceContext : InteractionContext {
-    val engine: Engine
-
+interface AudienceContext : PlayerContext {
     /**
      * Who can take a place: at a root everyone in the game its book applies to, by when they came, and below it who is
      * in one of its parents, by when they entered it. A panel user takes no place.

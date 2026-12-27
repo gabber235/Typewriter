@@ -193,7 +193,7 @@ data class Evaluate(
         if (checked.problems.isNotEmpty()) return Evaluation.NotEvaluated
         if (!valuesOf(reads).canAnswer(checked.reads)) return Evaluation.NotEvaluated
         // Each read must have an input. An unused slot does not require the capability on this host.
-        val slots = site.expected.context + checked.reads.undeclaredSlots
+        val slots = site.given + checked.reads.undeclaredSlots
         if (checked.reads.context.any { it !in context }) return Evaluation.NotEvaluated
         val locals = slots.filter { it.name in context }.associate { it.name to context[it.name] }
         if (site.body) {
@@ -282,7 +282,7 @@ data class ConfigurationRequirements(
         var inherits = false
         for (site in reads.read(FormulasIn(at, defaultsOf)).readAt(at, projection)) {
             val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: continue
-            for (slot in site.expected.context) {
+            for (slot in site.given) {
                 if (site.inherits && slot.name == "inherited") continue
                 if (used.needs(slot)) add(slot)
             }

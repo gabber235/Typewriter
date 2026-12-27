@@ -86,7 +86,7 @@ val DeclaredChainsTest by testSuite {
                     LinkDeclaration(LISTENER, "refused", listOf(OutputDeclaration("event", ofT(LISTENER), false))),
                     LinkDeclaration(CHOICE, "options", listOf(OutputDeclaration("chosen", ofT(CHOICE), true))),
                 ),
-            refusals = setOf(LinkField(REFUSABLE, "refused")),
+            afterChanges = setOf(LinkField(REFUSABLE, "refused")),
         )
     val chains = DeclaredChains(declarations, catalog)
 

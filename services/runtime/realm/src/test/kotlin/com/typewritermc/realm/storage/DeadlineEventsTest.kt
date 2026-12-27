@@ -20,6 +20,7 @@ import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -115,6 +116,7 @@ private class Smithy(
             published.functions,
             published.typeNames,
             published.typeExtensions,
+            outputs = published.outputs,
         )
 }
 
@@ -151,7 +153,8 @@ private class ForgingRealm(
     fun attempt(name: String): StoredView {
         val values = published(store.publication())
         val at = ValueLocation(resource = smithy.named.getValue(name), path = EventEntryFields.changes.path)
-        val changes = values.read(at, mapOf("protagonist" to SMITHS_CUSTOMER)) as Changes
+        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(SMITHS_CUSTOMER)
+        val changes = values.read(at, mapOf(event)) as Changes
         val view = store.view(checkNotNull(store.publication()), mapOf(owner to checkNotNull(store.lifetime(owner))))
         val active = StoredCodec(values.catalog, values.bindings)
         view.execute(active, active.encode(changes), WriteRun("write:$name:${writes + 1}", clock.instant()), values)

@@ -87,7 +87,11 @@ internal class Checker(
     val writable: Set<com.typewritermc.types.ResourceId>? = null,
     val caret: Caret? = null,
 ) {
-    val referenceAt: Map<TextSpan, StoredReference> = references.associateBy { it.at }
+    val referenceAt: Map<TextSpan, StoredReference> = references.filter { it.key == null }.associateBy { it.at }
+
+    /** Where the variable named at a place takes a key from, by that place and the key. */
+    val keyAt: Map<Pair<TextSpan, String>, StoredReference> =
+        references.mapNotNull { stored -> stored.key?.let { (stored.at to it) to stored } }.toMap()
     val outputs: List<FormulaOutput> by lazy(LazyThreadSafetyMode.NONE) { environment.outputs() }
     var trace = Trace()
     val schemas = mutableMapOf<TypeUse, AppliedSchema?>()
@@ -104,7 +108,8 @@ internal class Checker(
         for (problem in parsed.problems) report(problem.span, "formula_syntax", problem.message)
         // A position whose content type is gone has the error type, so its body adds nothing to that type's finding.
         val result = expected?.let { normalize(it) }
-        val scope = Scope.root(context.map { it.copy(type = normalize(it.type)) }, parameters.map { it.copy(type = normalize(it.type)) })
+        val slots = context.map { it.copy(type = normalize(it.type)) }.filterNot { it.isEngine }
+        val scope = Scope.root(slots, parameters.map { it.copy(type = normalize(it.type)) })
         val tree = infer(parsed.root, result, scope)
         if (result != null) expect(tree, result)
         val all = Trace()
@@ -125,7 +130,7 @@ internal class Checker(
                     all.engines.toSet(),
                     all.reported,
                 ),
-            names = all.names.distinctBy { it.span }.sortedBy { it.span.start },
+            names = all.names.distinctBy { it.span to it.key }.sortedBy { it.span.start },
         )
     }
 
@@ -152,29 +157,11 @@ internal class Checker(
     /** Whether the place this formula stands in gives it a context value called [slot]. */
     fun declares(slot: String): Boolean = context.any { it.name == slot }
 
-    /**
-     * Resource keys bind to the formula owner's declared context roles, independently of local name shadowing. The key
-     * [given] was written before the dot, so nothing has to provide it.
-     */
-    fun referenceInputs(
-        value: ReferencedValue,
-        span: TextSpan,
-        given: String? = null,
-    ) {
-        trace.stored = trace.stored || value.stored
-        value.context.filterKeys { it != given }.forEach { (name, type) ->
-            val slot = context.singleOrNull { it.name == name }
-            if (slot == null || !fits(normalize(slot.type), normalize(type))) {
-                report(
-                    span,
-                    "formula_context_unfillable",
-                    "This reference needs a ${shown(type)} as `$name`, and its context does not provide one",
-                )
-            } else {
-                trace.context += name
-            }
-        }
-    }
+    /** Whether the place this formula stands in gives it a context value called [slot] that is a [type]. */
+    fun declares(
+        slot: String,
+        type: TypeUse,
+    ): Boolean = context.singleOrNull { it.name == slot }?.let { fits(normalize(it.type), type) } == true
 
     fun report(
         span: TextSpan,

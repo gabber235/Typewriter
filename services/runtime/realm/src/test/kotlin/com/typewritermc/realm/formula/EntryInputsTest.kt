@@ -18,6 +18,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.condition
 import com.typewritermc.extensions.basic.entries.sequence.actions.inputs
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.formula.EntryInput
 import com.typewritermc.formula.EntryInputDefinition
@@ -99,7 +100,7 @@ val EntryInputsTest by testSuite {
     test("a variable after the dot of an input is that of the player it holds, and keeps its name after a rename") {
         val content =
             chain("inputs-keyed", variables = listOf("coins")) {
-                val asked = mapOf("victim" to ProtagonistDefinition.id.use(), "amount" to intUse)
+                val asked = mapOf("victim" to player, "amount" to intUse)
                 mapOf(
                     "revenge" to step("revenge", inputs = asked, condition = reading("victim.coins > 5")),
                     "count" to step("count", inputs = asked, condition = reading("amount.coins > 5")),
@@ -117,6 +118,67 @@ val EntryInputsTest by testSuite {
 
             displayOf(revenge) shouldBe "victim.gold > 5"
             errorCodesOn(revenge) shouldBe emptyList()
+        }
+    }
+
+    test("a variable by its name alone is that of the protagonist the chain has, which the formula remembers") {
+        val content =
+            chain("inputs-protagonist", variables = listOf("coins")) {
+                val last = step("last", condition = reading("coins > 5"))
+                val second = step("second", next = listOf(linkTo(last)))
+                mapOf(
+                    "first" to step("first", inputs = mapOf("protagonist" to player), next = listOf(linkTo(second))),
+                    "second" to second,
+                    "last" to last,
+                    "alone" to step("alone", condition = reading("coins > 5")),
+                )
+            }
+        withSetup(content, catalog = inputCatalog) { entries ->
+            val first = entries.getValue("first")
+            val second = entries.getValue("second")
+            val last = entries.getValue("last")
+            errorCodesOn(last) shouldBe emptyList()
+            errorsOn(entries.getValue("alone")).map { it.code } shouldBe listOf("formula_context_unfillable")
+            val bound = references(last)
+            bound.map { it.first } shouldBe listOf(TextSpan(0, 5), TextSpan(0, 5))
+            bound.last().second shouldBe first
+
+            commit(ask(second, "protagonist" to player)).shouldBeCommitted()
+
+            errorCodesOn(last) shouldBe emptyList()
+            references(last) shouldBe bound
+
+            commit(renameInput(first, "victim")).shouldBeCommitted()
+
+            errorCodesOn(last) shouldBe emptyList()
+            references(last) shouldBe bound
+        }
+    }
+
+    test("an entry that acts on a player needs a protagonist, which a link fills in and no input of its own may be called") {
+        val content =
+            chain("inputs-needed") {
+                val greet = simpleMessageActionEntry("greet") { name("greet") }
+                mapOf(
+                    "given" to step("given", inputs = mapOf("protagonist" to player), next = listOf(linkTo(greet))),
+                    "without" to step("without", next = listOf(linkTo(greet))),
+                    "twice" to
+                        simpleMessageActionEntry("twice") {
+                            name("twice")
+                            inputs(listOf(EntryInput("protagonist", Type(player))))
+                        },
+                )
+            }
+        withSetup(content, catalog = inputCatalog) { entries ->
+            settle()
+
+            entries.mapValues { (_, entry) -> errorsOn(entry).map { it.code to it.message } } shouldBe
+                mapOf(
+                    "given" to emptyList(),
+                    "without" to
+                        listOf("link_input_missing" to "`greet` needs `protagonist` (record), which this link does not fill in."),
+                    "twice" to listOf("input_name" to "Another input is already called `protagonist`."),
+                )
         }
     }
 
@@ -210,6 +272,8 @@ val EntryInputsTest by testSuite {
         }
     }
 }
+
+private val player: TypeUse = ProtagonistDefinition.id.use()
 
 private typealias Steps = SetupList<SequenceEntry>
 

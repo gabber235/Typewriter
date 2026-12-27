@@ -470,12 +470,17 @@ fun bind(
     expected: TypeUse?,
     world: FormulaEnvironment,
 ): StoredFormula {
-    val unbound = checkBound(StoredFormula(source), expected, world)
-    val references =
-        unbound.names
-            .filter { it.meaning == NameMeaning.Unknown || it.meaning == NameMeaning.Provider || it.meaning == NameMeaning.CatalogType }
-            .mapNotNull { it.binding }
-    return StoredFormula(source, references)
+    var bound = StoredFormula(source)
+    while (true) {
+        val found =
+            checkBound(bound, expected, world)
+                .names
+                .filter { it.meaning == NameMeaning.Unknown || it.meaning == NameMeaning.Provider || it.meaning == NameMeaning.CatalogType }
+                .mapNotNull { it.binding }
+        // What a variable takes its keys from is asked only once its own name is bound.
+        if (found.isEmpty()) return bound
+        bound = bound.copy(references = bound.references + found)
+    }
 }
 
 private fun checkBound(

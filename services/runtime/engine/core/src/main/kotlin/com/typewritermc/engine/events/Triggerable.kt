@@ -121,10 +121,16 @@ suspend fun <E> Candidate<E>.fire(vararg outputs: Supplied<*>) where E : Linking
     producing(outputs.asList()).goOn()
 }
 
-/** Begins a chain through the links that belong to [result], for an entry whose changes the realm already decided. */
-suspend fun Candidate<Linking>.follow(result: Attempt) {
+/**
+ * Begins a chain through the links that belong to [result], for an entry whose changes the realm already decided, with
+ * [outputs] for every entry after it.
+ */
+suspend fun Candidate<Linking>.follow(
+    result: Attempt,
+    vararg outputs: Supplied<*>,
+) {
     checkBegins()
-    val step = producing(emptyList())
+    val step = producing(outputs.asList())
     step.checkGiven(TRIGGERS)
     step.advance(result, step.ways(step.triggers()))
 }

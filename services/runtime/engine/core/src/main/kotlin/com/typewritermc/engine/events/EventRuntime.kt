@@ -41,8 +41,10 @@ import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.GraphReader
 import com.typewritermc.engine.values.HeldBookConditions
 import com.typewritermc.engine.values.HeldSubjects
+import com.typewritermc.engine.values.PROTAGONIST
 import com.typewritermc.engine.values.PublicationPin
 import com.typewritermc.engine.values.StoredRows
+import com.typewritermc.engine.values.protagonist
 import com.typewritermc.engine.values.requireConfigurations
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Candidate
@@ -93,6 +95,7 @@ import com.typewritermc.formula.graph.RunRefused
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.live.Live
@@ -1130,16 +1133,17 @@ class EventRuntime(
             val subject = step.subject ?: return
             val leaving = step as? GoingOn ?: GoingOn(step)
             val possible =
-                ways.whoseConditionIsMet(EvidenceReasons.LINK_CONDITION_NOT_MET, subject) { way ->
+                ways.whoseConditionIsMet(EvidenceReasons.LINK_CONDITION_NOT_MET) { way ->
                     val link = ValueLocation.of(step.resource.resource.toSkir(), way.at)
                     Condition(leaving, way.at.append(LinkFields.condition.path), way.to.resource, link)
                 }
-            start(pick(possible).toList().filledIn(leaving, subject), subject)
+            start(pick(possible).toList().filledIn(leaving, subject))
         }
 
         /**
          * Where these links arrive, with what each fills in for the entry it leads to, all read at one moment. A link that
          * fills in no value for an input that needs one is not followed, and neither is one with a value that cannot be read.
+         * The entry runs for the `protagonist` its link fills in, and for [subject] when it has no such input.
          */
         private suspend fun List<Way>.filledIn(
             leaving: GoingOn,
@@ -1157,14 +1161,16 @@ class EventRuntime(
                 val given = read.subList(next, next + 2 * cells[index].size).also { next += it.size }
                 val failure = given.firstNotNullOfOrNull { it.exceptionOrNull() }
                 val values = given.chunked(2) { (input, value) -> input.getOrNull() as? String to value.getOrNull() }.toMap()
-                val missing =
+                val inputs =
                     published.chains
                         ?.inputs(way.to)
                         .orEmpty()
-                        .any { it.isNeeded && values[it.key] == null }
+                val missing = inputs.any { it.isNeeded && values[it.key] == null }
                 if (failure == null && !missing) {
                     @Suppress("UNCHECKED_CAST")
-                    return@mapIndexedNotNull Arrival(way.to, leaving.context.arrivingAt(way.to, values as Map<String, Any?>))
+                    val context = leaving.context.arrivingAt(way.to, values as Map<String, Any?>)
+                    val player = inputs.firstOrNull { it.name == PROTAGONIST }?.let { values[it.key] as? Protagonist }
+                    return@mapIndexedNotNull Arrival(way.to, context, player?.takeIf { it != subject.protagonist } ?: subject)
                 }
                 val link = ValueLocation.of(leaving.resource.resource.toSkir(), way.at)
                 val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
@@ -1175,34 +1181,33 @@ class EventRuntime(
         }
 
         /**
-         * Starts the entry of each of [arrivals] that [published] holds, that applies to [subject] and whose condition is met.
+         * Starts the entry of each of [arrivals] that [published] holds, that applies to its subject and whose condition is met.
          * An entry arrived at several times starts that many times, each rolling for itself, while a start equal to one from
          * another event in the same tick merges into it and rolls as that one does.
          */
-        suspend fun start(
-            arrivals: List<Arrival>,
-            subject: Identity,
-        ) {
+        suspend fun start(arrivals: List<Arrival>) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
             arrivals
                 .mapNotNull { arrival ->
                     val linked = published.entry(arrival.at)
-                    if (linked == null) skipped(arrival.at.resource, EvidenceReasons.ENTRY_NOT_PUBLISHED, subject)
-                    linked?.let { it to arrival.context }
-                }.filter { (linked, _) ->
-                    graph.await(AppliesTo(linked.id, subject)).also { applies ->
-                        if (!applies) skipped(linked.id.resource, EvidenceReasons.BOOK_DOES_NOT_APPLY, subject)
+                    if (linked == null) skipped(arrival.at.resource, EvidenceReasons.ENTRY_NOT_PUBLISHED, arrival.subject)
+                    linked?.let { it to arrival }
+                }.filter { (linked, arrival) ->
+                    graph.await(AppliesTo(linked.id, arrival.subject)).also { applies ->
+                        if (!applies) skipped(linked.id.resource, EvidenceReasons.BOOK_DOES_NOT_APPLY, arrival.subject)
                     }
-                }.map { (linked, context) ->
+                }.map { (linked, arrival) ->
+                    val context = arrival.context
+                    val subject = arrival.subject
                     val occurrence = context.get(OccurrenceId::class) ?: checkNotNull(running.get(OccurrenceId::class))
                     val seed = context.get(ChainSeed::class) ?: running.get(ChainSeed::class) ?: ChainSeed.of(occurrence, null, subject)
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
                     val carried = context.forNextStep().with(occurrence).with(seed.into(linked.id, repeat))
                     Start(TriggeredEvent(linked.id, linked.entry, subject), carried, repeat)
-                }.whoseConditionIsMet(EvidenceReasons.CONDITION_NOT_MET, subject) { start ->
+                }.whoseConditionIsMet(EvidenceReasons.CONDITION_NOT_MET) { start ->
                     val entry = Triggered(start.event, start.context, reader)
                     Condition(entry, TriggerableFields.condition.path, start.event.resource.resource)
                 }.forEach { start(it.event, it.context, it.repeat, started, raised(it.event, started)) }
@@ -1214,7 +1219,6 @@ class EventRuntime(
          */
         private suspend fun <T> List<T>.whoseConditionIsMet(
             reason: String,
-            subject: Identity,
             condition: (T) -> Condition,
         ): List<T> {
             if (isEmpty()) return this
@@ -1226,7 +1230,7 @@ class EventRuntime(
                 val met = answers[index].getOrNull() == true
                 if (!met) {
                     val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
-                    evidence.record(step, reason, entry = asked.entry, subject = subject, link = asked.link)
+                    evidence.record(step, reason, entry = asked.entry, subject = asked.scope.subject, link = asked.link)
                 }
                 if (failure != null) log.log(Level.WARNING, "The condition of the way to ${asked.entry.value} failed.", failure)
                 met
@@ -1258,10 +1262,11 @@ class EventRuntime(
         ) = evidence.record(EvidenceStep.Skipped, why, entry = target, subject = subject)
     }
 
-    /** A chain about to go on [at] an entry, with all it carries, what is filled in for that entry included. */
+    /** A chain about to go on [at] an entry for [subject], with all it carries, what is filled in for that entry included. */
     internal class Arrival(
         val at: ResourceIdentity<Entry>,
         val context: Context,
+        val subject: Identity,
     )
 
     /** An entry about to start, with what it starts with. */

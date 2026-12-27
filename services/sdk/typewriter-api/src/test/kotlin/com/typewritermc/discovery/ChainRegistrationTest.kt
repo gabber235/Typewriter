@@ -53,7 +53,7 @@ val ChainRegistrationTest by testSuite {
                         field("chosen", boardParameter("V"))
                         field("note", text, optional = true)
                     }
-                    refuses(links(BIND_BOARD, "refused"))
+                    afterChanges(links(BIND_BOARD, "refused"))
                 },
             )
 
@@ -82,7 +82,7 @@ val ChainRegistrationTest by testSuite {
                 binder(OTHER_ARTIFACT) {
                     begins(BIND_BOARD)
                     produces(links(BIND_BOARD)) { field("note", text) }
-                    refuses(links(BIND_BOARD))
+                    afterChanges(links(BIND_BOARD))
                 },
             )
 

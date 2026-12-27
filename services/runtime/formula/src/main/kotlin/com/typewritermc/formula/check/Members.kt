@@ -190,7 +190,7 @@ internal fun Checker.member(
         readsNull(target)
         return Invalid(ERROR, span)
     }
-    boundKeyedRead(target, name, safe, span)?.let { return it }
+    boundKeyedRead(target, name, safe, scope, span)?.let { return it }
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field

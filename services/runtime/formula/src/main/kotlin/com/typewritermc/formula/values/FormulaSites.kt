@@ -15,6 +15,7 @@ import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.StoredFormula
+import com.typewritermc.formula.check.isEngine
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -52,6 +53,12 @@ data class FormulaSite(
     val changes: Boolean = false,
     val inherits: Boolean = false,
 ) {
+    /**
+     * What is given to it by name wherever it runs. An engine it declares is not among them: that only says that it runs on
+     * one, which it asks for where it reads it, so nothing takes an engine along that the formula never reads.
+     */
+    val given: List<FunctionParameterUse> get() = expected.context.filterNot { it.isEngine }
+
     /** Where in its entry it sits. */
     val place: FormulaPlace get() = if (changes) FormulaPlace.Changes else FormulaPlace.Field(at.path.ownField)
 }
@@ -107,7 +114,7 @@ fun List<FormulaSite>.slots(
         flatMap { site ->
             val needed = reads.read(CheckFormula(site.at, defaultsOf))?.reads
             val used = needed?.context.orEmpty()
-            (site.expected.context + needed?.undeclaredSlots.orEmpty()).filter { keeps(it, used) }
+            (site.given + needed?.undeclaredSlots.orEmpty()).filter { keeps(it, used) }
         }.distinct()
     val twice = slots.groupBy { it.name }.filterValues { it.size > 1 }.keys
     check(twice.isEmpty()) { "The formulas of one value read ${twice.joinToString()} as different types." }
@@ -117,7 +124,7 @@ fun List<FormulaSite>.slots(
 private fun <T> List<T>.startsWith(prefix: List<T>): Boolean = size >= prefix.size && subList(0, prefix.size) == prefix
 
 /** A continuation is supplied on demand. Ordinary declared context remains required even if unused. */
-internal fun FormulaSite.inputs(used: Set<String>) = expected.context.filterNot { inherits && it.name == "inherited" && it.name !in used }
+internal fun FormulaSite.inputs(used: Set<String>) = given.filterNot { inherits && it.name == "inherited" && it.name !in used }
 
 private fun FormulaSite.withInherited(): FormulaSite {
     if ((expected.context + expected.parameters).any { it.name == "inherited" }) return this

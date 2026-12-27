@@ -153,7 +153,11 @@ val DeadlineEventFindingsTest by testSuite {
             "live" to Triple("ready", "if (inAudience(guests)) value else null", "finished += 1"),
         ) shouldBe
             mapOf(
-                "stored" to without("This reference needs a record as `protagonist`, and its context does not provide one"),
+                "stored" to
+                    without(
+                        "`finished` needs a `protagonist`, and nothing here gives one. " +
+                            "Write whose it is, as in `someone.finished`",
+                    ),
                 "live" to without("This needs a record as `protagonist`, and none is in scope"),
             )
     }

@@ -109,7 +109,8 @@ internal data class InputsOf(
     context(reads: RealmReads)
     override fun compute(): Set<DeclaredOutput> {
         val type = typeAt(resource.chained) ?: return emptySet()
-        return inputListsOf(resource, type.definition).values.flatMapTo(linkedSetOf()) { it.askedInputs() }
+        val needed = declaredChains().needed(type.definition)
+        return inputListsOf(resource, type.definition).values.flatMapTo(needed) { it.askedInputs() }
     }
 }
 

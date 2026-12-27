@@ -77,13 +77,45 @@ private fun Checker.hasField(
     name: String,
 ): Boolean = !output.isConflicting && schema(recordBehind(normalize(output.type.nonNull())))?.fields.orEmpty().any { it.key == name }
 
+/** The type [name] reads of [output], which is called that or has a field that is. */
+internal fun Checker.typeOf(
+    output: OutputName,
+    name: Name,
+): TypeUse {
+    val given = outputs.first { it.name == output }
+    val whole = normalize(given.slot.type)
+    if (given.called == name.text) return whole
+    val field = fieldType(whole.nonNull(), name.text, name.span) ?: return ERROR
+    return if (whole.isNullable) field.orNull() else field
+}
+
+/**
+ * The field [name] of the event the entry of this formula is about, which it reads as the entries behind it do. Its fields
+ * are fixed by its type, so nothing has to be remembered. Null where a local hides the event.
+ */
+internal fun Checker.eventField(
+    name: Name,
+    scope: Scope,
+): FieldRead? {
+    val event = scope.find(EVENT_SLOT).bound?.takeIf { it.isContext } ?: return null
+    val type = event.type?.takeIf { it != ERROR } ?: return null
+    val field = eventFields(type)[name.text] ?: return null
+    trace.context += event.name
+    return FieldRead(LocalRead(event.name, type, name.span), name.text, false, field, name.span)
+}
+
+/** The fields of an event of [type], by name. */
+internal fun Checker.eventFields(type: TypeUse): Map<String, TypeUse> =
+    schema(recordBehind(type))?.fields.orEmpty().associate { it.key to normalize(readType(it.type)) }
+
 /** The output a stored reference binds [name] to, or the field of it when that is what [name] is called after. */
 internal fun Checker.storedOutput(
     name: Name,
     target: OutputName,
     narrowed: TypeUse?,
+    key: String? = null,
 ): Named {
-    answer(name, NameMeaning.Output(target), emptyList())
+    answer(name, NameMeaning.Output(target), emptyList(), key = key)
     val output = outputs.firstOrNull { it.name == target }
     if (output == null) {
         report(name.span, "formula_output_unavailable", "No chain that gets here brings `${name.text}` along any more")

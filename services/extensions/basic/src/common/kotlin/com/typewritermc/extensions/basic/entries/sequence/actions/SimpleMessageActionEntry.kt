@@ -69,8 +69,8 @@ object SimpleMessageActionEntryInspector : Authoring {
             val text = message.input.plainValue()
             showIf({ text.isPlain }) {
                 val player = context.read(EditorContext.targetProtagonist)
-                val useName = emit(UsePlayerNameAction(player = player, into = message.input.boundPath()))
-                val show = emit(ShowMessageAction(player = player, text = text.value))
+                val useName = emit(UsePlayerNameAction(protagonist = player, into = message.input.boundPath()))
+                val show = emit(ShowMessageAction(protagonist = player, text = text.value))
                 val gap = Spacing(8.0)
                 padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
                     wrap(spacing = gap, runSpacing = gap) {

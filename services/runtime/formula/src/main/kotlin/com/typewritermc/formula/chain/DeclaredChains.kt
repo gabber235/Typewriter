@@ -63,7 +63,13 @@ class DeclaredChains(
         definition: TypeDefinitionId,
         fields: Collection<FieldValue>,
     ): Set<DeclaredOutput> =
-        inputFields(definition).flatMapTo(linkedSetOf()) { field -> fields.firstOrNull { it.name == field }?.value.askedInputs() }
+        inputFields(definition).flatMapTo(needed(definition)) { field -> fields.firstOrNull { it.name == field }?.value.askedInputs() }
+
+    /** The inputs every resource of [definition] has, whatever its creator asks for. */
+    fun needed(definition: TypeDefinitionId): MutableSet<DeclaredOutput> =
+        declarations.needs
+            .filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
+            .mapTo(linkedSetOf()) { DeclaredOutput(it.name, it.type, input = it.name) }
 
     /** The name of every output some link of a resource of [definition] declares, whether or not a chain follows it. */
     fun names(definition: TypeDefinitionId): Set<String> =
@@ -88,17 +94,16 @@ class DeclaredChains(
     /**
      * What a resource of [type] gave once its action was done, whichever of its links it then goes on through: certain when
      * every one of them declares it. A link in one of the [linked] fields that declares nothing leaves nothing certain, since
-     * going on through it alone gives nothing. Its refused links do not count, since a refused action gives its changes
-     * nothing.
+     * going on through it alone gives nothing. Links that give only after the changes do not count.
      */
     fun given(
         type: CheckedType,
         linked: Set<String?>,
     ): LinkOutputs {
         val definitions = (listOfNotNull(type.use.named) + type.schema.ancestors).mapTo(hashSetOf()) { it.definition }
-        val refused = declarations.refusals.filter { it.definition in definitions }.mapTo(hashSetOf()) { it.field }
+        val after = declarations.afterChanges.filter { it.definition in definitions }.mapTo(hashSetOf()) { it.field }
         val declaring = declarations.links.filter { it.definition in definitions }.map { it.field }
-        val fields = (declaring + linked).toSet().filter { it !in refused }
+        val fields = (declaring + linked).toSet().filter { it !in after }
         val declared = fields.map { field -> field?.let { outputs(type, it) } ?: LinkOutputs.NONE }
         val every = declared.flatMapTo(linkedSetOf()) { it.guaranteed + it.optional }
         val guaranteed = every.filterTo(linkedSetOf()) { output -> declared.all { output in it.guaranteed } }

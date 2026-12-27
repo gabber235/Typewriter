@@ -3,6 +3,7 @@ package com.typewritermc.discovery
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
+import skirout.editor.v1.type_catalog.TypeUse
 
 /** An output called [name], whose [type] can hold the type parameters of the type that declares it. */
 data class OutputDeclaration(
@@ -24,17 +25,26 @@ data class LinkField(
     val field: String,
 )
 
+/** An input called [name] of [type] that every resource of [definition] and its subtypes has. */
+data class InputDeclaration(
+    val definition: TypeDefinitionId,
+    val name: String,
+    val type: TypeUse,
+)
+
 /**
  * What the loaded extensions say about chains: the [relations] whose links lead one on, the types whose resources can
- * begin one ([beginnings]), what the [links] of a type give the entries after them, which links are followed only when the
- * entry was refused ([refusals]), and which fields list the [inputs] every link into a resource fills in.
+ * begin one ([beginnings]), what the [links] of a type give the entries after them, which links follow only once
+ * the changes of the entry are decided ([afterChanges]), which fields list the [inputs] every link into a resource fills in, and which inputs all
+ * resources of a type have because what runs them [needs] those.
  */
 data class ChainDeclarations(
     val relations: Set<RelationId>,
     val beginnings: Set<TypeDefinitionId>,
     val links: List<LinkDeclaration>,
-    val refusals: Set<LinkField> = emptySet(),
+    val afterChanges: Set<LinkField> = emptySet(),
     val inputs: Set<LinkField> = emptySet(),
+    val needs: Set<InputDeclaration> = emptySet(),
 ) {
     companion object {
         val NONE = ChainDeclarations(emptySet(), emptySet(), emptyList())
@@ -48,8 +58,9 @@ internal class ChainCollection(
     private val relations = linkedSetOf<RelationId>()
     private val beginnings = mutableListOf<Pair<OwnedDynamic, TypeDefinitionId>>()
     private val links = mutableListOf<Pair<OwnedDynamic, LinkDeclaration>>()
-    private val refusals = mutableListOf<Pair<OwnedDynamic, LinkField>>()
+    private val afterChanges = mutableListOf<Pair<OwnedDynamic, LinkField>>()
     private val inputs = mutableListOf<Pair<OwnedDynamic, LinkField>>()
+    private val needs = linkedSetOf<InputDeclaration>()
 
     fun add(
         owned: OwnedDynamic,
@@ -58,8 +69,10 @@ internal class ChainCollection(
         relations += said.relations
         said.beginnings.forEach { beginnings += owned to it }
         said.links.forEach { links += owned to it }
-        said.refusals.forEach { refusals += owned to it }
+        said.afterChanges.forEach { afterChanges += owned to it }
         said.inputs.forEach { inputs += owned to it }
+        // A handler runs an entry of any extension, so what it needs is not only for the artifact of that entry to say.
+        needs += said.needs
     }
 
     /** Everything said, without what is rejected, which is added to [failures]. */
@@ -74,8 +87,9 @@ internal class ChainCollection(
             relations.toSet(),
             beginnings.filter { (owned, definition) -> owned.owns(definition) }.mapTo(linkedSetOf()) { (_, definition) -> definition },
             links.filter { (owned, link) -> owned.owns(link.definition) }.withoutRepeats(failures),
-            refusals.filter { (owned, refusal) -> owned.owns(refusal.definition) }.mapTo(linkedSetOf()) { (_, refusal) -> refusal },
+            afterChanges.filter { (owned, links) -> owned.owns(links.definition) }.mapTo(linkedSetOf()) { (_, refusal) -> refusal },
             inputs.filter { (owned, input) -> owned.owns(input.definition) }.mapTo(linkedSetOf()) { (_, input) -> input },
+            needs.toSet(),
         )
     }
 

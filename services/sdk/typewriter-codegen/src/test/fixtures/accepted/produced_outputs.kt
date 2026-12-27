@@ -127,9 +127,15 @@ class RecordingOutputs : Dynamics {
         produced[links] = said
     }
 
-    override fun refuses(links: FieldPath) = Unit
+    override fun afterChanges(links: FieldPath) = Unit
 
     override fun takes(inputs: FieldPath) = Unit
+
+    override fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    ) = Unit
 
     override fun reported(reported: Reported<*, *, *>) = Unit
 

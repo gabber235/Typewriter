@@ -32,9 +32,11 @@ import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.deny
 import com.typewritermc.events.pass
 import com.typewritermc.formula.DefinitionScope
+import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.imprint.HandledEntriesMetadataCodec
@@ -47,10 +49,12 @@ import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.declared
+import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValuePath
+import java.lang.reflect.Proxy
 import java.nio.file.Path
 import kotlin.io.path.readBytes
 import kotlin.coroutines.Continuation
@@ -234,6 +238,23 @@ fun main(args: Array<String>) {
         listOf("a0000000000000000000000000000932", "a0000000000000000000000000000933")
             .map { EntryTypeId(TypeDefinitionId.declared(it).canonicalText) }
     check(handled == expected.sortedBy(EntryTypeId::canonicalText)) { handled.toString() }
+
+    // Only the greeting asks for the player it runs for, so only a vault needs to be told who that is.
+    GeneratedProviderLoader()
+        .load(
+            artifacts = listOf(GeneratedProviderArtifact(ArtifactId("fixture:handler-plans"), Path.of(args.single()))),
+            facts = DeploymentFacts(),
+            domain = DiscoveryDomains.Realm,
+        ).use { realm ->
+            val taken = mutableListOf<List<Any?>>()
+            val dynamics =
+                Proxy.newProxyInstance(Dynamics::class.java.classLoader, arrayOf(Dynamics::class.java)) { _, method, values ->
+                    check(method.name == "takes") { method.name }
+                    taken += values.toList()
+                } as Dynamics
+            realm.providers.contributions.dynamics.forEach { it.provider.run { dynamics.register() } }
+            check(taken == listOf(listOf(TypeDefinitionId.declared("a0000000000000000000000000000933"), "protagonist", ProtagonistDefinition.id.use()))) { "$taken" }
+        }
 
     val deployment =
         GeneratedProviderLoader().load(

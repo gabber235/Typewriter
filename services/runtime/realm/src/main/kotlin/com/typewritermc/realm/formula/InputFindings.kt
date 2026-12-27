@@ -38,8 +38,9 @@ context(reads: RealmReads)
 private fun nameFindings(resource: ResourceId): List<ContentFinding> {
     val type = tracked().configuredType(resource) ?: return emptyList()
     val gives = declaredChains().names(type)
+    val needed = declaredChains().needed(type).map { it.name }
     return inputListsOf(resource, type).flatMap { (list, value) ->
-        val seen = hashSetOf<String>()
+        val seen = needed.toHashSet()
         (value.unwrapNamed() as? DataValue.ListValueWrapper)?.value?.items.orEmpty().mapNotNull { item ->
             val at = list.copy(path = list.path.item(item.id).field(EntryInput::name.name))
             val name = ((tracked().authoredValue(at) as? Availability.Available)?.value as? DataValue.StringValueWrapper)?.value

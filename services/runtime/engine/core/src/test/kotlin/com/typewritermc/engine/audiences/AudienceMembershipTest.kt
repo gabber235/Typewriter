@@ -1,5 +1,6 @@
 package com.typewritermc.engine.audiences
 
+import com.typewritermc.engine.events.protagonistOutput
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.protagonist
@@ -15,11 +16,17 @@ import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.formula.ContentReferences
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.stored.Because
+import com.typewritermc.types.Ref
+import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -117,7 +124,10 @@ val AudienceMembershipTest by testSuite {
         val writer = VigorWriter(alex to 20.0)
         val reached = StepsReached()
         EventHarness(*audienceParts(beats, writer, reached)).use { events ->
-            val badly = link("entered", Var.Computed(formula("vigor < 5")))
+            val source = "vigor(protagonist = protagonist) < 5"
+            val given = TextSpan(20, 31)
+            val theirs = FormulaReference(given, Ref<ContentReferences.Source, Resource>(ResourceId("reaction")), protagonistOutput.name)
+            val badly = link("entered", Var.Computed(Formula(source, listOf(theirs))))
             val reaction = reaction(fireOnJoin = false).run { copy(value = (value as TriggerAudienceEntry).copy(onEnter = listOf(badly))) }
             events.publish(FormulaPublication(audience("wounded", "vigor < 15", "reaction"), reaction, *steps).content(vigorFormulas))
 

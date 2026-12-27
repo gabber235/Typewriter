@@ -68,7 +68,11 @@ internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
     references
         .filter { it.at.start >= 0 && it.at.start < it.at.end && it.at.end <= source.length }
         .sortedBy { it.at.start }
-        .forEach { reference ->
+        .groupBy { it.at }
+        .values
+        .forEach { here ->
+            // Where a variable takes a key from has no text of its own, so it goes where the variable goes.
+            val reference = here.firstOrNull { it.key == null } ?: return@forEach
             if (reference.at.start < cursor) return@forEach
             text.append(source, cursor, reference.at.start)
             val shown = reference.nameAt(at)?.let { writtenAt(reference.at, it) } ?: textAt(reference.at)
@@ -77,8 +81,8 @@ internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
             if (braced) text.append('{')
             val start = text.length
             text.append(shown)
-            moved += reference.copy(at = TextSpan(start, text.length))
-            stored += reference.at
+            here.mapTo(moved) { it.copy(at = TextSpan(start, text.length)) }
+            here.mapTo(stored) { it.at }
             if (braced) text.append('}')
             cursor = reference.at.end
         }

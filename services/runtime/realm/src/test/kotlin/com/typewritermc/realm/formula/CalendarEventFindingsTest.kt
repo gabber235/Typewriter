@@ -77,7 +77,8 @@ val CalendarEventFindingsTest by testSuite {
                     "gift" to
                         listOf(
                             "formula_context_unfillable" to
-                                "This reference needs a record as `protagonist`, and its context does not provide one",
+                                "`coins` needs a `protagonist`, and nothing here gives one. " +
+                                "Write whose it is, as in `someone.coins`",
                         ),
                 )
         }

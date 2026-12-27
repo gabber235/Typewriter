@@ -56,7 +56,7 @@ class CraftItemSource(
                 null
             } else {
                 CraftItem(
-                    player = (whoClicked as Player).protagonist,
+                    protagonist = (whoClicked as Player).protagonist,
                     item = items.found(result),
                     amount = amount,
                     recipe = (recipe as? Keyed)?.let { Recipe(it.key.asString()) },

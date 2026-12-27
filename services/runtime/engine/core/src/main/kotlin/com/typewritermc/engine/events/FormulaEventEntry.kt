@@ -2,8 +2,10 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.pages.SequencePage
+import com.typewritermc.engine.values.player
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.PlayerContext
 import com.typewritermc.events.Rule
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
@@ -25,7 +27,7 @@ data class FormulaEventEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    val formula: Var<Boolean, InteractionContext>,
+    val formula: Var<Boolean, PlayerContext>,
     override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
     override val refused: List<Link> = emptyList(),
@@ -35,5 +37,5 @@ data class FormulaEventEntry(
 
 @Rule
 suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>) {
-    if (new.value) entry.fire()
+    if (new.value) entry.fire(protagonistOutput.of(entry.player()))
 }

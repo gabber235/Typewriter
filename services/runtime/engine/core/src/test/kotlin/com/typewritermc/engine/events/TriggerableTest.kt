@@ -554,7 +554,7 @@ internal suspend fun startAt(
     vararg ids: String,
     subject: Identity,
     context: Context = Context.EMPTY,
-) = chain().start(ids.map { EventRuntime.Arrival(ResourceIdentity(ResourceId(it)), context) }, subject)
+) = chain().start(ids.map { EventRuntime.Arrival(ResourceIdentity(ResourceId(it)), context, subject) })
 
 /** The formula function `coins`, which gives what the purse [coins] holds when it is asked. */
 private fun purse(coins: AtomicInteger): FormulaFunction {

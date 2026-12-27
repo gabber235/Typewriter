@@ -56,4 +56,4 @@ private data class GivenFunction(
     override fun compute(): CheckedFormula = with(SourceFormulaEnvironment(at, reads)) { body.check(type) }
 }
 
-private fun Formula.stored() = StoredFormula(source, references.map { StoredReference(it.at, it.target.target, it.output) })
+private fun Formula.stored() = StoredFormula(source, references.map { StoredReference(it.at, it.target.target, it.output, it.key) })

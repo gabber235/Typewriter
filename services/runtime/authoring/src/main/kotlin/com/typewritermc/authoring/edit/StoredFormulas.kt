@@ -213,7 +213,7 @@ fun StoredFormula.toDataValue(
 
     @Suppress("UNCHECKED_CAST")
     val binding = catalog.nativeBindings.bind(checked) as NativeBinding<Formula>
-    val stored = references.map { FormulaReference(it.at, Ref(it.target ?: holder.toResourceId()), it.output) }
+    val stored = references.map { FormulaReference(it.at, Ref(it.target ?: holder.toResourceId()), it.output, it.key) }
     val encoded = binding.encode(Formula(source, stored))
     val emptied = references.mapIndexedNotNull { index, reference -> index.takeIf { reference.target == null } }.toSet()
     if (emptied.isEmpty()) return encoded

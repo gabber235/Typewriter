@@ -151,10 +151,19 @@ private class ValueOffers(
     private val environment = checker.environment
     private val locals = scope.names - SUBJECT
     private val cases = expected.flatMap { checker.caseOffers(it) }.distinct()
-    private val taken = locals + cases.map { it.label }
+    private val eventFields =
+        scope
+            .find(EVENT_SLOT)
+            .bound
+            ?.takeIf { it.isContext }
+            ?.type
+            ?.let(checker::eventFields)
+            .orEmpty() - locals
+    private val taken = locals + eventFields.keys + cases.map { it.label }
 
     fun all(keywords: Boolean): List<Offer> =
-        localOffers() + cases + resourceOffers() + outputOffers() + engineOffers() + functionOffers() + constructorOffers() +
+        localOffers() + eventFieldOffers() + cases + resourceOffers() + outputOffers() + engineOffers() + functionOffers() +
+            constructorOffers() +
             familyOffers() + if (keywords) keywordOffers() else emptyList()
 
     private fun localOffers(): List<Offer> =
@@ -164,6 +173,8 @@ private class ValueOffers(
             val type = found.narrowed ?: bound.type
             Offer(name, if (bound.meaning == NameMeaning.Local) CompletionKind.Local else CompletionKind.Value, type)
         }
+
+    private fun eventFieldOffers(): List<Offer> = eventFields.map { (name, type) -> Offer(name, CompletionKind.Value, type) }
 
     /** How many things a commit could bind [name] to. It binds only where there is one, which then wins from a function. */
     private fun bindings(name: String): Int = environment.inScope(name).size + checker.outputsNamed(name).size

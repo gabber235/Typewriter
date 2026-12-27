@@ -102,7 +102,7 @@ class ExecutionValues(
     /** What the fields read here roll from. */
     private val rolls: FormulaRun = FormulaRun.Once,
     /** What chains carry through this publication; without it, no formula reads the output of an entry. */
-    private val outputs: PublishedOutputs? = null,
+    val outputs: PublishedOutputs? = null,
     override val literals: LiteralNames = LiteralNames.NONE,
 ) : ValueSource,
     ValueReads {
@@ -334,7 +334,7 @@ class ExecutionValues(
         checked: CheckedFormula,
         inputs: Map<String, Any?>,
     ): Changes {
-        val slots = site.expected.context + checked.reads.undeclaredSlots
+        val slots = site.given + checked.reads.undeclaredSlots
         val given = slots.filter { it.name in inputs || it.mayBeAbsent }
         val missing = checked.reads.context - given.mapTo(mutableSetOf()) { it.name }
         require(missing.isEmpty()) { "Missing runtime context ${missing.joinToString()}" }
@@ -433,7 +433,7 @@ class ExecutionValues(
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
         val environment = SourceEvaluationEnvironment(reads)
         val undeclared = checked.formula.reads.undeclaredSlots
-        val slots = site.expected.context + undeclared
+        val slots = site.given + undeclared
         undeclared.forEach {
             require(it.name in operation.inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
         }

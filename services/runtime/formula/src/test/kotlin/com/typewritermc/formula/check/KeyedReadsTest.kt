@@ -1,18 +1,22 @@
 package com.typewritermc.formula.check
 
+import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.testing.CheckerWorld
 import com.typewritermc.formula.testing.WorldResource
+import com.typewritermc.formula.testing.bind
 import com.typewritermc.formula.testing.check
 import com.typewritermc.formula.testing.checkerResources
 import com.typewritermc.formula.testing.function
 import com.typewritermc.formula.testing.int
 import com.typewritermc.formula.testing.item
+import com.typewritermc.formula.testing.npc
 import com.typewritermc.formula.testing.nullable
 import com.typewritermc.formula.testing.player
 import com.typewritermc.formula.testing.problem
 import com.typewritermc.formula.testing.shouldAnswer
 import com.typewritermc.formula.testing.string
 import com.typewritermc.formula.testing.type
+import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.FunctionParameterUse
@@ -52,6 +56,43 @@ val KeyedReadsTest by testSuite {
         reading("victim.rank", "victim" to player, "guild" to item, result = string).reads.context shouldBe setOf("victim", "guild")
         reading("guild.rank", "victim" to player, "guild" to item, result = string) shouldAnswer
             problem("formula_context_unfillable", at = 6..10)
+    }
+
+    test("a key is also what a chain brings along by its name, and the formula keeps that when something nearer takes the name") {
+        val kills = WorldResource("kills", int, keys = mapOf("name" to string))
+        val chat = ResourceId("chat")
+        val gate = ResourceId("gate")
+        val event = FormulaOutput(OutputName(chat, "event"), npc, always = true)
+        val input = FormulaOutput(OutputName(gate, "item-1"), string, always = true, called = "name", isInput = true)
+
+        fun passing(vararg outputs: FormulaOutput): FormulaEnvironment =
+            object : FormulaEnvironment by CheckerWorld(checkerResources + kills) {
+                override fun outputs(): List<FormulaOutput> = outputs.toList()
+            }
+
+        val written = bind("kills", int, passing(event))
+        written.references shouldBe
+            listOf(StoredReference(TextSpan(0, 5), kills.id), StoredReference(TextSpan(0, 5), chat, "event", key = "name"))
+        val later = with(passing(event, input)) { checkFormula(written, emptyList(), emptyList(), int) }
+        later.problems shouldBe emptyList()
+        later.reads.outputs shouldBe setOf(event)
+        check("kills", int, passing(event, input)).reads.outputs shouldBe setOf(input)
+
+        check("kills", int, passing()) shouldAnswer problem("formula_context_unfillable")
+        check("kills", int, passing(event.copy(always = false))) shouldAnswer problem("formula_context_unfillable")
+        val other = event.copy(name = OutputName(gate, "event"))
+        check("kills", int, passing(event, other)) shouldAnswer problem("formula_ambiguous_name")
+        with(passing(input)) { checkFormula(written, emptyList(), emptyList(), int) } shouldAnswer problem("formula_output_unavailable")
+    }
+
+    test("a formula of an entry about an event reads the fields of that event by their own name, as a key too") {
+        val kills = WorldResource("kills", int, keys = mapOf("name" to string))
+        val named = CheckerWorld(checkerResources + kills)
+
+        check("name", function(context = listOf("event" to npc), result = string), named) shouldAnswer type(string)
+        val counted = check("kills", function(context = listOf("event" to npc), result = int), named)
+        counted shouldAnswer type(int)
+        counted.reads.context shouldBe setOf("event")
     }
 
     test("the variable of a value that may be null is read as every member of it") {

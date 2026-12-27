@@ -75,9 +75,10 @@ internal class FormulaRoutes(
             DisplayFormulaResponse.createDisplay(
                 text = shown.text,
                 names =
-                    shown.stored.zip(shown.references) { stored, reference ->
-                        FormulaDisplayName(stored = stored.toSkir(), shown = reference.at.toSkir())
-                    },
+                    shown.stored
+                        .zip(shown.references) { stored, reference ->
+                            FormulaDisplayName(stored = stored.toSkir(), shown = reference.at.toSkir())
+                        }.distinct(),
             )
         } catch (stale: StaleOperationObservation) {
             DisplayFormulaResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))

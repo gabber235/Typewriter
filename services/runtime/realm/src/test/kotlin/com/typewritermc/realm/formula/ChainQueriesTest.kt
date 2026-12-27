@@ -110,8 +110,8 @@ val ChainQueriesTest by testSuite {
                             key: String,
                             source: String,
                         ) = elements.step(key, condition = Var.Computed(Formula(source)))
-                        val short = reading("short", "player == null")
-                        val named = reading("named", "start.event.player == null")
+                        val short = reading("short", "protagonist == null")
+                        val named = reading("named", "start.event.protagonist == null")
                         val start = elements.happening("start", next = listOf(linkTo(short), linkTo(named)))
                         mapOf("short" to short, "named" to named, "start" to start, "other" to elements.happening("other"))
                             .mapValues { (_, handle) -> handle.id.toSkir() }
@@ -142,15 +142,15 @@ val ChainQueriesTest by testSuite {
 
             errorCodesOn(short) shouldBe emptyList()
             errorCodesOn(named) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
             outputOf(short) shouldBe "event"
             references(named) shouldBe listOf(TextSpan(0, 5) to start)
             outputOf(named) shouldBe null
 
             commit(rename(start, "departure")).shouldBeCommitted()
 
-            displayOf(short) shouldBe "player == null"
-            displayOf(named) shouldBe "departure.event.player == null"
+            displayOf(short) shouldBe "protagonist == null"
+            displayOf(named) shouldBe "departure.event.protagonist == null"
             errorCodesOn(short) shouldBe emptyList()
         }
     }
@@ -164,7 +164,7 @@ val ChainQueriesTest by testSuite {
             commit(setTriggers(start, triggersOf(short))).shouldBeCommitted()
 
             errorCodesOn(short) shouldBe listOf("formula_output_unavailable")
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
 
             commit(setTriggers(start, links)).shouldBeCommitted()
 
@@ -191,22 +191,22 @@ val ChainQueriesTest by testSuite {
             commit(setTriggers(entries.getValue("other"), triggersOf(start))).shouldBeCommitted()
 
             errorCodesOn(short) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
             offeredAt(short).toSet() shouldBe setOf("start.event", "other.event")
 
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
 
             // Changing the comparison leaves the bound name untouched. Only a fresh name needs disambiguation.
             errorCodesOn(short) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to start)
+            references(short) shouldBe listOf(TextSpan(0, 11) to start)
             commit(setFormula(short, "false")).shouldBeCommitted()
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
             errorCodesOn(short) shouldBe listOf("formula_ambiguous_name")
 
             commit(setTriggers(start, triggersOf(short))).shouldBeCommitted()
 
             errorCodesOn(short) shouldBe emptyList()
-            references(short) shouldBe listOf(TextSpan(0, 6) to entries.getValue("other"))
+            references(short) shouldBe listOf(TextSpan(0, 11) to entries.getValue("other"))
         }
     }
 
@@ -217,18 +217,18 @@ val ChainQueriesTest by testSuite {
             commit(setTriggers(entries.getValue("other"), triggersOf(start))).shouldBeCommitted()
             commit(delete(start)).shouldBeCommitted()
 
-            references(short) shouldBe listOf(TextSpan(0, 6) to null)
+            references(short) shouldBe listOf(TextSpan(0, 11) to null)
             outputOf(short) shouldBe "event"
             settle()
             errorsOn(short).single().code shouldBe "formula_deleted_reference"
-            errorsOn(short).single().message shouldContain "The entry that gave `player`"
+            errorsOn(short).single().message shouldContain "The entry that gave `protagonist`"
 
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
-            references(short) shouldBe listOf(TextSpan(0, 6) to null)
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
+            references(short) shouldBe listOf(TextSpan(0, 11) to null)
 
             commit(setFormula(short, "false")).shouldBeCommitted()
-            commit(setFormula(short, "player != null")).shouldBeCommitted()
-            references(short) shouldBe listOf(TextSpan(0, 6) to entries.getValue("other"))
+            commit(setFormula(short, "protagonist != null")).shouldBeCommitted()
+            references(short) shouldBe listOf(TextSpan(0, 11) to entries.getValue("other"))
         }
     }
 }

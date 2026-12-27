@@ -10,13 +10,13 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.TypewriterType
 
 /**
- * [player] selected the authored [resource] in the game, such as a camera point they look at. A panel pane that follows
+ * [protagonist] selected the authored [resource] in the game, such as a camera point they look at. A panel pane that follows
  * the player opens it. The tool that lets players select raises it from a source, because only what a source raises is
  * observed by other engines.
  */
 @TypewriterType(id = "5e8c1b7d3a9f4260b7d4e19c6f20a3c8")
 data class ResourcePicked(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val resource: ResourceId,
 ) : Event
 

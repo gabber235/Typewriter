@@ -38,18 +38,18 @@ data class CalendarEventEntry(
 ) : Linking,
     CalendarSubscriber
 
-/** The realm ran the entry [subscription] because a moment of its schedule came, as [player] sees it. */
+/** The realm ran the entry [subscription] because a moment of its schedule came, as [protagonist] sees it. */
 @TypewriterType(id = "53393642c1f84309a0f45ae434bafca3")
 data class CalendarMoment<S : Any>(
     override val subscription: S,
-    val player: Protagonist,
+    val protagonist: Protagonist,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
 ) : SubscribedEvent<S>
 
 @Rule
 suspend fun CalendarMoment<CalendarEventEntry>.start(entry: Candidate<CalendarEventEntry>) {
-    entry.follow(refused?.let(::Refused) ?: Committed)
+    entry.follow(refused?.let(::Refused) ?: Committed, protagonistOutput.of(protagonist))
 }
 
 object CalendarEventInspector : Authoring {

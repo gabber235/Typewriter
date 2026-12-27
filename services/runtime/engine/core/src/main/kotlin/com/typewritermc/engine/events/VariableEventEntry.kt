@@ -53,16 +53,16 @@ object VariableEventDynamic : DynamicProvider {
     }
 }
 
-/** The realm ran the entry [subscription] for a change of its variable, as [player] sees it. */
+/** The realm ran the entry [subscription] for a change of its variable, as [protagonist] sees it. */
 @TypewriterType(id = "946a1fa511ba4ff8a2df58c960537cd0")
 data class VariableChanged<S : Any>(
     override val subscription: S,
-    val player: Protagonist,
+    val protagonist: Protagonist,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
 ) : SubscribedEvent<S>
 
 @Rule
 suspend fun VariableChanged<VariableEventEntry<*>>.start(entry: Candidate<VariableEventEntry<*>>) {
-    entry.follow(refused?.let(::Refused) ?: Committed)
+    entry.follow(refused?.let(::Refused) ?: Committed, protagonistOutput.of(protagonist))
 }

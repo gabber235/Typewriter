@@ -120,8 +120,12 @@ internal fun Checker.lookup(
     found.bound?.let { bound -> return local(name, bound, found.narrowed) }
     referenceAt[name.span]?.let { stored ->
         val target = stored.target ?: return emptied(name, stored.output)
-        val output = stored.output ?: return resource(name, target, found.narrowed)
+        val output = stored.output ?: return resource(name, target, found.narrowed, scope)
         return storedOutput(name, OutputName(target, output), found.narrowed)
+    }
+    eventField(name, scope)?.let { field ->
+        answer(name, NameMeaning.Parameter, emptyList())
+        return Named.Value(field)
     }
     val candidates = environment.inScope(name.text)
     caseNamed(name.text, expected)?.let { case ->
@@ -186,11 +190,12 @@ private fun Checker.resource(
     name: Name,
     target: ResourceId,
     narrowed: TypeUse?,
+    scope: Scope,
 ): Named {
     answer(name, NameMeaning.Resource(target), emptyList())
     // A target that gives no type has its own finding, as a missing type does.
     val value = environment.reference(target) ?: return Named.Nothing
-    referenceInputs(value, name.span)
+    val keys = keysHere(value, name, scope)
     val naming = normalize(value.type)
     if (naming == TYPE_VALUE) {
         val held = environment.typeValue(target)?.let(::normalize)
@@ -200,7 +205,7 @@ private fun Checker.resource(
         }
         return Named.Type(held)
     }
-    return Named.Value(ResourceRead(target, narrowed ?: naming, name.span))
+    return Named.Value(ResourceRead(target, narrowed ?: naming, name.span, keys))
 }
 
 /**
@@ -236,6 +241,7 @@ internal fun Checker.answer(
     meaning: NameMeaning,
     candidates: List<ResourceId>,
     outputs: List<OutputName> = emptyList(),
+    key: String? = null,
 ) {
-    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs)
+    trace.names += NameAnswer(name.span, name.text, meaning, candidates, outputs, key)
 }

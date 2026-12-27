@@ -222,7 +222,13 @@ internal fun Checker.engineFor(
 }
 
 /** Whether this formula runs on an engine it can name. One a schedule or a stored value runs, or that is pure, has none. */
-internal val Checker.hasEngine: Boolean get() = declares(EVENT_SLOT) || declares(PROTAGONIST_SLOT)
+internal val Checker.hasEngine: Boolean get() = declares(EVENT_SLOT) || declares(PROTAGONIST_SLOT) || declares(ENGINE_NAME, ENGINE)
+
+/**
+ * Whether this slot is the engine the formula runs on. It is read as `engine` where nothing else has that name, and never
+ * fills in for an engine that has to be chosen.
+ */
+internal val FunctionParameterUse.isEngine: Boolean get() = name == ENGINE_NAME && type == ENGINE
 
 /** `engine` where nothing else has that name: the engine this formula runs on, or null when it runs on none. */
 internal fun Checker.engineNamed(name: Name): CheckedExpression? =

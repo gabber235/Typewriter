@@ -6,8 +6,75 @@ import com.typewritermc.formula.syntax.Name
 import com.typewritermc.types.ResourceId
 import skirout.editor.v1.type_catalog.TypeUse
 
-// A variable keeps a value for each of its keys. Named alone it takes every key from where the formula runs. After the
-// dot of a value, as in `victim.coins`, it takes that value as the one key it fits, and the others as before.
+// A variable keeps a value for each of its keys. Named alone it takes every key from what is called like it where the
+// formula runs, so `coins` is short for `protagonist.coins`. After the dot of a value, as in `victim.coins`, it takes that
+// value as the one key it fits, and the others as before.
+
+/**
+ * What the variable [value] called [name] takes its keys from, by key, besides the one [given] before a dot. A key the
+ * place of the formula declares is not among them, since every read takes those by itself. One a chain brings along is
+ * remembered as names are, so that an entry added later never makes the formula read another one.
+ */
+internal fun Checker.keysHere(
+    value: ReferencedValue,
+    name: Name,
+    scope: Scope,
+    given: String? = null,
+): Map<String, CheckedExpression> {
+    trace.stored = trace.stored || value.stored
+    val keys = mutableMapOf<String, CheckedExpression>()
+    for ((key, declared) in value.context.filterKeys { it != given }) {
+        val type = normalize(declared)
+        if (declares(key, type)) {
+            trace.context += key
+        } else {
+            keys[key] = keyHere(Name(key, name.span), type, name, scope)
+        }
+    }
+    return keys
+}
+
+private fun Checker.keyHere(
+    key: Name,
+    type: TypeUse,
+    variable: Name,
+    scope: Scope,
+): CheckedExpression {
+    val stored = keyAt[key.span to key.text]
+    if (stored != null) {
+        val read = rememberedKey(key, stored) ?: return Invalid(ERROR, key.span)
+        if (fits(read.type, type)) return read
+    } else {
+        eventField(key, scope)?.takeIf { fits(it.type, type) }?.let { return it }
+        val offered = outputsNamed(key.text, fields = true).filter { fits(typeOf(it, key), type) }
+        answer(key, NameMeaning.Unknown, emptyList(), offered, key = key.text)
+        if (offered.isNotEmpty()) {
+            unknown(key, emptyList(), offered)
+            return Invalid(ERROR, key.span)
+        }
+    }
+    report(
+        key.span,
+        "formula_context_unfillable",
+        "`${variable.text}` needs a `${key.text}`, and nothing here gives one. " +
+            "Write whose it is, as in `someone.${variable.text}`",
+    )
+    return Invalid(ERROR, key.span)
+}
+
+/** What a [stored] key reads, or null when it reads nothing any more, which is reported or has its own finding. */
+private fun Checker.rememberedKey(
+    key: Name,
+    stored: StoredReference,
+): CheckedExpression? {
+    val producer = stored.target
+    val output = stored.output
+    if (producer != null && output != null) {
+        return (storedOutput(key, OutputName(producer, output), narrowed = null, key = key.text) as? Named.Value)?.node
+    }
+    answer(key, NameMeaning.Deleted(key.text, output), emptyList(), key = key.text)
+    return null
+}
 
 /** The keys of the variable [id] that a value of [type] can be. None when [id] is no variable. */
 internal fun Checker.keysTaking(
@@ -26,6 +93,7 @@ internal fun Checker.boundKeyedRead(
     target: CheckedExpression,
     name: Name,
     safe: Boolean,
+    scope: Scope,
     span: TextSpan,
 ): CheckedExpression? {
     val stored = referenceAt[name.span] ?: return null
@@ -38,10 +106,10 @@ internal fun Checker.boundKeyedRead(
     // A target that gives no type has its own finding, as a missing type does.
     val value = environment.reference(id) ?: return Invalid(ERROR, span)
     val key = keyFor(target.type.nonNull(), id, name) ?: return Invalid(ERROR, span)
-    referenceInputs(value, name.span, given = key)
+    val others = keysHere(value, name, scope, given = key)
     val throughNull = safe && target.type.isNullable
     val type = normalize(value.type)
-    return ResourceRead(id, if (throughNull) type.orNull() else type, span, mapOf(key to target), throughNull)
+    return ResourceRead(id, if (throughNull) type.orNull() else type, span, others + (key to target), throughNull)
 }
 
 /**

@@ -22,6 +22,10 @@ skir.DataValue? restatedFormula(
     for (final item in references?.authoredItems ?? const <skir.ListItem>[])
       if (item._span != null) item,
   ];
+  final keys = [
+    for (final item in items)
+      if (item._isKey) item,
+  ];
   if (source == null || references == null || items.isEmpty) return null;
   final stated = items.any((item) => item._marks);
   final shown = stated ? null : display;
@@ -31,7 +35,7 @@ skir.DataValue? restatedFormula(
   if (!needed) return null;
   final names = [
     for (final item in items)
-      if (!item._marks)
+      if (!item._marks && !item._isKey)
         if (_shownAt(item._span, shown) case final at?)
           if (at.start < at.end && at.end <= before.length) (item, at),
   ];
@@ -50,7 +54,11 @@ skir.DataValue? restatedFormula(
                 skir.DataValue.createListValue(
                   items: [
                     items.first._asMark,
-                    for (final (item, at) in kept) item._movedTo(at),
+                    for (final (item, at) in kept) ...[
+                      item._movedTo(at),
+                      for (final key in keys)
+                        if (key._span == item._span) key._movedTo(at),
+                    ],
                   ],
                 ),
               ),
@@ -158,6 +166,10 @@ extension on skir.ListItem {
         : skir.FormulaTextSpan(start: start.toInt(), end: end.toInt());
   }
 
+  /// Whether this says where the variable named at the same place takes a key
+  /// from, which no text shows.
+  bool get _isKey => value.authoredField("key")?.authoredString != null;
+
   bool get _isDeleted => value.authoredField("target")?.authoredLink == null;
 
   /// Whether this only marks the references beside it as stated.
@@ -185,6 +197,7 @@ extension on skir.ListItem {
           ._spanning(skir.FormulaTextSpan(start: 0, end: 0)),
       "target": skir.DataValue.unfilled,
       "output": skir.DataValue.null_,
+      "key": skir.DataValue.null_,
     }),
   );
 }

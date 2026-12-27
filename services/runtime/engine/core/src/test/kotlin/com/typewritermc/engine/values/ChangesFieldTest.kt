@@ -7,6 +7,7 @@ import com.typewritermc.engine.events.DemandGrace
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.condition
+import com.typewritermc.engine.events.eventOutput
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.VariableDefinition
@@ -18,6 +19,7 @@ import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
@@ -174,10 +176,7 @@ val ChangesFieldTest by testSuite {
         operation.instance shouldBe instance
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
-        val captured =
-            skirout.editor.v1.typed_value.PortableValue.serializer
-                .fromJsonCode(operation.inputs.getValue("protagonist"))
-        captured.actualType shouldBe ProtagonistDefinition.id.use()
+        operation.inputs shouldBe emptyMap()
         codec.write(codec.encode(operation)) shouldBe operation
         values.execution.canRefuse(codec.inputs(codec.encode(operation))) shouldBe true
     }
@@ -217,12 +216,18 @@ val ChangesFieldTest by testSuite {
             .keys shouldBe emptyMap()
     }
 
-    test("a change reads the published default and binds the variable to its subject") {
+    test("a change reads the published default and binds the variable to the player of its event") {
         val player = protagonist("alex")
+        val said = Said(player, "hello")
+        val context =
+            Context.EMPTY
+                .withInput("event", said)
+                .producing(ResourceIdentity<EventEntry<Said>>(ResourceId("start")), listOf(eventOutput(Said::class).of(said)))
+        val changes = formula("coins += 1", "coins").reading("coins", producer = "start", output = "event", key = "protagonist")
         val fixture = saidEntry("start", Var.Computed(formula("coins > 10", "coins")))
 
         @Suppress("UNCHECKED_CAST")
-        val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(formula("coins += 1", "coins")))
+        val entry = (fixture.value as EventEntry<Said>).copy(changes = Var.Computed(changes))
         val coins =
             PublishedResource(
                 "coins",
@@ -233,7 +238,7 @@ val ChangesFieldTest by testSuite {
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
         val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
         graph.publish(publication)
-        val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader).changes()
+        val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, context, graph.reader).changes()
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
         val result =
@@ -252,7 +257,7 @@ val ChangesFieldTest by testSuite {
             .place shouldBe place
         val address = codec.wire(place)
         val data = values.execution.encode(place.declaration as com.typewritermc.stored.Declaration.Content, 11)
-        val candidate = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, Context.EMPTY, graph.reader)
+        val candidate = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, player, context, graph.reader)
         graph.followStored(StoredView(mapOf(address to data), emptyMap(), 0, true), setOf(address))
         candidate.condition() shouldBe true
         graph.followStored(StoredView(emptyMap(), emptyMap(), 0, true), setOf(address))

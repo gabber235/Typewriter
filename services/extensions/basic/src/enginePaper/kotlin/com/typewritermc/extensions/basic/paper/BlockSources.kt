@@ -53,7 +53,7 @@ class BlockPlaceSource(
         convert = {
             if (canBuild()) {
                 BlockPlace(
-                    player = player.protagonist,
+                    protagonist = player.protagonist,
                     block = blockPlaced.blockData.typed,
                     location = blockPlaced.place,
                     replaced = blockReplacedState.blockData.typed,
@@ -81,7 +81,7 @@ class InteractBlockSource(
         convert = {
             clicked?.let {
                 InteractBlock(
-                    player = player.protagonist,
+                    protagonist = player.protagonist,
                     type = action.typed,
                     hand = hand?.typed,
                     block = it.block,
@@ -104,7 +104,7 @@ class InteractSource(
         cancelled = { isFullyCancelled },
         convert = {
             Interact(
-                player = player.protagonist,
+                protagonist = player.protagonist,
                 type = action.typed,
                 hand = hand?.typed,
                 clicked = clicked,

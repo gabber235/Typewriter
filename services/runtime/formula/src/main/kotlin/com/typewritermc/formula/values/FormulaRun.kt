@@ -14,5 +14,8 @@ sealed interface FormulaRun {
     ) : FormulaRun
 }
 
-/** Whether the formula reads anything of where it runs. One that does not gives everyone the same, so it rolls once. */
-val FormulaSite.runs: Boolean get() = inputs(emptySet()).isNotEmpty()
+/**
+ * Whether the place of the formula says where it runs, if only on which engine. One that does not gives everyone the same,
+ * so it rolls once.
+ */
+val FormulaSite.runs: Boolean get() = expected.context.any { !inherits || it.name != "inherited" }

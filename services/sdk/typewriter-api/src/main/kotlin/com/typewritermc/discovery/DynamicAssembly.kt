@@ -185,12 +185,13 @@ private class DynamicCollector(
     private val beginnings = linkedSetOf<TypeDefinitionId>()
     private val links = mutableListOf<LinkDeclaration>()
 
-    private val refusals = linkedSetOf<LinkField>()
+    private val afterChanges = linkedSetOf<LinkField>()
     private val inputs = linkedSetOf<LinkField>()
+    private val needs = linkedSetOf<InputDeclaration>()
     val reported = ReportedRegistrations()
     val literals = mutableListOf<LiteralRegistration>()
 
-    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, refusals, inputs)
+    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, afterChanges, inputs, needs)
 
     override fun <D> each(
         type: DraftType<D>,
@@ -231,12 +232,20 @@ private class DynamicCollector(
         this.links += LinkDeclaration(links.owner, links.ownField(), said)
     }
 
-    override fun refuses(links: FieldPath) {
-        refusals += LinkField(links.owner, links.ownField())
+    override fun afterChanges(links: FieldPath) {
+        afterChanges += LinkField(links.owner, links.ownField())
     }
 
     override fun takes(inputs: FieldPath) {
         this.inputs += LinkField(inputs.owner, inputs.ownField())
+    }
+
+    override fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    ) {
+        needs += InputDeclaration(definition, name, type)
     }
 
     override fun reported(reported: Reported<*, *, *>) {

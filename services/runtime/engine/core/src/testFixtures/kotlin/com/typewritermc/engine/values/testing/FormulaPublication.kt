@@ -304,16 +304,20 @@ fun formula(
         },
     )
 
-/** This formula with [name], at its first occurrence, bound to what the entry [producer] gives a chain as [output]. */
+/**
+ * This formula with [name], at its first occurrence, bound to what the entry [producer] gives a chain as [output]. With a
+ * [key], [name] is a variable and that output is what it takes this key from.
+ */
 fun Formula.reading(
     name: String,
     producer: String,
     output: String,
+    key: String? = null,
 ): Formula {
     val start = source.indexOf(name)
     require(start >= 0) { "$name does not occur in $source." }
     val reference =
-        FormulaReference(TextSpan(start, start + name.length), Ref<ContentReferences.Source, Resource>(ResourceId(producer)), output)
+        FormulaReference(TextSpan(start, start + name.length), Ref<ContentReferences.Source, Resource>(ResourceId(producer)), output, key)
     return copy(references = references + reference)
 }
 

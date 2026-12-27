@@ -22,7 +22,7 @@ import com.typewritermc.formula.FilledInputDefinition
 import com.typewritermc.formula.InputValue
 import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.Var
-import com.typewritermc.identity.ProtagonistDefinition
+import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.GeneratedNativeField
@@ -171,7 +171,7 @@ fun PublishedResource.fillingIn(
         StepEntryFields.triggers.path
             .item(ItemId(value = "native:$link"))
             .field(Link::values.name)
-    val context = listOf("protagonist" to ProtagonistDefinition.id.use())
+    val context = listOf("engine" to EngineDefinition.id.use())
     val value =
         DataValue.record(
             InputValue<*>::input.name to DataValue.StringValueWrapper(inputId(0)),

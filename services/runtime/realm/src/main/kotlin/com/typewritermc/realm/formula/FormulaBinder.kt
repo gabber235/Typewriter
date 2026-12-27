@@ -121,7 +121,7 @@ private sealed interface BindingReason {
         val kept: KeptNames?,
     ) : BindingReason
 
-    /** A name had no target on saved state; only such names bind. */
+    /** A name has no target on saved state, or in a new resource that came with others bound; only such names bind. */
     data object Broken : BindingReason
 
     /** A delete just emptied a reference: the formula is sealed to the text the creator last saw. */
@@ -132,7 +132,7 @@ private sealed interface BindingReason {
 
 /**
  * Realm owned writes that follow a creator's edit; they never decide whether it is accepted. Candidates come from
- * what is already known: formulas the edit changed or emptied, and saved broken formulas for which one of their
+ * what is already known: formulas the edit changed, created or emptied, and saved broken formulas for which one of their
  * unbound names means something else in [proposed]. A commit that touches no formula in a realm without broken
  * formulas forks nothing, parses nothing and runs no hook on a warm memo. Answers in [proposed] and binding read the
  * one fork at it, made on first need. When [proposed] is the view the commit installs, install merges that fork into
@@ -145,12 +145,18 @@ internal fun AuthoringViewStore.repairIntents(
     changed: EditedContent,
     work: GraphWork,
 ): List<EditIntent> {
-    val (edited, emptied) = touchedFormulas(saved, proposed, changed)
+    val (edited, emptied, partlyBound) = touchedFormulas(saved, proposed, changed)
     val (lastSeen, offered) =
         pin(work).use { pinned ->
             with(pinned.reads) {
                 val lastSeen = (edited + emptied).mapValues { (at, formula) -> formula?.displayed(at) }
-                val broken = (brokenFormulas(proposed, work) - lastSeen.keys).associateWith { saved.formulaAt(it)?.asStored() }
+                val broken =
+                    (
+                        brokenFormulas(
+                            proposed,
+                            work,
+                        ) + partlyBound - lastSeen.keys
+                    ).associateWith { saved.formulaAt(it)?.asStored() }
                 lastSeen to (lastSeen + broken).mapValues { (at, seen) -> seen?.within(proposed)?.deletedOffers(at).orEmpty() }
             }
         }
@@ -207,11 +213,13 @@ private fun Displayed.within(view: AuthoringView): Displayed {
 
 /**
  * What an edit did to the formulas of [changed]: those whose text it set, or stated anew, with their saved form where one was
- * there, and those a delete emptied, with theirs.
+ * there, and those a delete emptied, with theirs. The [partlyBound] ones came with a new resource that says what some of
+ * their names are, such as a copied one.
  */
 private data class TouchedFormulas(
     val edited: Map<ValueLocation, StoredFormula?>,
     val emptied: Map<ValueLocation, StoredFormula>,
+    val partlyBound: List<ValueLocation>,
 )
 
 private fun touchedFormulas(
@@ -221,6 +229,7 @@ private fun touchedFormulas(
 ): TouchedFormulas {
     val edited = linkedMapOf<ValueLocation, StoredFormula?>()
     val emptied = linkedMapOf<ValueLocation, StoredFormula>()
+    val partlyBound = mutableListOf<ValueLocation>()
     changed.resources.forEach { id ->
         val record = proposed.resources[id] ?: return@forEach
         val before = saved.resources[id]
@@ -228,13 +237,14 @@ private fun touchedFormulas(
         record.formulaSites(id, proposed.catalog.checked).forEach { site ->
             val old = savedFormulas[site.at]
             when {
-                before == null -> if (site.formula.references.isEmpty()) edited[site.at] = null
+                before == null && site.formula.references.isNotEmpty() -> partlyBound += site.at
+                before == null -> edited[site.at] = null
                 old == null || old.source != site.formula.source || site.at in changed.stated -> edited[site.at] = old
                 site.formula.emptiedFrom(old) -> emptied[site.at] = old
             }
         }
     }
-    return TouchedFormulas(edited, emptied)
+    return TouchedFormulas(edited, emptied, partlyBound)
 }
 
 /** Whether this formula is [old] with a reference a delete just emptied. */
@@ -333,18 +343,32 @@ private data class BindingRound(
         val only = bindingFor(answer, reason)
         val open = next == null && only != null
         return when (val meaning = answer.meaning) {
-            is NameMeaning.Resource -> copy(kept = kept + StoredReference(answer.span, meaning.id))
+            is NameMeaning.Resource -> {
+                copy(kept = kept + StoredReference(answer.span, meaning.id))
+            }
 
-            is NameMeaning.Output -> copy(kept = kept + StoredReference(answer.span, meaning.name.producer, meaning.name.output))
+            is NameMeaning.Output -> {
+                copy(
+                    kept = kept + StoredReference(answer.span, meaning.name.producer, meaning.name.output, answer.key),
+                )
+            }
 
             // An emptied reference nothing new takes stays stored, reported once by ContentFindings.
-            is NameMeaning.Deleted -> afterDeletion(answer, meaning)
+            is NameMeaning.Deleted -> {
+                afterDeletion(answer, meaning)
+            }
 
-            is NameMeaning.Unknown -> if (open) copy(next = only) else this
+            is NameMeaning.Unknown -> {
+                if (open) copy(next = only) else this
+            }
 
-            is NameMeaning.Provider, is NameMeaning.CatalogType -> if (open && reason is BindingReason.Edited) copy(next = only) else this
+            is NameMeaning.Provider, is NameMeaning.CatalogType -> {
+                if (open && reason is BindingReason.Edited) copy(next = only) else this
+            }
 
-            is NameMeaning.Local, is NameMeaning.Parameter, is NameMeaning.Case -> this
+            is NameMeaning.Local, is NameMeaning.Parameter, is NameMeaning.Case -> {
+                this
+            }
         }
     }
 
@@ -355,13 +379,13 @@ private data class BindingRound(
         val before = offered[answer.name]
         val replacement = answer.binding?.takeIf { before != null && it.target?.toSkir() !in before }
         if (next == null && replacement != null) return copy(next = replacement)
-        return copy(kept = kept + StoredReference(answer.span, null, meaning.output))
+        return copy(kept = kept + StoredReference(answer.span, null, meaning.output, answer.key))
     }
 
     private fun bindingFor(
         answer: NameAnswer,
         reason: BindingReason,
-    ): StoredReference? = (reason as? BindingReason.Edited)?.kept?.at(answer.span) ?: answer.binding
+    ): StoredReference? = (reason as? BindingReason.Edited)?.kept?.of(answer) ?: answer.binding
 
-    fun references(): List<StoredReference> = (kept + listOfNotNull(next)).distinctBy { it.at }.sortedBy { it.at.start }
+    fun references(): List<StoredReference> = (kept + listOfNotNull(next)).distinctBy { it.at to it.key }.sortedBy { it.at.start }
 }

@@ -75,7 +75,7 @@ object RichMessageActionEntryInspector : Authoring {
                 padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
                     column(spacing = gap) {
                         computedText(previewRichTextCapability, text.value)
-                        button(literal("Show to player"), emit(ShowRichMessageAction(player = player, text = text.value)))
+                        button(literal("Show to player"), emit(ShowRichMessageAction(protagonist = player, text = text.value)))
                     }
                 }
             }

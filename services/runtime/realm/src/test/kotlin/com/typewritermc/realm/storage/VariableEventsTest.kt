@@ -18,6 +18,7 @@ import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -81,6 +82,7 @@ private class Hunt(
             published.functions,
             published.typeNames,
             published.typeExtensions,
+            outputs = published.outputs,
         )
 }
 
@@ -100,7 +102,8 @@ private class HuntingRealm(
     suspend fun act(name: String) {
         val values = current()
         val at = ValueLocation(resource = hunt.named(name), path = EventEntryFields.changes.path)
-        commit(values.read(at, mapOf("protagonist" to HUNTER)) as Changes)
+        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(HUNTER)
+        commit(values.read(at, mapOf(event)) as Changes)
     }
 
     suspend fun clear(name: String) = commit(ClearVariable(HUNTER, hunt.named(name).value))

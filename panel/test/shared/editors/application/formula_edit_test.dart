@@ -113,4 +113,41 @@ void main() {
     );
     expect(kept.first.id, skir.ItemId(value: "reference:0"));
   });
+
+  test("what a variable takes its keys from goes where the variable goes", () {
+    final formula = namedRecordOf(skir.formulaUse, {
+      "source": textValue("coins + gone"),
+      "references": skir.DataValue.createListValue(
+        items: [
+          for (final references in [
+            formulaReferences({(0, 5): "coins", (8, 12): null}),
+            formulaReferences(
+              {(0, 5): "start"},
+              output: "event",
+              key: "protagonist",
+            ),
+          ])
+            ...references.authoredItems!,
+        ],
+      ),
+    });
+    List<(String?, int?)> keys(String text) => [
+      for (final item in restatedFormula(
+        formula,
+        text,
+      )!.authoredField("references")!.authoredItems!)
+        if (item.value.authoredField("key")?.authoredString case final key?)
+          (
+            key,
+            item.value
+                .authoredField("at")
+                ?.authoredField("start")
+                ?.authoredInteger
+                ?.toInt(),
+          ),
+    ];
+
+    expect(keys("2 * coins + gone"), [("protagonist", 4)]);
+    expect(keys("2 * points + gone"), isEmpty);
+  });
 }

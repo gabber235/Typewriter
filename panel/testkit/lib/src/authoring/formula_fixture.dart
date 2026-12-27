@@ -108,15 +108,17 @@ skir.DataValue chainFormula(
 
 /// The references a formula stores: what each place of its source, from start
 /// up to end, names, or null where a delete took it. An [output] is what every
-/// one of them gives a chain.
+/// one of them gives a chain, and a [key] the one that every one of them fills in
+/// for the variable at its place.
 skir.DataValue formulaReferences(
   Map<(int, int), String?> targets, {
   String? output,
+  String? key,
 }) => skir.DataValue.createListValue(
   items: [
     for (final MapEntry(key: (start, end), value: target) in targets.entries)
       skir.ListItem(
-        id: skir.ItemId(value: "reference:$start"),
+        id: skir.ItemId(value: "${key ?? "reference"}:$start"),
         value: _record({
           "at": _record({
             "start": skir.DataValue.wrapInteger("$start"),
@@ -132,6 +134,7 @@ skir.DataValue formulaReferences(
                   ),
                 ),
           "output": output == null ? skir.DataValue.null_ : textValue(output),
+          "key": key == null ? skir.DataValue.null_ : textValue(key),
         }),
       ),
   ],

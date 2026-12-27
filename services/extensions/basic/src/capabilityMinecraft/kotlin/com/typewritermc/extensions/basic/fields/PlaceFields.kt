@@ -14,59 +14,59 @@ import com.typewritermc.types.TypewriterType
 
 // Events a presentation sends to fill a field with a place from the game. Each fills exactly the type it names.
 
-/** Asks the server [player] is on for where they stand and look, to save in [into]. */
+/** Asks the server [protagonist] is on for where they stand and look, to save in [into]. */
 @TypewriterType(id = "a78eba1702054b6ca254719e8975af4a")
 data class UsePosition(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<Position>,
 ) : Event
 
 /** As [UsePosition], in the middle of the block they stand in, at the same height. */
 @TypewriterType(id = "8d76faf9516245339dc3542823f60ad6")
 data class UseCentredPosition(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<Position>,
 ) : Event
 
-/** Asks for the top of the block [player] looks at, facing as they do, to save in [into]. */
+/** Asks for the top of the block [protagonist] looks at, facing as they do, to save in [into]. */
 @TypewriterType(id = "e965453d85654e85914a1088b196d61e")
 data class UseTargetedTop(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<Position>,
 ) : Event
 
-/** Asks the server [player] is on for the point they stand at, to save in [into]. */
+/** Asks the server [protagonist] is on for the point they stand at, to save in [into]. */
 @TypewriterType(id = "4e2150ffd75d4d2eb531abdac004c0f9")
 data class UseLocation(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<Location>,
 ) : Event
 
-/** Asks for the middle of the block [player] looks at, to save in [into]. */
+/** Asks for the middle of the block [protagonist] looks at, to save in [into]. */
 @TypewriterType(id = "180f7e13744f4bbdbd1762411bae509e")
 data class UseTargetedCentre(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<Location>,
 ) : Event
 
-/** Asks for the block [player] looks at, to save in [into]. */
+/** Asks for the block [protagonist] looks at, to save in [into]. */
 @TypewriterType(id = "0cfc77b8d81b4b019aa9f68e68e3bef4")
 data class UseTargetedBlock(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<BlockLocation>,
 ) : Event
 
-/** Asks for the block the feet of [player] are in, to save in [into]. */
+/** Asks for the block the feet of [protagonist] are in, to save in [into]. */
 @TypewriterType(id = "38871f2d22534b30936b4a429857f955")
 data class UseBlockAtFeet(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<BlockLocation>,
 ) : Event
 
-/** Asks for the way [player] looks, to save in [into]. */
+/** Asks for the way [protagonist] looks, to save in [into]. */
 @TypewriterType(id = "b33b830c8ef64e238cf4590d523959b0")
 data class UseRotation(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     @kotlinx.serialization.Contextual val into: BoundPath<Rotation>,
 ) : Event
 

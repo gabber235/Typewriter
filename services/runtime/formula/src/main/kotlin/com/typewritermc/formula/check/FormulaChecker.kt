@@ -143,7 +143,7 @@ sealed interface NameMeaning {
  * What one name in the source means. [name] is the name as looked up, without the backticks a quoted name is written
  * with. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, and [outputs]
  * what the entries before it offer for it, which binding reads; both stay empty for a name with a filled reference or a
- * local meaning.
+ * local meaning. With a [key] nobody wrote it: it is what the variable named at [span] takes that key from.
  */
 data class NameAnswer(
     val span: TextSpan,
@@ -151,11 +151,12 @@ data class NameAnswer(
     val meaning: NameMeaning,
     val candidates: List<ResourceId>,
     val outputs: List<OutputName> = emptyList(),
+    val key: String? = null,
 ) {
     /** The reference that binds this name, or null while nothing or more than one thing is offered for it. */
     val binding: StoredReference?
         get() =
-            (candidates.map { StoredReference(span, it) } + outputs.map { StoredReference(span, it.producer, it.output) })
+            (candidates.map { StoredReference(span, it) } + outputs.map { StoredReference(span, it.producer, it.output, key) })
                 .singleOrNull()
 }
 
