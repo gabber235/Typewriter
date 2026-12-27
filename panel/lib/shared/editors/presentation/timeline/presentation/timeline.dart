@@ -342,9 +342,6 @@ class Timeline extends HookConsumerWidget {
                         constraints.maxWidth * 0.55,
                       ),
                       hitThickness: handleWidth,
-                      showOnHover: true,
-                      handleExtentFactor: 1,
-                      handleThickness: 3,
                     ),
                   ),
                   Expanded(

@@ -3,95 +3,33 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Edits one color value in the shared editor surface.
 ///
 /// The bound editor owns the color and receives every valid change through
-/// [onChanged]. This field owns only picker visibility and interaction
-/// boundaries. Opening begins an interaction, ordinary dismissal commits it,
-/// and every dismissal preserves the current value. The mixed constructor
-/// keeps differing bound values distinct until the caller
-/// chooses a replacement color. Supply [onCleared] to allow empty text to
-/// remove the value.
+/// [onChanged]. Closing the picker keeps the current value. A [mixed] field
+/// keeps differing bound values distinct until a person chooses a replacement
+/// color. Supply [onCleared] to allow empty text to remove the value.
 class ColorPickerField extends HookConsumerWidget {
   const ColorPickerField({
     required this.color,
     required this.includeAlpha,
     required this.onChanged,
+    this.mixed = false,
     this.onCleared,
-    this.onInteractionStart,
-    this.onInteractionCommit,
+    this.onDone,
     this.editingFormat = ColorFieldFormat.hex,
-    this.pickerFormat,
-    this.showSwatch = true,
-    this.showFormatSelector = true,
-    this.showCopyAction = true,
-    this.offeredSwatches = const [],
-    this.popupPadding,
-    this.popupColor,
-    this.popupShape,
-    this.look = const FieldLook(),
-    this.selectAllOnFocus,
-    this.showDefaultIcon = true,
-    this.statesController,
-    this.onCommittedDone,
-    this.onPickerCommitted,
     this.display,
-    this.overlayConfig,
-    this.popupConstraints,
+    this.selectsAll = false,
+    this.showSwatch = true,
+    this.showDefaultIcon = true,
+    this.parts = const ColorPickerParts(),
+    this.popup = const PickerPopup(),
+    this.look = const FieldLook(),
+    this.statesController,
     this.enabled = true,
     this.readOnly = false,
     this.semanticLabel,
     this.semanticHint,
     super.key,
-  }) : mixed = false;
+  }) : assert(!mixed || color == null);
 
-  const ColorPickerField.mixed({
-    required this.includeAlpha,
-    required this.onChanged,
-    this.onCleared,
-    this.onInteractionStart,
-    this.onInteractionCommit,
-    this.editingFormat = ColorFieldFormat.hex,
-    this.pickerFormat,
-    this.showSwatch = true,
-    this.showFormatSelector = true,
-    this.showCopyAction = true,
-    this.offeredSwatches = const [],
-    this.popupPadding,
-    this.popupColor,
-    this.popupShape,
-    this.look = const FieldLook(),
-    this.selectAllOnFocus,
-    this.showDefaultIcon = true,
-    this.statesController,
-    this.onCommittedDone,
-    this.onPickerCommitted,
-    this.display,
-    this.overlayConfig,
-    this.popupConstraints,
-    this.enabled = true,
-    this.readOnly = false,
-    this.semanticLabel,
-    this.semanticHint,
-    super.key,
-  }) : color = null,
-       mixed = true;
-
-  final ColorFieldFormat editingFormat;
-  final ColorFieldFormat? pickerFormat;
-  final bool showSwatch;
-  final bool showFormatSelector;
-  final bool showCopyAction;
-  final List<int> offeredSwatches;
-  final EdgeInsetsGeometry? popupPadding;
-  final Color? popupColor;
-  final OutlinedBorder? popupShape;
-  final FieldLook look;
-  final bool? selectAllOnFocus;
-  final bool showDefaultIcon;
-  final WidgetStatesController? statesController;
-  final ValueChanged<TextEditingValue>? onCommittedDone;
-  final ValueChanged<Color>? onPickerCommitted;
-  final String Function(Color)? display;
-  final AnchoredOverlayConfig? overlayConfig;
-  final BoxConstraints? popupConstraints;
   final Color? color;
 
   /// Whether selected owners disagree, independently of an empty color.
@@ -99,8 +37,19 @@ class ColorPickerField extends HookConsumerWidget {
   final bool includeAlpha;
   final ValueChanged<Color> onChanged;
   final VoidCallback? onCleared;
-  final VoidCallback? onInteractionStart;
-  final VoidCallback? onInteractionCommit;
+
+  /// Receives the text of the value once a person is done with it, by typing or
+  /// in the picker.
+  final ValueChanged<TextEditingValue>? onDone;
+  final ColorFieldFormat editingFormat;
+  final String Function(Color)? display;
+  final bool selectsAll;
+  final bool showSwatch;
+  final bool showDefaultIcon;
+  final ColorPickerParts parts;
+  final PickerPopup popup;
+  final FieldLook look;
+  final WidgetStatesController? statesController;
   final bool enabled;
   final bool readOnly;
 
@@ -112,46 +61,31 @@ class ColorPickerField extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final open = useState(false);
-    final pickerCandidate = useRef(color);
-    void updatePicker(Color next) {
-      pickerCandidate.value = next;
-      onChanged(next);
-    }
-
-    final pickerFocus = useFocusNode(debugLabel: "Open color picker");
+    final candidate = useRef(color);
     final openingColor = useRef(color?.argbValue);
-    final tapGroup = useMemoized(Object.new);
     final library = ref.watch(colorLibraryProvider);
     final currentColor = color;
     final pickerColor = currentColor ?? Theme.of(context).colorScheme.primary;
+    String write(Color value) => value.toEditorColorText(
+      format: editingFormat,
+      includeAlpha: includeAlpha,
+    );
 
-    void close() {
-      if (!open.value) return;
-      open.value = false;
-      onInteractionCommit?.call();
-      final candidate = pickerCandidate.value;
-      if (candidate != null) onPickerCommitted?.call(candidate);
+    void remember() {
+      openingColor.value = currentColor?.argbValue;
+      candidate.value = currentColor;
+    }
+
+    void finish() {
+      if (candidate.value case final chosen?) {
+        onDone?.call(TextEditingValue(text: write(chosen)));
+      }
       if (currentColor != null &&
           openingColor.value != currentColor.argbValue) {
         ref
             .read(colorLibraryProvider.notifier)
             .recordRecent(currentColor.argbValue);
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (pickerFocus.canRequestFocus) pickerFocus.requestFocus();
-      });
-    }
-
-    void toggle() {
-      if (open.value) {
-        close();
-        return;
-      }
-      openingColor.value = currentColor?.argbValue;
-      pickerCandidate.value = color;
-      onInteractionStart?.call();
-      open.value = true;
     }
 
     final editable = enabled && !readOnly;
@@ -173,13 +107,13 @@ class ColorPickerField extends HookConsumerWidget {
     final isFavorite =
         currentColor != null &&
         library.favorites.contains(currentColor.argbValue);
-    final swatch =
+    Widget? swatchOf(PickerControl picker) =>
         !showSwatch || (!showDefaultIcon && currentColor == null && !mixed)
         ? null
         : MouseRegion(
             cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
             child: GestureDetector(
-              onTap: enabled ? toggle : null,
+              onTap: enabled ? picker.toggle : null,
               child: mixed
                   ? const MixedColorSwatch()
                   : currentColor == null
@@ -191,50 +125,27 @@ class ColorPickerField extends HookConsumerWidget {
                     ),
             ),
           );
-    final leading = <Widget>[?look.leading, ?swatch];
-    return TapRegion(
-      groupId: tapGroup,
-      onTapOutside: (_) => close(),
-      child: AnchoredOverlayPortal(
-        visible: open.value,
-        config:
-            overlayConfig ??
-            const AnchoredOverlayConfig(
-              preferredSide: AnchoredOverlaySide.bottom,
-              spacing: 6,
-              sharedAxisConstraintMode: SharedAxisConstraintMode.none,
-              maxWidth: 340,
-              maxHeight: 620,
-            ),
-        overlayBuilder: (context, anchorSize) => TapRegion(
-          groupId: tapGroup,
-          child: Actions(
-            actions: {
-              DismissIntent: CallbackAction(onInvoke: (_) => close()),
-              CancelIntent: CallbackAction(onInvoke: (_) => close()),
-            },
-            child: SizedBox(
-              width: popupConstraints?.constrainWidth(340) ?? 340,
-              child: ColorPickerSurface(
-                color: pickerColor,
-                initialFormat: pickerFormat,
-                showFormatSelector: showFormatSelector,
-                showCopyAction: showCopyAction,
-                offeredSwatches: offeredSwatches,
-                popupPadding: popupPadding,
-                popupColor: popupColor,
-                popupShape: popupShape,
-                includeAlpha: includeAlpha,
-                enabled: editable,
-                warnsAboutAlpha: !includeAlpha && pickerColor.alphaByte != 0xFF,
-                replacing: mixed,
-                onChanged: updatePicker,
-                onClose: close,
-              ),
-            ),
-          ),
-        ),
-        child: ValidatedTextField<Color>(
+    return PickerAnchor(
+      size: const Size(340, 620),
+      popup: popup,
+      onOpen: remember,
+      onClose: finish,
+      picker: (context, picker) => ColorPickerSurface(
+        color: pickerColor,
+        includeAlpha: includeAlpha,
+        parts: parts,
+        popup: popup,
+        enabled: editable,
+        replacing: mixed,
+        onChanged: (next) {
+          candidate.value = next;
+          onChanged(next);
+        },
+        onClose: picker.close,
+      ),
+      field: (context, picker) {
+        final leading = [?look.leading, ?swatchOf(picker)];
+        return ValidatedTextField<Color>(
           value: currentColor,
           mixed: mixed,
           readOnly: !editable,
@@ -245,24 +156,17 @@ class ColorPickerField extends HookConsumerWidget {
           display: display,
           format: FieldFormat.by(
             name: includeAlpha ? "ARGB color" : "RGB color",
-            write: (value) => value.toEditorColorText(
-              format: editingFormat,
-              includeAlpha: includeAlpha,
-            ),
+            write: write,
             read: (text) => parseEditorColorText(
               text,
               format: editingFormat,
               includeAlpha: includeAlpha,
             ),
-            entry: TextEntry(selectsAll: selectAllOnFocus ?? false),
+            entry: TextEntry(selectsAll: selectsAll),
           ),
           onChanged: onChanged,
           onCleared: onCleared,
-          events: FieldEvents(
-            onEnter: onInteractionStart,
-            onLeave: onInteractionCommit,
-            onCommitted: onCommittedDone,
-          ),
+          events: FieldEvents(onCommitted: onDone),
           onDone: (value) {
             if (value.argbValue != currentColor?.argbValue) {
               ref
@@ -272,7 +176,7 @@ class ColorPickerField extends HookConsumerWidget {
           },
           keys: FieldKeys(
             standing: [
-              if (enabled && showCopyAction && currentColor != null)
+              if (enabled && parts.copy && currentColor != null)
                 ActionShortcut(
                   command: ItemCommands.copy,
                   label: "Copy Color",
@@ -292,12 +196,12 @@ class ColorPickerField extends HookConsumerWidget {
               if (enabled)
                 ActionShortcut(
                   command: FieldCommands.togglePicker,
-                  label: open.value ? "Close Picker" : "Open Picker",
-                  description: open.value
+                  label: picker.isOpen ? "Close Picker" : "Open Picker",
+                  description: picker.isOpen
                       ? "Close the color picker"
                       : "Open the color picker",
                   priority: 1002,
-                  onInvoke: (_) => toggle(),
+                  onInvoke: (_) => picker.toggle(),
                 ),
             ],
           ),
@@ -316,7 +220,7 @@ class ColorPickerField extends HookConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ...look.trailing,
-                  if (showCopyAction)
+                  if (parts.copy)
                     Button.icon(
                       label: "Copy color",
                       command: ItemCommands.copy,
@@ -325,21 +229,21 @@ class ColorPickerField extends HookConsumerWidget {
                       onPressed: enabled ? copyColor : null,
                     ),
                   Button.icon(
-                    focusNode: pickerFocus,
-                    label: open.value
+                    focusNode: picker.button,
+                    label: picker.isOpen
                         ? "Close color picker"
                         : "Open color picker",
                     command: FieldCommands.togglePicker,
                     size: ButtonSize.small,
-                    onPressed: enabled ? toggle : null,
+                    onPressed: enabled ? picker.toggle : null,
                     icon: const Icones(MaterialSymbols.palette, size: 18),
                   ),
                 ],
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

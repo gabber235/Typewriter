@@ -86,9 +86,11 @@ class ColorPickerFieldStory extends HookWidget {
           // A mixed selection shows no value until the user edits it; the
           // display knobs shape the field once it holds a value.
           if (showsMixed)
-            ColorPickerField.mixed(
+            ColorPickerField(
+              color: null,
+              mixed: true,
               includeAlpha: includeAlpha,
-              offeredSwatches: _offeredSwatches,
+              parts: const ColorPickerParts(swatches: _offeredSwatches),
               enabled: field.enabled,
               readOnly: field.readOnly,
               onChanged: changed,
@@ -100,8 +102,10 @@ class ColorPickerFieldStory extends HookWidget {
               includeAlpha: includeAlpha,
               editingFormat: editingFormat,
               showSwatch: showSwatch,
-              showFormatSelector: showFormatSelector,
-              offeredSwatches: _offeredSwatches,
+              parts: ColorPickerParts(
+                formats: showFormatSelector,
+                swatches: _offeredSwatches,
+              ),
               enabled: field.enabled,
               readOnly: field.readOnly,
               onChanged: changed,
@@ -182,9 +186,11 @@ class ColorPickerSurfaceStory extends HookWidget {
         color: color.value,
         includeAlpha: includeAlpha,
         replacing: replacing,
-        offeredSwatches: showSwatches
-            ? ColorPickerFieldStory._offeredSwatches
-            : const [],
+        parts: ColorPickerParts(
+          swatches: showSwatches
+              ? ColorPickerFieldStory._offeredSwatches
+              : const [],
+        ),
         onChanged: (next) => color.value = next,
       ),
     );

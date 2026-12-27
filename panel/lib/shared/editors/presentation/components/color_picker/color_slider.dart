@@ -29,11 +29,13 @@ class ColorChannelSlider extends StatelessWidget {
   Widget build(BuildContext context) => Slider(
     semanticLabel: label,
     value: value,
-    divisions: divisions,
-    showTicks: false,
-    thickness: 12,
-    gradient: gradient,
-    checkered: checkerboard,
+    range: SliderRange(0, 1, divisions: divisions),
+    look: SliderLook(
+      showTicks: false,
+      thickness: 12,
+      gradient: gradient,
+      checkered: checkerboard,
+    ),
     display: (value) => "${(value * divisions).round()}",
     typedUnit: 1 / divisions,
     onChanged: enabled ? onChanged : null,

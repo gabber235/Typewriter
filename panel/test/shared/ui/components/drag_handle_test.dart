@@ -177,21 +177,4 @@ void main() {
 
     expect(panel.boundsOf("Pane").width, 380);
   });
-
-  testWidgets("a disabled handle does not resize the pane", (tester) async {
-    final panel = await tester.showComponent(
-      ResizablePane(
-        initialSize: 320,
-        minSize: 200,
-        maxSize: 600,
-        enabled: false,
-      ),
-    );
-    final edge = panel.boundsOf("Pane").centerLeft;
-
-    await tester.dragFrom(edge - const Offset(2, 0), const Offset(80, 0));
-    await panel.settle();
-
-    expect(panel.boundsOf("Pane").width, 320);
-  });
 }

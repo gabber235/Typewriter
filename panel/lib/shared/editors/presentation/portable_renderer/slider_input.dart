@@ -119,20 +119,20 @@ extension _PortableSliderInputRendering on PortablePresentationNodeRenderer {
                     childScope,
                   ),
                   statesController: states,
-                  color: resolve(options?.activeColor),
-                  grooveColor: resolve(options?.inactiveColor),
-                  knobColor: resolve(options?.thumbColor),
-                  thickness: options?.trackHeight ?? 6,
-                  showBubble:
-                      options?.showValue != skir.SliderValueDisplay.hidden,
-                  showTicks: options?.showTicks ?? true,
+                  look: SliderLook(
+                    color: resolve(options?.activeColor),
+                    groove: resolve(options?.inactiveColor),
+                    knob: resolve(options?.thumbColor),
+                    thickness: options?.trackHeight ?? 6,
+                    showBubble:
+                        options?.showValue != skir.SliderValueDisplay.hidden,
+                    showTicks: options?.showTicks ?? true,
+                  ),
                   jumps:
                       options?.interaction != skir.SliderInteraction.dragOnly,
                   display: display,
                   value: value.clamp(minimum, maximum),
-                  minimum: minimum,
-                  maximum: maximum,
-                  divisions: divisions,
+                  range: SliderRange(minimum, maximum, divisions: divisions),
                   axis: vertical ? Axis.vertical : Axis.horizontal,
                   onChangeEnd: (next) =>
                       complete(TextEditingValue(text: next.toString())),

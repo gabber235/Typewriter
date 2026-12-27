@@ -129,9 +129,7 @@ void main() {
           builder: (context, current, _) => Slider(
             semanticLabel: "Players",
             value: current,
-            minimum: 1,
-            maximum: 8,
-            divisions: 7,
+            range: const SliderRange(1, 8, divisions: 7),
             onChanged: (next) => value.value = next,
             onChangeEnd: ended?.add,
           ),

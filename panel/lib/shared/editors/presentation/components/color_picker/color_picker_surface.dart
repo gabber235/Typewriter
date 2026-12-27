@@ -15,40 +15,28 @@ class ColorPickerSurface extends HookConsumerWidget {
     required this.onChanged,
     required this.onClose,
     this.enabled = true,
-    this.warnsAboutAlpha = false,
     this.replacing = false,
-    this.initialFormat,
-    this.showFormatSelector = true,
-    this.showCopyAction = true,
-    this.offeredSwatches = const [],
-    this.popupPadding,
-    this.popupColor,
-    this.popupShape,
+    this.parts = const ColorPickerParts(),
+    this.popup = const PickerPopup(),
     super.key,
   });
 
-  final ColorFieldFormat? initialFormat;
-  final bool showFormatSelector;
-  final bool showCopyAction;
-  final List<int> offeredSwatches;
-  final EdgeInsetsGeometry? popupPadding;
-  final Color? popupColor;
-  final OutlinedBorder? popupShape;
   final Color color;
   final bool includeAlpha;
   final ValueChanged<Color> onChanged;
   final VoidCallback onClose;
   final bool enabled;
-  final bool warnsAboutAlpha;
   final bool replacing;
+  final ColorPickerParts parts;
+  final PickerPopup popup;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(colorLibraryProvider);
     final libraryController = ref.read(colorLibraryProvider.notifier);
-    final localFormat = useState(initialFormat);
+    final localFormat = useState(parts.format);
     void setFormat(ColorFieldFormat value) {
-      if (initialFormat == null) {
+      if (parts.format == null) {
         libraryController.setFormat(value);
       } else {
         localFormat.value = value;
@@ -81,7 +69,7 @@ class ColorPickerSurface extends HookConsumerWidget {
         policy: OrderedTraversalPolicy(),
         child: RegisteredActionShortcuts(
           shortcuts: [
-            if (showFormatSelector)
+            if (parts.formats)
               ActionShortcut.number(
                 command: FieldCommands.chooseColorFormat,
                 priority: 0,
@@ -90,7 +78,7 @@ class ColorPickerSurface extends HookConsumerWidget {
                     setFormat(ColorFieldFormat.values[index]),
               ),
             if (!typing) ...[
-              if (showCopyAction)
+              if (parts.copy)
                 ActionShortcut(
                   command: ItemCommands.copy,
                   label: "Copy color",
@@ -111,8 +99,8 @@ class ColorPickerSurface extends HookConsumerWidget {
             ],
           ],
           child: MenuSurface(
-            color: popupColor,
-            shape: popupShape,
+            color: popup.color,
+            shape: popup.shape,
             child: Material(
               type: MaterialType.transparency,
               child: ConstrainedBox(
@@ -121,7 +109,7 @@ class ColorPickerSurface extends HookConsumerWidget {
                   maxHeight: 620,
                 ),
                 child: SingleChildScrollView(
-                  padding: popupPadding ?? const EdgeInsets.all(14),
+                  padding: popup.padding ?? const EdgeInsets.all(14),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -184,7 +172,7 @@ class ColorPickerSurface extends HookConsumerWidget {
                             borderRadius: context.shapes.mediumBorderRadius,
                           ),
                           const Spacer(),
-                          if (showCopyAction)
+                          if (parts.copy)
                             Button.icon(
                               label: "Copy color",
                               command: ItemCommands.copy,
@@ -207,7 +195,7 @@ class ColorPickerSurface extends HookConsumerWidget {
                           ),
                         ],
                       ),
-                      if (warnsAboutAlpha)
+                      if (!includeAlpha && color.alphaByte != 0xFF)
                         const Admonition.warning(
                           child: Text(
                             "This opaque editor will set alpha to FF when the color changes.",
@@ -216,16 +204,16 @@ class ColorPickerSurface extends HookConsumerWidget {
                       ColorFields(
                         color: color,
                         format: localFormat.value ?? library.format,
-                        showFormatSelector: showFormatSelector,
+                        showFormatSelector: parts.formats,
                         includeAlpha: includeAlpha,
                         enabled: enabled,
                         onFormatChanged: setFormat,
                         onChanged: update,
                       ),
-                      if (offeredSwatches.isNotEmpty)
+                      if (parts.swatches.isNotEmpty)
                         ColorSwatchGrid(
                           label: "Offered colors",
-                          colors: offeredSwatches,
+                          colors: parts.swatches,
                           enabled: enabled,
                           onSelected: (value) => update(Color(value)),
                         ),
@@ -265,4 +253,25 @@ class ColorPickerSurface extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// What a color picker offers besides choosing a color.
+@immutable
+final class ColorPickerParts {
+  const ColorPickerParts({
+    this.format,
+    this.formats = true,
+    this.copy = true,
+    this.swatches = const [],
+  });
+
+  /// The format it starts with, or null for the one a person used last.
+  final ColorFieldFormat? format;
+
+  /// Whether a person can choose another format.
+  final bool formats;
+  final bool copy;
+
+  /// Colors to choose from at once.
+  final List<int> swatches;
 }

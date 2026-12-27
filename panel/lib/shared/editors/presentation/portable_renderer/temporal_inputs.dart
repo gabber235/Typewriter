@@ -84,8 +84,6 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
               scope: scope,
               builder: (context, states, reportInvalid) {
                 final style = _controlStyle(context, scope, input.appearance);
-                final popup = input.popup;
-                final constraints = _popupConstraints(scope, popup);
                 final leading = _entryLeading(
                   context,
                   input.control,
@@ -104,21 +102,27 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                   input.content?.suffix,
                 );
                 final field = DateTimePickerField(
-                  showDefaultIcon: false,
                   key: ValueKey("${node.nodeId}.input"),
                   value: timestamp,
-                  includeDate: date,
-                  includeTime: time,
-                  minimum: minimum,
-                  maximum: maximum,
-                  timeIncrementMilliseconds: increment,
+                  parts: date && time
+                      ? DateTimeParts.both
+                      : date
+                      ? DateTimeParts.date
+                      : DateTimeParts.time,
+                  limits: DateTimeLimits(
+                    earliest: minimum,
+                    latest: maximum,
+                    step: increment == null
+                        ? null
+                        : Duration(milliseconds: increment),
+                  ),
                   showPicker:
                       input.options?.presentation !=
                       skir.DateTimePickerPresentation.text,
                   enabled: scope.enabled,
                   readOnly: scope.readOnly,
                   statesController: states,
-                  selectAllOnFocus: input.entry?.selectAllOnFocus,
+                  selectsAll: input.entry?.selectAllOnFocus ?? false,
                   look: style.look.copyWith(
                     hint: _entryPlaceholder(input.content, scope),
                     leading: externalLeading ? null : leading,
@@ -141,32 +145,8 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                     if (validate(replacement) == null) write(replacement);
                   },
                   onCleared: () => write(skir.DataValue.unfilled),
-                  onCommittedDone: complete,
-                  onPickerCommitted: (value) =>
-                      complete(TextEditingValue(text: encode(value))),
-                  popupPadding: popup?.padding == null
-                      ? null
-                      : _presentationInsets(popup!.padding),
-                  popupColor: popup?.fill == null
-                      ? null
-                      : PresentationValueEnvironment.of(context)
-                            .resolve(popup!.fill!, scope),
-                  popupShape: _popupShape(context, scope, popup),
-                  popupConstraints: constraints,
-                  overlayConfig: constraints == null
-                      ? null
-                      : AnchoredOverlayConfig(
-                          preferredSide: AnchoredOverlaySide.bottom,
-                          spacing: 6,
-                          sharedAxisConstraintMode:
-                              SharedAxisConstraintMode.none,
-                          maxWidth: constraints.maxWidth.isFinite
-                              ? constraints.maxWidth
-                              : constraints.constrainWidth(372),
-                          maxHeight: constraints.maxHeight.isFinite
-                              ? constraints.maxHeight
-                              : 610,
-                        ),
+                  onDone: complete,
+                  popup: _pickerPopup(context, scope, input.popup),
                 );
                 return _entryComposition(
                   child: field,

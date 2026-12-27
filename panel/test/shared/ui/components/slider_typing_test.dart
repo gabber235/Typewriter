@@ -21,11 +21,13 @@ void main() {
           return Slider(
             semanticLabel: "Volume",
             value: value.value,
-            minimum: minimum,
-            maximum: maximum,
-            lowest: lowest,
-            highest: highest,
-            divisions: divisions,
+            range: SliderRange(
+              minimum,
+              maximum,
+              lowest: lowest,
+              highest: highest,
+              divisions: divisions,
+            ),
             typedUnit: unit,
             onChanged: (next) {
               changes.add(next);

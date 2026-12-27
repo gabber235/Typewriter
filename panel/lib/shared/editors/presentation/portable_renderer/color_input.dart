@@ -76,8 +76,6 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
               scope: scope,
               builder: (context, states, reportInvalid) {
                 final style = _controlStyle(context, scope, input.appearance);
-                final popup = input.popup;
-                final constraints = _popupConstraints(scope, input.popup);
                 final leading = _entryLeading(
                   context,
                   input.control,
@@ -109,17 +107,19 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
                   color: color,
                   includeAlpha: input.includeAlpha,
                   editingFormat: editingFormat,
-                  pickerFormat: options?.pickerFormat == null
-                      ? null
-                      : format(options!.pickerFormat),
                   showSwatch: options?.showSwatch ?? true,
-                  showFormatSelector: options?.showFormatSelector ?? true,
-                  showCopyAction: options?.showCopyAction ?? true,
-                  offeredSwatches: offered.cast<int>(),
+                  parts: ColorPickerParts(
+                    format: options?.pickerFormat == null
+                        ? null
+                        : format(options!.pickerFormat),
+                    formats: options?.showFormatSelector ?? true,
+                    copy: options?.showCopyAction ?? true,
+                    swatches: offered.cast<int>(),
+                  ),
                   enabled: scope.enabled,
                   readOnly: scope.readOnly,
                   statesController: states,
-                  selectAllOnFocus: input.entry?.selectAllOnFocus,
+                  selectsAll: input.entry?.selectAllOnFocus ?? false,
                   look: style.look.copyWith(
                     hint: _entryPlaceholder(input.content, scope),
                     leading: externalLeading
@@ -146,32 +146,8 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
                       encode(value),
                   onChanged: (value) => write(value.asValue),
                   onCleared: () => write(skir.DataValue.unfilled),
-                  onCommittedDone: complete,
-                  onPickerCommitted: (value) =>
-                      complete(TextEditingValue(text: encode(value))),
-                  popupPadding: popup?.padding == null
-                      ? null
-                      : _presentationInsets(popup!.padding),
-                  popupColor: popup?.fill == null
-                      ? null
-                      : PresentationValueEnvironment.of(context)
-                            .resolve(popup!.fill!, scope),
-                  popupShape: _popupShape(context, scope, popup),
-                  popupConstraints: constraints,
-                  overlayConfig: constraints == null
-                      ? null
-                      : AnchoredOverlayConfig(
-                          preferredSide: AnchoredOverlaySide.bottom,
-                          spacing: 6,
-                          sharedAxisConstraintMode:
-                              SharedAxisConstraintMode.none,
-                          maxWidth: constraints.maxWidth.isFinite
-                              ? constraints.maxWidth
-                              : constraints.constrainWidth(340),
-                          maxHeight: constraints.maxHeight.isFinite
-                              ? constraints.maxHeight
-                              : 620,
-                        ),
+                  onDone: complete,
+                  popup: _pickerPopup(context, scope, input.popup),
                 );
                 return _entryComposition(
                   child: field,

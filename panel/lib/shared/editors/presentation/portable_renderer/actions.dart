@@ -378,6 +378,19 @@ BoxConstraints? _popupConstraints(
   );
 }
 
+PickerPopup _pickerPopup(
+  BuildContext context,
+  PortablePresentationScope scope,
+  skir.PopupAppearance? popup,
+) => PickerPopup(
+  padding: popup?.padding == null ? null : _presentationInsets(popup!.padding),
+  color: popup?.fill == null
+      ? null
+      : PresentationValueEnvironment.of(context).resolve(popup!.fill!, scope),
+  shape: _popupShape(context, scope, popup),
+  constraints: _popupConstraints(scope, popup),
+);
+
 OutlinedBorder? _popupShape(
   BuildContext context,
   PortablePresentationScope scope,
