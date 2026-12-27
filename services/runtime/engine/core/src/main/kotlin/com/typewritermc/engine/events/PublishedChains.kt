@@ -4,7 +4,6 @@ import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.complete
 import com.typewritermc.discovery.ChainDeclarations
 import com.typewritermc.engine.runtime.CompiledResourceGraph
-import com.typewritermc.events.Supplied
 import com.typewritermc.formula.chain.AvailableOutputs
 import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.DeclaredOutput
@@ -21,6 +20,7 @@ import com.typewritermc.types.named
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -56,7 +56,7 @@ class PublishedChains(
     fun requireGiven(
         entry: ResourceIdentity<*>,
         field: String?,
-        given: Collection<Supplied<*>>,
+        given: Map<String, Any>,
     ) = failOn(entry, problem(field?.let { outputsOf(entry, it) }.orEmpty(), given))
 
     /** Fails when [entry] is of a type that says nothing of beginning a chain, since the entries after it then count on more. */
@@ -83,10 +83,29 @@ class PublishedChains(
     fun passedOn(
         entry: ResourceIdentity<*>,
         field: String,
-        given: Collection<Supplied<*>>,
-    ): List<Supplied<*>> {
+        given: Map<String, Any>,
+    ): Map<String, Any> {
         val names = outputsOf(entry, field).mapTo(hashSetOf()) { it.name }
-        return given.filter { it.output.name in names }
+        return given.filterKeys { it in names }
+    }
+
+    /** [value], which [entry] gave as [name] or which a link filled in for that input of it, as another engine can read it. */
+    fun portable(
+        entry: ResourceIdentity<*>,
+        name: String,
+        value: Any,
+    ): PortableValue {
+        val given = types[entry]?.let { available.declared.outputs(it) }.orEmpty() + inputs(entry)
+        val declared = given.firstOrNull { it.key == name && it.takes(value) }
+        checkNotNull(declared) { "The entry ${entry.resource.value} declares no $name of this type." }
+        return PortableValue(actualType = declared.type, payload = nativeOf(declared.type).encode(value))
+    }
+
+    /** The value another engine made [portable]. One that is not a whole value of its type throws. */
+    fun native(value: PortableValue): Any {
+        val complete = resolved(value.actualType).complete(value.payload) as? CompletenessResult.Complete
+        requireNotNull(complete) { "A value of a chain is not a complete one." }
+        return requireNotNull(nativeOf(value.actualType).decode(complete.value)) { "A value of a chain is empty." }
     }
 
     private fun failOn(
@@ -103,20 +122,19 @@ class PublishedChains(
 
     private fun problem(
         expected: Set<DeclaredOutput>,
-        given: Collection<Supplied<*>>,
+        given: Map<String, Any>,
     ): String? {
-        val names = given.mapTo(hashSetOf()) { it.output.name }
-        expected.firstOrNull { it.name !in names && !it.mayBeNull }?.let { return "does not give ${it.name}, which its links always give" }
+        expected.firstOrNull { it.name !in given && !it.mayBeNull }?.let { return "does not give ${it.name}, which its links always give" }
         val known = expected.associateBy { it.name }
-        given.forEach { supplied ->
-            val output = known[supplied.output.name] ?: return "gives ${supplied.output.name}, which its links do not declare"
-            if (!output.takes(supplied.value)) return "gives ${output.name} a value that is not of its declared type"
+        given.forEach { (name, value) ->
+            val output = known[name] ?: return "gives $name, which its links do not declare"
+            if (!output.takes(value)) return "gives ${output.name} a value that is not of its declared type"
         }
         return null
     }
 
     private fun DeclaredOutput.takes(value: Any): Boolean {
-        val binding = native.getOrPut(type) { bindingOf(type) }
+        val binding = nativeOf(type)
         binding.nativeClass?.let { return it.isInstance(value) }
         // Values without a class of their own, such as numbers, text and lists, are told apart by storing them.
         return try {
@@ -130,7 +148,8 @@ class PublishedChains(
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun bindingOf(type: TypeUse): NativeBinding<Any?> = bindings.bind(resolved(type)) as NativeBinding<Any?>
+    private fun nativeOf(type: TypeUse): NativeBinding<Any?> =
+        native.getOrPut(type) { bindings.bind(resolved(type)) as NativeBinding<Any?> }
 
     private fun resolved(type: TypeUse): CheckedType =
         when (val resolved = catalog.resolve(type)) {

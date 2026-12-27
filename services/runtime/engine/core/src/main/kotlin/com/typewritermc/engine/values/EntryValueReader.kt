@@ -513,7 +513,7 @@ private fun Values<*>.producer(name: OutputName) = ResourceIdentity<Resource>(na
  */
 private fun Values<*>.output(name: OutputName): Any? {
     val producer = producer(name)
-    return context.outputs[producer]?.get(name.output)?.value ?: context.filled[producer]?.get(name.output)
+    return context.outputs[producer]?.get(name.output) ?: context.filled[producer]?.get(name.output)
 }
 
 /** The context parameter a formula reads the protagonist it runs for through. */

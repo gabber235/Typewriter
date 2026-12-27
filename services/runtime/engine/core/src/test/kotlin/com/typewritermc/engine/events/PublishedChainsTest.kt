@@ -98,14 +98,16 @@ val PublishedChainsTest by testSuite {
         val refused = refusalOutput.of(Refusal("The ferry is full", RefusalStage.Action))
         val chat = entry("chat")
 
-        chains.requireGiven(chat, "triggers", listOf(said))
-        chains.requireGiven(chat, "refused", listOf(said, refused))
+        fun given(vararg outputs: Supplied<*>) = outputs.associate { it.output.name to it.value }
+
+        chains.requireGiven(chat, "triggers", given(said))
+        chains.requireGiven(chat, "refused", given(said, refused))
         listOf(
-            "triggers" to emptyList<Supplied<*>>(),
-            "triggers" to listOf(said, undeclared.of(3)),
-            "triggers" to listOf(said, refused),
-            "refused" to listOf(said),
-        ).forEach { (field, given) -> shouldThrow<IllegalStateException> { chains.requireGiven(chat, field, given) } }
+            "triggers" to given(),
+            "triggers" to given(said, undeclared.of(3)),
+            "triggers" to given(said, refused),
+            "refused" to given(said),
+        ).forEach { (field, outputs) -> shouldThrow<IllegalStateException> { chains.requireGiven(chat, field, outputs) } }
     }
 
     test("an entry goes on only through links its publication has, from the field they are in") {

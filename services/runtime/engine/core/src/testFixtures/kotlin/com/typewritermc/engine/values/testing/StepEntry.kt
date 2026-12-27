@@ -166,20 +166,29 @@ fun PublishedResource.fillingIn(
     link: Int,
     type: TypeUse,
     source: String,
+): PublishedResource = fillingIn(link, type to source)
+
+/** This step with its link at [link] filling in the first inputs of where it leads, each with a formula of the type before it. */
+fun PublishedResource.fillingIn(
+    link: Int,
+    vararg values: Pair<TypeUse, String>,
 ): PublishedResource {
     val at =
         StepEntryFields.triggers.path
             .item(ItemId(value = "native:$link"))
             .field(Link::values.name)
     val context = listOf("engine" to EngineDefinition.id.use())
-    val value =
-        DataValue.record(
-            InputValue<*>::input.name to DataValue.StringValueWrapper(inputId(0)),
-            InputValue<*>::value.name to computedPart(type, source, context),
-        )
-    val filled = ListItem(id = ItemId(value = "filled"), value = DataValue.named(InputValueDefinition.id.namedUse(listOf(type)), value))
+    val filled =
+        values.mapIndexed { index, (type, source) ->
+            val value =
+                DataValue.record(
+                    InputValue<*>::input.name to DataValue.StringValueWrapper(inputId(index)),
+                    InputValue<*>::value.name to computedPart(type, source, context),
+                )
+            ListItem(id = ItemId(value = "filled $index"), value = DataValue.named(InputValueDefinition.id.namedUse(listOf(type)), value))
+        }
     val list = StandardTypes.list.namedUse(listOf(FilledInputDefinition.id.use()))
-    return copy(parts = parts + (at to DataValue.named(list, DataValue.listValue(listOf(filled)))))
+    return copy(parts = parts + (at to DataValue.named(list, DataValue.listValue(filled))))
 }
 
 /** The id of the input at [index] of a published entry, which links and formulas know it by. */

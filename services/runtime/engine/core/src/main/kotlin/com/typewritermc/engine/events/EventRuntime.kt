@@ -5,6 +5,7 @@ import com.typewritermc.authoring.append
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.elements.Entry
+import com.typewritermc.engine.delivery.Arriving
 import com.typewritermc.engine.delivery.Delivery
 import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.delivery.EventTarget
@@ -282,6 +283,8 @@ class EventRuntime(
         delivery?.attach(
             graph,
             object : EventTarget {
+                override val published get() = content
+
                 override fun subjectOf(event: Event) = this@EventRuntime.subjectOf(event)
 
                 override fun raised(
@@ -681,7 +684,7 @@ class EventRuntime(
 
     /**
      * Sends [event], which runs here for the sessions in [ranFor], to the other holders of [subject], in the order of the
-     * calls, and records whoever did not take it.
+     * calls, and records whoever did not take it. A step of a chain goes to one of them, with what it is [arriving] with.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun forward(
@@ -690,8 +693,9 @@ class EventRuntime(
         lineage: Lineage,
         ranFor: Set<Session>,
         raised: OccurrenceEvidence,
+        arriving: Arriving? = null,
     ) {
-        val sent = delivery?.forward(event, subject, lineage, ranFor, raised) ?: return
+        val sent = delivery?.forward(event, subject, lineage, ranFor, raised, arriving) ?: return
         sent.invokeOnCompletion { failure ->
             when (failure) {
                 null -> dropped.forwarded(event, subject, sent.getCompleted(), ranHere = ranFor.isNotEmpty())
@@ -801,7 +805,7 @@ class EventRuntime(
             try {
                 val refusal = guard()
                 if (refusal != null) received.record(EvidenceStep.Dropped, refusal.reason.code)
-                result.complete(refusal ?: run(event, lineage, received))
+                result.complete(refusal ?: run(event, lineage, received, delivery.brought))
             } finally {
                 // The chain failed or the engine stops: what ran before that is not known.
                 result.complete(Delivered.Unknown)
@@ -822,17 +826,25 @@ class EventRuntime(
         return if (graph.await(CouldRun(plans, event::class, subject, shapes[event::class], bindings))) null else NO_RULE
     }
 
+    /** Runs [event] of another engine, or the step of a chain that [brought] what the entries before it left. */
     private suspend fun run(
         event: Event,
         lineage: Lineage,
         received: OccurrenceEvidence,
+        brought: Context?,
     ): Delivered {
         // A delivery proves the service that sent it and not which engine that is, so what it came from stays unknown.
         val from = if (evidence.raisedHere(received.id)) null else EventOrigin(null)
-        val handling = handling(event, lineage, received, occurring(event, received, from))
+        val handling = handling(event, lineage, received, brought ?: occurring(event, received, from))
         if (handling == null) {
             received.record(EvidenceStep.Dropped, EvidenceReasons.PUBLICATION_REPLACED)
             return PUBLICATION_CHANGED
+        }
+        if (event is TriggeredEvent<*> && brought != null) {
+            val step = Start(event, brought, repeat = 0)
+            val runs = withContext(handling.pin ?: EmptyCoroutineContext) { handling.emitter(lineage).thoseThatRun(listOf(step)) }
+            // It was looked at here and no other engine of the player would find otherwise.
+            if (runs.isEmpty()) return Delivered.Done
         }
         val report = Report(checkNotNull(delivery) { "Only a delivered event has a sender to report to." })
         val decision = decideOn(event, handling, report)
@@ -1047,13 +1059,7 @@ class EventRuntime(
         lineage: Lineage,
         report: Report? = null,
     ) = withContext(
-        ChainEmitter(
-            handling.published,
-            lineage.copy(causes = handling.evidence.asCause()),
-            handling.evidence,
-            handling.context,
-            handling.reader,
-        ) +
+        handling.emitter(lineage) +
             (handling.pin ?: EmptyCoroutineContext) + (report ?: EmptyCoroutineContext),
     ) {
         followUps(handling, decision, report)
@@ -1080,6 +1086,10 @@ class EventRuntime(
                 }
             }
     }
+
+    /** Where what runs for this occurrence emits, as the chain of [lineage]. */
+    private fun Handling.emitter(lineage: Lineage) =
+        ChainEmitter(published, lineage.copy(causes = evidence.asCause()), evidence, context, reader)
 
     /**
      * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
@@ -1170,7 +1180,10 @@ class EventRuntime(
                     @Suppress("UNCHECKED_CAST")
                     val context = leaving.context.arrivingAt(way.to, values as Map<String, Any?>)
                     val player = inputs.firstOrNull { it.name == PROTAGONIST }?.let { values[it.key] as? Protagonist }
-                    return@mapIndexedNotNull Arrival(way.to, context, player?.takeIf { it != subject.protagonist } ?: subject)
+                    return@mapIndexedNotNull player
+                        ?.takeIf { it != subject.protagonist }
+                        ?.let { Arrival(way.to, context, it, isAnother = true) }
+                        ?: Arrival(way.to, context, subject)
                 }
                 val link = ValueLocation.of(leaving.resource.resource.toSkir(), way.at)
                 val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
@@ -1182,6 +1195,7 @@ class EventRuntime(
 
         /**
          * Starts the entry of each of [arrivals] that [published] holds, that applies to its subject and whose condition is met.
+         * One for another player this engine does not hold goes to an engine that does, which asks those two itself.
          * An entry arrived at several times starts that many times, each rolling for itself, while a start equal to one from
          * another event in the same tick merges into it and rolls as that one does.
          */
@@ -1189,15 +1203,17 @@ class EventRuntime(
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
-            arrivals
-                .mapNotNull { arrival ->
+            val (elsewhere, here) =
+                arrivals.partition {
+                    it.isAnother && delivery != null &&
+                        holding.select(it.subject, lineage.claimsOf(it.subject))?.isEmpty() == true
+                }
+
+            fun List<Arrival>.starts() =
+                mapNotNull { arrival ->
                     val linked = published.entry(arrival.at)
                     if (linked == null) skipped(arrival.at.resource, EvidenceReasons.ENTRY_NOT_PUBLISHED, arrival.subject)
                     linked?.let { it to arrival }
-                }.filter { (linked, arrival) ->
-                    graph.await(AppliesTo(linked.id, arrival.subject)).also { applies ->
-                        if (!applies) skipped(linked.id.resource, EvidenceReasons.BOOK_DOES_NOT_APPLY, arrival.subject)
-                    }
                 }.map { (linked, arrival) ->
                     val context = arrival.context
                     val subject = arrival.subject
@@ -1207,11 +1223,25 @@ class EventRuntime(
                     repeats[linked.id] = repeat + 1
                     val carried = context.forNextStep().with(occurrence).with(seed.into(linked.id, repeat))
                     Start(TriggeredEvent(linked.id, linked.entry, subject), carried, repeat)
+                }
+            thoseThatRun(here.starts()).forEach { start(it.event, it.context, it.repeat, started, raised(it.event, started)) }
+            elsewhere.starts().forEach { step ->
+                val arriving = Arriving(step.context, published)
+                forward(step.event, step.event.identity, started, ranFor = emptySet(), raised(step.event, started), arriving)
+            }
+        }
+
+        /** Those of [starts] whose entry applies to its subject and has its condition met, which is asked on the engine that runs it. */
+        suspend fun thoseThatRun(starts: List<Start>): List<Start> =
+            starts
+                .filter { start ->
+                    graph.await(AppliesTo(start.event.resource, start.event.identity)).also { applies ->
+                        if (!applies) skipped(start.event.resource.resource, EvidenceReasons.BOOK_DOES_NOT_APPLY, start.event.identity)
+                    }
                 }.whoseConditionIsMet(EvidenceReasons.CONDITION_NOT_MET) { start ->
                     val entry = Triggered(start.event, start.context, reader)
                     Condition(entry, TriggerableFields.condition.path, start.event.resource.resource)
-                }.forEach { start(it.event, it.context, it.repeat, started, raised(it.event, started)) }
-        }
+                }
 
         /**
          * Those of these whose [condition] is met, all read at one moment. The others are recorded with [reason]. One that
@@ -1267,10 +1297,12 @@ class EventRuntime(
         val at: ResourceIdentity<Entry>,
         val context: Context,
         val subject: Identity,
+        /** Whether the link brings the chain to another player than the one it ran for. */
+        val isAnother: Boolean = false,
     )
 
     /** An entry about to start, with what it starts with. */
-    private class Start(
+    internal class Start(
         val event: TriggeredEvent<*>,
         val context: Context,
         val repeat: Int,

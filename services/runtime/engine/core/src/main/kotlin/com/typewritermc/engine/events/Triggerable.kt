@@ -187,7 +187,10 @@ suspend fun Triggered<Changing>.complete(
 suspend fun Triggered<Refusable>.refuse(
     message: String,
     vararg outputs: Supplied<*>,
-) = producing(outputs.asList()).divert(Refusal(message, RefusalStage.Action), outputs.asList())
+) {
+    val step = producing(outputs.asList())
+    step.divert(Refusal(message, RefusalStage.Action), step.given)
+}
 
 private suspend fun <E> Values<E>.goOn() where E : Linking, E : Changing {
     checkGiven(TRIGGERS)
@@ -200,7 +203,7 @@ private suspend fun Values<Changing>.change(
 ) {
     // Refused changes go on through the refused links, so what those promise has to be here before anything changes.
     ways(refused())
-    chain().published.chains?.requireGiven(resource, REFUSED, passedOn() + refusalOutput.of(Refusal("", RefusalStage.Changes)))
+    chain().published.chains?.requireGiven(resource, REFUSED, passedOn() + (refusalOutput.name to Refusal("", RefusalStage.Changes)))
     val operation = changes()
     advance(if (operation == Changes.NONE) Committed else operation.attempt(), next, pick)
 }
@@ -216,10 +219,10 @@ private suspend fun Values<Refusable>.advance(
 /** Goes on through the refused links with [refusal] and [outputs], or tells the player when there are none. */
 private suspend fun Values<Refusable>.divert(
     refusal: Refusal,
-    outputs: List<Supplied<*>>,
+    outputs: Map<String, Any>,
 ) {
     val chain = chain()
-    val given = outputs + refusalOutput.of(refusal)
+    val given = outputs + (refusalOutput.name to refusal)
     chain.published.chains?.requireGiven(resource, REFUSED, given)
     chain.refused(resource, refusal.stage, subject)
     val alternatives = ways(refused())
@@ -234,15 +237,10 @@ private val TRIGGERS = Linking::triggers.name
 private val REFUSED = Refusable::refused.name
 
 /** What this entry gave on this visit. */
-private val Values<*>.given: List<Supplied<*>>
-    get() =
-        context.outputs[resource]
-            .orEmpty()
-            .values
-            .toList()
+private val Values<*>.given: Map<String, Any> get() = context.outputs[resource].orEmpty()
 
 /** What this entry gave that its refused links declare. An action that was done can give more than a refusal passes on. */
-private suspend fun Values<Refusable>.passedOn(): List<Supplied<*>> = chain().published.chains?.passedOn(resource, REFUSED, given) ?: given
+private suspend fun Values<Refusable>.passedOn(): Map<String, Any> = chain().published.chains?.passedOn(resource, REFUSED, given) ?: given
 
 private suspend fun Values<*>.checkGiven(field: String) {
     chain().published.chains?.requireGiven(resource, field, given)

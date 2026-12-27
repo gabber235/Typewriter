@@ -71,6 +71,7 @@ import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.event.ClaimedSession
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
+import skirout.editor.v1.event.DeliveredContent
 import skirout.editor.v1.event.EventDelivery
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
@@ -626,7 +627,7 @@ val DeliveryTest by testSuite {
                 .id
         val base =
             delivery(holder, player.toWire()).copy(
-                event = DeliveryEngine.CODEC.encode(Said(player.protagonist, "hello")),
+                content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(player.protagonist, "hello"))),
                 claims = listOf(ClaimedSession(session = player.toWire(), claim = claim)),
             )
         val large = "x".repeat(200_000)
@@ -710,7 +711,7 @@ val DeliveryTest by testSuite {
                 .id
         val delivery =
             delivery(holder, session.toWire()).copy(
-                event = DeliveryEngine.CODEC.encode(Said(session.protagonist, "hello")),
+                content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(session.protagonist, "hello"))),
                 claims = listOf(ClaimedSession(session = session.toWire(), claim = claim)),
                 origin = session.toWire(),
             )
@@ -990,7 +991,7 @@ val DeliveryTest by testSuite {
                 .id
         val said = { message: String ->
             delivery(holder, session.toWire()).copy(
-                event = DeliveryEngine.CODEC.encode(Said(session.protagonist, message)),
+                content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(session.protagonist, message))),
                 claims = listOf(ClaimedSession(session = session.toWire(), claim = claim)),
             )
         }
@@ -1077,7 +1078,7 @@ private fun delivery(
         occurrence = "occurrence",
         sender = "sender",
         origin = null,
-        event = DeliveryEngine.CODEC.encode(Said(protagonist("alex"), "hello")),
+        content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(Said(protagonist("alex"), "hello"))),
         destinations = listOf(WireEngineId(value = holder.engine.id.value)),
         activation = holder.engine.activation,
         claims = listOf(ClaimedSession(session = session, claim = "claim")),

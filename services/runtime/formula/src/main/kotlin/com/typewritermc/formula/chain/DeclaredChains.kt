@@ -38,11 +38,17 @@ class DeclaredChains(
     fun outputs(
         type: CheckedType,
         field: String,
+    ): Set<DeclaredOutput> = outputs(type) { it == field }
+
+    /** What the links of a resource of [type] supply, whichever of its [fields] they are in. */
+    fun outputs(
+        type: CheckedType,
+        fields: (String) -> Boolean = { true },
     ): Set<DeclaredOutput> {
         val applications = listOfNotNull(type.use.named) + type.schema.ancestors
         return applications.distinct().flatMapTo(linkedSetOf()) { applied ->
             declarations.links
-                .filter { it.definition == applied.definition && it.field == field }
+                .filter { it.definition == applied.definition && fields(it.field) }
                 .flatMap { it.outputs }
                 .map { DeclaredOutput(it.name, it.type.appliedIn(applied)) }
         }

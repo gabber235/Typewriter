@@ -1,6 +1,7 @@
 package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
+import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.Lineage
 import com.typewritermc.engine.session.testing.HarnessEngine
 import com.typewritermc.engine.session.testing.SessionHarness
@@ -24,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import skirout.editor.v1.event.DeliverEventRequest
 import skirout.editor.v1.event.DeliverEventResponse
+import skirout.editor.v1.event.DeliveredContent
 import skirout.editor.v1.event.EventDelivery
 import java.time.Clock
 import java.util.concurrent.CountDownLatch
@@ -41,6 +43,8 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
             val admitted = mutableListOf<Event>()
             val target =
                 object : EventTarget {
+                    override val published = EngineContent.EMPTY
+
                     override fun subjectOf(event: Event): Identity {
                         checking.complete(Unit)
                         go.await()
@@ -79,7 +83,7 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                             occurrence = "occurrence",
                             sender = "sender",
                             origin = null,
-                            event = DeliveryEngine.CODEC.encode(event),
+                            content = DeliveredContent.EventWrapper(DeliveryEngine.CODEC.encode(event)),
                             destinations = listOf(WireEngineId(value = engine.id.value)),
                             activation = engine.activation,
                             claims = emptyList(),

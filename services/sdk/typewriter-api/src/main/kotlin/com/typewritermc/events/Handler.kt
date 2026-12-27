@@ -242,7 +242,7 @@ data class Supplied<T : Any>(
 class Context private constructor(
     private val records: Map<KClass<*>, Any>,
     /** What each entry the chain passed produced on its latest visit, by the name of the output. */
-    val outputs: Map<ResourceIdentity<*>, Map<String, Supplied<*>>>,
+    val outputs: Map<ResourceIdentity<*>, Map<String, Any>>,
     /** What the link the chain last took into each entry filled in, by the id of the input. One left empty is absent. */
     val filled: Map<ResourceIdentity<*>, Map<String, Any>>,
     /** What this step alone is given, by name, so two of one type stay apart. A null is a given input without a value. */
@@ -262,10 +262,16 @@ class Context private constructor(
         producer: ResourceIdentity<*>,
         supplied: List<Supplied<*>>,
     ): Context {
-        val named = supplied.associateBy { it.output.name }
+        val named = supplied.associate { it.output.name to it.value }
         require(named.size == supplied.size) { "${producer.resource.value} gives one output twice: ${supplied.map { it.output.name }}." }
-        return Context(records, if (named.isEmpty()) outputs - producer else outputs + (producer to named), filled, inputs)
+        return producing(producer, named)
     }
+
+    /** As the other [producing], with each value under the name of its output. */
+    fun producing(
+        producer: ResourceIdentity<*>,
+        values: Map<String, Any>,
+    ): Context = Context(records, if (values.isEmpty()) outputs - producer else outputs + (producer to values), filled, inputs)
 
     /** This context on arrival at [entry] over a link that filled in exactly [values], in place of those of an earlier visit. */
     fun arrivingAt(
@@ -281,7 +287,7 @@ class Context private constructor(
     fun <T : Any> output(
         producer: ResourceIdentity<*>,
         output: Output<T>,
-    ): T? = outputs[producer]?.get(output.name)?.takeIf { it.output == output }?.value as T?
+    ): T? = outputs[producer]?.get(output.name)?.takeIf { (output.type.classifier as? KClass<*>)?.isInstance(it) == true } as T?
 
     /** What the next step receives: all of this but the inputs, which were for this step alone. */
     fun forNextStep(): Context = if (inputs.isEmpty()) this else Context(records, outputs, filled, emptyMap())
