@@ -40,14 +40,15 @@ final class HoldClock {
 
   final AnimationController progress;
   bool _gripped = false;
-  Set<PhysicalKeyboardKey> _keys = const {};
+  HeldPress? _keys;
+  VoidCallback _onReleased = () {};
 
   /// Whether the button is being held and has not acted yet.
   bool get gripped => _gripped;
 
   /// Whether keys hold the button, also after it acted. Their repeats must not
   /// begin the next hold.
-  bool get heldByKeys => _keys.isNotEmpty;
+  bool get heldByKeys => _keys != null;
 
   void grip() {
     _gripped = true;
@@ -57,10 +58,21 @@ final class HoldClock {
   /// Holds for as long as the keys that are down now stay down. Returns false
   /// without any, such as when a phone's keyboard sent the press.
   bool gripKeys() {
-    _keys = {...HardwareKeyboard.instance.physicalKeysPressed};
-    if (_keys.isEmpty) return false;
+    _forgetKeys();
+    _keys = HeldPress.now(
+      onReleased: () {
+        _forgetKeys();
+        _onReleased();
+      },
+    );
+    if (_keys == null) return false;
     grip();
     return true;
+  }
+
+  void _forgetKeys() {
+    _keys?.dispose();
+    _keys = null;
   }
 
   void letGo() {
@@ -83,7 +95,7 @@ HoldClock useHoldClock(
   );
   final clock = useMemoized(() => HoldClock._(progress), [progress]);
   final held = useRef(onHeld)..value = onHeld;
-  final letGo = useRef(onLetGo)..value = onLetGo;
+  clock._onReleased = onLetGo;
   useEffect(() {
     void finish(AnimationStatus status) {
       if (status != AnimationStatus.completed || !clock._gripped) return;
@@ -92,26 +104,17 @@ HoldClock useHoldClock(
       held.value();
     }
 
-    bool follow(KeyEvent event) {
-      if (event is KeyUpEvent && clock._keys.contains(event.physicalKey)) {
-        clock._keys = const {};
-        letGo.value();
-      }
-      return false;
-    }
-
     progress.addStatusListener(finish);
-    HardwareKeyboard.instance.addHandler(follow);
     return () {
       progress.removeStatusListener(finish);
-      HardwareKeyboard.instance.removeHandler(follow);
+      clock._forgetKeys();
     };
   }, [clock]);
   // Another window may take the release of the key or the pointer.
   useOnAppLifecycleStateChange((_, state) {
     if (state == AppLifecycleState.resumed) return;
-    clock._keys = const {};
-    letGo.value();
+    clock._forgetKeys();
+    onLetGo();
   });
   return clock;
 }
