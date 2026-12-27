@@ -13,6 +13,7 @@ class CalendarCell extends StatelessWidget {
     this.semanticLabel,
     this.quiet = false,
     this.today = false,
+    this.typed,
     super.key,
   });
 
@@ -29,6 +30,10 @@ class CalendarCell extends StatelessWidget {
   /// Marks the present day.
   final bool today;
 
+  /// How many of its first letters a person typed. Zero when they typed
+  /// something else, and null when they are not typing.
+  final int? typed;
+
   /// Picks it, or null when it cannot be picked.
   final VoidCallback? onPressed;
 
@@ -40,6 +45,11 @@ class CalendarCell extends StatelessWidget {
         : quiet
         ? colors.contentSecondary.withValues(alpha: 0.6)
         : colors.contentPrimary;
+    final typed = this.typed ?? 0;
+    final faded = this.typed == 0;
+    final marked = selected
+        ? colors.onBrand
+        : colors.brand.readableOn(colors.surfaceRaised);
     return Semantics(
       button: true,
       selected: selected,
@@ -71,10 +81,23 @@ class CalendarCell extends StatelessWidget {
                       ? Duration.zero
                       : const Duration(milliseconds: 160),
                   style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                    color: ink,
+                    color: faded || typed > 0
+                        ? ink.withValues(alpha: ink.a * (faded ? 0.3 : 0.65))
+                        : ink,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  child: Text(label, maxLines: 1),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: label.substring(0, typed),
+                          style: TextStyle(color: marked),
+                        ),
+                        TextSpan(text: label.substring(typed)),
+                      ],
+                    ),
+                    maxLines: 1,
+                  ),
                 ),
               ),
             ),

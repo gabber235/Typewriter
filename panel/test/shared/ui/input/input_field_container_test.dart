@@ -78,27 +78,27 @@ void main() {
     });
   });
 
-  testWidgets("going into a line selects it, and a longer text keeps its "
-      "cursor", (tester) async {
-    final line = TextEditingController(text: "Harbor");
-    final story = TextEditingController(text: "Once\nupon a time");
+  testWidgets("going into a field selects its text only where it asks for "
+      "that", (tester) async {
+    final line = TextEditingController(text: "30");
+    final story = TextEditingController(text: "Harbor");
     addTearDown(line.dispose);
     addTearDown(story.dispose);
     final panel = await tester.showComponent(
       Column(
         children: [
-          EditorTextField(controller: line, semanticLabel: "Town"),
           EditorTextField(
-            controller: story,
-            semanticLabel: "Story",
-            singleLine: false,
+            controller: line,
+            semanticLabel: "Delay",
+            selectAllOnFocus: true,
           ),
+          EditorTextField(controller: story, semanticLabel: "Town"),
         ],
       ),
     );
     await panel.press(LogicalKeyboardKey.tab);
     await panel.press(LogicalKeyboardKey.enter);
-    expect(line.selection.textInside(line.text), "Harbor");
+    expect(line.selection.textInside(line.text), "30");
 
     await panel.press(LogicalKeyboardKey.escape);
     await panel.press(LogicalKeyboardKey.tab);
@@ -163,11 +163,11 @@ void main() {
         ),
       ),
     );
-    final both = find.textContaining("Baker, Guard", findRichText: true);
+    final both = find.text("Baker, Guard");
     expect(both, findsNothing);
     await panel.press(LogicalKeyboardKey.tab);
     expect(both, findsOne);
-    expect(find.textContaining("Empty", findRichText: true), findsOne);
+    expect(find.text("Empty"), findsOne);
     await panel.press(LogicalKeyboardKey.enter);
     expect(both, findsOne, reason: "they matter most while typing");
     await panel.press(LogicalKeyboardKey.escape);

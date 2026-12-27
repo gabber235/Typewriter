@@ -1,7 +1,8 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The label of a button. A changed label is typed: letters the old and new
-/// text share stay, and only the rest is erased and typed again.
+/// text share stay, and only the rest is erased and typed again. A label that
+/// is not [typed] changes at once, since a value may change faster than that.
 ///
 /// The width does not follow the typing. It goes straight to what the new text
 /// needs, so whatever stands beside the button moves once and one way.
@@ -11,11 +12,14 @@ class ButtonLabel extends HookWidget {
     required this.style,
     required this.rippling,
     this.rippleAfter = 0,
+    this.typed = true,
     super.key,
   });
 
   final String text;
   final TextStyle style;
+
+  final bool typed;
 
   /// Whether a wave runs through the letters.
   final bool rippling;
@@ -27,7 +31,7 @@ class ButtonLabel extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
+    final still = !typed || MediaQuery.disableAnimationsOf(context);
     // An animation and not a timer, so it stops with everything else that moves.
     final typing = useAnimationController();
     final before = useRef(text);

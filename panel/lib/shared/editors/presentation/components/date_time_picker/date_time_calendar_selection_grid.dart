@@ -9,6 +9,7 @@ class DateTimeCalendarSelectionGrid extends StatefulWidget {
   const DateTimeCalendarSelectionGrid({
     required this.label,
     required this.nameOf,
+    required this.find,
     required this.selected,
     required this.looking,
     required this.highest,
@@ -25,6 +26,10 @@ class DateTimeCalendarSelectionGrid extends StatefulWidget {
 
   final String label;
   final String Function(int number) nameOf;
+
+  /// Finds the choice nearest to [looking] that a person means with what they
+  /// typed so far, or null when nothing is called so.
+  final int? Function(String typed) find;
   final int selected;
 
   /// The choice a person is at, which [onLook] moves.
@@ -56,6 +61,19 @@ class _DateTimeCalendarSelectionGridState
   /// The first row in view. It starts with earlier ones above, so it is clear
   /// that there are more.
   late int _first = _inside(widget.looking ~/ widget.columns - 1);
+
+  /// What a person typed so far.
+  var _typed = "";
+
+  bool _type(String typed) {
+    final found = typed.isEmpty ? _looking : widget.find(typed);
+    if (found == null || found < widget.lowest || found > widget.highest) {
+      return false;
+    }
+    setState(() => _typed = typed);
+    if (found != _looking) _lookAt(found);
+    return true;
+  }
 
   int get _page => _rows * widget.columns;
 
@@ -102,8 +120,17 @@ class _DateTimeCalendarSelectionGridState
     if (number < widget.lowest || number > widget.highest) {
       return const SizedBox.shrink();
     }
+    final name = widget.nameOf(number);
     return CalendarCell(
-      label: widget.nameOf(number),
+      label: name,
+      typed: _typed.isEmpty
+          ? null
+          : name.toLowerCase().startsWith(_typed)
+          ? _typed.length
+          // A month typed as its number has no letters to mark.
+          : number == _looking
+          ? null
+          : 0,
       selected: number == widget.selected,
       focused: focused && number == _looking,
       onPressed: () => widget.onSelected(number),
@@ -116,6 +143,7 @@ class _DateTimeCalendarSelectionGridState
     onMove: _move,
     onActivate: () => widget.onSelected(_looking),
     onLeave: widget.onLeave,
+    onTyped: _type,
     shortcuts: [
       for (final (command, number) in [
         (FieldCommands.first, () => _first * widget.columns),
@@ -137,7 +165,8 @@ class _DateTimeCalendarSelectionGridState
       focused: focus != BlockFocus.away,
       label: widget.label,
       value: widget.nameOf(_looking),
-      hint: "Use the direction keys to move and Enter to select",
+      hint:
+          "Use the direction keys to move, or type a name, and Enter to select",
       child: SlidingRows(
         first: _first,
         shown: _rows,

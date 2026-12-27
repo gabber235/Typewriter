@@ -176,4 +176,26 @@ void main() {
       expect(ended, [8]);
     });
   });
+
+  testWidgets("the words of a chip rise once and stay there", (tester) async {
+    await tester.showComponent(
+      Center(
+        child: ToggleChip(label: "Writer", selected: true, onChanged: (_) {}),
+      ),
+    );
+    final words = find.text("Writer");
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    var last = tester.getTopLeft(words).dy;
+    final rest = last;
+    await mouse.moveTo(tester.getCenter(words));
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      final now = tester.getTopLeft(words).dy;
+      expect(now, lessThanOrEqualTo(last + 0.01));
+      last = now;
+    }
+    expect(last, closeTo(rest - 2.5, 0.05));
+    await mouse.removePointer();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

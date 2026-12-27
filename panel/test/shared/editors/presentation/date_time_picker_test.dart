@@ -171,6 +171,117 @@ void main() {
     expect(panel.shows("Friday, May 12, 2073"), isTrue);
   });
 
+  group("typing goes straight to", () {
+    Future<void> type(WidgetTester tester, String text) async {
+      for (final letter in text.split("")) {
+        await tester.sendKeyEvent(
+          LogicalKeyboardKey(letter.codeUnitAt(0)),
+          character: letter,
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets("a day", (tester) async {
+      final (panel, value) = await tester.showDateTimeField();
+      await panel.tapOn(find.tooltip("Open picker"));
+      await type(tester, "15");
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(value().day, 15);
+      await tester.pump();
+
+      await type(tester, "9");
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(value().day, 9, reason: "no month has a day 159");
+
+      await type(tester, "3");
+      await tester.pump(const Duration(seconds: 2));
+      await type(tester, "1");
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(value().day, 1, reason: "a pause begins a new number");
+      await panel.settle();
+    });
+
+    for (final (typed, date) in const [
+      ("m", "Tuesday, March 12, 2024"),
+      ("may", "Sunday, May 12, 2024"),
+      ("ap", "Friday, April 12, 2024"),
+      ("aug", "Monday, August 12, 2024"),
+      ("ju", "Wednesday, June 12, 2024"),
+      ("jul", "Friday, July 12, 2024"),
+      ("12", "Thursday, December 12, 2024"),
+      // These letters move, so they begin no name on their own.
+      ("j", "Tuesday, November 12, 2024"),
+      ("fj", "Sunday, May 12, 2024"),
+    ]) {
+      testWidgets("a month with $typed", (tester) async {
+        final (panel, _) = await tester.showDateTimeField();
+        await panel.tapOn(find.tooltip("Open picker"));
+        await panel.tapOn(panel.labeled("August"));
+        await type(tester, typed);
+        await panel.press(LogicalKeyboardKey.enter);
+        expect(panel.shows(date), isTrue);
+        await panel.settle();
+      });
+    }
+
+    testWidgets(
+      "a month of the same year when its first letter moved past it",
+      (tester) async {
+        final (panel, _) = await tester.showDateTimeField();
+        await panel.tapOn(find.tooltip("Open picker"));
+        await panel.tapOn(panel.labeled("August"));
+        await type(tester, "nov");
+        await tester.pump(const Duration(seconds: 2));
+        await type(tester, "ju");
+        await panel.press(LogicalKeyboardKey.enter);
+        expect(panel.shows("Wednesday, June 12, 2024"), isTrue);
+        await panel.settle();
+      },
+    );
+
+    for (final (typed, year) in const [
+      ("2031", "2031"),
+      ("19", "1999"),
+      ("20", "2024"),
+    ]) {
+      testWidgets("a year with $typed", (tester) async {
+        final (panel, _) = await tester.showDateTimeField();
+        await panel.tapOn(find.tooltip("Open picker"));
+        await panel.tapOn(panel.labeled("2024"));
+        await type(tester, typed);
+        expect(panel.labeled(year), findsWidgets);
+        await panel.press(LogicalKeyboardKey.enter);
+        expect(find.bySemanticsLabel(RegExp("August 12, $year")), findsWidgets);
+        await panel.settle();
+      });
+    }
+
+    testWidgets("nothing once a person takes it back", (tester) async {
+      final (panel, _) = await tester.showDateTimeField();
+      await panel.tapOn(find.tooltip("Open picker"));
+      await panel.tapOn(panel.labeled("August"));
+      await type(tester, "a");
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(panel.shows("Choose month"), isTrue, reason: "only the typing");
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(panel.shows("Choose month"), isFalse);
+      expect(panel.shows("Monday, August 12, 2024"), isTrue);
+    });
+  });
+
+  testWidgets("the month and year change at once, however fast", (
+    tester,
+  ) async {
+    final (panel, _) = await tester.showDateTimeField();
+    await panel.tapOn(find.tooltip("Open picker"));
+    await tester.tap(find.tooltip("Next month"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text("September"), findsOne);
+    await panel.settle();
+  });
+
   testWidgets("scrolling brings up other years without choosing one", (
     tester,
   ) async {

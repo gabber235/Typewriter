@@ -9,6 +9,7 @@ import "package:widgetbook_workspace/support/story.dart";
 ///
 /// Each part works with every other. The arrows only stand on a field and
 /// Enter goes in. Once someone types, Tab carries the typing on to the next.
+/// Going into a number selects it, since people replace it as a whole.
 @widgetbook.UseCase(
   name: "Text field",
   type: EditorTextField,
@@ -191,6 +192,7 @@ class _Seconds extends StatelessWidget {
     name: label.toLowerCase(),
     icon: Ic.round_timer,
     keyboardType: TextInputType.number,
+    selectAllOnFocus: true,
     look: FieldLook(unit: "seconds", differing: differing),
     serialize: (text) {
       final seconds = int.tryParse(text.trim());

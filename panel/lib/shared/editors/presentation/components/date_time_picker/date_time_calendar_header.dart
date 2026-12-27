@@ -57,11 +57,17 @@ class DateTimeCalendarHeader extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Flexible(
-                child: _PickerButton(
-                  key: const ValueKey("date_time_month_picker"),
-                  label: calendarMonthNames[visibleMonth.month - 1],
-                  selected: view == DateTimeCalendarView.months,
-                  onPressed: onMonthPickerRequested,
+                // Wide enough for the longest name, so nothing beside it moves.
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: MediaQuery.textScalerOf(context).scale(126),
+                  ),
+                  child: _PickerButton(
+                    key: const ValueKey("date_time_month_picker"),
+                    label: calendarMonthNames[visibleMonth.month - 1],
+                    selected: view == DateTimeCalendarView.months,
+                    onPressed: onMonthPickerRequested,
+                  ),
                 ),
               ),
               SizedBox(width: context.spacing.space1),

@@ -44,6 +44,9 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
   /// choice yet.
   DateTime? _looking;
 
+  /// The day a person typed so far.
+  var _typed = "";
+
   /// Whether a person came back from choosing a month or a year, and so goes on
   /// with the days.
   var _returned = false;
@@ -131,6 +134,39 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
   void _goToDay(int day) =>
       _focus(DateTime.utc(_focusedDate.year, _focusedDate.month, day));
 
+  bool _typeDay(String typed) {
+    final day = int.tryParse(typed);
+    final days = daysInMonth(_focusedDate.year, _focusedDate.month);
+    if (typed.isNotEmpty && (day == null || day < 1 || day > days)) {
+      return false;
+    }
+    setState(() => _typed = typed);
+    if (day != null) _goToDay(day);
+    return true;
+  }
+
+  /// The month of the year in view with that name or number. Several begin with
+  /// the same letters, so the first of them.
+  int? _findMonth(String typed) {
+    final number = int.tryParse(typed);
+    final month = number == null
+        ? calendarMonthNames.indexWhere(
+            (name) => name.toLowerCase().startsWith(typed),
+          )
+        : number - 1;
+    if (month < 0 || month >= _months) return null;
+    return _numberOf(DateTime.utc((_looking ?? _visibleMonth).year, month + 1));
+  }
+
+  /// The year nearest to the one in view that begins with those digits.
+  int? _findYear(String typed) {
+    final digits = int.tryParse(typed);
+    if (digits == null || digits == 0 || typed.length > 4) return null;
+    final open = pow(10, 4 - typed.length).toInt();
+    final year = (_looking ?? _visibleMonth).year;
+    return year.clamp(digits * open, digits * open + open - 1) - 1;
+  }
+
   void _pick(DateTime date) {
     if (widget.enabled && (widget.selectableDate?.call(date) ?? true)) {
       widget.onChanged(date);
@@ -173,6 +209,7 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
   Widget _buildMonths() => DateTimeCalendarSelectionGrid(
     label: "Choose month",
     nameOf: (number) => calendarMonthNames[number % _months],
+    find: _findMonth,
     selected: _numberOf(_visibleMonth),
     looking: _numberOf(_looking ?? _visibleMonth),
     lowest: _numberOf(_earliest),
@@ -193,6 +230,7 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
   Widget _buildYears() => DateTimeCalendarSelectionGrid(
     label: "Choose year",
     nameOf: (number) => "${number + 1}",
+    find: _findYear,
     selected: _visibleMonth.year - 1,
     looking: (_looking ?? _visibleMonth).year - 1,
     highest: _latest.year - 1,
@@ -233,6 +271,7 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
           entersAtOnce: _returned,
           onMove: _move,
           onActivate: () => _pick(_focusedDate),
+          onTyped: _typeDay,
           shortcuts: [
             for (final (command, move) in [
               (FieldCommands.first, () => _goToDay(1)),
@@ -264,7 +303,8 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
             label: "Calendar date",
             value: _focusedDate.semanticCalendarLabel,
             hint: widget.enabled
-                ? "Press Enter to go through the days and again to select one"
+                ? "Type a day, or press Enter to go through them and again to "
+                      "select one"
                 : "Press Enter to look through the days",
             child: SlidingRows(
               // The very first day was a Monday, so weeks count from there.
@@ -299,12 +339,19 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
   }) {
     final selectable =
         widget.enabled && (widget.selectableDate?.call(date) ?? true);
+    final here = date.month == _visibleMonth.month;
+    final day = "${date.day}";
     return CalendarCell(
-      label: "${date.day}",
+      label: day,
+      typed: _typed.isEmpty
+          ? null
+          : here && day.startsWith(_typed)
+          ? _typed.length
+          : 0,
       semanticLabel: date.semanticCalendarLabel,
       selected: date.hasSameCalendarDate(widget.value),
       focused: focused && date.hasSameCalendarDate(_focusedDate),
-      quiet: date.month != _visibleMonth.month,
+      quiet: !here,
       today: date.hasSameCalendarDate(DateTime.now()),
       onPressed: selectable
           ? () {

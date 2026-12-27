@@ -224,7 +224,7 @@ class _Buttons extends HookWidget {
               ),
             ],
           ),
-          _Dialog(onPressed: onPressed),
+          _Book(onPressed: onPressed),
         ],
       ),
     );
@@ -257,8 +257,8 @@ class _Group extends StatelessWidget {
   );
 }
 
-class _Dialog extends StatelessWidget {
-  const _Dialog({required this.onPressed});
+class _Book extends StatelessWidget {
+  const _Book({required this.onPressed});
 
   final Future<void> Function()? onPressed;
 
@@ -275,18 +275,18 @@ class _Dialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "Delete The Lost Village?",
+              "The Lost Village",
               style: Theme.of(context).textTheme.titleLarge,
             ),
             SizedBox(height: context.spacing.space2),
-            const Text("Its three pages go with it."),
+            const Text("A book with three pages"),
             SizedBox(height: context.spacing.space6),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               spacing: context.spacing.space2,
               children: [
                 Button(
-                  label: "Keep it",
+                  label: "Close",
                   strength: ButtonStrength.plain,
                   onPressed: onPressed,
                 ),
@@ -296,6 +296,7 @@ class _Dialog extends StatelessWidget {
                   icon: const Icon(Icons.delete_rounded),
                   color: context.colors.danger,
                   strength: ButtonStrength.solid,
+                  hold: const ButtonHold.heavy("Its three pages go with it."),
                   onPressed: onPressed,
                 ),
               ],

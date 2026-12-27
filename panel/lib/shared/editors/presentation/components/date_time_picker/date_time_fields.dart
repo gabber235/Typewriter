@@ -243,6 +243,7 @@ class _TimeNumberField extends HookWidget {
             inputFieldController: inputFieldController,
             name: label.toLowerCase(),
             readOnly: !enabled,
+            selectAllOnFocus: true,
             deserialize: (value) => value.toString().padLeft(2, "0"),
             serialize: (draft) {
               final parsed = int.tryParse(draft);

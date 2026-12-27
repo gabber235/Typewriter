@@ -62,7 +62,8 @@ enum HoldWeight {
   final double sink;
   final double squeeze;
 
-  static const _locks = 3;
+  /// How many times something slams shut on the way.
+  int get locks => this == permanent ? 3 : 1;
 
   /// The part of the time for one lock after which it has slammed shut.
   static const _slam = 0.8;
@@ -76,9 +77,9 @@ enum HoldWeight {
       case heavy:
         return lerpDouble(passed, Curves.easeOutCubic.transform(passed), 0.35)!;
       case permanent:
-        final lock = min(_locks - 1, (passed * _locks).floor());
-        final along = min(1.0, (passed * _locks - lock) / _slam);
-        return (lock + 0.35 * along + 0.65 * pow(along, 4)) / _locks;
+        final lock = min(locks - 1, (passed * locks).floor());
+        final along = min(1.0, (passed * locks - lock) / _slam);
+        return (lock + 0.35 * along + 0.65 * pow(along, 4)) / locks;
     }
   }
 
@@ -96,8 +97,7 @@ enum HoldWeight {
         final shut = shutAt(passed);
         final since = shut == 0
             ? 1.0
-            : seconds -
-                  (shut - 1 + _slam) / _locks * time.inMilliseconds / 1000;
+            : seconds - (shut - 1 + _slam) / locks * time.inMilliseconds / 1000;
         final jolt =
             sin(since * 2 * pi * 12) * exp(-since * 14) * (2.5 + 1.5 * shut);
         final rumble = sin(seconds * 2 * pi * 15) * 1.1 * passed * passed;
@@ -106,9 +106,8 @@ enum HoldWeight {
   }
 
   /// How many locks have slammed shut by then.
-  int shutAt(double passed) => this == permanent
-      ? min(_locks, (passed * _locks + 1 - _slam).floor())
-      : 0;
+  int shutAt(double passed) =>
+      this == permanent ? min(locks, (passed * locks + 1 - _slam).floor()) : 0;
 }
 
 /// How far a person has held a button.
@@ -269,13 +268,15 @@ class HoldDetector extends StatelessWidget {
 
 /// Says at a [Button] what holding it does, for as long as [shown].
 ///
-/// The words fill along with the button, which a finger covers.
+/// The words fill along with the button, which a finger covers. They never
+/// move, however hard the button shakes: this is what a person reads.
 class HoldHint extends StatelessWidget {
   const HoldHint({
     required this.hold,
     required this.label,
     required this.color,
     required this.progress,
+    required this.spent,
     required this.shown,
     required this.child,
     super.key,
@@ -285,17 +286,23 @@ class HoldHint extends StatelessWidget {
   final String label;
   final Color color;
   final Animation<double> progress;
+
+  /// Above zero just after the button acted. The words stay full as they leave.
+  final Animation<double> spent;
   final bool shown;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => PointingPortal(
     shown: shown,
-    card: _HoldWords(
-      hold: hold,
-      label: label,
-      color: color,
-      progress: progress,
+    card: AnimatedBuilder(
+      animation: Listenable.merge([progress, spent]),
+      builder: (context, _) => _HoldWords(
+        hold: hold,
+        label: label,
+        color: color,
+        filled: spent.value > 0 ? 1 : hold.weight.filled(progress.value),
+      ),
     ),
     child: child,
   );
@@ -306,56 +313,146 @@ class _HoldWords extends StatelessWidget {
     required this.hold,
     required this.label,
     required this.color,
-    required this.progress,
+    required this.filled,
   });
 
   final ButtonHold hold;
   final String label;
   final Color color;
-  final Animation<double> progress;
+  final double filled;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final texts = Theme.of(context).textTheme;
-    final filled = color.readableOn(colors.surfaceEmphasized);
-    final style = texts.labelLarge!.copyWith(color: colors.contentPrimary);
+    final ink = color.readableOn(colors.surfaceEmphasized);
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.space3,
-        vertical: context.spacing.space2,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.space1,
-        children: [
-          AnimatedBuilder(
-            animation: progress,
-            builder: (context, _) {
-              final letters = ButtonHold.ask(label).characters;
-              final full = hold.weight.filled(progress.value);
-              final done = (letters.length * full).ceil();
-              return Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: letters.take(done).string,
-                      style: style.copyWith(color: filled),
-                    ),
-                    TextSpan(text: letters.skip(done).string),
-                  ],
-                ),
-                style: style,
-              );
-            },
-          ),
-          Text(
-            hold.outcome,
-            style: texts.bodySmall!.copyWith(color: colors.contentSecondary),
-          ),
-        ],
+      padding: EdgeInsets.all(context.spacing.space3),
+      child: IntrinsicWidth(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _SweptText(
+              ButtonHold.ask(label),
+              style: texts.labelLarge!,
+              from: colors.contentPrimary,
+              to: ink,
+              filled: filled,
+            ),
+            SizedBox(height: context.spacing.space1),
+            // What is lost gets clearer the closer it comes.
+            _SweptText(
+              hold.outcome,
+              style: texts.bodySmall!,
+              from: colors.contentSecondary,
+              to: colors.contentPrimary,
+              filled: filled,
+            ),
+            SizedBox(height: context.spacing.space3),
+            CustomPaint(
+              size: const Size.fromHeight(4),
+              painter: _LocksPainter(
+                locks: hold.weight.locks,
+                filled: filled,
+                color: ink,
+                rail: colors.contentPrimary.withValues(alpha: 0.14),
+                direction: Directionality.of(context),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// A text that takes on another color from its start. Only the color changes,
+/// so no letter ever moves.
+class _SweptText extends StatelessWidget {
+  const _SweptText(
+    this.text, {
+    required this.style,
+    required this.from,
+    required this.to,
+    required this.filled,
+  });
+
+  final String text;
+  final TextStyle style;
+  final Color from;
+  final Color to;
+  final double filled;
+
+  /// How soft the edge between the two colors is.
+  static const _edge = 0.08;
+
+  @override
+  Widget build(BuildContext context) {
+    final front = filled * (1 + _edge);
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (area) => LinearGradient(
+        begin: AlignmentDirectional.centerStart,
+        end: AlignmentDirectional.centerEnd,
+        colors: [to, from],
+        stops: [clampDouble(front - _edge, 0, 1), clampDouble(front, 0, 1)],
+      ).createShader(area, textDirection: Directionality.of(context)),
+      child: Text(text, style: style.copyWith(color: from)),
+    );
+  }
+}
+
+/// How long there is to go: one bar for each lock that has to break, which
+/// tells how heavy the button is before a person holds it.
+final class _LocksPainter extends CustomPainter {
+  const _LocksPainter({
+    required this.locks,
+    required this.filled,
+    required this.color,
+    required this.rail,
+    required this.direction,
+  });
+
+  final int locks;
+  final double filled;
+  final Color color;
+  final Color rail;
+  final TextDirection direction;
+
+  static const _gap = 4.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (direction == TextDirection.rtl) {
+      canvas
+        ..translate(size.width, 0)
+        ..scale(-1, 1);
+    }
+    final width = (size.width - _gap * (locks - 1)) / locks;
+    for (var lock = 0; lock < locks; lock++) {
+      final bar = RRect.fromRectAndRadius(
+        Rect.fromLTWH(lock * (width + _gap), 0, width, size.height),
+        Radius.circular(size.height / 2),
+      );
+      canvas
+        ..drawRRect(bar, Paint()..color = rail)
+        ..save()
+        ..clipRRect(bar)
+        ..drawRect(
+          Rect.fromLTWH(
+            bar.left,
+            0,
+            width * clampDouble(filled * locks - lock, 0, 1),
+            size.height,
+          ),
+          Paint()..color = color,
+        )
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LocksPainter old) =>
+      old.filled != filled || old.color != color || old.locks != locks;
 }

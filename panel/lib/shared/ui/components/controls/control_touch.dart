@@ -49,6 +49,7 @@ class ControlDetector extends HookWidget {
     this.statesController,
     this.padding,
     this.highlighted,
+    this.bounces = true,
     super.key,
   });
 
@@ -70,6 +71,10 @@ class ControlDetector extends HookWidget {
   /// the keyboard. Null means that the control takes the keyboard itself.
   final bool? highlighted;
 
+  /// Whether it swings past its place when reached. Text cannot follow a swing of
+  /// less than a pixel, so a control that moves its words does not.
+  final bool bounces;
+
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
@@ -81,6 +86,7 @@ class ControlDetector extends HookWidget {
     final reach = useSpringTo(
       available && (hovered.value || focused) ? 1 : 0,
       still: still,
+      damping: bounces ? 42 : 74,
     );
     final press = useSpringTo(
       available && down.value ? 1 : 0,

@@ -118,12 +118,45 @@ void main() {
     await wait(tester, 2500);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  testWidgets("the words keep still while the button shakes", (tester) async {
+    await tester.showComponent(
+      Center(
+        child: Button(
+          label: "Delete realm",
+          hold: const ButtonHold.permanent("All 12 books are gone."),
+          onPressed: () {},
+        ),
+      ),
+    );
+    final finger = await tester.startGesture(tester.getCenter(button));
+    await wait(tester, 400);
+    final words = [
+      find.text("Hold to delete realm"),
+      find.text("All 12 books are gone."),
+    ];
+    List<Rect> places() => [for (final word in words) tester.getRect(word)];
+    final before = places();
+    final button0 = tester.getTopLeft(find.text("Delete realm"));
+    var shook = 0.0;
+    for (var frame = 0; frame < 170; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(places(), before);
+      shook = max(
+        shook,
+        (tester.getTopLeft(find.text("Delete realm")) - button0).dx.abs(),
+      );
+    }
+    expect(shook, greaterThan(1));
+    await finger.up();
+    await wait(tester, 4000);
+  });
+
   testWidgets("a short press says to hold and what that does", (tester) async {
     var rowTaps = 0;
     final runs = await show(tester, onRowTap: () => rowTaps++);
     await tester.tap(button);
     await wait(tester, 300);
-    expect(find.text("Hold to discard", findRichText: true), findsOneWidget);
+    expect(find.text("Hold to discard"), findsOneWidget);
     expect(find.text("The draft is gone for good."), findsOneWidget);
     await wait(tester, 2500);
     expect(runs, isEmpty);

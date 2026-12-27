@@ -114,8 +114,8 @@ class EditorTextField extends HookWidget {
   final bool enabled;
   final bool readOnly;
 
-  /// Whether going in selects the text, so that typing replaces it. A single
-  /// line does unless told otherwise.
+  /// Whether going in selects the text, so that typing replaces it. For a value
+  /// people replace as a whole, such as a number. Not unless told otherwise.
   final bool? selectAllOnFocus;
   final VoidCallback? onInputFocus;
   final VoidCallback? onDismiss;
@@ -134,7 +134,7 @@ class EditorTextField extends HookWidget {
   Widget build(BuildContext context) {
     final effectiveMaxLines = maxLines ?? (singleLine ? 1 : null);
     final isSingleLine = effectiveMaxLines == 1;
-    final selectAllOnFocus = this.selectAllOnFocus ?? isSingleLine;
+    final selectAllOnFocus = this.selectAllOnFocus ?? false;
     final controller = this.controller ?? useTextEditingController(text: text);
     final defaultInputFieldController = useInputFieldController(
       inputFocusNode: this.focusNode,

@@ -50,6 +50,7 @@ class ToggleChip extends StatelessWidget {
         child: ControlDetector(
           focusNode: focusNode,
           tooltip: tooltip,
+          bounces: false,
           onPressed: onChanged == null ? null : () => onChanged!(!selected),
           builder: (context, touch) {
             // Hovering looks exactly like it does on a button.

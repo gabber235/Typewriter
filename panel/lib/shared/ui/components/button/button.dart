@@ -103,8 +103,8 @@ class Button extends HookWidget {
   final Widget? icon;
 
   /// Stands at the far end, such as the arrow of a button that opens a choice.
-  /// In a button wider than its content the label then stands at the start,
-  /// like the value in a field.
+  /// The label is then a value: it stands at the start of a wider button, and
+  /// changes at once instead of being typed.
   final Widget? trailing;
   final bool iconOnly;
   final ButtonStrength strength;
@@ -462,6 +462,7 @@ class Button extends HookWidget {
                       child: ButtonLabel(
                         text: text,
                         style: style,
+                        typed: trailing == null,
                         rippling: works,
                         // The icon sets the letters off as it leaps.
                         rippleAfter: icon == null ? 0 : 0.25,
@@ -629,6 +630,7 @@ class Button extends HookWidget {
         label: label,
         color: color ?? context.colors.brand,
         progress: clock.progress,
+        spent: spent,
         shown:
             idle &&
             fault.value == null &&
