@@ -99,52 +99,49 @@ extension _PortableSliderInputRendering on PortablePresentationNodeRenderer {
                 final colors = PresentationValueEnvironment.of(context);
                 Color? resolve(skir.PresentationColor? color) =>
                     color == null ? null : colors.resolve(color, childScope);
-                final input = SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: resolve(options?.activeColor),
-                    inactiveTrackColor: resolve(options?.inactiveColor),
-                    thumbColor: resolve(options?.thumbColor),
-                    trackHeight: options?.trackHeight,
-                    showValueIndicator:
-                        options?.showValue == skir.SliderValueDisplay.always
-                        ? ShowValueIndicator.onDrag
-                        : options?.showValue == skir.SliderValueDisplay.hidden
-                        ? ShowValueIndicator.never
-                        : ShowValueIndicator.onDrag,
-                    tickMarkShape: options?.showTicks == false
-                        ? SliderTickMarkShape.noTickMark
-                        : null,
+                String display(double shown) =>
+                    (shown == value
+                        ? _mappedDisplay(
+                            childScope,
+                            slider.mappings,
+                            current!,
+                            reference: slider.control.binding,
+                          )
+                        : null) ??
+                    _displayNumber(shown);
+                final vertical =
+                    options?.orientation == skir.SliderOrientation.vertical;
+                final input = Slider(
+                  key: ValueKey("${node.nodeId}.input"),
+                  semanticLabel: _inputSemanticLabel(
+                    context,
+                    slider.control,
+                    childScope,
                   ),
-                  child: Slider(
-                    label:
-                        _mappedDisplay(
-                          childScope,
-                          slider.mappings,
-                          current!,
-                          reference: slider.control.binding,
-                        ) ??
-                        _displayNumber(value),
-                    allowedInteraction:
-                        options?.interaction == skir.SliderInteraction.dragOnly
-                        ? SliderInteraction.slideOnly
-                        : SliderInteraction.tapAndSlide,
-                    value: value.clamp(minimum, maximum),
-                    min: minimum,
-                    max: maximum,
-                    divisions: divisions != null && divisions > 0
-                        ? divisions
-                        : null,
-                    onChangeEnd: (next) =>
-                        complete(TextEditingValue(text: next.toString())),
-                    onChanged: childScope.enabled && !childScope.readOnly
-                        ? (next) {
-                            final value = replacement(next);
-                            if (value != null) {
-                              write(value);
-                            }
-                          }
-                        : null,
-                  ),
+                  statesController: states,
+                  color: resolve(options?.activeColor),
+                  grooveColor: resolve(options?.inactiveColor),
+                  knobColor: resolve(options?.thumbColor),
+                  thickness: options?.trackHeight ?? 6,
+                  showBubble:
+                      options?.showValue != skir.SliderValueDisplay.hidden,
+                  showTicks: options?.showTicks ?? true,
+                  jumps:
+                      options?.interaction != skir.SliderInteraction.dragOnly,
+                  display: display,
+                  value: value.clamp(minimum, maximum),
+                  minimum: minimum,
+                  maximum: maximum,
+                  divisions: divisions,
+                  axis: vertical ? Axis.vertical : Axis.horizontal,
+                  onChangeEnd: (next) =>
+                      complete(TextEditingValue(text: next.toString())),
+                  onChanged: childScope.enabled && !childScope.readOnly
+                      ? (next) {
+                          final value = replacement(next);
+                          if (value != null) write(value);
+                        }
+                      : null,
                 );
                 return Padding(
                   padding: style.padding ?? EdgeInsets.zero,
@@ -159,16 +156,15 @@ extension _PortableSliderInputRendering on PortablePresentationNodeRenderer {
                             _mappedDisplay(
                                   childScope,
                                   slider.mappings,
-                                  current,
+                                  current!,
                                   reference: slider.control.binding,
                                 ) ??
                                 _displayNumber(value),
                             style: style.valueStyle,
                             textAlign: style.alignment,
                           ),
-                        if (options?.orientation ==
-                            skir.SliderOrientation.vertical)
-                          RotatedBox(quarterTurns: 3, child: input)
+                        if (vertical)
+                          SizedBox(height: 160, child: input)
                         else
                           input,
                       ],

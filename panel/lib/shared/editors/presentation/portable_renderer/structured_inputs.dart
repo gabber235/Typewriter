@@ -111,22 +111,20 @@ extension _PortableStructuredInputRendering
                 child: choices.length >= 2 && choices.length <= 3
                     ? _controlSurface(
                         style,
-                        SlidingChoiceControl<int>(
+                        ChoiceBar<int>(
                           key: ValueKey("${node.nodeId}.type"),
                           selected: selectedIndex < 0 ? null : selectedIndex,
                           enabled: enabled,
                           padding: style.padding,
-                          backgroundColor: style.decoration.fillColor,
-                          children: {
+                          fill: style.look.fill,
+                          choices: [
                             for (final (index, candidate) in choices.indexed)
-                              index: Text(
-                                choiceLabel(candidate),
-                                style: style.valueStyle,
+                              Choice(
+                                value: index,
+                                label: choiceLabel(candidate),
                               ),
-                          },
-                          onSelected: (index) async {
-                            if (index != null) await choose(choices[index]);
-                          },
+                          ],
+                          onSelected: (index) => choose(choices[index]),
                         ),
                       )
                     : Button(
@@ -279,10 +277,10 @@ extension _PortableStructuredInputRendering
       return _compositeControlContent(
         nullable.control,
         childScope,
-        SwitchListTile(
+        Switch(
           value: false,
-          title: _fieldLabel(nullable.control, childScope),
-          subtitle: Text(
+          label: _switchLabel(
+            _fieldLabel(nullable.control, childScope),
             _operationText(childScope, nullable.emptyText, "No value"),
           ),
           onChanged: null,
@@ -296,18 +294,18 @@ extension _PortableStructuredInputRendering
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SwitchListTile(
+          Switch(
             value: true,
-            title: _fieldLabel(nullable.control, childScope),
-            subtitle: nullable.clearLabel == null
-                ? null
-                : Text(
-                    _operationText(
+            label: _switchLabel(
+              _fieldLabel(nullable.control, childScope),
+              nullable.clearLabel == null
+                  ? null
+                  : _operationText(
                       childScope,
                       nullable.clearLabel,
                       "Clear value",
                     ),
-                  ),
+            ),
             onChanged: childScope.enabled && !childScope.readOnly
                 ? (_) => childScope.write(
                     nullable.control.binding,
@@ -429,3 +427,20 @@ extension _PortableStructuredInputRendering
     );
   }
 }
+
+/// A label with a quieter line below it.
+Widget _switchLabel(Widget? label, String? detail) => Builder(
+  builder: (context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ?label,
+      if (detail != null)
+        Text(
+          detail,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: context.colors.contentSecondary),
+        ),
+    ],
+  ),
+);

@@ -60,41 +60,17 @@ class _RoleFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final selectedColor = role.displayColor.withValues(alpha: 0.2);
-    return FilterChip(
-      label: Text(role.name),
-      labelStyle: theme.textTheme.chipLabel!.copyWith(
-        color: isSelected
-            // The chip paints its fill over a Material in the canvas color.
-            ? role.displayColor.readableOn(
-                Color.alphaBlend(selectedColor, theme.canvasColor),
-                contrast: identityTextContrast,
-              )
-            : theme.colorScheme.onSurface,
-      ),
+    return ToggleChip(
+      label: role.name,
       selected: isSelected,
-      onSelected: role.assignable ? onSelected : null,
+      onChanged: role.assignable ? onSelected : null,
+      color: role.displayColor,
       tooltip: role.assignable
           ? isSelected
                 ? "Remove ${role.name}"
                 : "Assign ${role.name}"
           : "${role.name} is not assignable",
-      selectedColor: selectedColor,
-      showCheckmark: false,
-      avatar: Container(
-        width: 12,
-        height: 12,
-        decoration: BoxDecoration(
-          color: role.displayColor,
-          shape: BoxShape.circle,
-        ),
-      ),
-      side: BorderSide(
-        color: isSelected
-            ? role.displayColor.withValues(alpha: 0.5)
-            : Colors.transparent,
-      ),
+      icon: ColorDot(role.displayColor),
     );
   }
 }

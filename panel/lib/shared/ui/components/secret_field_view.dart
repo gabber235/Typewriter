@@ -58,18 +58,15 @@ class _SecretFieldContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        Container(
-          decoration: BoxDecoration(
-            color: theme.inputDecorationTheme.fillColor,
-            borderRadius: .circular(12),
+        Well(
+          reacts: false,
+          child: Padding(
+            padding: EdgeInsets.all(context.spacing.space4),
+            child: _buildSecretDisplay(context),
           ),
-          padding: EdgeInsets.all(context.spacing.space4),
-          child: _buildSecretDisplay(context),
         ),
         SizedBox(height: context.spacing.space3),
         _buildActions(context),

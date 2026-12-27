@@ -16,26 +16,17 @@ class RealmSelector extends HookConsumerWidget {
     final realmsAsync = ref.watch(realmsProvider);
     final selectedRealmAsync = ref.watch(selectedRealmProvider);
 
-    return SelectorPopupWithSelection<skir.RealmInstance>(
-      itemsAsync: realmsAsync,
-      selectedAsync: selectedRealmAsync,
+    return SelectorPopup<skir.RealmInstance>(
+      choices: realmsAsync,
+      selected: selectedRealmAsync,
       name: "realms",
-      buttonBuilder: (selected) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.cloud,
-            size: 16,
-            color: selected == null
-                ? context.colors.contentDisabled
-                : realmServiceRoleColor,
-          ),
-          SizedBox(width: context.spacing.space2),
-          Text(
-            selected?.ownerHost.name.formatted ?? "Select Realm",
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+      face: (selected) => SelectorFace(
+        label: selected?.ownerHost.name.formatted ?? "Select Realm",
+        empty: selected == null,
+        icon: Icon(
+          Icons.cloud,
+          color: selected == null ? null : realmServiceRoleColor,
+        ),
       ),
       contentBuilder: (realms, selected, onDismiss) => _RealmMenuContent(
         realms: realms,
@@ -59,14 +50,14 @@ class _RealmMenuContent extends ConsumerWidget {
   final void Function(skir.RealmInstance) onDismiss;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SelectorMenu(
+  Widget build(BuildContext context, WidgetRef ref) => ChoiceMenu(
     searchHint: "Search realms",
     emptyMessage: "There are no realms yet",
     sections: [
-      SelectorSection(
+      ChoiceMenuSection(
         entries: [
           for (final realm in realms)
-            SelectorEntry(
+            ChoiceMenuEntry(
               label: realm.ownerHost.name.formatted,
               icon: Icon(Icons.cloud, color: realmServiceRoleColor),
               detail: StatusIndicator(

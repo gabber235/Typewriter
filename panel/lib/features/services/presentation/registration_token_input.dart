@@ -45,10 +45,10 @@ class RegistrationTokenInput extends HookConsumerWidget {
     final input = EditorTextField(
       controller: controller,
       focusNode: focusNode,
-      decoration: InputDecoration(
-        hintText: "Enter registration token",
-        prefixIcon: const Icon(Icons.key),
-        errorText: error.value,
+      look: FieldLook(
+        hint: "Enter registration token",
+        leading: const Icon(Icons.key),
+        error: error.value,
       ),
       onChanged: (value) {
         if (error.value != null && _isValidToken(value.trim())) {

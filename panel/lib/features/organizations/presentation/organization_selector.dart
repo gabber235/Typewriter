@@ -15,23 +15,16 @@ class OrganizationSelector extends HookConsumerWidget {
     final organizationsAsync = ref.watch(organizationsProvider);
     final selectedOrgAsync = ref.watch(organizationProvider);
 
-    return SelectorPopupWithSelection<skir.Organization>(
-      itemsAsync: organizationsAsync,
-      selectedAsync: selectedOrgAsync,
+    return SelectorPopup<skir.Organization>(
+      choices: organizationsAsync,
+      selected: selectedOrgAsync,
       name: "organizations",
-      buttonBuilder: (selected) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (selected != null)
-            Padding(
-              padding: EdgeInsets.only(right: context.spacing.space2),
-              child: OrganizationLogo(logoUrl: selected.logoUrl, size: 24),
-            ),
-          Text(
-            selected?.name.formatted ?? "Select Organization",
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+      face: (selected) => SelectorFace(
+        label: selected?.name.formatted ?? "Select Organization",
+        empty: selected == null,
+        icon: selected == null
+            ? const Icon(Icons.business_rounded)
+            : OrganizationLogo(logoUrl: selected.logoUrl, size: 20),
       ),
       contentBuilder: (organizations, selected, onDismiss) =>
           _OrganizationMenuContent(
@@ -69,14 +62,14 @@ class _OrganizationMenuContent extends ConsumerWidget {
       onDismiss(organization);
     }
 
-    return SelectorMenu(
+    return ChoiceMenu(
       searchHint: "Search organizations",
       emptyMessage: "There are no organizations yet",
       sections: [
-        SelectorSection(
+        ChoiceMenuSection(
           entries: [
             for (final organization in organizations)
-              SelectorEntry(
+              ChoiceMenuEntry(
                 label: organization.name.formatted,
                 icon: OrganizationLogo(logoUrl: organization.logoUrl, size: 18),
                 checked:
@@ -87,9 +80,9 @@ class _OrganizationMenuContent extends ConsumerWidget {
           ],
         ),
         if (selectedOrganization case final organization?)
-          SelectorSection(
+          ChoiceMenuSection(
             entries: [
-              SelectorEntry(
+              ChoiceMenuEntry(
                 label: "Manage members",
                 icon: const Icon(Icons.group),
                 onSelected: () =>

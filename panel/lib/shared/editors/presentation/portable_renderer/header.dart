@@ -477,7 +477,6 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
             builder: (checkboxContext) => Checkbox(
               value: checkedValue,
               semanticLabel: labelValue,
-              visualDensity: VisualDensity.compact,
               onChanged: enabled
                   ? (_) => _invokeAction(
                       context,

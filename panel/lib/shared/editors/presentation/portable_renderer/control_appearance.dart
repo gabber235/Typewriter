@@ -16,6 +16,9 @@ abstract class PortableAppearanceLayer with _$PortableAppearanceLayer {
 abstract class _PortableControlStyle with _$PortableControlStyle {
   const factory _PortableControlStyle({
     required InputDecoration decoration,
+
+    /// The same for a field.
+    required FieldLook look,
     required TextStyle valueStyle,
     required TextStyle labelStyle,
     required TextStyle descriptionStyle,
@@ -183,6 +186,21 @@ _PortableControlStyle _controlStyle(
     throw const PresentationValueFailure("Input icon size must be positive");
   }
   return _PortableControlStyle(
+    look: FieldLook(
+      compact: density == skir.ControlDensity.compact,
+      padding: padding == null ? null : _presentationInsets(padding),
+      fill: fill,
+      side: borderOrigin == null ? null : border?.borderSide,
+      radius: radiusOrigin != null && border is OutlineInputBorder
+          ? border.borderRadius
+          : null,
+      hintStyle: origin((a) => a.placeholderStyle) == null
+          ? null
+          : text(
+              body.copyWith(color: context.colors.contentSecondary),
+              (a) => a.placeholderStyle,
+            ),
+    ),
     decoration: InputDecoration(
       hintStyle: hint,
       isDense: density == null ? null : density == skir.ControlDensity.compact,

@@ -121,10 +121,10 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                   selectAllOnFocus: input.entry?.selectAllOnFocus ?? false,
                   style: style.valueStyle,
                   textAlign: style.alignment,
-                  decoration: style.decoration.copyWith(
-                    hintText: _entryPlaceholder(input.content, scope),
-                    prefixIcon: externalLeading ? null : leading,
-                    suffixIcon: externalSuffix ? null : suffix,
+                  look: style.look.copyWith(
+                    hint: _entryPlaceholder(input.content, scope),
+                    leading: externalLeading ? null : leading,
+                    trailing: externalSuffix ? null : suffix,
                   ),
                   display: (value) =>
                       _mappedDisplay(

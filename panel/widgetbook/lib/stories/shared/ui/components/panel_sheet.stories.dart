@@ -34,14 +34,14 @@ class _SheetStage extends HookWidget {
     void open() => unawaited(
       showPanelSheet<void>(
         context: context,
-        builder: (context) => SelectorMenu(
+        builder: (context) => ChoiceMenu(
           searchHint: "Search books",
           emptyMessage: "No books yet",
           sections: [
-            SelectorSection(
+            ChoiceMenuSection(
               entries: [
                 for (var book = 0; book < books; book++)
-                  SelectorEntry(
+                  ChoiceMenuEntry(
                     label: "Book ${book + 1}",
                     icon: const Icon(Icons.menu_book),
                     checked: book == chosen.value,

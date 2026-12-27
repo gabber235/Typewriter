@@ -1,0 +1,602 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// How the list below a dropdown differs from every other list.
+@immutable
+final class DropdownListLook {
+  const DropdownListLook({
+    this.color,
+    this.shape,
+    this.padding,
+    this.width,
+    this.height,
+  });
+
+  final Color? color;
+  final OutlinedBorder? shape;
+  final EdgeInsetsGeometry? padding;
+  final double? width;
+  final double? height;
+}
+
+/// Picks one of many choices from a list that opens below it.
+///
+/// It looks like a field, because it holds a value like one. The keyboard only
+/// stands on it. Enter, Space or a click opens the list, choosing or Escape
+/// brings the keyboard back, and the key for the next control goes straight on.
+class Dropdown<T extends Object> extends StatelessWidget {
+  const Dropdown({
+    required this.choices,
+    required this.selected,
+    required this.onSelected,
+    this.enabled = true,
+    this.defaultValue,
+    this.initialization = SelectionInitializationPolicy.automatic,
+    this.semanticLabel,
+    this.semanticHint,
+    this.look = const FieldLook(),
+    this.list = const DropdownListLook(),
+    this.searchable,
+    this.textStyle,
+    this.textAlign = TextAlign.start,
+    this.onTyped,
+    this.focusNode,
+    this.controller,
+    this.statesController,
+    super.key,
+  });
+
+  final List<Choice<T>> choices;
+  final T? selected;
+  final ValueChanged<T>? onSelected;
+  final bool enabled;
+  final T? defaultValue;
+  final SelectionInitializationPolicy initialization;
+
+  /// What the choice is about, for a screen reader.
+  final String? semanticLabel;
+  final String? semanticHint;
+  final FieldLook look;
+  final DropdownListLook list;
+
+  /// Whether the list has a search. A long list has one by itself.
+  final bool? searchable;
+  final TextStyle? textStyle;
+  final TextAlign textAlign;
+
+  /// Allows a value that is not in the list and receives what was typed.
+  final ValueChanged<String>? onTyped;
+  final FocusNode? focusNode;
+
+  /// Opens and closes the list from elsewhere.
+  final AnchoredPopupController? controller;
+  final WidgetStatesController? statesController;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = choices
+        .where((choice) => choice.value == selected)
+        .firstOrNull;
+    return SelectionInitialization<T>(
+      selected: selected,
+      defaultValue: defaultValue,
+      choices: [
+        for (final choice in choices)
+          if (choice.enabled) choice.value,
+      ],
+      enabled: enabled,
+      policy: initialization,
+      onSelected: onSelected == null
+          ? null
+          : (value) {
+              if (value != null) onSelected!(value);
+            },
+      child: _DropdownField(
+        enabled: enabled && onSelected != null,
+        semanticLabel: semanticLabel,
+        semanticHint: semanticHint,
+        semanticValue: current?.label,
+        look: look.copyWith(leading: look.leading ?? current?.mark),
+        list: list,
+        focusNode: focusNode,
+        controller: controller,
+        statesController: statesController,
+        menu: ({required width, required close, required leave}) => ChoiceMenu(
+          width: width,
+          searchable: searchable,
+          onLeave: leave,
+          typedLabel: onTyped == null ? null : (typed) => "Use “$typed”",
+          onTyped: onTyped == null
+              ? null
+              : (typed) {
+                  close();
+                  onTyped!(typed);
+                },
+          sections: [
+            ChoiceMenuSection(
+              entries: [
+                for (final choice in choices)
+                  ChoiceMenuEntry(
+                    label: choice.label,
+                    icon: choice.mark,
+                    detail: choice.detail,
+                    content: choice.content,
+                    enabled: choice.enabled,
+                    note: choice.note,
+                    checked: choice.value == selected,
+                    onSelected: () {
+                      close();
+                      onSelected?.call(choice.value);
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+        child: DefaultTextStyle.merge(
+          textAlign: textAlign,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: current == null
+              ? Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(color: context.colors.contentSecondary)
+                    .merge(look.hintStyle)
+              : Theme.of(context).textTheme.bodyMedium!.merge(textStyle),
+          child: SizedBox(
+            width: double.infinity,
+            child:
+                current?.content ??
+                Text(current?.label ?? look.hint ?? "Choose one"),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks any number of choices from a list that stays open while a person ticks
+/// them.
+///
+/// What is picked lies in the field as chips that can be taken out right there.
+class MultiDropdown<T extends Object> extends StatelessWidget {
+  const MultiDropdown({
+    required this.choices,
+    required this.selected,
+    required this.onChanged,
+    this.enabled = true,
+    this.semanticLabel,
+    this.look = const FieldLook(),
+    this.searchable,
+    this.focusNode,
+    this.controller,
+    super.key,
+  });
+
+  final List<Choice<T>> choices;
+  final List<T> selected;
+
+  /// Receives every picked value, in the order of [choices].
+  final ValueChanged<List<T>>? onChanged;
+  final bool enabled;
+
+  /// What the choices are about, for a screen reader.
+  final String? semanticLabel;
+  final FieldLook look;
+
+  final bool? searchable;
+  final FocusNode? focusNode;
+  final AnchoredPopupController? controller;
+
+  void _set(T value, {required bool picked}) => onChanged?.call([
+    for (final choice in choices)
+      if (choice.value == value ? picked : selected.contains(choice.value))
+        choice.value,
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final picked = [
+      for (final choice in choices)
+        if (selected.contains(choice.value)) choice,
+    ];
+    final available = enabled && onChanged != null;
+    return _DropdownField(
+      enabled: available,
+      semanticLabel: semanticLabel,
+      semanticValue: picked.isEmpty
+          ? null
+          : picked.map((choice) => choice.label).join(", "),
+      look: look,
+      list: const DropdownListLook(),
+      focusNode: focusNode,
+      controller: controller,
+      padding: picked.isEmpty
+          ? null
+          : const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      menu: ({required width, required close, required leave}) => ChoiceMenu(
+        width: width,
+        several: true,
+        searchable: searchable,
+        onLeave: leave,
+        sections: [
+          ChoiceMenuSection(
+            entries: [
+              for (final choice in choices)
+                ChoiceMenuEntry(
+                  label: choice.label,
+                  detail: choice.detail ?? choice.mark,
+                  content: choice.content,
+                  enabled: choice.enabled,
+                  note: choice.note,
+                  checked: selected.contains(choice.value),
+                  onSelected: () => _set(
+                    choice.value,
+                    picked: !selected.contains(choice.value),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+      child: picked.isEmpty
+          ? Text(
+              look.hint ?? "Choose any",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium!
+                  .copyWith(color: context.colors.contentSecondary)
+                  .merge(look.hintStyle),
+            )
+          : Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final choice in picked)
+                  PickedChip(
+                    key: ValueKey(choice.value),
+                    label: choice.label,
+                    color: choice.color,
+                    onRemoved: available && choice.enabled
+                        ? () => _set(choice.value, picked: false)
+                        : null,
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// A picked value that can be taken out again.
+class PickedChip extends HookWidget {
+  const PickedChip({
+    required this.label,
+    this.color,
+    this.onRemoved,
+    super.key,
+  });
+
+  final String label;
+  final Color? color;
+
+  /// Takes it out, or null when it has to stay.
+  final VoidCallback? onRemoved;
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = useState(false);
+    final colors = context.colors;
+    final fill = Color.alphaBlend(
+      (color ?? colors.contentPrimary).withValues(
+        alpha: color == null ? 0.12 : 0.24,
+      ),
+      Surface.colorOf(context),
+    );
+    final ink = (color ?? colors.contentPrimary).readableOn(
+      fill,
+      contrast: identityTextContrast,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: const BorderRadius.all(Radius.circular(6)),
+      ),
+      child: SizedBox(
+        height: MediaQuery.textScalerOf(context).scale(24),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: context.spacing.space2,
+                  right: onRemoved == null ? context.spacing.space2 : 2,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.chipLabel
+                      ?.copyWith(color: ink),
+                ),
+              ),
+            ),
+            if (onRemoved case final onRemoved?)
+              Semantics(
+                button: true,
+                label: "Remove $label",
+                onTap: onRemoved,
+                excludeSemantics: true,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onEnter: (_) => hovered.value = true,
+                  onExit: (_) => hovered.value = false,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onRemoved,
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: ink.withValues(
+                            alpha: hovered.value ? 0.22 : 0,
+                          ),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(5),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+typedef _DropdownMenuBuilder = Widget Function({
+  required double width,
+  required VoidCallback close,
+  required void Function({required bool forward}) leave,
+});
+
+/// The field both dropdowns share, and the list that hangs below it.
+class _DropdownField extends HookWidget {
+  const _DropdownField({
+    required this.enabled,
+    required this.look,
+    required this.list,
+    required this.menu,
+    required this.child,
+    this.semanticLabel,
+    this.semanticHint,
+    this.semanticValue,
+    this.focusNode,
+    this.controller,
+    this.statesController,
+    this.padding,
+  });
+
+  final bool enabled;
+  final FieldLook look;
+  final DropdownListLook list;
+  final _DropdownMenuBuilder menu;
+  final Widget child;
+  final String? semanticLabel;
+  final String? semanticHint;
+  final String? semanticValue;
+  final FocusNode? focusNode;
+  final AnchoredPopupController? controller;
+  final WidgetStatesController? statesController;
+  final EdgeInsetsGeometry? padding;
+
+  static double get _height => switch (defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.fuchsia => 44,
+    _ => 36,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ownNode = useFocusNode(debugLabel: "Dropdown");
+    final node = focusNode ?? ownNode;
+    final ownController = useMemoized(AnchoredPopupController.new);
+    useEffect(() => ownController.dispose, [ownController]);
+    final popup = controller ?? ownController;
+    useListenable(popup);
+    final open = popup.presentation == PopupPresentation.focused;
+    final focused = useState(false);
+    final still = MediaQuery.disableAnimationsOf(context);
+    final field = useMemoized(GlobalKey.new);
+    // The list is as wide as the field, which has no size while it builds.
+    final fieldWidth = useRef(0.0);
+    useEffect(() {
+      void measure() =>
+          fieldWidth.value = field.currentContext?.size?.width ?? 0;
+      popup.addListener(measure);
+      return () => popup.removeListener(measure);
+    }, [popup]);
+    useEffect(() {
+      statesController
+        ?..update(WidgetState.focused, focused.value || open)
+        ..update(WidgetState.disabled, !enabled)
+        ..update(WidgetState.error, look.error != null);
+      return null;
+    }, [statesController, focused.value, open, enabled, look.error]);
+    useEffect(() {
+      if (enabled || !open) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) => popup.close());
+      return null;
+    }, [enabled]);
+
+    void close() => popup.close();
+    void leave({required bool forward}) {
+      popup.close();
+      node.requestFocus();
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          forward ? node.nextFocus() : node.previousFocus();
+        })
+        ..ensureVisualUpdate();
+    }
+
+    Widget buildMenu(double width) {
+      final body = menu(width: width, close: close, leave: leave);
+      return list.padding == null
+          ? body
+          : Padding(padding: list.padding!, child: body);
+    }
+
+    void show(VoidCallback showPopup) {
+      if (!enabled) return;
+      node.requestFocus();
+      if (!context.isMobile) return showPopup();
+      unawaited(
+        showPanelSheet<void>(
+          context: context,
+          builder: (sheet) => menu(
+            width: double.infinity,
+            close: Navigator.of(sheet).pop,
+            leave: ({required forward}) => Navigator.of(sheet).pop(),
+          ),
+        ),
+      );
+    }
+
+    final wrong = look.error != null;
+    final colors = context.colors;
+    final quiet = open || focused.value
+        ? colors.contentPrimary
+        : colors.contentSecondary;
+
+    Widget face(VoidCallback showPopup) => Well(
+      open: open,
+      enabled: enabled,
+      ring: wrong
+          ? colors.danger
+          : focused.value || open
+          ? colors.focusRing
+          : null,
+      fill: look.fill,
+      side: look.side,
+      borderRadius:
+          look.radius ?? const BorderRadius.all(Radius.circular(Well.radius)),
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: look.compact ? 28 : _height),
+        child: IconTheme.merge(
+          data: IconThemeData(
+            size: 18,
+            color: wrong ? colors.contentDanger : quiet,
+          ),
+          child: Row(
+            children: [
+              if (look.leading case final leading?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 11),
+                  child: leading,
+                ),
+              Expanded(
+                child: Padding(
+                  padding:
+                      padding ??
+                      look.padding ??
+                      EdgeInsets.only(
+                        left: look.leading == null ? 11 : 9,
+                        right: 6,
+                        top: look.compact
+                            ? context.spacing.space1
+                            : context.spacing.space2,
+                        bottom: look.compact
+                            ? context.spacing.space1
+                            : context.spacing.space2,
+                      ),
+                  child: child,
+                ),
+              ),
+              ?look.trailing,
+              Padding(
+                padding: EdgeInsets.only(right: context.spacing.space2),
+                child: AnimatedRotation(
+                  turns: open ? 0.5 : 0,
+                  duration: still
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  curve: Curves.easeOutBack,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: quiet,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return AnchoredPopup(
+      controller: popup,
+      previews: false,
+      offset: const Offset(0, 4),
+      maxWidth: double.infinity,
+      maxHeight: list.height ?? 340,
+      color: list.color,
+      shape: list.shape,
+      popupBuilder: (_, _) =>
+          buildMenu(list.width ?? max(200, fieldWidth.value)),
+      builder: (context, showPopup) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KeyedSubtree(
+            key: field,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              button: true,
+              expanded: open,
+              enabled: enabled,
+              label: semanticLabel,
+              hint: semanticHint,
+              value: semanticValue ?? look.hint,
+              onTap: enabled ? () => show(showPopup) : null,
+              child: FocusableActionDetector(
+                enabled: enabled,
+                focusNode: node,
+                onShowFocusHighlight: (on) => focused.value = on,
+                actions: {
+                  ActivateIntent: CallbackAction<ActivateIntent>(
+                    onInvoke: (_) {
+                      show(showPopup);
+                      return null;
+                    },
+                  ),
+                },
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: enabled ? () => show(showPopup) : null,
+                  child: face(showPopup),
+                ),
+              ),
+            ),
+          ),
+          FieldMessage(look: look, enabled: enabled),
+        ],
+      ),
+    );
+  }
+}

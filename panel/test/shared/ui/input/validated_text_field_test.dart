@@ -128,51 +128,32 @@ void main() {
       final caret = tester.widget<EditableText>(find.byType(EditableText));
       expect(caret.cursorColor, isSameColorAs(danger));
       expect(
-        tester.widget<Icones>(find.byType(Icones)).color,
-        isSameColorAs(danger),
-      );
-      final decoration = tester
-          .widget<InputDecorator>(find.byType(InputDecorator))
-          .decoration;
-      expect(decoration.errorBorder?.borderSide.color, isSameColorAs(danger));
-      expect(
-        decoration.focusedErrorBorder?.borderSide.color,
+        tester.widget<Well>(find.byType(Well)).ring,
         isSameColorAs(danger),
       );
     });
   }
 
-  for (final (mode, success) in [
-    (ThemeMode.light, const Color(0xFF267B42)),
-    (ThemeMode.dark, const Color(0xFF78DA9B)),
-  ]) {
-    testWidgets("a valid draft is confirmed readably in ${mode.name} mode", (
-      tester,
-    ) async {
-      await tester.pumpPanel(
-        [if (mode == ThemeMode.dark) dark],
-        at: PanelLocation.component(
-          SizedBox(
-            width: 400,
-            child: ValidatedTextField<int>(
-              value: 7,
-              name: "amount",
-              keepValidVisibleWhileFocused: true,
-              serialize: int.parse,
-              formatted: (value) => "$value coins",
-            ),
-          ),
+  testWidgets("a field explains what a draft means while someone types", (
+    tester,
+  ) async {
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 400,
+        child: ValidatedTextField<int>(
+          value: 7,
+          name: "amount",
+          serialize: int.parse,
+          explain: (value) => "$value coins",
         ),
-      );
-      await tester.enterText(find.byType(EditableText), "9");
-      await tester.pumpAndSettle();
+      ),
+    );
+    expect(find.textContaining("coins"), findsNothing);
 
-      expect(
-        tester.paragraphOf("7 coins").text.style?.color,
-        isSameColorAs(success),
-      );
-    });
-  }
+    await tester.tap(find.byType(EditableText));
+    await panel.settle();
+    expect(find.text("7 coins"), findsOneWidget);
+  });
 
   for (final replacement in <int?>[9, null]) {
     testWidgets(

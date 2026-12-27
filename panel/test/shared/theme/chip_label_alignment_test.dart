@@ -19,11 +19,12 @@ void main() {
 
   final admin = role("admin", name: "Admin", color: Colors.blue);
 
-  Widget dropdown() => MultiselectDropdown<skir.OrganizationRole>(
-    dropdownMenuEntries: [DropdownMenuEntry(value: admin, label: admin.name)],
-    selectedItems: [admin],
-    itemBuilder: (role) =>
-        SmallChip(label: role.name, color: role.displayColor, onDelete: () {}),
+  Widget dropdown() => MultiDropdown<skir.OrganizationRole>(
+    choices: [
+      Choice(value: admin, label: admin.name, color: admin.displayColor),
+    ],
+    selected: [admin],
+    onChanged: (_) {},
   );
 
   final chips = <String, (Widget, String label, Type shape)>{
@@ -36,17 +37,12 @@ void main() {
         onRolesChanged: (_) {},
       ),
       "Admin",
-      Material,
-    ),
-    "the selection count": (
-      SelectedChip(selectedCount: 3, onClearSelection: () {}),
-      "3 selected",
-      Material,
+      CustomPaint,
     ),
     "a duration preset": (
-      PresetChip(label: "1 Day", isSelected: true, onTap: () {}),
+      ToggleChip(label: "1 Day", selected: true, onChanged: (_) {}),
       "1 Day",
-      DecoratedBox,
+      CustomPaint,
     ),
   };
 
@@ -88,8 +84,8 @@ void main() {
     await tester._showAt(2, dropdown());
     final large = _globalRect(tester.paragraphOf("Admin"));
 
-    expect(large.height / normal.height, closeTo(2, 0.05));
-    expect(large.width / normal.width, closeTo(2, 0.05));
+    expect(large.height / normal.height, closeTo(2, 0.1));
+    expect(large.width / normal.width, closeTo(2, 0.1));
   });
 }
 

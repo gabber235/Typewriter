@@ -63,9 +63,7 @@ class _JoinOrganization extends HookConsumerWidget {
                     child: EditorTextField(
                       controller: controller,
                       enabled: !hasReachedLimit,
-                      decoration: const InputDecoration(
-                        hintText: "Invite URL or code",
-                      ),
+                      look: const FieldLook(hint: "Invite URL or code"),
                       validator: _validateInput,
                       onSubmitted: hasReachedLimit
                           ? null

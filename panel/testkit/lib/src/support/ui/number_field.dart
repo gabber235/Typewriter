@@ -54,7 +54,7 @@ extension ShowNumberField on WidgetTester {
           value: value,
           controller: controller,
           focusNode: focusNode,
-          decoration: const InputDecoration(labelText: "Amount"),
+          semanticLabel: "Amount",
           serialize: (draft) =>
               int.tryParse(draft) ??
               (throw const FormatException("Enter a whole number")),

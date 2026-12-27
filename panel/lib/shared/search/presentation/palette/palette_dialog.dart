@@ -189,7 +189,7 @@ class _PaletteDialogState<T> extends ConsumerState<_PaletteDialog<T>> {
                     padding: EdgeInsets.all(context.spacing.space2),
                     child: PaletteQueryBox(
                       session: _session,
-                      fill: widget.request.fieldStyle.decoration?.fillColor,
+                      fill: widget.request.fieldStyle.look.fill,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 40),
                         child: PaletteQueryBar(session: _session),

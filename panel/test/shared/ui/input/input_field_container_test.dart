@@ -3,6 +3,81 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
+  group("moving between fields", () {
+    late TextEditingController name;
+    late TextEditingController town;
+    setUp(() {
+      name = TextEditingController(text: "Mira");
+      town = TextEditingController(text: "Harbor");
+    });
+    tearDown(() {
+      name.dispose();
+      town.dispose();
+    });
+
+    Future<PanelDriver> show(WidgetTester tester) => tester.showComponent(
+      SizedBox(
+        width: 300,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            EditorTextField(controller: name, semanticLabel: "Name"),
+            EditorTextField(controller: town, semanticLabel: "Town"),
+          ],
+        ),
+      ),
+    );
+    InteractionMode mode(PanelDriver panel) =>
+        panel.container.read(currentInteractionModeProvider);
+
+    testWidgets("Tab only stands on a field, and Enter goes in", (
+      tester,
+    ) async {
+      final panel = await show(tester);
+
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(mode(panel), isA<NormalMode>());
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(mode(panel), isA<NormalMode>());
+
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(mode(panel), isA<InsertMode>());
+      expect(panel.field("Town").isFocused, isTrue);
+    });
+
+    testWidgets("Tab while typing carries the typing on with the text "
+        "selected", (tester) async {
+      final panel = await show(tester);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.enter);
+      tester.testTextInput.enterText("Mirabel");
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.tab);
+
+      expect(name.text, "Mirabel");
+      expect(mode(panel), isA<InsertMode>());
+      expect(panel.field("Town").isFocused, isTrue);
+      expect(town.selection.textInside(town.text), "Harbor");
+    });
+
+    testWidgets("Escape keeps what was typed and stands on the field", (
+      tester,
+    ) async {
+      final panel = await show(tester);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.enter);
+      tester.testTextInput.enterText("Mirabel");
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.escape);
+
+      expect(name.text, "Mirabel");
+      expect(mode(panel), isA<NormalMode>());
+      expect(panel.field("Name").isFocused, isFalse);
+    });
+  });
+
   for (final (from, to) in const [
     (Size(1136, 900), Size(340, 600)),
     (Size(340, 600), Size(1136, 900)),

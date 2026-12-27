@@ -28,13 +28,13 @@ final class PaletteRequest<T> {
 /// How the query field looks for a search that belongs to a styled control.
 final class PaletteFieldStyle {
   const PaletteFieldStyle({
-    this.decoration,
+    this.look = const FieldLook(),
     this.text,
     this.alignment = TextAlign.start,
     this.defaultIcon = true,
   });
 
-  final InputDecoration? decoration;
+  final FieldLook look;
   final TextStyle? text;
   final TextAlign alignment;
 

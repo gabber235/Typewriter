@@ -110,9 +110,17 @@ class _ColorAreaState extends State<ColorArea> {
           },
           onPanUpdate: (details) =>
               _updateFromPosition(details.localPosition, constraints.biggest),
-          child: CustomPaint(
-            painter: _ColorAreaPainter(color: widget.color, focused: _focused),
-            child: const SizedBox.expand(),
+          child: ControlDetector(
+            highlighted: _focused,
+            onPressed: widget.enabled ? () {} : null,
+            builder: (context, touch) => CustomPaint(
+              painter: _ColorAreaPainter(
+                color: widget.color,
+                touch: touch,
+                ring: context.colors.focusRing,
+              ),
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
       ),
@@ -121,22 +129,30 @@ class _ColorAreaState extends State<ColorArea> {
 }
 
 class _ColorAreaPainter extends CustomPainter {
-  const _ColorAreaPainter({required this.color, required this.focused});
+  const _ColorAreaPainter({
+    required this.color,
+    required this.touch,
+    required this.ring,
+  });
 
   final HSVColor color;
-  final bool focused;
+  final ControlTouch touch;
+  final Color ring;
 
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(bounds, const Radius.circular(10));
     final hue = HSVColor.fromAHSV(1, color.hue, 1, 1).toColor();
     canvas
+      ..save()
+      ..clipRRect(shape)
       ..drawRect(bounds, Paint()..color = hue)
       ..drawRect(
         bounds,
         Paint()
           ..shader = const LinearGradient(
-            colors: [Colors.white, Colors.transparent],
+            colors: [Colors.white, Color(0x00FFFFFF)],
           ).createShader(bounds),
       )
       ..drawRect(
@@ -145,34 +161,34 @@ class _ColorAreaPainter extends CustomPainter {
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Colors.transparent, Colors.black],
+            colors: [Color(0x00000000), Colors.black],
           ).createShader(bounds),
-      );
-    const handleRadius = 9.0;
+      )
+      ..restore();
+    const radius = 10.0;
     final center = Offset(
-      (color.saturation * size.width).clamp(
-        handleRadius,
-        size.width - handleRadius,
-      ),
-      ((1 - color.value) * size.height).clamp(
-        handleRadius,
-        size.height - handleRadius,
-      ),
+      (color.saturation * size.width).clamp(radius, size.width - radius),
+      ((1 - color.value) * size.height).clamp(radius, size.height - radius),
     );
-    canvas
-      ..drawCircle(center, focused ? 9 : 7, Paint()..color = Colors.white)
-      ..drawCircle(center, focused ? 6 : 5, Paint()..color = color.toColor())
-      ..drawCircle(
-        center,
-        focused ? 9 : 7,
-        Paint()
-          ..color = Colors.black54
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
+    final piece = RRect.fromRectAndRadius(
+      Rect.fromCircle(center: center, radius: radius),
+      const Radius.circular(radius),
+    );
+    final lift = paintPiece(
+      canvas,
+      piece,
+      color: Colors.white,
+      popped: touch.popped,
+      pressed: touch.press,
+    );
+    canvas.drawCircle(
+      center.translate(0, lift),
+      radius - 3,
+      Paint()..color = color.toColor(),
+    );
+    if (touch.ring) paintRing(canvas, shape, ring, gap: 3);
   }
 
   @override
-  bool shouldRepaint(_ColorAreaPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.focused != focused;
+  bool shouldRepaint(_ColorAreaPainter old) => true;
 }

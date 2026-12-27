@@ -33,6 +33,7 @@ class InputFieldModeCoordinator {
   final Map<String, _InputFieldRegistration> _registrations = {};
   String? _focusedInputId;
   bool _disposed = false;
+  bool _travelling = false;
 
   /// Registers a field and returns an idempotent unregister callback.
   ///
@@ -45,11 +46,13 @@ class InputFieldModeCoordinator {
     required FocusNode inputFocusNode,
     required FocusNode surroundingFocusNode,
     VoidCallback? onInputFocus,
+    VoidCallback? onTravelled,
   }) {
     final registration = _InputFieldRegistration(
       inputFocusNode: inputFocusNode,
       surroundingFocusNode: surroundingFocusNode,
       onInputFocus: onInputFocus,
+      onTravelled: onTravelled,
     );
     _registrations[id] = registration;
     _handleFocusChanged();
@@ -96,6 +99,20 @@ class InputFieldModeCoordinator {
     _ref.read(currentInteractionModeProvider.notifier).normal();
   }
 
+  /// Goes to another control with [move], typing on when that is a field that
+  /// takes typing over.
+  ///
+  /// Without this every field in a form would need a key to go in. Moving
+  /// through the panel in normal mode still only stands on a field.
+  void travel(VoidCallback move) {
+    _travelling = true;
+    move();
+    // Focus settles in a microtask, so by the next frame it is decided.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _travelling = false)
+      ..ensureVisualUpdate();
+  }
+
   /// Releases the global focus listener and all field registrations.
   void dispose() {
     _disposed = true;
@@ -104,6 +121,19 @@ class InputFieldModeCoordinator {
   }
 
   void _handleFocusChanged() {
+    if (_travelling) {
+      final reached = _registrations.entries
+          .where((entry) => entry.value.surroundingFocusNode.hasPrimaryFocus)
+          .firstOrNull;
+      if (reached != null) {
+        _travelling = false;
+        if (reached.value.onTravelled case final travelled?) {
+          travelled();
+          begin(reached.key);
+          return;
+        }
+      }
+    }
     final focusedEntry = _registrations.entries
         .where((entry) => entry.value.inputFocusNode.hasPrimaryFocus)
         .firstOrNull;
@@ -151,9 +181,14 @@ final class _InputFieldRegistration {
     required this.inputFocusNode,
     required this.surroundingFocusNode,
     required this.onInputFocus,
+    required this.onTravelled,
   });
 
   final FocusNode inputFocusNode;
   final FocusNode surroundingFocusNode;
   final VoidCallback? onInputFocus;
+
+  /// Called before typing goes on here from another field, or null when this
+  /// field does not take typing over.
+  final VoidCallback? onTravelled;
 }

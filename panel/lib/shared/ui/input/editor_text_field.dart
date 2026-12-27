@@ -33,15 +33,12 @@ class EditorTextField extends HookWidget {
     this.obscureText = false,
     this.maxLength,
     this.maxLengthEnforcement,
-    this.decoration,
+    this.look = const FieldLook(),
     this.displayText,
-    this.hintText,
-    this.prefix,
     this.singleLine = true,
     this.minLines,
     this.maxLines,
     this.textAlign = TextAlign.start,
-    this.textAlignVertical,
     this.readOnly = false,
     this.enabled = true,
     this.selectAllOnFocus = false,
@@ -106,16 +103,13 @@ class EditorTextField extends HookWidget {
   final int? maxLength;
   final MaxLengthEnforcement? maxLengthEnforcement;
   final String? displayText;
-  final InputDecoration? decoration;
-  final String? hintText;
-  final Widget? prefix;
+
+  /// The words, icons and shape around the text.
+  final FieldLook look;
   final bool singleLine;
   final int? minLines;
   final int? maxLines;
   final TextAlign textAlign;
-
-  /// Where the text stands beside a taller prefix or suffix.
-  final TextAlignVertical? textAlignVertical;
   final bool enabled;
   final bool readOnly;
   final bool selectAllOnFocus;
@@ -132,6 +126,8 @@ class EditorTextField extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveMaxLines = maxLines ?? (singleLine ? 1 : null);
+    final isSingleLine = effectiveMaxLines == 1;
     final controller = this.controller ?? useTextEditingController(text: text);
     final defaultInputFieldController = useInputFieldController(
       inputFocusNode: this.focusNode,
@@ -177,7 +173,10 @@ class EditorTextField extends HookWidget {
     }, [controller, focusNode, onCommittedDone]);
 
     useEffect(() {
-      if (!selectAllOnFocus || !focusNode.hasPrimaryFocus) return null;
+      if (!focusNode.hasPrimaryFocus) return null;
+      // Typing on from another field replaces the value, like in every form.
+      final travelled = inputFieldController.takeTravelled();
+      if (!selectAllOnFocus && !(travelled && isSingleLine)) return null;
       var active = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!active || !focusNode.hasPrimaryFocus) return;
@@ -237,84 +236,159 @@ class EditorTextField extends HookWidget {
       previousFocus.value = hasFocus;
     }, [text]);
 
-    final effectiveMaxLines = maxLines ?? (singleLine ? 1 : null);
-    final isSingleLine = effectiveMaxLines == 1;
-    final baseDecoration = decoration ?? const InputDecoration();
-    final effectiveDecoration = baseDecoration.copyWith(
-      prefixIcon: baseDecoration.prefixIcon ?? _prefix(context),
-      hintText: baseDecoration.hintText ?? hintText,
-      helperStyle: baseDecoration.helperStyle ?? helperTextStyleOf(context),
-      contentPadding:
-          baseDecoration.contentPadding ??
-          (isSingleLine
-              ? null
-              : EdgeInsets.only(
-                  top: context.spacing.space3,
-                  bottom: context.spacing.space3,
-                  right: context.spacing.space2,
-                )),
-    );
+    final states = statesController;
+    final invalid = useState<String?>(null);
+    final error = look.error ?? invalid.value;
+    useEffect(() {
+      states?.update(WidgetState.error, error != null);
+      return null;
+    }, [states, error != null]);
+
+    final theme = Theme.of(context);
+    final textStyle = theme.textTheme.bodyMedium!.merge(style);
+    final hintStyle = textStyle
+        .copyWith(
+          color: context.colors.contentSecondary.withValues(alpha: 0.75),
+        )
+        .merge(look.hintStyle);
+    final padding =
+        look.padding ??
+        EdgeInsets.only(
+          left: look.leading == null ? 11 : 9,
+          right: look.trailing == null ? 11 : 6,
+          top: look.compact ? context.spacing.space1 : context.spacing.space2,
+          bottom: look.compact
+              ? context.spacing.space1
+              : context.spacing.space2,
+        );
+    final shownLook = look.copyWith(error: error);
 
     return InputFieldContainer(
       controller: inputFieldController,
+      look: shownLook,
+      enabled: enabled,
+      readOnly: readOnly,
+      travels: enabled && !readOnly,
       actions: actions,
       inputActions: textFieldActions,
       surroundingActions: surroundingActions,
       onInputFocus: onInputFocus,
       onDismiss: onDismiss,
+      count: maxLength == null || !focusNode.hasFocus
+          ? null
+          : "${controller.text.characters.length}/$maxLength",
       // A named field is its own node, so nearby text such as a section
       // title never merges into what it announces.
       child: Semantics(
         container: semanticLabel != null,
         label: semanticLabel,
         hint: semanticHint,
-        child: TextFormField(
-          statesController: statesController,
-          focusNode: focusNode,
-          autofocus: autofocus == EditorTextFieldAutoFocus.textField,
+        child: _FormValue(
           controller: controller,
           validator: validator,
-          onEditingComplete:
-              onEditingComplete ?? surroundingFocusNode.requestFocus,
-          onFieldSubmitted: onSubmitted,
-          onChanged: (draft) {
-            ownTextChanges.value.add(draft);
-            onChanged?.call(draft);
-          },
-          style: style,
-          // Without this, the caret takes the color of the error message.
-          cursorErrorColor: context.colors.danger,
-          textCapitalization: textCapitalization,
-          enableSuggestions: enableSuggestions,
-          obscureText: obscureText,
-          maxLength: maxLength,
-          maxLengthEnforcement: maxLengthEnforcement,
-          textInputAction: isSingleLine
-              ? TextInputAction.done
-              : TextInputAction.newline,
-          textAlign: textAlign,
-          textAlignVertical: textAlignVertical,
-          minLines: minLines,
-          maxLines: effectiveMaxLines,
-          keyboardType: isSingleLine ? keyboardType : TextInputType.multiline,
-          enabled: enabled,
-          readOnly: readOnly,
-          selectAllOnFocus: selectAllOnFocus,
-          inputFormatters: [
-            if (isSingleLine) FilteringTextInputFormatter.singleLineFormatter,
-            ...?inputFormatters,
-          ],
-          decoration: effectiveDecoration,
+          onError: (message) => invalid.value = message,
+          child: TextField(
+            statesController: states,
+            focusNode: focusNode,
+            autofocus: autofocus == EditorTextFieldAutoFocus.textField,
+            controller: controller,
+            onEditingComplete:
+                onEditingComplete ?? surroundingFocusNode.requestFocus,
+            onSubmitted: onSubmitted,
+            onChanged: (draft) {
+              ownTextChanges.value.add(draft);
+              onChanged?.call(draft);
+            },
+            style: textStyle,
+            cursorColor: error == null ? null : context.colors.danger,
+            textCapitalization: textCapitalization,
+            enableSuggestions: enableSuggestions,
+            obscureText: obscureText,
+            maxLength: maxLength,
+            maxLengthEnforcement: maxLengthEnforcement,
+            textInputAction: isSingleLine
+                ? TextInputAction.done
+                : TextInputAction.newline,
+            textAlign: textAlign,
+            minLines: minLines,
+            maxLines: effectiveMaxLines,
+            keyboardType: isSingleLine ? keyboardType : TextInputType.multiline,
+            enabled: enabled,
+            readOnly: readOnly,
+            selectAllOnFocus: selectAllOnFocus,
+            inputFormatters: [
+              if (isSingleLine) FilteringTextInputFormatter.singleLineFormatter,
+              ...?inputFormatters,
+            ],
+            // The frame draws everything but the hint, which the text field
+            // has to lay out along with the text.
+            decoration: InputDecoration(
+              hintText: look.hint,
+              hintStyle: hintStyle,
+              counterText: "",
+              isCollapsed: true,
+              filled: false,
+              contentPadding: padding,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              errorBorder: InputBorder.none,
+              focusedErrorBorder: InputBorder.none,
+            ),
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget? _prefix(BuildContext context) {
-    if (prefix == null) return null;
-    return Padding(
-      padding: EdgeInsets.all(context.spacing.space2),
-      child: prefix,
+/// Lets a [Form] around the field check its text.
+class _FormValue extends HookWidget {
+  const _FormValue({
+    required this.controller,
+    required this.validator,
+    required this.onError,
+    required this.child,
+  });
+
+  final TextEditingController controller;
+  final FormFieldValidator<String>? validator;
+  final ValueChanged<String?> onError;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final validator = this.validator;
+    final reported = useRef<String?>(null);
+    final field = useMemoized(GlobalKey<FormFieldState<String>>.new);
+    useEffect(() {
+      // A problem disappears as soon as the text no longer has it.
+      void changed() {
+        final state = field.currentState;
+        if (state == null) return;
+        if (state.value != controller.text) state.didChange(controller.text);
+        if (state.hasError) state.validate();
+      }
+
+      controller.addListener(changed);
+      return () => controller.removeListener(changed);
+    }, [controller]);
+    if (validator == null) return child;
+    return FormField<String>(
+      key: field,
+      initialValue: controller.text,
+      validator: (_) => validator(controller.text),
+      builder: (state) {
+        final message = state.errorText;
+        if (message != reported.value) {
+          reported.value = message;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) onError(message);
+          });
+        }
+        return child;
+      },
     );
   }
 }

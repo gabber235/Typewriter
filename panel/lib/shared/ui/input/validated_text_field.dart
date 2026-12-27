@@ -17,10 +17,9 @@ class _Invalid extends _State {
 }
 
 class _Valid<T> extends _State {
-  const _Valid(this.value, this.message);
+  const _Valid(this.value);
 
   final T value;
-  final String message;
 }
 
 /// Edits a value through a text representation while retaining the last
@@ -46,11 +45,10 @@ class ValidatedTextField<T> extends HookConsumerWidget {
     this.icon = Ic.round_text_fields,
     this.keyboardType = TextInputType.text,
     this.inputFormatters = const [],
-    this.keepValidVisibleWhileFocused = false,
     this.keepErrorVisibleWhenUnfocused = true,
     this.deserialize,
     this.serialize,
-    this.formatted,
+    this.explain,
     this.display,
     this.validator,
     this.onChanged,
@@ -65,7 +63,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
     this.actions,
     this.textFieldActions,
     this.surroundingActions,
-    this.decoration,
+    this.look = const FieldLook(),
     this.style,
     this.maxLines = 1,
     this.textAlign = TextAlign.start,
@@ -91,11 +89,13 @@ class ValidatedTextField<T> extends HookConsumerWidget {
   final String icon;
   final TextInputType keyboardType;
   final List<TextInputFormatter> inputFormatters;
-  final bool keepValidVisibleWhileFocused;
   final bool keepErrorVisibleWhenUnfocused;
   final String Function(T)? deserialize;
   final T Function(String)? serialize;
-  final String Function(T)? formatted;
+
+  /// Says in full what the text stands for while a person types, such as
+  /// "1 day, 12 hours" for "36h".
+  final String Function(T)? explain;
   final String Function(T)? display;
   final String? Function(T)? validator;
 
@@ -132,7 +132,8 @@ class ValidatedTextField<T> extends HookConsumerWidget {
   /// Actions available while the surrounding focus boundary has focus.
   final List<ActionShortcut>? surroundingActions;
 
-  final InputDecoration? decoration;
+  /// The words, icons and shape around the text.
+  final FieldLook look;
   final TextStyle? style;
   final int? maxLines;
   final TextAlign textAlign;
@@ -164,7 +165,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
       if (object == null) return _Invalid("Invalid $name: $value");
       final message = validator?.call(object);
       if (message != null) return _Invalid(message);
-      return _Valid(object, "Valid $name: $value");
+      return _Valid(object);
     } on FormatException catch (e) {
       final message = e.message.trim();
       return _Invalid(message.isNotEmpty ? message : "Invalid $name: $value");
@@ -243,171 +244,76 @@ class ValidatedTextField<T> extends HookConsumerWidget {
       }
 
       if (hasFocus) state.value = _initial;
-
-      if (hasFocus &&
-          formattedValue != null &&
-          keepValidVisibleWhileFocused &&
-          state.value == _initial) {
-        _updateState(formattedValue, state);
-      }
     }, [formattedValue]);
 
-    final suppliedDecoration = decoration ?? const InputDecoration();
-    final baseDecoration = mixed
-        ? suppliedDecoration.forMixedValue
-        : suppliedDecoration;
-    final effectiveDecoration = baseDecoration.copyWith(
-      prefixIcon:
-          baseDecoration.prefixIcon ??
-          (showDefaultIcon
-              ? Padding(
-                  padding: EdgeInsets.all(context.spacing.space2),
-                  child: Icones(
-                    icon,
-                    size: 18,
-                    color: state.value is _Invalid
-                        ? context.colors.danger
-                        : null,
-                  ),
-                )
-              : null),
-      hintText: baseDecoration.hintText ?? "Enter a $name",
-      errorText: showValidationMessage
-          ? state.value.cast<_Invalid>()?.message ?? baseDecoration.errorText
-          : baseDecoration.errorText,
+    final base = mixed ? look.forMixedValue : look;
+    final shownLook = base.copyWith(
+      leading:
+          base.leading ?? (showDefaultIcon ? Icones(icon, size: 18) : null),
+      hint: base.hint ?? "Enter a $name",
+      help: focused.value && current != null
+          ? explain?.call(current) ?? base.help
+          : base.help,
+      error: showValidationMessage
+          ? state.value.cast<_Invalid>()?.message ?? base.error
+          : base.error,
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        EditorTextField(
-          focusNode: focus,
-          inputFieldController: inputFieldController,
-          statesController: statesController,
-          autofocus: autofocus,
-          controller: controller,
-          text: state.value is _Invalid || (focus.hasFocus && ownEcho)
-              ? null
-              : formattedValue ?? "",
-          displayText: state.value is _Invalid || current == null
-              ? null
-              : display?.call(current),
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          decoration: effectiveDecoration,
-          style: style,
-          maxLines: maxLines,
-          textAlign: textAlign,
-          readOnly: readOnly,
-          enabled: enabled,
-          selectAllOnFocus: selectAllOnFocus,
-          actions: actions,
-          textFieldActions: textFieldActions,
-          surroundingActions: surroundingActions,
-          onChanged: (value) {
-            if (_clears(value)) {
-              state.value = _initial;
-              onCleared!();
-              return;
-            }
-            final object = _updateState(value, state);
-            if (object != null) {
-              ownValue.value = object;
-              hasOwnValue.value = true;
-              ownCandidates.value.add(object);
-              onChanged?.call(object);
-            }
-          },
-          onDone: (value) {
-            if (keepErrorVisibleWhenUnfocused) {
-              final object = _updateState(value, state);
-              if (object != null) onDone?.call(object);
-            }
-            onInputBlur?.call();
-          },
-          onEditingComplete: onEditingComplete,
-          onCommittedDone: onCommittedDone,
-          onSubmitted: (value) {
-            final object = _updateState(value, state);
-            if (object != null) onSubmitted?.call(object);
-          },
-          onInputFocus: onInputFocus,
-          onDismiss: onDismiss,
-          semanticLabel: semanticLabel,
-          semanticHint: semanticHint,
-        ),
-        _StateText(
-          name: name,
-          state: state.value,
-          value: current == null ? null : formatted?.call(current),
-          keepValidVisible: keepValidVisibleWhileFocused,
-        ),
-      ],
+    return EditorTextField(
+      focusNode: focus,
+      inputFieldController: inputFieldController,
+      statesController: statesController,
+      autofocus: autofocus,
+      controller: controller,
+      text: state.value is _Invalid || (focus.hasFocus && ownEcho)
+          ? null
+          : formattedValue ?? "",
+      displayText: state.value is _Invalid || current == null
+          ? null
+          : display?.call(current),
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
+      look: shownLook,
+      style: style,
+      maxLines: maxLines,
+      textAlign: textAlign,
+      readOnly: readOnly,
+      enabled: enabled,
+      selectAllOnFocus: selectAllOnFocus,
+      actions: actions,
+      textFieldActions: textFieldActions,
+      surroundingActions: surroundingActions,
+      onChanged: (value) {
+        if (_clears(value)) {
+          state.value = _initial;
+          onCleared!();
+          return;
+        }
+        final object = _updateState(value, state);
+        if (object != null) {
+          ownValue.value = object;
+          hasOwnValue.value = true;
+          ownCandidates.value.add(object);
+          onChanged?.call(object);
+        }
+      },
+      onDone: (value) {
+        if (keepErrorVisibleWhenUnfocused) {
+          final object = _updateState(value, state);
+          if (object != null) onDone?.call(object);
+        }
+        onInputBlur?.call();
+      },
+      onEditingComplete: onEditingComplete,
+      onCommittedDone: onCommittedDone,
+      onSubmitted: (value) {
+        final object = _updateState(value, state);
+        if (object != null) onSubmitted?.call(object);
+      },
+      onInputFocus: onInputFocus,
+      onDismiss: onDismiss,
+      semanticLabel: semanticLabel,
+      semanticHint: semanticHint,
     );
-  }
-}
-
-class _StateText extends HookWidget {
-  const _StateText({
-    required this.name,
-    required this.state,
-    required this.value,
-    this.keepValidVisible = false,
-  });
-
-  final String name;
-  final _State state;
-  final String? value;
-  final bool keepValidVisible;
-
-  @override
-  Widget build(BuildContext context) {
-    if (state is! _Valid) return Container();
-
-    final child =
-        Padding(
-              padding: EdgeInsets.only(
-                left: context.spacing.space2,
-                top: context.spacing.space1,
-              ),
-              child: Text(
-                value ?? state.cast<_Valid>()?.message ?? "",
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: context.colors.contentSuccess),
-              ),
-            )
-            .animate()
-            .moveY(begin: -4, duration: 300.ms, curve: Curves.easeInOut)
-            .fadeIn(duration: 300.ms, curve: Curves.easeInOut)
-            .then(delay: 300.ms)
-            .shimmer(duration: 1.5.seconds, curve: Curves.easeInOut)
-            .addEffects([
-              if (!keepValidVisible) ...[
-                ThenEffect(delay: 300.ms),
-                MoveEffect(
-                  end: const Offset(0, -4),
-                  duration: 300.ms,
-                  curve: Curves.easeOut,
-                ),
-                FadeEffect(
-                  begin: 1.0,
-                  end: 0.0,
-                  duration: 300.ms,
-                  curve: Curves.easeOut,
-                ),
-                SwapEffect(builder: (_, _) => Container()),
-              ],
-            ]);
-
-    if (!keepValidVisible) {
-      return AnimatedSize(
-        duration: 300.ms,
-        curve: Curves.easeInOut,
-        child: child,
-      );
-    }
-
-    return child;
   }
 }

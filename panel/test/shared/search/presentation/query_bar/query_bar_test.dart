@@ -370,17 +370,17 @@ void main() {
         expect(
           style.color,
           mockQuerySelectorColor("type")!
-              .readableOn(tester._decoration.fillColor!, contrast: 4.7),
+              .readableOn(tester._fill, contrast: 4.7),
         );
         expect(style.decoration, isNot(TextDecoration.underline));
-        expect(tester._decoration.errorText, isNull);
+        expect(tester._ring, isNot(tester._colors.danger));
         expect(find.text(missingType), findsNothing);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.eventually(() => expect(bar.showsSuggestions, isFalse));
 
         expect(find.text(missingType), findsOneWidget);
-        expect(tester._borderColors, everyElement(tester._colors.danger));
+        expect(tester._ring, tester._colors.danger);
         expect(
           bar.stylesOf("type:").single?.color,
           tester._colors.contentDanger,
@@ -433,20 +433,20 @@ void main() {
         final bar = await tester._showBar("", isDark: isDark);
         await bar.type("type:quest");
         final accepted = bar.stylesOf("quest").single!;
-        final borders = tester._borderColors;
+        final ring = tester._ring;
 
         await bar.type("type:q");
         await tester.eventually(() => expect(bar.suggestions, ["quest"]));
 
         expect(bar.stylesOf("q").single, accepted);
-        expect(tester._borderColors, borders);
+        expect(tester._ring, ring);
         expect(find.text(message), findsNothing);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.eventually(() => expect(bar.showsSuggestions, isFalse));
 
         expect(find.text(message), findsOneWidget);
-        expect(tester._borderColors, everyElement(tester._colors.warning));
+        expect(tester._ring, tester._colors.warning);
         expect(bar.stylesOf("q").single?.color, tester._colors.contentWarning);
       });
     }
@@ -557,7 +557,7 @@ void main() {
           "status:active id:1 hello",
           isDark: isDark,
         );
-        final field = tester._decoration.fillColor!;
+        final field = tester._fill;
 
         for (final (selector, texts) in [
           ("status", ["status", "active"]),
@@ -587,7 +587,7 @@ void main() {
           "status:active",
           isDark: isDark,
           surface: surface,
-          decoration: const InputDecoration(filled: false),
+          look: const FieldLook(bare: true),
         );
 
         expect(
@@ -611,9 +611,9 @@ void main() {
           tester.paragraphOf(message).text.style?.color,
           colors.contentWarning,
         );
-        expect(tester._borderColors, everyElement(colors.warning));
+        expect(tester._ring, colors.warning);
         expect(
-          wcagContrast(colors.contentWarning, tester._decoration.fillColor!),
+          wcagContrast(colors.contentWarning, tester._fill),
           greaterThanOrEqualTo(4.5),
         );
       });
@@ -646,7 +646,7 @@ void main() {
           colors.contentDanger,
         );
         expect(find.text("Another warning"), findsNothing);
-        expect(tester._borderColors, everyElement(colors.danger));
+        expect(tester._ring, colors.danger);
       });
 
       testWidgets("a validation error wins over a $theme parse warning", (
@@ -668,7 +668,7 @@ void main() {
           tester.paragraphOf("Rejected").text.style?.color,
           tester._colors.contentDanger,
         );
-        expect(tester._borderColors, everyElement(tester._colors.danger));
+        expect(tester._ring, tester._colors.danger);
       });
 
       testWidgets("a $theme completion warning is amber", (tester) async {
@@ -699,7 +699,7 @@ extension on WidgetTester {
     required bool isDark,
     List<QuerySelectorDefinition>? selectors,
     List<QueryParseIssue> validationIssues = const [],
-    InputDecoration decoration = const InputDecoration(),
+    FieldLook look = const FieldLook(),
     Color surface = Colors.transparent,
     double width = 500,
     Future<SearchSelectorCompletionResult> Function(
@@ -718,7 +718,7 @@ extension on WidgetTester {
               query: query,
               selectors: selectors ?? mockQuerySelectors,
               validationIssues: validationIssues,
-              inputDecoration: decoration,
+              look: look,
               completeSelector: completeSelector,
               onQueryChanged: (_) {},
             ),
@@ -731,16 +731,11 @@ extension on WidgetTester {
 
   TypewriterColors get _colors => element(find.byType(QueryBar)).colors;
 
-  /// The decoration the field paints, with the theme's defaults applied.
-  InputDecoration get _decoration =>
-      widget<InputDecorator>(find.byType(InputDecorator)).decoration;
+  Color get _fill => WellColors.of(
+    element(find.byType(Well).first),
+    fill: widget<Well>(find.byType(Well).first).fill,
+  ).fill;
 
-  /// The color of the border at rest and while focused.
-  List<Color?> get _borderColors {
-    final decoration = _decoration;
-    final borders = decoration.errorText == null
-        ? [decoration.enabledBorder, decoration.focusedBorder]
-        : [decoration.errorBorder, decoration.focusedErrorBorder];
-    return [for (final border in borders) border?.borderSide.color];
-  }
+  /// The color of the ring around the field.
+  Color? get _ring => widget<Well>(find.byType(Well).first).ring;
 }

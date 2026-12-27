@@ -6,20 +6,27 @@ const menuPadding = 5.0;
 /// The raised surface every menu and popup floats on. Its fill and shadow set
 /// it apart from the page, so it has no border.
 class MenuSurface extends StatelessWidget {
-  const MenuSurface({required this.child, super.key});
+  const MenuSurface({required this.child, this.color, this.shape, super.key});
 
   static const borderRadius = BorderRadius.all(Radius.circular(10));
 
   final Widget child;
 
+  /// Replace the look of every other menu.
+  final Color? color;
+  final OutlinedBorder? shape;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final fill = color ?? colors.surfaceRaised;
+    final shape =
+        this.shape ?? const RoundedRectangleBorder(borderRadius: borderRadius);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceRaised,
-        borderRadius: borderRadius,
-        boxShadow: [
+      decoration: ShapeDecoration(
+        color: fill,
+        shape: shape,
+        shadows: [
           BoxShadow(
             color: colors.shadow.withValues(alpha: 0.18),
             blurRadius: 24,
@@ -32,10 +39,10 @@ class MenuSurface extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: borderRadius,
+      child: ClipPath(
+        clipper: ShapeBorderClipper(shape: shape),
         child: Surface(
-          color: colors.surfaceRaised,
+          color: fill,
           foreground: colors.contentPrimary,
           secondaryForeground: colors.contentSecondary,
           child: child,
@@ -107,6 +114,7 @@ class MenuDivider extends StatelessWidget {
 class MenuRow extends StatelessWidget {
   const MenuRow({
     required this.label,
+    this.content,
     this.icon,
     this.reserveIcon = false,
     this.color,
@@ -118,6 +126,9 @@ class MenuRow extends StatelessWidget {
   });
 
   final String label;
+
+  /// Drawn instead of [label], for an entry that looks like what it stands for.
+  final Widget? content;
   final Widget? icon;
 
   /// Keeps the space of an icon, so labels line up with entries that have one.
@@ -184,12 +195,12 @@ class MenuRow extends StatelessWidget {
                   const SizedBox(width: 10),
                 ],
                 Expanded(
-                  child: Text(
-                    label,
+                  child: DefaultTextStyle.merge(
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium
                         ?.copyWith(color: ink),
+                    child: content ?? Text(label),
                   ),
                 ),
                 if (trailing case final trailing?) ...[

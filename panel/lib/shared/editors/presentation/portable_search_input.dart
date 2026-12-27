@@ -663,24 +663,18 @@ final class _PortableSearchSurface extends HookConsumerWidget {
               ],
               queryStyle: style.valueStyle,
               queryAlignment: style.alignment,
-              queryDecoration: style.decoration.copyWith(
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                isDense: true,
+              queryLook: style.look.copyWith(
+                bare: true,
+                compact: true,
                 hintStyle: placeholderStyle,
-                hintMaxLines: 1,
-                contentPadding:
+                padding:
                     style.padding ??
                     // The focus ring around the input takes 2 on each side.
                     EdgeInsets.symmetric(
                       horizontal: context.spacing.space2,
                       vertical: _touchTargets ? 10 : 5,
                     ),
-                prefixIconConstraints: const BoxConstraints(),
-                suffixIconConstraints: const BoxConstraints(),
-                prefixIcon:
+                leading:
                     leading == null &&
                         control.content?.leading == skir.InputAdornment.none
                     ? null

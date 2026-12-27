@@ -46,6 +46,9 @@ class AnchoredPopup extends StatefulWidget {
     this.maxWidth = 420,
     this.maxHeight = 420,
     this.offset = Offset.zero,
+    this.previews = true,
+    this.color,
+    this.shape,
     super.key,
   });
 
@@ -57,6 +60,13 @@ class AnchoredPopup extends StatefulWidget {
   final double maxWidth;
   final double maxHeight;
   final Offset offset;
+
+  /// Whether hovering already shows the popup.
+  final bool previews;
+
+  /// Replace the look of the surface.
+  final Color? color;
+  final OutlinedBorder? shape;
 
   @override
   State<AnchoredPopup> createState() => _AnchoredPopupState();
@@ -157,7 +167,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
 
   void _enter(PointerEnterEvent event) {
     _hoverExit?.cancel();
-    _controller.preview();
+    if (widget.previews) _controller.preview();
   }
 
   // Preview leaves focus outside this subtree, so its dismissal must run
@@ -247,6 +257,8 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
                       builder: (context, opacity, child) =>
                           Opacity(opacity: opacity, child: child),
                       child: MenuSurface(
+                        color: widget.color,
+                        shape: widget.shape,
                         child: Material(
                           type: MaterialType.transparency,
                           child: RegisteredActionShortcuts(
@@ -320,10 +332,18 @@ class _PopupPosition extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final position =
+    var position =
         targetAnchor.withinRect(anchor) +
         offset -
         popupAnchor.alongSize(childSize);
+    final below = size.height - _margin - anchor.bottom;
+    // A popup that hangs below its control goes above it rather than over it.
+    if (popupAnchor.y == -1 &&
+        targetAnchor.y == 1 &&
+        childSize.height + offset.dy > below &&
+        anchor.top - _margin >= childSize.height + offset.dy) {
+      position = Offset(position.dx, anchor.top - offset.dy - childSize.height);
+    }
     return Offset(
       position.dx.clamp(
         _margin,

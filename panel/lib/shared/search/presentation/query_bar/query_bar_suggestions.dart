@@ -41,32 +41,17 @@ Widget _buildSuggestionPanel({
   required ValueChanged<int> onHoverIndex,
 }) {
   final theme = Theme.of(context);
-  final menuStyle = theme.dropdownMenuTheme.menuStyle ?? const MenuStyle();
-  final states = <WidgetState>{};
-  final shape =
-      menuStyle.shape?.resolve(states) ??
-      RoundedRectangleBorder(borderRadius: context.shapes.mediumBorderRadius);
-  final padding =
-      menuStyle.padding?.resolve(states) ??
-      EdgeInsets.symmetric(
-        horizontal: context.spacing.space1,
-        vertical: context.spacing.space1,
-      );
-
-  final backgroundColor =
-      menuStyle.backgroundColor?.resolve(states) ?? theme.colorScheme.surface;
-
   return Material(
     key: ValueKey(suggestions.key),
-    color: backgroundColor,
-    shape: shape,
+    color: context.colors.surfaceRaised,
+    shape: const RoundedRectangleBorder(borderRadius: MenuSurface.borderRadius),
     clipBehavior: Clip.antiAlias,
     child: Semantics(
       label: querySuggestionsSemanticLabel,
       container: true,
       explicitChildNodes: true,
       child: Padding(
-        padding: padding,
+        padding: const EdgeInsets.all(menuPadding),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -28,10 +28,10 @@ class DurationInput extends HookWidget {
       runSpacing: context.spacing.space2,
       children: [
         for (final duration in _presetDurations)
-          PresetChip(
+          ToggleChip(
             label: prettify(duration),
-            isSelected: duration == this.duration,
-            onTap: () => onDurationChanged(duration),
+            selected: duration == this.duration,
+            onChanged: (_) => onDurationChanged(duration),
           ),
       ],
     );
@@ -64,9 +64,7 @@ class DurationInput extends HookWidget {
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r"[\dwdhminsu ]")),
           ],
-          decoration: InputDecoration(
-            suffix: inlinePresets ? _presets(context) : null,
-          ),
+          look: FieldLook(trailing: inlinePresets ? _presets(context) : null),
           surroundingActions: [
             ActionShortcut.number(
               command: FieldCommands.choosePreset,
@@ -78,14 +76,13 @@ class DurationInput extends HookWidget {
           ],
           deserialize: prettify,
           serialize: (value) => parseDuration(value, separator: " "),
-          formatted: (value) {
-            final formatted = prettyDuration(
+          explain: (value) {
+            return prettyDuration(
               value,
               abbreviated: false,
               tersity: DurationTersity.millisecond,
               upperTersity: DurationTersity.day,
             );
-            return "Valid Duration: $formatted";
           },
           validator: (value) {
             if (value.isNegative) {

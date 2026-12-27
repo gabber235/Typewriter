@@ -348,8 +348,11 @@ void main() {
       at: PanelLocation.component(
         Scaffold(
           body: SelectorPopup<String>(
-            asyncValue: const AsyncData(["Organization"]),
-            buttonBuilder: (_) => const Text("Choose organization"),
+            choices: const AsyncData(["Organization"]),
+            face: (_) => const SelectorFace(
+              label: "Choose organization",
+              icon: Icon(Icons.book),
+            ),
             contentBuilder: (items, selected, onSelect) => Button(
               label: items.single,
               strength: ButtonStrength.plain,
@@ -380,10 +383,13 @@ void main() {
       [window(const Size(390, 844))],
       at: PanelLocation.component(
         Scaffold(
-          body: SelectorPopupWithSelection<String>(
-            itemsAsync: const AsyncData(["Book"]),
-            selectedAsync: const AsyncData("Book"),
-            buttonBuilder: (_) => const Text("Choose book"),
+          body: SelectorPopup<String>(
+            choices: const AsyncData(["Book"]),
+            selected: const AsyncData("Book"),
+            face: (_) => const SelectorFace(
+              label: "Choose book",
+              icon: Icon(Icons.book),
+            ),
             contentBuilder: (items, selected, onSelect) => Button(
               label: items.single,
               strength: ButtonStrength.plain,

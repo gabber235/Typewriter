@@ -31,17 +31,16 @@ class ColorFields extends StatelessWidget {
     spacing: context.spacing.space2,
     children: [
       if (showFormatSelector)
-        AdaptiveChoiceControl<ColorFieldFormat>(
+        ChoiceControl<ColorFieldFormat>(
+          semanticLabel: "Color format",
           selected: format,
           enabled: enabled,
-          choices: const {
-            ColorFieldFormat.hex: "Hex",
-            ColorFieldFormat.rgb: "RGB",
-            ColorFieldFormat.hsl: "HSL",
-          },
-          onSelected: (value) {
-            if (value != null) onFormatChanged(value);
-          },
+          choices: const [
+            Choice(value: ColorFieldFormat.hex, label: "Hex"),
+            Choice(value: ColorFieldFormat.rgb, label: "RGB"),
+            Choice(value: ColorFieldFormat.hsl, label: "HSL"),
+          ],
+          onSelected: onFormatChanged,
         ),
       switch (format) {
         ColorFieldFormat.hex => _HexField(
@@ -106,9 +105,7 @@ class _HexField extends StatelessWidget {
             FilteringTextInputFormatter.allow(RegExp("[0-9A-Fa-fxX#]")),
             LengthLimitingTextInputFormatter(includeAlpha ? 10 : 8),
           ],
-          decoration: InputDecoration(
-            prefixIcon: SizedBox(width: context.spacing.space3),
-          ),
+          showDefaultIcon: false,
           onChanged: onChanged,
         ),
       ],
@@ -317,21 +314,18 @@ class _ChannelField extends StatelessWidget {
         },
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: InputDecoration(
-          prefixIcon: Padding(
-            padding: EdgeInsets.only(
-              left: context.spacing.space3,
-              right: context.spacing.space1,
-            ),
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: labelColor,
-                fontVariations: [FontVariation.weight(500)],
+        selectAllOnFocus: true,
+        look: FieldLook(
+          leading: Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: labelColor.readableOn(
+                WellColors.of(context).fill,
+                contrast: identityTextContrast,
               ),
             ),
           ),
-          prefixIconConstraints: const BoxConstraints(),
+          padding: const EdgeInsets.fromLTRB(4, 8, 9, 8),
         ),
         textAlign: TextAlign.right,
         onChanged: onChanged,

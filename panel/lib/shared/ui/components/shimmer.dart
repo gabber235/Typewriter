@@ -10,8 +10,7 @@ LinearGradient createShimmerGradient(
   Color? highlightColor,
 }) {
   baseColor ??= Color.alphaBlend(
-    Theme.of(context).inputDecorationTheme.fillColor ??
-        Theme.of(context).colorScheme.surfaceContainerLowest,
+    WellColors.of(context).fill,
     Theme.of(context).scaffoldBackgroundColor,
   );
   highlightColor ??= Theme.of(context).colorScheme.surfaceContainerLowest;

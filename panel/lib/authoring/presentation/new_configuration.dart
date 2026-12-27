@@ -110,26 +110,20 @@ final class _NewConfigurationDialog extends HookWidget {
                     ),
                   ],
                 ),
-                RadioGroup<bool>(
-                  groupValue: scope,
-                  onChanged: (value) {
-                    if (!sending.value) realm.value = value;
-                  },
-                  child: const Column(
-                    children: [
-                      RadioListTile<bool>(
-                        value: true,
-                        title: Text("Entire realm"),
+                RadioList<bool>(
+                  selected: scope,
+                  enabled: !sending.value,
+                  onSelected: (value) => realm.value = value,
+                  options: const [
+                    RadioOption(value: true, label: Text("Entire realm")),
+                    RadioOption(
+                      value: false,
+                      label: Text("Selected places"),
+                      detail: Text(
+                        "Applies nowhere until you add places in its inspector",
                       ),
-                      RadioListTile<bool>(
-                        value: false,
-                        title: Text("Selected places"),
-                        subtitle: Text(
-                          "Applies nowhere until you add places in its inspector",
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
                 if (error.value case final message?) Text(message),
               ],

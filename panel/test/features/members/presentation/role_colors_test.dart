@@ -21,71 +21,42 @@ void main() {
         at: PanelLocation.component(
           SizedBox(
             width: 500,
-            child: MultiselectDropdown<skir.OrganizationRole>(
-              dropdownMenuEntries: [
+            child: MultiDropdown<skir.OrganizationRole>(
+              choices: [
                 for (final role in roles)
-                  DropdownMenuEntry(value: role, label: role.name),
+                  Choice(
+                    value: role,
+                    label: role.name,
+                    color: role.displayColor,
+                  ),
               ],
-              selectedItems: roles,
-              itemBuilder: (role) => SmallChip(
-                label: role.name,
-                color: role.displayColor,
-                onDelete: () {},
-              ),
+              selected: roles,
+              onChanged: (_) {},
             ),
           ),
         ),
       );
-      final field = tester
-          .widget<InputDecorator>(find.byType(InputDecorator))
-          .decoration
-          .fillColor!;
 
       for (final role in roles) {
-        final chip = find.widgetWithText(SmallChip, role.name);
+        final chip = find.widgetWithText(PickedChip, role.name);
         final decoration =
             tester
-                    .widget<Container>(
-                      find.descendant(
-                        of: chip,
-                        matching: find.byType(Container),
-                      ),
+                    .widget<DecoratedBox>(
+                      find
+                          .descendant(
+                            of: chip,
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
                     )
-                    .decoration!
-                as ShapeDecoration;
-        final label = tester.paragraphOf(role.name).text.style!.color!;
-        final remove = tester.widget<Icon>(
-          find.descendant(of: chip, matching: find.byIcon(Icons.close)),
-        );
-
-        expect(
-          decoration.color,
-          isSameColorAs(role.displayColor.withValues(alpha: 0.15)),
-        );
-        expect(
-          (decoration.shape as StadiumBorder).side.color,
-          isSameColorAs(role.displayColor.withValues(alpha: 0.45)),
-        );
-        expect(remove.color, label);
+                    .decoration
+                as BoxDecoration;
         _expectReadable(
-          label,
+          tester.paragraphOf(role.name).text.style!.color!,
           role.displayColor,
-          Color.alphaBlend(decoration.color!, field),
+          decoration.color!,
         );
       }
-
-      final first = tester.getRect(find.byType(SmallChip).at(0));
-      final second = tester.getRect(find.byType(SmallChip).at(1));
-      expect(second.top, first.top);
-      // Behind each chip the field keeps one hidden character for each letter of
-      // the label and one for a bracket, as wide as its letter spacing.
-      final hidden =
-          tester
-              .widget<EditableText>(find.byType(EditableText))
-              .style
-              .letterSpacing! *
-          (roles.first.name.length + 1);
-      expect(second.left - first.right, closeTo(hidden + 2, 0.01));
     });
 
     testWidgets("$theme compact roles read well while selected", (
@@ -110,33 +81,31 @@ void main() {
       );
 
       for (final role in [...roles, protected]) {
-        final finder = find.widgetWithText(FilterChip, role.name);
-        final chip = tester.widget<FilterChip>(finder);
-        final material = tester.widget<PhysicalShape>(
-          find
-              .descendant(of: finder, matching: find.byType(PhysicalShape))
-              .first,
+        final chip = tester.widget<ToggleChip>(
+          find.widgetWithText(ToggleChip, role.name),
         );
-        final dot = (chip.avatar! as Container).decoration! as BoxDecoration;
-
         expect(chip.selected, isTrue);
-        expect(chip.onSelected, role.assignable ? isNotNull : isNull);
-        expect(dot.color, role.displayColor);
-        expect(
-          chip.selectedColor,
-          isSameColorAs(role.displayColor.withValues(alpha: 0.2)),
+        expect(chip.onChanged, role.assignable ? isNotNull : isNull);
+        final surface = Surface.colorOf(
+          tester.element(find.widgetWithText(ToggleChip, role.name)),
         );
-        _expectReadable(
-          tester.paragraphOf(role.name).text.style!.color!,
-          role.displayColor,
-          Color.alphaBlend(chip.selectedColor!, material.color),
+        expect(
+          wcagContrast(
+            tester.paragraphOf(role.name).text.style!.color!,
+            Color.alphaBlend(
+              role.displayColor.withValues(alpha: 0.26),
+              surface,
+            ),
+          ),
+          greaterThanOrEqualTo(4.5),
+          reason: role.name,
         );
       }
-      final guest = find.widgetWithText(FilterChip, "Guest");
-      expect(tester.widget<FilterChip>(guest).selected, isFalse);
       expect(
-        tester.paragraphOf("Guest").text.style!.color,
-        tester.element(guest).colors.contentPrimary,
+        tester
+            .widget<ToggleChip>(find.widgetWithText(ToggleChip, "Guest"))
+            .selected,
+        isFalse,
       );
     });
   }

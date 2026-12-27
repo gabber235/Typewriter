@@ -512,25 +512,19 @@ final class ResourceOperationRunner {
       spacing: 6,
       children: [
         ExcludeSemantics(child: SectionTitle(title: title, maxLines: null)),
-        MergeSemantics(
-          child: Semantics(
-            label: title,
-            child: DropdownButtonFormField<skir.PreparationChoiceAnswer>(
-              initialValue: answers[id],
-              isExpanded: true,
-              items: [
-                for (final item in options.entries)
-                  DropdownMenuItem(value: item.key, child: Text(item.value)),
-              ],
-              onChanged: (answer) {
-                if (answer == null) {
-                  answers.remove(id);
-                } else {
-                  answers[id] = answer;
-                }
-              },
-            ),
-          ),
+        StatefulBuilder(
+          builder: (context, setState) =>
+              Dropdown<skir.PreparationChoiceAnswer>(
+                semanticLabel: title,
+                selected: answers[id],
+                initialization: SelectionInitializationPolicy.explicit,
+                choices: [
+                  for (final MapEntry(key: answer, value: label)
+                      in options.entries)
+                    Choice(value: answer, label: label),
+                ],
+                onSelected: (answer) => setState(() => answers[id] = answer),
+              ),
         ),
       ],
     );

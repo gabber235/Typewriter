@@ -122,9 +122,9 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
                   selectAllOnFocus: input.entry?.selectAllOnFocus ?? false,
                   style: style.valueStyle,
                   textAlign: style.alignment,
-                  decoration: style.decoration.copyWith(
-                    hintText: _entryPlaceholder(input.content, scope),
-                    prefixIcon: externalLeading
+                  look: style.look.copyWith(
+                    hint: _entryPlaceholder(input.content, scope),
+                    leading: externalLeading
                         ? null
                         : (input.content?.leading == null ||
                                   input.content?.leading ==
@@ -136,7 +136,7 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
                                   null
                         ? null
                         : leading,
-                    suffixIcon: externalSuffix ? null : suffix,
+                    trailing: externalSuffix ? null : suffix,
                   ),
                   display: (value) =>
                       _mappedDisplay(

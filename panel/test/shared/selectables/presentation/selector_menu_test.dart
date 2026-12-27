@@ -7,28 +7,31 @@ void main() {
   setUp(chosen.clear);
 
   Future<PanelDriver> openMenu(WidgetTester tester) async {
-    SelectorEntry entry(String label, {bool checked = false}) => SelectorEntry(
-      label: label,
-      checked: checked,
-      onSelected: () => chosen.add(label),
-    );
+    ChoiceMenuEntry entry(String label, {bool checked = false}) =>
+        ChoiceMenuEntry(
+          label: label,
+          checked: checked,
+          onSelected: () => chosen.add(label),
+        );
     final panel = await tester.pumpPanel(
       const [],
       at: PanelLocation.component(
         SelectorPopup<String>(
-          asyncValue: const AsyncData([]),
-          buttonBuilder: (_) => const Text("Choose book"),
-          contentBuilder: (_, _, _) => SelectorMenu(
+          choices: const AsyncData([]),
+          face: (_) =>
+              const SelectorFace(label: "Choose book", icon: Icon(Icons.book)),
+          contentBuilder: (_, _, _) => ChoiceMenu(
+            searchable: true,
             searchHint: "Search books",
             sections: [
-              SelectorSection(
+              ChoiceMenuSection(
                 entries: [
                   entry("Atlas"),
                   entry("Dawn", checked: true),
                   entry("Zebra"),
                 ],
               ),
-              SelectorSection(entries: [entry("Manage books")]),
+              ChoiceMenuSection(entries: [entry("Manage books")]),
             ],
           ),
         ),
@@ -95,7 +98,7 @@ void main() {
   testWidgets("Escape closes the selector", (tester) async {
     await openMenu(tester);
     await press(tester, LogicalKeyboardKey.escape);
-    expect(find.byType(SelectorMenu), findsNothing);
+    expect(find.byType(ChoiceMenu), findsNothing);
     expect(chosen, isEmpty);
   });
 }

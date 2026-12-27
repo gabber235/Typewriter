@@ -34,15 +34,11 @@ void main() {
       signedIn(ada, organization: acme),
       membership(members: [member]),
     ], at: membersPage());
-    final roles = find.descendant(
-      of: find.byType(RoleMultiselectDropdown),
-      matching: find.byType(EditableText),
-    );
 
-    await tester.tap(roles.first);
+    await tester.tap(find.byType(RoleMultiselectDropdown).first);
     await tester.pumpAndSettle();
 
-    expect(tester.widget<EditableText>(roles.first).focusNode.hasFocus, isTrue);
+    expect(find.byType(ChoiceMenu), findsOneWidget);
   });
 
   for (final (name, size) in [

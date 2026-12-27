@@ -51,26 +51,20 @@ class ResourceCrumbSelector extends ConsumerWidget {
       destination: DropDestination.resource(crumb.resource),
       builder: (context, hover) => ResourceDropHighlight(
         hover: hover,
-        child: SelectorPopupWithSelection<ResourceCrumbChoice>(
-          itemsAsync: AsyncData(choices),
-          selectedAsync: AsyncData(current),
+        child: SelectorPopup<ResourceCrumbChoice>(
+          choices: AsyncData(choices),
+          selected: AsyncData(current),
           name: "resources",
-          buttonBuilder: (selected) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ResourceIcon(
-                icon: selected?.appearance.icon,
-                size: 16,
-                color:
-                    selected?.appearance.accentColor ??
-                    context.colors.contentDisabled,
-              ),
-              SizedBox(width: context.spacing.space2),
-              Text(
-                selected?.appearance.label ?? "Resource",
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+          face: (selected) => SelectorFace(
+            label: selected?.appearance.label ?? "Resource",
+            empty: selected == null,
+            icon: ResourceIcon(
+              icon: selected?.appearance.icon,
+              size: 18,
+              color:
+                  selected?.appearance.accentColor ??
+                  context.colors.contentDisabled,
+            ),
           ),
           contentBuilder: (choices, selected, onDismiss) => _CrumbMenu(
             choices: choices,
@@ -100,13 +94,13 @@ class _CrumbMenu extends StatelessWidget {
   final ValueChanged<ResourceCrumbChoice> onChoose;
 
   @override
-  Widget build(BuildContext context) => SelectorMenu(
+  Widget build(BuildContext context) => ChoiceMenu(
     searchHint: "Search",
     sections: [
-      SelectorSection(
+      ChoiceMenuSection(
         entries: [
           for (final choice in choices)
-            SelectorEntry(
+            ChoiceMenuEntry(
               label: choice.appearance.label,
               icon: ResourceIcon(
                 icon: choice.appearance.icon,

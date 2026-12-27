@@ -26,7 +26,7 @@ class ColorPickerField extends HookConsumerWidget {
     this.popupPadding,
     this.popupColor,
     this.popupShape,
-    this.decoration,
+    this.look = const FieldLook(),
     this.style,
     this.textAlign = TextAlign.start,
     this.selectAllOnFocus = false,
@@ -59,7 +59,7 @@ class ColorPickerField extends HookConsumerWidget {
     this.popupPadding,
     this.popupColor,
     this.popupShape,
-    this.decoration,
+    this.look = const FieldLook(),
     this.style,
     this.textAlign = TextAlign.start,
     this.selectAllOnFocus = false,
@@ -86,8 +86,8 @@ class ColorPickerField extends HookConsumerWidget {
   final List<int> offeredSwatches;
   final EdgeInsetsGeometry? popupPadding;
   final Color? popupColor;
-  final ShapeBorder? popupShape;
-  final InputDecoration? decoration;
+  final OutlinedBorder? popupShape;
+  final FieldLook look;
   final TextStyle? style;
   final TextAlign textAlign;
   final bool selectAllOnFocus;
@@ -182,31 +182,22 @@ class ColorPickerField extends HookConsumerWidget {
     final swatch =
         !showSwatch || (!showDefaultIcon && currentColor == null && !mixed)
         ? null
-        : GestureDetector(
-            onTap: enabled ? toggle : null,
-            child: Padding(
-              padding: const EdgeInsets.all(5),
+        : MouseRegion(
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+            child: GestureDetector(
+              onTap: enabled ? toggle : null,
               child: mixed
                   ? const MixedColorSwatch()
                   : currentColor == null
-                  ? const Icon(Icons.palette_outlined, size: 24)
-                  : Checkerboard(
+                  ? const Icon(Icons.palette_outlined, size: 20)
+                  : ColorPreview(
+                      color: currentColor,
+                      size: 20,
                       borderRadius: context.shapes.smallBorderRadius,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: currentColor,
-                          borderRadius: context.shapes.smallBorderRadius,
-                          border: Border.all(
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
-                        ),
-                      ),
                     ),
             ),
           );
-    final leading = <Widget>[?decoration?.prefixIcon, ?swatch];
+    final leading = <Widget>[?look.leading, ?swatch];
     return TapRegion(
       groupId: tapGroup,
       onTapOutside: (_) => close(),
@@ -312,37 +303,27 @@ class ColorPickerField extends HookConsumerWidget {
                 onInvoke: (_) => toggle(),
               ),
           ],
-          decoration: (decoration ?? const InputDecoration()).copyWith(
-            hintText: mixed ? "Multiple colors" : decoration?.hintText,
-            helperText: !mixed && currentColor == null
+          look: look.copyWith(
+            hint: mixed ? "Multiple colors" : look.hint,
+            help: !mixed && currentColor == null
                 ? "This value is Unfilled"
                 : null,
-            prefixIcon: leading.isEmpty
+            leading: leading.isEmpty
                 ? null
                 : leading.length == 1
                 ? leading.single
                 : Row(mainAxisSize: MainAxisSize.min, children: leading),
-            suffixIcon: Row(
+            trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (decoration?.suffixIcon != null) decoration!.suffixIcon!,
+                ?look.trailing,
                 if (showCopyAction)
                   Button.icon(
                     label: "Copy color",
+                    size: ButtonSize.small,
                     icon: const Icones(MaterialSymbols.content_copy_rounded),
                     onPressed: enabled ? copyColor : null,
                   ),
-                Button.icon(
-                  label: isFavorite
-                      ? "Remove from favorites"
-                      : "Add to favorites",
-                  icon: Icones(
-                    isFavorite
-                        ? MaterialSymbols.star_rounded
-                        : MaterialSymbols.star_outline_rounded,
-                  ),
-                  onPressed: editable ? toggleFavorite : null,
-                ),
                 Button.icon(
                   focusNode: pickerFocus,
                   label: open.value

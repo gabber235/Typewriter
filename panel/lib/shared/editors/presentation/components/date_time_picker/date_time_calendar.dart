@@ -212,7 +212,8 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
                   child: Text(
                     weekday,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelSmall,
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: context.colors.contentSecondary),
                   ),
                 ),
               ),
@@ -232,61 +233,41 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
                 hint: widget.enabled
                     ? "Use arrow keys to move and Enter to select"
                     : "Use arrow keys to inspect dates",
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  decoration: BoxDecoration(
-                    borderRadius: context.shapes.smallBorderRadius,
-                    border: Border.all(
-                      color: focused
-                          ? Theme.of(context).colorScheme.primary
-                          : Colors.transparent,
-                      width: 2,
-                    ),
-                  ),
-                  padding: const EdgeInsets.all(2),
-                  child: Column(
-                    children: [
-                      for (var week = 0; week < 6; week++)
-                        Row(
-                          children: [
-                            for (var day = 0; day < 7; day++)
-                              Expanded(
-                                child: DateTimeDayCell(
-                                  date: gridStart.add(
-                                    Duration(days: week * 7 + day),
-                                  ),
-                                  selected: gridStart
-                                      .add(Duration(days: week * 7 + day))
-                                      .hasSameCalendarDate(widget.value),
-                                  focused: gridStart
-                                      .add(Duration(days: week * 7 + day))
-                                      .hasSameCalendarDate(_focusedDate),
-                                  inMonth:
-                                      gridStart
-                                          .add(Duration(days: week * 7 + day))
-                                          .month ==
-                                      _visibleMonth.month,
-                                  enabled:
-                                      widget.enabled &&
-                                      (widget.selectableDate?.call(
-                                            gridStart.add(
-                                              Duration(days: week * 7 + day),
-                                            ),
-                                          ) ??
-                                          true),
-                                  onPressed: _focusAndSelect,
-                                ),
+                child: Column(
+                  children: [
+                    for (var week = 0; week < 6; week++)
+                      Row(
+                        children: [
+                          for (var day = 0; day < 7; day++)
+                            Expanded(
+                              child: _day(
+                                gridStart.add(Duration(days: week * 7 + day)),
+                                focused: focused,
                               ),
-                          ],
-                        ),
-                    ],
-                  ),
+                            ),
+                        ],
+                      ),
+                  ],
                 ),
               );
             },
           ),
         ),
       ],
+    );
+  }
+
+  Widget _day(DateTime date, {required bool focused}) {
+    final selectable =
+        widget.enabled && (widget.selectableDate?.call(date) ?? true);
+    return CalendarCell(
+      label: "${date.day}",
+      semanticLabel: date.semanticCalendarLabel,
+      selected: date.hasSameCalendarDate(widget.value),
+      focused: focused && date.hasSameCalendarDate(_focusedDate),
+      quiet: date.month != _visibleMonth.month,
+      today: date.hasSameCalendarDate(DateTime.now()),
+      onPressed: selectable ? () => _focusAndSelect(date) : null,
     );
   }
 

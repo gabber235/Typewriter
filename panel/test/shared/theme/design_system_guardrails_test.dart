@@ -56,6 +56,12 @@ final exemptions = <Exemption>[
     RegExp(r"Colors\.(?:white|black|transparent)"),
     "light and shade over arbitrary colors",
   ),
+  for (final control in ["well", "switch", "slider", "radio", "choice_bar"])
+    Exemption(
+      "lib/shared/ui/components/controls/$control.dart",
+      RegExp(r"Colors\.(?:white|black|transparent)"),
+      "light and shade over arbitrary colors",
+    ),
   Exemption(
     "lib/shared/ui/components/surface_container.dart",
     RegExp(r"Colors\.transparent"),
@@ -97,7 +103,6 @@ final exemptions = <Exemption>[
     "lib/shared/graph/presentation/resizable_element.dart",
     "lib/shared/editors/presentation/timeline/presentation/timeline_plane.dart",
     "lib/features/members/join_codes/presentation/join_code_table.dart",
-    "lib/features/members/join_codes/presentation/preset_chip.dart",
     "lib/features/members/presentation/member_table.dart",
     "lib/features/members/presentation/role_multiselect_chips.dart",
     "lib/features/services/presentation/route.dart",
@@ -118,8 +123,9 @@ final exemptions = <Exemption>[
     "lib/shared/ui/components/panes.dart",
     "lib/shared/editors/presentation/timeline/presentation/timeline_segment_surface.dart",
     "lib/shared/editors/presentation/timeline/presentation/timeline_plane.dart",
-    "lib/features/members/join_codes/presentation/preset_chip.dart",
     "lib/shared/ui/components/countdown_badge.dart",
+    "lib/shared/ui/components/controls/slider.dart",
+    "lib/shared/ui/components/controls/toggle_chip.dart",
     "lib/shared/search/presentation/search_body.dart",
   ])
     Exemption(
@@ -206,7 +212,7 @@ void main() {
         RegExp(r"\bfontSize\s*[:=]\s*(?:\d|1[01])(?:\.\d+)?\b"),
         if (!path.contains("/theme/"))
           RegExp(
-            r"Colors\.[A-Za-z_][A-Za-z0-9_]*|Color\s*\(\s*0x|Color\.from(?:ARGB|RGBO)\s*\(|Color\.from\s*\(",
+            r"\bColors\.[A-Za-z_][A-Za-z0-9_]*|Color\s*\(\s*0x|Color\.from(?:ARGB|RGBO)\s*\(|Color\.from\s*\(",
           ),
         RegExp(
           r"(?:Radius|BorderRadius)\.(?:circular|all)\s*\(\s*(?:const\s+)?(?:Radius\.circular\s*\(\s*)?(?:4|8|12|16)(?:\.0)?\s*\)?\s*\)",

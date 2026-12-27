@@ -2,24 +2,60 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
+SelectorFace _face(String? _) =>
+    const SelectorFace(label: "Choose book", icon: Icon(Icons.book));
+
 void main() {
+  testWidgets("a selector says why its choices are missing", (tester) async {
+    final panel = await tester.showComponent(
+      SelectorPopup<String>(
+        choices: AsyncError(
+          "The Realm did not return its books",
+          StackTrace.empty,
+        ),
+        name: "books",
+        face: _face,
+        contentBuilder: (_, _, _) => const SizedBox(),
+      ),
+    );
+
+    expect(find.textContaining("did not return its books"), findsOneWidget);
+    expect(panel.shows("Choose book"), isFalse);
+  });
+
+  testWidgets("a selector opens from the keyboard", (tester) async {
+    final panel = await tester.showComponent(
+      SelectorPopup<String>(
+        choices: const AsyncData(["Atlas"]),
+        name: "books",
+        face: _face,
+        contentBuilder: (items, _, _) => Text(items.single),
+      ),
+    );
+
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.press(LogicalKeyboardKey.enter);
+
+    expect(panel.shows("Atlas"), isTrue);
+  });
+
   for (final (name, selector) in [
     (
       "choices",
       SelectorPopup<String>(
-        asyncValue: const AsyncLoading(),
+        choices: const AsyncLoading(),
         name: "books",
-        buttonBuilder: (_) => const Text("Choose book"),
+        face: _face,
         contentBuilder: (items, selected, onSelect) => const SizedBox(),
       ),
     ),
     (
       "selection",
-      SelectorPopupWithSelection<String>(
-        itemsAsync: const AsyncData(["Book"]),
-        selectedAsync: const AsyncLoading(),
+      SelectorPopup<String>(
+        choices: const AsyncData(["Book"]),
+        selected: const AsyncLoading(),
         name: "books",
-        buttonBuilder: (_) => const Text("Choose book"),
+        face: _face,
         contentBuilder: (items, selected, onSelect) => const SizedBox(),
       ),
     ),

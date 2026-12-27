@@ -3,112 +3,172 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  testWidgets("arrow activation uses the same input interaction", (
+  late FocusNode node;
+  setUp(() => node = FocusNode());
+  tearDown(() => node.dispose());
+
+  InteractionMode mode(PanelDriver panel) =>
+      panel.container.read(currentInteractionModeProvider);
+
+  testWidgets("a click opens the list and Escape closes it without choosing", (
     tester,
   ) async {
-    final controller = InputFieldController();
-    addTearDown(controller.dispose);
-    final panel = await tester.showComponent(ChoiceDropdown(controller));
-    await panel.tapOn(find.byIcon(Icons.arrow_drop_down));
-
-    expect(panel.shows("Unavailable"), isTrue);
-    expect(controller.inputFocusNode.hasPrimaryFocus, isTrue);
-    expect(
-      panel.container.read(currentInteractionModeProvider),
-      isA<InsertMode>(),
-    );
-    await panel.press(LogicalKeyboardKey.escape);
-    expect(panel.shows("Unavailable"), isFalse);
-    expect(controller.surroundingFocusNode.hasPrimaryFocus, isTrue);
-  });
-
-  testWidgets("keyboard activation opens choices through the input container", (
-    tester,
-  ) async {
-    final controller = InputFieldController();
-    addTearDown(controller.dispose);
-    final panel = await tester.showComponent(ChoiceDropdown(controller));
-
-    await panel.press(LogicalKeyboardKey.tab);
-    expect(controller.surroundingFocusNode.hasPrimaryFocus, isTrue);
-    await panel.press(LogicalKeyboardKey.enter);
-
-    expect(controller.inputFocusNode.hasPrimaryFocus, isTrue);
-    expect(panel.shows("Unavailable"), isTrue);
-    expect(
-      panel.container.read(currentInteractionModeProvider),
-      isA<InsertMode>(),
-    );
-    await panel.press(LogicalKeyboardKey.arrowDown);
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await panel.settle();
-    expect(panel.shows("Unavailable"), isFalse);
-    expect(panel.shows("Beta"), isTrue);
-    expect(controller.surroundingFocusNode.hasPrimaryFocus, isTrue);
-  });
-
-  testWidgets("escape closes choices and returns to field navigation", (
-    tester,
-  ) async {
-    final controller = InputFieldController();
-    addTearDown(controller.dispose);
-    final panel = await tester.showComponent(ChoiceDropdown(controller));
+    final panel = await tester.showComponent(ChoiceDropdown(node));
     await panel.tapOn(find.text("Alpha"));
     expect(panel.shows("Unavailable"), isTrue);
-    await tester.enterText(find.text("Alpha"), "Be");
-    await panel.settle();
 
+    await panel.press(LogicalKeyboardKey.arrowDown);
     await panel.press(LogicalKeyboardKey.escape);
 
     expect(panel.shows("Unavailable"), isFalse);
-    expect(controller.surroundingFocusNode.hasPrimaryFocus, isTrue);
-    expect(
-      panel.container.read(currentInteractionModeProvider),
-      isA<NormalMode>(),
-    );
     expect(panel.shows("Alpha"), isTrue);
-    expect(panel.shows("Be"), isFalse);
+    expect(node.hasPrimaryFocus, isTrue);
   });
 
-  testWidgets("leaving the input closes choices without trapping focus", (
-    tester,
-  ) async {
-    final controller = InputFieldController();
-    addTearDown(controller.dispose);
-    final panel = await tester.showComponent(ChoiceDropdown(controller));
+  for (final (name, open, down) in const [
+    (
+      "Enter and the arrows",
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.arrowDown,
+    ),
+    (
+      "Space and the letters",
+      LogicalKeyboardKey.space,
+      LogicalKeyboardKey.keyJ,
+    ),
+  ]) {
+    testWidgets("$name choose, skipping what is unavailable", (tester) async {
+      final panel = await tester.showComponent(ChoiceDropdown(node));
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(node.hasPrimaryFocus, isTrue);
+      expect(panel.shows("Unavailable"), isFalse);
+
+      await panel.press(open);
+      expect(panel.shows("Unavailable"), isTrue);
+      await panel.press(down);
+      await panel.press(open);
+
+      expect(panel.shows("Unavailable"), isFalse);
+      expect(panel.shows("Beta"), isTrue);
+      expect(node.hasPrimaryFocus, isTrue);
+      expect(mode(panel), isA<NormalMode>());
+    });
+  }
+
+  testWidgets("Tab closes the list and moves on", (tester) async {
+    final panel = await tester.showComponent(ChoiceDropdown(node));
     await panel.tapOn(find.text("Alpha"));
 
     await panel.press(LogicalKeyboardKey.tab);
 
     expect(panel.shows("Unavailable"), isFalse);
     expect(panel.focused, "Next control");
-    expect(
-      panel.container.read(currentInteractionModeProvider),
-      isA<NormalMode>(),
-    );
   });
 
-  testWidgets("selection restores a visible field focus highlight", (
-    tester,
-  ) async {
-    final controller = InputFieldController();
-    addTearDown(controller.dispose);
-    final panel = await tester.showComponent(ChoiceDropdown(controller));
-    await panel.tapOn(find.text("Alpha"));
-
-    await panel.tapOn(find.text("Beta").last);
-
-    expect(controller.surroundingFocusNode.hasPrimaryFocus, isTrue);
-    final highlight = tester.widget<FocusHighlight>(
-      find
-          .descendant(
-            of: find.byType(InputFieldContainer),
-            matching: find.byType(FocusHighlight),
-          )
-          .first,
+  testWidgets("a long list is searched by typing", (tester) async {
+    final chosen = <String>[];
+    final panel = await tester.showComponent(
+      SizedBox(
+        width: 300,
+        child: Dropdown<String>(
+          selected: "World 1",
+          choices: [
+            for (var index = 1; index <= 20; index++)
+              Choice(value: "World $index", label: "World $index"),
+          ],
+          onSelected: chosen.add,
+        ),
+      ),
     );
-    expect(highlight.type, FocusType.focus);
-    expect(panel.shows("Unavailable"), isFalse);
-    expect(panel.shows("Beta"), isTrue);
+    await panel.tapOn(find.text("World 1"));
+    tester.testTextInput.enterText("17");
+    await panel.settle();
+    expect(find.text("World 2"), findsNothing);
+
+    await panel.press(LogicalKeyboardKey.enter);
+
+    expect(chosen, ["World 17"]);
+  });
+
+  group("several choices", () {
+    Future<PanelDriver> show(
+      WidgetTester tester, {
+      List<String> picked = const [],
+      bool enabled = true,
+    }) {
+      return tester.showComponent(
+        SizedBox(
+          width: 400,
+          child: HookBuilder(
+            builder: (context) {
+              final selected = useState(picked);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MultiDropdown<String>(
+                    focusNode: node,
+                    enabled: enabled,
+                    look: const FieldLook(hint: "Choose letters"),
+                    selected: selected.value,
+                    choices: const [
+                      Choice(value: "alpha", label: "Alpha"),
+                      Choice(
+                        value: "blocked",
+                        label: "Blocked",
+                        enabled: false,
+                      ),
+                      Choice(value: "beta", label: "Beta"),
+                    ],
+                    onChanged: (letters) => selected.value = letters,
+                  ),
+                  Text("Picked ${selected.value.join(", ")}"),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    testWidgets("the list stays open until Escape", (tester) async {
+      final panel = await show(tester);
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.enter);
+
+      await panel.press(LogicalKeyboardKey.enter);
+      await panel.press(LogicalKeyboardKey.arrowDown);
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(panel.shows("Picked alpha, beta"), isTrue);
+      expect(panel.shows("Blocked"), isTrue);
+
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(panel.shows("Picked alpha"), isTrue);
+
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(panel.shows("Blocked"), isFalse);
+      expect(node.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets("a picked choice is taken away in the field", (tester) async {
+      final panel = await show(tester, picked: ["alpha", "beta"]);
+
+      await panel.tapOn(find.bySemanticsLabel("Remove Alpha"));
+
+      expect(panel.shows("Picked beta"), isTrue);
+      expect(panel.shows("Blocked"), isFalse);
+    });
+
+    testWidgets("a disabled one neither opens nor loses a choice", (
+      tester,
+    ) async {
+      final panel = await show(tester, picked: ["alpha"], enabled: false);
+
+      expect(find.bySemanticsLabel("Remove Alpha"), findsNothing);
+      await tester.tap(find.text("Alpha"), warnIfMissed: false);
+      await panel.settle();
+
+      expect(panel.shows("Blocked"), isFalse);
+      expect(panel.shows("Picked alpha"), isTrue);
+    });
   });
 }

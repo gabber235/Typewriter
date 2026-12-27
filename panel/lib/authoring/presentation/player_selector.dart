@@ -27,30 +27,16 @@ class PlayerSelector extends ConsumerWidget {
     final players = ref.watch(onlinePlayersProvider(scope));
     final label = online?.name ?? _missing(chosen, players.value ?? const []);
     return SelectorPopup<OnlinePlayer?>(
-      asyncValue: players,
+      choices: players,
       name: "players",
       controller: ref.watch(playerSelectorPopupProvider(scope)),
-      buttonBuilder: (_) => LayoutBuilder(
-        builder: (context, constraints) {
-          final icon = Icon(
-            Icons.person,
-            size: 16,
-            color: online == null
-                ? context.colors.contentDisabled
-                : context.colors.online,
-          );
-          if (constraints.maxWidth <= constraints.maxHeight) {
-            return Tooltip(message: label, child: icon);
-          }
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              icon,
-              SizedBox(width: context.spacing.space2),
-              Text(label, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          );
-        },
+      face: (_) => SelectorFace(
+        label: label,
+        empty: online == null,
+        icon: Icon(
+          Icons.person,
+          color: online == null ? null : context.colors.online,
+        ),
       ),
       contentBuilder: (players, _, onSelect) =>
           _PlayerMenu(scope: scope, onSelect: onSelect),
@@ -90,14 +76,14 @@ class _PlayerMenu extends ConsumerWidget {
       (player) => player.session.protagonist,
     );
 
-    return SelectorMenu(
+    return ChoiceMenu(
       searchHint: "Search online players",
       emptyMessage: "Nobody is online",
       sections: [
-        SelectorSection(
+        ChoiceMenuSection(
           entries: [
             for (final player in players)
-              SelectorEntry(
+              ChoiceMenuEntry(
                 label: player.name,
                 icon: Icon(Icons.person, color: context.colors.online),
                 // Tells two connections of one player apart.
@@ -110,9 +96,9 @@ class _PlayerMenu extends ConsumerWidget {
           ],
         ),
         if (chosen != null)
-          SelectorSection(
+          ChoiceMenuSection(
             entries: [
-              SelectorEntry(
+              ChoiceMenuEntry(
                 label: "Choose nobody",
                 icon: const Icon(Icons.person_off),
                 onSelected: () => choose(null),

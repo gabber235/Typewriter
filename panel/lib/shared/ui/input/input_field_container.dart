@@ -58,23 +58,42 @@ class InputFieldController {
 
   void endInteraction() => _endInteraction?.call();
 
+  /// Whether typing came here from the field before this one, with the key that
+  /// goes to the next field. Asking it answers once.
+  bool takeTravelled() {
+    final travelled = _travelled;
+    _travelled = false;
+    return travelled;
+  }
+
+  bool _travelled = false;
+
   void dispose() {
     if (_ownsInputFocusNode) inputFocusNode.dispose();
     if (_ownsSurroundingFocusNode) surroundingFocusNode.dispose();
   }
 }
 
-/// Container that unifies focus highlighting, surrounding focus behavior,
-/// and action shortcuts for inputs with separate editing and navigation focus.
-/// Supply the inner input via [child] and its [controller].
+/// The frame of every field: the well a value lies in, its icons and what it
+/// says below it.
+///
+/// A field has two levels for the keyboard. Moving through the panel only
+/// *stands* on it: a ring shows where you are, and letters keep moving you.
+/// Enter goes in, the well sinks, and letters belong to the field until Enter
+/// or Escape. A click goes in at once. Going to the next field while typing
+/// keeps typing there when that field [travels] too.
 class InputFieldContainer extends HookConsumerWidget {
   const InputFieldContainer({
     required this.controller,
     required this.child,
+    this.look = const FieldLook(),
+    this.enabled = true,
+    this.readOnly = false,
+    this.travels = false,
+    this.count,
     this.actions,
     this.inputActions,
     this.surroundingActions,
-    this.borderRadius,
     this.onInputFocus,
     this.onDismiss,
     super.key,
@@ -83,8 +102,18 @@ class InputFieldContainer extends HookConsumerWidget {
   /// Coordinates the focus nodes; its creator retains disposal responsibility.
   final InputFieldController controller;
 
-  /// The actual input widget to render (e.g. TextField, DropdownMenu).
+  /// The input itself, without any decoration of its own.
   final Widget child;
+  final FieldLook look;
+  final bool enabled;
+  final bool readOnly;
+
+  /// Whether typing goes on here when a person leaves another field for this
+  /// one with the key for the next field.
+  final bool travels;
+
+  /// How much of the allowed length is used.
+  final String? count;
 
   /// Actions available whenever either surrounding or input has focus.
   final List<ActionShortcut>? actions;
@@ -94,9 +123,6 @@ class InputFieldContainer extends HookConsumerWidget {
 
   /// Actions available when the surrounding container has primary focus.
   final List<ActionShortcut>? surroundingActions;
-
-  /// Optional border radius for the highlight.
-  final BorderRadius? borderRadius;
 
   /// Called when the input is focused.
   final VoidCallback? onInputFocus;
@@ -113,7 +139,6 @@ class InputFieldContainer extends HookConsumerWidget {
     useListenable(surroundingNode);
     useListenable(inputFocusNode);
 
-    final focusType = useState(FocusType.none);
     final id = useMemoized(() => uuid.v4());
     final modeCoordinator = ref.read(inputFieldModeCoordinatorProvider);
 
@@ -131,6 +156,7 @@ class InputFieldContainer extends HookConsumerWidget {
         inputFocusNode: inputFocusNode,
         surroundingFocusNode: surroundingNode,
         onInputFocus: onInputFocus,
+        onTravelled: travels ? () => controller._travelled = true : null,
       );
       controller._beginInteraction = beginInteraction;
       controller._endInteraction = endInteraction;
@@ -144,77 +170,187 @@ class InputFieldContainer extends HookConsumerWidget {
         }
         unregister();
       };
-    }, [controller, id, modeCoordinator, onInputFocus]);
+    }, [controller, id, modeCoordinator, onInputFocus, travels]);
 
-    return FocusHighlight(
-      type: focusType.value,
-      borderRadius: borderRadius ?? context.shapes.largeBorderRadius,
-      child: Actions(
-        actions: {
-          ActivateIntent: _BeginInputAction(
-            surroundingNode: surroundingNode,
-            onBegin: () => modeCoordinator.begin(id),
-          ),
-        },
-        child: ManagedActionSet(
-          shortcuts: [
-            if (surroundingNode.hasPrimaryFocus) ...[
+    final typing = inputFocusNode.hasPrimaryFocus;
+    return Actions(
+      actions: {
+        ActivateIntent: _BeginInputAction(
+          surroundingNode: surroundingNode,
+          onBegin: () => modeCoordinator.begin(id),
+        ),
+      },
+      child: ManagedActionSet(
+        shortcuts: [
+          if (surroundingNode.hasPrimaryFocus) ...[
+            if (enabled)
               ActionShortcut(
                 command: ItemCommands.activate,
                 label: "Focus Input",
                 priority: 100,
               ),
-              ...?surroundingActions,
-              ...?actions,
-            ],
+            ...?surroundingActions,
+            ...?actions,
           ],
-          child: Focus(
-            focusNode: surroundingNode,
-            debugLabel: "SurroundingInputFieldContainer",
-            descendantsAreTraversable: false,
-            includeSemantics: false,
-            onFocusChange: (_) {
-              focusType.value = FocusHighlighting.onlyPrimary(surroundingNode);
-            },
-            // The surrounding stop reads as focused like the Focus widget
-            // reports it, but a screen reader that focuses the field means
-            // to edit it, so its focus action reaches the inner input.
-            child: Semantics(
-              focusable: surroundingNode.canRequestFocus,
-              focused: surroundingNode.canRequestFocus
-                  ? surroundingNode.hasPrimaryFocus
-                  : null,
-              onFocus:
-                  defaultTargetPlatform != TargetPlatform.iOS &&
-                      inputFocusNode.canRequestFocus
-                  ? inputFocusNode.requestFocus
-                  : null,
-              child: Actions(
-                actions: {
-                  if (inputFocusNode.hasPrimaryFocus) ...{
-                    DismissIntent: CallbackAction<DismissIntent>(
-                      onInvoke: (intent) {
-                        onDismiss?.call();
-                        modeCoordinator.end(id);
-                        return null;
-                      },
+        ],
+        child: Focus(
+          focusNode: surroundingNode,
+          debugLabel: "SurroundingInputFieldContainer",
+          descendantsAreTraversable: false,
+          includeSemantics: false,
+          // The surrounding stop reads as focused like the Focus widget
+          // reports it, but a screen reader that focuses the field means
+          // to edit it, so its focus action reaches the inner input.
+          child: Semantics(
+            focusable: surroundingNode.canRequestFocus,
+            focused: surroundingNode.canRequestFocus
+                ? surroundingNode.hasPrimaryFocus
+                : null,
+            onFocus:
+                defaultTargetPlatform != TargetPlatform.iOS &&
+                    inputFocusNode.canRequestFocus
+                ? inputFocusNode.requestFocus
+                : null,
+            child: Actions(
+              actions: {
+                if (typing) ...{
+                  DismissIntent: CallbackAction<DismissIntent>(
+                    onInvoke: (intent) {
+                      onDismiss?.call();
+                      modeCoordinator.end(id);
+                      return null;
+                    },
+                  ),
+                  if (travels) ...{
+                    NextFocusIntent: CallbackAction<NextFocusIntent>(
+                      onInvoke: (_) =>
+                          modeCoordinator.travel(inputFocusNode.nextFocus),
+                    ),
+                    PreviousFocusIntent: CallbackAction<PreviousFocusIntent>(
+                      onInvoke: (_) =>
+                          modeCoordinator.travel(inputFocusNode.previousFocus),
                     ),
                   },
                 },
-                child: ManagedActionSet(
-                  shortcuts: [
-                    if (inputFocusNode.hasPrimaryFocus) ...[
-                      ...?inputActions,
-                      ...?actions,
-                    ],
+              },
+              child: ManagedActionSet(
+                shortcuts: [
+                  if (typing) ...[...?inputActions, ...?actions],
+                ],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _FieldFrame(
+                      look: look,
+                      typing: inputFocusNode.hasFocus,
+                      standing: surroundingNode.hasPrimaryFocus,
+                      enabled: enabled,
+                      readOnly: readOnly,
+                      onEnter: inputFocusNode.requestFocus,
+                      child: child,
+                    ),
+                    FieldMessage(look: look, count: count, enabled: enabled),
                   ],
-                  child: child,
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FieldFrame extends StatelessWidget {
+  const _FieldFrame({
+    required this.look,
+    required this.typing,
+    required this.standing,
+    required this.enabled,
+    required this.readOnly,
+    required this.onEnter,
+    required this.child,
+  });
+
+  final FieldLook look;
+  final bool typing;
+  final bool standing;
+  final bool enabled;
+  final bool readOnly;
+  final VoidCallback onEnter;
+  final Widget child;
+
+  static double get _height => switch (defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.fuchsia => 44,
+    _ => 36,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final quiet = Theme.of(context).textTheme.bodyMedium!
+        .copyWith(color: colors.contentSecondary);
+    final wrong = look.error != null;
+    final iconColor = wrong
+        ? colors.contentDanger
+        : typing || standing
+        ? colors.contentPrimary
+        : colors.contentSecondary;
+    final content = Row(
+      children: [
+        if (look.leading case final leading?)
+          Padding(padding: const EdgeInsets.only(left: 11), child: leading),
+        Expanded(child: child),
+        if (look.unit case final unit?)
+          Padding(
+            padding: const EdgeInsets.only(right: 11),
+            child: Text(unit, style: quiet),
+          ),
+        if (look.trailing case final trailing?)
+          Padding(
+            padding: EdgeInsets.only(right: context.spacing.space1),
+            child: trailing,
+          ),
+      ],
+    );
+    final body = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      // The icons and the edge belong to the field, so they open it too.
+      onTap: enabled ? onEnter : null,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: look.compact ? 28 : _height),
+        child: IconTheme.merge(
+          data: IconThemeData(size: 18, color: iconColor),
+          child: content,
+        ),
+      ),
+    );
+    if (look.bare) return body;
+    // A small window is used by touch, where nothing shows a keyboard.
+    final keyboard = !context.isMobile;
+    return Well(
+      open: typing,
+      enabled: enabled,
+      reacts: !readOnly,
+      ring: wrong
+          ? colors.danger
+          : look.warning != null
+          ? colors.warning
+          : keyboard && (standing || typing)
+          ? colors.focusRing
+          : null,
+      fill: look.fill,
+      side: look.side,
+      borderRadius:
+          look.radius ?? const BorderRadius.all(Radius.circular(Well.radius)),
+      cursor: enabled && !readOnly
+          ? SystemMouseCursors.text
+          : SystemMouseCursors.basic,
+      child: body,
     );
   }
 }

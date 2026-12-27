@@ -36,9 +36,7 @@ class _CreateOrganization extends HookConsumerWidget {
               child: EditorTextField(
                 controller: nameController,
                 inputFormatters: identifierInputFormatters,
-                decoration: const InputDecoration(
-                  hintText: "Enter organization name",
-                ),
+                look: const FieldLook(hint: "Enter organization name"),
                 validator: _validateName,
               ),
             ),

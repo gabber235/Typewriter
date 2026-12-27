@@ -41,7 +41,7 @@ class _QueryBarController {
 }
 
 _QueryBarController _useQueryBarController(QueryBar bar) {
-  final background = inputFillOf(useContext(), decoration: bar.inputDecoration);
+  final background = bar.look.fillOf(useContext());
   final textController = useMemoized(
     () => _QueryBarTextEditingController(
       text: bar.query,

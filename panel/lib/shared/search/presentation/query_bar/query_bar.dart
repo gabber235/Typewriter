@@ -33,7 +33,7 @@ class QueryBar extends HookWidget {
     this.completeSelector,
     this.validationIssues = const [],
     this.inputFieldController,
-    this.inputDecoration = const InputDecoration(hintText: "Search"),
+    this.look = const FieldLook(hint: "Search"),
     this.trailing,
     this.style,
     this.textAlign = TextAlign.start,
@@ -60,9 +60,9 @@ class QueryBar extends HookWidget {
   )?
   completeSelector;
   final List<QueryParseIssue> validationIssues;
-  final InputDecoration inputDecoration;
+  final FieldLook look;
 
-  /// Takes the place of the suffix icon of [inputDecoration].
+  /// Takes the place of the trailing widget of [look].
   final QueryBarTrailingBuilder? trailing;
   final TextStyle? style;
   final TextAlign textAlign;

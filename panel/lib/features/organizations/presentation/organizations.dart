@@ -33,9 +33,9 @@ class _OrganizationsSelector extends HookWidget {
         SliverStaggerEntrance(
           sliver: SliverToBoxAdapter(
             child: EditorTextField(
-              decoration: const InputDecoration(
-                hintText: "Search Organization",
-                prefixIcon: Icon(Icons.search),
+              look: const FieldLook(
+                hint: "Search Organization",
+                leading: Icon(Icons.search),
               ),
               onChanged: (query) => searchQuery.value = query,
             ),

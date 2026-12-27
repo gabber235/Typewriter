@@ -95,7 +95,7 @@ class PaletteQueryBar extends StatelessWidget {
             )
           else if (session.canGoBack)
             _button("Previous step", Icons.arrow_back_rounded, session.back)
-          else if (style.decoration?.prefixIcon ??
+          else if (style.look.leading ??
                   (style.defaultIcon
                       ? Icon(
                           Icons.search_rounded,
@@ -114,7 +114,7 @@ class PaletteQueryBar extends StatelessWidget {
             key: const ValueKey("query"),
             child: PaletteTraversal._query(_field(context)),
           ),
-          if (style.decoration?.suffixIcon case final suffix?)
+          if (style.look.trailing case final suffix?)
             PaletteTraversal._button(suffix),
           _button("Close", Icons.close_rounded, session.close),
           SizedBox(width: context.spacing.space1),
@@ -138,15 +138,12 @@ class PaletteQueryBar extends StatelessWidget {
           ?.copyWith(fontSize: 15)
           .merge(style.text),
       textAlign: style.alignment,
-      decoration: InputDecoration(
-        hintText: session.hint,
-        hintStyle: style.decoration?.hintStyle,
-        isDense: true,
-        filled: false,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        contentPadding: EdgeInsets.symmetric(
+      look: FieldLook(
+        hint: session.hint,
+        hintStyle: style.look.hintStyle,
+        bare: true,
+        compact: true,
+        padding: EdgeInsets.symmetric(
           horizontal: context.spacing.space1,
           vertical: context.spacing.space2,
         ),

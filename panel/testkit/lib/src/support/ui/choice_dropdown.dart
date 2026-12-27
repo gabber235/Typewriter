@@ -1,12 +1,12 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A 360 wide dropdown on "Alpha" with a disabled "Unavailable" and a "Beta"
-/// choice, driven by [controller], followed by a "Next control" button; a
+/// choice, that takes [focusNode], followed by a "Next control" button; a
 /// choice the user picks becomes the selection.
 final class ChoiceDropdown extends StatelessWidget {
-  const ChoiceDropdown(this.controller, {super.key});
+  const ChoiceDropdown(this.focusNode, {super.key});
 
-  final InputFieldController controller;
+  final FocusNode focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -19,20 +19,19 @@ final class ChoiceDropdown extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Dropdown<String>(
-                inputFieldController: controller,
+                focusNode: focusNode,
+                semanticLabel: "Letter",
                 selected: selected.value,
-                dropdownMenuEntries: const [
-                  DropdownMenuEntry(value: "alpha", label: "Alpha"),
-                  DropdownMenuEntry(
+                choices: const [
+                  Choice(value: "alpha", label: "Alpha"),
+                  Choice(
                     value: "unavailable",
                     label: "Unavailable",
                     enabled: false,
                   ),
-                  DropdownMenuEntry(value: "beta", label: "Beta"),
+                  Choice(value: "beta", label: "Beta"),
                 ],
-                onSelected: (value) {
-                  if (value != null) selected.value = value;
-                },
+                onSelected: (value) => selected.value = value,
               ),
               Button(
                 label: "Next control",

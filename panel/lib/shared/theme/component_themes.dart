@@ -175,19 +175,6 @@ ThemeData applyComponentThemes(
         padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
       ),
     ),
-    dropdownMenuTheme: DropdownMenuThemeData(
-      inputDecorationTheme: input,
-      menuStyle: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(colors.surfaceRaised),
-        shape: menuShape,
-        padding: const WidgetStatePropertyAll(EdgeInsets.all(5)),
-        elevation: const WidgetStatePropertyAll(6),
-        shadowColor: WidgetStatePropertyAll(colors.shadow),
-        minimumSize: const WidgetStatePropertyAll(Size(112, 0)),
-        maximumSize: const WidgetStatePropertyAll(Size.infinite),
-        visualDensity: VisualDensity.standard,
-      ),
-    ),
     chipTheme: ChipThemeData(
       backgroundColor: colors.surfaceContainer,
       selectedColor: colors.selectionContainer,
@@ -215,57 +202,6 @@ ThemeData applyComponentThemes(
       elevation: 0,
       color: colors.surfaceContainer,
       shape: shapes.mediumShape,
-    ),
-    checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith((values) {
-        if (values.contains(WidgetState.disabled)) {
-          return colors.brand.withValues(
-            alpha: states.disabledContainerOpacity,
-          );
-        }
-        return values.contains(WidgetState.selected) ? colors.brand : null;
-      }),
-      checkColor: WidgetStateProperty.resolveWith(
-        (values) => values.contains(WidgetState.disabled)
-            ? colors.contentDisabled
-            : colors.onBrand,
-      ),
-      overlayColor: states.overlay(colors.brand),
-      shape: shapes.smallShape,
-    ),
-    radioTheme: RadioThemeData(
-      fillColor: WidgetStateProperty.resolveWith((values) {
-        if (values.contains(WidgetState.disabled)) {
-          return colors.contentPrimary.withValues(
-            alpha: states.disabledForegroundOpacity,
-          );
-        }
-        return values.contains(WidgetState.selected)
-            ? colors.brand
-            : colors.contentSecondary;
-      }),
-      overlayColor: states.overlay(colors.brand),
-    ),
-    switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith((values) {
-        if (values.contains(WidgetState.disabled)) {
-          return colors.contentDisabled;
-        }
-        return values.contains(WidgetState.selected)
-            ? colors.onBrand
-            : colors.contentSecondary;
-      }),
-      trackColor: WidgetStateProperty.resolveWith((values) {
-        if (values.contains(WidgetState.disabled)) {
-          return colors.contentPrimary.withValues(
-            alpha: states.disabledContainerOpacity,
-          );
-        }
-        return values.contains(WidgetState.selected)
-            ? colors.brand
-            : colors.surfaceEmphasized;
-      }),
-      overlayColor: states.overlay(colors.brand),
     ),
   );
 }

@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  const amount = InputDecoration(labelText: "Amount");
+  const amount = "Amount";
 
   testWidgets(
     "completion receives the exact draft once when Escape ends editing",
@@ -12,7 +12,7 @@ void main() {
       final panel = await tester.showComponent(
         EditorTextField(
           text: "1",
-          decoration: amount,
+          semanticLabel: amount,
           onCommittedDone: completions.add,
         ),
       );
@@ -38,7 +38,7 @@ void main() {
         EditorTextField(
           controller: controller,
           focusNode: focus,
-          decoration: amount,
+          semanticLabel: amount,
           onCommittedDone: completions.add,
         ),
       );
@@ -68,7 +68,7 @@ void main() {
         const EditorTextField(
           text: "1.2345",
           displayText: "1.23 kg",
-          decoration: amount,
+          semanticLabel: amount,
         ),
       );
       final field = panel.field("Amount");
@@ -89,7 +89,7 @@ void main() {
     final panel = await tester.showComponent(
       EditorTextField(
         text: "a",
-        decoration: amount,
+        semanticLabel: amount,
         onCommittedDone: completions.add,
       ),
     );
@@ -109,7 +109,7 @@ void main() {
       StatefulBuilder(
         builder: (context, setState) => ValidatedTextField<double>(
           value: value,
-          decoration: amount,
+          semanticLabel: amount,
           serialize: double.parse,
           deserialize: (value) => value.toString(),
           display: (value) => "${value.toStringAsFixed(1)} units",
@@ -140,7 +140,7 @@ void main() {
           update = setState;
           return ValidatedTextField<int>(
             value: value,
-            decoration: amount,
+            semanticLabel: amount,
             serialize: int.parse,
             onChanged: (_) {},
           );

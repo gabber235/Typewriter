@@ -14,6 +14,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
     skir.ValueMappings? mappings,
     skir.TextEntryInteractionOptions? entry,
     TextInputType keyboardType = TextInputType.text,
+    bool selectsAll = false,
     String? Function(skir.DataValue)? validate,
     Widget Function(
       BuildContext,
@@ -83,20 +84,20 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                       icon: icon,
                       enabled: scope.enabled,
                       readOnly: scope.readOnly,
-                      selectAllOnFocus: entry?.selectAllOnFocus ?? false,
+                      selectAllOnFocus: entry?.selectAllOnFocus ?? selectsAll,
                       statesController: states,
                       keyboardType: keyboardType,
                       style: style.valueStyle,
                       textAlign: style.alignment,
-                      decoration: style.decoration.copyWith(
-                        hintText:
+                      look: style.look.copyWith(
+                        hint:
                             _entryPlaceholder(content, scope) ??
                             "Enter a $name",
-                        helperText: current == skir.DataValue.unfilled
+                        help: current == skir.DataValue.unfilled
                             ? "This value is Unfilled"
                             : null,
-                        prefixIcon: externalLeading ? null : leading,
-                        suffixIcon: externalSuffix ? null : suffix,
+                        leading: externalLeading ? null : leading,
+                        trailing: externalSuffix ? null : suffix,
                       ),
                       deserialize: encode,
                       serialize: parse,
@@ -255,13 +256,13 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                         ],
                         style: style.valueStyle,
                         textAlign: style.alignment,
-                        decoration: style.decoration.copyWith(
-                          hintText:
+                        look: style.look.copyWith(
+                          hint:
                               _entryPlaceholder(input.content, scope) ??
                               "Enter text",
-                          suffixIcon: outsideSuffix ? null : suffix,
+                          leading: outsideLeading ? null : leading,
+                          trailing: outsideSuffix ? null : suffix,
                         ),
-                        prefix: outsideLeading ? null : leading,
                         selectAllOnFocus:
                             input.entry?.selectAllOnFocus ?? false,
                         onChanged: (text) {
@@ -387,6 +388,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
           (portableNumericInputText(current: value, expected: expected) ?? "")
               .replaceAll(".", symbols?.DECIMAL_SEP ?? "."),
       parse: parse,
+      selectsAll: true,
       keyboardType: const TextInputType.numberWithOptions(
         signed: true,
         decimal: true,

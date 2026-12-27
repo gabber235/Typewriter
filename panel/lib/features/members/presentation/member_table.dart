@@ -68,8 +68,9 @@ class MembersTable extends HookConsumerWidget {
                       vertical: context.spacing.space3,
                     ),
                     child: Checkbox(
-                      value: allSelected ? true : (someSelected ? null : false),
-                      tristate: true,
+                      value: allSelected,
+                      mixed: someSelected && !allSelected,
+                      semanticLabel: "Select all",
                       onChanged: (value) {
                         if (allSelected || someSelected) {
                           selectedIds.value = {};

@@ -1,51 +1,28 @@
 part of "query_bar.dart";
 
-/// Lets a problem use the lines it needs. Without a limit the field cuts the
-/// message off after one line.
-const _issueMaxLines = 100;
-
 class _QueryBarView extends StatelessWidget {
   const _QueryBarView({required this.bar, required this.controller});
 
   final QueryBar bar;
   final _QueryBarController controller;
 
-  /// The bar's decoration with its first error, or else its first warning.
+  /// The bar's look with its first error, or else its first warning.
   ///
-  /// A warning leaves the query usable, so it takes the place of the help text
-  /// and colors the border instead of putting the field in its error state.
-  InputDecoration _decorationWithIssue(BuildContext context) {
-    final decoration = bar.inputDecoration;
+  /// A warning leaves the query usable, so it never puts the field in its error
+  /// state.
+  FieldLook _lookWithIssue(BuildContext context) {
     final issues = controller.issues;
     final issue =
         issues.firstWhereOrNull(
           (issue) => issue.severity == QuerySeverity.error,
         ) ??
         issues.firstOrNull;
-    if (issue == null) return decoration;
-    if (issue.severity == QuerySeverity.error) {
-      return decoration.copyWith(
-        errorText: issue.message,
-        errorMaxLines: _issueMaxLines,
-      );
-    }
-
-    final theme = Theme.of(context).inputDecorationTheme;
-    final errorBorder = decoration.errorBorder ?? theme.errorBorder;
-    final border = errorBorder?.copyWith(
-      borderSide: errorBorder.borderSide.copyWith(
-        color: context.colors.warning,
-      ),
-    );
-    return decoration.copyWith(
-      helperText: issue.message,
-      helperMaxLines: _issueMaxLines,
-      helperStyle: (decoration.errorStyle ?? theme.errorStyle)?.copyWith(
-        color: context.colors.contentWarning,
-      ),
-      enabledBorder: border,
-      focusedBorder: border,
-    );
+    return switch (issue) {
+      null => bar.look,
+      final issue when issue.severity == QuerySeverity.error =>
+        bar.look.copyWith(error: issue.message),
+      final issue => bar.look.copyWith(warning: issue.message),
+    };
   }
 
   void _clear() {
@@ -95,21 +72,12 @@ class _QueryBarView extends StatelessWidget {
                   controller: controller.textController,
                   style: bar.style,
                   textAlign: bar.textAlign,
-                  textAlignVertical: bar.trailing == null
-                      ? null
-                      : TextAlignVertical.center,
                   autofocus: bar.autofocus,
-                  decoration: _decorationWithIssue(context).copyWith(
-                    suffixIcon: bar.trailing?.call(
+                  look: _lookWithIssue(context).copyWith(
+                    trailing: bar.trailing?.call(
                       context,
                       controller.textController.text.isEmpty ? null : _clear,
                     ),
-                    contentPadding:
-                        bar.inputDecoration.contentPadding ??
-                        EdgeInsets.symmetric(
-                          vertical: context.spacing.space3,
-                          horizontal: context.spacing.space2,
-                        ),
                   ),
                   maxLines: null,
                   inputFormatters: [

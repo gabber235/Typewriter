@@ -573,7 +573,7 @@ void main() {
           readOnly: protected.$1,
           enabled: protected.$2,
         );
-        await tester.enterText(find.byType(TextFormField), "");
+        await tester.enterText(find.byType(TextField), "");
         final editor = tester.widget<ValidatedTextField<dynamic>>(
           find.byWidgetPredicate((widget) => widget is ValidatedTextField),
         );

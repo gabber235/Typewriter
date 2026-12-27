@@ -5,8 +5,24 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The engine [Dropdown] of a Realm, with one engine unavailable; it opens
-/// and filters from the keyboard, and hands focus on to the next field.
+const _worlds = [
+  "Overworld",
+  "Nether",
+  "The End",
+  "Harbor",
+  "Capital",
+  "Catacombs",
+  "Frozen Pass",
+  "Lighthouse",
+  "Old Mine",
+  "Sky Temple",
+  "Sunken Library",
+  "Training Grounds",
+];
+
+/// The world an entry belongs to. A long list gets a search, a short one moves
+/// with the letters of the keyboard. The field below it shows that Tab moves on
+/// from an open list.
 @widgetbook.UseCase(
   name: "Dropdown",
   type: Dropdown,
@@ -14,7 +30,8 @@ import "package:widgetbook_workspace/support/story.dart";
 )
 Widget dropdownUseCase(BuildContext context) {
   final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
-  final long = context.knobs.boolean(label: "Long labels");
+  final long = context.knobs.boolean(label: "Long list");
+  final empty = context.knobs.boolean(label: "Nothing chosen");
   return Story(
     const [],
     presses: enabled
@@ -23,47 +40,112 @@ Widget dropdownUseCase(BuildContext context) {
     at: PanelLocation.component(
       SizedBox(
         width: 360,
-        child: _EngineField(enabled: enabled, long: long),
+        child: _WorldField(enabled: enabled, long: long, empty: empty),
       ),
     ),
   );
 }
 
-class _EngineField extends HookWidget {
-  const _EngineField({required this.enabled, required this.long});
+class _WorldField extends HookWidget {
+  const _WorldField({
+    required this.enabled,
+    required this.long,
+    required this.empty,
+  });
 
   final bool enabled;
   final bool long;
+  final bool empty;
 
   @override
   Widget build(BuildContext context) {
-    final selected = useState("paper");
-    String label(String name) =>
-        long ? "$name (recommended for production servers)" : name;
+    final selected = useState(empty ? null : _worlds.first);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
         Dropdown<String>(
+          semanticLabel: "World",
           enabled: enabled,
           selected: selected.value,
-          dropdownMenuEntries: [
-            DropdownMenuEntry(value: "paper", label: label("Paper")),
-            DropdownMenuEntry(
-              value: "velocity",
-              label: label("Velocity (unavailable)"),
-              enabled: false,
-            ),
-            DropdownMenuEntry(value: "fabric", label: label("Fabric")),
-            DropdownMenuEntry(value: "minestom", label: label("Minestom")),
+          initialization: SelectionInitializationPolicy.explicit,
+          look: const FieldLook(hint: "Choose a world"),
+          choices: [
+            for (final world in _worlds.take(long ? _worlds.length : 5))
+              Choice(
+                value: world,
+                label: world,
+                icon: const Icon(Icons.public),
+                enabled: world != "The End",
+                note: world == "The End" ? "Not loaded" : null,
+              ),
           ],
-          onSelected: (value) {
-            if (value != null) selected.value = value;
-          },
+          onSelected: (world) => selected.value = world,
         ),
-        const EditorTextField(hintText: "Server name"),
+        const EditorTextField(
+          semanticLabel: "Name",
+          look: FieldLook(hint: "Name of the entry"),
+        ),
       ],
     );
   }
+}
+
+const _roles = {
+  "Owner": Colors.red,
+  "Admin": Colors.orange,
+  "Writer": Colors.blue,
+  "Builder": Colors.green,
+  "Reviewer": Colors.purple,
+  "Guest": Colors.blueGrey,
+};
+
+/// The roles of a member. The list stays open while several are picked, and
+/// every picked role can also be taken away right in the field.
+@widgetbook.UseCase(
+  name: "Dropdown with several choices",
+  type: MultiDropdown,
+  path: "Building blocks/Choices",
+)
+Widget multiDropdownUseCase(BuildContext context) {
+  final picked = context.knobs.object.segmented(
+    label: "Selected",
+    options: const [0, 2, 6],
+    labelBuilder: (count) => switch (count) {
+      0 => "None",
+      2 => "Few",
+      _ => "All",
+    },
+    initialOption: 2,
+  );
+  final narrow = context.knobs.boolean(label: "Narrow");
+  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
+  return Story(
+    const [],
+    presses: enabled
+        ? context.knobs.startsOpen([Press.first<MultiDropdown<String>>()])
+        : const [],
+    at: PanelLocation.component(
+      SizedBox(
+        width: narrow ? 240 : 420,
+        child: HookBuilder(
+          builder: (context) {
+            final selected = useState(_roles.keys.take(picked).toList());
+            return MultiDropdown<String>(
+              semanticLabel: "Roles",
+              enabled: enabled,
+              look: const FieldLook(hint: "Choose roles"),
+              choices: [
+                for (final role in _roles.keys)
+                  Choice(value: role, label: role, color: _roles[role]),
+              ],
+              selected: selected.value,
+              onChanged: (roles) => selected.value = roles,
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }

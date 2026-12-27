@@ -5,7 +5,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// It reflects transient selection owned by the surrounding list and never
 /// mutates membership data. Clearing delegates to the list coordinator so
 /// table and tablet layouts retain identical selection semantics.
-class SelectedChip extends HookWidget {
+class SelectedChip extends StatelessWidget {
   const SelectedChip({
     required this.selectedCount,
     required this.onClearSelection,
@@ -17,24 +17,16 @@ class SelectedChip extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final focusNode = useFocusNode();
-
-    return Chip(
-      focusNode: focusNode,
-      label: Text(
-        "$selectedCount selected",
-        style: theme.textTheme.chipLabel!.copyWith(
-          color: theme.colorScheme.onPrimaryContainer,
-        ),
+    return Tooltip(
+      message: "Unselect all",
+      child: Button(
+        label: "$selectedCount selected",
+        size: ButtonSize.small,
+        strength: ButtonStrength.soft,
+        color: context.colors.brand,
+        trailing: const Icon(Icons.close_rounded),
+        onPressed: onClearSelection,
       ),
-      backgroundColor: theme.colorScheme.primaryContainer.withValues(
-        alpha: 0.4,
-      ),
-      deleteIconColor: theme.colorScheme.onPrimaryContainer,
-      onDeleted: onClearSelection,
-      deleteButtonTooltipMessage: "Unselect all",
-      side: FocusHighlight.stateBorder(context),
     );
   }
 }

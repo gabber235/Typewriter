@@ -106,7 +106,7 @@ class _DateTimeCalendarSelectionGridState
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: widget.columns,
-              childAspectRatio: 2.2,
+              mainAxisExtent: 40,
               crossAxisSpacing: context.spacing.space1,
               mainAxisSpacing: context.spacing.space1,
             ),
@@ -115,34 +115,11 @@ class _DateTimeCalendarSelectionGridState
               final item = widget.items[index];
               final selected = item.value == widget.selectedValue;
               final focused = hasFocus && index == _focusedIndex;
-              return Semantics(
-                button: true,
-                selected: selected,
+              return CalendarCell(
                 label: item.label,
-                child: InkWell(
-                  borderRadius: context.shapes.smallBorderRadius,
-                  onTap: () => widget.onSelected(item.value),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : null,
-                      borderRadius: context.shapes.smallBorderRadius,
-                      border: Border.all(
-                        color: focused
-                            ? Theme.of(context).colorScheme.primary
-                            : Colors.transparent,
-                        width: 2,
-                      ),
-                    ),
-                    child: Text(
-                      item.label,
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                ),
+                selected: selected,
+                focused: focused,
+                onPressed: () => widget.onSelected(item.value),
               );
             },
           ),

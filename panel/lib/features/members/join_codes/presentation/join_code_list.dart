@@ -61,8 +61,9 @@ class JoinCodesCardList extends HookConsumerWidget {
                 child: Row(
                   children: [
                     Checkbox(
-                      value: allSelected ? true : (someSelected ? null : false),
-                      tristate: true,
+                      value: allSelected,
+                      mixed: someSelected && !allSelected,
+                      semanticLabel: "Select all",
                       onChanged: (_) => handleSelectAll(),
                     ),
                     Text(

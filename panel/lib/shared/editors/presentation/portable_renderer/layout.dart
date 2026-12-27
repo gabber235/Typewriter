@@ -609,7 +609,6 @@ class _ConfiguredTab extends HookWidget {
         builder: (context) {
           try {
             final style = _controlStyle(context, scope, appearance);
-            final border = style.decoration.border;
             return MouseRegion(
               onEnter: (_) => hovered.value = true,
               onExit: (_) => hovered.value = false,
@@ -617,17 +616,19 @@ class _ConfiguredTab extends HookWidget {
                 onPointerDown: (_) => pressed.value = true,
                 onPointerUp: (_) => pressed.value = false,
                 onPointerCancel: (_) => pressed.value = false,
-                child: ChoiceChip(
+                child: ToggleChip(
+                  label: _actionText(scope, tab.label)!,
                   selected: selected,
                   focusNode: focus,
-                  onSelected: onSelected == null ? null : (_) => onSelected!(),
-                  label: Text(_actionText(scope, tab.label)!),
+                  onChanged: onSelected == null ? null : (_) => onSelected!(),
+                  color: style.look.fill,
                   labelStyle: _nativeAppearanceTextStyle(
                     scope,
                     appearance,
                     style,
                   ),
-                  avatar: tab.icon == null
+                  padding: style.padding,
+                  icon: tab.icon == null
                       ? null
                       : IconTheme.merge(
                           data: IconThemeData(
@@ -639,29 +640,6 @@ class _ConfiguredTab extends HookWidget {
                             scope: scope,
                           ),
                         ),
-                  padding: style.padding,
-                  visualDensity: style.dense == null
-                      ? null
-                      : style.dense!
-                      ? VisualDensity.compact
-                      : VisualDensity.standard,
-                  selectedColor: style.decoration.fillColor,
-                  backgroundColor: style.decoration.fillColor,
-                  side:
-                      _hasControlAppearance(scope, appearance, (a) => a.border)
-                      ? border?.borderSide ?? BorderSide.none
-                      : null,
-                  shape:
-                      _hasControlAppearance(
-                            scope,
-                            appearance,
-                            (a) => a.radius,
-                          ) &&
-                          border is OutlineInputBorder
-                      ? RoundedRectangleBorder(
-                          borderRadius: border.borderRadius,
-                        )
-                      : null,
                 ),
               ),
             );

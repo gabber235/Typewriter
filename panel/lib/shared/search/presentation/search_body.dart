@@ -22,7 +22,7 @@ class SearchBody extends HookConsumerWidget {
     required this.loading,
     this.rowRenderers = const {},
     this.surfaceStyle,
-    this.queryDecoration,
+    this.queryLook = const FieldLook(),
     this.queryStyle,
     this.queryAlignment = TextAlign.start,
     this.queryTrailing,
@@ -42,7 +42,7 @@ class SearchBody extends HookConsumerWidget {
   final bool selectAllOnFocus;
 
   final SearchSurfaceStyle? surfaceStyle;
-  final InputDecoration? queryDecoration;
+  final FieldLook queryLook;
   final TextStyle? queryStyle;
   final TextAlign queryAlignment;
 
@@ -121,10 +121,7 @@ class SearchBody extends HookConsumerWidget {
                       autofocus: EditorTextFieldAutoFocus.textField,
                       style: queryStyle,
                       textAlign: queryAlignment,
-                      inputDecoration:
-                          (queryDecoration ?? const InputDecoration()).copyWith(
-                            hintText: searchHint,
-                          ),
+                      look: queryLook.copyWith(hint: searchHint),
                       onSubmitted: (_) => submit(),
                     ),
                     if (controller.snapshot.status == .loading &&

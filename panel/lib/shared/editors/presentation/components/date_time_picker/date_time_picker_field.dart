@@ -24,7 +24,7 @@ class DateTimePickerField extends HookConsumerWidget {
     this.popupPadding,
     this.popupColor,
     this.popupShape,
-    this.decoration,
+    this.look = const FieldLook(),
     this.style,
     this.textAlign = TextAlign.start,
     this.selectAllOnFocus = false,
@@ -55,7 +55,7 @@ class DateTimePickerField extends HookConsumerWidget {
     this.popupPadding,
     this.popupColor,
     this.popupShape,
-    this.decoration,
+    this.look = const FieldLook(),
     this.style,
     this.textAlign = TextAlign.start,
     this.selectAllOnFocus = false,
@@ -79,8 +79,8 @@ class DateTimePickerField extends HookConsumerWidget {
   final int? timeIncrementMilliseconds;
   final EdgeInsetsGeometry? popupPadding;
   final Color? popupColor;
-  final ShapeBorder? popupShape;
-  final InputDecoration? decoration;
+  final OutlinedBorder? popupShape;
+  final FieldLook look;
   final TextStyle? style;
   final TextAlign textAlign;
   final bool selectAllOnFocus;
@@ -182,7 +182,7 @@ class DateTimePickerField extends HookConsumerWidget {
               preferredSide: AnchoredOverlaySide.bottom,
               spacing: 6,
               sharedAxisConstraintMode: SharedAxisConstraintMode.none,
-              maxWidth: 372,
+              maxWidth: 316,
               maxHeight: 610,
             ),
         overlayBuilder: (context, anchorSize) => TapRegion(
@@ -213,7 +213,7 @@ class DateTimePickerField extends HookConsumerWidget {
               child: FocusScope(
                 node: pickerScope,
                 child: SizedBox(
-                  width: popupConstraints?.constrainWidth(372) ?? 372,
+                  width: popupConstraints?.constrainWidth(316) ?? 316,
                   child: DateTimePickerSurface(
                     value: pickerValue,
                     minimum: minimum,
@@ -234,7 +234,8 @@ class DateTimePickerField extends HookConsumerWidget {
           ),
         ),
         child: ValidatedTextField<DateTime>(
-          showDefaultIcon: showDefaultIcon,
+          // The button that opens the picker already shows the same icon.
+          showDefaultIcon: showDefaultIcon && (readOnly || !showPicker),
           value: currentValue,
           mixed: mixed,
           name: includeDate && includeTime
@@ -291,17 +292,15 @@ class DateTimePickerField extends HookConsumerWidget {
                 onInvoke: (_) => toggle(),
               ),
           ],
-          decoration: (decoration ?? const InputDecoration()).copyWith(
-            hintText: mixed
-                ? "Multiple values"
-                : decoration?.hintText ?? format,
-            helperText: !mixed && currentValue == null
+          look: look.copyWith(
+            hint: mixed ? "Multiple values" : look.hint ?? format,
+            help: !mixed && currentValue == null
                 ? "This value is Unfilled"
                 : null,
-            suffixIcon: Row(
+            trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (decoration?.suffixIcon != null) decoration!.suffixIcon!,
+                ?look.trailing,
                 if (!readOnly && showPicker)
                   Button.icon(
                     focusNode: pickerFocus,

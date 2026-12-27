@@ -32,7 +32,7 @@ class ColorPickerSurface extends HookConsumerWidget {
   final List<int> offeredSwatches;
   final EdgeInsetsGeometry? popupPadding;
   final Color? popupColor;
-  final ShapeBorder? popupShape;
+  final OutlinedBorder? popupShape;
   final Color color;
   final bool includeAlpha;
   final ValueChanged<Color> onChanged;
@@ -80,18 +80,11 @@ class ColorPickerSurface extends HookConsumerWidget {
                     setFormat(ColorFieldFormat.values[index]),
               ),
           ],
-          child: Surface(
-            color: Theme.of(context).colorScheme.surfaceContainer,
-            foreground: context.colors.contentPrimary,
-            secondaryForeground: context.colors.contentSecondary,
+          child: MenuSurface(
+            color: popupColor,
+            shape: popupShape,
             child: Material(
-              color:
-                  popupColor ?? Theme.of(context).colorScheme.surfaceContainer,
-              shape: popupShape,
-              elevation: 8,
-              borderRadius: popupShape == null
-                  ? context.shapes.largeBorderRadius
-                  : null,
+              type: MaterialType.transparency,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(
                   maxWidth: 340,
@@ -108,14 +101,11 @@ class ColorPickerSurface extends HookConsumerWidget {
                         const Text("Choose one replacement color."),
                       SizedBox(
                         height: 180,
-                        child: ClipRRect(
-                          borderRadius: context.shapes.largeBorderRadius,
-                          child: ColorArea(
-                            color: hsv,
-                            enabled: enabled,
-                            autofocus: true,
-                            onChanged: (value) => update(value.toColor()),
-                          ),
+                        child: ColorArea(
+                          color: hsv,
+                          enabled: enabled,
+                          autofocus: true,
+                          onChanged: (value) => update(value.toColor()),
                         ),
                       ),
                       ColorChannelSlider(
@@ -157,20 +147,11 @@ class ColorPickerSurface extends HookConsumerWidget {
                         ),
                       Row(
                         children: [
-                          Checkerboard(
+                          ColorPreview(
+                            key: const ValueKey("color_picker_preview"),
+                            color: color,
+                            size: 48,
                             borderRadius: context.shapes.mediumBorderRadius,
-                            child: Container(
-                              key: const ValueKey("color_picker_preview"),
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: color,
-                                borderRadius: context.shapes.mediumBorderRadius,
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.outline,
-                                ),
-                              ),
-                            ),
                           ),
                           const Spacer(),
                           if (showCopyAction)
@@ -229,7 +210,7 @@ class ColorPickerSurface extends HookConsumerWidget {
                       if (library.recent.isNotEmpty) ...[
                         Text(
                           "Recent",
-                          style: Theme.of(context).textTheme.labelLarge,
+                          style: Theme.of(context).textTheme.labelMedium,
                         ),
                         ColorSwatchGrid(
                           label: "Recent colors",
@@ -241,7 +222,7 @@ class ColorPickerSurface extends HookConsumerWidget {
                       if (library.favorites.isNotEmpty) ...[
                         Text(
                           "Favorites",
-                          style: Theme.of(context).textTheme.labelLarge,
+                          style: Theme.of(context).textTheme.labelMedium,
                         ),
                         ColorSwatchGrid(
                           label: "Favorite colors",

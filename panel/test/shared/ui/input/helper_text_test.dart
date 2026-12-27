@@ -22,8 +22,8 @@ void main() {
                   child: EditorTextField(
                     enabled: enabled,
                     semanticLabel: "Name",
-                    decoration: const InputDecoration(
-                      helperText: "Only members can see the name",
+                    look: const FieldLook(
+                      help: "Only members can see the name",
                     ),
                   ),
                 ),

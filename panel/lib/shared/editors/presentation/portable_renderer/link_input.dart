@@ -217,8 +217,14 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
                   _ => _MissingLinkTarget(problem: problem),
                 },
               );
-        final identityAndChoose = InputDecorator(
-          decoration: style.decoration.copyWith(enabled: enabled),
+        final identityAndChoose = Well(
+          enabled: enabled,
+          reacts: false,
+          fill: style.look.fill,
+          side: style.look.side,
+          borderRadius:
+              style.look.radius ??
+              const BorderRadius.all(Radius.circular(Well.radius)),
           child: DefaultTextStyle.merge(
             style: style.valueStyle,
             child: Padding(
@@ -436,8 +442,14 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
               _ => _MissingLinkTarget(problem: problem),
             },
           );
-    final content = InputDecorator(
-      decoration: style.decoration.copyWith(enabled: enabled),
+    final content = Well(
+      enabled: enabled,
+      reacts: false,
+      fill: style.look.fill,
+      side: style.look.side,
+      borderRadius:
+          style.look.radius ??
+          const BorderRadius.all(Radius.circular(Well.radius)),
       child: DefaultTextStyle.merge(
         style: style.valueStyle,
         child: Padding(

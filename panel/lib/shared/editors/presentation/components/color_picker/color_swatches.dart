@@ -199,25 +199,20 @@ class _ColorSwatch extends StatelessWidget {
       button: true,
       label: "Color $hex",
       enabled: enabled,
-      child: InkWell(
-        onTap: enabled ? onPressed : null,
-        borderRadius: context.shapes.mediumBorderRadius,
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: Checkerboard(
-            borderRadius: context.shapes.mediumBorderRadius,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: context.shapes.mediumBorderRadius,
-                border: Border.all(
-                  color: focused
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.outline,
-                  width: focused ? 3 : 1,
-                ),
-              ),
+      onTap: enabled ? onPressed : null,
+      child: ControlDetector(
+        highlighted: focused,
+        tooltip: hex,
+        onPressed: enabled ? onPressed : null,
+        builder: (context, touch) => Padding(
+          padding: const EdgeInsets.all(4),
+          child: CustomPaint(
+            painter: _SwatchPainter(
+              color: color,
+              touch: touch,
+              ring: context.colors.focusRing,
             ),
+            child: const SizedBox.expand(),
           ),
         ),
       ),
@@ -236,4 +231,54 @@ class _ColorSwatch extends StatelessWidget {
       child: swatch,
     );
   }
+}
+
+final class _SwatchPainter extends CustomPainter {
+  const _SwatchPainter({
+    required this.color,
+    required this.touch,
+    required this.ring,
+  });
+
+  final Color color;
+  final ControlTouch touch;
+  final Color ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(7),
+    );
+    final solid = color.withValues(alpha: 1);
+    final lift = paintPiece(
+      canvas,
+      shape,
+      color: color.a == 1 ? solid : Colors.white,
+      popped: touch.popped,
+      pressed: touch.press,
+    );
+    if (color.a < 1) {
+      // One half shows the color itself, the other how much shows through.
+      canvas
+        ..save()
+        ..translate(0, lift)
+        ..clipRRect(shape);
+      paintCheckers(canvas, Offset.zero & size);
+      canvas
+        ..drawRect(Offset.zero & size, Paint()..color = color)
+        ..drawPath(
+          Path()
+            ..lineTo(size.width, 0)
+            ..lineTo(0, size.height)
+            ..close(),
+          Paint()..color = solid,
+        )
+        ..restore();
+    }
+    if (touch.ring) paintRing(canvas, shape, ring, gap: 2);
+  }
+
+  @override
+  bool shouldRepaint(_SwatchPainter old) => true;
 }

@@ -20,14 +20,12 @@ class SelectableAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return CircleAvatar(
       radius: radius,
       backgroundImage: isSelected ? null : NetworkImage(avatarUrl),
       backgroundColor: isSelected
           ? context.colors.success
-          : theme.inputDecorationTheme.fillColor,
+          : WellColors.of(context).fill,
       child: isSelected
           ? Icon(Icons.check, color: context.colors.onSuccess, size: radius)
           : null,

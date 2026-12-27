@@ -584,13 +584,6 @@ abstract final class FieldCommands {
     description: "Go up or down through the results or suggestions.",
     keys: DirectionKeys(arrowsOnly: true, axis: Axis.vertical),
   );
-  static const moveCaret = ItemCommand(
-    place: CommandPlace.search,
-    id: "move_caret",
-    label: "Move through the text",
-    description: "Move the cursor one letter while a list is open.",
-    keys: DirectionKeys(arrowsOnly: true, axis: Axis.horizontal),
-  );
   static const useResult = ItemCommand(
     place: CommandPlace.search,
     id: "use_result",
@@ -640,7 +633,6 @@ abstract final class FieldCommands {
     first,
     last,
     highlightResult,
-    moveCaret,
     useResult,
     selectResult,
     openResult,

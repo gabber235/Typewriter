@@ -222,9 +222,8 @@ final class _TypeUseCompositionPickerState
                       onPressed: () => _chooseNested(item.$1, item.$2.name),
                     ),
                   ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text("Allow no value"),
+              Switch(
+                label: const Text("Allow no value"),
                 value: _nullable,
                 onChanged: (value) => setState(() => _nullable = value),
               ),

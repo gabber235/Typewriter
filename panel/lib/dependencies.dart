@@ -84,18 +84,33 @@ export "package:json_path/json_path.dart";
 export "package:localstorage/localstorage.dart";
 export "package:material_color_utilities/material_color_utilities.dart"
     hide Direction;
-// The buttons are hidden because `Button` is the only one of the panel.
+// Hidden because the panel has its own buttons, fields and choices.
 export "package:material_ui/material_ui.dart"
     hide
         BackButton,
+        Checkbox,
+        CheckboxListTile,
+        ChoiceChip,
         CloseButton,
+        DropdownButton,
+        DropdownButtonFormField,
+        DropdownMenu,
+        DropdownMenuEntry,
+        DropdownMenuItem,
         ElevatedButton,
         FilledButton,
+        FilterChip,
         FloatingActionButton,
         IconButton,
         OutlinedButton,
         Page,
+        Radio,
+        RadioListTile,
         SearchController,
+        SegmentedButton,
+        Slider,
+        Switch,
+        SwitchListTile,
         TextButton,
         Title,
         showDialog;

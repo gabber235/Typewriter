@@ -1,4 +1,3 @@
-import "package:flutter/physics.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 
 export "button_face.dart";
@@ -162,10 +161,10 @@ class Button extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final hover = _useSpring(still: still);
-    final press = _useSpring(still: still);
-    final failure = _useSpring(still: still);
-    final glow = _useSpring(still: still);
+    final hover = useSpring(still: still);
+    final press = useSpring(still: still);
+    final failure = useSpring(still: still);
+    final glow = useSpring(still: still);
     final ink = useAnimationController(
       duration: const Duration(milliseconds: 220),
     );
@@ -569,40 +568,3 @@ bool _isCovered(BuildContext context) {
   }
   return false;
 }
-
-/// A value that follows its target like a weight on a spring.
-final class _Spring {
-  const _Spring(this.controller, {required this.still});
-
-  final AnimationController controller;
-
-  /// Whether motion is off, so the value jumps.
-  final bool still;
-
-  double get value => controller.value;
-
-  void to(double target, {double stiffness = 1300, double damping = 42}) {
-    if (still) {
-      controller.value = target;
-      return;
-    }
-    controller.animateWith(
-      SpringSimulation(
-        SpringDescription(mass: 1, stiffness: stiffness, damping: damping),
-        controller.value,
-        target,
-        controller.velocity,
-        snapToEnd: true,
-      ),
-    );
-  }
-}
-
-_Spring _useSpring({required bool still}) => _Spring(
-  useAnimationController(
-    lowerBound: double.negativeInfinity,
-    upperBound: double.infinity,
-    initialValue: 0,
-  ),
-  still: still,
-);
