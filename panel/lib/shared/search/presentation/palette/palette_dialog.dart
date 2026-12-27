@@ -118,7 +118,7 @@ class _PaletteDialogState<T> extends ConsumerState<_PaletteDialog<T>> {
                     alignment: Alignment.topCenter,
                     child: FadeTransition(
                       opacity: opening,
-                      child: SlideTransition(
+                      child: Slide(
                         position: opening.drive(_drop),
                         child: Padding(
                           padding: EdgeInsets.all(context.spacing.space4)

@@ -9,3 +9,4 @@ export "src/support/architecture/imports.dart";
 export "src/support/architecture/module_graph.dart";
 export "src/support/architecture/module_scan.dart";
 export "src/support/architecture/panel_widgets.dart";
+export "src/support/architecture/parameter_scan.dart";

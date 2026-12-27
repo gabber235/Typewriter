@@ -205,7 +205,7 @@ class _PanelSheet extends HookWidget {
             maxWidth: _widest,
             maxHeight: MediaQuery.sizeOf(context).height * _maxHeightShare,
           ),
-          child: SlideTransition(
+          child: Slide(
             position: Tween(
               begin: const Offset(0, 1),
               end: Offset.zero,

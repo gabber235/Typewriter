@@ -526,7 +526,9 @@ final class PortablePresentationRenderer extends HookWidget {
       diagnostics: document.diagnostics,
       diagnosticFallback: document.diagnosticFallback,
       observations: document.diagnosticObservations,
-      child: PortablePresentationChrome(role: document.role, child: root),
+      child: NotDialogMainAction(
+        child: PortablePresentationChrome(role: document.role, child: root),
+      ),
     );
   }
 }

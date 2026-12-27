@@ -147,8 +147,10 @@ class StaggerEntrance extends HookWidget {
     final animatedChild = switch (state) {
       _CollectingEntranceState() => Opacity(
         opacity: 0,
-        child: FractionalTranslation(
-          translation: Offset(0, registration.settings.slideOffset),
+        child: Slide(
+          position: AlwaysStoppedAnimation(
+            Offset(0, registration.settings.slideOffset),
+          ),
           child: child,
         ),
       ),
@@ -246,7 +248,7 @@ class _ScheduledEntrance extends StatelessWidget {
 
     return FadeTransition(
       opacity: progress,
-      child: SlideTransition(
+      child: Slide(
         position: Tween<Offset>(
           begin: Offset(0, schedule.slideOffset),
           end: Offset.zero,

@@ -114,4 +114,57 @@ void main() {
     expect(panel.shows("Inside"), isTrue);
     expect(tester.getTopLeft(handle).dy, closeTo(top, 1));
   });
+
+  testWidgets("a mouse keeps working on a sheet whose list moves by itself", (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    late StateSetter refill;
+    var rows = 4;
+    var pressed = 0;
+    final panel = await tester.pumpPanel(
+      const [compact],
+      at: PanelLocation.component(
+        Builder(
+          builder: (context) => Button(
+            label: "Open",
+            onPressed: () => showPanelSheet<void>(
+              context: context,
+              builder: (_) => StatefulBuilder(
+                builder: (context, setState) {
+                  refill = setState;
+                  return ListView(
+                    shrinkWrap: true,
+                    controller: scroll,
+                    children: [
+                      for (var row = 0; row < rows; row++)
+                        Button(label: "Row $row", onPressed: () => pressed++),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await panel.tapOn(find.text("Open"));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(find.text("Row 1")));
+    addTearDown(mouse.removePointer);
+
+    // The menu shows its chosen entry like this once more entries arrive.
+    refill(() {
+      rows = 60;
+      WidgetsBinding.instance.addPostFrameCallback((_) => scroll.jumpTo(200));
+    });
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await mouse.down(tester.getCenter(find.text("Row 10")));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(pressed, 1);
+  });
 }

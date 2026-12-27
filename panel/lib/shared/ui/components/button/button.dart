@@ -130,7 +130,8 @@ class Button extends HookWidget {
   final ButtonHold? hold;
 
   /// The command that does the same, whose keys the button shows. A button
-  /// with only an icon shows them in its tooltip.
+  /// with only an icon shows them in its tooltip. The main button of a dialog
+  /// has [ItemCommands.mainAction] by itself, see [DialogMainAction].
   final Command? command;
 
   /// Whether what the button switches is on, or null when it switches nothing.
@@ -382,6 +383,18 @@ class Button extends HookWidget {
     }
 
     controller?._press = available ? pressCenter : null;
+    final dialog = strength == ButtonStrength.solid && !iconOnly
+        ? DialogMainAction.of(context)
+        : null;
+    final offer = useMemoized(Object.new);
+    useEffect(
+      () =>
+          () => dialog?.withdraw(offer),
+      [dialog],
+    );
+    dialog?.offer(offer, available ? pressCenter : null);
+    final command =
+        this.command ?? (dialog == null ? null : ItemCommands.mainAction);
 
     final scale = MediaQuery.textScalerOf(context).scale(size.text) / size.text;
     final iconSize = size.icon * clampDouble(scale, 1, 1.6);

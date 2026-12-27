@@ -253,6 +253,21 @@ void main() {
     expect(violations, isEmpty, reason: violations.join("\n"));
   });
 
+  test("nothing slides with a widget that can stop the mouse", () {
+    // Slide tells why.
+    final uses = [
+      for (final file in Directory(
+        "lib",
+      ).listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith(".dart") &&
+            !file.path.endsWith("/components/slide.dart") &&
+            RegExp(r"\b(?:SlideTransition|FractionalTranslation)\(")
+                .hasMatch(file.readAsStringSync()))
+          file.path,
+    ];
+    expect(uses, isEmpty, reason: "Use Slide instead.");
+  });
+
   test("no input uses a floating label", () {
     // A field is named by the fixed title above it.
     final uses = [
