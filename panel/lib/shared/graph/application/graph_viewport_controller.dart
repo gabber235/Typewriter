@@ -15,8 +15,6 @@ class GraphViewportController {
          duration: const Duration(milliseconds: 250),
        );
 
-  static const _minScale = 0.6;
-  static const _maxScale = 2.5;
   final TransformationController transformation;
   final AnimationController _animation;
   VoidCallback? _valueListener;
@@ -58,13 +56,14 @@ class GraphViewportController {
     final scenePoint = transformation.toScene(focalPoint);
     final currentScale = transformation.value.getMaxScaleOnAxis();
     final targetScale = (currentScale * scaleFactor).clamp(
-      _minScale,
-      _maxScale,
+      Graph.kGraphMinScale,
+      Graph.kGraphMaxScale,
     );
     final appliedScale = targetScale / currentScale;
     final target = Matrix4.copy(transformation.value)
       ..translateByDouble(scenePoint.dx, scenePoint.dy, 0, 1)
-      ..scaleByDouble(appliedScale, appliedScale, 1, 1)
+      // The scale is read from the longest axis, so every axis takes it.
+      ..scaleByDouble(appliedScale, appliedScale, appliedScale, 1)
       ..translateByDouble(-scenePoint.dx, -scenePoint.dy, 0, 1);
     animateTo(target);
   }
