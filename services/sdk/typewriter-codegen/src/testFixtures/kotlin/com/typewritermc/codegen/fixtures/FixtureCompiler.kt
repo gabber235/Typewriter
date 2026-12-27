@@ -47,7 +47,6 @@ object FixtureCompiler {
                 this.sources = sources
                 inheritClassPath = true
                 jvmTarget = "21"
-                kotlincArguments = kotlincArguments + listOf("-Xcontext-parameters", "-Xreturn-value-checker=check")
                 messageOutputStream = OutputStream.nullOutputStream()
                 configureKsp {
                     symbolProcessorProviders += listOf(TypewriterTypeProcessorProvider(), ImprintRuntimeEntrypointProcessorProvider())

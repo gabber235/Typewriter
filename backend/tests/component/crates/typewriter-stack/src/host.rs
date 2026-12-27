@@ -23,10 +23,10 @@ use wash_runtime::host::http::{
 };
 use wash_runtime::host::{HostApi as _, HostBuilder};
 use wash_runtime::plugin::wasi_config::DynamicConfig;
-use wash_runtime::plugin::wasi_logging::TracingLogger;
 use wash_runtime::plugin::wasi_otel::{WasiOtel, WasiOtelConfig};
 use wash_runtime::plugin::wasmcloud_nats::WasmcloudNats;
 use wash_runtime::plugin::{HostPlugin, PluginBindingSet, PluginBindings, WorkloadConfigPolicy};
+use wash_runtime::sockets::policy::SocketPolicy;
 use wash_runtime::types::{
     Component, LocalResources, Workload, WorkloadStartRequest, WorkloadState,
 };
@@ -202,7 +202,6 @@ pub async fn run(args: HostArgs) -> Result<()> {
     let nats = Arc::new(WasmcloudNats::new());
     let plugins: Vec<Arc<dyn HostPlugin>> = vec![
         Arc::new(DynamicConfig::default()),
-        Arc::new(TracingLogger::default()),
         Arc::new(WasiOtel::new(WasiOtelConfig::builder().build())),
         nats,
         database,
@@ -225,8 +224,16 @@ pub async fn run(args: HostArgs) -> Result<()> {
                 ),
             ])),
     );
+    // The identity stand in listens on this machine's loopback, which a host refuses by default.
+    let sockets = SocketPolicy {
+        host_loopback_enabled: true,
+        ..Default::default()
+    };
+    let engine = Engine::builder()
+        .with_socket_policy(Arc::new(sockets))
+        .build()?;
     let mut builder = HostBuilder::new()
-        .with_engine(Engine::builder().build()?)
+        .with_engine(engine)
         .with_plugin_bindings(bindings)
         .with_friendly_name("typewriter-stack")
         .with_http_handler(ingress);
@@ -326,6 +333,8 @@ fn workload(
         }],
         host_interfaces: interfaces,
         volumes: Vec::new(),
+        owner: None,
+        plugin_secrets: Vec::new(),
     })
 }
 

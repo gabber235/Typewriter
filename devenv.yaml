@@ -1,7 +1,4 @@
 inputs:
-  # Held at its locked revision: newer revisions build Go 1.27, which otelcol-contrib 0.155.0
-  # (cockroachdb/swiss) does not compile with, and darwin has no cached build. Update it with
-  # `devenv update nixpkgs` once otelcol-contrib builds there again.
   nixpkgs:
     url: github:NixOS/nixpkgs/nixpkgs-unstable
   # languages.rust pins an exact toolchain and the wasm32-wasip2 target through it.
@@ -17,6 +14,9 @@ inputs:
       nixpkgs:
         follows: nixpkgs
   # Flutter beta: the upstream release archive behind a launcher (devenv.nix).
+  # Held at Flutter 3.51.0-0.1.pre: from 3.52.0-0.2.pre, `dart.library.html` is false in browsers, so
+  # adaptive_number 1.0.0 (below oidc, through ed25519_edwards) loads its stub and web sign in fails
+  # on Ed25519 tokens. Lift it once oidc verifies them without that package or it is fixed.
   flutter-overlay:
     url: github:gabber235/flutter-overlay
     inputs:

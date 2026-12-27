@@ -179,7 +179,7 @@ async fn publish_configuration(
     realm_services: Vec<RecordId>,
 ) -> Result<(), otel_wasi::Error> {
     wasmcloud_utils::transport_routes::OrganizationTopologyWatchRoute::delivery(
-        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+        &wasmcloud_utils::transport::OrganizationScope::from_tokens(organization_id)?,
     )
     .publish(OrganizationTopologyChanged::ConfigurationChanged(Box::new(
         change.clone(),

@@ -3,7 +3,7 @@
 //! holds what they would produce, and it decides only with its whole target at hand: several GB per
 //! workspace, more than CI can keep between runs. So this module decides from the finished build
 //! alone. Cargo's own content based check (`-Z checksum-freshness`), refused on the stable
-//! toolchain the repository pins (1.100), would answer the first but not the second.
+//! toolchain the repository pins (1.101), would answer the first but not the second.
 //!
 //! A finished build is its artifacts and its stamp, kept apart from Cargo's target in
 //! [`FINISHED_BUILDS`]: the artifacts of the build `name` in `name/`, at the paths Cargo writes them

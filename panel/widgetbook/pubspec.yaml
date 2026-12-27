@@ -24,7 +24,7 @@ dependency_overrides:
   nats_core:
     git:
       url: https://github.com/gabber235/nats.dart.git
-      ref: 20f25dac81b97ce5f42179ae0cf60e6e7b770c6a
+      ref: de1ad967ca7cbd5afc40dc5cb6566807ce06fe9a
       path: packages/nats_core
 
 dev_dependencies:
