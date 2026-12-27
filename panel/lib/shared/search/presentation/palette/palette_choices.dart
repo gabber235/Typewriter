@@ -60,7 +60,7 @@ class PaletteChoiceList extends HookWidget {
     final vsync = useSingleTickerProvider();
     final arrival = useAnimationController(
       vsync: useMemoized(() => SteadyTickers(vsync), [vsync]),
-      duration: still ? Duration.zero : RowArrival.duration,
+      duration: still ? Duration.zero : RowFade.arrival,
     );
     useEffect(() {
       unawaited(arrival.forward());
@@ -69,7 +69,7 @@ class PaletteChoiceList extends HookWidget {
     return ListView.builder(
       shrinkWrap: true,
       itemCount: choices.items.length + 1,
-      itemBuilder: (context, index) => RowArrival(
+      itemBuilder: (context, index) => RowFade(
         animation: arrival,
         order: index,
         child: index == 0

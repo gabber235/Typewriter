@@ -10,25 +10,37 @@ class LoadingScreen extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
     children: [
-      const Expanded(
-        flex: 3,
-        child: Shimmer(label: "the panel", fades: true, child: PanelSample()),
-      ),
-      Expanded(
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(context.spacing.space4),
-            child: Semantics(
-              liveRegion: true,
-              label: title,
-              excludeSemantics: true,
-              child: ButtonLabel(
-                text: title,
-                rippling: true,
-                style: Theme.of(context).textTheme.headlineMedium!
-                    .copyWith(color: Surface.foregroundOf(context)),
+      const Shimmer(label: "the panel", fades: true, child: PanelSample()),
+      Center(
+        child: SingleChildScrollView(
+          primary: false,
+          padding: EdgeInsets.all(context.spacing.space4),
+          child: ClearPatch(
+            child: Padding(
+              padding: EdgeInsets.all(context.spacing.space4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: context.spacing.space4,
+                children: [
+                  // As large as on an [ErrorScreen], which may come next.
+                  const SizedBox(
+                    width: StandIn.figureWidth,
+                    child: TypewriterCharacter(doing: TypewriterAct.loading),
+                  ),
+                  Semantics(
+                    liveRegion: true,
+                    label: title,
+                    excludeSemantics: true,
+                    child: ButtonLabel(
+                      text: title,
+                      rippling: true,
+                      style: _textStyle(context),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -36,4 +48,10 @@ class LoadingScreen extends StatelessWidget {
       ),
     ],
   );
+
+  TextStyle _textStyle(BuildContext context) {
+    final texts = Theme.of(context).textTheme;
+    return (context.isMobile ? texts.titleLarge : texts.headlineSmall)!
+        .copyWith(color: Surface.foregroundOf(context));
+  }
 }

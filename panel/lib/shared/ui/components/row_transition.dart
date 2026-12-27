@@ -48,76 +48,96 @@ class RowTransition extends StatelessWidget {
 /// that change with every letter.
 ///
 /// A new row fades in where it belongs, the first ones after each other. The
-/// rows around it glide there meanwhile, see [RowGlide].
-class RowArrival extends StatelessWidget {
-  const RowArrival({
+/// rows around it glide there meanwhile, see [RowGlide]. A row that [leaves]
+/// fades out over what takes its place, without room of its own.
+class RowFade extends StatelessWidget {
+  const RowFade({
     required this.animation,
     required this.child,
     this.order = 0,
+    this.leaves = false,
     super.key,
   });
 
   /// How long a row takes to come, with the wait for the ones before it.
-  static const duration = Duration(milliseconds: 380);
+  static const arrival = Duration(milliseconds: 380);
+
+  /// How long a row takes to go.
+  static const departure = Duration(milliseconds: 110);
 
   final Animation<double> animation;
 
   /// How many rows come before this one.
   final int order;
+  final bool leaves;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final start = min(order, AnimatedRows.mostArrivals) * 0.045;
-    final look = animation.drive(
-      CurveTween(curve: Interval(start, start + 0.45, curve: Curves.easeOut)),
-    );
-    return AnimatedBuilder(
-      animation: look,
-      builder: (context, child) => Transform.translate(
-        offset: Offset(0, context.spacing.space2 * (1 - look.value)),
-        child: child,
+    final look = leaves
+        ? animation
+        : animation.drive(
+            CurveTween(
+              curve: Interval(start, start + 0.45, curve: Curves.easeOut),
+            ),
+          );
+    return IgnorePointer(
+      ignoring: leaves,
+      child: ExcludeSemantics(
+        excluding: leaves,
+        child: ExcludeFocus(
+          excluding: leaves,
+          child: _RowRoom(
+            none: leaves,
+            child: AnimatedBuilder(
+              animation: look,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(
+                  0,
+                  leaves ? 0 : context.spacing.space2 * (1 - look.value),
+                ),
+                child: child,
+              ),
+              child: FadeTransition(opacity: look, child: child),
+            ),
+          ),
+        ),
       ),
-      child: FadeTransition(opacity: look, child: child),
     );
   }
 }
 
-/// Fades a row out over what takes its place, without room of its own.
-class RowDeparture extends StatelessWidget {
-  const RowDeparture({required this.animation, required this.child, super.key});
+class _RowRoom extends SingleChildRenderObjectWidget {
+  const _RowRoom({required this.none, required super.child});
 
-  static const duration = Duration(milliseconds: 110);
-
-  final Animation<double> animation;
-  final Widget child;
+  final bool none;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: ExcludeFocus(
-        child: _Roomless(
-          child: FadeTransition(opacity: animation, child: child),
-        ),
-      ),
-    ),
-  );
-}
-
-class _Roomless extends SingleChildRenderObjectWidget {
-  const _Roomless({required super.child});
+  RenderObject createRenderObject(BuildContext context) => _RenderRowRoom(none);
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderRoomless();
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderRowRoom).none = none;
 }
 
-class _RenderRoomless extends RenderProxyBox {
+class _RenderRowRoom extends RenderProxyBox {
+  _RenderRowRoom(this._none);
+
+  bool _none;
+  bool get none => _none;
+  set none(bool value) {
+    if (_none == value) return;
+    _none = value;
+    markNeedsLayout();
+  }
+
   /// A list does not paint a row without any height.
-  static const _height = 0.01;
+  static const _least = 0.01;
 
   @override
   void performLayout() {
-    child!.layout(constraints, parentUsesSize: true);
-    size = constraints.constrain(Size(child!.size.width, _height));
+    super.performLayout();
+    if (none) size = constraints.constrain(Size(size.width, _least));
   }
 }

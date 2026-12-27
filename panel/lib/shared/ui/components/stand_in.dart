@@ -11,6 +11,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class StandIn extends StatelessWidget {
   const StandIn({
     required this.title,
+    this.figure,
     this.text,
     this.more,
     this.behind,
@@ -19,6 +20,9 @@ class StandIn extends StatelessWidget {
   });
 
   final String title;
+
+  /// Stands above the [title] in a place that has the height for it.
+  final Widget? figure;
 
   /// Explains the [title], or tells what fills this place.
   final String? text;
@@ -39,10 +43,19 @@ class StandIn extends StatelessWidget {
       place.maxWidth >= 560 &&
       place.maxHeight >= 420;
 
+  /// How wide the [figure] is, and the height a place needs for it.
+  static const figureWidth = 250.0;
+  static const _figureNeeds = 640.0;
+
   @override
   Widget build(BuildContext context) => PlaceBuilder(
     builder: (context, place) {
-      final message = _Message(this, roomy: isRoomy(place));
+      final roomy = isRoomy(place);
+      final message = _Message(
+        this,
+        roomy: roomy,
+        figure: roomy && place.maxHeight >= _figureNeeds ? figure : null,
+      );
       return Stack(
         alignment: Alignment.center,
         // With shapes it fills the place they stand in.
@@ -65,8 +78,9 @@ class StandIn extends StatelessWidget {
 }
 
 class _Message extends StatelessWidget {
-  const _Message(this.content, {required this.roomy});
+  const _Message(this.content, {required this.roomy, required this.figure});
 
+  final Widget? figure;
   final StandIn content;
   final bool roomy;
 
@@ -87,6 +101,10 @@ class _Message extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (figure case final figure?) ...[
+              SizedBox(width: StandIn.figureWidth, child: figure),
+              SizedBox(height: spacing.space2),
+            ],
             Text(
               title,
               textAlign: TextAlign.center,

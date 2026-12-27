@@ -45,11 +45,11 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
   var _layout = SearchResultLayout.palette;
 
   Duration get _insertDuration => switch (_layout) {
-    SearchResultLayout.palette => RowArrival.duration,
+    SearchResultLayout.palette => RowFade.arrival,
     SearchResultLayout.inline => 180.ms,
   };
   Duration get _deleteDuration => switch (_layout) {
-    SearchResultLayout.palette => RowDeparture.duration,
+    SearchResultLayout.palette => RowFade.departure,
     SearchResultLayout.inline => 140.ms,
   };
 
@@ -169,7 +169,7 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
       glide: widget.glide,
       initialArrival: _disableAnimations || _layout == SearchResultLayout.inline
           ? Duration.zero
-          : RowArrival.duration,
+          : RowFade.arrival,
       itemBuilder: (context, index, animation) {
         final row = _rows[index];
         return _animatedRow(row, animation, stateKey: _stateKeyOf(row));
@@ -194,16 +194,14 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
       vsync: this,
       movedOn: movedOn,
     );
-    final key = ValueKey(row.key);
+    // A row that moves on takes its focus along, so what stays behind is
+    // another widget and does not shut the focus out.
+    final key = ValueKey((row.key, movedOn));
     return switch (_layout) {
-      SearchResultLayout.palette when leaves => RowDeparture(
+      SearchResultLayout.palette => RowFade(
         key: key,
         animation: animation,
-        child: child,
-      ),
-      SearchResultLayout.palette => RowArrival(
-        key: key,
-        animation: animation,
+        leaves: leaves,
         order: _order[row.key] ?? _rows.indexOf(row),
         child: child,
       ),

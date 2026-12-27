@@ -382,6 +382,8 @@ void main() {
     final creation = await panel.create(element);
     // Two entries can be about a block break, and the row names which it is.
     await panel.queryBar.type("Cancelable entry");
+    await tester.pump(const Duration(milliseconds: 300));
+    await panel.settle();
     await panel.search.result("On block break").tap();
 
     expect(creation.error, isNull);
