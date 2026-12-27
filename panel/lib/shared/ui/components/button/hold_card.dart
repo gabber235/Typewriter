@@ -1,28 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// How the card of a hold shows how far it is.
-enum HoldCardLook {
-  /// The color runs out of the button, through the tip, and fills the card.
-  pour,
-
-  /// A ring closes around the icon of the action, beside the words.
-  ring,
-}
-
-/// Chooses the [HoldCardLook] below it.
-class HoldCardLooks extends InheritedWidget {
-  const HoldCardLooks({required this.look, required super.child, super.key});
-
-  final HoldCardLook look;
-
-  static HoldCardLook of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<HoldCardLooks>()?.look ??
-      HoldCardLook.pour;
-
-  @override
-  bool updateShouldNotify(HoldCardLooks old) => old.look != look;
-}
-
 /// Tells at a button that a person has to hold it, what that does, and how far
 /// the hold is.
 ///
@@ -36,14 +13,12 @@ class HoldHint extends StatelessWidget {
     required this.spent,
     required this.shown,
     required this.child,
-    this.icon,
     this.side = CardSide.above,
     super.key,
   });
 
   final ButtonHold hold;
   final String label;
-  final Widget? icon;
   final Color color;
   final Animation<double> progress;
 
@@ -57,47 +32,24 @@ class HoldHint extends StatelessWidget {
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     final moment = _Moment(hold.weight, progress, spent, still: still);
-    switch (HoldCardLooks.of(context)) {
-      case HoldCardLook.pour:
-        final fill = color;
-        return PointingPortal(
-          shown: shown,
-          side: side,
-          ink: _Pour(moment, fill),
-          card: _Poured(
-            moment: moment,
-            color: fill.readableOn(fill, contrast: 6),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.space4,
-                vertical: context.spacing.space3,
-              ),
-              // The color behind the words changes, so theirs stays plain.
-              child: _HoldWords(hold: hold, label: label),
-            ),
+    return PointingPortal(
+      shown: shown,
+      side: side,
+      ink: _Pour(moment, color),
+      card: _Poured(
+        moment: moment,
+        color: color.readableOn(color, contrast: 6),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.space4,
+            vertical: context.spacing.space3,
           ),
-          child: child,
-        );
-      case HoldCardLook.ring:
-        return PointingPortal(
-          shown: shown,
-          side: side,
-          card: Padding(
-            padding: EdgeInsets.all(context.spacing.space3),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: context.spacing.space3,
-              children: [
-                _HoldRing(moment: moment, color: color, icon: icon),
-                Flexible(
-                  child: _HoldWords(hold: hold, label: label, color: color),
-                ),
-              ],
-            ),
-          ),
-          child: child,
-        );
-    }
+          // The color behind the words changes, so theirs stays plain.
+          child: _HoldWords(hold: hold, label: label),
+        ),
+      ),
+      child: child,
+    );
   }
 }
 
@@ -135,11 +87,10 @@ final class _Moment {
 }
 
 class _HoldWords extends StatelessWidget {
-  const _HoldWords({required this.hold, required this.label, this.color});
+  const _HoldWords({required this.hold, required this.label});
 
   final ButtonHold hold;
   final String label;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -152,11 +103,7 @@ class _HoldWords extends StatelessWidget {
       children: [
         Text(
           ButtonHold.ask(label),
-          style: texts.titleSmall!.copyWith(
-            color:
-                color?.readableOn(colors.surfaceEmphasized) ??
-                colors.contentPrimary,
-          ),
+          style: texts.titleSmall!.copyWith(color: colors.contentPrimary),
         ),
         Text(
           hold.outcome,
@@ -327,121 +274,4 @@ final class _RenderPoured extends RenderProxyBox {
       ..restore()
       ..restore();
   }
-}
-
-/// The icon of the action in a ring that closes. A heavier button has a ring
-/// of several pieces, which snap shut one by one.
-class _HoldRing extends StatelessWidget {
-  const _HoldRing({
-    required this.moment,
-    required this.color,
-    required this.icon,
-  });
-
-  final _Moment moment;
-  final Color color;
-  final Widget? icon;
-
-  static const _size = 48.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final ink = color.readableOn(colors.surfaceEmphasized);
-    final inked = ink.readableOn(ink, contrast: 6);
-    return AnimatedBuilder(
-      animation: moment.changes,
-      builder: (context, _) {
-        final still = moment.still || moment.acted;
-        return Transform.translate(
-          offset: Offset(
-            still ? 0 : moment.weight.shake(moment.passed) * 0.8,
-            0,
-          ),
-          child: Transform.scale(
-            scale: still
-                ? 1
-                : 1 -
-                      0.1 * moment.passed +
-                      0.22 * moment.ringing * moment.ringing,
-            child: CustomPaint(
-              size: const Size.square(_size),
-              painter: _RingPainter(
-                locks: moment.weight.locks,
-                filled: moment.filled,
-                acted: moment.acted,
-                color: ink,
-                rail: colors.contentPrimary.withValues(alpha: 0.14),
-              ),
-              child: SizedBox.square(
-                dimension: _size,
-                child: IconTheme.merge(
-                  data: IconThemeData(
-                    size: 20,
-                    color: moment.acted ? inked : ink,
-                  ),
-                  child: Center(
-                    child: moment.acted
-                        ? const Icon(Icons.check_rounded)
-                        : icon ?? const Icon(Icons.touch_app_outlined),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-final class _RingPainter extends CustomPainter {
-  const _RingPainter({
-    required this.locks,
-    required this.filled,
-    required this.acted,
-    required this.color,
-    required this.rail,
-  });
-
-  final int locks;
-  final double filled;
-  final bool acted;
-  final Color color;
-  final Color rail;
-
-  static const _thick = 4.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final middle = size.center(Offset.zero);
-    final radius = size.width / 2 - _thick / 2;
-    final gap = locks == 1 ? 0.0 : 0.34;
-    final long = 2 * pi / locks - gap;
-    final line = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = _thick;
-    final ring = Rect.fromCircle(center: middle, radius: radius);
-    for (var lock = 0; lock < locks; lock++) {
-      final start = -pi / 2 + gap / 2 + lock * (long + gap);
-      canvas.drawArc(ring, start, long, false, line..color = rail);
-      final along = clampDouble(filled * locks - lock, 0, 1);
-      if (along <= 0) continue;
-      canvas.drawArc(ring, start, long * along, false, line..color = color);
-    }
-    canvas.drawCircle(
-      middle,
-      radius - _thick / 2 - 3,
-      Paint()
-        ..color = color.withValues(alpha: acted ? 1 : 0.14 + 0.22 * filled),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.filled != filled ||
-      old.acted != acted ||
-      old.color != color ||
-      old.locks != locks;
 }

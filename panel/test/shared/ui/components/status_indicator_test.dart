@@ -8,7 +8,7 @@ void main() {
     final panel = await tester.pumpPanel(
       const [],
       at: PanelLocation.component(
-        StatusIndicator(
+        ConnectionIndicator(
           isOnline: false,
           lastSeen: clock.now().subtract(
             const Duration(minutes: 5, seconds: 5),
@@ -16,19 +16,19 @@ void main() {
         ),
       ),
     );
-    expect(panel.shows("5m ago"), isTrue);
+    expect(panel.shows("Last seen 5m ago"), isTrue);
 
     await tester.pump(const Duration(minutes: 1));
     await panel.settle();
 
-    expect(panel.shows("6m ago"), isTrue);
+    expect(panel.shows("Last seen 6m ago"), isTrue);
   });
 
   testWidgets("an online subject reads as online", (tester) async {
     final panel = await tester.pumpPanel(
       const [],
       at: PanelLocation.component(
-        StatusIndicator(isOnline: true, lastSeen: clock.now()),
+        ConnectionIndicator(isOnline: true, lastSeen: clock.now()),
       ),
     );
 

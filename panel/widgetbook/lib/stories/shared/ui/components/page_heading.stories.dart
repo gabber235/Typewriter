@@ -14,10 +14,7 @@ import "package:widgetbook_workspace/support/story.dart";
 Widget pageHeadingUseCase(BuildContext context) {
   final long = context.knobs.boolean(label: "Long description");
   return Story(
-    context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
+    const [],
     at: PanelLocation.component(
       Align(
         alignment: Alignment.topLeft,

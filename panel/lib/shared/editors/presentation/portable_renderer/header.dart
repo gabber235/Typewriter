@@ -398,9 +398,11 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                 context,
                 buttonContext,
                 value.action,
-                value.confirmation,
+                // Holding the button was the answer.
+                null,
                 destructive: destructive,
               );
+              final hold = _holdFor(value.action, value.confirmation);
               final icon = iconName == null
                   ? const Icon(Icons.more_horiz)
                   : Icones(iconName);
@@ -412,6 +414,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                   icon: icon,
                   tooltip: tooltip,
                   color: color,
+                  hold: hold,
                   onPressed: enabled ? activate : null,
                 );
               }
@@ -421,6 +424,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                 icon: icon,
                 strength: ButtonStrength.plain,
                 color: color,
+                hold: hold,
                 onPressed: enabled ? activate : null,
               );
             },
@@ -648,6 +652,19 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
         PortableExpressionAvailable(:final value) => value.authoredString,
         _ => null,
       };
+
+  /// How long a person holds an action that asks to be sure. A change to the
+  /// draft can be undone, so a short hold will do.
+  ButtonHold? _holdFor(
+    skir.EditorAction action,
+    skir.HeaderActionConfirmation? confirmation,
+  ) {
+    if (confirmation == null) return null;
+    final outcome = _resolvedString(confirmation.message) ?? "";
+    return action is skir.EditorAction_localWrapper
+        ? ButtonHold.light(outcome)
+        : ButtonHold.heavy(outcome);
+  }
 
   void _invokeAction(
     BuildContext declarationContext,

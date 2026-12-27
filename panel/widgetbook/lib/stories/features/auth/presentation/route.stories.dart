@@ -1,6 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
-import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
@@ -11,11 +10,5 @@ import "package:widgetbook_workspace/support/story.dart";
   path: "Signing in/Account",
 )
 Widget authPageUseCase(BuildContext context) {
-  return Story(
-    context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
-    at: const PanelLocation.route(AuthRoute()),
-  );
+  return Story(const [], at: const PanelLocation.route(AuthRoute()));
 }

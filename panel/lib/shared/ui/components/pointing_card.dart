@@ -48,7 +48,9 @@ class PointingCard extends StatelessWidget {
           fill: look.fill ?? colors.surfaceEmphasized,
           side: look.side,
           radius: look.radius ?? context.shapes.largeBorderRadius,
-          shadow: colors.shadow.withValues(alpha: 0.4),
+          shadow: colors.shadow.withValues(
+            alpha: context.isDarkMode ? 0.24 : 0.1,
+          ),
         ),
         child: _Placed(
           place: place,
@@ -199,10 +201,16 @@ final class CardPlace {
   }
 }
 
-/// Puts a [PointingCard] at the child of an [OverlayPortal].
+/// Where the child of an [OverlayPortal] is.
+extension OverlayTarget on OverlayChildLayoutInfo {
+  Rect get target =>
+      MatrixUtils.transformRect(childPaintTransform, Offset.zero & childSize);
+}
+
+/// Puts a [PointingCard] at a [target].
 class PointingCardLayer extends HookWidget {
   const PointingCardLayer({
-    required this.layout,
+    required this.target,
     required this.arrival,
     required this.child,
     this.ink,
@@ -210,8 +218,8 @@ class PointingCardLayer extends HookWidget {
     super.key,
   });
 
-  /// Where the child is, as its [OverlayPortal] tells.
-  final OverlayChildLayoutInfo layout;
+  /// Where the thing it points at is, in the space this layer covers.
+  final Rect target;
   final Animation<double> arrival;
   final CardInk? ink;
   final CardSide side;
@@ -221,14 +229,7 @@ class PointingCardLayer extends HookWidget {
   Widget build(BuildContext context) {
     final place = useMemoized(CardPlace.new);
     return CustomSingleChildLayout(
-      delegate: _Beside(
-        place,
-        MatrixUtils.transformRect(
-          layout.childPaintTransform,
-          Offset.zero & layout.childSize,
-        ),
-        side,
-      ),
+      delegate: _Beside(place, target, side),
       child: PointingCard(
         place: place,
         arrival: arrival,
@@ -309,7 +310,7 @@ class PointingPortal extends HookWidget {
         // What it points at tells a screen reader the same.
         child: ExcludeSemantics(
           child: PointingCardLayer(
-            layout: layout,
+            target: layout.target,
             arrival: arrival,
             side: side,
             ink: ink,
@@ -391,12 +392,12 @@ final class _CardPainter extends CustomPainter {
     );
     canvas
       ..drawPath(
-        shape.shift(const Offset(0, 8)),
+        shape.shift(const Offset(0, 2)),
         Paint()
           ..color = shadow
           ..maskFilter = MaskFilter.blur(
             BlurStyle.normal,
-            Shadow.convertRadiusToSigma(24),
+            Shadow.convertRadiusToSigma(8),
           ),
       )
       ..drawPath(shape, Paint()..color = fill);

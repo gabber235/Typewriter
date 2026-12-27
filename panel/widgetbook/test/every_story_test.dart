@@ -30,9 +30,12 @@ const _cannotBeShown = {
       "mistake in the code and not a state of the panel",
 };
 
+/// The window of an iPhone, one of the viewports Widgetbook offers.
+const phoneWindow = Size(390, 844);
+
 /// Renders every story with each option of its choice knobs (dropdowns,
-/// segments and switches) in turn, in every window it offers, and its initial
-/// knobs once in the dark theme.
+/// segments and switches) in turn, and its initial knobs once in the window of
+/// a phone and once in the dark theme.
 ///
 /// A story fails when it throws or overflows in any variant. A widget of the
 /// panel fails when none of them shows it.
@@ -91,6 +94,16 @@ void main() {
         await tester.pumpStory(story.builder, path: path, knobs: variant);
         await watch(tester, "$path ($name)");
       }
+
+      // Nothing of the large window carries over to the phone.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpStory(
+        story.builder,
+        path: path,
+        window: phoneWindow,
+        viewport: true,
+      );
+      await watch(tester, "$path (phone)");
 
       await tester.pumpStory(story.builder, path: path, dark: true);
       await watch(tester, "$path (dark)");

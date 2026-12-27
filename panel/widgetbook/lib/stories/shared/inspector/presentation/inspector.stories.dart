@@ -46,10 +46,6 @@ Widget inspectorUseCase(BuildContext context) {
         selected([_resource(_lostVillage.bookId), _resource(tag.tagId)]),
       ],
     }, initial: "A Book and a Tag"),
-    ...context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
   ]);
 }
 

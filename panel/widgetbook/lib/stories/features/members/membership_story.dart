@@ -84,10 +84,6 @@ Widget membershipStory(
             : null,
       ),
       if (answers == "Slowly") latency(const Duration(seconds: 3)),
-      ...context.knobs.traits("Window", {
-        "Desktop": const [],
-        "Compact": const [compact],
-      }),
     ],
     at: PanelLocation.route(organizationPage(MembersRoute(children: [page]))),
   );

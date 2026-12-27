@@ -94,10 +94,6 @@ Widget servicesPageUseCase(BuildContext context) {
               selected([EngineInstanceIdentifier(engine.engineId)]),
             ],
     }),
-    ...context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
   ], at: PanelLocation.route(organizationPage(const ServicesRoute())));
 }
 

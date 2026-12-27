@@ -207,13 +207,20 @@ void main() {
         if (highlighted) {
           await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
           await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
         }
         final element = tester.element(label);
         var background = element.colors.surfaceRaised;
         element.visitAncestorElements((ancestor) {
           final widget = ancestor.widget;
-          if (widget is! DecoratedBox) return true;
-          background = (widget.decoration as BoxDecoration).color ?? background;
+          if (widget is! DecoratedBox ||
+              (widget.decoration as BoxDecoration).color == null) {
+            return true;
+          }
+          background = Color.alphaBlend(
+            (widget.decoration as BoxDecoration).color ?? background,
+            background,
+          );
           return false;
         });
         expect(background != element.colors.surfaceRaised, highlighted);

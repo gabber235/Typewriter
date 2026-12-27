@@ -18,7 +18,10 @@ import "realm_story.dart";
 Widget realmSelectorUseCase(BuildContext context) {
   final scenario = completeTopologyScenario();
   return Story(
-    presses: context.knobs.startsOpen([Press.first<RealmSelector>()]),
+    // On a phone the Realm shows on the page itself.
+    presses: StoryWindow.of(context) == StoryWindow.phone
+        ? const []
+        : context.knobs.startsOpen([Press.first<RealmSelector>()]),
     [
       signedIn(ada, organization: acme),
       showcaseRealm(),

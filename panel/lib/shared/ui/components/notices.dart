@@ -2,10 +2,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "notices.g.dart";
 
-/// Something that happened, told to the person at the bottom of the window.
-@immutable
+/// Something that happened, told to a person.
 final class Notice {
-  const Notice._(this.message, {required this.problem, this.undo});
+  Notice._(this.message, {required this.problem, this.undo, this._place});
 
   final String message;
 
@@ -14,19 +13,77 @@ final class Notice {
 
   /// Takes back what happened.
   final VoidCallback? undo;
+  final BuildContext? _place;
+
+  /// How long it has been told already. A person reading it stops the time.
+  Duration _told = Duration.zero;
 
   /// Time to notice it, to read each letter, and to think about undoing it.
   Duration get stays => Duration(
-    milliseconds: (problem || undo != null ? 4000 : 2000) + 55 * message.length,
+    milliseconds:
+        (undo != null
+            ? 5000
+            : problem
+            ? 3500
+            : 1400) +
+        45 * message.length,
   );
+
+  /// The share of its time that is left.
+  double get left =>
+      clampDouble(1 - _told.inMilliseconds / stays.inMilliseconds, 0, 1);
+
+  /// A larger thing than this is a page, and a card at a page points nowhere.
+  static const _largest = Size(720, 260);
+
+  /// Where the thing it is about lies in [board], or null without one on
+  /// screen.
+  Rect? _placeIn(RenderBox board) {
+    final place = _place;
+    if (place == null || !place.mounted) return null;
+    final thing = place.findRenderObject();
+    if (thing is! RenderBox || !thing.attached || !thing.hasSize) return null;
+    if (thing.size.isEmpty ||
+        thing.size.width > _largest.width ||
+        thing.size.height > _largest.height) {
+      return null;
+    }
+    final at = MatrixUtils.transformRect(
+      thing.getTransformTo(board),
+      Offset.zero & thing.size,
+    );
+    return (Offset.zero & board.size).contains(at.center) ? at : null;
+  }
 }
 
-/// What the panel tells at the bottom of the window, oldest first.
+/// Tells what happened at the thing it happened to.
 ///
-/// Only for what has no place of its own on screen: a key, a menu that closed,
-/// or an answer that came late. A [Button] tells at the button how its action
-/// went, see [Button.doneLabel] and [ToldFailure], and a field tells its own
-/// problems.
+/// A [Button] tells by itself how its action went, see [Button.doneLabel] and
+/// [ToldFailure], and a field tells its own problems. This is for the rest: a
+/// key, an entry of a menu that closed, or an answer that came late.
+///
+/// The card points at the thing. As soon as a person goes on with something
+/// else it is out of their way: what was only good to know leaves, and what can
+/// still be undone waits in the corner. A thing that is no longer on screen
+/// sends its notice to the corner at once.
+final class Teller {
+  const Teller._(this._notices, this._place);
+
+  final Notices _notices;
+  final BuildContext _place;
+
+  /// Tells that something was done. With [undo] it offers to take that back,
+  /// which replaces the offer before: only the last thing done can be undone.
+  void done(String message, {VoidCallback? undo}) => _notices._tell(
+    Notice._(message, problem: false, undo: undo, place: _place),
+  );
+
+  /// Tells that something went wrong.
+  void problem(String message) =>
+      _notices._tell(Notice._(message, problem: true, place: _place));
+}
+
+/// What the panel tells right now, oldest first.
 @Riverpod(keepAlive: true)
 class Notices extends _$Notices {
   /// More at once would cover the page, and nobody reads them all.
@@ -35,20 +92,15 @@ class Notices extends _$Notices {
   @override
   List<Notice> build() => const [];
 
-  /// The notices of the panel around [context]. They outlive that place, for an
-  /// answer that may come after it is gone.
-  static Notices of(BuildContext context) => ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(noticesProvider.notifier);
-
-  /// Tells that something was done. With [undo] it offers to take that back,
-  /// which replaces the offer before: only the last thing done can be undone.
-  void done(String message, {VoidCallback? undo}) =>
-      _tell(Notice._(message, problem: false, undo: undo));
-
-  /// Tells that something went wrong.
-  void problem(String message) => _tell(Notice._(message, problem: true));
+  /// Tells things about what [place] shows. It may outlive that place, for an
+  /// answer that comes after it is gone.
+  static Teller of(BuildContext place) => Teller._(
+    ProviderScope.containerOf(
+      place,
+      listen: false,
+    ).read(noticesProvider.notifier),
+    place,
+  );
 
   void dismiss(Notice notice) {
     if (!ref.mounted || !state.contains(notice)) return;
@@ -80,54 +132,109 @@ class NoticeBoard extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notices = ref.watch(noticesProvider);
-    // One that left the list still has to leave the screen.
-    final onScreen = useRef(<Notice>[]);
-    final gone = useState(0);
-    final reading = useState(false);
-    onScreen.value = [
-      ...onScreen.value,
+    final board = useMemoized(GlobalKey.new);
+    final pinned = useState<({Notice notice, Rect at})?>(null);
+    // The notices that have a place, at their thing or in the corner.
+    final placed = useState(<Notice>[]);
+    final teller = ref.read(noticesProvider.notifier);
+
+    void goOn() {
+      final here = pinned.value?.notice;
+      if (here == null) return;
+      pinned.value = null;
+      if (here.undo == null) teller.dismiss(here);
+    }
+
+    void undo(Notice notice) {
+      teller.dismiss(notice);
+      notice.undo!();
+    }
+
+    // Finds the place of a new notice once this frame has laid it out.
+    useEffect(() {
+      final fresh = notices.lastOrNull;
+      final isNew = fresh != null && !placed.value.contains(fresh);
+      final here = pinned.value;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        if (here != null && !notices.contains(here.notice)) pinned.value = null;
+        if (!isNew) return;
+        placed.value = notices;
+        final box = board.currentContext?.findRenderObject();
+        final at = box is RenderBox ? fresh._placeIn(box) : null;
+        goOn();
+        if (at != null) pinned.value = (notice: fresh, at: at);
+      });
+      return null;
+    }, [notices]);
+
+    // The card follows its thing, and lets go once that is gone.
+    useEffect(() {
+      final here = pinned.value;
+      if (here == null) return null;
+      var following = true;
+      void follow(Duration _) {
+        if (!following || !context.mounted) return;
+        final box = board.currentContext?.findRenderObject();
+        final at = box is RenderBox ? here.notice._placeIn(box) : null;
+        if (at == null) return goOn();
+        if (at != here.at) {
+          pinned.value = (notice: here.notice, at: at);
+          return;
+        }
+        WidgetsBinding.instance.addPostFrameCallback(follow);
+      }
+
+      WidgetsBinding.instance.addPostFrameCallback(follow);
+      return () => following = false;
+    }, [pinned.value]);
+
+    final here = pinned.value?.notice;
+    useEffect(() {
+      if (here == null) return null;
+      KeyEventResult keyed(KeyEvent event) {
+        if (event is! KeyDownEvent || event.isModifier) {
+          return KeyEventResult.ignored;
+        }
+        // Nothing happened since, so undoing means exactly this.
+        if (here.undo != null &&
+            GeneralCommands.undo.readIn(context, event) != null) {
+          undo(here);
+          return KeyEventResult.handled;
+        }
+        goOn();
+        return KeyEventResult.ignored;
+      }
+
+      FocusManager.instance.addEarlyKeyEventHandler(keyed);
+      return () => FocusManager.instance.removeEarlyKeyEventHandler(keyed);
+    }, [here]);
+
+    final cornered = [
       for (final notice in notices)
-        if (!onScreen.value.contains(notice)) notice,
+        if (notice != here && placed.value.contains(notice)) notice,
     ];
     return Stack(
+      key: board,
       fit: StackFit.passthrough,
       children: [
-        child,
+        Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: here == null ? null : (_) => goOn(),
+          child: child,
+        ),
         Positioned.fill(
-          child: SafeArea(
-            minimum: EdgeInsets.fromLTRB(
-              context.spacing.space4,
-              context.spacing.space4,
-              context.spacing.space4,
-              context.isMobile ? context.spacing.space4 : 56,
-            ),
-            child: Align(
-              alignment: Alignment.bottomCenter,
-              child: MouseRegion(
-                opaque: false,
-                hitTestBehavior: HitTestBehavior.deferToChild,
-                onEnter: (_) => reading.value = true,
-                onExit: (_) => reading.value = false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final notice in onScreen.value)
-                      _NoticeCard(
-                        key: ObjectKey(notice),
-                        notice: notice,
-                        leaving: !notices.contains(notice),
-                        waits: reading.value,
-                        onDismiss: () =>
-                            ref.read(noticesProvider.notifier).dismiss(notice),
-                        onGone: () {
-                          onScreen.value = [...onScreen.value]..remove(notice);
-                          gone.value++;
-                        },
-                      ),
-                  ],
-                ),
-              ),
-            ),
+          child: _Corner(
+            notices: cornered,
+            onDismiss: teller.dismiss,
+            onUndo: undo,
+          ),
+        ),
+        Positioned.fill(
+          child: _Pinned(
+            pinned: pinned.value,
+            onDismiss: teller.dismiss,
+            onUndo: undo,
           ),
         ),
       ],
@@ -135,30 +242,149 @@ class NoticeBoard extends HookConsumerWidget {
   }
 }
 
-/// One notice. It rises from the edge, makes room for the next by itself, and
-/// sinks back after a person had time to read it.
-class _NoticeCard extends HookWidget {
-  const _NoticeCard({
+/// The notice at the thing it is about.
+class _Pinned extends HookWidget {
+  const _Pinned({
+    required this.pinned,
+    required this.onDismiss,
+    required this.onUndo,
+  });
+
+  final ({Notice notice, Rect at})? pinned;
+  final ValueChanged<Notice> onDismiss;
+  final ValueChanged<Notice> onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final arrival = usePointingCardArrival();
+    // The card keeps its words and its place while it leaves.
+    final last = useRef(pinned);
+    if (pinned != null) last.value = pinned;
+    final gone = useState(0);
+    useEffect(() {
+      if (pinned != null) {
+        // Of the cards at a control there is one at a time.
+        cardOnScreen.value = pinned!.notice;
+        arrival.forward(from: 0);
+      } else {
+        unawaited(
+          arrival.reverse().whenComplete(() {
+            if (context.mounted && arrival.isDismissed) {
+              last.value = null;
+              gone.value++;
+            }
+          }),
+        );
+      }
+      return null;
+    }, [pinned?.notice]);
+    final shown = last.value;
+    if (shown == null) return const SizedBox.shrink();
+    final notice = shown.notice;
+    return IgnorePointer(
+      // What was only good to know never lies in the way of a click.
+      ignoring: pinned == null || notice.undo == null && !notice.problem,
+      child: PointingCardLayer(
+        target: shown.at,
+        arrival: arrival,
+        child: _NoticeWords(
+          key: ObjectKey(notice),
+          notice: notice,
+          onOver: () => onDismiss(notice),
+          onUndo: () => onUndo(notice),
+        ),
+      ),
+    );
+  }
+}
+
+/// The notices whose thing is not on screen, or no longer where a person looks.
+///
+/// Top right in a large window, clear of the page and its actions. On a phone
+/// at the bottom, where the thumb is.
+class _Corner extends HookWidget {
+  const _Corner({
+    required this.notices,
+    required this.onDismiss,
+    required this.onUndo,
+  });
+
+  final List<Notice> notices;
+  final ValueChanged<Notice> onDismiss;
+  final ValueChanged<Notice> onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    // One that left the list still has to leave the screen.
+    final onScreen = useRef(<Notice>[]);
+    final gone = useState(0);
+    onScreen.value = [
+      ...onScreen.value,
+      for (final notice in notices)
+        if (!onScreen.value.contains(notice)) notice,
+    ];
+    final phone = context.isMobile;
+    final cards = [
+      for (final notice in onScreen.value)
+        _CornerCard(
+          key: ObjectKey(notice),
+          notice: notice,
+          leaving: !notices.contains(notice),
+          fromTop: !phone,
+          onDismiss: () => onDismiss(notice),
+          onUndo: () => onUndo(notice),
+          onGone: () {
+            onScreen.value = [...onScreen.value]..remove(notice);
+            gone.value++;
+          },
+        ),
+    ];
+    return SafeArea(
+      minimum: EdgeInsets.fromLTRB(
+        context.spacing.space4,
+        // Below the app bar.
+        phone ? context.spacing.space4 : 64,
+        context.spacing.space4,
+        context.spacing.space4,
+      ),
+      child: Align(
+        alignment: phone ? Alignment.bottomCenter : Alignment.topRight,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: phone
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.end,
+          // The newest is always nearest to the edge it came from.
+          children: phone ? cards : cards.reversed.toList(),
+        ),
+      ),
+    );
+  }
+}
+
+/// One notice in the corner. It slides in from the edge, and a swipe back to
+/// that edge sends it away.
+class _CornerCard extends HookWidget {
+  const _CornerCard({
     required this.notice,
     required this.leaving,
-    required this.waits,
+    required this.fromTop,
     required this.onDismiss,
+    required this.onUndo,
     required this.onGone,
     super.key,
   });
 
   final Notice notice;
   final bool leaving;
-
-  /// Whether a person is reading the notices, so that none may leave.
-  final bool waits;
+  final bool fromTop;
   final VoidCallback onDismiss;
+  final VoidCallback onUndo;
   final VoidCallback onGone;
 
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final stays = MediaQuery.accessibleNavigationOf(context);
     final arrival = useAnimationController(
       duration: const Duration(milliseconds: 380),
       reverseDuration: const Duration(milliseconds: 180),
@@ -176,80 +402,31 @@ class _NoticeCard extends HookWidget {
       }
       return null;
     }, [leaving]);
-    useEffect(() {
-      if (leaving || waits || stays) return null;
-      final read = Timer(notice.stays, onDismiss);
-      return read.cancel;
-    }, [leaving, waits, stays]);
 
     final colors = context.colors;
-    final radius = context.shapes.largeBorderRadius;
-    final ink = notice.problem ? colors.contentDanger : colors.contentSuccess;
-    final card = Semantics(
-      container: true,
-      liveRegion: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surfaceEmphasized,
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: colors.shadow.withValues(
-                alpha: context.isDarkMode ? 0.4 : 0.18,
-              ),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
+    final away = fromTop ? -1.0 : 1.0;
+    final card = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceEmphasized,
+        borderRadius: context.shapes.largeBorderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(
+              alpha: context.isDarkMode ? 0.24 : 0.1,
             ),
-          ],
-        ),
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            context.spacing.space4,
-            context.spacing.space2,
-            context.spacing.space2,
-            context.spacing.space2,
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _NoticeMark(problem: notice.problem, color: ink),
-              SizedBox(width: context.spacing.space3),
-              Flexible(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: context.spacing.space1,
-                  ),
-                  child: Text(
-                    notice.message,
-                    style: Theme.of(context).textTheme.bodyMedium!
-                        .copyWith(color: colors.contentPrimary),
-                  ),
-                ),
-              ),
-              SizedBox(width: context.spacing.space3),
-              if (notice.undo case final undo?)
-                Button(
-                  label: "Undo",
-                  icon: const Icon(Icons.undo_rounded),
-                  size: ButtonSize.small,
-                  color: colors.accent,
-                  onPressed: () {
-                    onDismiss();
-                    undo();
-                  },
-                ),
-              Button.icon(
-                label: "Dismiss",
-                icon: const Icon(Icons.close_rounded),
-                size: ButtonSize.small,
-                onPressed: onDismiss,
-              ),
-            ],
-          ),
-        ),
+        ],
+      ),
+      child: _NoticeWords(
+        notice: notice,
+        done: leaving,
+        onOver: onDismiss,
+        onUndo: onUndo,
+        onDismiss: onDismiss,
       ),
     );
-
     return AnimatedBuilder(
       animation: arrival,
       builder: (context, child) {
@@ -260,32 +437,36 @@ class _NoticeCard extends HookWidget {
         return Opacity(
           opacity: Curves.easeOut.transform(along),
           child: Align(
-            alignment: Alignment.topCenter,
+            alignment: fromTop ? Alignment.bottomRight : Alignment.topCenter,
+            widthFactor: 1,
             heightFactor: Curves.easeOutCubic.transform(along),
             child: Transform.translate(
-              offset: Offset(0, still ? 0 : (1 - risen) * 40 + pulled.value),
-              child: Transform.scale(
-                scale: still ? 1 : 0.92 + 0.08 * risen,
-                child: child,
+              offset: Offset(
+                0,
+                still ? 0 : (1 - risen) * 28 * away + pulled.value * away,
               ),
+              child: child,
             ),
           ),
         );
       },
       child: GestureDetector(
         onVerticalDragUpdate: (drag) =>
-            pulled.value = max(0, pulled.value + drag.delta.dy),
+            pulled.value = max(0, pulled.value + drag.delta.dy * away),
         onVerticalDragEnd: (drag) {
-          if (pulled.value > 24 || (drag.primaryVelocity ?? 0) > 300) {
+          if (pulled.value > 24 || (drag.primaryVelocity ?? 0) * away > 300) {
             onDismiss();
           } else {
             pulled.value = 0;
           }
         },
         child: Padding(
-          padding: EdgeInsets.only(top: context.spacing.space2),
+          padding: EdgeInsets.only(
+            top: fromTop ? 0 : context.spacing.space2,
+            bottom: fromTop ? context.spacing.space2 : 0,
+          ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(maxWidth: 420),
             child: card,
           ),
         ),
@@ -294,46 +475,194 @@ class _NoticeCard extends HookWidget {
   }
 }
 
-/// Tells at a glance how it went: a check that lands, or a mark that shakes.
+/// What a notice says and offers. Its mark tells how it went, and the ring
+/// around that how long the notice stays. Pointing at it stops the time.
+class _NoticeWords extends HookWidget {
+  const _NoticeWords({
+    required this.notice,
+    required this.onOver,
+    required this.onUndo,
+    this.onDismiss,
+    this.done = false,
+    super.key,
+  });
+
+  final Notice notice;
+
+  /// Its time is up.
+  final VoidCallback onOver;
+  final VoidCallback onUndo;
+
+  /// Sends it away, for a notice that a click elsewhere does not.
+  final VoidCallback? onDismiss;
+  final bool done;
+
+  static const _tick = Duration(milliseconds: 50);
+
+  @override
+  Widget build(BuildContext context) {
+    final reading = useState(false);
+    // A person who needs longer decides when it goes.
+    final stays =
+        onDismiss != null && MediaQuery.accessibleNavigationOf(context);
+    final left = useState(notice.left);
+    useEffect(() {
+      if (done || reading.value || stays) return null;
+      final clock = Timer.periodic(_tick, (_) {
+        notice._told += _tick;
+        left.value = notice.left;
+        if (notice.left <= 0) onOver();
+      });
+      return clock.cancel;
+    }, [done, reading.value, stays]);
+
+    final colors = context.colors;
+    return MouseRegion(
+      onEnter: (_) => reading.value = true,
+      onExit: (_) => reading.value = false,
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            context.spacing.space3,
+            context.spacing.space2,
+            notice.undo == null && onDismiss == null
+                ? context.spacing.space4
+                : context.spacing.space2,
+            context.spacing.space2,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _NoticeMark(
+                problem: notice.problem,
+                left: stays ? 1 : left.value,
+              ),
+              SizedBox(width: context.spacing.space3),
+              Flexible(
+                child: Text(
+                  notice.message,
+                  style: Theme.of(context).textTheme.bodyMedium!
+                      .copyWith(color: colors.contentPrimary),
+                ),
+              ),
+              if (notice.undo != null) ...[
+                SizedBox(width: context.spacing.space3),
+                Button(
+                  label: "Undo",
+                  size: ButtonSize.small,
+                  color: colors.accent,
+                  // In the corner the keys belong to what was done since.
+                  command: onDismiss == null ? GeneralCommands.undo : null,
+                  onPressed: onUndo,
+                ),
+              ],
+              if (onDismiss != null)
+                Button.icon(
+                  label: "Dismiss",
+                  icon: const Icon(Icons.close_rounded),
+                  size: ButtonSize.small,
+                  onPressed: onDismiss,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tells at a glance how it went: a check that draws itself, or a mark that
+/// shakes. The ring around it empties as the notice is about to leave.
 class _NoticeMark extends HookWidget {
-  const _NoticeMark({required this.problem, required this.color});
+  const _NoticeMark({required this.problem, required this.left});
 
   final bool problem;
-  final Color color;
+  final double left;
 
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
+    final colors = context.colors;
     final lands = useAnimationController(
-      duration: const Duration(milliseconds: 620),
+      duration: const Duration(milliseconds: 520),
+      initialValue: still ? 1 : 0,
     );
     useEffect(() {
       lands.forward();
       return null;
     }, const []);
-    return AnimatedBuilder(
-      animation: lands,
-      builder: (context, child) {
-        if (still) return child!;
-        final along = const Interval(0.25, 1).transform(lands.value);
-        return Transform.translate(
-          offset: Offset(
-            problem ? sin(along * pi * 6) * (1 - along) * 3 : 0,
-            0,
-          ),
-          child: Transform.scale(
-            scale: problem
-                ? 1
-                : 0.4 + 0.6 * Curves.easeOutBack.transform(along),
-            child: child,
-          ),
-        );
-      },
-      child: Icon(
-        problem ? Icons.error_rounded : Icons.check_circle_rounded,
-        size: 20,
-        color: color,
+    return CustomPaint(
+      size: const Size.square(24),
+      painter: _MarkPainter(
+        lands: lands,
+        problem: problem,
+        left: left,
+        color: problem ? colors.contentDanger : colors.contentSuccess,
       ),
     );
   }
+}
+
+final class _MarkPainter extends CustomPainter {
+  _MarkPainter({
+    required this.lands,
+    required this.problem,
+    required this.left,
+    required this.color,
+  }) : super(repaint: lands);
+
+  final Animation<double> lands;
+  final bool problem;
+  final double left;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final middle = size.center(Offset.zero);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final ring = Rect.fromCircle(center: middle, radius: 11);
+    canvas
+      ..drawOval(ring, line..color = color.withValues(alpha: 0.22))
+      ..drawArc(
+        ring,
+        -pi / 2 + 2 * pi * (1 - left),
+        2 * pi * left,
+        false,
+        line..color = color,
+      );
+    line.strokeWidth = 2.4;
+    final along = const Interval(0.2, 1).transform(lands.value);
+    if (problem) {
+      final shake = sin(along * pi * 6) * (1 - along) * 2.5;
+      canvas
+        ..translate(shake, 0)
+        ..drawLine(
+          middle - const Offset(0, 5),
+          middle + const Offset(0, 1),
+          line,
+        )
+        ..drawCircle(middle + const Offset(0, 5), 1.5, Paint()..color = color);
+      return;
+    }
+    final check = Path()
+      ..moveTo(middle.dx - 4.5, middle.dy + 0.5)
+      ..lineTo(middle.dx - 1.2, middle.dy + 3.8)
+      ..lineTo(middle.dx + 5, middle.dy - 3.5);
+    for (final stroke in check.computeMetrics()) {
+      canvas.drawPath(
+        stroke.extractPath(0, stroke.length * Curves.easeOut.transform(along)),
+        line,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) =>
+      old.problem != problem || old.left != left || old.color != color;
 }

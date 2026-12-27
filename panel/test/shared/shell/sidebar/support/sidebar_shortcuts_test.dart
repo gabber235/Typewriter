@@ -70,4 +70,14 @@ void main() {
     await panel.pressShifted(LogicalKeyboardKey.period);
     expect(panel.boundsOf("Navigation").width, initial);
   });
+
+  testWidgets("the sidebar fits a window too narrow for its least width", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      window(const Size(390, 844)),
+    ], at: PanelLocation.component(_sidebar));
+
+    expect(panel.boundsOf("Navigation").width, lessThan(150));
+  });
 }

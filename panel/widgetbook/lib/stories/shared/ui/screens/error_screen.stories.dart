@@ -26,10 +26,7 @@ Widget errorScreenUseCase(BuildContext context) {
       ? Button(label: "Retry", strength: ButtonStrength.solid, onPressed: () {})
       : null;
   return Story(
-    context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
+    const [],
     at: PanelLocation.component(switch (size) {
       "Small" => ErrorScreen.small(
         title: "Realm unavailable",

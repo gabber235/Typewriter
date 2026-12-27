@@ -629,7 +629,6 @@ class Button extends HookWidget {
       told = HoldHint(
         hold: hold,
         label: label,
-        icon: icon,
         color: color ?? context.colors.brand,
         progress: clock.progress,
         spent: spent,

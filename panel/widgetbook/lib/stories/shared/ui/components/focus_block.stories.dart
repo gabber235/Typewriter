@@ -91,35 +91,38 @@ class _Map extends HookWidget {
 Widget focusAreaUseCase(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
-    SizedBox(
-      width: 620,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 20,
-        children: [
-          Button(label: "New building", autofocus: true, onPressed: () {}),
-          for (final building in ["Lighthouse", "Harbor inn"])
-            _Place(
-              name: building,
-              children: [
-                for (final floor in ["Upstairs", "Downstairs"])
-                  Expanded(
-                    child: _Place(
-                      name: floor,
-                      children: [
-                        for (final room in ["Left room", "Right room"])
-                          Expanded(
-                            child: _Place(
-                              name: room,
-                              children: const [_Lamp(), _Lamp()],
+    SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(
+        width: 620,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 20,
+          children: [
+            Button(label: "New building", autofocus: true, onPressed: () {}),
+            for (final building in ["Lighthouse", "Harbor inn"])
+              _Place(
+                name: building,
+                children: [
+                  for (final floor in ["Upstairs", "Downstairs"])
+                    Expanded(
+                      child: _Place(
+                        name: floor,
+                        children: [
+                          for (final room in ["Left room", "Right room"])
+                            Expanded(
+                              child: _Place(
+                                name: room,
+                                children: const [_Lamp(), _Lamp()],
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-              ],
-            ),
-        ],
+                ],
+              ),
+          ],
+        ),
       ),
     ),
   ),

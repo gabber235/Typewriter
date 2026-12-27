@@ -34,10 +34,6 @@ Widget organizationSelectorUseCase(BuildContext context) {
         }).skip(1).toList(),
       ),
       servicesService(),
-      ...context.knobs.traits("Window", {
-        "Desktop": const [],
-        "Compact": const [compact],
-      }),
     ],
     at: PanelLocation.route(organizationPage(const ServicesRoute())),
   );

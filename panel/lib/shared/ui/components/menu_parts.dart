@@ -109,6 +109,29 @@ class MenuDivider extends StatelessWidget {
   );
 }
 
+/// How the entry looks that a person is at.
+enum MenuRowLook {
+  /// Light falls on it where the pointer is, like on everything clickable.
+  lit,
+
+  /// It rises out of the menu, like a button.
+  raised,
+}
+
+/// Chooses the [MenuRowLook] below it.
+class MenuRowLooks extends InheritedWidget {
+  const MenuRowLooks({required this.look, required super.child, super.key});
+
+  final MenuRowLook look;
+
+  static MenuRowLook of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MenuRowLooks>()?.look ??
+      MenuRowLook.lit;
+
+  @override
+  bool updateShouldNotify(MenuRowLooks old) => old.look != look;
+}
+
 /// How one entry of a menu looks. The menu around it owns the highlight, the
 /// input and what assistive technology hears.
 class MenuRow extends StatelessWidget {
@@ -120,6 +143,7 @@ class MenuRow extends StatelessWidget {
     this.color,
     this.enabled = true,
     this.highlighted = false,
+    this.ring = false,
     this.checked = false,
     this.trailing,
     super.key,
@@ -136,6 +160,9 @@ class MenuRow extends StatelessWidget {
   final Color? color;
   final bool enabled;
   final bool highlighted;
+
+  /// Whether the keyboard is on it.
+  final bool ring;
   final bool checked;
 
   /// Shown after the label. It takes the ink of the icon.
@@ -169,52 +196,86 @@ class MenuRow extends StatelessWidget {
       iconInk = highlighted ? colors.contentPrimary : colors.contentSecondary;
     }
 
-    return DecoratedBox(
+    const radius = BorderRadius.all(Radius.circular(6));
+    final raised =
+        highlighted && MenuRowLooks.of(context) == MenuRowLook.raised;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return AnimatedContainer(
+      duration: still ? Duration.zero : const Duration(milliseconds: 110),
+      curve: Curves.easeOut,
+      transform: Matrix4.translationValues(0, raised ? -1.5 : 0, 0),
       decoration: BoxDecoration(
-        color: highlighted ? background : null,
-        borderRadius: const BorderRadius.all(Radius.circular(6)),
+        color: highlighted ? background : background.withValues(alpha: 0),
+        borderRadius: radius,
+        boxShadow: [
+          if (raised) ...[
+            BoxShadow(
+              color: Color.lerp(background, colors.shadow, 0.4)!,
+              offset: const Offset(0, 2),
+            ),
+            BoxShadow(
+              color: colors.shadow.withValues(alpha: 0.3),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ],
       ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: _minHeight),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.space2,
-            vertical: menuPadding,
-          ),
-          child: IconTheme(
-            data: IconThemeData(size: 18, color: iconInk),
-            child: Row(
-              children: [
-                if (reserveIcon || icon != null) ...[
-                  SizedBox.square(dimension: 18, child: icon),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: DefaultTextStyle.merge(
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(color: ink),
-                    child: content ?? Text(label),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: ring
+            ? Border.all(color: colors.focusRing, width: 2)
+            : Border.all(
+                color: colors.focusRing.withValues(alpha: 0),
+                width: 2,
+              ),
+      ),
+      child: Shine(
+        active: enabled,
+        borderRadius: radius,
+        color: color?.withValues(alpha: 0.34),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: _minHeight),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.space2,
+              vertical: menuPadding,
+            ),
+            child: IconTheme(
+              data: IconThemeData(size: 18, color: iconInk),
+              child: Row(
+                children: [
+                  if (reserveIcon || icon != null) ...[
+                    SizedBox.square(dimension: 18, child: icon),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: DefaultTextStyle.merge(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: ink),
+                      child: content ?? Text(label),
+                    ),
                   ),
-                ),
-                if (trailing case final trailing?) ...[
-                  SizedBox(width: context.spacing.space5),
-                  DefaultTextStyle.merge(
-                    style: Theme.of(context).textTheme.labelSmall
-                        ?.copyWith(color: iconInk),
-                    child: trailing,
-                  ),
+                  if (trailing case final trailing?) ...[
+                    SizedBox(width: context.spacing.space5),
+                    DefaultTextStyle.merge(
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: iconInk),
+                      child: trailing,
+                    ),
+                  ],
+                  if (checked) ...[
+                    SizedBox(width: context.spacing.space3),
+                    Icones(
+                      MaterialSymbols.check,
+                      size: 18,
+                      color: colors.contentBrand,
+                    ),
+                  ],
                 ],
-                if (checked) ...[
-                  SizedBox(width: context.spacing.space3),
-                  Icones(
-                    MaterialSymbols.check,
-                    size: 18,
-                    color: colors.contentBrand,
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),

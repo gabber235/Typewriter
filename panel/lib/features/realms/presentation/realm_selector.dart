@@ -60,12 +60,11 @@ class _RealmMenuContent extends ConsumerWidget {
             ChoiceMenuEntry(
               label: realm.ownerHost.name.formatted,
               icon: Icon(Icons.cloud, color: realmServiceRoleColor),
-              detail: StatusIndicator(
+              detail: ConnectionIndicator(
                 isOnline:
                     realm.state.status == skir.ChildRuntimeStatus.active &&
                     ref.watch(hostConnectedProvider(realm.ownerHost.id)),
                 lastSeen: realm.state.updatedAt,
-                textColor: context.colors.contentSecondary,
               ),
               checked: realm.realmId == selectedRealm?.realmId,
               onSelected: () => _open(context, ref, realm),

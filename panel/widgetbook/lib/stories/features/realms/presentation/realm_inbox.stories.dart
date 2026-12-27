@@ -28,17 +28,12 @@ Widget realmInboxButtonUseCase(BuildContext context) {
   final open = review == _noRealm
       ? const <Press>[]
       : context.knobs.startsOpen([Press.first<RealmInboxButton>()]);
-  final windows = context.knobs.traits("Window", {
-    "Desktop": const [],
-    "Compact": const [compact],
-  });
   return Story(
     presses: open,
     [
       signedIn(ada, organization: acme),
       showcaseRealm(),
       ...?storyPublications[review],
-      ...windows,
     ],
     at: PanelLocation.route(
       review == _noRealm

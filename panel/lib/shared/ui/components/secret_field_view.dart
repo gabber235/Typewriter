@@ -26,7 +26,6 @@ class _SecretFieldView extends StatelessWidget {
           generateButtonText: field.generateButtonText,
           regenerateButtonText: field.regenerateButtonText,
           copyButtonText: field.copyButtonText,
-          expiredText: field.expiredText,
           copyOnGenerate: field.copyOnGenerate,
           onGenerate: controller.generate,
           onCopy: controller.copy,
@@ -43,7 +42,6 @@ class _SecretFieldContent extends StatelessWidget {
     required this.generateButtonText,
     required this.regenerateButtonText,
     required this.copyButtonText,
-    required this.expiredText,
     required this.copyOnGenerate,
     required this.onGenerate,
     required this.onCopy,
@@ -54,7 +52,6 @@ class _SecretFieldContent extends StatelessWidget {
   final String generateButtonText;
   final String regenerateButtonText;
   final String copyButtonText;
-  final String expiredText;
   final bool copyOnGenerate;
   final Future<void> Function() onGenerate;
   final Future<void> Function() onCopy;
@@ -125,32 +122,7 @@ class _SecretFieldContent extends StatelessWidget {
             ],
 
             if (state is SecretFieldExpired) ...[
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: context.spacing.space1,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.errorContainer,
-                  borderRadius: context.shapes.largeBorderRadius,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icones(
-                      MaterialSymbols.timer_off_rounded,
-                      size: 14,
-                      color: colorScheme.onErrorContainer,
-                    ),
-                    SizedBox(width: context.spacing.space1),
-                    Text(
-                      expiredText,
-                      style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: colorScheme.onErrorContainer),
-                    ),
-                  ],
-                ),
-              ),
+              CountdownBadge(endDate: DateTime.fromMillisecondsSinceEpoch(0)),
               SizedBox(width: context.spacing.space2),
             ],
           ],

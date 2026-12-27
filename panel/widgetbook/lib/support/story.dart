@@ -14,7 +14,7 @@ import "package:widgetbook_workspace/support/press.dart";
 /// Rive animations play in the browser and render as empty boxes in story
 /// tests. The Widgetbook theme chooses the appearance unless [traits] set one. A
 /// window trait renders the panel at that window's size, scaled down when
-/// the preview is smaller. The stage never reports its routes to the browser,
+/// the preview is smaller, until someone picks a viewport. The stage never reports its routes to the browser,
 /// so Widgetbook keeps its own address.
 class Story extends HookWidget {
   const Story(this.traits, {this.at, this.presses = const [], super.key});
@@ -71,7 +71,13 @@ class Story extends HookWidget {
       presses: presses,
       child: PanelStage.world(world, at: at),
     );
-    if (!traits.any((trait) => trait.slot == Slot.window)) return stage;
+    // A viewport chosen in Widgetbook is the window. Drawing one of its own
+    // inside of that would show the panel at neither size.
+    final viewport = widgetbook?.queryParams["viewport"];
+    final chosen = viewport != null && !viewport.contains("None");
+    if (chosen || !traits.any((trait) => trait.slot == Slot.window)) {
+      return stage;
+    }
     return FittedBox(
       child: SizedBox.fromSize(
         size: world.window,

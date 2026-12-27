@@ -22,7 +22,6 @@ class SecretField extends HookWidget {
     this.generateButtonText = "Generate",
     this.regenerateButtonText = "Regenerate",
     this.copyButtonText = "Copy",
-    this.expiredText = "Expired",
     this.copyOnGenerate = true,
     this.onCopied,
     this.onExpired,
@@ -49,9 +48,6 @@ class SecretField extends HookWidget {
 
   /// Label for copying a currently revealed value.
   final String copyButtonText;
-
-  /// Label shown after the revealed value expires.
-  final String expiredText;
 
   /// Whether a successful generation also writes the complete value to the clipboard.
   final bool copyOnGenerate;

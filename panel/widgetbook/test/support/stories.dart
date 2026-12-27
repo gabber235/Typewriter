@@ -15,25 +15,31 @@ extension StoryTester on WidgetTester {
   /// for stories whose doubles answer late. A story that starts with
   /// something open runs until it opened, and fails when it never does.
   ///
-  /// Like `pumpPanel`, the story renders in a desktop window and never
+  /// Like `pumpPanel`, the story renders in a desktop [window] and never
   /// reaches the network. Returns a driver over the story's world once its
-  /// first frames ran; every story renders a panel stage.
+  /// first frames ran; every story renders a panel stage. With [viewport] the
+  /// window is one a person picked in Widgetbook.
   Future<PanelDriver> pumpStory(
     WidgetBuilder story, {
     Map<String, String> knobs = const {},
     String path = "story",
     bool dark = false,
+    Size window = desktopWindow,
+    bool viewport = false,
     Duration run = const Duration(seconds: 1),
   }) async {
     keepOffline();
     view
-      ..physicalSize = desktopWindow
+      ..physicalSize = window
       ..devicePixelRatio = 1;
     addTearDown(view.reset);
     final state = WidgetbookState(
       path: path,
       root: WidgetbookRoot(children: const []),
-      queryParams: {"knobs": FieldCodec.encodeQueryGroup(knobs)},
+      queryParams: {
+        "knobs": FieldCodec.encodeQueryGroup(knobs),
+        if (viewport) "viewport": "{name:Phone}",
+      },
     );
     addTearDown(state.dispose);
     await pumpWidget(

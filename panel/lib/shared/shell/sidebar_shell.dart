@@ -66,7 +66,7 @@ class _SidebarView extends StatelessWidget {
             DragHandle(
               semanticLabel: "Sidebar width",
               axis: Axis.horizontal,
-              minSize: kSidebarMinSize,
+              minSize: controller.minSize,
               maxSize: controller.maxSize,
               normalSize: kSidebarDefaultSize,
               getSize: () => controller.effectiveSize,

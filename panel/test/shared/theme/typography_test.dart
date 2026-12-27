@@ -94,7 +94,7 @@ void main() {
         const Column(
           children: [
             PageHeading(title: "Members", subtext: "People in this realm"),
-            StatusIndicator(isOnline: true),
+            ConnectionIndicator(isOnline: true),
             TypeBadge(
               icon: Icons.link,
               label: "Single use",

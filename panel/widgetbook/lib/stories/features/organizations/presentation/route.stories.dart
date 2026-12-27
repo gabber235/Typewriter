@@ -44,9 +44,5 @@ Widget indexPageUseCase(BuildContext context) {
           _ => 0,
         }),
       ),
-    ...context.knobs.traits("Window", {
-      "Desktop": const [],
-      "Compact": const [compact],
-    }),
   ], at: const PanelLocation.route(IndexRoute()));
 }

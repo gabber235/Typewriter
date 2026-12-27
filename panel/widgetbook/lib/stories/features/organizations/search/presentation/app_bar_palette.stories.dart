@@ -33,19 +33,11 @@ Widget appBarPaletteUseCase(BuildContext context) {
     initialOption: "Realm",
   );
   final generator = Generator(context.knobs.seed());
-  final windows = context.knobs.traits("Window", {
-    "Desktop": const [],
-    "Narrow": [window(const Size(900, 700))],
-    "Compact": const [compact],
-    "Phone": [window(const Size(390, 780))],
-    "Small phone": [window(const Size(340, 600))],
-  });
   final presses = context.knobs.startsOpen([Press.on("Search")]);
   if (place == "Realm") {
     return Story([
       signedIn(ada, organization: acme, others: [globex]),
       showcaseRealm(),
-      ...windows,
     ], presses: presses);
   }
   final scenario = completeTopologyScenario();
@@ -57,7 +49,6 @@ Widget appBarPaletteUseCase(BuildContext context) {
         others: storyOrganizations(generator, 4).skip(1).toList(),
       ),
       servicesService(services: scenario.services, topology: scenario.topology),
-      ...windows,
     ],
     presses: presses,
     at: PanelLocation.route(organizationPage(const ServicesRoute())),

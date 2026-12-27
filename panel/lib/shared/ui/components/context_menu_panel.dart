@@ -412,6 +412,9 @@ class _MenuPanelState extends State<_MenuPanel> {
   final _entries = <_MenuEntry>[];
   Timer? _hover;
   Timer? _typingEnd;
+
+  /// Whether the highlight was last moved with the keyboard.
+  bool _byKeys = false;
   String _typed = "";
 
   @override
@@ -491,6 +494,7 @@ class _MenuPanelState extends State<_MenuPanel> {
 
   void _moveTo(int index) {
     final entry = _entries[index];
+    _byKeys = true;
     _highlight(entry);
     final target = entry.focus.context?.findRenderObject();
     if (target == null || !_scroll.hasClients) return;
@@ -554,12 +558,34 @@ class _MenuPanelState extends State<_MenuPanel> {
     }
   }
 
+  /// Does what the keys beside an entry say, here or in a menu this one hangs
+  /// from. They work while the menu shows them, not only once it is gone.
+  bool _commanded(KeyEvent event, KeyBindings bindings) {
+    for (final (index, entry) in _entries.indexed) {
+      if (entry.item case _MenuItem(:final command?, :final hold)
+          when bindings.read(command, event) != null) {
+        if (!entry.enabled) return true;
+        _moveTo(index);
+        hold == null ? _activate(entry) : entry.holdKeys?.call();
+        return true;
+      }
+    }
+    return widget.anchor.widget.owner?._panel.currentState?._commanded(
+          event,
+          bindings,
+        ) ??
+        false;
+  }
+
   KeyEventResult _keyPressed(FocusNode node, KeyEvent event) {
     if (!widget.anchor.isOpen) return KeyEventResult.ignored;
     final bindings = ProviderScope.containerOf(
       context,
       listen: false,
     ).read(keyBindingsProvider);
+    if (event is KeyDownEvent && _commanded(event, bindings)) {
+      return KeyEventResult.handled;
+    }
     final next = bindings.read(NavigationCommands.next, event) != null;
     final previous = bindings.read(NavigationCommands.previous, event) != null;
     if (isCombinationHeld && !next && !previous) return KeyEventResult.ignored;
@@ -632,6 +658,7 @@ class _MenuPanelState extends State<_MenuPanel> {
 
   void _pointAt(_MenuEntry entry) {
     if (!mounted || !widget.anchor.isOpen) return;
+    _byKeys = false;
     _highlight(entry.enabled ? entry : null);
     if (!entry.isSubmenu) return;
     _hover = Timer(_submenuDelay, () {
@@ -718,6 +745,7 @@ class _MenuPanelState extends State<_MenuPanel> {
     final face = _MenuEntryRow(
       entry: entry,
       highlighted: highlighted,
+      ring: _byKeys && entry.focus.hasPrimaryFocus,
       reserveIcon: _entries.any(
         (entry) => switch (entry.item) {
           _MenuItem(:final icon) ||
@@ -825,10 +853,6 @@ class _HeldMenuEntry extends HookWidget {
     return HoldHint(
       hold: hold,
       label: entry.label,
-      icon: switch (entry.item) {
-        _MenuItem(:final icon) => icon,
-        _ => null,
-      },
       color: color,
       progress: clock.progress,
       spent: kAlwaysDismissedAnimation,
@@ -882,12 +906,14 @@ class _MenuEntryRow extends StatelessWidget {
   const _MenuEntryRow({
     required this.entry,
     required this.highlighted,
+    required this.ring,
     required this.reserveIcon,
     required this.onActivated,
   });
 
   final _MenuEntry entry;
   final bool highlighted;
+  final bool ring;
   final bool reserveIcon;
   final VoidCallback onActivated;
 
@@ -926,6 +952,7 @@ class _MenuEntryRow extends StatelessWidget {
         color: color,
         enabled: entry.enabled,
         highlighted: highlighted,
+        ring: ring,
         checked: checked ?? false,
         trailing: switch (item) {
           _MenuItem(:final command?) => Builder(

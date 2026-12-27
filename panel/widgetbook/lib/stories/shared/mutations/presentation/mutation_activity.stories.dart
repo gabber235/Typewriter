@@ -120,13 +120,7 @@ Widget mutationActivityUseCase(BuildContext context) {
   return Story(
     // Without work there is no button to press.
     presses: phase == "Idle" ? const [] : open,
-    [
-      signedIn(ada, organization: acme),
-      ...context.knobs.traits("Window", {
-        "Desktop": const [],
-        "Compact": const [compact],
-      }),
-    ],
+    [signedIn(ada, organization: acme)],
     at: PanelLocation.component(
       ProviderScope(
         key: ValueKey(phase),

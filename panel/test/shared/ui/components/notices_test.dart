@@ -4,7 +4,7 @@ import "package:typewriter_testkit/testing.dart";
 
 void main() {
   late PanelDriver panel;
-  late Notices notices;
+  late Teller notices;
 
   Future<void> open(WidgetTester tester) async {
     panel = await tester.showComponent(
@@ -81,9 +81,7 @@ void main() {
     expect(find.text("Join code copied"), findsNothing);
   });
 
-  testWidgets("a notice goes away when dismissed or swiped down", (
-    tester,
-  ) async {
+  testWidgets("a notice goes away when dismissed or swiped up", (tester) async {
     await open(tester);
     notices.problem("The Realm is away");
     await panel.settle();
@@ -93,8 +91,88 @@ void main() {
 
     notices.problem("The player left");
     await panel.settle();
-    await tester.drag(find.text("The player left"), const Offset(0, 60));
+    await tester.drag(find.text("The player left"), const Offset(0, -60));
     await panel.settle();
     expect(find.text("The player left"), findsNothing);
+  });
+
+  group("at the thing it is about", () {
+    late BuildContext thing;
+    final undone = <String>[];
+
+    Future<void> openThing(WidgetTester tester) async {
+      undone.clear();
+      panel = await tester.showComponent(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Builder(
+              builder: (context) {
+                thing = context;
+                return const SizedBox(width: 80, height: 32);
+              },
+            ),
+            const SizedBox(height: 300),
+            const Text("Elsewhere"),
+          ],
+        ),
+      );
+    }
+
+    bool pointsAtThing(WidgetTester tester, String message) {
+      final box = thing.findRenderObject()! as RenderBox;
+      final target = box.localToGlobal(Offset.zero) & box.size;
+      final card = tester.getRect(find.text(message));
+      return (card.center - target.center).distance < 160;
+    }
+
+    testWidgets("what was only good to know leaves once a person goes on", (
+      tester,
+    ) async {
+      await openThing(tester);
+      Notices.of(thing).done("Copied");
+      await panel.settle();
+      expect(pointsAtThing(tester, "Copied"), isTrue);
+      await tester.tap(find.text("Elsewhere"), warnIfMissed: false);
+      await panel.settle();
+      expect(find.text("Copied"), findsNothing);
+    });
+
+    testWidgets("what can be undone waits in the corner once a person goes "
+        "on", (tester) async {
+      await openThing(tester);
+      Notices.of(thing).done("Filled", undo: () => undone.add("Filled"));
+      await panel.settle();
+      expect(pointsAtThing(tester, "Filled"), isTrue);
+      await tester.tap(find.text("Elsewhere"), warnIfMissed: false);
+      await panel.settle();
+      expect(find.text("Filled"), findsOneWidget);
+      expect(pointsAtThing(tester, "Filled"), isFalse);
+      await tester.tap(find.text("Undo"));
+      expect(undone, ["Filled"]);
+    });
+
+    testWidgets("the undo keys take it back until a person does anything "
+        "else", (tester) async {
+      Future<void> undoKeys() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await panel.settle();
+      }
+
+      await openThing(tester);
+      Notices.of(thing).done("Filled", undo: () => undone.add("first"));
+      await panel.settle();
+      await undoKeys();
+      expect(undone, ["first"]);
+
+      Notices.of(thing).done("Filled", undo: () => undone.add("second"));
+      await panel.settle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await panel.settle();
+      await undoKeys();
+      expect(undone, ["first"]);
+    });
   });
 }

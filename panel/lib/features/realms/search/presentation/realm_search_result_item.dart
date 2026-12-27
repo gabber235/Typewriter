@@ -51,7 +51,7 @@ class RealmSearchResultItem extends HookConsumerWidget {
         : "Host offline";
     final tone = available
         ? topologyChildRuntimeStatusTone(realm.state.status)
-        : TopologyStatusTone.offline;
+        : StatusTone.offline;
 
     return SearchResultCard(
       color: realmServiceRoleColor,
@@ -66,13 +66,7 @@ class RealmSearchResultItem extends HookConsumerWidget {
       content: SearchResultSummary(
         name: SearchResultTitle(title: realm.ownerHost.name.formatted),
         kindLabel: "realm",
-        details: [
-          TopologyStatusIndicator(
-            label: status,
-            tone: tone,
-            color: realmServiceRoleColor,
-          ),
-        ],
+        details: [StatusIndicator(label: status, tone: tone)],
       ),
       suffix: switch (shortcutActivator) {
         null => null,

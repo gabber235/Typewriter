@@ -159,6 +159,10 @@ class JoinCodesTable extends HookConsumerWidget {
     final isFocused = focusedCodeId.value == code.code;
     final fullUrl = joinCodeUrl(code.code);
 
+    final copyButton = GlobalObjectKey("copy $fullUrl");
+    void copy() =>
+        _copyToClipboard(copyButton.currentContext ?? context, fullUrl);
+
     void toggleSelection() {
       if (isSelected) {
         selectedCodes.value = selectedCodes.value
@@ -181,7 +185,7 @@ class JoinCodesTable extends HookConsumerWidget {
       onToggleSelection: toggleSelection,
       onSelectAll: () => selectedCodes.value = codes.map((c) => c.code).toSet(),
       onClearSelection: () => selectedCodes.value = {},
-      onCopy: () => _copyToClipboard(context, fullUrl),
+      onCopy: copy,
       isSelected: isSelected,
       hasSelection: selectedCodes.value.isNotEmpty,
       onRevoke: revoking.press,
@@ -239,11 +243,12 @@ class JoinCodesTable extends HookConsumerWidget {
                     ),
                     SizedBox(width: context.spacing.space2),
                     Button.icon(
+                      key: copyButton,
                       label: "Copy Join Code",
                       command: ItemCommands.copy,
                       icon: const Icon(Icons.copy),
                       size: ButtonSize.small,
-                      onPressed: () => _copyToClipboard(context, fullUrl),
+                      onPressed: copy,
                     ),
                   ],
                 ),

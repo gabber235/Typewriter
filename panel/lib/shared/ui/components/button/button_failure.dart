@@ -120,7 +120,7 @@ class ButtonFailure extends HookWidget {
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: portal,
       overlayChildBuilder: (context, layout) => PointingCardLayer(
-        layout: layout,
+        target: layout.target,
         arrival: arrival,
         child: TapRegion(
           onTapOutside: (_) => close(),

@@ -26,12 +26,7 @@ Widget paletteFiltersUseCase(BuildContext context) {
   ];
   final filling = context.knobs.boolean(label: "Filling in the first");
   return Story(
-    [
-      ...context.knobs.traits("Window", {
-        "Desktop": const [],
-        "Phone": [window(const Size(390, 780))],
-      }),
-    ],
+    [],
     at: PanelLocation.component(
       Align(
         alignment: Alignment.topCenter,

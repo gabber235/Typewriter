@@ -17,3 +17,9 @@ bool get isCombinationHeld {
       HardwareKeyboard.instance;
   return isMetaPressed || isControlPressed || isAltPressed;
 }
+
+extension ModifierKeyEvent on KeyEvent {
+  /// Whether this is Shift, Control, Alt or Command itself, which does nothing
+  /// until another key joins it.
+  bool get isModifier => logicalKey.synonyms.isNotEmpty;
+}

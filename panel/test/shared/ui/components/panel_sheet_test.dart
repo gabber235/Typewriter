@@ -66,4 +66,52 @@ void main() {
       expect(panel.shows("Inside"), isFalse);
     });
   }
+
+  testWidgets("pulling down a list from its top pulls the sheet away", (
+    tester,
+  ) async {
+    final panel = await openSheet(tester, height: 5000);
+    final list = tester.getCenter(find.byType(SingleChildScrollView));
+    await tester.dragFrom(list, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final scrolled = tester.getTopLeft(find.text("Inside")).dy;
+
+    // Back to the top first, and only then the sheet follows.
+    final finger = await tester.startGesture(list);
+    await finger.moveBy(const Offset(0, 20));
+    await finger.moveBy(const Offset(0, 100));
+    await tester.pump();
+    final handle = find.bySemanticsLabel("Close");
+    final top = tester.getTopLeft(handle).dy;
+    expect(tester.getTopLeft(find.text("Inside")).dy, greaterThan(scrolled));
+
+    await finger.moveBy(const Offset(0, 400));
+    await tester.pump();
+    final pulled = tester.getTopLeft(handle).dy;
+    expect(pulled, greaterThan(top + 100));
+
+    // Pushing up brings the sheet back before the list scrolls.
+    await finger.moveBy(const Offset(0, -60));
+    await tester.pump();
+    expect(tester.getTopLeft(handle).dy, closeTo(pulled - 60, 1));
+
+    await finger.moveBy(const Offset(0, 400));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(panel.shows("Inside"), isFalse);
+  });
+
+  testWidgets("a sheet pulled down a little comes back", (tester) async {
+    final panel = await openSheet(tester, height: 5000);
+    final handle = find.bySemanticsLabel("Close");
+    final top = tester.getTopLeft(handle).dy;
+    await tester.timedDrag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, 90),
+      const Duration(seconds: 1),
+    );
+    await tester.pumpAndSettle();
+    expect(panel.shows("Inside"), isTrue);
+    expect(tester.getTopLeft(handle).dy, closeTo(top, 1));
+  });
 }

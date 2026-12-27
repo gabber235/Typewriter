@@ -119,9 +119,7 @@ final class _SwitchPainter extends CustomPainter {
         )!,
         light: well.light.withValues(alpha: well.light.a * (1 - amount * 0.4)),
       ),
-      // It lies a little deeper while it is on, so on and off differ without
-      // their color as well.
-      sunk: max(touch.reach, amount),
+      sunk: touch.reach,
     );
 
     const room = 3.0;

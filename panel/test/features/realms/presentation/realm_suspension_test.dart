@@ -19,7 +19,7 @@ void main() {
       find.textContaining("Changes to 'Story Realm' are paused"),
       findsOneWidget,
     );
-    expect(panel.shows("4m ago"), isTrue);
+    expect(panel.shows("Last seen 4m ago"), isTrue);
     expect(panel.shows("Check again"), isTrue);
   });
 

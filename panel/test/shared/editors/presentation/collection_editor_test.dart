@@ -294,9 +294,7 @@ void main() {
       addTearDown(scenario.dispose);
       final panel = await scenario.show(tester);
       final before = scenario.value;
-      await panel.tapOn(find.tooltip("Remove step").first);
-      expect(panel.dialog.showing("Remove this step?"), isTrue);
-      await panel.dialog.choose("Cancel", message: "Remove this step?");
+      await panel.tapOn(find.bySemanticsLabel("Remove step").first);
       expect(scenario.value, before);
       expect(scenario.workspace.hasPendingWork, isFalse);
       expect(tester.takeException(), isNull);

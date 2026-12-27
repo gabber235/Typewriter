@@ -155,7 +155,7 @@ class ServicesGraph extends ConsumerWidget {
     title: service.displayName,
     badge: "${service.role.label.formatted} service",
     status: connected ? "Connected" : "Offline",
-    tone: connected ? TopologyStatusTone.active : TopologyStatusTone.offline,
+    tone: connected ? StatusTone.active : StatusTone.offline,
     color: service.color,
     icon: service.icon,
     available: connected,
@@ -177,7 +177,7 @@ class ServicesGraph extends ConsumerWidget {
       status: status,
       tone: connected
           ? topologyHostStatusTone(host.state.status)
-          : TopologyStatusTone.offline,
+          : StatusTone.offline,
       color: service?.color ?? standaloneServiceColor,
       icon: host.entrypoint == "PAPER"
           ? Icons.sports_esports_outlined
@@ -205,7 +205,7 @@ class ServicesGraph extends ConsumerWidget {
           : "Host offline",
       tone: connected
           ? topologyChildRuntimeStatusTone(realm.state.status)
-          : TopologyStatusTone.offline,
+          : StatusTone.offline,
       color: realmServiceRoleColor,
       icon: Icons.cloud_outlined,
       available: connected,
@@ -234,7 +234,7 @@ class ServicesGraph extends ConsumerWidget {
           : "Host offline",
       tone: connected
           ? topologyChildRuntimeStatusTone(engine.state.status)
-          : TopologyStatusTone.offline,
+          : StatusTone.offline,
       color: engineServiceRoleColor,
       icon: Icons.memory_outlined,
       available: connected,
@@ -283,11 +283,10 @@ class _ServiceGraphNode extends HookWidget {
               isHovered: isHovered,
               badgeLabel: item.badge,
               header: Icon(item.icon, size: 30),
-              footer: TopologyStatusIndicator(
+              footer: StatusIndicator(
                 label: item.status,
                 tone: item.tone,
-                color: item.color,
-                highlighted: isSelected,
+                ink: isSelected ? item.color.on(context) : null,
               ),
               width: _nodeWidth * servicesGraphCellSize,
               height: _nodeHeight * servicesGraphCellSize,
@@ -295,50 +294,6 @@ class _ServiceGraphNode extends HookWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Displays a topology status label with the shared status tone treatment.
-class TopologyStatusIndicator extends StatelessWidget {
-  const TopologyStatusIndicator({
-    required this.label,
-    required this.tone,
-    required this.color,
-    this.highlighted = false,
-    super.key,
-  });
-
-  final String label;
-  final TopologyStatusTone tone;
-  final Color color;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = highlighted ? color.on(context) : null;
-    final toneColor = tone.color(context);
-    return Row(
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: foreground ?? toneColor,
-          ),
-        ),
-        SizedBox(width: context.spacing.space1),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: foreground),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -375,7 +330,7 @@ class _ServiceGraphItem {
   final String title;
   final String badge;
   final String status;
-  final TopologyStatusTone tone;
+  final StatusTone tone;
   final Color color;
   final IconData icon;
   final bool available;
@@ -384,40 +339,28 @@ class _ServiceGraphItem {
   GraphIdentifier get graphId => GraphIdentifier(selectableId.id);
 }
 
-/// Maps operational host states to the limited visual vocabulary of the graph.
-enum TopologyStatusTone { active, warning, error, offline }
-
-TopologyStatusTone topologyHostStatusTone(skir.HostRuntimeStatus status) =>
+/// Maps operational host states to the few tones a person has to know.
+StatusTone topologyHostStatusTone(skir.HostRuntimeStatus status) =>
     switch (status) {
-      skir.HostRuntimeStatus.active => TopologyStatusTone.active,
-      skir.HostRuntimeStatus.reconciling ||
-      skir.HostRuntimeStatus.drifted => TopologyStatusTone.warning,
-      skir.HostRuntimeStatus.failed => TopologyStatusTone.error,
+      skir.HostRuntimeStatus.active => StatusTone.active,
+      skir.HostRuntimeStatus.reconciling => StatusTone.working,
+      skir.HostRuntimeStatus.drifted => StatusTone.warning,
+      skir.HostRuntimeStatus.failed => StatusTone.error,
       skir.HostRuntimeStatus.offline ||
-      skir.HostRuntimeStatus_unknown() => TopologyStatusTone.offline,
+      skir.HostRuntimeStatus_unknown() => StatusTone.offline,
     };
 
-TopologyStatusTone topologyChildRuntimeStatusTone(
-  skir.ChildRuntimeStatus status,
-) => switch (status) {
-  skir.ChildRuntimeStatus.active => TopologyStatusTone.active,
-  skir.ChildRuntimeStatus.staging ||
-  skir.ChildRuntimeStatus.quiescing ||
-  skir.ChildRuntimeStatus.drifted => TopologyStatusTone.warning,
-  skir.ChildRuntimeStatus.failed => TopologyStatusTone.error,
-  skir.ChildRuntimeStatus.absent ||
-  skir.ChildRuntimeStatus.rolledBack ||
-  skir.ChildRuntimeStatus_unknown() => TopologyStatusTone.offline,
-};
-
-extension TopologyToneOperations on TopologyStatusTone {
-  Color color(BuildContext context) => switch (this) {
-    TopologyStatusTone.active => context.colors.online,
-    TopologyStatusTone.warning => context.colors.warning,
-    TopologyStatusTone.error => Theme.of(context).colorScheme.error,
-    TopologyStatusTone.offline => context.colors.offline,
-  };
-}
+StatusTone topologyChildRuntimeStatusTone(skir.ChildRuntimeStatus status) =>
+    switch (status) {
+      skir.ChildRuntimeStatus.active => StatusTone.active,
+      skir.ChildRuntimeStatus.staging ||
+      skir.ChildRuntimeStatus.quiescing => StatusTone.working,
+      skir.ChildRuntimeStatus.drifted => StatusTone.warning,
+      skir.ChildRuntimeStatus.failed => StatusTone.error,
+      skir.ChildRuntimeStatus.absent ||
+      skir.ChildRuntimeStatus.rolledBack ||
+      skir.ChildRuntimeStatus_unknown() => StatusTone.offline,
+    };
 
 String _recordLabel(skir.RecordId id) {
   final value = id.id.split(":").last.replaceAll("`", "");

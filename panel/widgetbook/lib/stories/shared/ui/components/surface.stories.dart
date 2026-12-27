@@ -14,9 +14,9 @@ Widget surfaceUseCase(BuildContext context) {
   return Story(
     const [],
     at: PanelLocation.component(
-      Row(
-        mainAxisSize: MainAxisSize.min,
+      Wrap(
         spacing: 16,
+        runSpacing: 16,
         children: [
           for (final (kind, icon, color, title) in const [
             ("Book", Icons.book, Color(0xff3f51b5), "The Lost Village"),
@@ -71,6 +71,7 @@ class _Tile extends StatelessWidget {
                   spacing: 8,
                   children: [
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       spacing: 8,
                       children: [
                         Icon(icon),

@@ -164,22 +164,24 @@ class _ConnectionCard extends StatelessWidget {
                     crossAxisAlignment: .start,
                     children: [
                       _ConnectionMark(connectionState: connectionState),
-                      Spacer(),
                       if (connectionState == RealmConnectionState.offline &&
-                          realm != null) ...[
-                        SizedBox(height: context.spacing.space4),
-                        StatusIndicator(
-                          isOnline: false,
-                          lastSeen: realm?.state.updatedAt,
-                          dotColor: context.colors.offline,
-                          textColor: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ],
+                          realm != null)
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: ConnectionIndicator(
+                              isOnline: false,
+                              lastSeen: realm?.state.updatedAt,
+                            ),
+                          ),
+                        )
+                      else
+                        const Spacer(),
                       if ((connectionState == RealmConnectionState.offline ||
                               connectionState ==
                                   RealmConnectionState.unavailable) &&
                           onRetry != null) ...[
-                        SizedBox(height: context.spacing.space4),
+                        SizedBox(width: context.spacing.space4),
                         Button(
                           label: "Check again",
                           icon: const Icon(Icons.refresh),

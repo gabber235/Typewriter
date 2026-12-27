@@ -131,6 +131,10 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     debugLabel: "Choices",
     onKeyEvent: (_, event) => _keyPressed(event),
   );
+
+  /// Whether the highlight was last moved with the keyboard.
+  bool _byKeys = false;
+
   late int _highlighted = max(0, _entries.indexWhere((entry) => entry.checked));
 
   /// Stays the same while the menu is open, so the search never disappears
@@ -211,9 +215,12 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     _reveal();
   }
 
-  void _highlight(int index) {
-    if (index == _highlighted) return;
-    setState(() => _highlighted = index);
+  void _highlight(int index, {bool byKeys = true}) {
+    if (index == _highlighted && byKeys == _byKeys) return;
+    setState(() {
+      _highlighted = index;
+      _byKeys = byKeys;
+    });
   }
 
   void _step(int by) {
@@ -504,6 +511,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       reserveIcon: reserveIcon,
       enabled: enabled,
       highlighted: highlighted && enabled,
+      ring: highlighted && enabled && _byKeys,
       checked: picked,
       // Without its reason an unavailable entry only looks broken.
       trailing:
@@ -520,7 +528,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
         cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         // Only real movement moves the highlight, so rows that scroll under a
         // resting pointer do not take it from the keyboard.
-        onHover: enabled ? (_) => _highlight(index) : null,
+        onHover: enabled ? (_) => _highlight(index, byKeys: false) : null,
         child: MergeSemantics(
           child: Semantics(
             button: true,
