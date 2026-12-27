@@ -12,7 +12,7 @@ part "secret_field_view.dart";
 /// and optional expiry; the value is copied automatically when [copyOnGenerate]
 /// is true. Expiry is checked on generation and by a timer every second;
 /// it conceals the local value without revoking it upstream. Exceptions during
-/// generation or automatic copying become an error state and an error snackbar.
+/// generation or automatic copying become an error state, and the button that copies tells what went wrong.
 class SecretField extends HookWidget {
   const SecretField({
     required this.title,
@@ -23,9 +23,6 @@ class SecretField extends HookWidget {
     this.regenerateButtonText = "Regenerate",
     this.copyButtonText = "Copy",
     this.expiredText = "Expired",
-    this.copiedSnackbarText = "Copied to clipboard",
-    this.copyFailedSnackbarText = "Could not copy to the clipboard",
-    this.errorSnackbarText = "Failed to generate",
     this.copyOnGenerate = true,
     this.onCopied,
     this.onExpired,
@@ -55,15 +52,6 @@ class SecretField extends HookWidget {
 
   /// Label shown after the revealed value expires.
   final String expiredText;
-
-  /// Success message shown after clipboard write completes.
-  final String copiedSnackbarText;
-
-  /// Error message shown when the clipboard refuses the write.
-  final String copyFailedSnackbarText;
-
-  /// Prefix for the exception message shown when generation fails.
-  final String errorSnackbarText;
 
   /// Whether a successful generation also writes the complete value to the clipboard.
   final bool copyOnGenerate;

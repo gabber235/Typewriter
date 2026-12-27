@@ -30,6 +30,7 @@ class BulkJoinRequestActions extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bulkRoles = useState<List<skir.OrganizationRole>>([]);
     final isAccepting = useState(false);
+    final accepting = useButtonController();
 
     final roleDropdown = RoleMultiselectDropdown(
       selectedRoles: bulkRoles.value,
@@ -52,7 +53,7 @@ class BulkJoinRequestActions extends HookConsumerWidget {
           if (setEquals(selectedIds, ids)) onClearSelection();
         }
       } on ApiException catch (error) {
-        if (context.mounted) showErrorSnackBar(context, error.message);
+        throw ToldFailure(error.message);
       } on SubmissionException {
         // The shared activity retains unresolved delivery.
       } finally {
@@ -67,7 +68,7 @@ class BulkJoinRequestActions extends HookConsumerWidget {
             command: ItemCommands.mainAction,
             label: "Accept requests",
             priority: 2,
-            onInvoke: (_) => acceptSelected(),
+            onInvoke: (_) => accepting.press(),
           ),
         ActionShortcut(
           command: ItemCommands.delete,
@@ -113,6 +114,7 @@ class BulkJoinRequestActions extends HookConsumerWidget {
                       icon: const Icon(Icons.check),
                       strength: ButtonStrength.solid,
                       busyLabel: "Accepting",
+                      controller: accepting,
                       onPressed: bulkRoles.value.isEmpty || isAccepting.value
                           ? null
                           : acceptSelected,

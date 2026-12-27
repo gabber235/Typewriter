@@ -35,7 +35,7 @@ void main() {
 
     await panel.eventually(() => expect(panel.reads(secret), isTrue));
     expect(clipboard, [secret]);
-    expect(panel.shows("Copied to clipboard"), isTrue);
+    expect(find.bySemanticsLabel("Copied"), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 31));
     await panel.settle();
@@ -55,8 +55,7 @@ void main() {
 
     await panel.eventually(() => expect(panel.reads(secret), isTrue));
     expect(panel.shows("Could not copy to the clipboard"), isTrue);
-    expect(panel.shows("Failed to generate"), isFalse);
-    expect(panel.shows("Copied to clipboard"), isFalse);
+    expect(find.bySemanticsLabel("Copied"), findsNothing);
     expect(find.text("Copy"), findsOneWidget);
   });
 

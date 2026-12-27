@@ -41,6 +41,7 @@ class MembersTab extends HookConsumerWidget {
       }
 
       final succeeded = <skir.RecordId>{};
+      String? refused;
       for (final id in idsToRemove) {
         try {
           await ref.executeMembership(
@@ -49,7 +50,7 @@ class MembersTab extends HookConsumerWidget {
           );
           succeeded.add(id);
         } on ApiException catch (error) {
-          if (context.mounted) showErrorSnackBar(context, error.message);
+          refused ??= error.message;
         } on SubmissionException {
           continue;
         }
@@ -57,6 +58,7 @@ class MembersTab extends HookConsumerWidget {
       if (context.mounted) {
         selectedIds.value = selectedIds.value.difference(succeeded);
       }
+      if (refused != null) throw ToldFailure(refused);
     }
 
     return SliverMainAxisGroup(

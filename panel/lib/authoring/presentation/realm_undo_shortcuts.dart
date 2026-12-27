@@ -13,7 +13,7 @@ VoidCallback? _action(
   Future<void> take() async {
     final refusal = await undo.take(step).catchApiExceptionsAndDisplay(context);
     if (refusal != null && context.mounted) {
-      showErrorSnackBar(context, refusal);
+      Notices.of(context).problem(refusal);
     }
   }
 

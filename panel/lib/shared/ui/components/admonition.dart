@@ -1,115 +1,74 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-enum _AdmonitionKind { custom, info, success, warning, danger }
+enum _AdmonitionKind { info, success, warning, danger }
 
-/// Presents an informational, success, warning, danger, or custom message
-/// surface.
+/// A message that belongs to the place it stands in, and stays there.
 ///
-/// The text and icon share one tint of the notice color, adjusted where needed
-/// to stay readable on the fill as it composes with the surface behind it.
+/// For something that just happened, see [Notices].
 ///
-/// The optional tap callback makes the whole surface interactive. It does not
-/// own the action represented by the message, so callers remain responsible
-/// for navigation, dismissal, or recovery.
+/// The text and icon share one tint of the color of its kind, adjusted where
+/// needed to stay readable on the fill as it composes with the surface behind
+/// it.
 class Admonition extends StatelessWidget {
-  const Admonition({
-    required Color this._color,
-    required this.icon,
-    required this.child,
-    this.animationDuration = const Duration(milliseconds: 500),
-    this.onTap,
-    super.key,
-  }) : _kind = _AdmonitionKind.custom;
-
   const Admonition.info({
     required this.child,
     this.icon = const Icones(MaterialSymbols.info_rounded),
-    this.onTap,
-    this.animationDuration = const Duration(milliseconds: 500),
     super.key,
-  }) : _color = null,
-       _kind = _AdmonitionKind.info;
+  }) : _kind = _AdmonitionKind.info;
 
   const Admonition.success({
     required this.child,
     this.icon = const Icones(MaterialSymbols.check_circle_rounded),
-    this.onTap,
-    this.animationDuration = const Duration(milliseconds: 500),
     super.key,
-  }) : _color = null,
-       _kind = _AdmonitionKind.success;
+  }) : _kind = _AdmonitionKind.success;
 
   const Admonition.warning({
     required this.child,
     this.icon = const Icones(Ph.warning_fill),
-    this.onTap,
-    this.animationDuration = const Duration(milliseconds: 500),
     super.key,
-  }) : _color = null,
-       _kind = _AdmonitionKind.warning;
+  }) : _kind = _AdmonitionKind.warning;
 
   const Admonition.danger({
     required this.child,
     this.icon = const Icones(Ph.warning_octagon_fill),
-    this.onTap,
-    this.animationDuration = const Duration(milliseconds: 500),
     super.key,
-  }) : _color = null,
-       _kind = _AdmonitionKind.danger;
+  }) : _kind = _AdmonitionKind.danger;
 
-  final Color? _color;
   final _AdmonitionKind _kind;
   final Widget icon;
   final Widget child;
-  final VoidCallback? onTap;
-
-  final Duration animationDuration;
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        _color ??
-        switch (_kind) {
-          _AdmonitionKind.info => context.colors.info,
-          _AdmonitionKind.success => context.colors.success,
-          _AdmonitionKind.warning => context.colors.warning,
-          _AdmonitionKind.danger => context.colors.danger,
-          _AdmonitionKind.custom => throw StateError("Missing custom color"),
-        };
-    final backgroundColor = color.withValues(alpha: color.a * 0.1);
+    final color = switch (_kind) {
+      _AdmonitionKind.info => context.colors.info,
+      _AdmonitionKind.success => context.colors.success,
+      _AdmonitionKind.warning => context.colors.warning,
+      _AdmonitionKind.danger => context.colors.danger,
+    };
     return SurfaceContainer(
-      duration: animationDuration,
+      duration: const Duration(milliseconds: 500),
       decoration: BoxDecoration(
-        color: backgroundColor,
-        border: Border.all(color: color, width: 1),
+        color: color.withValues(alpha: color.a * 0.14),
         borderRadius: context.shapes.mediumBorderRadius,
       ),
       foregroundFor: (context, background) =>
           _foreground(context, color, background),
-      child: Builder(
-        builder: (context) => Material(
-          color: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: context.shapes.mediumBorderRadius,
-          ),
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-              child: Row(
-                children: [
-                  icon,
-                  SizedBox(width: context.spacing.space3),
-                  Flexible(
-                    child: DefaultTextStyle.merge(
-                      style: Theme.of(context).textTheme.titleSmall,
-                      child: child,
-                    ),
-                  ),
-                ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+        child: Row(
+          children: [
+            icon,
+            SizedBox(width: context.spacing.space3),
+            Flexible(
+              child: Builder(
+                builder: (context) => DefaultTextStyle.merge(
+                  style: Theme.of(context).textTheme.titleSmall,
+                  child: child,
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -123,10 +82,6 @@ class Admonition extends StatelessWidget {
       _AdmonitionKind.success => (colors.contentSuccess, 4.5),
       _AdmonitionKind.warning => (colors.contentWarning, 4.5),
       _AdmonitionKind.danger => (color, context.isDarkMode ? 7.5 : 4.7),
-      _AdmonitionKind.custom => (
-        color.withValues(alpha: 1),
-        context.isDarkMode ? 10.0 : 4.7,
-      ),
     };
     return tint.readableOn(background, contrast: contrast);
   }

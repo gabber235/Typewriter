@@ -42,15 +42,9 @@ _SecretFieldController _useSecretFieldController(
       await Clipboard.setData(ClipboardData(text: fullValue));
     } on PlatformException {
       // A browser can refuse the page the clipboard. The value stays on screen.
-      if (context.mounted) {
-        showErrorSnackBar(context, field.copyFailedSnackbarText);
-      }
-      return;
+      throw const ToldFailure("Could not copy to the clipboard");
     }
     field.onCopied?.call();
-    if (context.mounted) {
-      showSuccessSnackBar(context, field.copiedSnackbarText);
-    }
   }
 
   Future<void> generate() async {
@@ -60,16 +54,11 @@ _SecretFieldController _useSecretFieldController(
       state.value = result.isExpiredAt(clock.now())
           ? SecretFieldExpired(value: result.value)
           : result;
-      if (field.copyOnGenerate) {
-        await copy();
-      }
     } on Exception catch (error) {
-      final message = error.toString();
-      state.value = SecretFieldError(message: message);
-      if (context.mounted) {
-        showErrorSnackBar(context, "${field.errorSnackbarText}: $message");
-      }
+      state.value = SecretFieldError(message: error.toString());
+      rethrow;
     }
+    if (field.copyOnGenerate) await copy();
   }
 
   return _SecretFieldController(

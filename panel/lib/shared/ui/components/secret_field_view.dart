@@ -27,6 +27,7 @@ class _SecretFieldView extends StatelessWidget {
           regenerateButtonText: field.regenerateButtonText,
           copyButtonText: field.copyButtonText,
           expiredText: field.expiredText,
+          copyOnGenerate: field.copyOnGenerate,
           onGenerate: controller.generate,
           onCopy: controller.copy,
         ),
@@ -43,6 +44,7 @@ class _SecretFieldContent extends StatelessWidget {
     required this.regenerateButtonText,
     required this.copyButtonText,
     required this.expiredText,
+    required this.copyOnGenerate,
     required this.onGenerate,
     required this.onCopy,
   });
@@ -53,6 +55,7 @@ class _SecretFieldContent extends StatelessWidget {
   final String regenerateButtonText;
   final String copyButtonText;
   final String expiredText;
+  final bool copyOnGenerate;
   final Future<void> Function() onGenerate;
   final Future<void> Function() onCopy;
 
@@ -174,6 +177,7 @@ class _SecretFieldContent extends StatelessWidget {
               strength: ButtonStrength.solid,
               color: isError ? colorScheme.error : null,
               busyLabel: "Generating",
+              doneLabel: copyOnGenerate ? "Copied" : null,
               onPressed: onGenerate,
             ),
           ],

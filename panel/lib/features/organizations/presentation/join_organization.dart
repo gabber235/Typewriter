@@ -16,6 +16,7 @@ class _JoinOrganization extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = useTextEditingController();
+    final joining = useButtonController();
     final formKey = useMemoized(GlobalKey<FormState>.new);
     final theme = Theme.of(context);
     final activeRequests = joinRequests.where((request) {
@@ -67,14 +68,16 @@ class _JoinOrganization extends HookConsumerWidget {
                       validator: _validateInput,
                       onSubmitted: hasReachedLimit
                           ? null
-                          : (_) => submitJoinRequest(),
+                          : (_) => joining.press(),
                     ),
                   ),
                   SizedBox(width: context.spacing.space3),
                   Button(
                     label: "Join",
                     strength: ButtonStrength.solid,
-                    busyLabel: "Joining",
+                    busyLabel: "Asking",
+                    doneLabel: "Asked",
+                    controller: joining,
                     onPressed: hasReachedLimit ? null : submitJoinRequest,
                   ),
                 ],
@@ -114,8 +117,9 @@ class _JoinOrganization extends HookConsumerWidget {
           identity: (item) => item.requestId,
           itemBuilder: (context, item) => _PendingJoinRequestTile(
             request: item,
-            onCancel: () =>
-                _cancelJoinRequest(context: context, ref: ref, request: item),
+            onCancel: () => ref
+                .read(userJoinRequestsProvider.notifier)
+                .cancelRequest(item.requestId),
             onExpire: () => ref
                 .read(userJoinRequestsProvider.notifier)
                 .cleanupExpiredRequests(),
@@ -155,33 +159,10 @@ class _JoinOrganization extends HookConsumerWidget {
       return;
     }
 
-    try {
-      await ref
-          .read(userJoinRequestsProvider.notifier)
-          .requestToJoin(_extractCode(controller.text));
-      if (!context.mounted) {
-        return;
-      }
-      controller.clear();
-      showSuccessSnackBar(context, "Join request submitted successfully.");
-    } on Exception catch (error) {
-      if (!context.mounted) {
-        return;
-      }
-      showErrorSnackBar(context, "Failed to submit join request: $error");
-    }
-  }
-
-  Future<void> _cancelJoinRequest({
-    required BuildContext context,
-    required WidgetRef ref,
-    required skir.UserJoinRequest request,
-  }) async {
     await ref
         .read(userJoinRequestsProvider.notifier)
-        .cancelRequest(request.requestId);
-    if (!context.mounted) return;
-    showSuccessSnackBar(context, "Join request canceled.");
+        .requestToJoin(_extractCode(controller.text));
+    if (context.mounted) controller.clear();
   }
 }
 

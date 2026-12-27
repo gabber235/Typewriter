@@ -19,7 +19,15 @@ final class PanelDriver extends ComponentDriver {
   final World world;
 
   /// Accepts the visible Undo offer for the most recent field fill.
-  Future<void> undoLastFill() => tapOn(find.text("Undo").hitTestable());
+  Future<void> undoLastFill() {
+    final notice = find.ancestor(
+      of: find.textContaining("Filled "),
+      matching: find.byType(Row),
+    );
+    return tapOn(
+      find.descendant(of: notice.first, matching: find.text("Undo")),
+    );
+  }
 
   /// The provider container of the panel.
   ///

@@ -83,10 +83,7 @@ class JoinCodeCard extends HookConsumerWidget {
                   priority: 1,
                   onInvoke: (_) {
                     _copyToClipboard(context, fullUrl);
-                    showSuccessSnackBar(
-                      context,
-                      "Join code copied to clipboard",
-                    );
+                    Notices.of(context).done("Join code copied");
                   },
                 ),
               ActionShortcut(

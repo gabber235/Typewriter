@@ -56,7 +56,6 @@ class _CreateOrganization extends HookConsumerWidget {
                   strength: ButtonStrength.solid,
                   busyLabel: "Creating",
                   onPressed: () => _createOrganization(
-                    context: context,
                     ref: ref,
                     formKey: formKey,
                     nameController: nameController,
@@ -102,7 +101,6 @@ class _CreateOrganization extends HookConsumerWidget {
   }
 
   Future<void> _createOrganization({
-    required BuildContext context,
     required WidgetRef ref,
     required GlobalKey<FormState> formKey,
     required TextEditingController nameController,
@@ -115,19 +113,10 @@ class _CreateOrganization extends HookConsumerWidget {
     final navigator = ref.read(navigationRouterProvider);
     final logoUrl = _buildIconUrl(nameController.text, seed);
 
-    try {
-      final organizationId = await ref
-          .read(organizationsProvider.notifier)
-          .createOrganization(name: nameController.text, logoUrl: logoUrl);
-      await navigator.push(
-        OrganizationRoute(organizationId: organizationId.id),
-      );
-    } on Exception catch (error) {
-      if (!context.mounted) {
-        return;
-      }
-      showErrorSnackBar(context, "$error");
-    }
+    final organizationId = await ref
+        .read(organizationsProvider.notifier)
+        .createOrganization(name: nameController.text, logoUrl: logoUrl);
+    await navigator.push(OrganizationRoute(organizationId: organizationId.id));
   }
 }
 

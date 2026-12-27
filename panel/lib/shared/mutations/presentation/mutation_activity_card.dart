@@ -51,15 +51,6 @@ class _ActivityCardState extends State<_ActivityCard> {
     setState(() {});
   }
 
-  Future<void> _copyReport(BuildContext context) async {
-    final report = widget.copyText;
-    if (report == null) return;
-    await Clipboard.setData(ClipboardData(text: report));
-    if (context.mounted) {
-      showSuccessSnackBar(context, "Problem copied to clipboard");
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final color = widget.phase.color(context);
@@ -204,11 +195,14 @@ class _ActivityCardState extends State<_ActivityCard> {
                         spacing: context.spacing.space2,
                         runSpacing: context.spacing.space2,
                         children: [
-                          Button.icon(
-                            label: "Copy problem report",
+                          Button(
+                            label: "Copy report",
+                            doneLabel: "Copied",
                             icon: const Icon(Icons.copy_outlined),
                             size: ButtonSize.small,
-                            onPressed: () => _copyReport(context),
+                            onPressed: () => Clipboard.setData(
+                              ClipboardData(text: widget.copyText!),
+                            ),
                           ),
                         ],
                       ),

@@ -77,7 +77,8 @@ class UserMenu extends HookConsumerWidget {
             await ref.signOutVoluntarily(context);
           } on Object catch (_) {
             if (!context.mounted) return;
-            showErrorSnackBar(context, "Could not sign out. Please try again.");
+            Notices.of(context)
+                .problem("Could not sign out. Please try again.");
           }
         },
       ),
@@ -103,10 +104,10 @@ class UserMenu extends HookConsumerWidget {
     try {
       await Clipboard.setData(ClipboardData(text: details.join("\n")));
       if (!context.mounted) return;
-      showSuccessSnackBar(context, "Support details copied");
+      Notices.of(context).done("Support details copied");
     } on Object catch (_) {
       if (!context.mounted) return;
-      showErrorSnackBar(context, "Could not copy the support details.");
+      Notices.of(context).problem("Could not copy the support details.");
     }
   }
 

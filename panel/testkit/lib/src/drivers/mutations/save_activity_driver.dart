@@ -68,7 +68,7 @@ final class SaveActivityEntryDriver extends ComponentDriver {
   }
 
   /// Copies the entry's problem report to the clipboard.
-  Future<void> copyReport() => tapOn(find.tooltip("Copy problem report").first);
+  Future<void> copyReport() => tapOn(find.text("Copy report").first);
 }
 
 /// The save activity of [session] in an app bar, for work that lives in a

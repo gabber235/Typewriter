@@ -28,8 +28,10 @@ class TypewriterPanel extends HookConsumerWidget {
           child: Scaffold(
             body: AppRequiredWidgets(
               child: Responsive(
-                child: RequiredNatsConnection(
-                  child: child ?? const SizedBox.shrink(),
+                child: NoticeBoard(
+                  child: RequiredNatsConnection(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),

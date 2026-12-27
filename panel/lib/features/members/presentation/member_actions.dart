@@ -31,6 +31,7 @@ class BulkMemberActions extends HookConsumerWidget {
     void onClearSelection() => onUnselect(selectedIds);
     final bulkRoles = useState<List<skir.OrganizationRole>>([]);
     final isApplying = useState(false);
+    final applying = useButtonController();
 
     final roleDropdown = RoleMultiselectDropdown(
       selectedRoles: bulkRoles.value,
@@ -53,7 +54,7 @@ class BulkMemberActions extends HookConsumerWidget {
           onUnselect(ids);
         }
       } on ApiException catch (error) {
-        if (context.mounted) showErrorSnackBar(context, error.message);
+        throw ToldFailure(error.message);
       } on SubmissionException {
         // The shared activity retains unresolved delivery.
       } finally {
@@ -68,7 +69,7 @@ class BulkMemberActions extends HookConsumerWidget {
             command: ItemCommands.mainAction,
             label: "Apply roles",
             priority: 2,
-            onInvoke: (_) => applyRoles(),
+            onInvoke: (_) => applying.press(),
           ),
         ActionShortcut(
           command: ItemCommands.delete,
@@ -106,6 +107,7 @@ class BulkMemberActions extends HookConsumerWidget {
               label: "Apply",
               icon: const Icon(Icons.check),
               strength: ButtonStrength.solid,
+              controller: applying,
               onPressed: isApplying.value ? null : applyRoles,
             ),
           Button(

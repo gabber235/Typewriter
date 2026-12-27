@@ -3,9 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  const icon = Icon(Icons.tips_and_updates);
   const text = Text("Notice");
-  const teal = Color(0xFF009688);
 
   for (final isDark in [false, true]) {
     final theme = isDark ? "dark" : "light";
@@ -32,13 +30,7 @@ void main() {
         "danger",
         const Admonition.danger(child: text),
         Colors.redAccent,
-        isDark ? const Color(0xFFFF8D92) : const Color(0xFFC32E3B),
-      ),
-      (
-        "custom",
-        const Admonition(color: teal, icon: icon, child: text),
-        teal,
-        isDark ? const Color(0xFF66E0C9) : const Color(0xFF007469),
+        isDark ? const Color(0xFFFF8D92) : const Color(0xFFC3252D),
       ),
     ]) {
       testWidgets("a $theme $name notice tints its text and icon alike", (
@@ -57,39 +49,34 @@ void main() {
         );
         expect(
           shown.decoration.color,
-          isSameColorAs(fill.withValues(alpha: 0.1)),
+          isSameColorAs(fill.withValues(alpha: 0.14)),
         );
-        expect(shown.decoration.border?.top.color, isSameColorAs(fill));
+        expect(shown.decoration.border, isNull);
       });
     }
 
-    testWidgets("a $theme notice of any color is readable on any surface", (
+    testWidgets("a $theme notice of any kind is readable on any surface", (
       tester,
     ) async {
       final generator = Generator(97);
       for (var index = 0; index < 20; index++) {
-        final color = Color(0xFF000000 | generator.integer(0x1000000));
+        final key = ValueKey(index);
+        final notice = switch (index % 4) {
+          0 => Admonition.info(key: key, child: text),
+          1 => Admonition.success(key: key, child: text),
+          2 => Admonition.warning(key: key, child: text),
+          _ => Admonition.danger(key: key, child: text),
+        };
         final surface = Color(0xFF000000 | generator.integer(0x1000000));
-        await tester.pumpPanel(
-          [if (isDark) dark],
-          at: PanelLocation.component(
-            Surface(
-              color: surface,
-              child: Admonition(
-                key: ValueKey(index),
-                color: color,
-                icon: icon,
-                child: text,
-              ),
-            ),
-          ),
-        );
+        await tester.pumpPanel([
+          if (isDark) dark,
+        ], at: PanelLocation.component(Surface(color: surface, child: notice)));
 
         final shown = _Notice(tester);
         expect(
           wcagContrast(shown.text, shown.background),
           greaterThanOrEqualTo(4.5),
-          reason: "$color on $surface (seed ${generator.seed})",
+          reason: "${index % 4} on $surface (seed ${generator.seed})",
         );
       }
     });

@@ -9,17 +9,15 @@ const _long =
     "to narrow results, prefix a term with a minus to exclude it, and quote "
     "a phrase to match it exactly. Results update as you type.";
 
-/// [Admonition]s of every kind, with short and long content; a tappable one
-/// reacts to the pointer.
+/// A message that stays where it stands, of every kind, with short and long
+/// content.
 @widgetbook.UseCase(
-  name: "Notice",
+  name: "Message in a page",
   type: Admonition,
   path: "Building blocks/Messages",
 )
 Widget admonitionUseCase(BuildContext context) {
   final long = context.knobs.boolean(label: "Long content");
-  final tappable = context.knobs.boolean(label: "Tappable");
-  final onTap = tappable ? () {} : null;
   Widget text(String short) => Text(long ? _long : short);
   return Story(
     const [],
@@ -30,23 +28,15 @@ Widget admonitionUseCase(BuildContext context) {
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
-            Admonition.info(
-              onTap: onTap,
-              child: text("Type to search the Realm."),
-            ),
+            Admonition.info(child: text("Type to search the Realm.")),
             Admonition.warning(
-              onTap: onTap,
               child: text("This color is hard to read on light themes."),
             ),
             Admonition.danger(
-              onTap: onTap,
               child: text("Deleting this tag removes it from 12 Books."),
             ),
-            Admonition(
-              color: Colors.teal,
-              icon: const Icon(Icons.tips_and_updates),
-              onTap: onTap,
-              child: text("Press / to focus search from anywhere."),
+            Admonition.success(
+              child: text("Every Book that used this tag has moved."),
             ),
           ],
         ),

@@ -63,7 +63,7 @@ void main() {
 
       final width = mobile ? phone.width : desktopWindow.width;
       for (final action in [
-        find.tooltip("Copy problem report"),
+        find.text("Copy report"),
         find.text("Retry"),
         find.text("Discard"),
       ]) {
@@ -106,7 +106,7 @@ void main() {
 
     await panel.activity.entry("Paper Host configuration").copyReport();
 
-    expect(panel.shows("Problem copied to clipboard"), isTrue);
+    expect(panel.shows("Copied"), isTrue);
     expect(
       clipboard,
       allOf([
@@ -185,6 +185,6 @@ void main() {
     expect(entry.hasDetails, isFalse);
     await panel.tapOn(find.text("Changes await applying"));
     expect(panel.shows("Code"), isFalse);
-    expect(find.tooltip("Copy problem report"), findsNothing);
+    expect(find.text("Copy report"), findsNothing);
   });
 }

@@ -293,6 +293,6 @@ class JoinCodesTable extends HookConsumerWidget {
 
   void _copyToClipboard(BuildContext context, String text) {
     Clipboard.setData(ClipboardData(text: text));
-    showSuccessSnackBar(context, "Join code copied to clipboard");
+    Notices.of(context).done("Join code copied");
   }
 }

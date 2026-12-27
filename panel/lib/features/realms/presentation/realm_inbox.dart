@@ -190,7 +190,7 @@ class RealmInboxContent extends ConsumerWidget {
           openRealmInboxLocationProvider(scope, location).future,
         );
         if (!opened && context.mounted) {
-          showErrorSnackBar(context, "This resource is no longer available");
+          Notices.of(context).problem("This resource is no longer available");
         }
       },
     );

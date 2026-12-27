@@ -91,14 +91,6 @@ ThemeData applyComponentThemes(
       modalBarrierColor: colors.scrim.withValues(alpha: 0.54),
       shape: shapes.largeShape,
     ),
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: colors.surfaceEmphasized,
-      contentTextStyle: base.textTheme.bodyMedium?.copyWith(
-        color: colors.contentPrimary,
-      ),
-      shape: shapes.mediumShape,
-      behavior: SnackBarBehavior.floating,
-    ),
     dividerTheme: DividerThemeData(color: colors.divider, thickness: 1),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: colors.selection,

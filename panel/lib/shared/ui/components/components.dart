@@ -39,6 +39,7 @@ export "labeled_divider.dart";
 export "labeled_message.dart";
 export "loading_indicator.dart";
 export "menu_parts.dart";
+export "notices.dart";
 export "page_heading.dart";
 export "panel_root.dart";
 export "panel_sheet.dart";

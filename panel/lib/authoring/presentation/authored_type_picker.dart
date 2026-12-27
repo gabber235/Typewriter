@@ -259,8 +259,7 @@ final class _TypeUseCompositionPickerState
       case TypeArgumentAccepted(:final selection):
         setState(() => _selection = selection);
       case TypeArgumentRejected(:final message):
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+        Notices.of(context).problem(message);
     }
   }
 }

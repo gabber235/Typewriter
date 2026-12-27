@@ -30,7 +30,7 @@ class RealmInboxView extends StatelessWidget {
     try {
       await command.invoke();
     } on Object catch (error) {
-      if (context.mounted) showErrorSnackBar(context, error.toString());
+      if (context.mounted) Notices.of(context).problem(error.toString());
     }
   }
 
