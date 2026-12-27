@@ -204,10 +204,10 @@ class _ActivityCardState extends State<_ActivityCard> {
                         spacing: context.spacing.space2,
                         runSpacing: context.spacing.space2,
                         children: [
-                          IconButton(
-                            tooltip: "Copy problem report",
-                            icon: const Icon(Icons.copy_outlined, size: 16),
-                            color: context.colors.contentSecondary,
+                          Button.icon(
+                            label: "Copy problem report",
+                            icon: const Icon(Icons.copy_outlined),
+                            size: ButtonSize.small,
                             onPressed: () => _copyReport(context),
                           ),
                         ],

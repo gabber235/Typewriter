@@ -274,11 +274,10 @@ _SuppliedHeaderControl? _collectionAdd({
     build: (context) => _operationAppearance(
       content,
       mutationScope,
-      (states, style) => IconButton(
+      (size) => Button.icon(
+        size: size,
         focusNode: focusNode,
-        statesController: states,
-        style: style,
-        tooltip: _operationText(
+        label: _operationText(
           mutationScope,
           content?.operationTooltip ?? content?.addLabel,
           fallbackLabel,
@@ -290,7 +289,6 @@ _SuppliedHeaderControl? _collectionAdd({
           Icon(fallbackIcon),
         ),
       ),
-      tooltip: false,
     ),
   );
 }
@@ -621,11 +619,10 @@ extension _CollectionFocusCallers on PortablePresentationNodeRenderer {
     build: (context) => _operationAppearance(
       content,
       scope,
-      (states, style) => IconButton(
-        statesController: states,
-        style: style,
+      (size) => Button.icon(
+        size: size,
         focusNode: row.recoveryFocus,
-        tooltip: _operationText(
+        label: _operationText(
           scope,
           content?.operationTooltip ?? content?.removeLabel,
           action is skir.EditorAction_localWrapper &&
@@ -642,7 +639,6 @@ extension _CollectionFocusCallers on PortablePresentationNodeRenderer {
           const Icon(Icons.delete_outline),
         ),
       ),
-      tooltip: false,
     ),
   );
 

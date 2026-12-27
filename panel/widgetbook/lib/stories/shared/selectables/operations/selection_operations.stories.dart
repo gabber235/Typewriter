@@ -23,7 +23,7 @@ enum OperationOutcome {
 /// and failure messages are the production ones.
 @widgetbook.UseCase(
   name: "Selection buttons",
-  type: OperationButton,
+  type: Button,
   path: "Inspector/Actions",
 )
 Widget selectionOperationsUseCase(BuildContext context) {

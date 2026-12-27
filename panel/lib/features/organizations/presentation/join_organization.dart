@@ -73,9 +73,11 @@ class _JoinOrganization extends HookConsumerWidget {
                     ),
                   ),
                   SizedBox(width: context.spacing.space3),
-                  LoadingButton.filled(
+                  Button(
+                    label: "Join",
+                    strength: ButtonStrength.solid,
+                    busyLabel: "Joining",
                     onPressed: hasReachedLimit ? null : submitJoinRequest,
-                    child: const Text("Join"),
                   ),
                 ],
               ),
@@ -250,13 +252,11 @@ class _PendingJoinRequestTile extends StatelessWidget {
               children: [
                 CountdownBadge(endDate: request.expiresAt, onExpired: onExpire),
                 SizedBox(width: context.spacing.space2),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 20),
+                Button.icon(
+                  label: "Cancel request",
+                  icon: const Icon(Icons.close),
+                  color: context.colors.danger,
                   onPressed: onCancel,
-                  tooltip: "Cancel request",
-                  style: IconButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                  ),
                 ),
               ],
             ),

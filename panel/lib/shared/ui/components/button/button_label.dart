@@ -28,22 +28,30 @@ class ButtonLabel extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final shown = useState(text);
-    useEffect(() {
-      if (shown.value == text) return null;
-      if (still) {
-        shown.value = text;
-        return null;
-      }
-      final typing = Timer.periodic(_stroke, (timer) {
-        final now = shown.value;
-        shown.value = text.startsWith(now)
-            ? text.substring(0, now.length + 1)
-            : now.substring(0, now.length - 1);
-        if (shown.value == text) timer.cancel();
-      });
-      return typing.cancel;
-    }, [text]);
+    // An animation and not a timer, so it stops with everything else that moves.
+    final typing = useAnimationController();
+    final before = useRef(text);
+    final target = useRef(text);
+    String shown() {
+      final (old, now) = (before.value, target.value);
+      final same = _sharedStart(old, now);
+      final erased = old.length - same;
+      final step = (typing.value * (erased + now.length - same)).floor();
+      return typing.isCompleted || old == now
+          ? now
+          : step <= erased
+          ? old.substring(0, old.length - step)
+          : now.substring(0, same + step - erased);
+    }
+
+    if (target.value != text) {
+      before.value = shown();
+      target.value = text;
+      final same = _sharedStart(before.value, text);
+      typing.duration =
+          _stroke * (before.value.length + text.length - 2 * same);
+      still ? typing.value = 1 : typing.forward(from: 0);
+    }
 
     final needed = _measure(context);
     final move = useAnimationController(
@@ -77,17 +85,18 @@ class ButtonLabel extends HookWidget {
     }
 
     return AnimatedBuilder(
-      animation: Listenable.merge([move, wave.listenable]),
+      animation: Listenable.merge([typing, move, wave.listenable]),
       builder: (context, _) {
+        final now = shown();
         // At rest the label is plain text, which may be cut short to fit.
         final plain = Text(
-          shown.value,
+          now,
           style: style,
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,
         );
-        if (move.isCompleted && shown.value == text && wave.rests) {
+        if (move.isCompleted && now == text && wave.rests) {
           return plain;
         }
         return SizedBox(
@@ -102,8 +111,7 @@ class ButtonLabel extends HookWidget {
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final (index, character)
-                          in shown.value.characters.indexed)
+                      for (final (index, character) in now.characters.indexed)
                         letter(index, character),
                     ],
                   ),
@@ -127,4 +135,12 @@ class ButtonLabel extends HookWidget {
     painter.dispose();
     return size;
   }
+}
+
+int _sharedStart(String one, String other) {
+  var same = 0;
+  while (same < min(one.length, other.length) && one[same] == other[same]) {
+    same++;
+  }
+  return same;
 }

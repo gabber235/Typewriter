@@ -97,18 +97,12 @@ class _PickerButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    style: TextButton.styleFrom(
-      minimumSize: const Size(0, 36),
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-      backgroundColor: selected
-          ? Theme.of(context).colorScheme.primaryContainer
-          : null,
-    ),
+  Widget build(BuildContext context) => Button(
+    label: label,
+    trailing: const Icones(MaterialSymbols.arrow_drop_down_rounded),
+    strength: ButtonStrength.plain,
+    selected: selected,
     onPressed: onPressed,
-    iconAlignment: IconAlignment.end,
-    icon: const Icones(MaterialSymbols.arrow_drop_down_rounded, size: 16),
-    label: Text(label, overflow: TextOverflow.ellipsis),
   );
 }
 
@@ -124,11 +118,6 @@ class _StepButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    constraints: const BoxConstraints.tightFor(width: 32, height: 36),
-    padding: EdgeInsets.zero,
-    onPressed: onPressed,
-    icon: Icones(icon, size: 18),
-  );
+  Widget build(BuildContext context) =>
+      Button.icon(label: tooltip, icon: Icones(icon), onPressed: onPressed);
 }

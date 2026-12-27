@@ -187,7 +187,7 @@ class ResourceSurface extends HookConsumerWidget {
                         child: Button(
                           label: creation.label,
                           busyLabel: "Creating",
-                          icon: Icons.add_rounded,
+                          icon: const Icon(Icons.add_rounded),
                           strength: ButtonStrength.solid,
                           size: ButtonSize.large,
                           command: ItemCommands.create,
@@ -393,14 +393,14 @@ class ResourceHeading extends ConsumerWidget {
                 unavailable: issues?.unavailable ?? false,
               ),
               for (final creation in creations.skip(1))
-                FilledButton.tonalIcon(
+                Button(
+                  label: creation.label,
+                  icon: const Icon(Icons.add),
                   onPressed: () => ref.createSelectedResource(
                     context: context,
                     type: creation.type,
                     owner: creation.owner,
                   ),
-                  icon: const Icon(Icons.add),
-                  label: Text(creation.label),
                 ),
             ],
           ),

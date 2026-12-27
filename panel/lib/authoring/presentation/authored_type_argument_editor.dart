@@ -113,11 +113,12 @@ final class _AuthoredTypeArgumentEditorState
               SizedBox(height: context.spacing.space2),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: FilledButton(
+                child: Button(
+                  label: _working ? "Checking" : "Review type change",
+                  strength: ButtonStrength.solid,
                   onPressed: _working || !widget.enabled
                       ? null
                       : () => _preview(_selection),
-                  child: Text(_working ? "Checking" : "Review type change"),
                 ),
               ),
             ],
@@ -140,23 +141,20 @@ final class _AuthoredTypeArgumentEditorState
         children: [
           SizedBox(width: 120, child: Text(parameter.name)),
           Expanded(
-            child: OutlinedButton(
+            child: Button(
+              label: chosen == null
+                  ? "Choose a type"
+                  : widget.catalog.typeUseName(chosen),
+              trailing: const Icon(Icons.arrow_drop_down),
               onPressed: _working || !widget.enabled
                   ? null
                   : () => _choose(index, parameter.name),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  chosen == null
-                      ? "Choose a type"
-                      : widget.catalog.typeUseName(chosen),
-                ),
-              ),
             ),
           ),
           if (chosen != null)
-            IconButton(
-              tooltip: "Clear ${parameter.name}",
+            Button.icon(
+              label: "Clear ${parameter.name}",
+              icon: const Icon(Icons.close),
               onPressed: _working || !widget.enabled
                   ? null
                   : () => setState(() {
@@ -166,7 +164,6 @@ final class _AuthoredTypeArgumentEditorState
                       );
                       _error = null;
                     }),
-              icon: const Icon(Icons.close),
             ),
         ],
       ),
@@ -277,13 +274,15 @@ final class _TypeRepairReview extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(
+        Button(
+          label: "Cancel",
+          strength: ButtonStrength.plain,
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text("Cancel"),
         ),
-        FilledButton(
+        Button(
+          label: "Apply type change",
+          strength: ButtonStrength.solid,
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text("Apply type change"),
         ),
       ],
     );

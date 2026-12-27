@@ -170,7 +170,9 @@ void main() {
       Tristate.isTrue,
     );
     expect(panel.resources.selected, [first.bookId]);
-    await panel.activateWithScreenReader("Delete");
+    // The inspector and the action row both offer it.
+    tester.semantics.tap(find.semantics.byLabel("Delete").first);
+    await panel.settle();
     await panel.dialog.choose("Delete", message: question);
     expect(panel.resources.showing("First"), isFalse);
     expect(panel.resources.showing("Second"), isTrue);

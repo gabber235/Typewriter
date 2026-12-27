@@ -64,7 +64,7 @@ class _Buttons extends StatelessWidget {
                   label: "Publish",
                   busyLabel: "Publishing",
                   doneLabel: "Published",
-                  icon: Icons.rocket_launch_rounded,
+                  icon: const Icon(Icons.rocket_launch_rounded),
                   strength: ButtonStrength.solid,
                   size: size,
                   onPressed: onPressed,
@@ -72,7 +72,7 @@ class _Buttons extends StatelessWidget {
                 Button(
                   label: "New book",
                   busyLabel: "Creating",
-                  icon: Icons.add_rounded,
+                  icon: const Icon(Icons.add_rounded),
                   size: size,
                   command: ItemCommands.create,
                   onPressed: onPressed,
@@ -96,7 +96,7 @@ class _Buttons extends StatelessWidget {
                 ])
                   Button.icon(
                     label: label,
-                    icon: icon,
+                    icon: Icon(icon),
                     size: size,
                     onPressed: onPressed,
                   ),
@@ -121,7 +121,7 @@ class _Buttons extends StatelessWidget {
                 ])
                   Button(
                     label: label,
-                    icon: icon,
+                    icon: Icon(icon),
                     color: color,
                     strength: strength,
                     onPressed: onPressed,
@@ -197,7 +197,7 @@ class _Dialog extends StatelessWidget {
                 Button(
                   label: "Delete book",
                   busyLabel: "Deleting",
-                  icon: Icons.delete_rounded,
+                  icon: const Icon(Icons.delete_rounded),
                   color: context.colors.danger,
                   strength: ButtonStrength.solid,
                   onPressed: onPressed,

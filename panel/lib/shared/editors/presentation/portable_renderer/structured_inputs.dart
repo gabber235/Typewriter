@@ -78,93 +78,96 @@ extension _PortableStructuredInputRendering
               variant: null,
               tooltip: control.content?.operationTooltip,
             ),
-            (context, states, buttonStyle, style) => _entryComposition(
-              leading: _entryLeading(
+            (context, look) {
+              final style = _controlStyle(
                 context,
-                control.control,
-                control.inputContent,
                 childScope,
-                style,
-                null,
-              ),
-              trailing: _entrySuffix(control.inputContent, childScope),
-              child: choices.length >= 2 && choices.length <= 3
-                  ? _controlSurface(
-                      style,
-                      SlidingChoiceControl<int>(
-                        key: ValueKey("${node.nodeId}.type"),
-                        selected: selectedIndex < 0 ? null : selectedIndex,
-                        enabled: enabled,
-                        padding: style.padding,
-                        backgroundColor: style.decoration.fillColor,
-                        children: {
-                          for (final (index, candidate) in choices.indexed)
-                            index: Text(
-                              choiceLabel(candidate),
-                              style: style.valueStyle,
-                            ),
-                        },
-                        onSelected: (index) async {
-                          if (index != null) await choose(choices[index]);
-                        },
-                      ),
-                    )
-                  : OutlinedButton.icon(
-                      key: ValueKey("${node.nodeId}.type"),
-                      statesController: states,
-                      style:
-                          _operationButtonStyle(control.content)
-                              ?.merge(buttonStyle) ??
-                          buttonStyle,
-                      icon: _operationGlyph(
-                        control.content?.chooseIcon,
-                        childScope,
-                        const Icon(Icons.category_outlined),
-                      ),
-                      label: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(
-                          selected == null
-                              ? _entryPlaceholder(
-                                      control.inputContent,
-                                      childScope,
-                                    ) ??
-                                    _operationText(
-                                      childScope,
-                                      control.content?.chooseLabel,
-                                      "Choose a type",
-                                    )
-                              : choiceLabel(selected),
+                control.inputAppearance,
+              );
+              return _entryComposition(
+                leading: _entryLeading(
+                  context,
+                  control.control,
+                  control.inputContent,
+                  childScope,
+                  style,
+                  null,
+                ),
+                trailing: _entrySuffix(control.inputContent, childScope),
+                child: choices.length >= 2 && choices.length <= 3
+                    ? _controlSurface(
+                        style,
+                        SlidingChoiceControl<int>(
+                          key: ValueKey("${node.nodeId}.type"),
+                          selected: selectedIndex < 0 ? null : selectedIndex,
+                          enabled: enabled,
+                          padding: style.padding,
+                          backgroundColor: style.decoration.fillColor,
+                          children: {
+                            for (final (index, candidate) in choices.indexed)
+                              index: Text(
+                                choiceLabel(candidate),
+                                style: style.valueStyle,
+                              ),
+                          },
+                          onSelected: (index) async {
+                            if (index != null) await choose(choices[index]);
+                          },
                         ),
+                      )
+                    : Button(
+                        key: ValueKey("${node.nodeId}.type"),
+                        label: selected == null
+                            ? _entryPlaceholder(
+                                    control.inputContent,
+                                    childScope,
+                                  ) ??
+                                  _operationText(
+                                    childScope,
+                                    control.content?.chooseLabel,
+                                    "Choose a type",
+                                  )
+                            : choiceLabel(selected),
+                        tooltip: look.tooltip,
+                        icon: _operationGlyph(
+                          control.content?.chooseIcon,
+                          childScope,
+                          const Icon(Icons.category_outlined),
+                        ),
+                        trailing: const Icon(Icons.arrow_drop_down),
+                        size: _operationSize(control.content) ?? look.size,
+                        states: look.states,
+                        onPressed: enabled
+                            ? () async {
+                                final chosen = await showTypeSearch(
+                                  context,
+                                  searchHint: _operationText(
+                                    childScope,
+                                    control.searchHint,
+                                    "Search value types",
+                                  ),
+                                  candidates: choices,
+                                  id: (candidate) =>
+                                      choices.indexOf(candidate).toString(),
+                                  label: choiceLabel,
+                                  display: (candidate) =>
+                                      switch (candidate.concreteType) {
+                                        skir.TypeUse_namedWrapper(
+                                          :final value,
+                                        ) =>
+                                          childScope.catalog?.typeDisplay(
+                                            value.definition,
+                                          ),
+                                        _ => null,
+                                      },
+                                );
+                                if (chosen == null || !context.mounted) return;
+                                await choose(chosen);
+                              }
+                            : null,
                       ),
-                      onPressed: enabled
-                          ? () async {
-                              final chosen = await showTypeSearch(
-                                context,
-                                searchHint: _operationText(
-                                  childScope,
-                                  control.searchHint,
-                                  "Search value types",
-                                ),
-                                candidates: choices,
-                                id: (candidate) =>
-                                    choices.indexOf(candidate).toString(),
-                                label: choiceLabel,
-                                display: (candidate) =>
-                                    switch (candidate.concreteType) {
-                                      skir.TypeUse_namedWrapper(:final value) =>
-                                        childScope.catalog?.typeDisplay(
-                                          value.definition,
-                                        ),
-                                      _ => null,
-                                    },
-                              );
-                              if (chosen == null || !context.mounted) return;
-                              await choose(chosen);
-                            }
-                          : null,
-                    ),
-            ),
+              );
+            },
           ),
         ),
         if (nested != null)

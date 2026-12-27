@@ -133,7 +133,11 @@ void main() {
   testWidgets("a button with only an icon says its label", (tester) async {
     await show(
       tester,
-      Button.icon(label: "Refresh", icon: Icons.refresh, onPressed: () {}),
+      Button.icon(
+        label: "Refresh",
+        icon: const Icon(Icons.refresh),
+        onPressed: () {},
+      ),
     );
 
     expect(find.text("Refresh"), findsNothing);
@@ -196,5 +200,157 @@ void main() {
     await panel.press(LogicalKeyboardKey.tab);
 
     expect(find.byType(Button), ring);
+  });
+
+  testWidgets("a button waits quietly for the dialog it opened", (
+    tester,
+  ) async {
+    final work = Completer<void>();
+    await show(
+      tester,
+      Builder(
+        builder: (context) => Button(
+          label: "Remove",
+          busyLabel: "Removing",
+          onPressed: () async {
+            await showDialog<void>(
+              context: context,
+              builder: (context) => Button(
+                label: "Sure",
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            );
+            await work.future;
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.text("Remove"));
+    await wait(tester, const Duration(milliseconds: 600));
+    expect(find.text("Remove"), findsOneWidget);
+
+    await tester.tap(find.text("Sure"));
+    await wait(tester, const Duration(milliseconds: 900));
+    expect(find.bySemanticsLabel("Removing, in progress"), findsOneWidget);
+    work.complete();
+    await wait(tester, const Duration(seconds: 1));
+  });
+
+  testWidgets("a controller presses the button from somewhere else", (
+    tester,
+  ) async {
+    var runs = 0;
+    final answer = Completer<void>();
+    final controller = ButtonController();
+    addTearDown(controller.dispose);
+    await show(
+      tester,
+      Button(
+        label: "Connect",
+        controller: controller,
+        onPressed: () {
+          runs++;
+          return answer.future;
+        },
+      ),
+    );
+
+    controller
+      ..press()
+      ..press();
+    await wait(tester, const Duration(milliseconds: 300));
+    expect(runs, 1);
+    expect(controller.running, isTrue);
+    answer.complete();
+    await wait(tester, const Duration(milliseconds: 300));
+    expect(controller.running, isFalse);
+  });
+
+  testWidgets("work that began elsewhere keeps a button busy", (tester) async {
+    var runs = 0;
+    final working = ValueNotifier(false);
+    addTearDown(working.dispose);
+    await show(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: working,
+        builder: (_, working, _) =>
+            Button(label: "Retry", working: working, onPressed: () => runs++),
+      ),
+    );
+    working.value = true;
+    await wait(tester, const Duration(milliseconds: 300));
+
+    expect(find.bySemanticsLabel("Retry, in progress"), findsOneWidget);
+    await tester.tap(find.byType(Button));
+    await wait(tester, const Duration(milliseconds: 300));
+    expect(runs, 0);
+  });
+
+  testWidgets("a button that is switched on says so", (tester) async {
+    await show(
+      tester,
+      Button.icon(
+        label: "Follow",
+        icon: const Icon(Icons.link),
+        selected: true,
+        onPressed: () {},
+      ),
+    );
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel("Follow")),
+      isSemantics(isButton: true, isSelected: true),
+    );
+  });
+
+  testWidgets("a button grows with the text a person enlarges", (tester) async {
+    Future<(double, double)> at(double scale) async {
+      await show(
+        tester,
+        MediaQuery(
+          data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+          child: Button(
+            label: "Publish",
+            icon: const Icon(Icons.add),
+            onPressed: () {},
+          ),
+        ),
+      );
+      return (
+        tester.getSize(find.byType(Button)).height,
+        tester.getSize(find.byType(Icon)).height,
+      );
+    }
+
+    final (height, icon) = await at(1);
+    final (largeHeight, largeIcon) = await at(2);
+
+    expect(largeHeight, greaterThan(height * 1.3));
+    expect(largeIcon, greaterThan(icon * 1.3));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets("a button short of room cuts its label and keeps its key", (
+    tester,
+  ) async {
+    final panel = await show(
+      tester,
+      SizedBox(
+        width: 150,
+        child: Button(
+          label: "Create this with a long label",
+          icon: const Icon(Icons.add),
+          command: ItemCommands.create,
+          onPressed: () {},
+        ),
+      ),
+    );
+
+    expect(panel.shows("N"), isTrue);
+    expect(
+      tester.getRect(find.text("N")).right,
+      lessThan(tester.getRect(find.byType(Button)).right),
+    );
   });
 }

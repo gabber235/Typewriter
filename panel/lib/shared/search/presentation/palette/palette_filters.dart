@@ -162,28 +162,24 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return MergeSemantics(
-      child: Semantics(
-        selected: pressed,
-        child: Tooltip(
-          message: tooltip,
-          child: TextButton(
-            style: TextButton.styleFrom(
-              backgroundColor: pressed
-                  ? colors.infoContainer
-                  : filled
-                  ? colors.contentSecondary.withValues(alpha: 0.09)
-                  : null,
-              foregroundColor: pressed
-                  ? colors.contentInfo.readableOn(colors.infoContainer)
-                  : colors.contentPrimary,
-              minimumSize: const Size(0, 30),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: _padding),
-            ),
-            onPressed: onPressed,
-            child: child,
-          ),
+    return Pressable(
+      tooltip: tooltip,
+      selected: pressed,
+      radius: 8,
+      fill: pressed
+          ? colors.infoContainer
+          : filled
+          ? colors.contentSecondary.withValues(alpha: 0.09)
+          : null,
+      color: pressed
+          ? colors.contentInfo.readableOn(colors.infoContainer)
+          : null,
+      onPressed: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _padding),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 30),
+          child: Align(widthFactor: 1, heightFactor: 1, child: child),
         ),
       ),
     );

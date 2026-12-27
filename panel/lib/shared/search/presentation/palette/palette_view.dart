@@ -84,13 +84,9 @@ class PaletteQueryBar extends StatelessWidget {
           const SizedBox(width: 6),
           if (request.onBack case final onBack?)
             PaletteTraversal._button(
-              BackButton(
-                style: IconButton.styleFrom(
-                  iconSize: 18,
-                  fixedSize: const Size.square(32),
-                  minimumSize: Size.zero,
-                  padding: EdgeInsets.zero,
-                ),
+              Button.icon(
+                label: "Back",
+                icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () {
                   session.end(session.step);
                   onBack();
@@ -129,14 +125,7 @@ class PaletteQueryBar extends StatelessWidget {
 
   Widget _button(String tooltip, IconData icon, VoidCallback onPressed) =>
       PaletteTraversal._button(
-        IconButton(
-          tooltip: tooltip,
-          onPressed: onPressed,
-          iconSize: 18,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-          icon: Icon(icon),
-        ),
+        Button.icon(label: tooltip, icon: Icon(icon), onPressed: onPressed),
       );
 
   Widget _field(BuildContext context) {

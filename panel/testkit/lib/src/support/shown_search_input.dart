@@ -253,9 +253,10 @@ final class SearchInputScenario {
                       ? ProjectingHost(host, resources: namedResourceProjection)
                       : host,
                 ),
-                TextButton(
+                Button(
+                  label: "Following field",
+                  strength: ButtonStrength.plain,
                   onPressed: () {},
-                  child: const Text("Following field"),
                 ),
               ],
             ),

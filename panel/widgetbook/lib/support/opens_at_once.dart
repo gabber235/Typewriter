@@ -23,9 +23,10 @@ class _OpensAtOnceState extends State<OpensAtOnce> {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: FilledButton(
+    child: Button(
+      label: widget.label,
+      strength: ButtonStrength.solid,
       onPressed: () => widget.open(context),
-      child: Text(widget.label),
     ),
   );
 }

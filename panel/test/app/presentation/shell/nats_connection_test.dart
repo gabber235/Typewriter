@@ -209,21 +209,21 @@ void main() {
     // Two presses before the panel could react count once.
     await tester.tapAt(button);
     await tester.tapAt(button);
-    await tester.pump();
-    expect(panel.says("Loading"), isTrue);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(panel.says("Connecting, in progress"), isTrue);
     expect(panel.shows("Server unavailable"), isTrue);
     final retried = nats.connection;
     expect(retried, isNot(same(failed)));
 
     await tester.pump(const Duration(milliseconds: 200));
-    expect(panel.says("Loading"), isTrue);
+    expect(panel.says("Connecting, in progress"), isTrue);
     await tester.tapAt(button);
     await tester.pump();
     expect(nats.connection, same(retried));
 
     retried.setConnectionState(const NatsFailed(_dropped));
     await panel.settle();
-    expect(panel.says("Loading"), isFalse);
+    expect(panel.says("Connecting, in progress"), isFalse);
     nats.openIn(const NatsConnected());
     await panel.tapOn(panel.labeled("Retry"));
     expect(nats.connection, isNot(same(retried)));

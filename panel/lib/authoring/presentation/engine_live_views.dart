@@ -97,15 +97,15 @@ class PickFollowControl extends HookConsumerWidget {
       final target = ref.read(chosenTargetProvider(scope));
       if (target?.session == pick.player) onPick(pick.event);
     });
-    return OutlinedButton.icon(
-      onPressed: follow.act,
+    return Button(
+      label: follow.label,
       icon: Icon(switch (follow.status) {
         PlayerFollowStatus.idle => Icons.add_link,
         PlayerFollowStatus.invited => Icons.hourglass_empty,
         PlayerFollowStatus.following => Icons.link,
         PlayerFollowStatus.denied => Icons.link_off,
-      }, size: 18),
-      label: Text(follow.label),
+      }),
+      onPressed: follow.act,
     );
   }
 }

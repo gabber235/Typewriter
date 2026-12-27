@@ -264,7 +264,7 @@ class _RenderActionRowLayout extends RenderBox
   }
 }
 
-class _ActionShortcutButton extends HookConsumerWidget {
+class _ActionShortcutButton extends ConsumerWidget {
   const _ActionShortcutButton({
     required this.action,
     this.quiet = false,
@@ -278,88 +278,54 @@ class _ActionShortcutButton extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = useLoadingButtonController();
-    useListenable(controller);
-    useEffect(() {
-      final invoke = action.pressInvoke;
-      controller.bind(
-        onPressed: invoke == null ? null : () => invoke(ref),
-        onError: (error) {
-          if (!context.mounted) return;
-          if (ScaffoldMessenger.maybeOf(context) != null) {
-            showErrorSnackBar(context, error);
-          }
-        },
+    final color = quiet ? context.colors.contentSecondary : null;
+    if (action.pressInvoke case final invoke?) {
+      return Button(
+        label: action.shownLabel,
+        tooltip: action.shownDescription,
+        icon: action.icon,
+        command: action.command,
+        strength: ButtonStrength.plain,
+        size: ButtonSize.small,
+        color: color,
+        onPressed: () => invoke(ref),
       );
-      return null;
-    }, [controller, action]);
-    final loading = controller.isLoading;
-    final hasInvoke = action.pressInvoke != null && !loading;
-    final color = quiet
-        ? context.colors.contentSecondary
-        : Theme.of(context).colorScheme.onSurface;
-    final content = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: context.spacing.space2,
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        if (loading)
-          const SizedBox.square(
-            dimension: 12,
-            child: CircularProgressIndicator(
-              semanticsLabel: "Loading",
-              strokeWidth: 2,
-            ),
-          )
-        else if (action.icon != null)
-          action.icon!,
-        Flexible(
-          child: Text(action.shownLabel, overflow: TextOverflow.ellipsis),
-        ),
-        CommandKeysDisplay(
-          action.command,
-          style: quiet
-              ? KeyStyle.outline(
-                  foregroundColor: color,
-                  borderColor: color.withValues(alpha: 0.45),
-                )
-              : const KeyStyle.solid(),
-        ),
-      ],
-    );
-
-    final pill = AnimatedOpacity(
-      duration: 150.ms,
-      opacity: loading ? 0.7 : 1.0,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: DefaultTextStyle(
-          style: Theme.of(context).textTheme.labelMedium!
-              .copyWith(color: color),
-          child: IconTheme(
-            data: IconThemeData(size: 12, color: color),
-            child: content,
-          ),
-        ),
-      ),
-    );
-
-    if (!hasInvoke) {
-      return Tooltip(message: action.shownDescription, child: pill);
     }
 
-    return Material(
-      shape: const StadiumBorder(),
-      child: Tooltip(
-        message: action.shownDescription,
-        child: Semantics(
-          button: true,
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: controller.handlePress,
-            child: pill,
-          ),
+    // Only its key does it, so there is nothing to press.
+    final content = color ?? context.colors.contentPrimary;
+    return Tooltip(
+      message: action.shownDescription,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: ButtonSize.small.side),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.space2,
+          children: [
+            if (action.icon case final icon?)
+              IconTheme(
+                data: IconThemeData(
+                  size: ButtonSize.small.icon,
+                  color: content,
+                ),
+                child: icon,
+              ),
+            Flexible(
+              child: Text(
+                action.shownLabel,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium!
+                    .copyWith(color: content),
+              ),
+            ),
+            CommandKeysDisplay(
+              action.command,
+              style: KeyStyle.outline(
+                foregroundColor: content,
+                borderColor: content.withValues(alpha: 0.35),
+              ),
+            ),
+          ],
         ),
       ),
     );

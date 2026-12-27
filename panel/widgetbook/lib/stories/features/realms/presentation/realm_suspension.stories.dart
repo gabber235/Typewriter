@@ -38,9 +38,10 @@ Widget realmSuspensionBarrierUseCase(BuildContext context) {
           onRetry: retry ? () {} : null,
           child: Card(
             child: Center(
-              child: FilledButton(
+              child: Button(
+                label: "Edit dialogue",
+                strength: ButtonStrength.solid,
                 onPressed: () {},
-                child: const Text("Edit dialogue"),
               ),
             ),
           ),

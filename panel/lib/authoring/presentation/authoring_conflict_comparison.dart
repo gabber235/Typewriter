@@ -87,15 +87,17 @@ final class AuthoringConflictComparison extends HookWidget {
         Wrap(
           spacing: context.spacing.space2,
           children: [
-            TextButton(
+            Button(
+              label: "Use saved",
+              strength: ButtonStrength.plain,
               onPressed: enabled ? () => resolve(onUseSaved) : null,
-              child: const Text("Use saved"),
             ),
-            FilledButton(
+            Button(
+              label: "Keep mine",
+              strength: ButtonStrength.solid,
               onPressed: !enabled || onKeepMine == null
                   ? null
                   : () => resolve(onKeepMine!),
-              child: const Text("Keep mine"),
             ),
           ],
         ),

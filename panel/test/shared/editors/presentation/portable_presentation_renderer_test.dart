@@ -38,13 +38,7 @@ void main() {
       expect(find.text("Prefix insertion"), findsOneWidget);
       expect(find.text("Coordinates"), findsOneWidget);
       expect(find.tooltip("Add item"), findsOneWidget);
-      expect(
-        tester
-            .getSemantics(find.widgetWithText(FilledButton, "Prefix insertion"))
-            .getSemanticsData()
-            .hasAction(SemanticsAction.tap),
-        isTrue,
-      );
+      expect(semanticsButton("Prefix insertion").isTappable, isTrue);
       semantics.dispose();
       await tester.tap(find.text("Prefix insertion"));
       await tester.pumpAndSettle();
@@ -90,6 +84,8 @@ void main() {
       expect(compact.width, lessThan(comfortable.width));
       expect(tester.takeException(), isNull);
     },
+    // Touch gives both the room of a finger.
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 
   testWidgets(
@@ -141,6 +137,8 @@ void main() {
       expect(submitted.intents, hasLength(1));
       expect(submitted.intents.single, isA<skir.EditIntent_insertWrapper>());
     },
+    // Touch gives both the room of a finger.
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 
   testWidgets(
@@ -2045,7 +2043,7 @@ void main() {
     expect(find.tooltip("Add entry"), findsOneWidget);
     expect(
       find.byWidgetPredicate(
-        (widget) => widget is IconButton && widget.tooltip == "Add entry",
+        (widget) => widget is Button && widget.label == "Add entry",
       ),
       findsOneWidget,
     );

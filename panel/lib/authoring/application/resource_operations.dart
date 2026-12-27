@@ -313,10 +313,12 @@ final class ResourceOpenOperation extends ShortcutableOperation {
   Widget inspectorButton(List<Selectable> selection) => Consumer(
     builder: (context, ref, _) => Tooltip(
       message: description,
-      child: TextButton.icon(
+      child: Button(
+        label: name,
+        icon: const Icon(Icons.open_in_new),
+        strength: ButtonStrength.plain,
+        size: ButtonSize.small,
         onPressed: () => executeOn(ref),
-        icon: const Icon(Icons.open_in_new, size: 16),
-        label: Text(name),
       ),
     ),
   );

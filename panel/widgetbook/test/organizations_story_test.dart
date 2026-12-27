@@ -50,7 +50,7 @@ void main() {
       knobs: {"Open in": "Organization page", "Open": "false"},
     );
 
-    await tester.tap(panel.labeled("Search"));
+    await tester.tap(panel.labeled("Search").first);
     await tester.runStory();
 
     await tester.enterText(find.byType(EditableText).last, "westeros");

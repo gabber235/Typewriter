@@ -43,9 +43,10 @@ void main() {
     Widget list(String name) => Expanded(
       child: ListView.builder(
         itemCount: 80,
-        itemBuilder: (context, index) => TextButton(
+        itemBuilder: (context, index) => Button(
+          label: "$name $index",
+          strength: ButtonStrength.plain,
           onPressed: () => pressed.add("$name $index"),
-          child: Text("$name $index"),
         ),
       ),
     );

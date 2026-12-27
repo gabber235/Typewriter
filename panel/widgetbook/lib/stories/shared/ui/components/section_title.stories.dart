@@ -36,18 +36,16 @@ Widget sectionTitleUseCase(BuildContext context) {
                     ? "Join an organization with the code that one of its "
                           "administrators sent you"
                     : "Join with a code",
-                child: FilledButton(
+                child: Button(
+                  label: "Join organization",
+                  strength: ButtonStrength.solid,
                   onPressed: () {},
-                  child: const Text("Join organization"),
                 ),
               ),
               const LabeledDivider(),
               _Section(
                 title: "Start your own",
-                child: OutlinedButton(
-                  onPressed: () {},
-                  child: const Text("Create organization"),
-                ),
+                child: Button(label: "Create organization", onPressed: () {}),
               ),
             ],
           ),

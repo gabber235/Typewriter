@@ -345,22 +345,18 @@ class PortablePresentationChrome extends HookWidget {
                   excludeFromSemantics: true,
                   child: Semantics(
                     label: label,
-                    child: IconButton(
+                    child: Pressable(
                       focusNode: focus,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(20),
-                        maximumSize: const Size.square(20),
-                        fixedSize: const Size.square(20),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.standard,
-                        padding: const EdgeInsets.all(2),
-                      ),
+                      radius: 6,
                       onPressed: () =>
                           tooltip.currentState?.ensureTooltipVisible(),
-                      icon: Icon(
-                        icon,
-                        size: 16,
-                        color: severity?.color(context),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          icon,
+                          size: 16,
+                          color: severity?.color(context),
+                        ),
                       ),
                     ),
                   ),

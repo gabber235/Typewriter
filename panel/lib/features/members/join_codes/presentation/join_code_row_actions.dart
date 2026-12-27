@@ -21,14 +21,11 @@ class JoinCodeRowActions extends HookConsumerWidget {
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-      child: IconButton(
-        icon: Icon(
-          Icons.link_off,
-          size: 20,
-          color: context.colors.contentDanger,
-        ),
+      child: Button.icon(
+        label: "Revoke join code",
+        icon: const Icon(Icons.link_off),
+        color: context.colors.danger,
         onPressed: () => _confirmRevokeCode(context, ref, isRevoking),
-        tooltip: "Revoke join code",
       ),
     );
   }

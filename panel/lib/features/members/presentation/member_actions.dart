@@ -25,7 +25,6 @@ class BulkMemberActions extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void onClearSelection() => onUnselect(selectedIds);
-    final theme = Theme.of(context);
     final bulkRoles = useState<List<skir.OrganizationRole>>([]);
     final isApplying = useState(false);
 
@@ -99,21 +98,17 @@ class BulkMemberActions extends HookConsumerWidget {
           if (context.isMobile) roleDropdown else Flexible(child: roleDropdown),
 
           if (bulkRoles.value.isNotEmpty)
-            FilledButton.icon(
+            Button(
+              label: "Apply",
+              icon: const Icon(Icons.check),
+              strength: ButtonStrength.solid,
               onPressed: isApplying.value ? null : applyRoles,
-              icon: const Icon(Icons.check, size: 18),
-              label: const Text("Apply"),
             ),
-          OutlinedButton.icon(
+          Button(
+            label: "Remove",
+            icon: const Icon(Icons.person_remove_outlined),
+            color: context.colors.danger,
             onPressed: onRemove,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colors.contentDanger,
-              side: BorderSide(
-                color: theme.colorScheme.error.withValues(alpha: 0.5),
-              ),
-            ),
-            icon: const Icon(Icons.person_remove_outlined, size: 18),
-            label: const Text("Remove"),
           ),
         ],
       ),

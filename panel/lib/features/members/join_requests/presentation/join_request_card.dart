@@ -208,24 +208,18 @@ class JoinRequestCard extends HookConsumerWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            LoadingButton.outlined(
+            Button(
+              label: "Decline",
+              color: context.colors.danger,
               onPressed: () => _confirmDeclineRequest(context, ref),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: theme.colors.contentDanger,
-                side: BorderSide(
-                  color: theme.colorScheme.error.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Text("Decline"),
             ),
             SizedBox(width: context.spacing.space2),
-            LoadingButton.filled(
+            Button(
+              label: expansibleController.isExpanded ? "Cancel" : "Accept",
+              strength: ButtonStrength.solid,
               onPressed: () {
                 expansibleController.toggle();
               },
-              child: Text(
-                expansibleController.isExpanded ? "Cancel" : "Accept",
-              ),
             ),
           ],
         ),

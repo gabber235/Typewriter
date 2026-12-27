@@ -50,9 +50,10 @@ final class RealmEditingReview extends HookWidget {
               ),
               onResolved: onResolved,
             ),
-          TextButton(
+          Button(
+            label: "Refresh review",
+            strength: ButtonStrength.plain,
             onPressed: () => workspace.refreshConflictReview(id),
-            child: const Text("Refresh review"),
           ),
         ],
       );

@@ -20,22 +20,27 @@ final class ApplyControls extends HookWidget {
           spacing: context.spacing.space2,
           children: [
             if (state.canDiscard)
-              TextButton(
+              Button(
+                label: state.hasLaterEdits ? "Discard later edits" : "Discard",
+                strength: ButtonStrength.plain,
                 onPressed: control.discard,
-                child: Text(
-                  state.hasLaterEdits ? "Discard later edits" : "Discard",
-                ),
               ),
             if (state.canRetry)
-              TextButton(onPressed: control.retry, child: const Text("Retry")),
-            if (state.hasSubmittedWork)
-              TextButton(
-                onPressed: control.refresh,
-                child: const Text("Refresh"),
+              Button(
+                label: "Retry",
+                strength: ButtonStrength.plain,
+                onPressed: control.retry,
               ),
-            FilledButton(
+            if (state.hasSubmittedWork)
+              Button(
+                label: "Refresh",
+                strength: ButtonStrength.plain,
+                onPressed: control.refresh,
+              ),
+            Button(
+              label: "Apply",
+              strength: ButtonStrength.solid,
               onPressed: state.canApply ? control.apply : null,
-              child: const Text("Apply"),
             ),
           ],
         ),

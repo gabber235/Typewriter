@@ -49,14 +49,16 @@ class AnimatedSectionsStory extends HookWidget {
             children: [
               Row(
                 children: [
-                  TextButton(
+                  Button(
+                    label: "Add request",
+                    strength: ButtonStrength.plain,
                     onPressed: () =>
                         items.value = [...items.value, next.value++],
-                    child: const Text("Add request"),
                   ),
-                  TextButton(
+                  Button(
+                    label: "Clear",
+                    strength: ButtonStrength.plain,
                     onPressed: () => items.value = [],
-                    child: const Text("Clear"),
                   ),
                 ],
               ),
@@ -79,8 +81,8 @@ class AnimatedSectionsStory extends HookWidget {
                             identity: (item) => item,
                             itemBuilder: (context, item) => ListTile(
                               title: Text("Join request $item"),
-                              trailing: IconButton(
-                                tooltip: "Remove",
+                              trailing: Button.icon(
+                                label: "Remove",
                                 onPressed: () => items.value = items.value
                                     .where((value) => value != item)
                                     .toList(),

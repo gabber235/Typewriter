@@ -23,9 +23,10 @@ class _ActivityDetails extends StatelessWidget {
             child: SingleChildScrollView(child: review.content.body),
           ),
           actions: [
-            TextButton(
+            Button(
+              label: "Close",
+              strength: ButtonStrength.plain,
               onPressed: () => Navigator.pop(context),
-              child: const Text("Close"),
             ),
           ],
         ),
@@ -63,10 +64,10 @@ class _ActivityDetails extends StatelessWidget {
                   style: context.theme.textTheme.titleMedium,
                 ),
               ),
-              IconButton(
-                tooltip: "Close",
+              Button.icon(
+                label: "Close",
+                icon: const Icon(Icons.close),
                 onPressed: onClose,
-                icon: const Icon(Icons.close, size: 20),
               ),
             ],
           ),
@@ -105,44 +106,51 @@ class _ActivityDetails extends StatelessWidget {
                       ]),
                       actions: [
                         if (resource.canSave)
-                          TextButton.icon(
-                            icon: const Icon(Icons.save_outlined, size: 16),
+                          Button(
+                            label: "Save",
+                            icon: const Icon(Icons.save_outlined),
+                            strength: ButtonStrength.plain,
+                            size: ButtonSize.small,
                             onPressed: () => controller.save(resource.id),
-                            label: const Text("Save"),
                           ),
                         if (resource.canRetry)
-                          TextButton.icon(
-                            icon: const Icon(Icons.refresh, size: 16),
+                          Button(
+                            label: "Retry",
+                            icon: const Icon(Icons.refresh),
+                            strength: ButtonStrength.plain,
+                            size: ButtonSize.small,
                             onPressed: () => controller.retry(resource.id),
-                            label: const Text("Retry"),
                           ),
                         if (resource.destination ==
                             LocalWorkDestinationState.available)
-                          TextButton.icon(
-                            icon: const Icon(Icons.arrow_outward, size: 16),
+                          Button(
+                            label: "Open work",
+                            icon: const Icon(Icons.arrow_outward),
+                            strength: ButtonStrength.plain,
+                            size: ButtonSize.small,
                             onPressed: () async {
                               onClose();
                               await controller.open(resource.id);
                             },
-                            label: const Text("Open work"),
                           )
                         else if (resource.canReview &&
                             resource.destination ==
                                 LocalWorkDestinationState.unavailable)
-                          TextButton.icon(
-                            icon: const Icon(Icons.edit_outlined, size: 16),
+                          Button(
+                            label: "Review draft",
+                            icon: const Icon(Icons.edit_outlined),
+                            strength: ButtonStrength.plain,
+                            size: ButtonSize.small,
                             onPressed: () => _review(context, resource),
-                            label: const Text("Review draft"),
                           ),
                         if (resource.canDiscard)
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: context.colors.contentDanger,
-                            ),
+                          Button(
+                            label: "Discard",
+                            strength: ButtonStrength.plain,
+                            color: context.colors.danger,
                             onPressed: resource.canDiscard
                                 ? () => controller.discard(resource.id)
                                 : null,
-                            child: const Text("Discard"),
                           ),
                       ],
                     );
@@ -173,25 +181,30 @@ class _ActivityDetails extends StatelessWidget {
                         },
                   actions: [
                     if (submission.integrationFailed)
-                      TextButton.icon(
-                        icon: const Icon(Icons.refresh, size: 16),
+                      Button(
+                        label: "Refresh saved result",
+                        icon: const Icon(Icons.refresh),
+                        strength: ButtonStrength.plain,
+                        size: ButtonSize.small,
                         onPressed: () =>
                             controller.retrySubmission(submission.id),
-                        label: const Text("Refresh saved result"),
                       )
                     else if (submission.canReplay)
-                      TextButton.icon(
-                        icon: const Icon(Icons.refresh, size: 16),
+                      Button(
+                        label: "Retry captured request",
+                        icon: const Icon(Icons.refresh),
+                        strength: ButtonStrength.plain,
+                        size: ButtonSize.small,
                         onPressed: () =>
                             controller.retrySubmission(submission.id),
-                        label: const Text("Retry captured request"),
                       )
                     else if (!submission.sending &&
                         submission.result !=
                             LocalWorkSubmissionResult.uncertain)
-                      TextButton(
+                      Button(
+                        label: "Dismiss",
+                        strength: ButtonStrength.plain,
                         onPressed: () => controller.dismiss(submission.id),
-                        child: const Text("Dismiss"),
                       ),
                   ],
                 ),

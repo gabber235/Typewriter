@@ -34,7 +34,11 @@ final class ChoiceDropdown extends StatelessWidget {
                   if (value != null) selected.value = value;
                 },
               ),
-              TextButton(onPressed: () {}, child: const Text("Next control")),
+              Button(
+                label: "Next control",
+                strength: ButtonStrength.plain,
+                onPressed: () {},
+              ),
             ],
           );
         },

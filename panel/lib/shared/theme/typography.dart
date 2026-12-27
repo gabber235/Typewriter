@@ -59,9 +59,6 @@ const _centeredCapitalsHeight =
 /// Labels with their capitals centered in the line, so a control that centers
 /// its label centers what a person sees of it.
 extension ControlLabelStyles on TextTheme {
-  /// The large label for a text button.
-  TextStyle? get buttonLabel => labelLarge?._withCenteredCapitals;
-
   /// The medium label for a chip.
   TextStyle? get chipLabel => labelMedium?._withCenteredCapitals;
 }

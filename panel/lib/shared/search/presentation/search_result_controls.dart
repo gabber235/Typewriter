@@ -141,20 +141,22 @@ class SearchResultActionButtons extends StatelessWidget {
               color: color,
             ),
         if (controls.onMore case final onMore?)
-          Tooltip(
-            message: searchMoreActionsLabel,
-            child: TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: named ? context.colors.contentInfo : color,
-                minimumSize: const Size(34, 34),
-                padding: const EdgeInsets.symmetric(horizontal: 7),
-              ),
+          if (named)
+            Button(
+              label: "Actions",
+              strength: ButtonStrength.plain,
+              size: ButtonSize.small,
+              color: context.colors.info,
               onPressed: onMore,
-              child: named
-                  ? const Text("Actions")
-                  : const Icon(Icons.more_horiz_rounded, size: 20),
+            )
+          else
+            Button.icon(
+              label: searchMoreActionsLabel,
+              icon: const Icon(Icons.more_horiz_rounded),
+              size: ButtonSize.small,
+              color: color,
+              onPressed: onMore,
             ),
-          ),
       ],
     );
   }
@@ -175,22 +177,11 @@ class _ActionButton extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(
-      foregroundColor: context.colors.contentPrimary,
-      minimumSize: const Size(0, 34),
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-      textStyle: Theme.of(context).textTheme.labelMedium,
-    ),
+  Widget build(BuildContext context) => Button(
+    label: action.label,
+    icon: showsKeys && action.icon != null ? Icones(action.icon) : null,
+    strength: ButtonStrength.plain,
+    size: ButtonSize.small,
     onPressed: action.onPressed,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        if (showsKeys && action.icon != null)
-          Icones(action.icon, size: 15, color: color),
-        Text(action.label),
-      ],
-    ),
   );
 }

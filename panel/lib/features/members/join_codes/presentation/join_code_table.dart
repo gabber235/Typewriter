@@ -233,11 +233,11 @@ class JoinCodesTable extends HookConsumerWidget {
                       ),
                     ),
                     SizedBox(width: context.spacing.space2),
-                    IconButton(
-                      icon: const Icon(Icons.copy, size: 16),
+                    Button.icon(
+                      label: "Copy Join Code",
+                      icon: const Icon(Icons.copy),
+                      size: ButtonSize.small,
                       onPressed: () => _copyToClipboard(context, fullUrl),
-                      tooltip: "Copy Join Code",
-                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),

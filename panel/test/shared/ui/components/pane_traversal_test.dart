@@ -29,7 +29,7 @@ void main() {
         child: Pane(
           id: "first",
           trapFocus: false,
-          child: ElevatedButton(onPressed: () {}, child: const Text("first")),
+          child: Button(label: "first", onPressed: () {}),
         ),
       ),
       const Positioned(
@@ -47,7 +47,7 @@ void main() {
         child: Pane(
           id: "last",
           trapFocus: false,
-          child: ElevatedButton(onPressed: () {}, child: const Text("last")),
+          child: Button(label: "last", onPressed: () {}),
         ),
       ),
     ]);

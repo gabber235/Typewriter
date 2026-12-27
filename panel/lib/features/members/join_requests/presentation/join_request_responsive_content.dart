@@ -73,22 +73,18 @@ class JoinRequestResponsiveContent extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: Button(
+                label: "Decline",
+                color: context.colors.danger,
                 onPressed: onDecline,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: theme.colors.contentDanger,
-                  side: BorderSide(
-                    color: theme.colorScheme.error.withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Text("Decline"),
               ),
             ),
             SizedBox(width: context.spacing.space2),
             Expanded(
-              child: FilledButton(
+              child: Button(
+                label: isExpanded ? "Cancel" : "Accept",
+                strength: ButtonStrength.solid,
                 onPressed: onToggle,
-                child: Text(isExpanded ? "Cancel" : "Accept"),
               ),
             ),
           ],

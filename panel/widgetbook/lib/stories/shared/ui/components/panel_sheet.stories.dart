@@ -62,6 +62,10 @@ class _SheetStage extends HookWidget {
       });
       return null;
     }, const []);
-    return FilledButton(onPressed: open, child: const Text("Choose a book"));
+    return Button(
+      label: "Choose a book",
+      strength: ButtonStrength.solid,
+      onPressed: open,
+    );
   }
 }

@@ -24,7 +24,6 @@ class BulkJoinRequestActions extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final bulkRoles = useState<List<skir.OrganizationRole>>([]);
     final isAccepting = useState(false);
 
@@ -105,23 +104,20 @@ class BulkJoinRequestActions extends HookConsumerWidget {
                       roleDropdown
                     else
                       Flexible(child: roleDropdown),
-                    LoadingButton.filledIcon(
+                    Button(
+                      label: "Accept All",
+                      icon: const Icon(Icons.check),
+                      strength: ButtonStrength.solid,
+                      busyLabel: "Accepting",
                       onPressed: bulkRoles.value.isEmpty || isAccepting.value
                           ? null
                           : acceptSelected,
-                      icon: const Icon(Icons.check, size: 18),
-                      label: const Text("Accept All"),
                     ),
-                    LoadingButton.outlinedIcon(
+                    Button(
+                      label: "Decline All",
+                      icon: const Icon(Icons.close),
+                      color: context.colors.danger,
                       onPressed: onDecline,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: theme.colors.contentDanger,
-                        side: BorderSide(
-                          color: theme.colorScheme.error.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      icon: const Icon(Icons.close, size: 18),
-                      label: const Text("Decline All"),
                     ),
                   ],
                 ),

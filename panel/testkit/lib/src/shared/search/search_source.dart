@@ -323,6 +323,10 @@ Widget innerActionRow({
     title: "Resource",
     leading: const Icon(Icons.book),
     kindLabel: "book",
-    body: TextButton(onPressed: onInner, child: const Text("Inner action")),
+    body: Button(
+      label: "Inner action",
+      strength: ButtonStrength.plain,
+      onPressed: onInner,
+    ),
   ),
 );

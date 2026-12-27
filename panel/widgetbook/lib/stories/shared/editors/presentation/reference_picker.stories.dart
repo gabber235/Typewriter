@@ -26,7 +26,9 @@ Widget referencePickerUseCase(BuildContext context) {
     const [],
     at: PanelLocation.component(
       Builder(
-        builder: (context) => FilledButton(
+        builder: (context) => Button(
+          label: "Choose a reference",
+          strength: ButtonStrength.solid,
           onPressed: () => showReferencePicker<String>(
             context,
             candidates: [
@@ -53,7 +55,6 @@ Widget referencePickerUseCase(BuildContext context) {
                 ),
             ],
           ),
-          child: const Text("Choose a reference"),
         ),
       ),
     ),
@@ -103,9 +104,10 @@ class _CreateEntry extends HookConsumerWidget {
       }
     }
 
-    return FilledButton(
+    return Button(
+      label: "Create Entry",
+      strength: ButtonStrength.solid,
       onPressed: busy.value ? null : create,
-      child: const Text("Create Entry"),
     );
   }
 }

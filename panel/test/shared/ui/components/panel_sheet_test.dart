@@ -11,14 +11,15 @@ void main() {
       const [compact],
       at: PanelLocation.component(
         Builder(
-          builder: (context) => TextButton(
+          builder: (context) => Button(
+            label: "Open",
+            strength: ButtonStrength.plain,
             onPressed: () => showPanelSheet<void>(
               context: context,
               builder: (_) => SingleChildScrollView(
                 child: SizedBox(height: height, child: const Text("Inside")),
               ),
             ),
-            child: const Text("Open"),
           ),
         ),
       ),

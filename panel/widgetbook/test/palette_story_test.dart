@@ -50,7 +50,7 @@ void main() {
     final moved = panel.search.result("Zzyzx Road quest");
     final before = moved.rect.top;
 
-    await panel.tapOn(find.widgetWithText(TextButton, searchNewOrderLabel));
+    await panel.tapOn(find.widgetWithText(Button, searchNewOrderLabel).first);
 
     expect(find.text(searchNewOrderLabel), findsNothing);
     expect(_count(tester), "8");
@@ -189,7 +189,7 @@ void main() {
       expect(panel.queryBar.text, "ferry bell");
       expect(entry(), contains("Play sound on Arrival"));
 
-      await tester.tapInStory(find.widgetWithText(TextButton, "Move to page"));
+      await tester.tapInStory(find.widgetWithText(Button, "Move to page"));
       await tester.tapAt(panel.search.result("Market").rect.center);
       await answer(tester);
       expect(entry(), contains("Play sound on Market"));

@@ -45,7 +45,6 @@ class UnbindOperation extends ShortcutableOperation {
       confirmText: "Unlink",
       confirmIcon: Fa6Solid.link_slash,
       confirmColor: colors.warning,
-      onConfirmColor: colors.onWarning,
     );
     if (!confirmed) return;
 
@@ -103,20 +102,15 @@ class UnbindOperationButton extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.colors;
-    return OperationButton.filledIcon(
-      operation: operation,
+    return Button(
+      label: selection.length > 1 ? "Unlink (${selection.length})" : "Unlink",
+      icon: const Icon(Icons.link_off),
+      strength: ButtonStrength.solid,
+      color: context.colors.warning,
+      command: operation.shortcut.command,
       onPressed: () async {
         await operation.executeOn(ref);
       },
-      style: FilledButton.styleFrom(
-        foregroundColor: colors.onWarning,
-        backgroundColor: colors.warning,
-      ),
-      icon: const Icon(Icons.link_off, size: 16),
-      label: Text(
-        selection.length > 1 ? "Unlink (${selection.length})" : "Unlink",
-      ),
     );
   }
 }

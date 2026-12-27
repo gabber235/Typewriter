@@ -298,9 +298,10 @@ class SearchNewOrderNotice extends ConsumerWidget {
               ),
             ),
             SizedBox(width: context.spacing.space2),
-            TextButton(
+            Button(
+              label: searchNewOrderLabel,
+              strength: ButtonStrength.plain,
               onPressed: () => ref.read(searchProvider)!.showNewOrder(),
-              child: const Text(searchNewOrderLabel),
             ),
           ],
         ),

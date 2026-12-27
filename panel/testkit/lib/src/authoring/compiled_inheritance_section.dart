@@ -38,8 +38,8 @@ final class CompiledInheritanceSection {
     of: finder,
     matching: find.byWidgetPredicate(
       (widget) =>
-          widget is IconButton &&
-          (widget.tooltip == "Expand" || widget.tooltip == "Collapse"),
+          widget is Button &&
+          (widget.label == "Expand" || widget.label == "Collapse"),
     ),
   );
 

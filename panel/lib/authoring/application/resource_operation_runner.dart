@@ -334,13 +334,15 @@ final class ResourceOperationRunner {
             title: Text(warning.title),
             content: Text(warning.message),
             actions: [
-              TextButton(
+              Button(
+                label: "Cancel",
+                strength: ButtonStrength.plain,
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text("Cancel"),
               ),
-              FilledButton(
+              Button(
+                label: warning.confirmationLabel,
+                strength: ButtonStrength.solid,
                 onPressed: () => Navigator.of(context).pop(true),
-                child: Text(warning.confirmationLabel),
               ),
             ],
           ),
@@ -448,13 +450,15 @@ final class ResourceOperationRunner {
                 ),
               ),
               actions: [
-                TextButton(
+                Button(
+                  label: "Cancel",
+                  strength: ButtonStrength.plain,
                   onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text("Cancel"),
                 ),
-                FilledButton(
+                Button(
+                  label: retryMessage == null ? "Submit" : "Retry",
+                  strength: ButtonStrength.solid,
                   onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(retryMessage == null ? "Submit" : "Retry"),
                 ),
               ],
             ),
@@ -550,10 +554,11 @@ final class ResourceOperationRunner {
       title: Text(label),
       content: Text(message),
       actions: [
-        TextButton(
+        Button(
+          label: "Close",
+          strength: ButtonStrength.plain,
           autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text("Close"),
         ),
       ],
     ),

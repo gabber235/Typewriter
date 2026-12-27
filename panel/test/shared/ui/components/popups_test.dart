@@ -124,18 +124,20 @@ void main() {
       const [],
       at: PanelLocation.component(
         Builder(
-          builder: (context) => TextButton(
+          builder: (context) => Button(
+            label: "Open",
+            strength: ButtonStrength.plain,
             onPressed: () => showAdvancedDialog<void>(
               context: context,
               builder: (_) => Dialog(
-                child: TextButton(
+                child: Button(
+                  label: "Inside",
+                  strength: ButtonStrength.plain,
                   autofocus: true,
                   onPressed: () {},
-                  child: const Text("Inside"),
                 ),
               ),
             ),
-            child: const Text("Open"),
           ),
         ),
       ),

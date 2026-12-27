@@ -72,15 +72,11 @@ class RealmInboxView extends StatelessWidget {
           child: Text("Realm inbox", style: context.theme.textTheme.titleLarge),
         ),
         SizedBox(width: context.spacing.space2),
-        IconButton(
+        Button.icon(
+          label: "Close",
+          icon: const Icon(Icons.close),
+          size: ButtonSize.small,
           onPressed: onClose,
-          tooltip: "Close",
-          visualDensity: VisualDensity.compact,
-          icon: Icon(
-            Icons.close,
-            size: 20,
-            color: context.colors.contentSecondary,
-          ),
         ),
       ],
     ),
@@ -119,11 +115,12 @@ class RealmInboxView extends StatelessWidget {
     ReadyRealmPublication(:final command) => Padding(
       key: const ValueKey("ready"),
       padding: EdgeInsets.only(top: context.spacing.space4),
-      child: LoadingButton.filledIcon(
-        icon: const Icon(Icons.publish_rounded, size: 20),
+      child: Button(
+        label: "Publish",
+        icon: const Icon(Icons.publish_rounded),
+        strength: ButtonStrength.solid,
+        busyLabel: "Publishing",
         onPressed: () => _publish(context, command),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-        label: const Text("Publish"),
       ),
     ),
     BlockedRealmPublication() => Padding(
@@ -402,13 +399,12 @@ class RealmInboxView extends StatelessWidget {
         title: Text(submission.label),
         subtitle: Text(issue.message),
         trailing: submission.integrationFailed || submission.canReplay
-            ? TextButton(
+            ? Button(
+                label: submission.integrationFailed
+                    ? "Refresh result"
+                    : "Retry request",
+                strength: ButtonStrength.plain,
                 onPressed: () => work.retrySubmission(submission.id),
-                child: Text(
-                  submission.integrationFailed
-                      ? "Refresh result"
-                      : "Retry request",
-                ),
               )
             : null,
       );
@@ -464,9 +460,10 @@ class RealmInboxView extends StatelessWidget {
             Wrap(
               children: [
                 for (final location in issue.related)
-                  TextButton(
+                  Button(
+                    label: "Related: ${resourceLabel(location.resource)}",
+                    strength: ButtonStrength.plain,
                     onPressed: () => openLocation(location),
-                    child: Text("Related: ${resourceLabel(location.resource)}"),
                   ),
               ],
             ),
@@ -531,7 +528,9 @@ class RealmInboxView extends StatelessWidget {
       Wrap(
         children: [
           if (entry.canReview)
-            TextButton(
+            Button(
+              label: "Review draft",
+              strength: ButtonStrength.plain,
               onPressed: () async {
                 final review = work.review(entry.id);
                 if (review == null) {
@@ -549,9 +548,10 @@ class RealmInboxView extends StatelessWidget {
                         ),
                       ),
                       actions: [
-                        TextButton(
+                        Button(
+                          label: "Close",
+                          strength: ButtonStrength.plain,
                           onPressed: () => Navigator.pop(context),
-                          child: const Text("Close"),
                         ),
                       ],
                     ),
@@ -560,22 +560,24 @@ class RealmInboxView extends StatelessWidget {
                   review.release();
                 }
               },
-              child: const Text("Review draft"),
             ),
           if (entry.canSave)
-            TextButton(
+            Button(
+              label: "Apply",
+              strength: ButtonStrength.plain,
               onPressed: () => work.save(entry.id),
-              child: const Text("Apply"),
             ),
           if (entry.canRetry)
-            TextButton(
+            Button(
+              label: "Retry",
+              strength: ButtonStrength.plain,
               onPressed: () => work.retry(entry.id),
-              child: const Text("Retry"),
             ),
           if (entry.canDiscard)
-            TextButton(
+            Button(
+              label: "Discard",
+              strength: ButtonStrength.plain,
               onPressed: () => work.discard(entry.id),
-              child: const Text("Discard"),
             ),
         ],
       ),

@@ -53,7 +53,7 @@ final class TypeArgumentEditorDriver extends ComponentDriver {
 
   /// Asks the Realm to preview the changed arguments.
   Future<void> review() async {
-    await tester.tap(find.widgetWithText(FilledButton, "Review type change"));
+    await tester.tap(find.widgetWithText(Button, "Review type change"));
     await tester.pumpAndSettle();
   }
 }

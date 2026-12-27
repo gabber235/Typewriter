@@ -91,7 +91,7 @@ class _Library extends ConsumerWidget {
                 child: Button(
                   label: creation.label,
                   busyLabel: "Creating",
-                  icon: Icons.add_rounded,
+                  icon: const Icon(Icons.add_rounded),
                   strength: ButtonStrength.solid,
                   size: ButtonSize.large,
                   command: ItemCommands.create,

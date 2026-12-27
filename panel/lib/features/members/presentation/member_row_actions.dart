@@ -23,14 +23,11 @@ class MemberRowActions extends HookConsumerWidget {
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-      child: IconButton(
-        icon: Icon(
-          Icons.person_remove_outlined,
-          size: 20,
-          color: context.colors.contentDanger,
-        ),
+      child: Button.icon(
+        label: "Remove member",
+        icon: const Icon(Icons.person_remove_outlined),
+        color: context.colors.danger,
         onPressed: () => _confirmRemoveMember(context, ref, isRemoving),
-        tooltip: "Remove member",
       ),
     );
   }

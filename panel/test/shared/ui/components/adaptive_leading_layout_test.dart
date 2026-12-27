@@ -67,10 +67,11 @@ void main() {
           child: AdaptiveLeadingLayout(
             leading: LabeledBox("Leading", width: 40, height: 20),
             center: LabeledBox("Center", width: 80, height: 20),
-            suffix: TextButton(
+            suffix: Button(
+              label: "Suffix",
+              strength: ButtonStrength.plain,
               focusNode: suffixFocus,
               onPressed: () {},
-              child: const Text("Suffix"),
             ),
           ),
         ),

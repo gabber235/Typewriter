@@ -174,8 +174,11 @@ class ColorPickerSurface extends HookConsumerWidget {
                           ),
                           const Spacer(),
                           if (showCopyAction)
-                            IconButton(
-                              tooltip: "Copy color",
+                            Button.icon(
+                              label: "Copy color",
+                              icon: const Icones(
+                                MaterialSymbols.content_copy_rounded,
+                              ),
                               onPressed: () => Clipboard.setData(
                                 ClipboardData(
                                   text: color.formatHex(
@@ -183,24 +186,21 @@ class ColorPickerSurface extends HookConsumerWidget {
                                   ),
                                 ),
                               ),
-                              icon: const Icones(
-                                MaterialSymbols.content_copy_rounded,
-                              ),
                             ),
-                          IconButton(
-                            tooltip: library.favorites.contains(color.argbValue)
+                          Button.icon(
+                            label: library.favorites.contains(color.argbValue)
                                 ? "Remove from favorites"
                                 : "Add to favorites",
-                            onPressed: enabled
-                                ? () => libraryController.toggleFavorite(
-                                    color.argbValue,
-                                  )
-                                : null,
                             icon: Icones(
                               library.favorites.contains(color.argbValue)
                                   ? MaterialSymbols.star_rounded
                                   : MaterialSymbols.star_outline_rounded,
                             ),
+                            onPressed: enabled
+                                ? () => libraryController.toggleFavorite(
+                                    color.argbValue,
+                                  )
+                                : null,
                           ),
                         ],
                       ),

@@ -567,15 +567,15 @@ class _ResourceList extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: content),
-        IconButton(
-          tooltip: "Move ${member.appearance.label} up",
+        Button.icon(
+          label: "Move ${member.appearance.label} up",
           icon: const Icon(Icons.arrow_upward),
           onPressed: index == 0
               ? null
               : () => move(index == 1 ? null : order[index - 2]),
         ),
-        IconButton(
-          tooltip: "Move ${member.appearance.label} down",
+        Button.icon(
+          label: "Move ${member.appearance.label} down",
           icon: const Icon(Icons.arrow_downward),
           onPressed: index == order.length - 1
               ? null
@@ -732,12 +732,10 @@ class _ResourceTreeGroupHeader extends StatelessWidget {
       padding: EdgeInsetsDirectional.only(start: depth * _treeIndent),
       child: Row(
         children: [
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: expanded
-                ? "Collapse ${group.name}"
-                : "Expand ${group.name}",
+          Button.icon(
+            label: expanded ? "Collapse ${group.name}" : "Expand ${group.name}",
             icon: Icon(expanded ? Icons.expand_more : Icons.chevron_right),
+            size: ButtonSize.small,
             onPressed: onToggle,
           ),
           Expanded(child: header),

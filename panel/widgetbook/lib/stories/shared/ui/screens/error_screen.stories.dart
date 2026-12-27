@@ -23,7 +23,7 @@ Widget errorScreenUseCase(BuildContext context) {
   );
   final action = context.knobs.boolean(label: "Retry action");
   final retry = action
-      ? FilledButton(onPressed: () {}, child: const Text("Retry"))
+      ? Button(label: "Retry", strength: ButtonStrength.solid, onPressed: () {})
       : null;
   return Story(
     context.knobs.traits("Window", {

@@ -142,7 +142,7 @@ void main() {
           action: sayHello(),
         ),
       ),
-      find.byType(IconButton),
+      find.byType(Button),
     ),
     "header action": (
       (presentationColumn("say", const []).toMutable()

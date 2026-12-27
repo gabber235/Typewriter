@@ -94,9 +94,9 @@ final class _PortableHeaderOverflow extends HookWidget {
             ),
           ),
       ],
-      builder: (context, menu, child) => IconButton(
+      builder: (context, menu, child) => Button.icon(
         focusNode: triggerFocus,
-        tooltip: "More actions",
+        label: "More actions",
         onPressed: () {
           if (menu.isOpen) {
             menu.close();

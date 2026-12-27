@@ -149,7 +149,11 @@ class _OpenPaletteState extends State<_OpenPalette> {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: FilledButton(onPressed: _open, child: const Text("Search")),
+    child: Button(
+      label: "Search",
+      strength: ButtonStrength.solid,
+      onPressed: _open,
+    ),
   );
 }
 

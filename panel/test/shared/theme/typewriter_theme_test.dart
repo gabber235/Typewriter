@@ -47,47 +47,6 @@ void main() {
         );
       });
 
-      test("text and outlined actions stay readable without a fill", () {
-        const brand = Color(0xFF009FFF);
-        final action = switch (brightness) {
-          Brightness.light => const Color(0xFF0067AC),
-          Brightness.dark => brand,
-        };
-        final text = theme.textButtonTheme.style!;
-        final outlined = theme.outlinedButtonTheme.style!;
-        const enabled = <WidgetState>{};
-        const disabled = {WidgetState.disabled};
-
-        for (final style in [text, outlined]) {
-          expect(style.foregroundColor!.resolve(enabled), action);
-          expect(
-            style.foregroundColor!.resolve(disabled),
-            theme.colors.contentDisabled,
-          );
-          expect(
-            style.overlayColor!.resolve({WidgetState.hovered}),
-            brand.withValues(
-              alpha: theme.extension<TypewriterStateTokens>()!.hoverOpacity,
-            ),
-          );
-        }
-        expect(outlined.side!.resolve(enabled)!.color, action);
-        expect(
-          outlined.side!.resolve(disabled)!.color,
-          brand.withValues(
-            alpha: theme
-                .extension<TypewriterStateTokens>()!
-                .disabledContainerOpacity,
-          ),
-        );
-        for (final style in [
-          theme.filledButtonTheme.style!,
-          theme.elevatedButtonTheme.style!,
-        ]) {
-          expect(style.backgroundColor!.resolve(enabled), brand);
-        }
-      });
-
       test("feedback text stays readable on a notice of its own color", () {
         final c = theme.colors;
         final (info, warning, success) = switch (brightness) {

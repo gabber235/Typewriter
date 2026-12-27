@@ -32,9 +32,10 @@ void main() {
         0,
         (context, animation) => TableRow(
           children: [
-            TextButton(
+            Button(
+              label: "removed",
+              strength: ButtonStrength.plain,
               onPressed: () => removedTaps++,
-              child: const Text("removed"),
             ),
           ],
         ),

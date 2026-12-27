@@ -6,8 +6,6 @@ library;
 
 import "dart:async" show AsyncError;
 
-import "package:material_ui/material_ui.dart"
-    show ElevatedButton, FilledButton, OutlinedButton, TextButton;
 import "package:nats_core/nats_core.dart"
     show
         NatsClosed,
@@ -86,10 +84,15 @@ export "package:json_path/json_path.dart";
 export "package:localstorage/localstorage.dart";
 export "package:material_color_utilities/material_color_utilities.dart"
     hide Direction;
+// The buttons are hidden because `Button` is the only one of the panel.
 export "package:material_ui/material_ui.dart"
     hide
+        BackButton,
+        CloseButton,
         ElevatedButton,
         FilledButton,
+        FloatingActionButton,
+        IconButton,
         OutlinedButton,
         Page,
         SearchController,
@@ -147,14 +150,6 @@ typedef CoreNatsReconnecting = NatsReconnecting;
 typedef CoreNatsSubscription = NatsSubscription;
 
 typedef ResponsiveBreakpoint = Breakpoint;
-
-typedef MaterialElevatedButton = ElevatedButton;
-
-typedef MaterialFilledButton = FilledButton;
-
-typedef MaterialOutlinedButton = OutlinedButton;
-
-typedef MaterialTextButton = TextButton;
 
 typedef RiveFactory = Factory;
 

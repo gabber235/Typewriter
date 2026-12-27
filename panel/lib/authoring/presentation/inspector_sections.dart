@@ -109,10 +109,11 @@ final class _InspectorSections extends HookWidget {
                       : "Unable to load inspector sections",
                 ),
               ),
-              TextButton.icon(
+              Button(
+                label: "Retry",
                 icon: const Icon(Icons.refresh),
+                strength: ButtonStrength.plain,
                 onPressed: () => retry.value++,
-                label: const Text("Retry"),
               ),
             ],
           ),
@@ -164,10 +165,11 @@ final class _InspectorSections extends HookWidget {
               ],
             ),
         if (expand == null && unused.isNotEmpty)
-          TextButton.icon(
-            onPressed: ready ? choose : null,
+          Button(
+            label: "Add configuration",
             icon: const Icon(Icons.add),
-            label: const Text("Add configuration"),
+            strength: ButtonStrength.plain,
+            onPressed: ready ? choose : null,
           ),
         if (styles.isNotEmpty)
           Align(
@@ -324,9 +326,9 @@ final class _InspectorField extends HookWidget {
         data: pending
             ? media.copyWith(navigationMode: NavigationMode.directional)
             : media,
-        child: IconButton(
+        child: Button.icon(
           focusNode: focus,
-          tooltip: tooltip,
+          label: tooltip,
           icon: Icon(icon),
           onPressed: enabled && !pending ? onPressed : null,
         ),
@@ -408,15 +410,15 @@ final class _InspectorField extends HookWidget {
           if (field.layers.length > 1)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: Button(
                 focusNode: sources,
-                onPressed: () => expanded.value = !expanded.value,
+                label: expanded.value ? "Hide sources" : "Show all sources",
                 icon: Icon(
                   expanded.value ? Icons.expand_less : Icons.expand_more,
                 ),
-                label: Text(
-                  expanded.value ? "Hide sources" : "Show all sources",
-                ),
+                strength: ButtonStrength.plain,
+                size: ButtonSize.small,
+                onPressed: () => expanded.value = !expanded.value,
               ),
             ),
           if (expanded.value)
@@ -487,13 +489,16 @@ final class _InspectorField extends HookWidget {
                   ),
                 ),
                 actions: [
-                  TextButton(
+                  Button(
+                    label: "Cancel",
+                    strength: ButtonStrength.plain,
                     onPressed: sending.value
                         ? null
                         : () => Navigator.pop(dialog),
-                    child: const Text("Cancel"),
                   ),
-                  FilledButton(
+                  Button(
+                    label: "Set override",
+                    strength: ButtonStrength.solid,
                     onPressed: sending.value
                         ? null
                         : () async {
@@ -513,7 +518,6 @@ final class _InspectorField extends HookWidget {
                               Navigator.pop(dialog);
                             }
                           },
-                    child: const Text("Set override"),
                   ),
                 ],
               ),

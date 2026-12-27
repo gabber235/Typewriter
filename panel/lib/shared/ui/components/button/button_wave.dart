@@ -32,18 +32,19 @@ ButtonWave useButtonWave({required bool active}) {
   );
   final moves = active && !MediaQuery.disableAnimationsOf(useContext());
   useEffect(() {
+    var current = true;
     if (moves) {
       const beatsPerSecond = 1 / 1.15;
       beat.animateWith(
         GravitySimulation(0, 0, double.infinity, beatsPerSecond),
       );
       force.forward();
-    } else {
+    } else if (!force.isDismissed) {
       force.reverse().whenComplete(() {
-        if (force.isDismissed) beat.stop();
+        if (current) beat.stop();
       });
     }
-    return null;
+    return () => current = false;
   }, [moves]);
   return ButtonWave._(beat, force);
 }

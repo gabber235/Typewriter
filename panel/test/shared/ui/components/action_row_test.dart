@@ -24,17 +24,16 @@ void main() {
       );
 
       await tester.tap(find.text("Action 0"));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
 
-      // The spinner's label joins the action's own in what the user hears.
-      expect(find.bySemanticsLabel(RegExp("Loading")), findsOneWidget);
+      expect(find.bySemanticsLabel("Action 0, in progress"), findsOneWidget);
 
-      await tester.tap(find.text("Action 0"), warnIfMissed: false);
+      await tester.tap(find.bySemanticsLabel("Action 0, in progress"));
       await tester.pump();
       finish.complete();
       await panel.settle();
 
-      expect(find.bySemanticsLabel(RegExp("Loading")), findsNothing);
+      expect(find.bySemanticsLabel("Action 0, in progress"), findsNothing);
       expect(runs, 1);
     },
   );

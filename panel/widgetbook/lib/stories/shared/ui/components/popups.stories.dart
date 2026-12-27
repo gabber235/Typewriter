@@ -84,9 +84,10 @@ class _Opener extends HookWidget {
       });
       return null;
     }, [confirmation]);
-    return FilledButton(
+    return Button(
+      label: confirmation.label,
+      strength: ButtonStrength.solid,
       onPressed: () => confirmation.show(context),
-      child: Text(confirmation.label),
     );
   }
 }

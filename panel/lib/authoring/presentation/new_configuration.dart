@@ -41,13 +41,14 @@ final class _NewConfigurationButton extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
+  Widget build(BuildContext context) => Button(
+    label: "New configuration",
+    icon: const Icon(Icons.add),
+    strength: ButtonStrength.plain,
     onPressed: switch (onCreate) {
       final create? => () => _choose(context, create),
       null => null,
     },
-    icon: const Icon(Icons.add),
-    label: const Text("New configuration"),
   );
 }
 
@@ -136,13 +137,15 @@ final class _NewConfigurationDialog extends HookWidget {
           ),
         ),
         actions: [
-          TextButton(
+          Button(
+            label: "Cancel",
+            strength: ButtonStrength.plain,
             onPressed: sending.value ? null : () => Navigator.pop(context),
-            child: const Text("Cancel"),
           ),
-          FilledButton(
+          Button(
+            label: "Create configuration",
+            strength: ButtonStrength.solid,
             onPressed: complete && !sending.value ? submit : null,
-            child: const Text("Create configuration"),
           ),
         ],
       ),

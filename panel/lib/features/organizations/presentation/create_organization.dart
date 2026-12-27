@@ -53,7 +53,10 @@ class _CreateOrganization extends HookConsumerWidget {
             StaggerEntrance(
               child: SizedBox(
                 width: double.infinity,
-                child: LoadingButton.filled(
+                child: Button(
+                  label: "Create",
+                  strength: ButtonStrength.solid,
+                  busyLabel: "Creating",
                   onPressed: () => _createOrganization(
                     context: context,
                     ref: ref,
@@ -61,7 +64,6 @@ class _CreateOrganization extends HookConsumerWidget {
                     nameController: nameController,
                     seed: randomSeed.value,
                   ),
-                  child: const Text("Create"),
                 ),
               ),
             ),

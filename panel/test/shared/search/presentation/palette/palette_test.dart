@@ -320,7 +320,7 @@ void main() {
         resultNode("alpha"),
         resultNode("beta"),
       ]);
-      Finder rename() => find.widgetWithText(TextButton, "Rename");
+      Finder rename() => find.widgetWithText(Button, "Rename");
       expect(rename(), findsOne, reason: "of the marked row");
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -553,7 +553,7 @@ extension on WidgetTester {
   );
 
   List<Rect> get _filterPlaces => [
-    for (final button in find.byType(TextButton).evaluate())
+    for (final button in find.byType(Pressable).evaluate())
       getRect(find.byWidget(button.widget)),
   ];
 }

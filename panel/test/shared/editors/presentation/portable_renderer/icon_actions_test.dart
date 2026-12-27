@@ -39,7 +39,7 @@ void main() {
       await panel.activateWithKeyboard(find.tooltip("Reveal"));
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(panel.shows("Loading"), isTrue);
+      expect(panel.shows("Reveal, in progress"), isTrue);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.tap(find.tooltip("Reveal"), warnIfMissed: false);
@@ -47,7 +47,7 @@ void main() {
       reveal.complete(const PortablePresentationWriteApplied());
       await panel.settle();
 
-      expect(panel.shows("Loading"), isFalse);
+      expect(panel.shows("Reveal, in progress"), isFalse);
       expect(runs, 1);
     },
   );

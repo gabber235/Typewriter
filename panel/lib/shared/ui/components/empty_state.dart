@@ -68,10 +68,11 @@ class EmptyState extends HookConsumerWidget {
             ],
             if (buttonText != null) ...[
               SizedBox(height: context.spacing.space4),
-              FilledButton.icon(
-                onPressed: onPressed,
+              Button(
+                label: buttonText!,
                 icon: const Icones(Fa6Solid.plus),
-                label: Text(buttonText!),
+                strength: ButtonStrength.solid,
+                onPressed: onPressed,
               ),
             ],
           ],

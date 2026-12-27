@@ -67,10 +67,12 @@ class JoinRequestApproval extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    LoadingButton.filledIcon(
+                    Button(
+                      label: "Confirm & Add Member",
+                      icon: const Icon(Icons.check),
+                      strength: ButtonStrength.solid,
+                      busyLabel: "Adding",
                       onPressed: selectedRoles.isEmpty ? null : onConfirm,
-                      icon: const Icon(Icons.check, size: 18),
-                      label: Text("Confirm & Add Member"),
                     ),
                   ],
                 ),

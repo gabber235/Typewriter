@@ -393,8 +393,9 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final direction in [-1, 1])
-                  IconButton(
-                    tooltip: direction < 0 ? "Decrease" : "Increase",
+                  Button.icon(
+                    label: direction < 0 ? "Decrease" : "Increase",
+                    icon: Icon(direction < 0 ? Icons.remove : Icons.add),
                     onPressed: scope.enabled && !scope.readOnly
                         ? () => mutate((fresh) {
                             final value = fresh
@@ -457,7 +458,6 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                             return replacement;
                           })
                         : null,
-                    icon: Icon(direction < 0 ? Icons.remove : Icons.add),
                   ),
               ],
             )
@@ -529,14 +529,15 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
           }),
         if (scope.read(input.control.binding)?.authoredPayload ==
             skir.DataValue.unfilled)
-          TextButton(
+          Button(
+            label: "Use empty bytes",
+            strength: ButtonStrength.plain,
             onPressed: scope.enabled && !scope.readOnly
                 ? () => scope.writePayload(
                     input.control.binding,
                     skir.DataValue.wrapBytes(skir.ByteString.empty),
                   )
                 : null,
-            child: const Text("Use empty bytes"),
           ),
       ],
     );

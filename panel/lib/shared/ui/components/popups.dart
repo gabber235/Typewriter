@@ -14,7 +14,6 @@ class ConfirmationDialogue extends HookWidget {
     required this.confirmText,
     required this.confirmIcon,
     required this.confirmColor,
-    required this.onConfirmColor,
     required this.delayConfirm,
     required this.cancelText,
     required this.cancelIcon,
@@ -54,9 +53,6 @@ class ConfirmationDialogue extends HookWidget {
   /// Background color for the confirm action.
   final Color confirmColor;
 
-  /// Foreground color for the confirm action.
-  final Color onConfirmColor;
-
   /// Counts down this duration's whole seconds before enabling confirmation.
   ///
   /// The countdown is displayed in the confirm label. This is useful before
@@ -82,7 +78,7 @@ class ConfirmationDialogue extends HookWidget {
   Widget build(BuildContext context) {
     final secondsLeft = useState(delayConfirm.inSeconds);
     final canConfirm = secondsLeft.value <= 0;
-    final confirmController = useLoadingButtonController();
+    final confirmController = useButtonController();
     useListenable(confirmController);
 
     useTimer(1.seconds, (timer) {
@@ -105,13 +101,13 @@ class ConfirmationDialogue extends HookWidget {
 
     return ManagedActionSet(
       shortcuts: [
-        if (canConfirm && !confirmController.isLoading)
+        if (canConfirm && !confirmController.running)
           ActionShortcut(
             command: ItemCommands.mainAction,
             label: confirmText,
             priority: 100,
             onInvoke: (_) {
-              confirmController.trigger();
+              confirmController.press();
             },
           ),
         ActionShortcut(
@@ -130,29 +126,22 @@ class ConfirmationDialogue extends HookWidget {
         ),
         content: body ?? Text(content!),
         actions: [
-          TextButton.icon(
+          Button(
+            label: cancelText,
+            icon: Icones(cancelIcon),
+            strength: ButtonStrength.plain,
             autofocus: !canConfirm,
-            icon: Icones(
-              cancelIcon,
-              color: Theme.of(context).textTheme.bodySmall?.color,
-            ),
-            label: Text(cancelText),
             onPressed: cancel,
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).textTheme.bodySmall?.color,
-            ),
           ),
-          LoadingButton.filledIcon(
+          Button(
+            label: canConfirm
+                ? confirmText
+                : "$confirmText (${secondsLeft.value})",
+            icon: Icones(confirmIcon),
+            strength: ButtonStrength.solid,
+            color: confirmColor,
             controller: confirmController,
             autofocus: canConfirm,
-            style: FilledButton.styleFrom(
-              backgroundColor: confirmColor,
-              foregroundColor: onConfirmColor,
-            ),
-            icon: Icones(confirmIcon, size: 16),
-            label: Text(
-              canConfirm ? confirmText : "$confirmText (${secondsLeft.value})",
-            ),
             onPressed: canConfirm ? confirm : null,
           ),
         ],
@@ -176,7 +165,6 @@ Future<bool> showConfirmationDialogue({
   String confirmText = "Confirm",
   String confirmIcon = Fa6Solid.trash,
   Color? confirmColor,
-  Color? onConfirmColor,
   Duration delayConfirm = Duration.zero,
   String cancelText = "Cancel",
   String cancelIcon = Fa6Solid.xmark,
@@ -200,8 +188,6 @@ Future<bool> showConfirmationDialogue({
           confirmText: confirmText,
           confirmIcon: confirmIcon,
           confirmColor: confirmColor ?? Theme.of(context).colorScheme.error,
-          onConfirmColor:
-              onConfirmColor ?? Theme.of(context).colorScheme.onError,
           delayConfirm: hasShiftDown ? Duration.zero : delayConfirm,
           cancelText: cancelText,
           cancelIcon: cancelIcon,

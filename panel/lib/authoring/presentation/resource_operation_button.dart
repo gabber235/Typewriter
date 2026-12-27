@@ -20,67 +20,23 @@ class ResourceOperationButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final onPressed = disabledReason == null ? onInvoke : null;
     final destructive = presentation.tone == skir.HeaderActionTone.destructive;
-    final scheme = Theme.of(context).colorScheme;
-    final icon = presentation.icon.isEmpty
-        ? null
-        : Icones(presentation.icon, size: 16);
-    // The destructive tone is more than a colour: the hint announces it.
-    final label = Semantics(
-      hint: destructive ? "Destructive" : null,
-      child: Text(
-        presentation.label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
     final variant = switch (presentation.inspector) {
       skir.OperationInspector_buttonWrapper(:final value) => value,
       _ => skir.ButtonVariant.outlined,
     };
-    final button = switch (variant) {
-      skir.ButtonVariant.filled => FilledButton.icon(
-        style: destructive
-            ? FilledButton.styleFrom(
-                foregroundColor: scheme.onError,
-                backgroundColor: scheme.error,
-              )
-            : null,
-        onPressed: onPressed,
-        icon: icon,
-        label: label,
-      ),
-      skir.ButtonVariant.text => TextButton.icon(
-        style: destructive
-            ? TextButton.styleFrom(
-                foregroundColor: context.colors.contentDanger,
-              )
-            : null,
-        onPressed: onPressed,
-        icon: icon,
-        label: label,
-      ),
-      _ => OutlinedButton.icon(
-        style: destructive
-            ? OutlinedButton.styleFrom(
-                foregroundColor: context.colors.contentDanger,
-              ).copyWith(
-                side: WidgetStateProperty.resolveWith(
-                  (states) => BorderSide(
-                    color: states.contains(WidgetState.disabled)
-                        ? scheme.onSurface.withValues(alpha: 0.12)
-                        : scheme.error,
-                  ),
-                ),
-              )
-            : null,
-        onPressed: onPressed,
-        icon: icon,
-        label: label,
-      ),
-    };
-    return Tooltip(
-      message: disabledReason ?? presentation.description,
-      child: button,
+    // The destructive tone is more than a colour: the hint announces it.
+    return Button(
+      hint: destructive ? "Destructive" : null,
+      label: presentation.label,
+      tooltip: disabledReason ?? presentation.description,
+      icon: presentation.icon.isEmpty ? null : Icones(presentation.icon),
+      strength: switch (variant) {
+        skir.ButtonVariant.filled => ButtonStrength.solid,
+        skir.ButtonVariant.text => ButtonStrength.plain,
+        _ => ButtonStrength.soft,
+      },
+      color: destructive ? context.colors.danger : null,
+      onPressed: onPressed,
     );
   }
 }

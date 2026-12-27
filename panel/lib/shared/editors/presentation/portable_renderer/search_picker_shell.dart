@@ -373,17 +373,16 @@ class _PickerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeFocus(
-    child: IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      padding: EdgeInsets.zero,
-      iconSize: 18,
-      constraints: BoxConstraints.tight(Size.square(_PickerShell._controlSize)),
-      style: IconButton.styleFrom(
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+    child: SizedBox.square(
+      dimension: _PickerShell._controlSize,
+      child: Center(
+        child: Button.icon(
+          label: tooltip,
+          icon: icon,
+          size: ButtonSize.small,
+          onPressed: onPressed,
+        ),
       ),
-      icon: icon,
     ),
   );
 }

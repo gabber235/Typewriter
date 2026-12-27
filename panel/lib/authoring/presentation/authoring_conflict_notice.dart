@@ -19,7 +19,9 @@ final class AuthoringConflictNotice extends StatelessWidget {
         const Text("Your edits are still here. Review them before saving."),
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton(
+          child: Button(
+            label: "Review changes",
+            strength: ButtonStrength.plain,
             onPressed: () => showDialog<void>(
               context: context,
               builder: (dialogContext) => AlertDialog(
@@ -35,14 +37,14 @@ final class AuthoringConflictNotice extends StatelessWidget {
                   ),
                 ),
                 actions: [
-                  TextButton(
+                  Button(
+                    label: "Close",
+                    strength: ButtonStrength.plain,
                     onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text("Close"),
                   ),
                 ],
               ),
             ),
-            child: const Text("Review changes"),
           ),
         ),
       ],

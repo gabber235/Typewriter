@@ -122,7 +122,7 @@ class RealmInboxButton extends HookConsumerWidget {
     }, [mobile, popup]);
     Widget trigger(VoidCallback open) => Semantics(
       liveRegion: true,
-      child: AppBarControl.filled(
+      child: AppBarControl(
         contentBuilder: (context, compact) => AnimatedStatusContent(
           compact: compact,
           icon: Icon(
@@ -135,7 +135,8 @@ class RealmInboxButton extends HookConsumerWidget {
         ),
         tooltip: "Realm inbox",
         semanticLabel: displayed.semanticLabel,
-        style: displayed.buttonStyle(context),
+        fill: displayed.fill(context),
+        color: displayed.contentColor(context),
         onPressed: open,
       ),
     );

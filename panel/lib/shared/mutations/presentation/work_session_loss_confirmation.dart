@@ -12,14 +12,16 @@ Future<bool> showWorkSessionLossConfirmation(BuildContext context) async =>
           "or organization will discard it.",
         ),
         actions: [
-          TextButton(
+          Button(
+            label: "Stay",
+            strength: ButtonStrength.plain,
             autofocus: true,
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text("Stay"),
           ),
-          FilledButton(
+          Button(
+            label: "Leave",
+            strength: ButtonStrength.solid,
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text("Leave"),
           ),
         ],
       ),

@@ -280,10 +280,7 @@ void main() {
           margin: EdgeInsets.zero,
           child: Align(
             alignment: Alignment.topLeft,
-            child: ElevatedButton(
-              onPressed: () {},
-              child: const Text("source child"),
-            ),
+            child: Button(label: "source child", onPressed: () {}),
           ),
         ),
       ),
@@ -350,11 +347,8 @@ void main() {
       (tester) async {
         final last = FocusNode();
         addTearDown(last.dispose);
-        Widget control(String label, {FocusNode? focusNode}) => ElevatedButton(
-          focusNode: focusNode,
-          onPressed: () {},
-          child: Text(label),
-        );
+        Widget control(String label, {FocusNode? focusNode}) =>
+            Button(label: label, focusNode: focusNode, onPressed: () {});
         final panel = await tester.pumpPanel(
           const [],
           at: PanelLocation.component(
@@ -495,7 +489,7 @@ void main() {
             primary: true,
             highlightOnFocus: false,
             margin: EdgeInsets.zero,
-            child: ElevatedButton(onPressed: () {}, child: const Text("one")),
+            child: Button(label: "one", onPressed: () {}),
           ),
         ),
       ),

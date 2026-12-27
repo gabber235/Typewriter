@@ -327,46 +327,28 @@ class ColorPickerField extends HookConsumerWidget {
               children: [
                 if (decoration?.suffixIcon != null) decoration!.suffixIcon!,
                 if (showCopyAction)
-                  IconButton(
-                    tooltip: "Copy color",
-                    constraints: const BoxConstraints.tightFor(
-                      width: 30,
-                      height: 36,
-                    ),
-                    padding: EdgeInsets.zero,
+                  Button.icon(
+                    label: "Copy color",
+                    icon: const Icones(MaterialSymbols.content_copy_rounded),
                     onPressed: enabled ? copyColor : null,
-                    icon: const Icones(
-                      MaterialSymbols.content_copy_rounded,
-                      size: 18,
-                    ),
                   ),
-                IconButton(
-                  tooltip: isFavorite
+                Button.icon(
+                  label: isFavorite
                       ? "Remove from favorites"
                       : "Add to favorites",
-                  constraints: const BoxConstraints.tightFor(
-                    width: 30,
-                    height: 36,
-                  ),
-                  padding: EdgeInsets.zero,
-                  onPressed: editable ? toggleFavorite : null,
                   icon: Icones(
                     isFavorite
                         ? MaterialSymbols.star_rounded
                         : MaterialSymbols.star_outline_rounded,
-                    size: 18,
                   ),
+                  onPressed: editable ? toggleFavorite : null,
                 ),
-                IconButton(
+                Button.icon(
                   focusNode: pickerFocus,
-                  tooltip: open.value
+                  label: open.value
                       ? "Close color picker"
                       : "Open color picker",
-                  constraints: const BoxConstraints.tightFor(
-                    width: 30,
-                    height: 36,
-                  ),
-                  padding: EdgeInsets.zero,
+                  size: ButtonSize.small,
                   onPressed: enabled ? toggle : null,
                   icon: const Icones(MaterialSymbols.palette, size: 18),
                 ),

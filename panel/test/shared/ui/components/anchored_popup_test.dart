@@ -18,10 +18,11 @@ void main() {
               child: AnchoredPopup(
                 targetAnchor: Alignment.bottomRight,
                 popupAnchor: Alignment.topRight,
-                builder: (context, show) => TextButton(
+                builder: (context, show) => Button(
+                  label: "Open",
+                  strength: ButtonStrength.plain,
                   focusNode: trigger,
                   onPressed: show,
-                  child: const Text("Open"),
                 ),
                 popupBuilder: (context, close) => SizedBox(
                   width: 300,
@@ -29,9 +30,10 @@ void main() {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const TextField(autofocus: true),
-                      TextButton(
+                      Button(
+                        label: "Close popup",
+                        strength: ButtonStrength.plain,
                         onPressed: close,
-                        child: const Text("Close popup"),
                       ),
                     ],
                   ),
@@ -88,8 +90,11 @@ void main() {
               TextField(focusNode: editor, controller: controller),
               AnchoredPopup(
                 controller: popup,
-                builder: (context, show) =>
-                    TextButton(onPressed: show, child: const Text("Inbox")),
+                builder: (context, show) => Button(
+                  label: "Inbox",
+                  strength: ButtonStrength.plain,
+                  onPressed: show,
+                ),
                 popupBuilder: (context, close) => const SizedBox(
                   width: 300,
                   child: TextField(autofocus: true),
@@ -139,8 +144,11 @@ void main() {
             child: AnchoredPopup(
               controller: popup,
               offset: const Offset(0, 16),
-              builder: (context, show) =>
-                  TextButton(onPressed: show, child: const Text("Open")),
+              builder: (context, show) => Button(
+                label: "Open",
+                strength: ButtonStrength.plain,
+                onPressed: show,
+              ),
               popupBuilder: (context, close) => const SizedBox(
                 width: 300,
                 height: 200,
@@ -157,7 +165,7 @@ void main() {
     await mouse.moveTo(tester.getCenter(find.text("Open")));
     await tester.pumpAndSettle();
     expect(popup.presentation, PopupPresentation.preview);
-    final trigger = tester.getRect(find.byType(TextButton));
+    final trigger = tester.getRect(find.byType(Button));
     await mouse.moveTo(Offset(trigger.center.dx, trigger.bottom + 8));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text("Preview"), findsOneWidget);
@@ -193,8 +201,11 @@ void main() {
           children: [
             TextField(focusNode: editor),
             AnchoredPopup(
-              builder: (context, show) =>
-                  TextButton(onPressed: show, child: const Text("Open")),
+              builder: (context, show) => Button(
+                label: "Open",
+                strength: ButtonStrength.plain,
+                onPressed: show,
+              ),
               popupBuilder: (context, close) => const Text("Preview"),
             ),
           ],
@@ -236,11 +247,15 @@ void main() {
         Scaffold(
           body: AnchoredPopup(
             controller: popup,
-            builder: (context, show) =>
-                TextButton(onPressed: show, child: const Text("Inbox")),
-            popupBuilder: (context, close) => TextButton(
+            builder: (context, show) => Button(
+              label: "Inbox",
+              strength: ButtonStrength.plain,
+              onPressed: show,
+            ),
+            popupBuilder: (context, close) => Button(
+              label: "Navigate to issue",
+              strength: ButtonStrength.plain,
               onPressed: () => invoked = popup.presentation,
-              child: const Text("Navigate to issue"),
             ),
           ),
         ),
@@ -268,8 +283,11 @@ void main() {
             TextField(focusNode: editor),
             AnchoredPopup(
               controller: popup,
-              builder: (context, show) =>
-                  TextButton(onPressed: show, child: const Text("Inbox")),
+              builder: (context, show) => Button(
+                label: "Inbox",
+                strength: ButtonStrength.plain,
+                onPressed: show,
+              ),
               popupBuilder: (context, close) =>
                   const TextField(autofocus: true),
             ),
@@ -300,8 +318,11 @@ void main() {
             valueListenable: visible,
             builder: (context, value, _) => value
                 ? AnchoredPopup(
-                    builder: (context, show) =>
-                        TextButton(onPressed: show, child: const Text("Open")),
+                    builder: (context, show) => Button(
+                      label: "Open",
+                      strength: ButtonStrength.plain,
+                      onPressed: show,
+                    ),
                     popupBuilder: (context, close) => const Text("Popup"),
                   )
                 : const Text("Removed"),
@@ -329,9 +350,10 @@ void main() {
           body: SelectorPopup<String>(
             asyncValue: const AsyncData(["Organization"]),
             buttonBuilder: (_) => const Text("Choose organization"),
-            contentBuilder: (items, selected, onSelect) => TextButton(
+            contentBuilder: (items, selected, onSelect) => Button(
+              label: items.single,
+              strength: ButtonStrength.plain,
               onPressed: () => onSelect(items.single),
-              child: Text(items.single),
             ),
           ),
         ),
@@ -362,9 +384,10 @@ void main() {
             itemsAsync: const AsyncData(["Book"]),
             selectedAsync: const AsyncData("Book"),
             buttonBuilder: (_) => const Text("Choose book"),
-            contentBuilder: (items, selected, onSelect) => TextButton(
+            contentBuilder: (items, selected, onSelect) => Button(
+              label: items.single,
+              strength: ButtonStrength.plain,
               onPressed: () => onSelect(items.single),
-              child: Text(items.single),
             ),
           ),
         ),
@@ -397,17 +420,21 @@ void main() {
             children: [
               const Text("Page behind"),
               AnchoredPopup(
-                builder: (context, show) =>
-                    TextButton(onPressed: show, child: const Text("Inbox")),
+                builder: (context, show) => Button(
+                  label: "Inbox",
+                  strength: ButtonStrength.plain,
+                  onPressed: show,
+                ),
                 popupBuilder: (context, close) => SizedBox(
                   width: 300,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text("No changes waiting"),
-                      TextButton(
+                      Button(
+                        label: "Close popup",
+                        strength: ButtonStrength.plain,
                         onPressed: close,
-                        child: const Text("Close popup"),
                       ),
                     ],
                   ),
@@ -435,11 +462,16 @@ void main() {
       at: PanelLocation.component(
         Scaffold(
           body: AnchoredPopup(
-            builder: (context, show) =>
-                TextButton(onPressed: show, child: const Text("Inbox")),
+            builder: (context, show) => Button(
+              label: "Inbox",
+              strength: ButtonStrength.plain,
+              onPressed: show,
+            ),
             popupBuilder: (context, close) => SizedBox(
               width: 300,
-              child: TextButton(
+              child: Button(
+                label: "Explain",
+                strength: ButtonStrength.plain,
                 onPressed: () => showDialog<void>(
                   context: context,
                   builder: (context) => const AlertDialog(
@@ -449,7 +481,6 @@ void main() {
                     ),
                   ),
                 ),
-                child: const Text("Explain"),
               ),
             ),
           ),

@@ -51,28 +51,16 @@ extension _PortableSliderInputRendering on PortablePresentationNodeRenderer {
         slider.appearance == null
             ? childScope
             : childScope.withAppearance(slider.appearance!),
-        _actionAppearance(
-          childScope,
-          (skir.ActionAppearance.mutable()..appearance = slider.appearance)
-              .toFrozen(),
-          (context, states, style, resolved) => Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              key: ValueKey("${node.nodeId}.input"),
-              statesController: states,
-              style: style,
-              onPressed: childScope.enabled && !childScope.readOnly
-                  ? () =>
-                        childScope.writePayload(slider.control.binding, initial)
-                  : null,
-              icon: const Icon(Icons.tune),
-              label: Text(
-                "Set to ${_displayNumber(minimum)}",
-                textAlign: resolved.alignment,
-              ),
-            ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Button(
+            key: ValueKey("${node.nodeId}.input"),
+            label: "Set to ${_displayNumber(minimum)}",
+            icon: const Icon(Icons.tune),
+            onPressed: childScope.enabled && !childScope.readOnly
+                ? () => childScope.writePayload(slider.control.binding, initial)
+                : null,
           ),
-          enabled: childScope.enabled && !childScope.readOnly,
         ),
         renderPrefix: true,
       );

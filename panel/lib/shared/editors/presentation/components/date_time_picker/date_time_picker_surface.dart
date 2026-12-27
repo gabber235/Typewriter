@@ -98,10 +98,11 @@ class DateTimePickerSurface extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     for (final direction in [-1, 1])
-                      IconButton(
-                        tooltip: direction < 0
+                      Button.icon(
+                        label: direction < 0
                             ? "Decrease time"
                             : "Increase time",
+                        icon: Icon(direction < 0 ? Icons.remove : Icons.add),
                         onPressed: enabled
                             ? () {
                                 final milliseconds =
@@ -126,7 +127,6 @@ class DateTimePickerSurface extends StatelessWidget {
                                 }
                               }
                             : null,
-                        icon: Icon(direction < 0 ? Icons.remove : Icons.add),
                       ),
                   ],
                 ),

@@ -432,16 +432,6 @@ Widget _operationGlyph(
         node: node,
         scope: scope.withReadOnly(true),
       );
-VisualDensity? _operationDensity(skir.CollectionContent? content) =>
-    switch (content?.operationDensity) {
-      skir.ControlDensity.compact => VisualDensity.compact,
-      skir.ControlDensity.comfortable => VisualDensity.standard,
-      _ => null,
-    };
-ButtonStyle? _operationButtonStyle(skir.CollectionContent? content) =>
-    content?.operationDensity == null
-    ? null
-    : ButtonStyle(visualDensity: _operationDensity(content));
 double _collectionSpacing(
   BuildContext context,
   skir.CollectionAppearance? appearance,
@@ -505,19 +495,20 @@ Widget _mapGuidance(
         children: [Text(_operationText(scope, label, "")), editor],
       );
 
+ButtonSize? _operationSize(skir.CollectionContent? content) =>
+    switch (content?.operationDensity) {
+      skir.ControlDensity.compact => ButtonSize.small,
+      skir.ControlDensity.comfortable => ButtonSize.medium,
+      _ => null,
+    };
+
 Widget _operationAppearance(
   skir.CollectionContent? content,
   PortablePresentationScope scope,
-  Widget Function(WidgetStatesController, ButtonStyle) action, {
-  bool tooltip = true,
-}) => _actionAppearance(
+  Widget Function(ButtonSize size) action,
+) => _actionAppearance(
   scope,
-  skir.ActionAppearance(
-    appearance: null,
-    variant: null,
-    tooltip: tooltip ? content?.operationTooltip : null,
-  ),
-  (context, states, style, resolved) =>
-      action(states, _operationButtonStyle(content)?.merge(style) ?? style),
+  null,
+  (context, look) => action(_operationSize(content) ?? look.size),
   enabled: scope.enabled && !scope.readOnly,
 );

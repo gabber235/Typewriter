@@ -303,21 +303,16 @@ class DateTimePickerField extends HookConsumerWidget {
               children: [
                 if (decoration?.suffixIcon != null) decoration!.suffixIcon!,
                 if (!readOnly && showPicker)
-                  IconButton(
+                  Button.icon(
                     focusNode: pickerFocus,
-                    tooltip: open.value ? "Close picker" : "Open picker",
-                    constraints: const BoxConstraints.tightFor(
-                      width: 30,
-                      height: 36,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: enabled ? toggle : null,
+                    label: open.value ? "Close picker" : "Open picker",
+                    size: ButtonSize.small,
                     icon: Icones(
                       includeDate
                           ? MaterialSymbols.calendar_month_rounded
                           : MaterialSymbols.schedule_rounded,
-                      size: 18,
                     ),
+                    onPressed: enabled ? toggle : null,
                   ),
               ],
             ),

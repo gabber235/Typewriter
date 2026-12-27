@@ -1,5 +1,4 @@
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/features/members/join_codes/presentation/route.stories.dart";
 import "package:widgetbook_workspace/stories/features/members/join_requests/presentation/route.stories.dart";
@@ -7,18 +6,6 @@ import "package:widgetbook_workspace/stories/features/members/join_requests/pres
 import "support/stories.dart";
 
 void main() {
-  testWidgets("the compact join code copy action uses the theme color", (
-    tester,
-  ) async {
-    final panel = await tester.pumpStory(
-      joinCodesPageUseCase,
-      knobs: {"Window": "Compact"},
-    );
-    await panel.tapOn(find.byIcon(Icons.expand_less_rounded).first);
-    final label = tester.element(find.text("Copy Join Code"));
-    expect(DefaultTextStyle.of(label).style.color, label.colors.contentBrand);
-  });
-
   testWidgets("generating a join code in the story adds it to the page", (
     tester,
   ) async {

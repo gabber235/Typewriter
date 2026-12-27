@@ -38,9 +38,10 @@ void main() {
               connectionState: RealmConnectionState.unavailable,
             ),
             onRetry: () => retries++,
-            child: FilledButton(
+            child: Button(
+              label: "Change realm",
+              strength: ButtonStrength.solid,
               onPressed: () => changes++,
-              child: const Text("Change realm"),
             ),
           ),
         ),

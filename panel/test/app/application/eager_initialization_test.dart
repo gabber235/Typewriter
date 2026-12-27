@@ -198,13 +198,13 @@ void main() {
     final button = tester.getCenter(panel.labeled("Retry"));
 
     await tester.tapAt(button);
-    await tester.pump();
-    expect(panel.says("Loading"), isTrue);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(panel.says("Retrying, in progress"), isTrue);
     expect(find.textContaining(failure), findsOneWidget);
 
     // A second press would start the wait over.
     await tester.pump(const Duration(milliseconds: 200));
-    expect(panel.says("Loading"), isTrue);
+    expect(panel.says("Retrying, in progress"), isTrue);
     await tester.tapAt(button);
     await tester.pump(const Duration(milliseconds: 100));
     expect(panel.shows(_startupScreen), isTrue);
@@ -224,11 +224,9 @@ void main() {
 
     await tester.tap(panel.labeled("Retry"));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(panel.says("Loading"), isTrue);
-    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump(const Duration(milliseconds: 100));
     await panel.settle();
-    expect(panel.says("Loading"), isFalse);
+    expect(panel.says("Retrying, in progress"), isFalse);
 
     await tester.tap(panel.labeled("Retry"));
     await tester.pump(const Duration(milliseconds: 100));

@@ -240,11 +240,10 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
                   _operationAppearance(
                     control.content,
                     scope,
-                    (states, buttonStyle) => IconButton(
+                    (size) => Button.icon(
+                      size: size,
                       focusNode: row.recoveryFocus,
-                      statesController: states,
-                      style: buttonStyle,
-                      tooltip: _operationText(
+                      label: _operationText(
                         scope,
                         control.content?.operationTooltip ??
                             control.content?.chooseLabel,
@@ -266,7 +265,6 @@ extension _DirectLinkCollectionRow on PortablePresentationNodeRenderer {
                         Icon(link == null ? Icons.link : Icons.edit_outlined),
                       ),
                     ),
-                    tooltip: false,
                   ),
                 ],
               ),
@@ -363,10 +361,9 @@ extension _DirectLinkCollectionOperations on PortablePresentationNodeRenderer {
     build: (context) => _operationAppearance(
       control.content,
       scope,
-      (states, style) => IconButton(
-        statesController: states,
-        style: style,
-        tooltip: _operationText(
+      (size) => Button.icon(
+        size: size,
+        label: _operationText(
           scope,
           control.content?.operationTooltip ?? control.content?.unlinkLabel,
           "Clear link",
@@ -385,7 +382,6 @@ extension _DirectLinkCollectionOperations on PortablePresentationNodeRenderer {
           const Icon(Icons.link_off),
         ),
       ),
-      tooltip: false,
     ),
   );
 }
@@ -463,10 +459,9 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
               _operationAppearance(
                 control.content,
                 scope,
-                (states, style) => IconButton(
-                  statesController: states,
-                  style: style,
-                  tooltip: _operationText(
+                (size) => Button.icon(
+                  size: size,
+                  label: _operationText(
                     scope,
                     control.content?.operationTooltip ??
                         control.content?.chooseLabel,
@@ -488,16 +483,14 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
                     Icon(link == null ? Icons.link : Icons.edit_outlined),
                   ),
                 ),
-                tooltip: false,
               ),
               if (link != null)
                 _operationAppearance(
                   control.content,
                   scope,
-                  (states, style) => IconButton(
-                    statesController: states,
-                    style: style,
-                    tooltip: _operationText(
+                  (size) => Button.icon(
+                    size: size,
+                    label: _operationText(
                       scope,
                       control.content?.operationTooltip ??
                           control.content?.unlinkLabel,
@@ -526,7 +519,6 @@ final class _AuthoredLinkValueInput extends StatelessWidget {
                       const Icon(Icons.link_off),
                     ),
                   ),
-                  tooltip: false,
                 ),
             ],
           ),

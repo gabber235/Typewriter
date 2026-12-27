@@ -57,10 +57,12 @@ class EagerInitialization extends HookConsumerWidget {
           return _StartupShell(
             child: ErrorScreen(
               message: "$failure",
-              child: LoadingButton(
-                loading: waiting,
+              child: Button(
+                label: "Retry",
+                strength: ButtonStrength.solid,
+                busyLabel: "Retrying",
+                working: waiting,
                 onPressed: retry,
-                child: const Text("Retry"),
               ),
             ),
           );

@@ -292,11 +292,11 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
   }
 
   Widget _expandButton(bool expanded, VoidCallback toggleExpanded) {
-    return IconButton(
+    return Button.icon(
       focusNode: collectionDisclosureFocusNode ?? collectionRecoveryFocusNode,
-      tooltip: expanded ? "Collapse" : "Expand",
+      label: expanded ? "Collapse" : "Expand",
+      icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
       onPressed: scope.enabled ? toggleExpanded : null,
-      icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18),
     );
   }
 
@@ -402,38 +402,32 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                 destructive: destructive,
               );
               final icon = iconName == null
-                  ? const Icon(Icons.more_horiz, size: 18)
-                  : Icones(iconName, size: 18);
+                  ? const Icon(Icons.more_horiz)
+                  : Icones(iconName);
+              final color = destructive ? context.colors.danger : null;
               if (pinned) {
-                return IconButton(
+                return Button.icon(
                   focusNode: focusNode,
+                  label: label,
+                  icon: icon,
                   tooltip: tooltip,
+                  color: color,
                   onPressed: enabled ? activate : null,
-                  style: destructive
-                      ? IconButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.error,
-                        )
-                      : null,
-                  icon: Semantics(label: label, child: icon),
                 );
               }
-              return TextButton.icon(
-                onPressed: enabled ? activate : null,
-                style: destructive
-                    ? TextButton.styleFrom(
-                        foregroundColor: context.colors.contentDanger,
-                      )
-                    : null,
+              return Button(
+                tooltip: tooltip,
+                label: label,
                 icon: icon,
-                label: Text(label),
+                strength: ButtonStrength.plain,
+                color: color,
+                onPressed: enabled ? activate : null,
               );
             },
           );
           resolved.add(
             _AuthoredHeaderItem(
-              widget: pinned
-                  ? button
-                  : Tooltip(message: tooltip, child: button),
+              widget: button,
               placement: placement,
               priority: _priority(value.priority),
               order: currentOrder,
@@ -711,18 +705,16 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
           title: Text(title),
           content: Text(message),
           actions: [
-            TextButton(
+            Button(
+              label: "Cancel",
+              strength: ButtonStrength.plain,
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text("Cancel"),
             ),
-            FilledButton(
+            Button(
+              label: label,
+              strength: ButtonStrength.solid,
+              color: context.colors.danger,
               onPressed: () => Navigator.of(context).pop(true),
-              style: destructive
-                  ? FilledButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.error,
-                    )
-                  : null,
-              child: Text(label),
             ),
           ],
         ),

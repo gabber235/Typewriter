@@ -40,10 +40,10 @@ class KeyboardShortcutsDialog extends StatelessWidget {
         title: Row(
           children: [
             const Expanded(child: Text("Keyboard shortcuts")),
-            IconButton(
-              tooltip: "Close",
-              onPressed: close,
+            Button.icon(
+              label: "Close",
               icon: const Icon(Icons.close_rounded),
+              onPressed: close,
             ),
           ],
         ),

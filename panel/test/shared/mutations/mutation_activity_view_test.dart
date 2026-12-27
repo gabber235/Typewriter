@@ -47,12 +47,10 @@ void main() {
         final label = find.text("Saved");
         final context = tester.element(label);
         final tint = tester
-            .widget<TextButton>(
-              find.ancestor(of: label, matching: find.byType(TextButton)),
+            .widget<Pressable>(
+              find.ancestor(of: label, matching: find.byType(Pressable)),
             )
-            .style!
-            .backgroundColor!
-            .resolve(const {})!;
+            .fill!;
         expect(
           wcagContrast(
             tester.paragraphOf("Saved").text.style!.color!,

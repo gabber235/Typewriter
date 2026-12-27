@@ -60,15 +60,6 @@ ThemeData applyComponentThemes(
     shape: WidgetStatePropertyAll(shapes.mediumShape),
     textStyle: WidgetStatePropertyAll(base.textTheme.labelLarge),
   );
-  ButtonStyle textButton(
-    Color foreground, {
-    Color? overlay,
-  }) => button(foreground, overlay: overlay).copyWith(
-    textStyle: WidgetStatePropertyAll(base.textTheme.buttonLabel),
-    // Keep the 40 px minimum on desktop too. Dense controls can still opt in
-    // to compact spacing through their own ButtonStyle.
-    visualDensity: VisualDensity.standard,
-  );
   // The panel's own menu draws the same shape in `context_menu_panel.dart`.
   const menuShape = WidgetStatePropertyAll<OutlinedBorder>(
     RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(10))),
@@ -148,43 +139,6 @@ ThemeData applyComponentThemes(
       ),
       textColor: colors.contentPrimary,
       iconColor: colors.contentSecondary,
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: textButton(colors.onBrand).copyWith(
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (values) => values.contains(WidgetState.disabled)
-              ? colors.brand.withValues(alpha: states.disabledContainerOpacity)
-              : colors.brand,
-        ),
-      ),
-    ),
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: textButton(colors.onBrand).copyWith(
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (values) => values.contains(WidgetState.disabled)
-              ? colors.brand.withValues(alpha: states.disabledContainerOpacity)
-              : colors.brand,
-        ),
-        elevation: WidgetStateProperty.resolveWith(
-          (values) => values.contains(WidgetState.disabled) ? 0 : 1,
-        ),
-      ),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: textButton(colors.contentBrand, overlay: colors.brand),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: textButton(colors.contentBrand, overlay: colors.brand).copyWith(
-        side: WidgetStateProperty.resolveWith(
-          (values) => BorderSide(
-            color: values.contains(WidgetState.disabled)
-                ? colors.brand.withValues(
-                    alpha: states.disabledContainerOpacity,
-                  )
-                : colors.contentBrand,
-          ),
-        ),
-      ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: button(colors.contentPrimary).copyWith(

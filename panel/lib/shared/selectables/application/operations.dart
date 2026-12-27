@@ -156,11 +156,10 @@ Future<void> showOperationErrorsPopup(
             Expanded(
               child: Text("Could not ${operationName.toLowerCase()} $subject"),
             ),
-            IconButton(
+            Button.icon(
               autofocus: true,
-              splashRadius: 18,
+              label: "Close",
               icon: const Icon(Icons.close),
-              tooltip: "Close",
               onPressed: () => Navigator.of(context).pop(),
             ),
           ],

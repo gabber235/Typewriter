@@ -199,21 +199,11 @@ class MemberTabletCard extends HookConsumerWidget {
                         SizedBox(height: context.spacing.space4),
                         SizedBox(
                           width: double.infinity,
-                          child: OutlinedButton.icon(
+                          child: Button(
+                            label: "Remove Member",
+                            icon: const Icon(Icons.person_remove_outlined),
+                            color: context.colors.danger,
                             onPressed: () => _confirmRemoveMember(context, ref),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: theme.colors.contentDanger,
-                              side: BorderSide(
-                                color: theme.colorScheme.error.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
-                            ),
-                            icon: const Icon(
-                              Icons.person_remove_outlined,
-                              size: 18,
-                            ),
-                            label: const Text("Remove Member"),
                           ),
                         ),
                       ],

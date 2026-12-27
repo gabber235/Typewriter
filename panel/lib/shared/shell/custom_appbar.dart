@@ -15,8 +15,8 @@ class SidebarMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
+    return Button.icon(
+      label: tooltip,
       icon: icon,
       onPressed: () => showPanelSheet<void>(
         context: context,

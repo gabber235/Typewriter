@@ -67,7 +67,7 @@ class MutationActivityView extends StatelessWidget {
               // when its label changes.
               child: Semantics(
                 liveRegion: true,
-                child: AppBarControl.text(
+                child: AppBarControl(
                   tooltip: label,
                   semanticLabel: label,
                   contentBuilder: (context, compact) => AppBarControlContent(
@@ -75,10 +75,8 @@ class MutationActivityView extends StatelessWidget {
                     icon: icon,
                     label: label,
                   ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: color,
-                    backgroundColor: tint,
-                  ),
+                  color: color,
+                  fill: tint,
                   onPressed: show,
                 ),
               ),

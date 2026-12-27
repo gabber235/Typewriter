@@ -80,7 +80,13 @@ class JoinCodeCard extends HookConsumerWidget {
                   command: ItemCommands.copy,
                   label: "Copy join code",
                   priority: 1,
-                  onInvoke: (_) => _copyToClipboard(context, fullUrl),
+                  onInvoke: (_) {
+                    _copyToClipboard(context, fullUrl);
+                    showSuccessSnackBar(
+                      context,
+                      "Join code copied to clipboard",
+                    );
+                  },
                 ),
               ActionShortcut(
                 command: ItemCommands.delete,
@@ -181,32 +187,17 @@ class JoinCodeCard extends HookConsumerWidget {
                     spacing: context.spacing.space2,
                     runSpacing: context.spacing.space2,
                     children: [
-                      OutlinedButton.icon(
+                      Button(
+                        label: "Copy Join Code",
+                        icon: const Icon(Icons.copy),
+                        doneLabel: "Copied",
                         onPressed: () => _copyToClipboard(context, fullUrl),
-                        style: theme.brightness == Brightness.dark
-                            ? OutlinedButton.styleFrom(
-                                side: BorderSide(
-                                  color: theme.colors.contentBrand.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                ),
-                              )
-                            : null,
-                        icon: const Icon(Icons.copy, size: 18),
-                        label: const Text("Copy Join Code"),
                       ),
-                      OutlinedButton.icon(
+                      Button(
+                        label: "Revoke",
+                        icon: const Icon(Icons.link_off),
+                        color: context.colors.danger,
                         onPressed: () => _confirmRevokeCode(context, ref),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: theme.colors.contentDanger,
-                          side: BorderSide(
-                            color: theme.colorScheme.error.withValues(
-                              alpha: 0.5,
-                            ),
-                          ),
-                        ),
-                        icon: const Icon(Icons.link_off, size: 18),
-                        label: const Text("Revoke"),
                       ),
                     ],
                   ),
@@ -221,7 +212,6 @@ class JoinCodeCard extends HookConsumerWidget {
 
   void _copyToClipboard(BuildContext context, String text) {
     Clipboard.setData(ClipboardData(text: text));
-    showSuccessSnackBar(context, "Join code copied to clipboard");
   }
 
   Future<void> _confirmRevokeCode(BuildContext context, WidgetRef ref) async {

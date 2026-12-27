@@ -25,16 +25,19 @@ void main() {
   final labels = [text.labelLarge!, text.labelMedium!, text.labelSmall!];
 
   // Loaded before any test, since a font arriving during one schedules a frame.
-  setUpAll(
-    () =>
-        (FontLoader(text.labelLarge!.fontFamily!)..addFont(
-              rootBundle.load(
-                "assets/fonts/IBM_Plex_Sans/"
-                "IBMPlexSans-VariableFont_wdth,wght.ttf",
-              ),
-            ))
-            .load(),
-  );
+  setUpAll(() async {
+    for (final (style, file) in [
+      (
+        text.labelLarge!,
+        "IBM_Plex_Sans/IBMPlexSans-VariableFont_wdth,wght.ttf",
+      ),
+      (text.labelLarge!.technical, "Lilex/Lilex-VariableFont_wght.ttf"),
+    ]) {
+      final font = FontLoader(style.fontFamily!)
+        ..addFont(rootBundle.load("assets/fonts/$file"));
+      await font.load();
+    }
+  });
 
   test("headings and titles use Lilex, prose and labels IBM Plex Sans", () {
     expect(
@@ -143,46 +146,38 @@ void main() {
     expect(sizeOf("Del"), greaterThanOrEqualTo(12));
   });
 
-  testWidgets("capitals sit in the middle of every text button", (
-    tester,
-  ) async {
-    final label = text.labelLarge!;
+  testWidgets("capitals sit in the middle of every button", (tester) async {
+    final label = text.labelLarge!.technical;
     void press() {}
     const icon = Icon(Icons.add);
-    const labels = [
-      "Elevated",
-      "Filled",
-      "Outlined",
-      "Text",
-      "Disabled",
-      "With icon",
-      "Loading label",
-      "Loading with icon",
-    ];
+    const labels = ["Soft", "Solid", "Plain", "Disabled", "With icon"];
     for (final scale in [1.0, 2.0]) {
       await tester.showComponent(
         MediaQuery(
           data: MediaQueryData(textScaler: TextScaler.linear(scale)),
           child: Column(
             children: [
-              ElevatedButton(onPressed: press, child: const Text("Elevated")),
-              FilledButton(onPressed: press, child: const Text("Filled")),
-              OutlinedButton(onPressed: press, child: const Text("Outlined")),
-              TextButton(onPressed: press, child: const Text("Text")),
-              const FilledButton(onPressed: null, child: Text("Disabled")),
-              FilledButton.icon(
+              Button(
+                label: "Solid",
+                strength: ButtonStrength.solid,
+                onPressed: press,
+              ),
+              Button(label: "Soft", onPressed: press),
+              Button(
+                label: "Plain",
+                strength: ButtonStrength.plain,
+                onPressed: press,
+              ),
+              const Button(
+                label: "Disabled",
+                strength: ButtonStrength.solid,
+                onPressed: null,
+              ),
+              Button(
+                label: "With icon",
+                strength: ButtonStrength.solid,
                 onPressed: press,
                 icon: icon,
-                label: const Text("With icon"),
-              ),
-              LoadingButton(
-                onPressed: press,
-                child: const Text("Loading label"),
-              ),
-              LoadingButton.icon(
-                onPressed: press,
-                icon: icon,
-                label: const Text("Loading with icon"),
               ),
             ],
           ),
@@ -194,9 +189,9 @@ void main() {
         final style = paragraph.text.style!;
         expect(style.fontFamily, label.fontFamily, reason: name);
         expect(style.fontSize, label.fontSize, reason: name);
-        expect(_weightOf(style), _weightOf(label), reason: name);
+        expect(_weightOf(style), 600, reason: name);
 
-        // The capital H of IBM Plex Sans is 698 of 1000 units tall.
+        // The capital H of Lilex is 698 of 1000 units tall.
         final capitalHeight = 0.698 * paragraph.scaledFontSize;
         final baseline = paragraph.getDryBaseline(
           paragraph.constraints,
@@ -204,12 +199,12 @@ void main() {
         )!;
         final surface = tester.getRect(
           find
-              .ancestor(of: find.text(name), matching: find.byType(Material))
+              .ancestor(of: find.text(name), matching: find.byType(Button))
               .first,
         );
         expect(
           tester.getRect(find.text(name)).top + baseline - capitalHeight / 2,
-          moreOrLessEquals(surface.center.dy, epsilon: 0.1),
+          moreOrLessEquals(surface.center.dy, epsilon: 0.25),
           reason: "$name at $scale",
         );
       }

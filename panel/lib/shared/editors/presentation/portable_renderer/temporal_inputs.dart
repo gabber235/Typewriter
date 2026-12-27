@@ -240,10 +240,11 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final direction in [-1, 1])
-                  IconButton(
-                    tooltip: direction < 0
+                  Button.icon(
+                    label: direction < 0
                         ? "Decrease duration"
                         : "Increase duration",
+                    icon: Icon(direction < 0 ? Icons.remove : Icons.add),
                     onPressed: scope.enabled && !scope.readOnly
                         ? () => mutate((fresh) {
                             final value = fresh
@@ -286,7 +287,6 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                             );
                           })
                         : null,
-                    icon: Icon(direction < 0 ? Icons.remove : Icons.add),
                   ),
               ],
             ),

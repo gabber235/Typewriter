@@ -227,10 +227,12 @@ final class _RetryNatsButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Opening the new connection only starts the wait for its answer.
-    return LoadingButton(
-      loading: ref.watch(natsLifecycleProvider)._isWaiting,
+    return Button(
+      label: "Retry",
+      strength: ButtonStrength.solid,
+      busyLabel: "Connecting",
+      working: ref.watch(natsLifecycleProvider)._isWaiting,
       onPressed: () => ref.read(natsProvider.notifier).retry(),
-      child: const Text("Retry"),
     );
   }
 }

@@ -144,7 +144,7 @@ class _SelectorStory extends HookConsumerWidget {
                     right: 16,
                     bottom: 16,
                     child: Button(
-                      icon: Icons.add_rounded,
+                      icon: const Icon(Icons.add_rounded),
                       strength: ButtonStrength.solid,
                       size: ButtonSize.large,
                       label: "New page",

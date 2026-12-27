@@ -118,8 +118,8 @@ void main() {
         expect(tester.getSize(find.byType(Table)), unselected.size);
         expect([for (var row = 0; row < 4; row++) table.getRowBox(row)], rows);
         expect(
-          tester.paragraphOf(removal).text.style?.color,
-          colors.contentDanger,
+          tester.widget<Button>(find.widgetWithText(Button, removal)).color,
+          colors.danger,
         );
 
         FocusManager.instance.primaryFocus?.unfocus();
@@ -143,18 +143,18 @@ void main() {
           if (isDark) dark,
         ], at: location);
 
-        final icons = tester
-            .widgetList<Icon>(
-              find.descendant(
+        final removals = tester
+            .widgetList<Button>(
+              find.ancestor(
                 of: find.byTooltip(tooltip),
-                matching: find.byType(Icon),
+                matching: find.byType(Button),
               ),
             )
             .toList();
-        expect(icons, hasLength(3));
+        expect(removals, hasLength(3));
         expect(
-          icons.map((icon) => icon.color),
-          everyElement(tester.element(find.byType(Table)).colors.contentDanger),
+          removals.map((button) => button.color),
+          everyElement(tester.element(find.byType(Table)).colors.danger),
         );
       });
     }

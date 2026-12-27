@@ -11,23 +11,17 @@ class PlayerFollowButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final follow = ref.watch(playerFollowProvider(scope));
     final following = follow.status == PlayerFollowStatus.following;
-    return Tooltip(
-      message: follow.label,
-      child: IconButton(
-        icon: Icon(
-          switch (follow.status) {
-            PlayerFollowStatus.idle => Icons.add_link,
-            PlayerFollowStatus.invited => Icons.hourglass_empty,
-            PlayerFollowStatus.following => Icons.link,
-            PlayerFollowStatus.denied => Icons.link_off,
-          },
-          size: 18,
-          semanticLabel: follow.label,
-        ),
-        isSelected: following,
-        color: following ? context.colors.online : null,
-        onPressed: follow.act,
-      ),
+    return Button.icon(
+      label: follow.label,
+      icon: Icon(switch (follow.status) {
+        PlayerFollowStatus.idle => Icons.add_link,
+        PlayerFollowStatus.invited => Icons.hourglass_empty,
+        PlayerFollowStatus.following => Icons.link,
+        PlayerFollowStatus.denied => Icons.link_off,
+      }),
+      selected: following,
+      color: following ? context.colors.online : null,
+      onPressed: follow.act,
     );
   }
 }

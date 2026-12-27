@@ -86,25 +86,16 @@ class SearchTreeSectionHeader extends StatelessWidget {
                 ),
               ),
               if (onOpenChanged != null)
-                IconButton(
-                  tooltip: opened
+                Button.icon(
+                  label: opened
                       ? "Back to all results"
                       : "Show only ${row.title}",
-                  onPressed: onOpenChanged,
-                  iconSize: 18,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 24,
-                    height: 24,
-                  ),
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
                   icon: Icon(
                     opened
                         ? Icons.close_fullscreen_rounded
                         : Icons.open_in_full_rounded,
                   ),
+                  onPressed: onOpenChanged,
                 ),
             ],
           ),

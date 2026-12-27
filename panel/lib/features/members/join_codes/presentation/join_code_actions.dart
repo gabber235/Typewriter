@@ -17,8 +17,6 @@ class BulkJoinCodeActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return ManagedActionSet(
       shortcuts: [
         ActionShortcut(
@@ -42,16 +40,11 @@ class BulkJoinCodeActions extends StatelessWidget {
             selectedCount: selectedCount,
             onClearSelection: onClearSelection,
           ),
-          LoadingButton.outlinedIcon(
+          Button(
+            label: "Revoke All",
+            icon: const Icon(Icons.link_off),
+            color: context.colors.danger,
             onPressed: onRevoke,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: theme.colors.contentDanger,
-              side: BorderSide(
-                color: theme.colorScheme.error.withValues(alpha: 0.5),
-              ),
-            ),
-            icon: const Icon(Icons.link_off, size: 18),
-            label: const Text("Revoke All"),
           ),
         ],
       ),

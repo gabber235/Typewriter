@@ -213,16 +213,14 @@ final class _TypeUseCompositionPickerState
                 if (!item.$2.derived)
                   Padding(
                     padding: EdgeInsets.only(top: context.spacing.space2),
-                    child: OutlinedButton(
+                    child: Button(
+                      label: switch (_selection.chosenAt(item.$1)) {
+                        final value? =>
+                          "${item.$2.name}: ${widget.catalog.typeUseName(value)}",
+                        null => "${item.$2.name}: Choose a type",
+                      },
+                      trailing: const Icon(Icons.arrow_drop_down),
                       onPressed: () => _chooseNested(item.$1, item.$2.name),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Text(switch (_selection.chosenAt(item.$1)) {
-                          final value? =>
-                            "${item.$2.name}: ${widget.catalog.typeUseName(value)}",
-                          null => "${item.$2.name}: Choose a type",
-                        }),
-                      ),
                     ),
                   ),
               SwitchListTile(
@@ -236,15 +234,17 @@ final class _TypeUseCompositionPickerState
         ),
       ),
       actions: [
-        TextButton(
+        Button(
+          label: "Cancel",
+          strength: ButtonStrength.plain,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text("Cancel"),
         ),
-        FilledButton(
+        Button(
+          label: "Choose",
+          strength: ButtonStrength.solid,
           onPressed: complete == null
               ? null
               : () => Navigator.of(context).pop(complete),
-          child: const Text("Choose"),
         ),
       ],
     );

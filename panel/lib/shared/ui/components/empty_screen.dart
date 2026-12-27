@@ -49,10 +49,11 @@ class EmptyScreen extends HookConsumerWidget {
           ),
         SizedBox(height: small ? 12 : 24),
         if (buttonText != null)
-          FilledButton.icon(
-            label: Text(buttonText ?? ""),
-            onPressed: onPressed,
+          Button(
+            label: buttonText ?? "",
             icon: const Icones(Fa6Solid.plus),
+            strength: ButtonStrength.solid,
+            onPressed: onPressed,
           ),
         if (!small) const Spacer(),
       ],

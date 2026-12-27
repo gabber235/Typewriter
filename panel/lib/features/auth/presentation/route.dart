@@ -27,8 +27,11 @@ class AuthPage extends HookConsumerWidget {
           style: Theme.of(context).textTheme.displayLarge,
         ),
         SizedBox(height: context.spacing.space6),
-        LoadingButton.filled(
-          child: Text("Sign in"),
+        Button(
+          label: "Sign in",
+          strength: ButtonStrength.solid,
+          busyLabel: "Signing in",
+          size: ButtonSize.large,
           onPressed: () => ref.read(authProvider.notifier).signIn(),
         ),
         Spacer(),

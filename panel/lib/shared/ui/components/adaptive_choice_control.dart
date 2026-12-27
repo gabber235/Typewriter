@@ -115,11 +115,14 @@ class SlidingChoiceControl<T extends Object> extends StatelessWidget {
         );
     if (children.length < 2) {
       final entry = children.entries.firstOrNull;
-      return TextButton(
+      return Pressable(
         onPressed: entry != null && enabled && !disabled.contains(entry.key)
             ? () => onSelected(entry.key)
             : null,
-        child: entry?.value ?? const Text("No options available"),
+        child: Padding(
+          padding: contentPadding,
+          child: entry?.value ?? const Text("No options available"),
+        ),
       );
     }
     return CupertinoSlidingSegmentedControl<T>(

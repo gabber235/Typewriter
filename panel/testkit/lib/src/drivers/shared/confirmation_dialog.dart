@@ -23,7 +23,9 @@ Widget confirmationDialogLauncher({
   Widget? body,
 }) {
   return Builder(
-    builder: (context) => TextButton(
+    builder: (context) => Button(
+      label: "Open",
+      strength: ButtonStrength.plain,
       onPressed: () => showConfirmationDialogue(
         context: context,
         delayConfirm: delayConfirm,
@@ -31,7 +33,6 @@ Widget confirmationDialogLauncher({
         onConfirm: onConfirm,
         onCancel: onCancel,
       ),
-      child: const Text("Open"),
     ),
   );
 }

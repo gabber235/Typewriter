@@ -119,7 +119,7 @@ void main() {
       panel.shows("The quest will no longer be available to players."),
       isTrue,
     );
-    await panel.tapOn(find.bySemanticsLabel("Archive"));
+    await panel.tapOn(find.widgetWithText(Button, "Archive").last);
 
     expect(panel.shows("Archived quest"), isTrue);
   });

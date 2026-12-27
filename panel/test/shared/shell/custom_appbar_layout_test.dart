@@ -199,18 +199,20 @@ void main() {
                 AppBarItem.expandedOnly(
                   key: const ValueKey("mode"),
                   collapseOrder: 1,
-                  child: TextButton(
+                  child: Button(
+                    label: "Mode",
+                    strength: ButtonStrength.plain,
                     focusNode: focus,
                     onPressed: () {},
-                    child: const Text("Mode"),
                   ),
                 ),
                 AppBarItem.compactOnly(
                   key: const ValueKey("sidebar"),
                   collapseOrder: 1,
-                  child: IconButton(
-                    onPressed: () {},
+                  child: Button.icon(
+                    label: "Menu",
                     icon: const Icon(Icons.menu),
+                    onPressed: () {},
                   ),
                 ),
               ],
@@ -242,9 +244,10 @@ void main() {
               height: 48,
               child: CustomAppBarLayout(
                 spacing: 8,
-                navigation: TextButton(
+                navigation: Button(
+                  label: "Workspace",
+                  strength: ButtonStrength.plain,
                   onPressed: () => invoked.add("navigation"),
-                  child: const Text("Workspace"),
                 ),
                 primary: textAppBarItem(
                   "Search",

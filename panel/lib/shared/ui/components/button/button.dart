@@ -43,42 +43,75 @@ enum ButtonSize {
 ///
 /// The button runs an asynchronous [onPressed] once at a time. While it runs
 /// the button stays pressed in and its icon leaps while a wave runs through
-/// its letters, saying [busyLabel] when given. It then says [doneLabel] for a moment, or shakes and tells beside
-/// itself what went wrong.
+/// its letters, saying [busyLabel] when given. It then says [doneLabel] for a
+/// moment, or shakes and tells beside itself what went wrong. While a dialog
+/// that the action opened covers the button, it waits quietly.
 class Button extends HookWidget {
   const Button({
     required this.label,
     required this.onPressed,
     this.icon,
+    this.trailing,
     this.strength = ButtonStrength.soft,
     this.size = ButtonSize.medium,
     this.color,
+    this.tooltip,
+    this.hint,
     this.busyLabel,
     this.doneLabel,
     this.command,
+    this.selected,
+    this.working = false,
+    this.autofocus = false,
+    this.focusNode,
+    this.controller,
+    this.states,
     super.key,
   }) : iconOnly = false;
 
   /// A square button that shows only [icon] and says [label] in a tooltip.
   const Button.icon({
     required this.label,
-    required IconData this.icon,
+    required Widget this.icon,
     required this.onPressed,
     this.strength = ButtonStrength.plain,
     this.size = ButtonSize.medium,
     this.color,
+    this.tooltip,
+    this.hint,
+    this.selected,
+    this.working = false,
+    this.autofocus = false,
+    this.focusNode,
+    this.controller,
+    this.states,
     super.key,
   }) : iconOnly = true,
+       trailing = null,
        busyLabel = null,
        doneLabel = null,
        command = null;
 
   final String label;
-  final IconData? icon;
+
+  /// Takes its size and color from the button.
+  final Widget? icon;
+
+  /// Stands at the far end, such as the arrow of a button that opens a choice.
+  /// In a button wider than its content the label then stands at the start,
+  /// like the value in a field.
+  final Widget? trailing;
   final bool iconOnly;
   final ButtonStrength strength;
   final ButtonSize size;
   final Color? color;
+
+  /// Says more than [label], such as why the button is unavailable. A button
+  /// without a visible label shows its label otherwise.
+  final String? tooltip;
+
+  /// Tells a screen reader what the look of the button tells everyone else.
+  final String? hint;
 
   /// What the button says while its action runs, such as "Creating".
   final String? busyLabel;
@@ -90,11 +123,35 @@ class Button extends HookWidget {
   /// The command that does the same, whose keys the button shows.
   final Command? command;
 
+  /// Whether what the button switches is on, or null when it switches nothing.
+  final bool? selected;
+
+  /// Whether the work of this button already runs, begun somewhere else.
+  final bool working;
+  final bool autofocus;
+  final FocusNode? focusNode;
+
+  /// Presses the button from somewhere else.
+  final ButtonController? controller;
+
+  /// Learns how a person holds the button, for content that shows it too.
+  final WidgetStatesController? states;
+
   /// The action, or null while it is unavailable.
   final FutureOr<void> Function()? onPressed;
 
   static const _failureShows = Duration(seconds: 2);
   static const _doneShows = Duration(milliseconds: 1300);
+
+  /// The room a finger needs around a button.
+  static const _finger = 44.0;
+
+  static bool get _touches => switch (defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.fuchsia => true,
+    _ => false,
+  };
 
   /// An action that ends sooner never shows that it was busy.
   static const _busyAfter = Duration(milliseconds: 120);
@@ -128,14 +185,37 @@ class Button extends HookWidget {
     final pointer = useValueNotifier(Offset.zero);
     final pressedAt = useRef(Offset.zero);
     final running = useState(false);
+    final covered = useState(false);
+    final watch = useRef<Timer?>(null);
+    final rise = useRef<Timer?>(null);
+    useEffect(
+      () => () {
+        watch.value?.cancel();
+        rise.value?.cancel();
+      },
+      const [],
+    );
 
     final available = onPressed != null;
+    final idle = !running.value && !working;
+    final works = working || (busy.value && !covered.value);
     // Running and not busy, which comes later: the button may not rise between.
-    final held = down.value || running.value;
+    final held = down.value || working || (running.value && !covered.value);
     useEffect(() {
       hover.to(available && (hovered.value || focused.value) ? 1 : 0);
       return null;
     }, [available, hovered.value, focused.value]);
+    useEffect(() {
+      final states = this.states;
+      if (states == null) return null;
+      <WidgetState, bool>{
+        WidgetState.disabled: !available,
+        WidgetState.hovered: available && hovered.value,
+        WidgetState.focused: available && focused.value,
+        WidgetState.pressed: down.value,
+      }.forEach(states.update);
+      return null;
+    }, [states, available, hovered.value, focused.value, down.value]);
     // Only a button that can be pressed right now lights up.
     final lit = available && hovered.value && !held;
     useEffect(() {
@@ -167,27 +247,32 @@ class Button extends HookWidget {
     }, [done.value]);
 
     void pressAt(Offset place) {
+      rise.value?.cancel();
       pressedAt.value = place;
       down.value = true;
       drain.value = 0;
       if (!still) ink.forward(from: 0);
     }
 
-    Future<void> release() async {
-      await Future<void>.delayed(_shortestPress);
-      if (!context.mounted) return;
-      down.value = false;
-      if (!running.value) unawaited(drain.forward(from: 0));
+    void release() {
+      rise.value?.cancel();
+      rise.value = Timer(_shortestPress, () {
+        down.value = false;
+        if (!running.value) unawaited(drain.forward(from: 0));
+      });
     }
 
     Future<void> run() async {
       final action = onPressed;
-      if (action == null || running.value) return;
+      if (action == null || !idle) return;
       running.value = true;
+      controller?._ran(true);
       fault.value = null;
       done.value = false;
-      final slow = Timer(_busyAfter, () {
-        if (context.mounted) busy.value = true;
+      watch.value = Timer.periodic(_busyAfter, (_) {
+        if (!context.mounted) return;
+        covered.value = _isCovered(context);
+        busy.value = true;
       });
       try {
         await action();
@@ -195,29 +280,49 @@ class Button extends HookWidget {
       } on Exception catch (thrown) {
         if (context.mounted) fault.value = ButtonFault(thrown);
       } finally {
-        slow.cancel();
+        watch.value?.cancel();
         if (context.mounted) {
           running.value = false;
+          covered.value = false;
+          controller?._ran(false);
           busy.value = false;
           if (!down.value) unawaited(drain.forward(from: 0));
         }
       }
     }
 
+    void pressCenter() {
+      if (!idle || !context.mounted) return;
+      pressAt((context.size ?? Size.zero).center(Offset.zero));
+      release();
+      unawaited(run());
+    }
+
+    controller?._press = available ? pressCenter : null;
+
     final scale = MediaQuery.textScalerOf(context).scale(size.text) / size.text;
     final iconSize = size.icon * clampDouble(scale, 1, 1.6);
     final height = max(size.height, size.text * scale * 1.3 + size.gap * 2);
+    final shownStrength =
+        (selected ?? false) && strength == ButtonStrength.plain
+        ? ButtonStrength.soft
+        : strength;
     final colors = ButtonPalette.of(
       context,
-      strength: strength,
-      color: color,
+      strength: shownStrength,
+      color: color ?? (selected ?? false ? context.colors.brand : null),
       available: available,
     );
-    final text = switch ((busy.value, done.value)) {
+    final text = switch ((works, done.value)) {
       (true, _) => busyLabel ?? label,
       (_, true) => doneLabel!,
       _ => label,
     };
+
+    Widget glyph(ButtonPaint paint, Widget icon) => IconTheme.merge(
+      data: IconThemeData(size: iconSize, color: paint.content),
+      child: icon,
+    );
 
     Widget content(ButtonPaint paint) {
       final style = Theme.of(context).textTheme.labelLarge!.technical.copyWith(
@@ -228,14 +333,14 @@ class Button extends HookWidget {
         fontVariations: const [FontVariation("wght", 600)],
       );
       final icon = this.icon;
-      if (iconOnly) {
+      if (iconOnly && icon != null) {
         return SizedBox.square(
           dimension: height,
           child: Center(
             child: ButtonLeap(
-              active: busy.value,
+              active: works,
               size: iconSize,
-              child: Icon(icon, size: iconSize, color: paint.content),
+              child: glyph(paint, icon),
             ),
           ),
         );
@@ -245,44 +350,60 @@ class Button extends HookWidget {
         child: Padding(
           padding: EdgeInsetsDirectional.only(
             start: icon == null ? size.side : (height - iconSize) / 2,
-            end: command == null ? size.side : size.side - 4,
+            end: command == null && trailing == null
+                ? size.side
+                : size.side - 4,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisAlignment: trailing == null
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.spaceBetween,
             children: [
-              if (icon != null) ...[
-                Transform.scale(
-                  scale: 1 + 0.08 * hover.value - 0.08 * press.value,
-                  child: ButtonLeap(
-                    active: busy.value,
-                    size: iconSize,
-                    besideLabel: true,
-                    child: Icon(icon, size: iconSize, color: paint.content),
-                  ),
-                ),
-                SizedBox(width: size.gap),
-              ],
               Flexible(
-                child: ButtonLabel(
-                  text: text,
-                  style: style,
-                  rippling: busy.value,
-                  // The icon sets the letters off as it leaps.
-                  rippleAfter: icon == null ? 0 : 0.25,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Transform.scale(
+                        scale: 1 + 0.08 * hover.value - 0.08 * press.value,
+                        child: ButtonLeap(
+                          active: works,
+                          size: iconSize,
+                          besideLabel: true,
+                          child: glyph(paint, icon),
+                        ),
+                      ),
+                      SizedBox(width: size.gap),
+                    ],
+                    Flexible(
+                      child: ButtonLabel(
+                        text: text,
+                        style: style,
+                        rippling: works,
+                        // The icon sets the letters off as it leaps.
+                        rippleAfter: icon == null ? 0 : 0.25,
+                      ),
+                    ),
+                    if (command case final command?) ...[
+                      SizedBox(width: size.gap + 2),
+                      CommandKeysDisplay(
+                        command,
+                        size: max(12, size.text - 3),
+                        style: KeyStyle.outline(
+                          foregroundColor: paint.content,
+                          borderColor: paint.content.withValues(alpha: 0.35),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              if (command case final command?) ...[
-                SizedBox(width: size.gap + 2),
-                CommandKeysDisplay(
-                  command,
-                  size: size.text - 3,
-                  style: KeyStyle.outline(
-                    foregroundColor: paint.content,
-                    borderColor: paint.content.withValues(alpha: 0.35),
-                  ),
+              if (trailing case final trailing?)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: size.gap / 2),
+                  child: glyph(paint, trailing),
                 ),
-              ],
             ],
           ),
         ),
@@ -302,7 +423,7 @@ class Button extends HookWidget {
       ]),
       builder: (context, _) {
         final paint = ButtonPaint(
-          strength: strength,
+          strength: shownStrength,
           colors: colors,
           radius: size.radius * height / size.height,
           hover: hover.value,
@@ -332,52 +453,64 @@ class Button extends HookWidget {
       },
     );
 
-    final button = Semantics(
+    // Inside the detector, whose focus then belongs to the same control.
+    final spoken = Semantics(
       button: true,
       enabled: available,
-      label: busy.value ? "$text, in progress" : text,
+      selected: selected,
+      label: works ? "$text, in progress" : text,
+      hint: hint,
       excludeSemantics: true,
-      onTap: available ? run : null,
-      child: FocusableActionDetector(
-        enabled: available,
-        mouseCursor: available
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.basic,
-        onShowFocusHighlight: (on) => focused.value = on,
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              if (running.value) return null;
-              pressAt((context.size ?? Size.zero).center(Offset.zero));
-              unawaited(release());
-              unawaited(run());
-              return null;
-            },
-          ),
-        },
-        // Not the highlight of the detector, which ignores a mouse for as long
-        // as a touch came last.
-        child: MouseRegion(
-          onEnter: (event) {
-            pointer.value = event.localPosition;
-            hovered.value = true;
+      onTap: available && idle ? run : null,
+      child: face,
+    );
+    final button = FocusableActionDetector(
+      enabled: available,
+      autofocus: autofocus,
+      focusNode: focusNode,
+      mouseCursor: available && idle
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onShowFocusHighlight: (on) => focused.value = on,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            pressCenter();
+            return null;
           },
-          onHover: (event) => pointer.value = event.localPosition,
-          onExit: (_) => hovered.value = false,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: available && !running.value
-                ? (details) => pressAt(details.localPosition)
-                : null,
-            onTapUp: available && !running.value
-                ? (_) {
-                    unawaited(release());
-                    unawaited(run());
-                  }
-                : null,
-            onTapCancel: available ? release : null,
-            child: face,
-          ),
+        ),
+      },
+      // Not the highlight of the detector, which ignores a mouse for as long
+      // as a touch came last.
+      child: MouseRegion(
+        onEnter: (event) {
+          pointer.value = event.localPosition;
+          hovered.value = true;
+        },
+        onHover: (event) => pointer.value = event.localPosition,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: available && idle
+              ? (details) => pressAt(details.localPosition)
+              : null,
+          onTapUp: available && idle
+              ? (_) {
+                  release();
+                  unawaited(run());
+                }
+              : null,
+          onTapCancel: available ? release : null,
+          excludeFromSemantics: true,
+          child: _touches
+              ? ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: _finger,
+                    minHeight: _finger,
+                  ),
+                  child: Center(widthFactor: 1, heightFactor: 1, child: spoken),
+                )
+              : spoken,
         ),
       ),
     );
@@ -386,9 +519,55 @@ class Button extends HookWidget {
       fault: fault.value,
       reached: hovered.value || focused.value,
       onDismiss: () => fault.value = null,
-      child: iconOnly ? Tooltip(message: label, child: button) : button,
+      child: Semantics(
+        container: true,
+        child: switch (tooltip ?? (iconOnly ? label : null)) {
+          final message? => Tooltip(message: message, child: button),
+          null => button,
+        },
+      ),
     );
   }
+}
+
+/// Presses a [Button] from somewhere else, such as Enter in the field before
+/// it, and tells whether its action runs.
+class ButtonController extends ChangeNotifier {
+  VoidCallback? _press;
+  bool _running = false;
+
+  bool get running => _running;
+
+  /// Presses the button. Does nothing while the button is unavailable or busy.
+  void press() {
+    if (!_running) _press?.call();
+  }
+
+  // Only the button tells this.
+  // ignore: avoid_positional_boolean_parameters
+  void _ran(bool running) {
+    _running = running;
+    notifyListeners();
+  }
+}
+
+ButtonController useButtonController() {
+  final controller = useMemoized(ButtonController.new);
+  useEffect(() => controller.dispose, [controller]);
+  return controller;
+}
+
+/// Whether another route, such as a dialog, lies over the page of [context].
+/// Pages nest, so a dialog may lie over any page around it.
+bool _isCovered(BuildContext context) {
+  var route = ModalRoute.of(context);
+  while (route != null) {
+    if (!route.isCurrent) return true;
+    final navigator = route.navigator;
+    if (navigator == null) return false;
+    route = ModalRoute.of(navigator.context);
+  }
+  return false;
 }
 
 /// A value that follows its target like a weight on a spring.
