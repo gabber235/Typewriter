@@ -43,6 +43,9 @@ jobs:
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           caches: gradle flutter frame-vectors sccache
           profile: e2e
+      # Before the cluster starts: a run that finds no compiler cache, such as one after a toolchain
+      # upgrade, compiles everything, and beside the cluster that took all of the runner's memory.
+      - run: devenv --profile e2e shell -- cargo xtask stack build
       # xtask resolves the `ci` secrets through this service account and fetches the pinned
       # Infrastructure revision with the deploy key among them.
       - run: devenv --profile e2e shell -- cargo xtask e2e full
