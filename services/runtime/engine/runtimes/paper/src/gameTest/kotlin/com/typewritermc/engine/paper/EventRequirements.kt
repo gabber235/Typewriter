@@ -8,8 +8,10 @@ import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
@@ -28,11 +30,14 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.links
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.randomGateEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.refused
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.entries.sequence.events.interval
 import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEntry
 import com.typewritermc.extensions.basic.entries.sequence.events.name
+import com.typewritermc.extensions.basic.entries.sequence.events.triggers
 import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.BlockBreakDefinition
 import com.typewritermc.extensions.basic.events.BlockPlace
@@ -59,7 +64,6 @@ import com.typewritermc.playtest.ticks
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.RequirementScope
-import com.typewritermc.types.Ref
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
@@ -91,12 +95,11 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val reward =
                             elements.simpleMessageActionEntry("reward") {
                                 name("reward")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Reward: \${total}\"", mapOf("total" to total.id.toSkir()))))
                             }
                         elements.eventEntry<PlayerJoin>("joined", PlayerJoinDefinition.id.use()) {
                             name("joined")
-                            triggers = setOf(reward)
+                            triggers(listOf(linkTo(reward)))
                         }
                     }
                 },
@@ -117,14 +120,13 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val kept =
                             elements.simpleMessageActionEntry("kept") {
                                 name("kept")
-                                triggers = emptySet()
                                 message(Var.Value("This block stays"))
                             }
                         // Only hay: the copy's book applies to this attempt's player alone, and the condition keeps
                         // the guard to the block the requirement is about.
                         elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
                             name("guard")
-                            triggers = setOf(kept)
+                            triggers(listOf(linkTo(kept)))
                             condition(Var.Computed(Formula("event.block.type == minecraft.block.hay_block")))
                             cancel(Var.Value(true))
                         }
@@ -157,12 +159,11 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val noticed =
                             elements.simpleMessageActionEntry("noticed") {
                                 name("noticed")
-                                triggers = emptySet()
                                 message(Var.Value("A break was noticed"))
                             }
                         elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
                             name("guard")
-                            triggers = setOf(noticed)
+                            triggers(listOf(linkTo(noticed)))
                             cancel(Var.Value(!copy.changed))
                         }
                     }
@@ -202,12 +203,11 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val heard =
                             elements.simpleMessageActionEntry("heard") {
                                 name("heard")
-                                triggers = emptySet()
                                 message(Var.Value("Hello to you too"))
                             }
                         elements.eventEntry<PlayerChat>("greeting", PlayerChatDefinition.id.use()) {
                             name("greeting")
-                            triggers = setOf(heard)
+                            triggers(listOf(linkTo(heard)))
                             condition(Var.Computed(Formula("event.message.contains(\"hello\")")))
                         }
                     }
@@ -239,24 +239,22 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val kept =
                             elements.simpleMessageActionEntry("kept") {
                                 name("kept")
-                                triggers = emptySet()
                                 message(Var.Value("Keeper beat"))
                             }
                         elements.intervalEventEntry("keeper") {
                             name("keeper")
-                            triggers = setOf(kept)
+                            triggers(listOf(linkTo(kept)))
                             interval(20)
                         }
                         if (!copy.changed) {
                             val beat =
                                 elements.simpleMessageActionEntry("beat") {
                                     name("beat")
-                                    triggers = emptySet()
                                     message(Var.Value("Interval beat"))
                                 }
                             elements.intervalEventEntry("every") {
                                 name("every")
-                                triggers = setOf(beat)
+                                triggers(listOf(linkTo(beat)))
                                 interval(20)
                             }
                         }
@@ -288,24 +286,22 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val kept =
                             elements.simpleMessageActionEntry("kept") {
                                 name("kept")
-                                triggers = emptySet()
                                 message(Var.Value("Nothing goes here"))
                             }
                         val placed =
                             elements.simpleMessageActionEntry("placed") {
                                 name("placed")
-                                triggers = emptySet()
                                 message(Var.Value("The off hand placed it"))
                             }
                         elements.cancelableEventEntry<InteractBlock>("guard", InteractBlockDefinition.id.use()) {
                             name("guard")
-                            triggers = setOf(kept)
+                            triggers(listOf(linkTo(kept)))
                             condition(Var.Computed(Formula("event.type == RightClick and event.block.type == minecraft.block.hay_block")))
                             cancel(Var.Value(true))
                         }
                         elements.cancelableEventEntry<BlockPlace>("noticed", BlockPlaceDefinition.id.use()) {
                             name("noticed")
-                            triggers = setOf(placed)
+                            triggers(listOf(linkTo(placed)))
                             condition(Var.Computed(Formula("event.hand == Off and event.item?.stack?.type == minecraft.item.stone")))
                             cancel(Var.Value(false))
                         }
@@ -352,7 +348,6 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val balance =
                             elements.simpleMessageActionEntry("balance") {
                                 name("balance")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Coins: \${coins}\"", names)))
                             }
                         elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
@@ -360,7 +355,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                             condition(Var.Computed(Formula("event.block.type == minecraft.block.hay_block")))
                             cancel(Var.Value(false))
                             changes(Var.Computed(boundFormula("coins += 1", names)))
-                            triggers = setOf(balance)
+                            triggers(listOf(linkTo(balance)))
                         }
                     }
                 },
@@ -400,14 +395,13 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val sold =
                             elements.simpleMessageActionEntry("sold") {
                                 name("sold")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"A sword is yours, ${'$'}{purse} left\"", names)))
                             }
                         elements.eventEntry<PlayerChat>("buy", PlayerChatDefinition.id.use()) {
                             name("buy")
                             condition(Var.Computed(Formula("event.message == \"buy\"")))
                             changes(Var.Computed(boundFormula("purse -= 20", names)))
-                            triggers = setOf(sold)
+                            triggers(listOf(linkTo(sold)))
                         }
                     }
                 },
@@ -450,7 +444,6 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val praise =
                             elements.simpleMessageActionEntry("praise") {
                                 name("praise")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Trophies on the wall: ${'$'}{trophies}\"", names)))
                             }
                         elements.eventEntry<PlayerChat>("hunt", PlayerChatDefinition.id.use()) {
@@ -463,18 +456,17 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                             variable = stored.getValue("kills")
                             condition(Var.Computed(Formula("previous < 100 and value >= 100")))
                             changes(Var.Computed(boundFormula("trophies += 1", names)))
-                            triggers = setOf(praise)
+                            triggers(listOf(linkTo(praise)))
                         }
                         val tally =
                             elements.simpleMessageActionEntry("tally") {
                                 name("tally")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Kills on the board: ${'$'}{kills}\"", names)))
                             }
                         elements.variableEventEntry<Int>("counted", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
                             name("counted")
                             variable = stored.getValue("kills")
-                            triggers = setOf(tally)
+                            triggers(listOf(linkTo(tally)))
                         }
                     }
                 },
@@ -530,7 +522,6 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val done =
                             elements.simpleMessageActionEntry("done") {
                                 name("done")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Waiting on the shelf: ${'$'}{shelf}\"", names)))
                             }
                         elements.deadlineEventEntry<Any?>("finished", moment) {
@@ -538,12 +529,11 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                             variable = forging
                             deadline(Var.Computed(Formula("value")))
                             changes(Var.Computed(boundFormula("forging = null\nshelf += 1", names)))
-                            triggers = setOf(done)
+                            triggers(listOf(linkTo(done)))
                         }
                         val handed =
                             elements.simpleMessageActionEntry("handed") {
                                 name("handed")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Orders collected: ${'$'}{collected}\"", names)))
                             }
                         elements.eventEntry<PlayerChat>("collect", PlayerChatDefinition.id.use()) {
@@ -554,7 +544,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                     boundFormula("require(shelf > 0, \"Nothing is ready\")\nshelf -= 1\ncollected += 1", names),
                                 ),
                             )
-                            triggers = setOf(handed)
+                            triggers(listOf(linkTo(handed)))
                         }
                     }
                 },
@@ -596,14 +586,13 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val told =
                             elements.simpleMessageActionEntry("told") {
                                 name("told")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"On sale now: ${'$'}{offer}\"", names)))
                             }
                         elements.calendarEventEntry("rotate") {
                             name("rotate")
                             schedule(FixedInterval(1.seconds))
                             changes(Var.Computed(boundFormula("offer = if (offer == \"bow\") \"sword\" else \"bow\"", names)))
-                            triggers = setOf(told)
+                            triggers(listOf(linkTo(told)))
                         }
                     }
                 },
@@ -644,35 +633,33 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         val won =
                             elements.simpleMessageActionEntry("won") {
                                 name("won")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Tickets won: ${'$'}{tickets}\"", stored)))
                             }
                         val ticket =
                             elements.simpleActionEntry("ticket") {
                                 name("ticket")
                                 changes(Var.Computed(boundFormula("tickets += 1", stored)))
-                                triggers = setOf(won)
+                                triggers(listOf(linkTo(won)))
                             }
                         val broke =
                             elements.simpleMessageActionEntry("broke") {
                                 name("broke")
-                                triggers = emptySet()
                                 message(Var.Value("Come back with more coins"))
                             }
                         // Its only link is the only one it can pick, so nothing here is left to chance.
                         val wheel =
                             elements.randomGateEntry("wheel") {
                                 name("wheel")
-                                links(listOf(WeightedLink(Ref(ticket.id))))
+                                links(listOf(WeightedLink(linkTo(ticket))))
                                 draw(LinkDraw.Repeated)
                                 amount(3)
                                 changes(Var.Computed(boundFormula("coins -= 10", stored)))
-                                refused = setOf(broke)
+                                refused(listOf(linkTo(broke)))
                             }
                         elements.eventEntry<PlayerChat>("spin", PlayerChatDefinition.id.use()) {
                             name("spin")
                             condition(Var.Computed(Formula("event.message == \"spin\"")))
-                            triggers = setOf(wheel)
+                            triggers(listOf(linkTo(wheel)))
                         }
                     }
                 },

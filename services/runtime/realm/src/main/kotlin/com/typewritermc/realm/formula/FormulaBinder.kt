@@ -1,6 +1,7 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.edit.toDataValue
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.NameAnswer
 import com.typewritermc.formula.check.NameMeaning
 import com.typewritermc.formula.check.StoredFormula
@@ -62,12 +63,12 @@ internal fun AuthoringViewStore.commitRepairs(): CommitRepairs =
 
 /**
  * The names a formula saved at [resource] left without a target, as the check looked them up, whether exactly one thing
- * is offered for one that never had any, and what the check had to go by: chains bring more along to a formula of [changes].
+ * is offered for one that never had any, and what the check had to go by: [place] decides what chains bring along to it.
  */
 internal data class Unbound(
     val names: Set<String>,
     val bindable: Boolean,
-    val changes: Boolean,
+    val place: FormulaPlace,
 )
 
 /**
@@ -103,7 +104,7 @@ internal data object UnboundFormulas : EachTable<RealmEnvironment, ValueLocation
                     Unbound(
                         names = names.mapTo(linkedSetOf()) { it.name },
                         bindable = names.any { it.meaning == NameMeaning.Unknown && it.binding != null },
-                        changes = site.changes,
+                        place = site.place,
                     )
             }.toMap()
             .ifEmpty { null }
@@ -261,7 +262,7 @@ private fun brokenFormulas(
 /** What decided on saved state that the formula at [at] could not bind these names. */
 context(reads: RealmReads)
 private fun Unbound.evidence(at: ValueLocation): List<CheckEvidence> =
-    names.map { NameAt(at, it).entry() } + chainEvidence(at.resource, changes, valuesOf(reads).outputs(at.resource, changes))
+    names.map { NameAt(at, it).entry() } + chainEvidence(at.resource, place, valuesOf(reads).outputs(at.resource, place))
 
 /** [source] as a commit stores it once a creator wrote it here: a name in [kept] stays what it was, any other binds afresh. */
 context(reads: RealmReads)

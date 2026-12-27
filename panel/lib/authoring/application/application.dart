@@ -25,6 +25,7 @@ export "authoring_selectable_resource.dart";
 export "authoring_selection_operations.dart";
 export "authoring_session.dart";
 export "authoring_subject_role.dart";
+export "chain_links.dart";
 export "chosen_player.dart";
 export "engine_events.dart";
 export "engine_view.dart";

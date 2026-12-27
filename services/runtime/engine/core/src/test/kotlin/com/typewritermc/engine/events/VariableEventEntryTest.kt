@@ -7,12 +7,9 @@ import com.typewritermc.engine.events.testing.TestSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
-import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.links
-import com.typewritermc.engine.values.testing.saidEntry
-import com.typewritermc.events.EventContext
-import com.typewritermc.formula.Var
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
@@ -33,14 +30,13 @@ val VariableEventEntryTest by testSuite {
             )
         val changed = TestSource(VariableChanged::class, VariableEventEntry::class)
         val reached = StepsReached()
-        val never = Var.Value<Boolean, EventContext<Said>>(false)
         EventHarness(changed, VariableChangedVariableEventEntry_startHandler(), reached.handler).use { events ->
             events.publish(
                 FormulaPublication(
                     // The type argument is the one the realm worked out from the variable.
                     PublishedResource("hundred", VariableEventEntryDefinition.id.use(listOf(int)), event),
-                    saidEntry("praise", never),
-                    saidEntry("full", never),
+                    stepEntry("praise"),
+                    stepEntry("full"),
                 ).content(),
             )
 

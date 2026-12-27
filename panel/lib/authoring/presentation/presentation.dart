@@ -1,5 +1,6 @@
 library;
 
+export "authored_graph_link.dart";
 export "authored_resource_editor.dart";
 export "authored_resource_inspection.dart";
 export "authored_resource_items.dart";

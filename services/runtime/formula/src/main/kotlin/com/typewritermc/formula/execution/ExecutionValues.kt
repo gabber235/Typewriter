@@ -15,6 +15,7 @@ import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
@@ -154,8 +155,8 @@ class ExecutionValues(
 
     override fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ) = outputs?.readable(entry, changes).orEmpty()
+        place: FormulaPlace,
+    ) = outputs?.readable(entry, place).orEmpty()
 
     override fun outputNames(entry: ResourceId) = outputs?.names(entry).orEmpty()
 

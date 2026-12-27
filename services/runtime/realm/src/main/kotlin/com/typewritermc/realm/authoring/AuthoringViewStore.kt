@@ -10,6 +10,7 @@ import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.edit.projectionKey
 import com.typewritermc.authoring.edit.sortedByKeyOnce
 import com.typewritermc.checking.InputIdentity
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.graph.GraphLimits
 import com.typewritermc.formula.graph.GraphWork
@@ -257,11 +258,11 @@ internal interface ViewAnswers {
         work: GraphWork,
     ): Boolean
 
-    /** What chains bring along to the formulas of [entry], to those of its own [changes] or to any other. */
+    /** What the formulas at [place] of [entry] can read of the entries a chain passes. */
     fun outputsAt(
         view: AuthoringView,
         entry: ResourceId,
-        changes: Boolean,
+        place: FormulaPlace,
         work: GraphWork,
     ): List<FormulaOutput>
 
@@ -305,7 +306,7 @@ internal interface ViewAnswers {
                 override fun outputsAt(
                     view: AuthoringView,
                     entry: ResourceId,
-                    changes: Boolean,
+                    place: FormulaPlace,
                     work: GraphWork,
                 ): List<FormulaOutput> = throw IllegalStateException("Only a view of the realm's store can say what chains bring along.")
 
@@ -471,9 +472,9 @@ class InMemoryAuthoringViewStore(
             override fun outputsAt(
                 view: AuthoringView,
                 entry: ResourceId,
-                changes: Boolean,
+                place: FormulaPlace,
                 work: GraphWork,
-            ): List<FormulaOutput> = reading(view, work) { services.values.of(it).outputs(entry, changes) }
+            ): List<FormulaOutput> = reading(view, work) { services.values.of(it).outputs(entry, place) }
 
             override fun exportOf(
                 view: AuthoringView,

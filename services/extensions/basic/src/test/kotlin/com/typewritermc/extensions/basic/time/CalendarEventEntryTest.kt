@@ -12,11 +12,8 @@ import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
-import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.links
-import com.typewritermc.engine.values.testing.saidEntry
-import com.typewritermc.events.EventContext
-import com.typewritermc.formula.Var
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.time.TimeZone
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
@@ -38,13 +35,12 @@ val CalendarEventEntryTest by testSuite {
             )
         val came = TestSource(CalendarMoment::class, CalendarEventEntry::class)
         val reached = StepsReached()
-        val never = Var.Value<Boolean, EventContext<Said>>(false)
         EventHarness(came, CalendarMomentCalendarEventEntry_startHandler(), reached.handler).use { events ->
             events.publish(
                 FormulaPublication(
                     PublishedResource("rotate", CalendarEventEntryDefinition.id.use(), event),
-                    saidEntry("rotated", never),
-                    saidEntry("stuck", never),
+                    stepEntry("rotated"),
+                    stepEntry("stuck"),
                     catalog = FixtureCatalog(listOf(CronDefinition), listOf(CronNativeBindingFactory)),
                 ).content(),
             )

@@ -1,6 +1,5 @@
 package com.typewritermc.engine.events
 
-import com.typewritermc.engine.audiences.AudienceTriggers
 import com.typewritermc.engine.audiences.TriggerAudienceEntryDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.formula.DynamicProvider
@@ -12,7 +11,6 @@ import com.typewritermc.formula.TypewriterDynamicProvider
 object SequenceChains : DynamicProvider {
     override fun Dynamics.register() {
         chains(SequenceTriggers.contract.id)
-        chains(AudienceTriggers.contract.id)
 
         begins(EventEntryDefinition.id)
         begins(CancelableEventEntryDefinition.id)

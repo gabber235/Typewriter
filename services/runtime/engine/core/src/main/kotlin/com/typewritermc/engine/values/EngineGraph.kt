@@ -12,7 +12,6 @@ import com.typewritermc.engine.observation.RemoteState
 import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
-import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.eval.NoAnswerYet
 import com.typewritermc.formula.graph.DemandListener
@@ -103,12 +102,12 @@ class EngineGraph(
     private val now = ReadView(graph, null, 0)
 
     /** The entry reader of handlers: values inline, keeping nothing; each formula's check kept. */
-    val reader: ResourceReader = readerIn(EmptyCoroutineContext)
+    val reader: EntryValueReader = readerIn(EmptyCoroutineContext)
 
     /** The [reader] for what is held to [pin], wherever the handler reads from. */
-    internal fun pinned(pin: PublicationPin): ResourceReader = readerIn(pin)
+    internal fun pinned(pin: PublicationPin): EntryValueReader = readerIn(pin)
 
-    private fun readerIn(context: CoroutineContext): ResourceReader =
+    private fun readerIn(context: CoroutineContext): EntryValueReader =
         EntryValueReader(
             object : EntryReads {
                 override suspend fun <T> run(block: (QueryReads<EngineState>, QueryReads<EngineState>) -> T): T =

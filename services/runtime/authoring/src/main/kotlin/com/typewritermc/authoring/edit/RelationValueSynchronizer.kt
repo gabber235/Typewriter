@@ -427,25 +427,31 @@ class RelationValueSynchronizer(
         }
     }
 
+    /** Empties where the link [projection] is stored on the resource that outlives [deleted]. */
     fun clearCounterpart(
         resources: MutableMap<ResourceId, AuthoringRecord>,
         deleted: ResourceId,
         projection: LinkProjection,
         problems: MutableList<ValueProblem>,
-    ) {
-        val candidates =
-            buildList {
-                val firstLocation = projection.firstLocation
-                if (projection.first != deleted && firstLocation != null) {
-                    add(ValueLocation.of(projection.first, firstLocation))
-                }
-                val secondLocation = projection.secondLocation
-                if (projection.second != deleted && secondLocation != null) {
-                    add(ValueLocation.of(projection.second, secondLocation))
-                }
-            }
-        candidates.forEach { clearLocation(resources, it, problems) }
+    ) = projection.storedBesides(deleted).forEach { clearLocation(resources, it, problems) }
+
+    /** As [clearCounterpart], and takes the innermost collection item that holds the link out, with all else it stores. */
+    fun removeCounterpart(
+        resources: MutableMap<ResourceId, AuthoringRecord>,
+        deleted: ResourceId,
+        projection: LinkProjection,
+        problems: MutableList<ValueProblem>,
+    ) = projection.storedBesides(deleted).forEach { link ->
+        val holder = link.path.segments.indexOfLast { it is PathSegment.ItemWrapper }
+        val at = if (holder < 0) link else link.copy(path = ValuePath(segments = link.path.segments.take(holder + 1)))
+        // Another link of the same item took it out already.
+        if (holder < 0 || resources[at.resource]?.valueAt(at.path) != null) clearLocation(resources, at, problems)
     }
+
+    private fun LinkProjection.storedBesides(deleted: ResourceId): List<ValueLocation> =
+        listOf(first to firstLocation, second to secondLocation).mapNotNull { (resource, path) ->
+            if (resource == deleted || path == null) null else ValueLocation.of(resource, path)
+        }
 
     private fun clearLocation(
         resources: MutableMap<ResourceId, AuthoringRecord>,

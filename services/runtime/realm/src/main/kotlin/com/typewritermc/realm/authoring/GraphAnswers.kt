@@ -8,6 +8,7 @@ import com.typewritermc.authoring.locateEffective
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.resourceIds
 import com.typewritermc.checking.InputIdentity
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.imprint.EntryTypeId
@@ -34,6 +35,7 @@ import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.typed_value.PortableValue
 import skirout.kernel.v1.resource_id.ResourceId
+import skirout.editor.v1.checking.FormulaPlace as WireFormulaPlace
 
 /**
  * What names mean in [view] and which resources sit on a cycle, as the realm's graph answers them. Built only with the
@@ -55,17 +57,17 @@ internal class GraphAnswers(
         relation: RelationId,
     ): Boolean = view.answers.onCycle(view, resource, relation, work)
 
-    /** What chains bring along to the formulas of [entry], to those of its own [changes] or to any other. */
+    /** What the formulas at [place] of [entry] can read of the entries a chain passes. */
     fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ): List<FormulaOutput> = view.answers.outputsAt(view, entry, changes, work)
+        place: FormulaPlace,
+    ): List<FormulaOutput> = view.answers.outputsAt(view, entry, place, work)
 
     /** What [outputs] answers, as a check's evidence holds it. */
     fun chain(
         entry: ResourceId,
-        changes: Boolean,
-    ): CheckEvidence = chainEvidence(entry, changes, outputs(entry, changes))
+        place: FormulaPlace,
+    ): CheckEvidence = chainEvidence(entry, place, outputs(entry, place))
 
     /** Why no engine runs entries of [type] in this view, or nothing when one does or nothing is known. */
     fun coverage(type: TypeDefinitionId): List<String> = view.coverage.unrun[EntryTypeId(type.canonicalText)].orEmpty()
@@ -94,22 +96,35 @@ internal fun AuthoringFacts.holds(
             is CheckEvidence.FactWrapper -> actual(entry.value) == entry.value
             is CheckEvidence.ScopeWrapper -> answers.meaning(entry.value.at, entry.value.name) == entry.value.expected
             is CheckEvidence.CycleWrapper -> answers.onCycle(entry.value.resource, entry.value.relation) == entry.value.expected
-            is CheckEvidence.ChainWrapper -> answers.chain(entry.value.entry, entry.value.changes) == entry
+            is CheckEvidence.ChainWrapper -> answers.chain(entry.value.entry, entry.value.place.toFormulaPlace()) == entry
             is CheckEvidence.CoverageWrapper -> answers.coverage(entry.value.entryType) == entry.value.unrun
             is CheckEvidence.ServersWrapper -> answers.servers(entry.value.key) == entry.value.expected
             else -> unknownVariant(entry)
         }
     }
 
-/** What chains bringing [outputs] along to the formulas of [entry] is as evidence. */
+private fun FormulaPlace.toWire(): WireFormulaPlace =
+    when (this) {
+        FormulaPlace.Changes -> WireFormulaPlace.CHANGES
+        is FormulaPlace.Field -> WireFormulaPlace.FieldWrapper(name.orEmpty())
+    }
+
+private fun WireFormulaPlace.toFormulaPlace(): FormulaPlace =
+    when (this) {
+        WireFormulaPlace.CHANGES -> FormulaPlace.Changes
+        is WireFormulaPlace.FieldWrapper -> FormulaPlace.Field(value.ifEmpty { null })
+        else -> unknownVariant(this)
+    }
+
+/** What chains bringing [outputs] along to the formulas at [place] of [entry] is as evidence. */
 internal fun chainEvidence(
     entry: ResourceId,
-    changes: Boolean,
+    place: FormulaPlace,
     outputs: List<FormulaOutput>,
 ): CheckEvidence =
     CheckEvidence.createChain(
         entry = entry,
-        changes = changes,
+        place = place.toWire(),
         expected =
             outputs.map {
                 ChainOutput(

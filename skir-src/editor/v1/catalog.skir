@@ -56,7 +56,11 @@ struct ResourceDisplayFormulas(84060001) {
 enum RelationDeletePolicy(84060002) {
   restrict = 1;
   cascade = 2;
+  /// Empties the place of the link.
   clear = 3;
+  /// Takes the innermost collection item that holds the link out, with all else it stores. A link in
+  /// no item is cleared.
+  remove = 4;
 }
 
 enum EndpointSlot(84060003) {

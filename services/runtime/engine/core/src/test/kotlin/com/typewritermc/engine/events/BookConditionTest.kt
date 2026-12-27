@@ -17,6 +17,7 @@ import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.pagedBook
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.sequencePage
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.identity.Identity
@@ -93,7 +94,7 @@ val BookConditionTest by testSuite {
                     *pagedBook("open", Var.Value(true)),
                     saidEntry("start", page = "open page", next = listOf("gated step")),
                     *pagedBook("gated", samOnly),
-                    saidEntry("gated step", condition = Var.Value(false), page = "gated page"),
+                    stepEntry("gated step", page = "gated page"),
                 ).content(),
             )
 

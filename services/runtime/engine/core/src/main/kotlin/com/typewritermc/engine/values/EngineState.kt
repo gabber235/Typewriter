@@ -13,6 +13,7 @@ import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.engine.stored.covers
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
@@ -185,15 +186,15 @@ internal data object ChainsPublished : InputKey<EngineState, PublishedOutputs?> 
 }
 
 /**
- * What a formula of [entry] can read of the entries before it. Its answer cuts off, so a publication that changes nothing
+ * What a formula at [place] of [entry] can read of the entries a chain passes. Its answer cuts off, so a publication that changes nothing
  * here checks no formula of the entry again.
  */
 private data class OutputsAt(
     val entry: ResourceId,
-    val changes: Boolean,
+    val place: FormulaPlace,
 ) : Query<EngineState, List<FormulaOutput>> {
     context(reads: QueryReads<EngineState>)
-    override fun compute(): List<FormulaOutput> = reads.read(ChainsPublished)?.readable(entry, changes).orEmpty()
+    override fun compute(): List<FormulaOutput> = reads.read(ChainsPublished)?.readable(entry, place).orEmpty()
 }
 
 /** The name of every output [entry] declares, which cuts off as [OutputsAt] does. */
@@ -278,8 +279,8 @@ private class EngineValueReads(
 
     override fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ): List<FormulaOutput> = reads.read(OutputsAt(entry, changes))
+        place: FormulaPlace,
+    ): List<FormulaOutput> = reads.read(OutputsAt(entry, place))
 
     override fun outputNames(entry: ResourceId): Set<String> = reads.read(OutputNamesOf(entry))
 

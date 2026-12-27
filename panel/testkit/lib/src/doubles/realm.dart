@@ -995,7 +995,9 @@ extension RealmPreparation on AuthoringDocument {
                   for (final field in catalog.fields(selectionOfUse(named)))
                     skir.FieldValue(
                       name: field.template.key,
-                      value: defaults.defaultValue(field.type),
+                      value:
+                          field.fallback?.value ??
+                          defaults.defaultValue(field.type),
                     ),
                 ],
               ),
@@ -1023,6 +1025,7 @@ extension RealmPreparation on AuthoringDocument {
                           (value) => value.name == field.template.key,
                         )
                         ?.value ??
+                    field.fallback?.value ??
                     defaults.defaultValue(field.type),
               ),
           ],

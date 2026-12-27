@@ -68,6 +68,18 @@ abstract class GraphPlacedEdge with _$GraphPlacedEdge {
     required Offset sourcePoint,
     required Offset targetPoint,
   }) = _GraphPlacedEdge;
+
+  const GraphPlacedEdge._();
+
+  /// Width and height of the space for a handle, in scene pixels.
+  static const double handleSize = 20;
+
+  /// The space for the edge's handle, around its middle.
+  Rect get handleBounds => Rect.fromCenter(
+    center: Offset.lerp(sourcePoint, targetPoint, 0.5)!,
+    width: handleSize,
+    height: handleSize,
+  );
 }
 
 /// Immutable placement result for one graph snapshot.
@@ -121,17 +133,49 @@ class GraphLayoutResult {
     return edges.values.map(_placeEdge).nonNulls.toList(growable: false);
   }
 
+  /// The edges that have a handle, attached to [elementIds], with the handle in
+  /// [viewport]. [overscan] and [retainedIds] are those of [visibleElements],
+  /// for edges.
+  Iterable<GraphPlacedEdge> visibleHandles(
+    Iterable<GraphIdentifier> elementIds,
+    Rect viewport, {
+    double overscan = 0,
+    Set<String> retainedIds = const {},
+  }) {
+    final cullingBounds = viewport.inflate(overscan);
+    return edgesFor(elementIds).where(
+      (placed) =>
+          placed.edge.handle != null &&
+          (retainedIds.contains(placed.edge.id) ||
+              placed.handleBounds.overlaps(cullingBounds)),
+    );
+  }
+
   GraphPlacedEdge? _placeEdge(GraphEdge edge) {
     final source = placementsById[edge.source];
     final target = placementsById[edge.target];
     if (source == null || target == null) return null;
 
+    final beside = data.elementsConnectedEdges[edge.source]!
+        .where((other) => other.runsAlong(edge))
+        .toList(growable: false);
+    // Edges beside each other leave and arrive as far apart as handles are
+    // wide, or evenly along a side that is too short for that.
+    Offset point(Rect bounds, EdgeSide side) {
+      final spacing = min(
+        GraphPlacedEdge.handleSize,
+        side.lengthOn(bounds) / beside.length,
+      );
+      final lane = beside.indexOf(edge) - (beside.length - 1) / 2;
+      return side.middleOf(bounds) + side.along * (lane * spacing);
+    }
+
     return GraphPlacedEdge(
       edge: edge,
       source: source,
       target: target,
-      sourcePoint: _connectionPoint(source.bounds, edge.sourceSide),
-      targetPoint: _connectionPoint(target.bounds, edge.targetSide),
+      sourcePoint: point(source.bounds, edge.sourceSide),
+      targetPoint: point(target.bounds, edge.targetSide),
     );
   }
 
@@ -149,15 +193,6 @@ class GraphLayoutResult {
       cellSize: data.cellSize,
     );
     return center == null ? Offset.zero : center * data.cellSize;
-  }
-
-  static Offset _connectionPoint(Rect bounds, EdgeSide side) {
-    return switch (side) {
-      EdgeSide.top => Offset(bounds.center.dx, bounds.top),
-      EdgeSide.bottom => Offset(bounds.center.dx, bounds.bottom),
-      EdgeSide.left => Offset(bounds.left, bounds.center.dy),
-      EdgeSide.right => Offset(bounds.right, bounds.center.dy),
-    };
   }
 }
 

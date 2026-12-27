@@ -7,6 +7,7 @@ import com.typewritermc.engine.events.CalendarEventEntryDefinition
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.DeadlineEventEntryDefinition
 import com.typewritermc.engine.events.EventEntryDefinition
+import com.typewritermc.engine.events.LinkDefinition
 import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.extensions.basic.entries.sequence.actions.BurnPlayerActionEntryDefinition
@@ -74,6 +75,12 @@ val EntryCreationTest by testSuite {
 
     test("a link of a random gate can be picked") {
         create(WeightedLinkDefinition.id).literal("weight") shouldBe DataValue.integer(1.toBigInteger())
+    }
+
+    test("a new entry runs whenever a chain gets there, and a new link always leads on") {
+        for (type in listOf(SimpleActionEntryDefinition.id, RandomGateEntryDefinition.id, LinkDefinition.id)) {
+            create(type).literal("condition") shouldBe DataValue.BooleanWrapper(true)
+        }
     }
 
     test("a random gate starts by picking one link") {

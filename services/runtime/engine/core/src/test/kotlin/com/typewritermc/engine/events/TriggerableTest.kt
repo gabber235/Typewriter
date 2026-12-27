@@ -6,26 +6,38 @@ import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
+import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.StepEntry
+import com.typewritermc.engine.values.testing.StepEntryFields
+import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.int
+import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.links
+import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.engine.values.testing.text
 import com.typewritermc.events.Context
-import com.typewritermc.events.EventContext
+import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Output
+import com.typewritermc.events.RecordScope
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.emit
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
+import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
+import com.typewritermc.live.liveReader
 import com.typewritermc.stored.Attempt
 import com.typewritermc.stored.Changes
+import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.GuardedWrite
 import com.typewritermc.stored.Local
@@ -33,18 +45,20 @@ import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.toTemplate
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
+import skirout.editor.v1.type_catalog.FunctionTypeTemplate
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.typeOf
 
 /** How an entry's links lead a chain on to the entries they point at. */
 val TriggerableTest by testSuite {
     val alex = protagonist("alex")
-    // A step is an event entry that never starts on the event itself, so only links reach it.
-    val never = Var.Value<Boolean, EventContext<Said>>(false)
 
     test("an advanced local chain never reopens and only a synchronous refusal selects the alternative") {
         val history = mutableListOf<String>()
@@ -59,25 +73,12 @@ val TriggerableTest by testSuite {
         history shouldContainExactly listOf("continue", "Changes: guard")
     }
 
-    /** A step named [id] that goes on to [next], or to [refused] when it is refused, and makes [changes]. */
-    fun step(
-        id: String,
-        next: List<String> = emptyList(),
-        refused: List<String> = emptyList(),
-        changes: Changes = Changes.NONE,
-    ): PublishedResource {
-        val entry = saidEntry(id, never, next)
-
-        @Suppress("UNCHECKED_CAST")
-        val value = entry.value as EventEntry<Said>
-        return entry.copy(value = value.copy(refused = links(refused), changes = Var.Value(changes)))
-    }
-
-    fun producer(id: String) = ResourceIdentity<EventEntry<*>>(ResourceId(id))
+    fun producer(id: String) = ResourceIdentity<StepEntry>(ResourceId(id))
     val amount = Output<Int>("amount", typeOf<Int>())
     val note = Output<String>("note", typeOf<String>())
-    val heard = eventOutput(Said::class).of(Said(alex, "go"))
+    val heard = Output<String>("heard", typeOf<String>()).of("go")
     val giving = FixtureCatalog(dynamics = listOf(StepOutputs))
+    val paying = Changes("paying", "changes", emptyMap())
 
     /**
      * What came of one chain through a step named "crossing" that ran [action]: the steps after it, the refusal and the
@@ -85,7 +86,7 @@ val TriggerableTest by testSuite {
      */
     class Crossing(
         private val refusedLinks: List<String>,
-        private val action: suspend (Triggered<EventEntry<*>>) -> Unit,
+        private val action: suspend (Triggered<StepEntry>) -> Unit,
     ) {
         val steps = CopyOnWriteArrayList<String>()
         val refusals = CopyOnWriteArrayList<Refusal?>()
@@ -95,7 +96,6 @@ val TriggerableTest by testSuite {
         val players = LivePlayers(alex)
 
         suspend fun run(): Crossing {
-            val paid = Changes("crossing", "changes", emptyMap())
             val said = plainSource(Said::class)
             val reached =
                 StepsReached { step ->
@@ -109,9 +109,9 @@ val TriggerableTest by testSuite {
                 events.publish(
                     FormulaPublication(
                         saidEntry("start", next = listOf("crossing")),
-                        step("crossing", next = listOf("landed"), refused = refusedLinks, changes = paid),
-                        step("landed"),
-                        step("stranded"),
+                        stepEntry("crossing", next = listOf("landed"), refused = refusedLinks, changes = Var.Value(paying)),
+                        stepEntry("landed"),
+                        stepEntry("stranded"),
                         catalog = giving,
                     ).content(),
                 )
@@ -156,9 +156,9 @@ val TriggerableTest by testSuite {
         val undeclared = Output<Int>("surprise", typeOf<Int>())
         val mistyped = Output<String>("amount", typeOf<String>())
         val wrong =
-            listOf<suspend (Triggered<EventEntry<*>>) -> Unit>(
+            listOf<suspend (Triggered<StepEntry>) -> Unit>(
                 { it.complete(heard, undeclared.of(3)) },
-                // Every link gives the event.
+                // Every link gives what was heard.
                 { it.complete(amount.of(3)) },
                 { it.complete(heard, mistyped.of("three")) },
                 // Only the links it goes on through when all went well declare a note.
@@ -195,14 +195,14 @@ val TriggerableTest by testSuite {
         val contexts = CopyOnWriteArrayList<Context>()
         val reached = StepsReached { step -> contexts += step.context }
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
-            events.publish(FormulaPublication(saidEntry("start", next = listOf("reward")), saidEntry("reward", never)).content())
+            events.publish(FormulaPublication(saidEntry("start", next = listOf("reward")), stepEntry("reward")).content())
             said.fire(Said(alex, "hello"))
             repeat(2) { events.tick() }
         }
 
         val context = contexts.single()
-        context.output(producer("start"), eventOutput(Said::class)) shouldBe Said(alex, "hello")
-        context.output(producer("reward"), eventOutput(Said::class)) shouldBe null
+        val start = ResourceIdentity<EventEntry<Said>>(ResourceId("start"))
+        context.output(start, eventOutput(Said::class)) shouldBe Said(alex, "hello")
         context.inputs shouldBe emptyMap()
     }
 
@@ -223,8 +223,8 @@ val TriggerableTest by testSuite {
             events.publish(
                 FormulaPublication(
                     saidEntry("start", next = listOf("gate")),
-                    step("gate", next = listOf("gate"), refused = listOf("done")),
-                    step("done"),
+                    stepEntry("gate", next = listOf("gate"), refused = listOf("done")),
+                    stepEntry("done"),
                     catalog = giving,
                 ).content(),
             )
@@ -240,52 +240,152 @@ val TriggerableTest by testSuite {
             )
     }
 
-    test("going on through a chosen set of links starts only those entries") {
+    /** The steps a chain reaches in a publication of [resources], in order, where a step does [action] and then goes on. */
+    suspend fun chain(
+        vararg resources: PublishedResource,
+        catalog: FixtureCatalog = FixtureCatalog.CORE,
+        coins: AtomicInteger = AtomicInteger(),
+        writes: Submissions? = null,
+        action: suspend (Triggered<StepEntry>) -> Unit = { it.complete() },
+    ): List<String> {
         val said = plainSource(Said::class)
-        val reached =
-            StepsReached { step ->
-                if (step.event.entry.name == "gate") step.complete(step.triggers().filter { it.target.value != "passed over" }, heard)
-            }
-        EventHarness(
-            said,
-            Event_startHandler(),
-            reached.handler,
-        ).use { events ->
-            events.publish(
-                FormulaPublication(
-                    saidEntry("start", next = listOf("gate")),
-                    saidEntry("gate", never, next = listOf("chosen", "passed over")),
-                    saidEntry("chosen", never),
-                    saidEntry("passed over", never),
-                ).content(),
-            )
-
+        val reached = StepsReached(action)
+        EventHarness(said, Event_startHandler(), reached.handler, writes = writes).use { events ->
+            val formulas = catalog.formulas
+            val purse = formulas.functions + ("coins" to listOf(purse(coins)))
+            val content = FormulaPublication(saidEntry("start", next = listOf("first")), *resources, catalog = catalog)
+            events.publish(content.content(EngineFormulas(purse, formulas.typeNames, formulas.literals)))
             said.fire(Said(alex, "go"))
             // One tick per link level: each start a link fires runs at the next tick end.
-            events.tick()
-            events.tick()
-            events.tick()
+            repeat(4) { events.tick() }
+        }
+        return reached.names
+    }
 
-            reached.names shouldContainExactly listOf("gate", "chosen")
+    fun met(source: String) = Var.Computed<Boolean, InteractionContext>(formula(source))
+
+    test("what an entry does never opens another way out of the entry before it, by a link's condition or an entry's own") {
+        // Buying takes the coins the player had, which may not make them too poor to buy as well.
+        val enough = met("coins >= 100")
+        val tooFew = met("coins < 100")
+        val byLink =
+            arrayOf(
+                stepEntry("first", triggers = listOf(link("buy sword", enough), link("too poor", tooFew))),
+                stepEntry("buy sword"),
+                stepEntry("too poor"),
+            )
+        val byEntry =
+            arrayOf(
+                stepEntry("first", next = listOf("buy sword", "too poor")),
+                stepEntry("buy sword", condition = enough),
+                stepEntry("too poor", condition = tooFew),
+            )
+
+        listOf(byLink, byEntry).forEach { smith ->
+            val coins = AtomicInteger(100)
+            val pay: suspend (Triggered<StepEntry>) -> Unit = {
+                if (it.event.entry.name == "buy sword") coins.addAndGet(-100)
+                it.complete()
+            }
+
+            chain(*smith, coins = coins, action = pay) shouldContainExactly listOf("first", "buy sword")
+            chain(*smith, coins = coins, action = pay) shouldContainExactly listOf("first", "too poor")
         }
     }
 
-    test("a step that goes on to an entry it stores no link to fails before it makes changes") {
-        val crossing = Crossing(listOf("stranded")) { it.complete(links(listOf("stranded", "start")), heard) }.run()
+    test("the condition of a link reads what its entry gave and changed") {
+        val coins = AtomicInteger(100)
+        val pays =
+            object : Submissions {
+                override suspend fun submit(write: Write): Attempt = Committed.also { coins.addAndGet(-100) }
 
-        crossing.steps shouldBe emptyList()
-        crossing.writes.asked shouldBe 0
+                override suspend fun submit(write: GuardedWrite): Decision = error("Nothing here is guarded.")
+            }
+        val gave = formula("(amount ?: 0) == 3").reading("amount", producer = "first", output = "amount")
+
+        chain(
+            stepEntry(
+                "first",
+                changes = Var.Value(paying),
+                triggers = listOf(link("had coins", met("coins >= 100")), link("broke", met("coins < 100")), link("gave", Var.Computed(gave))),
+            ),
+            stepEntry("had coins"),
+            stepEntry("broke"),
+            stepEntry("gave"),
+            catalog = giving,
+            coins = coins,
+            writes = pays,
+        ) { if (it.event.entry.name == "first") it.complete(heard, amount.of(3)) } shouldContainExactlyInAnyOrder listOf("first", "broke", "gave")
+    }
+
+    test("two links to one entry are two ways there, each with its own condition") {
+        val once = listOf(link("reward", met("coins > 0")), link("reward", met("coins == 0")))
+        val twice = listOf(link("reward"), link("reward", met("coins == 0")))
+
+        chain(stepEntry("first", triggers = once), stepEntry("reward")) shouldContainExactly listOf("first", "reward")
+        chain(stepEntry("first", triggers = twice), stepEntry("reward")) shouldContainExactly listOf("first", "reward", "reward")
+    }
+
+    test("an entry whose condition is not met does nothing, and nothing behind it runs") {
+        val writes = RefusedWrites("The purse is empty")
+
+        chain(
+            stepEntry("first", next = listOf("closed", "open")),
+            stepEntry("closed", next = listOf("behind"), condition = Var.Value(false), changes = Var.Value(paying)),
+            stepEntry("behind"),
+            stepEntry("open"),
+            writes = writes,
+        ) shouldContainExactly listOf("first", "open")
+        writes.asked shouldBe 0
+    }
+
+    test("a condition that cannot be read closes only its own way") {
+        chain(
+            stepEntry("first", triggers = listOf(link("behind link", met("nothing")), link("failing"), link("open"))),
+            stepEntry("behind link"),
+            stepEntry("failing", condition = met("nothing")),
+            stepEntry("open"),
+        ) shouldContainExactly listOf("first", "open")
+    }
+
+    test("a step that chooses is offered only its links whose condition is met, and goes on through those it takes") {
+        val offered = CopyOnWriteArrayList<String>()
+
+        chain(
+            stepEntry("first", triggers = listOf(link("closed", Var.Value(false)), link("passed over"), link("chosen"))),
+            stepEntry("closed"),
+            stepEntry("passed over"),
+            stepEntry("chosen"),
+        ) { step ->
+            step.complete(step.triggers()) { possible -> possible.also { offered += it.map { link -> link.to().target.value } }.takeLast(1) }
+        } shouldContainExactly listOf("first", "chosen")
+        offered shouldContainExactly listOf("passed over", "chosen")
+    }
+
+    test("a step that goes on through links of another entry fails before it makes changes") {
+        val writes = RefusedWrites("The purse is empty")
+        val others = CopyOnWriteArrayList<RecordScope<Link>>()
+
+        chain(
+            stepEntry("first", next = listOf("second")),
+            stepEntry("second", next = listOf("third"), changes = Var.Value(paying)),
+            stepEntry("third"),
+            writes = writes,
+        ) { step ->
+            if (others.isEmpty()) step.complete().also { others += step.triggers() } else step.complete(others) { it }
+        } shouldContainExactly listOf("first", "second")
+        writes.asked shouldBe 0
     }
 
     test("a step never runs as an event of its own, which would bring nothing along") {
         val said = plainSource(Said::class)
         val reached = StepsReached()
         val refused = CopyOnWriteArrayList<Boolean>()
-        val entry = saidEntry("reward", never)
+        val entry = stepEntry("reward")
         EventHarness(
             said,
             after(Said::class) { event, _ ->
-                val step = TriggeredEvent(ResourceIdentity(ResourceId("reward")), entry.value as EventEntry<*>, event.protagonist)
+                val step = TriggeredEvent(ResourceIdentity(ResourceId("reward")), entry.value as StepEntry, event.protagonist)
                 refused += runCatching { emit(step) }.isFailure
             },
             reached.handler,
@@ -300,18 +400,17 @@ val TriggerableTest by testSuite {
         }
     }
 
-    test("firing one link three times in one call starts its entry three times") {
+    test("going one way three times in one call starts its entry three times") {
         val said = plainSource(Said::class)
         val reached = StepsReached()
         EventHarness(
             said,
             after(Said::class) { event, _ ->
-                val reward = links(listOf("reward")).single()
-                listOf(reward, reward, reward).fire(Context.EMPTY, event.protagonist)
+                startAt("reward", "reward", "reward", subject = event.protagonist)
             },
             reached.handler,
         ).use { events ->
-            events.publish(FormulaPublication(saidEntry("reward", never)).content())
+            events.publish(FormulaPublication(stepEntry("reward")).content())
 
             said.fire(Said(alex, "hello"))
             events.tick()
@@ -326,10 +425,10 @@ val TriggerableTest by testSuite {
         val reached = StepsReached()
         EventHarness(
             said,
-            after(Said::class) { event, _ -> links(listOf("reward")).fire(Context.EMPTY, event.protagonist) },
+            after(Said::class) { event, _ -> startAt("reward", subject = event.protagonist) },
             reached.handler,
         ).use { events ->
-            events.publish(FormulaPublication(saidEntry("reward", never)).content())
+            events.publish(FormulaPublication(stepEntry("reward")).content())
 
             repeat(3) { said.fire(Said(alex, "hello")) }
             events.tick()
@@ -341,18 +440,18 @@ val TriggerableTest by testSuite {
 
     test("a step fires the links stored in the publication applied now") {
         val said = plainSource(Said::class)
-        val reached = StepsReached { step -> step.complete(heard) }
+        val reached = StepsReached { step -> step.complete() }
         EventHarness(
             said,
             Event_startHandler(),
             reached.handler,
         ).use { events ->
-            events.publish(FormulaPublication(saidEntry("start", next = listOf("old step")), saidEntry("old step", never)).content())
+            events.publish(FormulaPublication(saidEntry("start", next = listOf("old step")), stepEntry("old step")).content())
             events.publish(
                 FormulaPublication(
                     saidEntry("start", next = listOf("new step")),
-                    saidEntry("new step", never, next = listOf("end")),
-                    saidEntry("end", never),
+                    stepEntry("new step", next = listOf("end")),
+                    stepEntry("end"),
                 ).content(),
             )
 
@@ -367,14 +466,14 @@ val TriggerableTest by testSuite {
 
     test("a start whose entry the publication applied when it runs no longer holds is dropped, never run against the old one") {
         val said = plainSource(Said::class)
-        val reached = StepsReached { step -> step.complete(heard) }
+        val reached = StepsReached { step -> step.complete() }
         EventHarness(
             said,
             Event_startHandler(),
             reached.handler,
         ).use { events ->
             events.publish(
-                FormulaPublication(saidEntry("start", next = listOf("removed step")), saidEntry("removed step", never)).content(),
+                FormulaPublication(saidEntry("start", next = listOf("removed step")), stepEntry("removed step")).content(),
             )
 
             said.fire(Said(alex, "hello"))
@@ -389,15 +488,29 @@ val TriggerableTest by testSuite {
     }
 }
 
-/** Lets the steps of these tests give an amount on either kind of link, and a note only when they went well. */
+/** Has the steps of these tests always give what they heard, and lets them give an amount on either kind of link, and a note only when they went well. */
 private object StepOutputs : DynamicProvider {
     override fun Dynamics.register() {
-        produces(EventEntryFields.triggers) {
+        listOf(StepEntryFields.triggers, StepEntryFields.refused).forEach { links -> produces(links) { field("heard", text) } }
+        produces(StepEntryFields.triggers) {
             field("amount", int, optional = true)
             field("note", text, optional = true)
         }
-        produces(EventEntryFields.refused) { field("amount", int, optional = true) }
+        produces(StepEntryFields.refused) { field("amount", int, optional = true) }
     }
+}
+
+/** Starts the entries [ids] for [subject] with [context], as a chain that arrives at them does. */
+internal suspend fun startAt(
+    vararg ids: String,
+    subject: Identity,
+    context: Context = Context.EMPTY,
+) = chain().start(ids.map { ResourceIdentity(ResourceId(it)) }, context, subject)
+
+/** The formula function `coins`, which gives what the purse [coins] holds when it is asked. */
+private fun purse(coins: AtomicInteger): FormulaFunction {
+    val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = int.toTemplate())
+    return liveReader("coins", signature) { fromKotlin(coins.get(), signature.result) }
 }
 
 /** Stands in for the engine's stored data, which needs a realm: it refuses every write with [message]. */

@@ -3,6 +3,7 @@
 // that it did not happen.
 
 import { Session } from "editor/v1/event.skir";
+import { ValueLocation } from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
@@ -71,6 +72,8 @@ struct EvidenceRecord(84140004) {
   /// The other engine a sent occurrence went to.
   engine: EngineId?;
   publication: string?;
+  /// The link it is about, by where that link is stored. `entry` is what the link leads to.
+  link: ValueLocation?;
 }
 
 /// How often one thing happened, counted whether or not anybody inspects.
@@ -80,6 +83,7 @@ struct EvidenceCount(84140005) {
   entry: ResourceId?;
   rule: string?;
   reason: string?;
+  link: ValueLocation?;
   times: int64;
   last: timestamp;
 }

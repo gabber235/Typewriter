@@ -159,7 +159,7 @@ val DeclaredChainsTest by testSuite {
             )
     }
 
-    test("only the changes of an entry read what it gave itself, and never its refusal") {
+    test("the changes of an entry read what it gave itself, and never its refusal") {
         val links = listOf(ChainLink(id("start").chained, "triggers", id("ask").chained))
         val arriving = checkNotNull(chains.analyse(emptyList(), links, resources::get).at(id("ask").chained))
         val given = chains.given(checked(CHOICE.use(listOf(text))), linked = setOf("options", "refused"))
@@ -178,6 +178,20 @@ val DeclaredChainsTest by testSuite {
         chains.given(type, linked = setOf("triggers", "refused")) shouldBe LinkOutputs(guaranteed = setOf(event))
         chains.given(type, linked = setOf("triggers", "later")) shouldBe LinkOutputs(optional = setOf(event))
         chains.given(type, linked = setOf(null)) shouldBe LinkOutputs(optional = setOf(event))
+    }
+
+    test("a condition of a link reads what the links beside it give, and one of the entry itself only what came before") {
+        val type = checked(LISTENER.use(listOf(boolean)))
+        val event = DeclaredOutput("event", boolean)
+
+        fun given(field: String) = chains.given(type, FormulaPlace.Field(field), linked = setOf("triggers", "refused", "later"))
+
+        given("triggers") shouldBe LinkOutputs(guaranteed = setOf(event))
+        given("refused") shouldBe LinkOutputs(guaranteed = setOf(event, refusal))
+        // These links lead on but give nothing, so an earlier visit's outputs are gone there as well.
+        given("later") shouldBe LinkOutputs.NONE
+        given("condition") shouldBe null
+        chains.given(type, FormulaPlace.Changes, linked = setOf("triggers", "refused")) shouldBe LinkOutputs(guaranteed = setOf(event))
     }
 
     test("an output that links of one entry give with different types keeps them all, in one order") {

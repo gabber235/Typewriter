@@ -15,6 +15,7 @@ import com.typewritermc.engine.values.testing.cancelableSaidEntry
 import com.typewritermc.engine.values.testing.eventEntry
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.ProtagonistLeft
@@ -43,7 +44,7 @@ val EventEntriesTest by testSuite {
         ).use { events ->
             val greeting = Var.Computed<Boolean, EventContext<Said>>(formula("event.message == \"hello\""))
             events.publish(
-                FormulaPublication(saidEntry("on hello", greeting, next = listOf("reward")), saidEntry("reward", never)).content(),
+                FormulaPublication(saidEntry("on hello", greeting, next = listOf("reward")), stepEntry("reward")).content(),
             )
 
             said.fire(Said(alex, "bye"))
@@ -63,12 +64,12 @@ val EventEntriesTest by testSuite {
         val reached = StepsReached()
         EventHarness(said, CancelableEvent_ruleHandler(), reached.handler).use { events ->
             val guard = { cancel: Boolean -> cancelableSaidEntry("guard", cancel = Var.Value(cancel), next = listOf("warning")) }
-            events.publish(FormulaPublication(guard(true), saidEntry("warning", never)).content())
+            events.publish(FormulaPublication(guard(true), stepEntry("warning")).content())
             val before = said.fire(Said(alex, "hello"))
             events.tick()
             events.tick()
 
-            events.publish(FormulaPublication(guard(false), saidEntry("warning", never)).content())
+            events.publish(FormulaPublication(guard(false), stepEntry("warning")).content())
             val after = said.fire(Said(alex, "hello"))
             events.tick()
             events.tick()
@@ -83,12 +84,12 @@ val EventEntriesTest by testSuite {
         val said = plainSource(Said::class)
         val reached = StepsReached()
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
-            events.publish(FormulaPublication(saidEntry("on said", next = listOf("reward")), saidEntry("reward", never)).content())
+            events.publish(FormulaPublication(saidEntry("on said", next = listOf("reward")), stepEntry("reward")).content())
             said.fire(Said(alex, "hello"))
             events.tick()
             events.tick()
 
-            events.publish(FormulaPublication(saidEntry("reward", never)).content())
+            events.publish(FormulaPublication(stepEntry("reward")).content())
             said.fire(Said(alex, "hello"))
             events.tick()
             events.tick()
@@ -103,7 +104,7 @@ val EventEntriesTest by testSuite {
             events.publish(
                 FormulaPublication(
                     eventEntry<ProtagonistLeft>("on leave", ProtagonistLeftDefinition.id, next = listOf("farewell")),
-                    saidEntry("farewell", never),
+                    stepEntry("farewell"),
                 ).content(),
             )
             val session = sessionOf(alex)
@@ -142,7 +143,7 @@ val EventEntriesTest by testSuite {
             EventHarness(said, CancelableEvent_ruleHandler(), reached.handler).use { events ->
                 val guard =
                     cancelableSaidEntry("guard", condition = case.condition, cancel = Var.Value(case.cancel), next = listOf("warning"))
-                events.publish(FormulaPublication(guard, saidEntry("warning", never)).content())
+                events.publish(FormulaPublication(guard, stepEntry("warning")).content())
 
                 val outcome = said.fire(Said(alex, "hello"))
                 events.tick()

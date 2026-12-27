@@ -1,6 +1,8 @@
 package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.BoundPath
+import com.typewritermc.authoring.append
+import com.typewritermc.authoring.of
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.delivery.Delivery
 import com.typewritermc.engine.delivery.EngineDelivery
@@ -33,6 +35,7 @@ import com.typewritermc.engine.stored.sources
 import com.typewritermc.engine.values.EngineGraph
 import com.typewritermc.engine.values.EngineStoredReads
 import com.typewritermc.engine.values.EngineTime
+import com.typewritermc.engine.values.EntryValueReader
 import com.typewritermc.engine.values.FollowedSessions
 import com.typewritermc.engine.values.GraphReader
 import com.typewritermc.engine.values.HeldBookConditions
@@ -58,7 +61,6 @@ import com.typewritermc.events.Origin
 import com.typewritermc.events.Outcome
 import com.typewritermc.events.Param
 import com.typewritermc.events.RealmSettings
-import com.typewritermc.events.ResourceReader
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.events.RuleBindings
 import com.typewritermc.events.RuleInput
@@ -73,6 +75,7 @@ import com.typewritermc.events.StoredHandler
 import com.typewritermc.events.SubscribedEvent
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
+import com.typewritermc.events.Values
 import com.typewritermc.events.Verdict
 import com.typewritermc.events.VerdictHandler
 import com.typewritermc.events.pass
@@ -103,6 +106,7 @@ import com.typewritermc.stored.StoredSubscription
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.storedRuleProviders
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.toSkir
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -123,6 +127,8 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.reflect.typeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 
 /** The engine parts the event runtime is built from, as the engine's Koin finds them. */
 class EventParts(
@@ -1035,7 +1041,7 @@ class EventRuntime(
         lineage: Lineage,
         report: Report? = null,
     ) = withContext(
-        ChainEmitter(handling.published, lineage.copy(causes = handling.evidence.asCause()), handling.evidence, handling.context) +
+        ChainEmitter(handling.published, lineage.copy(causes = handling.evidence.asCause()), handling.evidence, handling.context, handling.reader) +
             (handling.pin ?: EmptyCoroutineContext) + (report ?: EmptyCoroutineContext),
     ) {
         followUps(handling, decision, report)
@@ -1073,6 +1079,7 @@ class EventRuntime(
         private val lineage: Lineage,
         private val evidence: OccurrenceEvidence,
         private val running: Context,
+        private val reader: EntryValueReader,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
             val plan =
@@ -1101,10 +1108,31 @@ class EventRuntime(
         }
 
         /**
-         * Starts each entry of [targets] that [published] holds and that applies to [subject], with [context]; a target
-         * listed several times starts that many times.
+         * Goes on from [step] through those of [ways] that [pick] takes, of the ones whose link condition is met. All link
+         * conditions are read at one moment, and then all conditions of the entries they lead to, before any entry starts:
+         * what one of them does can never open another way that was closed, or close one that was open.
          */
-        suspend fun fire(
+        suspend fun goOn(
+            step: Values<*>,
+            ways: List<Way>,
+            pick: Pick = ALL,
+        ) {
+            val subject = step.subject ?: return
+            val leaving = step as? GoingOn ?: GoingOn(step)
+            val possible =
+                ways.whoseConditionIsMet(EvidenceReasons.LINK_CONDITION_NOT_MET, subject) { way ->
+                    val link = ValueLocation.of(step.resource.resource.toSkir(), way.at)
+                    Condition(leaving, way.at.append(LinkFields.condition.path), way.to.resource, link)
+                }
+            start(pick(possible).map { it.to }, leaving.context, subject)
+        }
+
+        /**
+         * Starts each entry of [targets] that [published] holds, that applies to [subject] and whose condition is met, with
+         * [context]. A target listed several times starts that many times, each rolling for itself, while a start equal to
+         * one from another event in the same tick merges into it and rolls as that one does.
+         */
+        suspend fun start(
             targets: List<ResourceIdentity<Entry>>,
             context: Context,
             subject: Identity,
@@ -1124,12 +1152,39 @@ class EventRuntime(
                     graph.await(AppliesTo(linked.id, subject)).also { applies ->
                         if (!applies) skipped(linked.id.resource, EvidenceReasons.BOOK_DOES_NOT_APPLY, subject)
                     }
-                }.forEach { linked ->
+                }.map { linked ->
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
-                    val begun = TriggeredEvent(linked.id, linked.entry, subject)
-                    start(begun, carried.with(seed.into(linked.id, repeat)), repeat, started, raised(begun, started))
+                    Start(TriggeredEvent(linked.id, linked.entry, subject), carried.with(seed.into(linked.id, repeat)), repeat)
+                }.whoseConditionIsMet(EvidenceReasons.CONDITION_NOT_MET, subject) { start ->
+                    val entry = Triggered(start.event, start.context, reader)
+                    Condition(entry, TriggerableFields.condition.path, start.event.resource.resource)
+                }.forEach { start(it.event, it.context, it.repeat, started, raised(it.event, started)) }
+        }
+
+        /**
+         * Those of these whose [condition] is met, all read at one moment. The others are recorded with [reason]. One that
+         * cannot be read is not met either: that way ends, and the ways beside it go on.
+         */
+        private suspend fun <T> List<T>.whoseConditionIsMet(
+            reason: String,
+            subject: Identity,
+            condition: (T) -> Condition,
+        ): List<T> {
+            if (isEmpty()) return this
+            val conditions = map(condition)
+            val answers = reader.readTogether(conditions.map { it.scope to it.path })
+            return filterIndexed { index, _ ->
+                val asked = conditions[index]
+                val failure = answers[index].exceptionOrNull()
+                val met = answers[index].getOrNull() == true
+                if (!met) {
+                    val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
+                    evidence.record(step, reason, entry = asked.entry, subject = subject, link = asked.link)
                 }
+                if (failure != null) log.log(Level.WARNING, "The condition of the way to ${asked.entry.value} failed.", failure)
+                met
+            }
         }
 
         /** A step runs with what the entries before it gave, which an event raised by itself does not bring along. */
@@ -1156,6 +1211,21 @@ class EventRuntime(
             subject: Identity,
         ) = evidence.record(EvidenceStep.Skipped, why, entry = target, subject = subject)
     }
+
+    /** An entry about to start through a link, with what it starts with. */
+    private class Start(
+        val event: TriggeredEvent<*>,
+        val context: Context,
+        val repeat: Int,
+    )
+
+    /** The condition at [path] of [scope], on the way to [entry] and, when it is one of a [link], of that link. */
+    private class Condition(
+        val scope: Values<*>,
+        val path: ValuePath,
+        val entry: ResourceId,
+        val link: ValueLocation? = null,
+    )
 
     private inner class Run(
         val plan: HandlerPlan<*>,
@@ -1218,7 +1288,7 @@ class EventRuntime(
         ) = Handling(event, origin, outcome, context, published, pin, evidence)
     }
 
-    private val Handling.reader: ResourceReader get() = pin?.let(graph::pinned) ?: graph.reader
+    private val Handling.reader: EntryValueReader get() = pin?.let(graph::pinned) ?: graph.reader
 
     /**
      * Every run of [plan] for [event]: one per subject (the event's own, or each queried identity for an event without

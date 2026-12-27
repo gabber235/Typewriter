@@ -2,9 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
-import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Rule
 import com.typewritermc.events.StoredVariable
@@ -38,9 +36,9 @@ data class VariableEventEntry<T>(
     override val placement: GraphPlacement,
     override val variable: Ref<VariableLinks.Subscriber, StoredVariable>,
     override val condition: Var<Boolean, VariableContext<T>> = Var.Value(true),
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, VariableContext<T>> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val refused: List<Link> = emptyList(),
 ) : Linking,
     VariableSubscriber<T>
 

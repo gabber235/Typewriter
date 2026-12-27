@@ -2,9 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
-import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.DeadlineContext
 import com.typewritermc.events.DeadlineLinks
@@ -40,9 +38,9 @@ data class DeadlineEventEntry<T>(
     override val placement: GraphPlacement,
     override val variable: Ref<DeadlineLinks.Subscriber, StoredVariable>,
     override val deadline: Var<Instant?, DeadlineScope<T>> = Var.Value(null),
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, DeadlineContext<T>> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val refused: List<Link> = emptyList(),
 ) : Linking,
     DeadlineSubscriber<T>
 

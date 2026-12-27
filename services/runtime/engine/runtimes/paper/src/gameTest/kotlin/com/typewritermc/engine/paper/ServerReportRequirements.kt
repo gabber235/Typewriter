@@ -2,7 +2,9 @@ package com.typewritermc.engine.paper
 
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.minecraft.key.BlockTag
 import com.typewritermc.engine.minecraft.key.BlockType
 import com.typewritermc.engine.minecraft.key.Enchantment
@@ -52,13 +54,12 @@ private fun reportMessage(
             val told =
                 elements.simpleMessageActionEntry("told") {
                     name("told")
-                    triggers = emptySet()
                     message(Var.Computed(Formula(formula)))
                 }
             elements.eventEntry<PlayerChat>("asked", PlayerChatDefinition.id.use()) {
                 name("asked")
                 condition(Var.Computed(Formula("event.message == \"report\"")))
-                triggers = setOf(told)
+                triggers(listOf(linkTo(told)))
             }
         }
     },

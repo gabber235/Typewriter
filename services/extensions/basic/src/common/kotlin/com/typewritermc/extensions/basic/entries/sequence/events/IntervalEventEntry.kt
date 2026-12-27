@@ -1,11 +1,11 @@
 package com.typewritermc.extensions.basic.entries.sequence.events
 
 import com.typewritermc.authoring.GraphPlacement
-import com.typewritermc.engine.events.Triggerable
+import com.typewritermc.engine.events.Changing
+import com.typewritermc.engine.events.Link
+import com.typewritermc.engine.events.Linking
 import com.typewritermc.engine.events.fire
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
-import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
@@ -39,11 +39,12 @@ data class IntervalEventEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val triggers: List<Link> = emptyList(),
     override val interval: Int = 20,
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
-) : Triggerable,
+    override val refused: List<Link> = emptyList(),
+) : Linking,
+    Changing,
     TickSubscription
 
 /**

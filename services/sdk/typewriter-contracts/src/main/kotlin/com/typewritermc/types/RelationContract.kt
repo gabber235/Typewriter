@@ -37,6 +37,7 @@ val com.typewritermc.types.RelationDeletePolicy.catalogPolicy: RelationDeletePol
             com.typewritermc.types.RelationDeletePolicy.RESTRICT -> RelationDeletePolicy.RESTRICT
             com.typewritermc.types.RelationDeletePolicy.CASCADE -> RelationDeletePolicy.CASCADE
             com.typewritermc.types.RelationDeletePolicy.CLEAR -> RelationDeletePolicy.CLEAR
+            com.typewritermc.types.RelationDeletePolicy.REMOVE -> RelationDeletePolicy.REMOVE
         }
 
 /**

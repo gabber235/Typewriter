@@ -36,13 +36,13 @@ class PublishedOutputs(
     /** What the conditions and action inputs of [entry] can read, or null when no chain gets there. */
     fun at(entry: ResourceIdentity<*>): AvailableOutputs? = arrivals.at(entry)
 
-    /** What the formulas of [entry] can read, those of its own [changes] or any other. */
+    /** What the formulas at [place] of [entry] can read. */
     fun readable(
         entry: ResourceId,
-        changes: Boolean,
+        place: FormulaPlace,
     ): List<FormulaOutput> {
         val identity = entry.chained
-        val given = if (changes) types[identity]?.let { declared.given(it, linked[identity].orEmpty()) } else null
+        val given = types[identity]?.let { declared.given(it, place, linked[identity].orEmpty()) }
         return at(identity)?.readable(identity, given).orEmpty()
     }
 
@@ -72,8 +72,8 @@ class PublishedOutputs(
 }
 
 /**
- * What a formula of [entry] can read of these outputs, which chains bring to it. For its changes it can also read what the
- * entry itself has [given], since they are made once its action is done.
+ * What a formula of [entry] can read of these outputs, which chains bring to it, and of what the entry itself has [given]
+ * by then.
  */
 fun AvailableOutputs.readable(
     entry: ResourceIdentity<*>,

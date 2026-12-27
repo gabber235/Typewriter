@@ -4,6 +4,7 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
@@ -47,10 +48,10 @@ interface ValueReads {
 
     fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
 
-    /** What chains can bring along to the formulas of [entry], to those of its own [changes] or to any other. */
+    /** What the formulas at [place] of [entry] can read of the entries a chain passes. */
     fun outputs(
         entry: ResourceId,
-        changes: Boolean,
+        place: FormulaPlace,
     ): List<FormulaOutput> = emptyList()
 
     /** The name of every output [entry] declares, wherever chains take it. */

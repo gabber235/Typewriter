@@ -2,7 +2,9 @@ package com.typewritermc.engine.paper
 
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.minecraft.key.PotionEffectType
 import com.typewritermc.engine.minecraft.player.PotionEffect
 import com.typewritermc.engine.minecraft.player.ServerName
@@ -11,10 +13,12 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.addPotionEffec
 import com.typewritermc.extensions.basic.entries.sequence.actions.effect
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
+import com.typewritermc.extensions.basic.entries.sequence.actions.refused
 import com.typewritermc.extensions.basic.entries.sequence.actions.removePotionEffectActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.server
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.switchServerActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.events.PlayerChat
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
 import com.typewritermc.formula.Formula
@@ -40,37 +44,34 @@ val PlayerEffectRequirements by testSuite(compartment = { GameCompartment }) {
                         val strong =
                             elements.simpleMessageActionEntry("strong") {
                                 name("strong")
-                                triggers = emptySet()
                                 message(Var.Value("Strong brew taken"))
                             }
                         val weak =
                             elements.simpleMessageActionEntry("weak") {
                                 name("weak")
-                                triggers = emptySet()
                                 message(Var.Value("Weak brew taken"))
                             }
                         val sober =
                             elements.simpleMessageActionEntry("sober") {
                                 name("sober")
-                                triggers = emptySet()
                                 message(Var.Value("All worn off"))
                             }
                         val drinkStrong =
                             elements.addPotionEffectActionEntry("drinkStrong") {
                                 name("drinkStrong")
-                                triggers = setOf(strong)
+                                triggers(listOf(linkTo(strong)))
                                 effect(Var.Value(PotionEffect(speed, duration = null, level = 2)))
                             }
                         val drinkWeak =
                             elements.addPotionEffectActionEntry("drinkWeak") {
                                 name("drinkWeak")
-                                triggers = setOf(weak)
+                                triggers(listOf(linkTo(weak)))
                                 effect(Var.Value(PotionEffect(speed, duration = 60.seconds, level = 1)))
                             }
                         val drinkHuge =
                             elements.addPotionEffectActionEntry("drinkHuge") {
                                 name("drinkHuge")
-                                triggers = setOf(strong)
+                                triggers(listOf(linkTo(strong)))
                                 effect(
                                     Var.Computed(
                                         Formula(
@@ -83,14 +84,14 @@ val PlayerEffectRequirements by testSuite(compartment = { GameCompartment }) {
                         val cure =
                             elements.removePotionEffectActionEntry("cure") {
                                 name("cure")
-                                triggers = setOf(sober)
+                                triggers(listOf(linkTo(sober)))
                                 effect(Var.Value(speed))
                             }
                         for ((word, action) in listOf("huge" to drinkHuge, "strong" to drinkStrong, "weak" to drinkWeak, "cure" to cure)) {
                             elements.eventEntry<PlayerChat>("say$word", PlayerChatDefinition.id.use()) {
                                 name("say $word")
                                 condition(Var.Computed(Formula("event.message == \"$word\"")))
-                                triggers = setOf(action)
+                                triggers(listOf(linkTo(action)))
                             }
                         }
                     }
@@ -125,26 +126,24 @@ val PlayerEffectRequirements by testSuite(compartment = { GameCompartment }) {
                         val gone =
                             elements.simpleMessageActionEntry("gone") {
                                 name("gone")
-                                triggers = emptySet()
                                 message(Var.Value("Off you went"))
                             }
                         val shut =
                             elements.simpleMessageActionEntry("shut") {
                                 name("shut")
-                                triggers = emptySet()
                                 message(Var.Value("The portal stays shut"))
                             }
                         val portal =
                             elements.switchServerActionEntry("portal") {
                                 name("portal")
-                                triggers = setOf(gone)
-                                refused = setOf(shut)
+                                triggers(listOf(linkTo(gone)))
+                                refused(listOf(linkTo(shut)))
                                 server(Var.Value(ServerName("lobby")))
                             }
                         elements.eventEntry<PlayerChat>("enter", PlayerChatDefinition.id.use()) {
                             name("enter")
                             condition(Var.Computed(Formula("event.message == \"enter\"")))
-                            triggers = setOf(portal)
+                            triggers(listOf(linkTo(portal)))
                         }
                     }
                 },
@@ -168,32 +167,30 @@ val PlayerEffectRequirements by testSuite(compartment = { GameCompartment }) {
                         val swift =
                             elements.simpleMessageActionEntry("swift") {
                                 name("swift")
-                                triggers = emptySet()
                                 message(Var.Value("Swift in plain sight"))
                             }
                         val veiled =
                             elements.simpleMessageActionEntry("veiled") {
                                 name("veiled")
-                                triggers = emptySet()
                                 message(Var.Value("Swift and unseen"))
                             }
                         val hurry =
                             elements.addPotionEffectActionEntry("hurry") {
                                 name("hurry")
-                                triggers = setOf(swift)
+                                triggers(listOf(linkTo(swift)))
                                 effect(Var.Value(PotionEffect(speed, duration = null)))
                             }
                         val hide =
                             elements.addPotionEffectActionEntry("hide") {
                                 name("hide")
-                                triggers = setOf(veiled)
+                                triggers(listOf(linkTo(veiled)))
                                 effect(Var.Value(PotionEffect(speed, duration = null, particles = false)))
                             }
                         for ((word, action) in listOf("hurry" to hurry, "hide" to hide)) {
                             elements.eventEntry<PlayerChat>("say$word", PlayerChatDefinition.id.use()) {
                                 name("say $word")
                                 condition(Var.Computed(Formula("event.message == \"$word\"")))
-                                triggers = setOf(action)
+                                triggers(listOf(linkTo(action)))
                             }
                         }
                     }

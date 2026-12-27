@@ -8,7 +8,7 @@ import kotlin.reflect.KClass
  *
  * ```kotlin
  * @Produces(Chosen::class, optional = [Tip::class])
- * override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>
+ * override val triggers: List<Link>
  * ```
  *
  * Codegen registers this as a provider's `produces` does, and emits an `XOutputs` object with a typed `Output` for each,

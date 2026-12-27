@@ -11,6 +11,16 @@ object EventEntryAuthoring : Authoring {
             changes { initialize { Changes.NONE } }
         }
 
+    val triggerable =
+        TriggerableDefinition.rules {
+            condition { initialize { true } }
+        }
+
+    val link =
+        LinkDefinition.rules {
+            condition { initialize { true } }
+        }
+
     val event =
         EventEntryDefinition.rules {
             condition { initialize { true } }

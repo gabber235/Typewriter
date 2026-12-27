@@ -56,12 +56,19 @@ interface Declinable : Resource {
     val declined: Set<Ref<QuestionLinks.Source, Declinable>>
 }
 
+/** A link that stores something beside where it leads. */
+@TypewriterType(id = "a0000000000000000000000000000990")
+data class Skip(
+    val to: Ref<QuestionLinks.Source, Declinable>,
+    val silent: Boolean = false,
+)
+
 @TypewriterType(id = "a0000000000000000000000000000994")
 data class Question(
     @Produces(Chosen::class, optional = [Tip::class])
     val answered: Set<Ref<QuestionLinks.Source, Declinable>> = emptySet(),
     @Produces(Chosen::class)
-    val skipped: Set<Ref<QuestionLinks.Source, Declinable>> = emptySet(),
+    val skipped: List<Skip> = emptyList(),
     override val declined: Set<Ref<QuestionLinks.Source, Declinable>> = emptySet(),
 ) : Declinable
 

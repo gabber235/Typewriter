@@ -2,9 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.Authoring
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
-import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.events.CalendarContext
 import com.typewritermc.events.CalendarSubscriber
 import com.typewritermc.events.Candidate
@@ -34,9 +32,9 @@ data class CalendarEventEntry(
     override val name: String,
     override val placement: GraphPlacement,
     override val schedule: Recurrence,
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, CalendarContext> = Var.Value(Changes.NONE),
-    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val refused: List<Link> = emptyList(),
 ) : Linking,
     CalendarSubscriber
 

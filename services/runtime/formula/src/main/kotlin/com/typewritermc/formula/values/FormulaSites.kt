@@ -12,6 +12,8 @@ import com.typewritermc.authoring.root
 import com.typewritermc.configurations.ConfigurationSetDefinition
 import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.formula.VarValueDefinition
+import com.typewritermc.formula.chain.FormulaPlace
+import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.StandardTypes
@@ -38,6 +40,7 @@ import skirout.kernel.v1.resource_id.ResourceId
  * gives sits: the Var that stores it, or the function typed field it is the body of. A [body] is the stored function
  * itself, so evaluating its holder gives a function without running it. [computedAtFunction] marks a `Var.Computed`
  * at a function typed Var, whose text would see no parameters, so it is reported and not checked.
+ * [changes] marks one that gives changes, which run in a transaction and not as a value.
  */
 data class FormulaSite(
     val at: ValueLocation,
@@ -48,7 +51,10 @@ data class FormulaSite(
     val computedAtFunction: Boolean = false,
     val changes: Boolean = false,
     val inherits: Boolean = false,
-)
+) {
+    /** Where in its entry it sits. */
+    val place: FormulaPlace get() = if (changes) FormulaPlace.Changes else FormulaPlace.Field(at.path.ownField)
+}
 
 /**
  * Every formula [record] stores on [owner], found by the one schema walk. A value under a type that is gone holds no

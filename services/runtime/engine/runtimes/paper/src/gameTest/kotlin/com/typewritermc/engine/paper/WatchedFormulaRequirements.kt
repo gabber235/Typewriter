@@ -3,7 +3,9 @@ package com.typewritermc.engine.paper
 import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.formula
 import com.typewritermc.engine.events.formulaEventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -52,25 +54,23 @@ val WatchedFormulaRequirements by testSuite(compartment = { GameCompartment }) {
                         val count =
                             elements.simpleMessageActionEntry("count") {
                                 name("count")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Built \${built}\"", names)))
                             }
                         elements.formulaEventEntry("creative") {
                             name("creative")
                             formula(Var.Computed(Formula("gameMode == Creative")))
                             changes(Var.Computed(boundFormula("built += 1", names)))
-                            triggers = setOf(count)
+                            triggers(listOf(linkTo(count)))
                         }
                         val leaving =
                             elements.simpleMessageActionEntry("leaving") {
                                 name("leaving")
-                                triggers = emptySet()
                                 message(Var.Value("Back to survival"))
                             }
                         elements.formulaEventEntry("survival") {
                             name("survival")
                             formula(Var.Computed(Formula("gameMode == Survival")))
-                            triggers = setOf(leaving)
+                            triggers(listOf(linkTo(leaving)))
                         }
                     }
                 },

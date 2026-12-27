@@ -13,6 +13,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     required this.role,
     required this.budget,
     this.edit,
+    this.part,
     this.openResource,
     this.routedResource,
     this.prepareValue,
@@ -27,6 +28,9 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
   });
 
   final skir.ResourceId resource;
+
+  /// The value inside [resource] this editor is for, or null for all of it.
+  final skir.ValuePath? part;
   final AuthoringDocument document;
   final RealmEditingBinding? edit;
   final skir.PresentationRole role;
@@ -191,7 +195,10 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               resource: resource,
               source: observation,
               edit: edit,
-              material: selected.material,
+              material: switch (part) {
+                null => selected.material,
+                final part => selected.material.withLayoutOf(part),
+              },
               role: selected.resolvedRole,
               budget: budget,
               capabilities: capabilities,
@@ -208,6 +215,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       [
         resource,
         edit,
+        part,
         switch (selected) {
           SelectedEditorPresentation(:final material) => material,
           _ => null,
@@ -324,6 +332,32 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       child: renderer,
     );
   }
+}
+
+extension on skir.PresentationMaterial {
+  /// This material with the default editor of the value at [part] as its whole
+  /// layout.
+  skir.PresentationMaterial withLayoutOf(skir.ValuePath part) =>
+      (toMutable()
+            ..layout = skir.PresentationNode(
+              nodeId: "part",
+              properties: skir.PresentationProperties.defaultInstance,
+              element: skir.PresentationElement.createDefaultPresentation(
+                control: skir.BoundControl(
+                  binding: skir.BindingRef(
+                    bindingId: configuredValueBindingId,
+                    path: part,
+                  ),
+                  label: null,
+                  description: null,
+                  prefix: null,
+                  semanticLabel: null,
+                ),
+                presentationId: null,
+              ),
+              header: null,
+            ))
+          .toFrozen();
 }
 
 extension on LocalWorkScope {

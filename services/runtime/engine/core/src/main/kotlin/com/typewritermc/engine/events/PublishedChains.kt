@@ -6,6 +6,7 @@ import com.typewritermc.discovery.ChainDeclarations
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.events.Supplied
 import com.typewritermc.formula.chain.AvailableOutputs
+import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.LinkOutputs
 import com.typewritermc.formula.chain.PublishedOutputs
@@ -36,7 +37,7 @@ class PublishedChains(
 
     /** What chains carry through this publication. */
     val available = PublishedOutputs(types, graph.edges, declarations, catalog)
-    private val fields = available.links.groupBy({ it.source to it.target }, { it.field })
+    private val links = available.links.toSet()
     private val outputs = ConcurrentHashMap<Pair<ResourceIdentity<*>, String>, LinkOutputs>()
     private val native = ConcurrentHashMap<TypeUse, NativeBinding<Any?>>()
 
@@ -46,9 +47,9 @@ class PublishedChains(
     /** Fails when [given] is not what the links in [field] of [entry] declare. */
     fun requireGiven(
         entry: ResourceIdentity<*>,
-        field: String,
+        field: String?,
         given: Collection<Supplied<*>>,
-    ) = failOn(entry, problem(outputsOf(entry, field), given))
+    ) = failOn(entry, problem(field?.let { outputsOf(entry, it) } ?: LinkOutputs.NONE, given))
 
     /** Fails when [entry] is of a type that says nothing of beginning a chain, since the entries after it then count on more. */
     fun requireBeginning(entry: ResourceIdentity<*>) {
@@ -58,34 +59,16 @@ class PublishedChains(
     }
 
     /**
-     * Fails when [entry] stores no link that chains follow to one of [targets]. What an entry can read follows from its
+     * Fails when [entry] has none of [ways] in the field that way is stored in. What an entry can read follows from its
      * published links, so arriving over any other could miss what a formula there always has. A target this publication
      * does not hold is started by nothing, so it is no problem.
      */
-    fun requireLinked(
+    internal fun requireLinked(
         entry: ResourceIdentity<*>,
-        targets: Collection<ResourceIdentity<*>>,
-    ) = targets.filter { it in types }.forEach { target ->
-        val problem = "goes on to ${target.resource.value}, which none of its published links lead to"
-        failOn(entry, problem.takeUnless { (entry to target) in fields })
-    }
-
-    /**
-     * Fails when [given] is not what the links from [entry] to each of [targets] declare, or when it has no such link. An
-     * entry can link to one target from several fields, and then what one of them declares is enough.
-     */
-    fun requireGiven(
-        entry: ResourceIdentity<*>,
-        targets: Collection<ResourceIdentity<*>>,
-        given: Collection<Supplied<*>>,
-    ) {
-        requireLinked(entry, targets)
-        targets.distinct().forEach { target ->
-            // Without a field only the target stores the link, which then declares nothing.
-            val linking = fields[entry to target].orEmpty().distinct()
-            val problems = linking.map { field -> problem(field?.let { outputsOf(entry, it) } ?: LinkOutputs.NONE, given) }
-            if (problems.isNotEmpty() && problems.none { it == null }) failOn(entry, problems.first())
-        }
+        ways: Collection<Way>,
+    ) = ways.filter { it.to in types }.forEach { way ->
+        val problem = "goes on to ${way.to.resource.value}, which none of its published links lead to"
+        failOn(entry, problem.takeUnless { ChainLink(entry, way.field, way.to) in links })
     }
 
     /** Those of [given] the links in [field] of [entry] declare. */

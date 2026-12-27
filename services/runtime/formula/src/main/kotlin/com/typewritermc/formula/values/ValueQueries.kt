@@ -132,7 +132,7 @@ fun FormulaSite.checked(
     place: ValueLocation?,
     formula: StoredFormula = this.formula,
 ): CheckedFormula =
-    with(SourceFormulaEnvironment(place, reads, changes = changes)) {
+    with(SourceFormulaEnvironment(place, reads, place = this.place)) {
         if (changes) {
             formula.checkChanges(formula.writable(), expected.context).formula
         } else {
@@ -148,7 +148,7 @@ fun FormulaSite.completions(
     point: CaretPoint,
     names: FormulaNames,
 ): List<FormulaCompletion> =
-    context(SourceFormulaEnvironment(place, reads, changes = changes), names) {
+    context(SourceFormulaEnvironment(place, reads, place = this.place), names) {
         val writable = if (changes) formula.writable() else null
         formula.completions(point, expected.context, expected.parameters, expected.result, writable)
     }

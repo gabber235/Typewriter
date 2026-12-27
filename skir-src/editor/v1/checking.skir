@@ -70,11 +70,11 @@ enum CheckEvidence(84080005) {
     entry_type: TypeDefinitionId = 0;
     unrun: [string] = 1;
   } = 4;
-  /// What chains bring along to the formulas of `entry`, to those of its own changes or to any
-  /// other. One entry stands for every link of the sequence the answer followed.
+  /// What the formulas at `place` of `entry` can read of the entries a chain passes. One entry stands
+  /// for every link of the sequence the answer followed.
   chain: struct {
     entry: ResourceId = 0;
-    changes: bool = 1;
+    place: FormulaPlace = 1;
     expected: [ChainOutput] = 2;
   } = 5;
   /// What each game server of the realm says about `key`, such as whether it has a world. Empty
@@ -85,10 +85,18 @@ enum CheckEvidence(84080005) {
   } = 6;
 }
 
+/// Where in its entry a formula sits, which decides what the entry itself gave by the time it runs.
+enum FormulaPlace(84080006) {
+  /// In changes, which are made once the action is done.
+  changes = 1;
+  /// In this field. A formula on a link reads what the links of its field give.
+  field: string = 2;
+}
+
 /// What `producer` gives a chain as `name`. Without `always` some ways to get there do not bring it
 /// along, and it can be null. Its links can also give it under this name with `others` than `type`,
 /// and then no formula can read it.
-struct ChainOutput(84080006) {
+struct ChainOutput(84080007) {
   producer: ResourceId = 0;
   name: string = 1;
   type: TypeUse = 2;
@@ -97,7 +105,7 @@ struct ChainOutput(84080006) {
 }
 
 /// What the server that runs `engine` says about one value. `name` is what creators call it.
-struct ServerAnswer(84080007) {
+struct ServerAnswer(84080008) {
   engine: string = 0;
   name: string = 1;
   says: ServerFact = 2;
@@ -105,7 +113,7 @@ struct ServerAnswer(84080007) {
 
 /// What a server's last report says about a value. A report outlives its server's connection, so a
 /// server that is offline still answers with it.
-enum ServerFact(84080008) {
+enum ServerFact(84080009) {
   /// The server is connected and never reported, or its report cannot be read any more.
   unreported = 1;
   /// The server never reported and is offline.
@@ -120,7 +128,7 @@ enum ServerFact(84080008) {
 
 /// Findings with the run and original facts they describe. Status records freshness;
 /// consumers retain the evidence needed to compare them with saved or local working values.
-struct FindingSet(84080009) {
+struct FindingSet(84080010) {
   ticket: CheckTicket = 0;
   evidence: [CheckEvidence] = 1;
   outcome: CheckOutcome = 2;
@@ -128,7 +136,7 @@ struct FindingSet(84080009) {
   status: FindingStatus = 4;
 }
 
-struct CheckResult(84080010) {
+struct CheckResult(84080011) {
   ticket: CheckTicket = 0;
   outcome: CheckOutcome = 1;
   evidence: [CheckEvidence] = 2;

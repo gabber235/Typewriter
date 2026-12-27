@@ -54,6 +54,20 @@ class DeclaredChains(
             .flatMapTo(linkedSetOf()) { link -> link.outputs.map { it.name } }
 
     /**
+     * What a resource of [type] gave by the time a formula at [place] of it runs, whose links sit in the [linked] fields.
+     * Null when it gave nothing on this visit yet, so what it gave on an earlier one is still there to read.
+     */
+    fun given(
+        type: CheckedType,
+        place: FormulaPlace,
+        linked: Set<String?>,
+    ): LinkOutputs? =
+        when (place) {
+            FormulaPlace.Changes -> given(type, linked)
+            is FormulaPlace.Field -> place.name?.let { outputs(type, it) }?.takeIf { it != LinkOutputs.NONE || place.name in linked }
+        }
+
+    /**
      * What a resource of [type] gave once its action was done, whichever of its links it then goes on through: certain when
      * every one of them declares it. A link in one of the [linked] fields that declares nothing leaves nothing certain, since
      * going on through it alone gives nothing. Its refused links do not count, since a refused action gives its changes

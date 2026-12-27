@@ -6,6 +6,8 @@ import com.typewritermc.discovery.LiteralName
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.VarValueDefinition
+import com.typewritermc.formula.chain.FormulaPlace
+import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
@@ -36,7 +38,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 import com.typewritermc.types.ResourceId as AuthorResourceId
 
 /**
- * What the checker asks a source about the formula at [at], one of an entry's own [changes] or any other. Built per query
+ * What the checker asks a source about the formula at [at], which sits at [place] of its entry. Built per query
  * run on [reads], so every read lands on that query: types through the reader's own catalog, names through the source's
  * lookup, and what a name gives through [NamedAs].
  */
@@ -44,7 +46,7 @@ class SourceFormulaEnvironment(
     private val at: ValueLocation?,
     private val reads: QueryReads<ValueSource>,
     private val values: ValueReads = valuesOf(reads),
-    private val changes: Boolean = false,
+    private val place: FormulaPlace = FormulaPlace.Field(at?.path?.ownField),
 ) : FormulaEnvironment {
     private val checked = values.catalog
 
@@ -79,7 +81,7 @@ class SourceFormulaEnvironment(
 
     override fun typeValue(target: AuthorResourceId): TypeUse? = if (at == null) null else reads.read(TypeValueOf(target.toSkir()))
 
-    override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, changes)
+    override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, place)
 
     override fun outputNames(producer: AuthorResourceId): Set<String> =
         if (at == null) emptySet() else values.outputNames(producer.toSkir())

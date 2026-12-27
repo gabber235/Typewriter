@@ -7,6 +7,7 @@ import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.ChainOutputs
 import com.typewritermc.formula.chain.ChainStop
 import com.typewritermc.formula.chain.DeclaredChains
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.chainLink
 import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.chain.readable
@@ -52,18 +53,18 @@ internal data class ChainOutputsAt(
 }
 
 /**
- * What the formulas of [resource] can read of the entries a chain passed before it, those of its own [changes] or any other.
+ * What the formulas at [place] of [resource] can read of the entries a chain passes.
  * The firewall between a sequence and a formula, and one entry of a check's evidence in place of every link behind it.
  */
 internal data class ReadableOutputs(
     val resource: ResourceId,
-    val changes: Boolean,
+    val place: FormulaPlace,
 ) : RealmQuery<List<FormulaOutput>>,
     EvidenceEntry {
     context(reads: RealmReads)
     override fun compute(): List<FormulaOutput> {
         val at = resource.chained
-        val given = if (changes) stopAt(at)?.type?.let { declaredChains().given(it, linkedFields(at)) } else null
+        val given = stopAt(at)?.type?.let { declaredChains().given(it, place, linkedFields(at)) }
         return reads.read(ChainOutputsAt(resource))?.readable(at, given).orEmpty()
     }
 
@@ -75,7 +76,7 @@ internal data class ReadableOutputs(
     }
 
     context(reads: RealmReads)
-    override fun entry(): CheckEvidence = chainEvidence(resource, changes, reads.read(this))
+    override fun entry(): CheckEvidence = chainEvidence(resource, place, reads.read(this))
 }
 
 /** The name of every output [entry] declares, wherever chains take it. Only its type decides that. */

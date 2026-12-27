@@ -3,6 +3,7 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.Availability
 import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
@@ -63,8 +64,8 @@ internal class RealmValueReads(
 
     override fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ): List<FormulaOutput> = if (isChained(entry)) reads.read(ReadableOutputs(entry, changes)) else emptyList()
+        place: FormulaPlace,
+    ): List<FormulaOutput> = if (isChained(entry)) reads.read(ReadableOutputs(entry, place)) else emptyList()
 
     override fun outputNames(entry: ResourceId): Set<String> = reads.read(OutputNamesOf(entry))
 
