@@ -141,12 +141,7 @@ class MenuRow extends StatelessWidget {
   /// Shown after the label. It takes the ink of the icon.
   final Widget? trailing;
 
-  static double get _minHeight => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => 44,
-    _ => 32,
-  };
+  static double get _minHeight => usesTouch ? 44 : 32;
 
   @override
   Widget build(BuildContext context) {

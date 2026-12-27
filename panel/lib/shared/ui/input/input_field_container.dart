@@ -281,13 +281,6 @@ class _FieldFrame extends StatelessWidget {
   final VoidCallback onEnter;
   final Widget child;
 
-  static double get _height => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => 44,
-    _ => 36,
-  };
-
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -322,7 +315,9 @@ class _FieldFrame extends StatelessWidget {
       // The icons and the edge belong to the field, so they open it too.
       onTap: enabled ? onEnter : null,
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: look.compact ? 28 : _height),
+        constraints: BoxConstraints(
+          minHeight: look.compact ? 28 : controlHeight,
+        ),
         child: IconTheme.merge(
           data: IconThemeData(size: 18, color: iconColor),
           child: content,

@@ -70,12 +70,7 @@ class Slider extends HookWidget {
 
   static const _knob = 20.0;
 
-  static double get _room => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => 44,
-    _ => 32,
-  };
+  static double get _room => usesTouch ? 44 : 32;
 
   double get _step => divisions == null ? (maximum - minimum) / 100 : _division;
   double get _division => (maximum - minimum) / divisions!;

@@ -120,21 +120,14 @@ class _TimeFieldLabel extends StatelessWidget {
 class _TimeSeparator extends StatelessWidget {
   const _TimeSeparator({super.key});
 
-  /// As high as a field, so the dots stay beside the value when an error
-  /// makes the row higher.
-  static double get _height => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => 44,
-    _ => 36,
-  };
-
   @override
   Widget build(BuildContext context) {
     final color = DefaultTextStyle.of(context).style.color;
     return SizedBox(
       width: 18,
-      height: _height,
+      // As high as a field, so the dots stay beside the value when an error
+      // makes the row higher.
+      height: controlHeight,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -1,5 +1,16 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+/// Whether fingers are the usual way to reach a control here.
+bool get usesTouch => switch (defaultTargetPlatform) {
+  TargetPlatform.android ||
+  TargetPlatform.iOS ||
+  TargetPlatform.fuchsia => true,
+  _ => false,
+};
+
+/// How high every control is that holds a value, so they line up in a row.
+double get controlHeight => usesTouch ? 44 : 36;
+
 /// Where a person is with a control, for one frame of its drawing.
 @immutable
 final class ControlTouch {
@@ -59,13 +70,6 @@ class ControlDetector extends HookWidget {
   /// the keyboard. Null means that the control takes the keyboard itself.
   final bool? highlighted;
 
-  static bool get _touches => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => true,
-    _ => false,
-  };
-
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
@@ -105,7 +109,7 @@ class ControlDetector extends HookWidget {
     final label = this.label;
     final Widget face;
     if (label == null) {
-      face = _touches && highlighted == null
+      face = usesTouch && highlighted == null
           ? ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
               child: Center(widthFactor: 1, heightFactor: 1, child: control),
@@ -118,7 +122,7 @@ class ControlDetector extends HookWidget {
         child: label,
       );
       face = ConstrainedBox(
-        constraints: BoxConstraints(minHeight: _touches ? 44 : 32),
+        constraints: BoxConstraints(minHeight: usesTouch ? 44 : 32),
         child: Padding(
           padding: padding ?? const EdgeInsets.symmetric(vertical: 5),
           child: Row(

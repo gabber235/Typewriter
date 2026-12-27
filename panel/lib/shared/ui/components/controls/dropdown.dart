@@ -450,14 +450,6 @@ class _DropdownField extends HookWidget {
   final WidgetStatesController? statesController;
   final EdgeInsetsGeometry? padding;
 
-  static bool get _touches => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => true,
-    _ => false,
-  };
-  static double get _height => _touches ? 44 : 36;
-
   @override
   Widget build(BuildContext context) {
     final ownNode = useFocusNode(debugLabel: "Dropdown");
@@ -471,9 +463,10 @@ class _DropdownField extends HookWidget {
     final search = useMemoized(ChoiceSearch.new);
     useEffect(() => search.dispose, [search]);
     // A short list on a touch screen is picked faster than its keyboard opens.
-    final writes = searchable ?? (!_touches || count > ChoiceMenu.glance);
+    final writes = searchable ?? (!usesTouch || count > ChoiceMenu.glance);
     search.writes = writes;
     final focused = useState(false);
+    final held = useRef(false);
     final still = MediaQuery.disableAnimationsOf(context);
     final field = useMemoized(GlobalKey.new);
     // The list is as wide as the field, which has no size while it builds.
@@ -571,22 +564,31 @@ class _DropdownField extends HookWidget {
 
     final valueStyle = Theme.of(context).textTheme.bodyMedium!.merge(textStyle);
     final input = open && writes
-        ? TextField(
-            controller: search.query,
-            focusNode: typing,
-            style: valueStyle,
-            cursorColor: colors.focusRing,
-            decoration: InputDecoration(
-              isCollapsed: true,
-              contentPadding: EdgeInsets.zero,
-              filled: false,
-              hintText: searchHint ?? "Search",
-              hintStyle: valueStyle.copyWith(
-                color: colors.contentSecondary.withValues(alpha: 0.75),
+        ? Actions(
+            actions: {
+              DeleteCharacterIntent: _EraseAction(
+                query: search.query,
+                held: () => held.value,
+                onErase: onErase,
               ),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
+            },
+            child: TextField(
+              controller: search.query,
+              focusNode: typing,
+              style: valueStyle,
+              cursorColor: colors.focusRing,
+              decoration: InputDecoration(
+                isCollapsed: true,
+                contentPadding: EdgeInsets.zero,
+                filled: false,
+                hintText: searchHint ?? "Search",
+                hintStyle: valueStyle.copyWith(
+                  color: colors.contentSecondary.withValues(alpha: 0.75),
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
             ),
           )
         : null;
@@ -605,7 +607,9 @@ class _DropdownField extends HookWidget {
           look.radius ?? const BorderRadius.all(Radius.circular(Well.radius)),
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: look.compact ? 28 : _height),
+        constraints: BoxConstraints(
+          minHeight: look.compact ? 28 : controlHeight,
+        ),
         child: IconTheme.merge(
           data: IconThemeData(
             size: 18,
@@ -695,14 +699,7 @@ class _DropdownField extends HookWidget {
                   includeSemantics: false,
                   onKeyEvent: (_, event) {
                     if (!open) return KeyEventResult.ignored;
-                    if (onErase case final erase?
-                        when search.query.text.isEmpty &&
-                            event is! KeyUpEvent &&
-                            FieldCommands.removeLast.read(event) != null) {
-                      // Holding the key that emptied the search stops there.
-                      if (event is KeyDownEvent) erase();
-                      return KeyEventResult.handled;
-                    }
+                    held.value = event is KeyRepeatEvent;
                     if (NavigationCommands.dismiss.read(event) != null) {
                       if (event is KeyDownEvent) close();
                       return KeyEventResult.handled;
@@ -753,5 +750,30 @@ class _DropdownField extends HookWidget {
         ],
       ),
     );
+  }
+}
+
+/// Deletes what is typed, and the last choice once nothing is.
+class _EraseAction extends Action<DeleteCharacterIntent> {
+  _EraseAction({
+    required this.query,
+    required this.held,
+    required this.onErase,
+  });
+
+  final TextEditingController query;
+
+  /// Whether the key repeats. Holding the key that empties the search must not
+  /// go on through the choices.
+  final bool Function() held;
+  final VoidCallback? onErase;
+
+  @override
+  void invoke(DeleteCharacterIntent intent) {
+    if (query.text.isNotEmpty || intent.forward) {
+      callingAction?.invoke(intent);
+    } else if (!held()) {
+      onErase?.call();
+    }
   }
 }

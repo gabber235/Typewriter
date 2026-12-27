@@ -45,21 +45,18 @@ void main() {
           tester,
           skir.PresentationElement.wrapSelectInput(input),
         );
-        bool menuOpen() => semanticsLabeled("typewritermc:paper").isNotEmpty;
+        bool menuOpen() => find.byType(ChoiceMenu).evaluate().isNotEmpty;
         expect(menuOpen(), isFalse);
 
         if (configured) {
           await panel.press(LogicalKeyboardKey.tab);
           await panel.press(LogicalKeyboardKey.enter);
-          expect(panel.fieldAt(0).isFocused, isTrue);
-          tester.testTextInput.enterText("paper");
-          await panel.press(LogicalKeyboardKey.arrowDown);
           expect(menuOpen(), isTrue);
-          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await panel.press(LogicalKeyboardKey.enter);
         } else {
-          await panel.fieldAt(0).focus();
+          await panel.tapOn(find.byType(Dropdown<String>));
           expect(menuOpen(), isTrue);
-          await panel.tapOn(panel.labeled("typewritermc:paper"));
+          await panel.tapOn(find.widgetWithText(MenuRow, "typewritermc:paper"));
         }
         await panel.settle();
         expect(fixture.value, skir.DataValue.wrapStringValue("paper"));
@@ -576,7 +573,8 @@ void main() {
         tester,
         skir.PresentationElement.wrapSelectInput(input.toFrozen()),
       );
-      expect(panel.fieldAt(0).value, "first");
+      expect(panel.shows("first"), isTrue);
+      expect(panel.shows("second"), isFalse);
       input.optionsConfig =
           (input.optionsConfig!.toFrozen().toMutable()
                 ..presentation = skir.ChoicePresentation.segmented)

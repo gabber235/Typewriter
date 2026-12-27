@@ -38,13 +38,6 @@ class ChoiceBar<T extends Object> extends HookWidget {
 
   static const _edge = 3.0;
 
-  static double get _height => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => 44,
-    _ => 36,
-  };
-
   static EdgeInsets _paddingOf(BuildContext context) => EdgeInsets.symmetric(
     horizontal: context.spacing.space3,
     vertical: context.spacing.space1,
@@ -288,7 +281,7 @@ class ChoiceBar<T extends Object> extends HookWidget {
       ),
       child: IntrinsicWidth(
         child: SizedBox(
-          height: MediaQuery.textScalerOf(context).scale(_height),
+          height: MediaQuery.textScalerOf(context).scale(controlHeight),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: _edge),
             child: Row(

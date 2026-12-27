@@ -598,13 +598,6 @@ abstract final class FieldCommands {
     description: "Select or deselect the highlighted result.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
   );
-  static const removeLast = ItemCommand(
-    place: CommandPlace.search,
-    id: "remove_last",
-    label: "Remove the last one",
-    description: "Take out the last choice while nothing is typed.",
-    keys: FixedKeys([KeyChord(LogicalKeyboardKey.backspace)]),
-  );
   static const showActions = ItemCommand(
     place: CommandPlace.search,
     id: "show_actions",
@@ -642,7 +635,6 @@ abstract final class FieldCommands {
     highlightResult,
     useResult,
     selectResult,
-    removeLast,
     openResult,
     showActions,
     showNewOrder,
