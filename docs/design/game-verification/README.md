@@ -70,7 +70,7 @@ rejoin anchors the rejoining player at the last record its client sent before it
 
 Nothing the harness waits for is unbounded. Each answer a step waits for (an anchor, a probe, an
 input, a quit, a rejoin) comes within 60 s, or the attempt fails with `StepUnanswered` naming the step
-and what it waited for. An attempt's lease comes within 10 minutes, or the session fails as the pool
+and what it waited for. An attempt's lease comes within 15 minutes, or the session fails as the pool
 hanging. The author's Realm requests carry their contract's timeout.
 
 A requirement that needs Typewriter content declares the pages of its book with `content = listOf(
