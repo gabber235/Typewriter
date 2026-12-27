@@ -825,6 +825,10 @@ class _HeldMenuEntry extends HookWidget {
     return HoldHint(
       hold: hold,
       label: entry.label,
+      icon: switch (entry.item) {
+        _MenuItem(:final icon) => icon,
+        _ => null,
+      },
       color: color,
       progress: clock.progress,
       spent: kAlwaysDismissedAnimation,

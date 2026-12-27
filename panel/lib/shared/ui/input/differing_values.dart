@@ -95,7 +95,9 @@ class _Values extends StatelessWidget {
                 TableRow(
                   children: [
                     Padding(
-                      padding: EdgeInsets.only(top: row == 0 ? 0 : 4),
+                      padding: EdgeInsets.only(
+                        top: row == 0 ? 0 : context.spacing.space1,
+                      ),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: value == null ? null : well,
@@ -127,7 +129,7 @@ class _Values extends StatelessWidget {
                     ),
                     Padding(
                       padding: EdgeInsets.only(
-                        top: row == 0 ? 0 : 4,
+                        top: row == 0 ? 0 : context.spacing.space1,
                         left: 10,
                         right: 6,
                       ),

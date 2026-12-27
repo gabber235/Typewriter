@@ -13,6 +13,7 @@ const catalogFolders = {
     "Choices",
     "Text fields",
     "Color and date",
+    "Tooltips",
     "Menus and dialogs",
     "Messages",
     "Loading, empty and error",

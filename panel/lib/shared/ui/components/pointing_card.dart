@@ -12,6 +12,7 @@ class PointingCard extends StatelessWidget {
     required this.place,
     required this.arrival,
     required this.child,
+    this.ink,
     this.look = const PointingCardLook(),
     super.key,
   });
@@ -20,6 +21,9 @@ class PointingCard extends StatelessWidget {
   final CardPlace place;
   final Animation<double> arrival;
   final PointingCardLook look;
+
+  /// What moves on the card behind [child].
+  final CardInk? ink;
   final Widget child;
 
   @override
@@ -40,15 +44,45 @@ class PointingCard extends StatelessWidget {
         painter: _CardPainter(
           place: place,
           arrival: arrival,
+          ink: ink,
           fill: look.fill ?? colors.surfaceEmphasized,
           side: look.side,
           radius: look.radius ?? context.shapes.largeBorderRadius,
           shadow: colors.shadow.withValues(alpha: 0.4),
         ),
-        child: Material(type: MaterialType.transparency, child: child),
+        child: _Placed(
+          place: place,
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
       ),
     );
   }
+}
+
+/// Paints on a [PointingCard], in its shape and with its tip, so that a card can
+/// show something happening at what it points at.
+abstract class CardInk {
+  const CardInk(this.repaint);
+
+  final Listenable repaint;
+
+  /// How much larger than its words the card is now. The words keep still.
+  double get swell => 0;
+
+  /// Paints on a card of [size] that points at its target with [tip].
+  void paint(Canvas canvas, Size size, Offset tip);
+
+  /// Whether [other] paints the same.
+  bool isSame(CardInk other);
+}
+
+class _Placed extends InheritedWidget {
+  const _Placed({required this.place, required super.child});
+
+  final CardPlace place;
+
+  @override
+  bool updateShouldNotify(_Placed old) => old.place != place;
 }
 
 /// How a [PointingCard] may differ where a creator asks for it.
@@ -89,6 +123,10 @@ final class CardPlace {
   static const _edge = 12.0;
   static const widest = 340.0;
 
+  /// Where the card around [context] lies.
+  static CardPlace of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Placed>()!.place;
+
   Size _size = Size.zero;
 
   /// How far along its edge the card points, and where it lies.
@@ -106,12 +144,15 @@ final class CardPlace {
     };
   }
 
-  /// Where the tip is, on the edge of a card of [size].
-  Offset _tip(Size size) => switch (_to) {
-    AxisDirection.up => Offset(_arrow, size.height - 1),
-    AxisDirection.down => Offset(_arrow, 1),
-    AxisDirection.right => Offset(1, _arrow),
-    AxisDirection.left => Offset(size.width - 1, _arrow),
+  /// Where a card of [size] touches what it points at.
+  Offset tip(Size size) => _onEdge(size, 7);
+
+  /// The point of its edge nearest to the target, moved [out] of the card.
+  Offset _onEdge(Size size, double out) => switch (_to) {
+    AxisDirection.up => Offset(_arrow, size.height + out),
+    AxisDirection.down => Offset(_arrow, -out),
+    AxisDirection.right => Offset(-out, _arrow),
+    AxisDirection.left => Offset(size.width + out, _arrow),
   };
 
   /// Places a card of [size] in a window of [window] and returns its corner.
@@ -164,6 +205,7 @@ class PointingCardLayer extends HookWidget {
     required this.layout,
     required this.arrival,
     required this.child,
+    this.ink,
     this.side = CardSide.above,
     super.key,
   });
@@ -171,6 +213,7 @@ class PointingCardLayer extends HookWidget {
   /// Where the child is, as its [OverlayPortal] tells.
   final OverlayChildLayoutInfo layout;
   final Animation<double> arrival;
+  final CardInk? ink;
   final CardSide side;
   final Widget child;
 
@@ -186,7 +229,12 @@ class PointingCardLayer extends HookWidget {
         ),
         side,
       ),
-      child: PointingCard(place: place, arrival: arrival, child: child),
+      child: PointingCard(
+        place: place,
+        arrival: arrival,
+        ink: ink,
+        child: child,
+      ),
     );
   }
 }
@@ -197,6 +245,7 @@ class PointingPortal extends HookWidget {
     required this.shown,
     required this.card,
     required this.child,
+    this.ink,
     this.side = CardSide.above,
     super.key,
   });
@@ -214,6 +263,7 @@ class PointingPortal extends HookWidget {
 
   final bool shown;
   final CardSide side;
+  final CardInk? ink;
   final Widget card;
   final Widget child;
 
@@ -262,6 +312,7 @@ class PointingPortal extends HookWidget {
             layout: layout,
             arrival: arrival,
             side: side,
+            ink: ink,
             child: card,
           ),
         ),
@@ -297,19 +348,21 @@ final class _Beside extends SingleChildLayoutDelegate {
 }
 
 final class _CardPainter extends CustomPainter {
-  const _CardPainter({
+  _CardPainter({
     required this.place,
     required Animation<double> arrival,
+    required this.ink,
     required this.fill,
     required this.side,
     required this.radius,
     required this.shadow,
-  }) : super(repaint: arrival);
+  }) : super(repaint: Listenable.merge([arrival, ink?.repaint]));
 
   static const _arrow = 12.0;
 
   /// Read while it paints, since the layout decides it.
   final CardPlace place;
+  final CardInk? ink;
   final Color fill;
   final BorderSide? side;
   final BorderRadius radius;
@@ -324,13 +377,16 @@ final class _CardPainter extends CustomPainter {
           const Radius.circular(2.5),
         ),
       );
-    final at = place._tip(size);
+    final swell = ink?.swell ?? 0;
+    final at = place._onEdge(size, swell - 1);
     final turn = Matrix4.identity()
       ..translateByDouble(at.dx, at.dy, 0, 1)
       ..rotateZ(pi / 4);
     final shape = Path.combine(
       PathOperation.union,
-      Path()..addRRect(radius.toRRect(Offset.zero & size).scaleRadii()),
+      Path()..addRRect(
+        radius.toRRect(Offset.zero & size).inflate(swell).scaleRadii(),
+      ),
       tip.transform(turn.storage),
     );
     canvas
@@ -344,6 +400,13 @@ final class _CardPainter extends CustomPainter {
           ),
       )
       ..drawPath(shape, Paint()..color = fill);
+    if (ink case final ink?) {
+      canvas
+        ..save()
+        ..clipPath(shape);
+      ink.paint(canvas, size, place.tip(size));
+      canvas.restore();
+    }
     if (side case final side? when side.style != BorderStyle.none) {
       canvas.drawPath(shape, side.toPaint());
     }

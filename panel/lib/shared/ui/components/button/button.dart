@@ -6,6 +6,7 @@ export "button_hold.dart";
 export "button_label.dart";
 export "button_palette.dart";
 export "button_wave.dart";
+export "hold_card.dart";
 
 /// How much room a [Button] takes.
 enum ButtonSize {
@@ -628,6 +629,7 @@ class Button extends HookWidget {
       told = HoldHint(
         hold: hold,
         label: label,
+        icon: icon,
         color: color ?? context.colors.brand,
         progress: clock.progress,
         spent: spent,

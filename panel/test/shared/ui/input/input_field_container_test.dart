@@ -100,6 +100,17 @@ void main() {
     await panel.press(LogicalKeyboardKey.enter);
     expect(line.selection.textInside(line.text), "30");
 
+    for (final typed in ["4", "45"]) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: typed,
+          selection: TextSelection.collapsed(offset: typed.length),
+        ),
+      );
+      await panel.settle();
+      expect(line.selection, TextSelection.collapsed(offset: typed.length));
+    }
+
     await panel.press(LogicalKeyboardKey.escape);
     await panel.press(LogicalKeyboardKey.tab);
     await panel.press(LogicalKeyboardKey.enter);

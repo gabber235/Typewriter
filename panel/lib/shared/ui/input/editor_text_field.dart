@@ -351,7 +351,10 @@ class EditorTextField extends HookWidget {
             // a conflict. They keep their place.
             canRequestFocus: !readOnly || focusNode.hasFocus,
             onTap: readOnly ? surroundingFocusNode.requestFocus : null,
-            selectAllOnFocus: selectAllOnFocus,
+            // The effect above does that. Flutter would select again whenever
+            // anything about the focus node changes, such as when Tab starts
+            // to carry the typing on, and so replace every letter by the next.
+            selectAllOnFocus: false,
             inputFormatters: [
               if (isSingleLine) FilteringTextInputFormatter.singleLineFormatter,
               ...?inputFormatters,

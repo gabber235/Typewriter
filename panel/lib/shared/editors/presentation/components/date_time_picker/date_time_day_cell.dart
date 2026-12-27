@@ -91,7 +91,8 @@ class CalendarCell extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: label.substring(0, typed),
-                          style: TextStyle(color: marked),
+                          style: DefaultTextStyle.of(context).style
+                              .copyWith(color: marked),
                         ),
                         TextSpan(text: label.substring(typed)),
                       ],
