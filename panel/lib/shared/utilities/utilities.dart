@@ -19,5 +19,6 @@ export "relative_time.dart";
 export "snackbar.dart";
 export "spring_value.dart";
 export "string.dart";
+export "told_failure.dart";
 export "two_dimensional_focus_traversal_policy.dart";
 export "uri.dart";

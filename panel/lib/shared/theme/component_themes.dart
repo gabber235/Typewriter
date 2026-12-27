@@ -192,12 +192,6 @@ ThemeData applyComponentThemes(
         iconSize: const WidgetStatePropertyAll(18),
       ),
     ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: colors.brandContainer,
-      foregroundColor: colors.onBrandContainer,
-      disabledElevation: 0,
-      shape: shapes.largeShape,
-    ),
     menuButtonTheme: MenuButtonThemeData(
       style: button(colors.contentPrimary).copyWith(
         shape: const WidgetStatePropertyAll(

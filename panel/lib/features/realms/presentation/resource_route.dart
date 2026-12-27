@@ -178,15 +178,27 @@ class ResourceSurface extends HookConsumerWidget {
               ),
               Expanded(
                 child: switch (creation) {
-                  final creation? => FloatingButton(
-                    icon: const Icon(Icons.add),
-                    label: creation.label,
-                    onPressed: () => ref.createSelectedResource(
-                      context: context,
-                      type: creation.type,
-                      owner: creation.owner,
-                    ),
-                    child: content,
+                  final creation? => Stack(
+                    children: [
+                      Positioned.fill(child: content),
+                      Positioned(
+                        right: context.spacing.space4,
+                        bottom: context.spacing.space4,
+                        child: Button(
+                          label: creation.label,
+                          busyLabel: "Creating",
+                          icon: Icons.add_rounded,
+                          strength: ButtonStrength.solid,
+                          size: ButtonSize.large,
+                          command: ItemCommands.create,
+                          onPressed: () => ref.createSelectedResource(
+                            context: context,
+                            type: creation.type,
+                            owner: creation.owner,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   null => content,
                 },

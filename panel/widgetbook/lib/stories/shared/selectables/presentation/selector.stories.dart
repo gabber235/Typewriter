@@ -121,31 +121,43 @@ class _SelectorStory extends HookConsumerWidget {
               id: "boxes",
               borderRadius: BorderRadius.circular(12),
               margin: EdgeInsets.only(top: 8, left: 8),
-              child: FloatingButton(
-                icon: const Icon(Icons.add),
-                label: "New page",
-                onPressed: () {
-                  final count = selectables.value.length;
-                  selectables.value = [
-                    ...selectables.value,
-                    _selectable("Page ${count + 1}", count),
-                  ];
-                },
-                child: Section(
-                  margin: EdgeInsets.zero,
-                  child: Center(
-                    child: Wrap(
-                      spacing: 24,
-                      runSpacing: 24,
-                      children: List.generate(
-                        selectables.value.length,
-                        (index) => _SelectableCard(
-                          selectable: selectables.value[index],
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Section(
+                      margin: EdgeInsets.zero,
+                      child: Center(
+                        child: Wrap(
+                          spacing: 24,
+                          runSpacing: 24,
+                          children: List.generate(
+                            selectables.value.length,
+                            (index) => _SelectableCard(
+                              selectable: selectables.value[index],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                  Positioned(
+                    right: 16,
+                    bottom: 16,
+                    child: Button(
+                      icon: Icons.add_rounded,
+                      strength: ButtonStrength.solid,
+                      size: ButtonSize.large,
+                      label: "New page",
+                      onPressed: () {
+                        final count = selectables.value.length;
+                        selectables.value = [
+                          ...selectables.value,
+                          _selectable("Page ${count + 1}", count),
+                        ];
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

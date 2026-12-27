@@ -52,6 +52,11 @@ final exemptions = <Exemption>[
     "color value conversion",
   ),
   Exemption(
+    "lib/shared/ui/components/button/button_palette.dart",
+    RegExp(r"Colors\.(?:white|black|transparent)"),
+    "light and shade over arbitrary colors",
+  ),
+  Exemption(
     "lib/shared/ui/components/surface_container.dart",
     RegExp(r"Colors\.transparent"),
     "transparent fill lets the inherited surface show through",

@@ -12,7 +12,7 @@ import "package:widgetbook_workspace/support/story.dart";
 /// Takes knob says, then adds a book, or fails.
 @widgetbook.UseCase(
   name: "Floating button",
-  type: FloatingButton,
+  type: Button,
   path: "Building blocks/Buttons",
 )
 Widget floatingButtonUseCase(BuildContext context) {
@@ -71,24 +71,38 @@ class _Library extends ConsumerWidget {
       children: [
         ResourceHeading(scope: storyRealmScope, resource: libraryId),
         Expanded(
-          child: FloatingButton(
-            icon: const Icon(Icons.add),
-            label: creation.label,
-            onPressed: () async {
-              await beforeCreating();
-              if (!context.mounted) return;
-              await _create(context, ref, creation);
-            },
-            child: Padding(
-              padding: EdgeInsets.all(context.spacing.space2),
-              child: AuthoredResourceInspection(
-                resource: libraryId,
-                workspace: workspace,
-                commands: commands,
-                role: skir.PresentationRole.workspace,
-                routedResource: libraryId,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: EdgeInsets.all(context.spacing.space2),
+                  child: AuthoredResourceInspection(
+                    resource: libraryId,
+                    workspace: workspace,
+                    commands: commands,
+                    role: skir.PresentationRole.workspace,
+                    routedResource: libraryId,
+                  ),
+                ),
               ),
-            ),
+              Positioned(
+                right: context.spacing.space4,
+                bottom: context.spacing.space4,
+                child: Button(
+                  label: creation.label,
+                  busyLabel: "Creating",
+                  icon: Icons.add_rounded,
+                  strength: ButtonStrength.solid,
+                  size: ButtonSize.large,
+                  command: ItemCommands.create,
+                  onPressed: () async {
+                    await beforeCreating();
+                    if (!context.mounted) return;
+                    await _create(context, ref, creation);
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ],

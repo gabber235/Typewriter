@@ -25,7 +25,7 @@ void main() {
   testWidgets("the add button adds a selectable card", (tester) async {
     final panel = await tester.pumpStory(selectableUseCase);
 
-    await panel.tapOn(find.byIcon(Icons.add));
+    await panel.tapOn(find.text("New page"));
 
     expect(panel.shows("Page 4"), isTrue);
   });
