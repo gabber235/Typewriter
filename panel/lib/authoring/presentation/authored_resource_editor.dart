@@ -321,6 +321,14 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             material: document.material,
             initialPresentationIds: document.activePresentations,
             slots: document.slots,
+            slotBuilders: {
+              linkInputsSlot: (scope) => LinkInputsEditor(
+                scope: scope,
+                document: edit?.document ?? this.document,
+                edit: edit,
+                prepareValue: prepareValue,
+              ),
+            },
             host: host,
           ),
     );

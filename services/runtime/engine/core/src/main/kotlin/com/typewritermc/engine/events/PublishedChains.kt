@@ -19,6 +19,7 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.named
+import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import java.util.concurrent.ConcurrentHashMap
@@ -36,13 +37,21 @@ class PublishedChains(
     private val types = graph.types.mapKeys { (key, _) -> key.identity }
 
     /** What chains carry through this publication. */
-    val available = PublishedOutputs(types, graph.edges, declarations, catalog)
+    val available =
+        PublishedOutputs(types, {
+            graph.values.records[it.resource.toSkir()]
+                ?.fields
+                .orEmpty()
+        }, graph.edges, declarations, catalog)
     private val links = available.links.toSet()
     private val outputs = ConcurrentHashMap<Pair<ResourceIdentity<*>, String>, LinkOutputs>()
     private val native = ConcurrentHashMap<TypeUse, NativeBinding<Any?>>()
 
     /** What the conditions and action inputs of [entry] can read, or null when no chain gets there. */
     fun at(entry: ResourceIdentity<*>): AvailableOutputs? = available.at(entry)
+
+    /** What every link into [entry] fills in. */
+    fun inputs(entry: ResourceIdentity<*>): Set<DeclaredOutput> = available.inputs(entry)
 
     /** Fails when [given] is not what the links in [field] of [entry] declare. */
     fun requireGiven(

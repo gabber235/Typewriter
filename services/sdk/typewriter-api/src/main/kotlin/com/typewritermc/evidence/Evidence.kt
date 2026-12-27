@@ -141,6 +141,9 @@ object EvidenceReasons {
     /** The condition of the link to the entry was not met, so the chain did not go that way. */
     const val LINK_CONDITION_NOT_MET: String = "link_condition_not_met"
 
+    /** A link left out a value the entry it leads to needs, or worked out none for it. */
+    const val INPUT_NOT_FILLED_IN: String = "input_not_filled_in"
+
     /** The condition of the entry was not met, so it did not run and nothing behind it did. */
     const val CONDITION_NOT_MET: String = "condition_not_met"
 

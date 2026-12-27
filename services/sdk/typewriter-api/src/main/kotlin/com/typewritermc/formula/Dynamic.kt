@@ -83,6 +83,13 @@ interface Dynamics {
     fun refuses(links: FieldPath)
 
     /**
+     * The field [inputs], a list of [EntryInput], says what every link into a resource of the type that field belongs to
+     * fills in. The formulas of that resource and of the entries after it read each input by name. Only the artifact that
+     * declares the type may say this.
+     */
+    fun takes(inputs: FieldPath)
+
+    /**
      * Each value of the key type of [reported] in content must be one the game servers have. A server that lacks it
      * blocks publication, and one that never reported gives a warning. Only the artifact that declares the key type may
      * say this.

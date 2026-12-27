@@ -10,6 +10,7 @@ export "authoring_conflict_comparison.dart";
 export "authoring_conflict_notice.dart";
 export "engine_actions.dart";
 export "engine_live_views.dart";
+export "link_inputs_editor.dart";
 export "player_follow_button.dart";
 export "player_selector.dart";
 export "realm_editing_review.dart";

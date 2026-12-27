@@ -5,22 +5,26 @@ import "package:typewriter_testkit/src/authoring/application/catalog_fixtures.da
 import "package:typewriter_testkit/src/authoring/document_builder.dart";
 import "package:typewriter_testkit/src/authoring/formula_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation/compiled_sdk_control_fixture.dart";
+import "package:typewriter_testkit/src/shared/editors/presentation/inherited_inspector_layout_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/presentation_builders.dart";
 import "package:typewriter_testkit/src/shared/portable/presentation_catalog.dart";
 import "package:typewriter_testkit/src/shared/portable/values.dart";
 
 /// One link of a [ChainFixture]: it leads to the entry named [to], always or
-/// only when the formula [condition] is true.
+/// only when the formula [condition] is true. It fills in the inputs named by
+/// [values], each with a formula.
 final class ChainLink {
-  const ChainLink(this.to, {this.condition});
+  const ChainLink(this.to, {this.condition, this.values = const {}});
 
   final String to;
   final String? condition;
+  final Map<String, String> values;
 }
 
 /// A page that shows its entries as a graph, where each entry stores its
 /// `triggers` as the link records the engine uses: where the link leads and the
 /// condition it has. Deleting an entry takes the records that lead to it along.
+/// The entries named in [ChainFixture.inputs] ask their links for values.
 ///
 /// ```dart
 /// final chain = ChainFixture({
@@ -31,10 +35,13 @@ final class ChainLink {
 /// await panel.openSurface(chain.page);
 /// ```
 final class ChainFixture {
-  ChainFixture(this.entries);
+  ChainFixture(this.entries, {this.inputs = const {}});
 
   /// The links each entry stores, by the name of the entry.
   final Map<String, List<ChainLink>> entries;
+
+  /// The type of each input, by its name, by the name of the entry it is of.
+  final Map<String, Map<String, skir.TypeUse>> inputs;
 
   final page = skir.ResourceId(value: "page:chain");
   final relation = skir.RelationId(value: "triggers");
@@ -60,6 +67,29 @@ final class ChainFixture {
           ...list.path.segments,
           skir.PathSegment.createItem(id: item),
           skir.PathSegment.createField(name: "to"),
+        ],
+      ),
+    );
+  }
+
+  /// The list the entry named [name] stores its inputs in.
+  skir.ValueLocation inputsOf(String name) => skir.ValueLocation(
+    resource: entry(name),
+    path: editorRootPath.field("inputs"),
+  );
+
+  /// What the inputs of an entry are remembered by: their item in its list.
+  skir.ItemId inputId(String name) => skir.ItemId(value: "input:$name");
+
+  /// Where the link [index] of the entry named [name] is stored whole.
+  skir.ValueLocation recordOf(String name, int index) {
+    final list = triggersOf(name);
+    return skir.ValueLocation(
+      resource: list.resource,
+      path: skir.ValuePath(
+        segments: [
+          ...list.path.segments,
+          skir.PathSegment.createItem(id: _itemId(index)),
         ],
       ),
     );
@@ -99,6 +129,29 @@ final class ChainFixture {
         authoredRecord(entry(name), {
           "name": textValue(name),
           "page": _link("PageRef", "entry.page", page),
+          "inputs": typedValue(
+            "Inputs",
+            skir.DataValue.createListValue(
+              items: [
+                for (final MapEntry(key: input, value: type) in _typesOf(
+                  name,
+                ).entries)
+                  skir.ListItem(
+                    id: inputId(input),
+                    value: namedRecordOf(
+                      skir.NamedTypeUse(
+                        definition: entryInputDefinition,
+                        arguments: const [],
+                      ),
+                      {
+                        "name": textValue(input),
+                        "type": skir.DataValue.wrapTypeUse(type),
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
           "triggers": typedValue(
             "Triggers",
             skir.DataValue.createListValue(
@@ -145,6 +198,8 @@ final class ChainFixture {
     catalog: catalog,
   ).document;
 
+  Map<String, skir.TypeUse> _typesOf(String name) => inputs[name] ?? const {};
+
   skir.ItemId _itemId(int index) => skir.ItemId(value: "link:$index");
 
   skir.DataValue _link(String type, String endpoint, skir.ResourceId target) =>
@@ -164,8 +219,30 @@ final class ChainFixture {
         null => plainChainVar(_boolean, skir.DataValue.wrapBoolean(true)),
         final source => chainFormula(_boolean, source),
       },
+      "values": typedValue(
+        "Values",
+        skir.DataValue.createListValue(
+          items: [
+            for (final MapEntry(key: input, value: source)
+                in link.values.entries)
+              skir.ListItem(
+                id: inputId(input),
+                value: _filled(input, _typesOf(link.to)[input]!, source),
+              ),
+          ],
+        ),
+      ),
     },
   );
+
+  skir.DataValue _filled(String input, skir.TypeUse type, String source) =>
+      namedRecordOf(
+        skir.NamedTypeUse(definition: inputValueDefinition, arguments: [type]),
+        {
+          "input": textValue(inputId(input).value),
+          "value": chainFormula(type, source),
+        },
+      );
 
   CheckedEditorCatalog _catalog() {
     final pageType = typeUse("Page").definition;
@@ -176,6 +253,7 @@ final class ChainFixture {
       typeUse("Entry").definition,
     );
     final name = inputExpression(configuredValueBindingId, field: "name");
+    final link = skir.PresentationId(namespace: "test", name: "link");
     return CheckedEditorCatalog(
       (authoredCatalog(
               [
@@ -193,6 +271,7 @@ final class ChainFixture {
                   fields: {
                     "name": skir.ScalarKind.text,
                     "page": "PageRef",
+                    "inputs": "Inputs",
                     "triggers": "Triggers",
                     "placement": graphPlacementTypeRef,
                   },
@@ -206,6 +285,7 @@ final class ChainFixture {
                     "to": "TriggerRef",
                     "condition": skir.TypeUse.wrapNamed(chainVar(_boolean))
                         .portableTemplate,
+                    "values": "Values",
                   },
                   fallbacks: {
                     "condition": plainChainVar(
@@ -214,6 +294,21 @@ final class ChainFixture {
                     ),
                   },
                 ),
+                declaredCollection("Inputs", entryInputDefinition),
+                declaredRecord(
+                  entryInputDefinition,
+                  fields: {
+                    "name": skir.ScalarKind.text,
+                    "type": skir.ScalarKind.type,
+                  },
+                ),
+                declaredCollection("Values", "FilledInput"),
+                declaredRecord(
+                  "FilledInput",
+                  fields: {"input": skir.ScalarKind.text},
+                  open: true,
+                ),
+                inputValueType,
                 declaredLink(
                   "TriggerRef",
                   endpoint: "trigger.source",
@@ -281,6 +376,9 @@ final class ChainFixture {
                 skir.PresentationRole.item,
               ]),
               inspector,
+              typePresentation(link, chainLinkDefinition, [
+                skir.PresentationRole.inspector,
+              ]),
             ]
             ..presentationMaterials = [
               typeMaterial(
@@ -294,6 +392,18 @@ final class ChainFixture {
                 typeUse("Entry").definition,
                 skir.PresentationRole.item,
                 presentationText("entry.name", name),
+              ),
+              typeMaterial(
+                link,
+                chainLinkDefinition,
+                skir.PresentationRole.inspector,
+                presentationColumn("link", [
+                  inspectorLayoutRemainder(
+                    "link.fields",
+                    excludedFields: const [linkValuesField],
+                  ),
+                  presentationSlot("link.inputs", linkInputsSlot),
+                ]),
               ),
               inspectorMaterial(inspector, [
                 presentationNode(

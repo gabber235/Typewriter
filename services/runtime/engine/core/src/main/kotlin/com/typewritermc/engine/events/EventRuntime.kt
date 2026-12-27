@@ -2,6 +2,7 @@ package com.typewritermc.engine.events
 
 import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.append
+import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.elements.Entry
 import com.typewritermc.engine.delivery.Delivery
@@ -84,6 +85,8 @@ import com.typewritermc.evidence.EvidenceReasons
 import com.typewritermc.evidence.EvidenceStep
 import com.typewritermc.evidence.Inspection
 import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.formula.FilledInputFields
+import com.typewritermc.formula.InputValueFields
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.RunRefused
@@ -1115,8 +1118,9 @@ class EventRuntime(
 
         /**
          * Goes on from [step] through those of [ways] that [pick] takes, of the ones whose link condition is met. All link
-         * conditions are read at one moment, and then all conditions of the entries they lead to, before any entry starts:
-         * what one of them does can never open another way that was closed, or close one that was open.
+         * conditions are read at one moment, then what each link taken fills in, and then all conditions of the entries they
+         * lead to, before any entry starts: what one of them does can never open another way that was closed, close one that
+         * was open or change what another is given.
          */
         suspend fun goOn(
             step: Values<*>,
@@ -1130,38 +1134,74 @@ class EventRuntime(
                     val link = ValueLocation.of(step.resource.resource.toSkir(), way.at)
                     Condition(leaving, way.at.append(LinkFields.condition.path), way.to.resource, link)
                 }
-            start(pick(possible).map { it.to }, leaving.context, subject)
+            start(pick(possible).toList().filledIn(leaving, subject), subject)
         }
 
         /**
-         * Starts each entry of [targets] that [published] holds, that applies to [subject] and whose condition is met, with
-         * [context]. A target listed several times starts that many times, each rolling for itself, while a start equal to
-         * one from another event in the same tick merges into it and rolls as that one does.
+         * Where these links arrive, with what each fills in for the entry it leads to, all read at one moment. A link that
+         * fills in no value for an input that needs one is not followed, and neither is one with a value that cannot be read.
+         */
+        private suspend fun List<Way>.filledIn(
+            leaving: GoingOn,
+            subject: Identity,
+        ): List<Arrival> {
+            val cells =
+                map { way ->
+                    val values = way.at.append(LinkFields.values.path)
+                    reader.items(leaving, values).map { values.item(it) }
+                }
+            val places = cells.flatten().flatMap { listOf(it.append(FilledInputFields.input.path), it.append(InputValueFields.value.path)) }
+            val read = if (places.isEmpty()) emptyList() else reader.readTogether(places.map { leaving to it })
+            var next = 0
+            return mapIndexedNotNull { index, way ->
+                val given = read.subList(next, next + 2 * cells[index].size).also { next += it.size }
+                val failure = given.firstNotNullOfOrNull { it.exceptionOrNull() }
+                val values = given.chunked(2) { (input, value) -> input.getOrNull() as? String to value.getOrNull() }.toMap()
+                val missing =
+                    published.chains
+                        ?.inputs(way.to)
+                        .orEmpty()
+                        .any { it.isNeeded && values[it.key] == null }
+                if (failure == null && !missing) {
+                    @Suppress("UNCHECKED_CAST")
+                    return@mapIndexedNotNull Arrival(way.to, leaving.context.arrivingAt(way.to, values as Map<String, Any?>))
+                }
+                val link = ValueLocation.of(leaving.resource.resource.toSkir(), way.at)
+                val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
+                evidence.record(step, EvidenceReasons.INPUT_NOT_FILLED_IN, entry = way.to.resource, subject = subject, link = link)
+                if (failure != null) log.log(Level.WARNING, "A value of the way to ${way.to.resource.value} failed.", failure)
+                null
+            }
+        }
+
+        /**
+         * Starts the entry of each of [arrivals] that [published] holds, that applies to [subject] and whose condition is met.
+         * An entry arrived at several times starts that many times, each rolling for itself, while a start equal to one from
+         * another event in the same tick merges into it and rolls as that one does.
          */
         suspend fun start(
-            targets: List<ResourceIdentity<Entry>>,
-            context: Context,
+            arrivals: List<Arrival>,
             subject: Identity,
         ) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
             val started = lineage.copy(origin = null)
-            val occurrence = context.get(OccurrenceId::class) ?: checkNotNull(running.get(OccurrenceId::class))
-            val seed = context.get(ChainSeed::class) ?: running.get(ChainSeed::class) ?: ChainSeed.of(occurrence, null, subject)
-            val carried = context.forNextStep().with(occurrence)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
-            targets
-                .mapNotNull { target ->
-                    published.entry(target).also {
-                        if (it == null) skipped(target.resource, EvidenceReasons.ENTRY_NOT_PUBLISHED, subject)
-                    }
-                }.filter { linked ->
+            arrivals
+                .mapNotNull { arrival ->
+                    val linked = published.entry(arrival.at)
+                    if (linked == null) skipped(arrival.at.resource, EvidenceReasons.ENTRY_NOT_PUBLISHED, subject)
+                    linked?.let { it to arrival.context }
+                }.filter { (linked, _) ->
                     graph.await(AppliesTo(linked.id, subject)).also { applies ->
                         if (!applies) skipped(linked.id.resource, EvidenceReasons.BOOK_DOES_NOT_APPLY, subject)
                     }
-                }.map { linked ->
+                }.map { (linked, context) ->
+                    val occurrence = context.get(OccurrenceId::class) ?: checkNotNull(running.get(OccurrenceId::class))
+                    val seed = context.get(ChainSeed::class) ?: running.get(ChainSeed::class) ?: ChainSeed.of(occurrence, null, subject)
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
-                    Start(TriggeredEvent(linked.id, linked.entry, subject), carried.with(seed.into(linked.id, repeat)), repeat)
+                    val carried = context.forNextStep().with(occurrence).with(seed.into(linked.id, repeat))
+                    Start(TriggeredEvent(linked.id, linked.entry, subject), carried, repeat)
                 }.whoseConditionIsMet(EvidenceReasons.CONDITION_NOT_MET, subject) { start ->
                     val entry = Triggered(start.event, start.context, reader)
                     Condition(entry, TriggerableFields.condition.path, start.event.resource.resource)
@@ -1218,7 +1258,13 @@ class EventRuntime(
         ) = evidence.record(EvidenceStep.Skipped, why, entry = target, subject = subject)
     }
 
-    /** An entry about to start through a link, with what it starts with. */
+    /** A chain about to go on [at] an entry, with all it carries, what is filled in for that entry included. */
+    internal class Arrival(
+        val at: ResourceIdentity<Entry>,
+        val context: Context,
+    )
+
+    /** An entry about to start, with what it starts with. */
     private class Start(
         val event: TriggeredEvent<*>,
         val context: Context,

@@ -37,6 +37,36 @@ List<skir.PublishedType> get formulaTypes => [
   ),
 ];
 
+/// The type of what a link fills in for an input of the type `T`, as a
+/// [chainVar] of `T`.
+skir.PublishedType get inputValueType {
+  final type = _parameter(inputValueDefinition, 0);
+  return declaredRecord(
+    inputValueDefinition,
+    parameters: const {"T": []},
+    parents: ["FilledInput"],
+    fields: {
+      "input": skir.ScalarKind.text,
+      "value": skir.TypeTemplate.createNamed(
+        definition: skir.varDefinition,
+        arguments: [
+          type,
+          skir.TypeTemplate.createFunction(
+            context: [
+              skir.FunctionParameterTemplate(
+                name: "chain",
+                type: int32Template,
+              ),
+            ],
+            parameters: const [],
+            result: type,
+          ),
+        ],
+      ),
+    },
+  );
+}
+
 /// The `Var` of [type] whose formulas read the whole number `chain`.
 skir.NamedTypeUse chainVar(skir.TypeUse type) => type.varReading([
   skir.FunctionParameterUse(

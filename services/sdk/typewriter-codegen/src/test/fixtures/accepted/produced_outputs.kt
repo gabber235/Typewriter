@@ -129,6 +129,8 @@ class RecordingOutputs : Dynamics {
 
     override fun refuses(links: FieldPath) = Unit
 
+    override fun takes(inputs: FieldPath) = Unit
+
     override fun reported(reported: Reported<*, *, *>) = Unit
 
     override fun choices(choices: ReportedChoices<*, *, *>) = Unit

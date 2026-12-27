@@ -97,7 +97,7 @@ internal data class ContentFindings(
 
 /**
  * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
- * with its requirements, and what is wrong with how it follows or waits for a variable. The graph keeps a result and its reads for
+ * with its requirements, with how it follows or waits for a variable, and with its inputs and those its links fill in. The graph keeps a result and its reads for
  * every resource, so each kind is asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
@@ -117,6 +117,7 @@ internal data class EntryFindings(
             if (authored.typeCatalog.isNominalSubtype(type, DeadlineSubscriberDefinition.id)) {
                 addAll(reads.read(DeadlineEventFindings(resource)))
             }
+            if (isChained(type)) addAll(reads.read(InputFindings(resource)))
         }
     }
 

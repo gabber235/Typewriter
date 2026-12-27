@@ -1,0 +1,245 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+
+part "type_use_picker.freezed.dart";
+
+/// A type a person can search for, whole or still to be completed.
+@freezed
+sealed class TypeUseCandidate with _$TypeUseCandidate {
+  const factory TypeUseCandidate.selection(skir.TypeSelection selection) =
+      TypeSelectionCandidate;
+
+  const factory TypeUseCandidate.direct(skir.TypeUse type) =
+      DirectTypeUseCandidate;
+}
+
+/// Asks for any type of [catalog], also one that may have no value. A generic
+/// one asks for its type arguments too. Null when the user stops.
+Future<skir.TypeUse?> showTypeUsePicker(
+  BuildContext context, {
+  required String title,
+  required CheckedEditorCatalog catalog,
+}) async {
+  final selectionOperations = SelectionOperationsRoot.of(context);
+  final candidates = _typeUseSearchCandidates(catalog);
+  final selected = await showTypeSearch(
+    context,
+    searchHint: title,
+    candidates: candidates,
+    id: (candidate) => switch (candidate) {
+      TypeSelectionCandidate(:final selection) =>
+        "selection:${typeSelectionSearchId(selection)}",
+      DirectTypeUseCandidate(:final type) => "use:${_typeUseSearchId(type)}",
+    },
+    label: (candidate) => switch (candidate) {
+      TypeSelectionCandidate(:final selection) => catalog.typeSelectionName(
+        selection,
+      ),
+      DirectTypeUseCandidate(:final type) => catalog.typeUseName(type),
+    },
+    display: (candidate) => switch (candidate) {
+      TypeSelectionCandidate(:final selection) => catalog.selectionDisplay(
+        selection,
+      ),
+      DirectTypeUseCandidate(:final type) => _typeUseDisplay(catalog, type),
+    },
+  );
+  if (selected == null || !context.mounted) return null;
+  return switch (selected) {
+    DirectTypeUseCandidate(:final type) => type,
+    TypeSelectionCandidate(:final selection) => switch (catalog.completeUse(
+      selection,
+    )) {
+      final value? => skir.TypeUse.wrapNamed(value),
+      null => showDialog<skir.TypeUse>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => SelectionOperationsRoot(
+          source: selectionOperations,
+          child: _TypeUseCompositionPicker(
+            title: title,
+            selection: selection,
+            catalog: catalog,
+          ),
+        ),
+      ),
+    },
+  };
+}
+
+List<TypeUseCandidate> _typeUseSearchCandidates(CheckedEditorCatalog catalog) {
+  final candidates = <TypeUseCandidate>[];
+  for (final published in catalog.snapshot.types) {
+    if (published.status != skir.DeclarationStatus.ready) continue;
+    // A derived parameter is computed by the resource that owns it, and a
+    // type use has no owner, so such a generic could never complete here.
+    if (published.definition.parameters.any((p) => p.derived)) continue;
+    final selection = catalog.beginSelection(published.definition.id);
+    if (selection == skir.TypeSelection.defaultInstance) continue;
+    candidates.add(TypeUseCandidate.selection(selection));
+    if (catalog.completeUse(selection) case final value?) {
+      final nullable = skir.TypeUse.createNullable(
+        value: skir.TypeUse.wrapNamed(value),
+      );
+      candidates.add(TypeUseCandidate.direct(nullable));
+    }
+  }
+  for (final scalar in _scalarTypes) {
+    for (final type in [
+      skir.TypeUse.wrapScalar(scalar),
+      skir.TypeUse.createNullable(value: skir.TypeUse.wrapScalar(scalar)),
+    ]) {
+      candidates.add(TypeUseCandidate.direct(type));
+    }
+  }
+  return List.unmodifiable(candidates);
+}
+
+skir.TypeDisplay? _typeUseDisplay(
+  CheckedEditorCatalog catalog,
+  skir.TypeUse type,
+) => switch (type) {
+  skir.TypeUse_namedWrapper(:final value) => catalog.typeDisplay(
+    value.definition,
+  ),
+  skir.TypeUse_nullableWrapper(:final value) => _typeUseDisplay(
+    catalog,
+    value.value,
+  ),
+  _ => null,
+};
+
+final _scalarTypes = <skir.ScalarKind>[
+  skir.ScalarKind.unit,
+  skir.ScalarKind.boolean,
+  skir.ScalarKind.text,
+  skir.ScalarKind.bytes,
+  skir.ScalarKind.decimal,
+  skir.ScalarKind.timestamp,
+  skir.ScalarKind.duration,
+  for (final width in [
+    skir.IntegerWidth.signedEight,
+    skir.IntegerWidth.signedSixteen,
+    skir.IntegerWidth.signedThirtyTwo,
+    skir.IntegerWidth.signedSixtyFour,
+    skir.IntegerWidth.unsignedEight,
+    skir.IntegerWidth.unsignedSixteen,
+    skir.IntegerWidth.unsignedThirtyTwo,
+    skir.IntegerWidth.unsignedSixtyFour,
+  ])
+    skir.ScalarKind.createInteger(width: width),
+  skir.ScalarKind.createFloat(width: skir.FloatWidth.thirtyTwo),
+  skir.ScalarKind.createFloat(width: skir.FloatWidth.sixtyFour),
+];
+
+final class _TypeUseCompositionPicker extends StatefulWidget {
+  const _TypeUseCompositionPicker({
+    required this.title,
+    required this.selection,
+    required this.catalog,
+  });
+
+  final String title;
+  final skir.TypeSelection selection;
+  final CheckedEditorCatalog catalog;
+
+  @override
+  State<_TypeUseCompositionPicker> createState() =>
+      _TypeUseCompositionPickerState();
+}
+
+final class _TypeUseCompositionPickerState
+    extends State<_TypeUseCompositionPicker> {
+  late skir.TypeSelection _selection = widget.selection;
+  bool _nullable = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedDefinition = widget.catalog.selected(_selection);
+    final parameters =
+        selectedDefinition?.definition.parameters.toList() ?? const [];
+    final complete = switch (widget.catalog.completeUse(_selection)) {
+      final value? =>
+        _nullable
+            ? skir.TypeUse.createNullable(value: skir.TypeUse.wrapNamed(value))
+            : skir.TypeUse.wrapNamed(value),
+      null => null,
+    };
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.catalog.typeSelectionName(_selection),
+                style: context.theme.textTheme.titleSmall,
+              ),
+              for (final item in parameters.indexed)
+                if (!item.$2.derived)
+                  Padding(
+                    padding: EdgeInsets.only(top: context.spacing.space2),
+                    child: OutlinedButton(
+                      onPressed: () => _chooseNested(item.$1, item.$2.name),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(switch (_selection.chosenAt(item.$1)) {
+                          final value? =>
+                            "${item.$2.name}: ${widget.catalog.typeUseName(value)}",
+                          null => "${item.$2.name}: Choose a type",
+                        }),
+                      ),
+                    ),
+                  ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text("Allow no value"),
+                value: _nullable,
+                onChanged: (value) => setState(() => _nullable = value),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text("Cancel"),
+        ),
+        FilledButton(
+          onPressed: complete == null
+              ? null
+              : () => Navigator.of(context).pop(complete),
+          child: const Text("Choose"),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _chooseNested(int index, String name) async {
+    final chosen = await showTypeUsePicker(
+      context,
+      title: "Choose $name",
+      catalog: widget.catalog,
+    );
+    if (chosen == null || !mounted) return;
+    switch (widget.catalog.chooseArgument(_selection, index, chosen)) {
+      case TypeArgumentAccepted(:final selection):
+        setState(() => _selection = selection);
+      case TypeArgumentRejected(:final message):
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+}
+
+/// Tells [selection] apart from every other in a search.
+String typeSelectionSearchId(skir.TypeSelection selection) => base64Url
+    .encode(skir.TypeSelection.serializer.toBytes(selection))
+    .replaceAll("=", "");
+
+String _typeUseSearchId(skir.TypeUse type) =>
+    base64Url.encode(skir.TypeUse.serializer.toBytes(type)).replaceAll("=", "");

@@ -174,7 +174,7 @@ final class _AuthoredTypeArgumentEditorState
   }
 
   Future<void> _choose(int index, String name) async {
-    final chosen = await showAuthoredTypeUsePicker(
+    final chosen = await showTypeUsePicker(
       context,
       title: "Choose $name",
       catalog: widget.catalog,

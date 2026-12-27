@@ -176,10 +176,10 @@ private class ValueOffers(
     /** Each output by its name where that means one thing, and after its entry elsewhere. */
     private fun outputOffers(): List<Offer> =
         checker.outputs.filterNot { it.isConflicting }.mapNotNull { output ->
-            val name = output.name.output
+            val name = output.called
             val type = checker.normalize(output.slot.type)
-            if (name !in taken && bindings(name) == 1) return@mapNotNull Offer(name, CompletionKind.Value, type)
-            val entry = entryNamed(output.name) ?: return@mapNotNull null
+            if (!output.isCovered && name !in taken && bindings(name) == 1) return@mapNotNull Offer(name, CompletionKind.Value, type)
+            val entry = entryNamed(output) ?: return@mapNotNull null
             Offer(
                 label = "$entry.$name",
                 kind = CompletionKind.Value,
@@ -190,11 +190,12 @@ private class ValueOffers(
         }
 
     /** The name that reaches the entry giving [output], or null when none does or a field of the entry hides the output. */
-    private fun entryNamed(output: OutputName): String? {
-        val entry = names.nameOf(output.producer) ?: return null
-        val reached = entry !in taken && bindings(entry) == 1 && environment.inScope(entry) == listOf(output.producer)
-        val fields = environment.reference(output.producer)?.let { checker.fieldsOf(it.type) }.orEmpty()
-        return entry.takeIf { reached && output.output !in fields }
+    private fun entryNamed(output: FormulaOutput): String? {
+        val producer = output.name.producer
+        val entry = names.nameOf(producer) ?: return null
+        val reached = entry !in taken && bindings(entry) == 1 && environment.inScope(entry) == listOf(producer)
+        val fields = environment.reference(producer)?.let { checker.fieldsOf(it.type) }.orEmpty()
+        return entry.takeIf { reached && output.called !in fields }
     }
 
     private fun isFree(name: String): Boolean = name !in taken && !checker.isNamed(name, scope)
@@ -333,9 +334,9 @@ private fun Checker.memberOffers(
     val known = fields.mapTo(hashSetOf()) { it.label }
     val given =
         (target as? ResourceRead)
-            ?.let { entry -> outputs.filter { it.name.producer == entry.id && !it.isConflicting && it.name.output !in known } }
+            ?.let { entry -> outputs.filter { it.name.producer == entry.id && !it.isConflicting && it.called !in known } }
             .orEmpty()
-            .map { Offer(it.name.output, CompletionKind.Value, normalize(it.slot.type)) }
+            .map { Offer(it.called, CompletionKind.Value, normalize(it.slot.type)) }
     known += given.map { it.label }
     val engine =
         engineMember(target, Name(ENGINE_NAME, target.span), place.scope, target.span)

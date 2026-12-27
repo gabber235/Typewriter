@@ -7,6 +7,7 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.TypedPath
 import com.typewritermc.authoring.field
+import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.typedPath
 import com.typewritermc.engine.events.ActionEntry
@@ -16,7 +17,12 @@ import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.TriggerableDefinition
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
+import com.typewritermc.formula.EntryInput
+import com.typewritermc.formula.FilledInputDefinition
+import com.typewritermc.formula.InputValue
+import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.GeneratedNativeField
@@ -25,18 +31,28 @@ import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.NativeBindingFactory
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.Type
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.closedUse
 import com.typewritermc.types.declared
+import com.typewritermc.types.listValue
+import com.typewritermc.types.named
+import com.typewritermc.types.namedUse
+import com.typewritermc.types.record
 import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
+import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValuePath
 import kotlin.reflect.KClass
 
@@ -45,6 +61,7 @@ data class StepEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
+    override val inputs: List<EntryInput> = emptyList(),
     override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
     override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
@@ -66,9 +83,9 @@ object StepEntryDefinition {
 
     private fun fields(): List<FieldDeclaration> {
         val event = EventEntryDefinition.declaration.ownFields.associateBy { it.owner.name }
-        val condition = TriggerableDefinition.declaration.ownFields.single()
-        return listOf("page", "name", "placement", "condition", "triggers", "changes", "refused").map { name ->
-            val like = if (name == condition.owner.name) condition.copy(overrides = listOf(condition.owner)) else event.getValue(name)
+        val asked = TriggerableDefinition.declaration.ownFields.associateBy { it.owner.name }
+        return listOf("page", "name", "placement", "inputs", "condition", "triggers", "changes", "refused").map { name ->
+            val like = asked[name]?.let { it.copy(overrides = listOf(it.owner)) } ?: event.getValue(name)
             like.copy(owner = FieldOwner(definition = id, name = name))
         }
     }
@@ -96,6 +113,7 @@ object StepEntryNativeBindingFactory : NativeBindingFactory {
             "page" to StepEntry::page,
             "name" to StepEntry::name,
             "placement" to StepEntry::placement,
+            "inputs" to StepEntry::inputs,
             "condition" to StepEntry::condition,
             "triggers" to StepEntry::triggers,
             "changes" to StepEntry::changes,
@@ -127,6 +145,7 @@ object StepEntryNativeBindingFactory : NativeBindingFactory {
                     page = fields["page"] as Ref<PageElements.Element, SequencePage>,
                     name = fields["name"] as String,
                     placement = fields["placement"] as GraphPlacement,
+                    inputs = fields["inputs"] as List<EntryInput>,
                     condition = fields["condition"] as Var<Boolean, InteractionContext>,
                     triggers = fields["triggers"] as List<Link>,
                     changes = fields["changes"] as Var<Changes, InteractionContext>,
@@ -142,11 +161,35 @@ fun link(
     condition: Var<Boolean, InteractionContext> = Var.Value(true),
 ): Link = Link(Ref(ResourceId(to)), condition)
 
+/** This step with its link at [link] filling in the first input of where it leads with the formula [source], which gives a [type]. */
+fun PublishedResource.fillingIn(
+    link: Int,
+    type: TypeUse,
+    source: String,
+): PublishedResource {
+    val at =
+        StepEntryFields.triggers.path
+            .item(ItemId(value = "native:$link"))
+            .field(Link::values.name)
+    val context = listOf("protagonist" to ProtagonistDefinition.id.use())
+    val value =
+        DataValue.record(
+            InputValue<*>::input.name to DataValue.StringValueWrapper(inputId(0)),
+            InputValue<*>::value.name to computedPart(type, source, context),
+        )
+    val filled = ListItem(id = ItemId(value = "filled"), value = DataValue.named(InputValueDefinition.id.namedUse(listOf(type)), value))
+    val list = StandardTypes.list.namedUse(listOf(FilledInputDefinition.id.use()))
+    return copy(parts = parts + (at to DataValue.named(list, DataValue.listValue(listOf(filled)))))
+}
+
+/** The id of the input at [index] of a published entry, which links and formulas know it by. */
+fun inputId(index: Int): String = "native:$index"
+
 /** Links to the entries [ids], as an entry stores them. */
 fun links(ids: List<String>): List<Link> = ids.map(::link)
 
 /**
- * A step named [id] on the page [page], which runs while [condition] is met, makes [changes] and links to [next], or to
+ * A step named [id] on the page [page], which asks for [inputs], runs while [condition] is met, makes [changes] and links to [next], or to
  * [refused] when it is refused. [triggers] are its links when they say more than where they lead.
  */
 fun stepEntry(
@@ -157,11 +200,21 @@ fun stepEntry(
     changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
     page: String = "sequence",
     triggers: List<Link> = links(next),
+    inputs: Map<String, TypeUse> = emptyMap(),
 ): PublishedResource =
     PublishedResource(
         id,
         StepEntryDefinition.id.use(),
-        StepEntry(Ref(ResourceId(page)), id, GraphPlacement(), condition, triggers, changes, links(refused)),
+        StepEntry(
+            Ref(ResourceId(page)),
+            id,
+            GraphPlacement(),
+            inputs.map { (name, type) -> EntryInput(name, Type(type)) },
+            condition,
+            triggers,
+            changes,
+            links(refused),
+        ),
     )
 
 private val TypeDefinition.ownFields: List<FieldDeclaration>

@@ -13,7 +13,9 @@ import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.StepEntry
 import com.typewritermc.engine.values.testing.StepEntryFields
+import com.typewritermc.engine.values.testing.fillingIn
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.inputId
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.links
@@ -45,6 +47,7 @@ import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.nullable
 import com.typewritermc.types.toTemplate
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
@@ -332,6 +335,38 @@ val TriggerableTest by testSuite {
         chain(stepEntry("first", triggers = twice), stepEntry("reward")) shouldContainExactly listOf("first", "reward", "reward")
     }
 
+    test("an entry reads what the link it came by filled in, and so does every entry behind it") {
+        val heard = CopyOnWriteArrayList<Pair<String, Any?>>()
+        val asks = mapOf("amount" to int)
+        val more = formula("amount > 5").reading("amount", producer = "reward", output = inputId(0))
+
+        chain(
+            stepEntry("first", next = listOf("reward", "reward")).fillingIn(0, int, "5").fillingIn(1, int, "coins * 2"),
+            stepEntry("reward", inputs = asks, triggers = listOf(link("behind"), link("rich", Var.Computed(more)))),
+            stepEntry("behind"),
+            stepEntry("rich", condition = Var.Computed(more)),
+            coins = AtomicInteger(10),
+        ) { step ->
+            heard += step.event.entry.name to step.context.filled[producer("reward")]?.get(inputId(0))
+            step.complete()
+        }
+
+        heard shouldContainExactlyInAnyOrder
+            listOf("first" to null, "reward" to 5, "reward" to 20, "behind" to 5, "behind" to 20, "rich" to 20)
+    }
+
+    test("a link without a value its entry needs is not followed, and the links beside it are") {
+        chain(
+            stepEntry("first", next = listOf("empty", "unreadable", "optional", "filled"))
+                .fillingIn(1, int, "nothing")
+                .fillingIn(3, int, "1"),
+            stepEntry("empty", inputs = mapOf("amount" to int)),
+            stepEntry("unreadable", inputs = mapOf("amount" to int)),
+            stepEntry("optional", inputs = mapOf("amount" to int.nullable())),
+            stepEntry("filled", inputs = mapOf("amount" to int)),
+        ) shouldContainExactlyInAnyOrder listOf("first", "optional", "filled")
+    }
+
     test("an entry whose condition is not met does nothing, and nothing behind it runs") {
         val writes = RefusedWrites("The purse is empty")
 
@@ -519,7 +554,7 @@ internal suspend fun startAt(
     vararg ids: String,
     subject: Identity,
     context: Context = Context.EMPTY,
-) = chain().start(ids.map { ResourceIdentity(ResourceId(it)) }, context, subject)
+) = chain().start(ids.map { EventRuntime.Arrival(ResourceIdentity(ResourceId(it)), context) }, subject)
 
 /** The formula function `coins`, which gives what the purse [coins] holds when it is asked. */
 private fun purse(coins: AtomicInteger): FormulaFunction {

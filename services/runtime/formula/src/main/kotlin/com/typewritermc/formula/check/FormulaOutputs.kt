@@ -39,6 +39,12 @@ data class FormulaOutput(
     val type: TypeUse,
     val always: Boolean,
     val others: List<TypeUse> = emptyList(),
+    /** What a formula writes for it. For the input of an entry this changes with a rename, and [name] does not. */
+    val called: String = name.output,
+    /** Whether it is what a link filled in for its entry, and not what the entry gave. */
+    val isInput: Boolean = false,
+    /** Whether a later input has its name, so that a formula reads it only as a member of its entry. */
+    val isCovered: Boolean = false,
 ) {
     val isConflicting: Boolean get() = others.isNotEmpty()
 
@@ -53,15 +59,17 @@ val FunctionParameterUse.isDeclared: Boolean get() = OutputName.of(name) == null
 
 /**
  * The outputs [name] can mean where no stored reference says which: those called that, and with [fields] also, when there
- * are none, those with a field called that.
+ * are none, those with a field called that. The fields of an input are read through its name alone, so an input a creator
+ * adds never gives another name a second meaning.
  */
 internal fun Checker.outputsNamed(
     name: String,
     fields: Boolean = false,
 ): List<OutputName> {
-    val called = outputs.filter { it.name.output == name }
+    val open = outputs.filterNot { it.isCovered }
+    val called = open.filter { it.called == name }
     if (called.isNotEmpty() || !fields) return called.map { it.name }
-    return outputs.filter { hasField(it, name) }.map { it.name }
+    return open.filter { !it.isInput && hasField(it, name) }.map { it.name }
 }
 
 private fun Checker.hasField(
@@ -86,7 +94,7 @@ internal fun Checker.storedOutput(
         return Named.Nothing
     }
     val whole = readOutput(output, name)
-    if (name.text == target.output) return Named.Value(if (narrowed == null) whole else whole.copy(type = narrowed))
+    if (output.isInput || name.text == target.output) return Named.Value(if (narrowed == null) whole else whole.copy(type = narrowed))
     return outputField(whole, name)?.let { Named.Value(if (narrowed == null) it else it.copy(type = narrowed)) } ?: Named.Nothing
 }
 
@@ -99,7 +107,7 @@ internal fun Checker.outputMember(
     name: Name,
 ): CheckedExpression? {
     val given = outputs.filter { it.name.producer == producer }
-    given.firstOrNull { it.name.output == name.text }?.let { output ->
+    given.firstOrNull { it.called == name.text }?.let { output ->
         if (!output.isConflicting) return readOutput(output, name)
         conflict(output, name)
         return Invalid(ERROR, name.span)
@@ -108,9 +116,9 @@ internal fun Checker.outputMember(
         report(name.span, "formula_output_unavailable", "No chain that gets here brings `${name.text}` of this entry along")
         return Invalid(ERROR, name.span)
     }
-    val having = given.filter { hasField(it, name.text) }
+    val having = given.filter { !it.isInput && hasField(it, name.text) }
     if (having.size > 1) {
-        val forms = having.map { "`${it.name.output}.${name.text}`" }.sorted()
+        val forms = having.map { "`${it.called}.${name.text}`" }.sorted()
         report(name.span, "formula_ambiguous_name", "Several of its outputs have `${name.text}`; write ${forms.joinToString(" or ")}")
         return Invalid(ERROR, name.span)
     }
@@ -122,7 +130,7 @@ private fun Checker.conflict(
     name: Name,
 ) {
     val types = (listOf(output.type) + output.others).joinToString(" and as ") { "`${shown(it)}`" }
-    report(name.span, "formula_output_conflict", "Links of one entry give `${output.name.output}` as $types, so it has no one type")
+    report(name.span, "formula_output_conflict", "Links of one entry give `${output.called}` as $types, so it has no one type")
 }
 
 private fun Checker.readOutput(

@@ -53,10 +53,11 @@ internal data class Displayed(
 )
 
 /**
- * The one mapping from source to display. A filled reference shows the name the formula at [at] sees for its target,
- * written as source writes it; an emptied one, a target out of scope, or an output, which is not named after its entry,
- * keeps the text it covers. Spans are safe to trust, because the realm wrote every stored reference. The text always reads
- * back as this formula: a name gets the backticks or the braces it needs where it stands.
+ * The one mapping from source to display. A filled reference shows the name the formula at [at] sees for its target, and
+ * one to an input shows what the entry that asks for it calls it now, both written as source writes them. An emptied one,
+ * a target out of scope, or an output, which is not named after its entry, keeps the text it covers. Spans are safe to
+ * trust, because the realm wrote every stored reference. The text always reads back as this formula: a name gets the
+ * backticks or the braces it needs where it stands.
  */
 context(reads: RealmReads)
 internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
@@ -70,8 +71,7 @@ internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
         .forEach { reference ->
             if (reference.at.start < cursor) return@forEach
             text.append(source, cursor, reference.at.start)
-            val named = reference.target.takeIf { reference.output == null }
-            val shown = named?.let { at.nameOf(it.toSkir()) }?.let { writtenAt(reference.at, it) } ?: textAt(reference.at)
+            val shown = reference.nameAt(at)?.let { writtenAt(reference.at, it) } ?: textAt(reference.at)
             // A hole without braces ends where a plain name does.
             val braced = shown.startsWith('`') && source.getOrNull(reference.at.start - 1) == '$'
             if (braced) text.append('{')
@@ -84,6 +84,14 @@ internal fun StoredFormula.displayed(at: ValueLocation): Displayed {
         }
     text.append(source, cursor, source.length)
     return Displayed(text.toString(), moved, stored)
+}
+
+/** What the formula at [at] calls the target of this reference now, or null when it has no name of its own. */
+context(reads: RealmReads)
+private fun StoredReference.nameAt(at: ValueLocation): String? {
+    val entry = target?.toSkir() ?: return null
+    val output = output ?: return at.nameOf(entry)
+    return reads.read(InputsOf(entry)).firstOrNull { it.key == output }?.name
 }
 
 /**

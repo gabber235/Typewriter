@@ -18,7 +18,7 @@ data class LinkDeclaration(
     val outputs: List<OutputDeclaration>,
 )
 
-/** The links in [field] of every resource of [definition] and its subtypes. */
+/** The [field] of every resource of [definition] and its subtypes. */
 data class LinkField(
     val definition: TypeDefinitionId,
     val field: String,
@@ -26,14 +26,15 @@ data class LinkField(
 
 /**
  * What the loaded extensions say about chains: the [relations] whose links lead one on, the types whose resources can
- * begin one ([beginnings]), what the [links] of a type give the entries after them, and which links are followed only
- * when the entry was refused ([refusals]).
+ * begin one ([beginnings]), what the [links] of a type give the entries after them, which links are followed only when the
+ * entry was refused ([refusals]), and which fields list the [inputs] every link into a resource fills in.
  */
 data class ChainDeclarations(
     val relations: Set<RelationId>,
     val beginnings: Set<TypeDefinitionId>,
     val links: List<LinkDeclaration>,
     val refusals: Set<LinkField> = emptySet(),
+    val inputs: Set<LinkField> = emptySet(),
 ) {
     companion object {
         val NONE = ChainDeclarations(emptySet(), emptySet(), emptyList())
@@ -48,6 +49,7 @@ internal class ChainCollection(
     private val beginnings = mutableListOf<Pair<OwnedDynamic, TypeDefinitionId>>()
     private val links = mutableListOf<Pair<OwnedDynamic, LinkDeclaration>>()
     private val refusals = mutableListOf<Pair<OwnedDynamic, LinkField>>()
+    private val inputs = mutableListOf<Pair<OwnedDynamic, LinkField>>()
 
     fun add(
         owned: OwnedDynamic,
@@ -57,6 +59,7 @@ internal class ChainCollection(
         said.beginnings.forEach { beginnings += owned to it }
         said.links.forEach { links += owned to it }
         said.refusals.forEach { refusals += owned to it }
+        said.inputs.forEach { inputs += owned to it }
     }
 
     /** Everything said, without what is rejected, which is added to [failures]. */
@@ -72,6 +75,7 @@ internal class ChainCollection(
             beginnings.filter { (owned, definition) -> owned.owns(definition) }.mapTo(linkedSetOf()) { (_, definition) -> definition },
             links.filter { (owned, link) -> owned.owns(link.definition) }.withoutRepeats(failures),
             refusals.filter { (owned, refusal) -> owned.owns(refusal.definition) }.mapTo(linkedSetOf()) { (_, refusal) -> refusal },
+            inputs.filter { (owned, input) -> owned.owns(input.definition) }.mapTo(linkedSetOf()) { (_, input) -> input },
         )
     }
 

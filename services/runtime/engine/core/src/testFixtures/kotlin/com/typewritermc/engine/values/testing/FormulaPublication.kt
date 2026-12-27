@@ -263,13 +263,14 @@ data class PublishedResource(
     val parts: Map<ValuePath, DataValue> = emptyMap(),
 )
 
-/** The stored formula [source] in the place of a part of [type] of a Definition's plain value. */
+/** The stored formula [source] in the place of a part of [type], such as one of a Definition's plain value, which reads [context]. */
 fun computedPart(
     type: TypeUse,
     source: String,
+    context: List<Pair<String, TypeUse>> = emptyList(),
 ): DataValue =
     DataValue.named(
-        VarComputedDefinition.id.namedUse(listOf(type, functionUse(result = type))),
+        VarComputedDefinition.id.namedUse(listOf(type, functionUse(context = context, result = type))),
         DataValue.record(
             "formula" to
                 DataValue.named(

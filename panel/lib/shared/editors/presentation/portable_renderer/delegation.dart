@@ -567,6 +567,9 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         (skir.BytesControl.defaultInstance.toMutable()..control = control)
             .toFrozen(),
       ),
+      skir.ScalarKind.type => skir.PresentationElement.wrapTypeInput(
+        skir.TypeControl(control: control),
+      ),
       _ => null,
     };
   }

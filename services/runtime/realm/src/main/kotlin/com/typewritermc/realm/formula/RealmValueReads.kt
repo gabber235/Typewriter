@@ -13,7 +13,6 @@ import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaExtensions
 import com.typewritermc.realm.authoring.formulaTypeNames
-import com.typewritermc.realm.authoring.relations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -65,21 +64,13 @@ internal class RealmValueReads(
     override fun outputs(
         entry: ResourceId,
         place: FormulaPlace,
-    ): List<FormulaOutput> = if (isChained(entry)) reads.read(ReadableOutputs(entry, place)) else emptyList()
+    ): List<FormulaOutput> {
+        // Any other type keeps chains out of what its formulas depend on.
+        val type = record(entry)?.configuration?.definition ?: return emptyList()
+        return if (with(reads) { isChained(type) }) reads.read(ReadableOutputs(entry, place)) else emptyList()
+    }
 
     override fun outputNames(entry: ResourceId): Set<String> = reads.read(OutputNamesOf(entry))
-
-    /** Whether [resource] is of a type chains pass. Any other keeps chains out of what its formulas depend on. */
-    private fun isChained(resource: ResourceId): Boolean {
-        val type = record(resource)?.configuration?.definition ?: return false
-        return with(reads) {
-            val leading = extensions.chains.relations
-            relations
-                .filter { it.id in leading }
-                .flatMap { listOfNotNull(it.first.resource.definition, it.second.resource.definition) }
-                .any { it == type || catalog.isNominalSubtype(type, it) }
-        }
-    }
 
     override fun exportOf(resource: ResourceId): CompiledExport? = reads.read(DynamicOf(resource)).export
 }

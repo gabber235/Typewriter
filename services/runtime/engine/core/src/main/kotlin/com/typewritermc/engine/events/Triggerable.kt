@@ -17,6 +17,8 @@ import com.typewritermc.events.Values
 import com.typewritermc.events.pathOf
 import com.typewritermc.events.readAt
 import com.typewritermc.evidence.OccurrenceId
+import com.typewritermc.formula.EntryInput
+import com.typewritermc.formula.FilledInput
 import com.typewritermc.formula.Produces
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.chain.ownField
@@ -56,6 +58,8 @@ interface Changing : Refusable {
  * it. The engine checks that before a handler of the entry is asked, so a handler never has to.
  */
 interface Triggerable : SequenceEntry {
+    /** What every link into this entry fills in. The condition, the action, the changes and all behind it can read it. */
+    val inputs: List<EntryInput>
     val condition: Var<Boolean, InteractionContext>
 }
 
@@ -72,12 +76,14 @@ private object ActionTypeImports
 /**
  * One way on from an entry, [to] another. A chain goes this way only while [condition] is met, which reads what the entry
  * before the link knows once its changes are made. Two links of one entry can lead to the same entry, so a link is told
- * apart by where it is stored, never by where it leads.
+ * apart by where it is stored, never by where it leads. Its [values] are what it fills in for the inputs of the entry it
+ * leads to. They are worked out only when the chain goes this way, and read what [condition] reads.
  */
 @TypewriterType(id = "01a2c5d8-3f10-7b64-8e21-9d4b7c60aa11")
 data class Link(
     val to: Ref<SequenceTriggers.Entry, Triggerable>,
     val condition: Var<Boolean, InteractionContext> = Var.Value(true),
+    val values: List<FilledInput> = emptyList(),
 )
 
 /** A link to [entry] of a setup, a way that is possible while [condition] is met. */

@@ -2,12 +2,17 @@ package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.edit.LinkJudgement
+import com.typewritermc.authoring.field
+import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.formula.chain.AvailableOutputs
 import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.ChainOutputs
 import com.typewritermc.formula.chain.ChainStop
 import com.typewritermc.formula.chain.DeclaredChains
+import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.FormulaPlace
+import com.typewritermc.formula.chain.askedInputs
 import com.typewritermc.formula.chain.chainLink
 import com.typewritermc.formula.chain.chained
 import com.typewritermc.formula.chain.readable
@@ -24,19 +29,25 @@ import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.chainEvidence
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.relations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.ResourceType
+import com.typewritermc.types.definition
 import com.typewritermc.types.toSkir
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RelationId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
  * What a chain can carry on arrival at [resource]: what its conditions and action inputs can read of the entries before
- * it. Null when no chain gets there. It holds only what one resource sees, so an edit elsewhere in the sequence that
+ * it. Null when no chain gets there and it asks for nothing. It holds only what one resource sees, so an edit elsewhere in the sequence that
  * changes nothing here reaches no formula of it.
  */
 internal data class ChainOutputsAt(
@@ -64,7 +75,7 @@ internal data class ReadableOutputs(
     context(reads: RealmReads)
     override fun compute(): List<FormulaOutput> {
         val at = resource.chained
-        val given = stopAt(at)?.type?.let { declaredChains().given(it, place, linkedFields(at)) }
+        val given = typeAt(at)?.type?.let { declaredChains().given(it, place, linkedFields(at)) }
         return reads.read(ChainOutputsAt(resource))?.readable(at, given).orEmpty()
     }
 
@@ -79,13 +90,40 @@ internal data class ReadableOutputs(
     override fun entry(): CheckEvidence = chainEvidence(resource, place, reads.read(this))
 }
 
-/** The name of every output [entry] declares, wherever chains take it. Only its type decides that. */
+/** The name of every output and input [entry] declares, wherever chains take it. */
 internal data class OutputNamesOf(
     val entry: ResourceId,
 ) : RealmQuery<Set<String>> {
     context(reads: RealmReads)
-    override fun compute(): Set<String> = stopAt(entry.chained)?.let { declaredChains().names(it.definition) }.orEmpty()
+    override fun compute(): Set<String> {
+        val given = typeAt(entry.chained)?.let { declaredChains().names(it.definition) }.orEmpty()
+        return given + reads.read(InputsOf(entry)).map { it.name }
+    }
 }
+
+/** What every link into [resource] fills in. It is all that other entries depend on of one, besides its type and links. */
+internal data class InputsOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Set<DeclaredOutput>> {
+    context(reads: RealmReads)
+    override fun compute(): Set<DeclaredOutput> {
+        val type = typeAt(resource.chained) ?: return emptySet()
+        return inputListsOf(resource, type.definition).values.flatMapTo(linkedSetOf()) { it.askedInputs() }
+    }
+}
+
+/** The lists of [resource], which is of [definition], that hold its inputs, each at where it is. */
+context(reads: RealmReads)
+internal fun inputListsOf(
+    resource: ResourceId,
+    definition: TypeDefinitionId,
+): Map<ValueLocation, DataValue> =
+    declaredChains()
+        .inputFields(definition)
+        .map { ValueLocation.of(resource, ValuePath.root.field(it)) }
+        .mapNotNull { at -> (tracked().authoredValue(at) as? Availability.Available)?.let { at to it.value } }
+        .toMap()
 
 /** What chains carry through the sequence named [sequence], worked out once for all its entries. */
 private data class SequenceOutputs(
@@ -150,11 +188,25 @@ private data class ChainLinks(
 }
 
 context(reads: RealmReads)
-private fun declaredChains() = DeclaredChains(extensions.chains, tracked().viewCatalog.checked)
+internal fun declaredChains() = DeclaredChains(extensions.chains, tracked().viewCatalog.checked)
+
+/** Whether chains pass a resource of [type]. */
+context(reads: RealmReads)
+internal fun isChained(type: TypeDefinitionId): Boolean {
+    val catalog = tracked().typeCatalog
+    return relations
+        .filter { it.id in extensions.chains.relations }
+        .flatMap { listOfNotNull(it.first.resource.definition, it.second.resource.definition) }
+        .any { it == type || catalog.isNominalSubtype(type, it) }
+}
 
 /** What [at] is in the draft, or null when it is gone. Its type is unknown until a creator chose every argument. */
 context(reads: RealmReads)
-private fun stopAt(at: ResourceIdentity<*>): ChainStop? {
+private fun stopAt(at: ResourceIdentity<*>): ChainStop? = typeAt(at)?.copy(inputs = reads.read(InputsOf(at.resource.toSkir())))
+
+/** What [at] is, before any of its fields is read. */
+context(reads: RealmReads)
+private fun typeAt(at: ResourceIdentity<*>): ChainStop? {
     val binding = tracked().resourceBinding(at.resource.toSkir()) as? Availability.Available ?: return null
     val type = binding.value.type
     return ChainStop(type.definition, (type as? ResourceType.Complete)?.checked)

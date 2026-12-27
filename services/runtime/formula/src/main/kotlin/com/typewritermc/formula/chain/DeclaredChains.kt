@@ -6,15 +6,20 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.named
 import com.typewritermc.types.toUse
+import skirout.editor.v1.type_catalog.FieldValue
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 
-/** What a chain passes: a resource of [definition], with its whole [type] once every type argument is known. */
+/**
+ * What a chain passes: a resource of [definition], with its whole [type] once every type argument is known, and the
+ * [inputs] every link into it fills in.
+ */
 data class ChainStop(
     val definition: TypeDefinitionId,
     val type: CheckedType?,
+    val inputs: Set<DeclaredOutput> = emptySet(),
 )
 
 /**
@@ -46,6 +51,19 @@ class DeclaredChains(
                 }.partition { (output, _) -> output.optional }
         return LinkOutputs(guaranteed.mapTo(linkedSetOf()) { it.second }, optional.mapTo(linkedSetOf()) { it.second })
     }
+
+    /** The fields of a resource of [definition] that list what every link into it fills in. */
+    fun inputFields(definition: TypeDefinitionId): List<String> =
+        declarations.inputs
+            .filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
+            .map { it.field }
+
+    /** What every link into a resource of [definition] with these [fields] fills in. */
+    fun inputs(
+        definition: TypeDefinitionId,
+        fields: Collection<FieldValue>,
+    ): Set<DeclaredOutput> =
+        inputFields(definition).flatMapTo(linkedSetOf()) { field -> fields.firstOrNull { it.name == field }?.value.askedInputs() }
 
     /** The name of every output some link of a resource of [definition] declares, whether or not a chain follows it. */
     fun names(definition: TypeDefinitionId): Set<String> =
@@ -98,8 +116,10 @@ class DeclaredChains(
     ): ChainOutputs {
         val stops = (entries + links.flatMap { listOf(it.source, it.target) }).distinct().associateWith(stop)
         return ChainOutputs.analyse(
+            entries = stops.keys,
             starts = stops.filterValues { it != null && begins(it.definition) }.keys,
             links = links,
+            inputsOf = { stops[it]?.inputs.orEmpty() },
         ) { source, field -> stops[source]?.type?.let { outputs(it, field) } ?: LinkOutputs.NONE }
     }
 

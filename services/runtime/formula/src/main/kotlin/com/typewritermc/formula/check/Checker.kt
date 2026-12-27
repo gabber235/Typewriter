@@ -303,7 +303,7 @@ internal class Checker(
 }
 
 /** A short name for a type, for messages. */
-internal fun shown(type: TypeUse): String =
+fun shown(type: TypeUse): String =
     when (type) {
         ERROR -> "value"
 

@@ -306,6 +306,7 @@ private fun RepresentationKind.expectedTemplate(fallback: TypeTemplate): TypeTem
         RepresentationKind.DECIMAL -> ScalarKind.DECIMAL.template
         RepresentationKind.TIMESTAMP -> ScalarKind.TIMESTAMP.template
         RepresentationKind.DURATION -> ScalarKind.DURATION.template
+        RepresentationKind.TYPE -> ScalarKind.TYPE.template
         else -> fallback
     }
 

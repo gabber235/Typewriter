@@ -7,6 +7,7 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.Live
 import com.typewritermc.types.ResourceId
+import java.util.Objects
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
@@ -234,23 +235,27 @@ data class Supplied<T : Any>(
  * - The records of the chain as a whole, one per type, such as the event that started it. A newer one replaces the older.
  * - The [outputs] of the entries it passed, by the entry that produced them. A later visit to an entry replaces all it
  *   produced before.
+ * - What each link it followed [filled] in for the entry it led to. A later visit to an entry replaces it too, apart from
+ *   what the entry produced.
  * - The [inputs] of the step it is at, by name. They end with the step.
  */
 class Context private constructor(
     private val records: Map<KClass<*>, Any>,
     /** What each entry the chain passed produced on its latest visit, by the name of the output. */
     val outputs: Map<ResourceIdentity<*>, Map<String, Supplied<*>>>,
+    /** What the link the chain last took into each entry filled in, by the id of the input. One left empty is absent. */
+    val filled: Map<ResourceIdentity<*>, Map<String, Any>>,
     /** What this step alone is given, by name, so two of one type stay apart. A null is a given input without a value. */
     val inputs: Map<String, Any?>,
 ) {
     /** This context with [record] added to those of the chain as a whole. */
-    fun with(record: Any): Context = Context(records + (record::class to record), outputs, inputs)
+    fun with(record: Any): Context = Context(records + (record::class to record), outputs, filled, inputs)
 
     /** This context with [value] given to this step as [name]. */
     fun withInput(
         name: String,
         value: Any?,
-    ): Context = Context(records, outputs, inputs + (name to value))
+    ): Context = Context(records, outputs, filled, inputs + (name to value))
 
     /** This context after [producer] produced exactly [supplied], in place of all it produced on an earlier visit. */
     fun producing(
@@ -259,7 +264,16 @@ class Context private constructor(
     ): Context {
         val named = supplied.associateBy { it.output.name }
         require(named.size == supplied.size) { "${producer.resource.value} gives one output twice: ${supplied.map { it.output.name }}." }
-        return Context(records, if (named.isEmpty()) outputs - producer else outputs + (producer to named), inputs)
+        return Context(records, if (named.isEmpty()) outputs - producer else outputs + (producer to named), filled, inputs)
+    }
+
+    /** This context on arrival at [entry] over a link that filled in exactly [values], in place of those of an earlier visit. */
+    fun arrivingAt(
+        entry: ResourceIdentity<*>,
+        values: Map<String, Any?>,
+    ): Context {
+        val given = values.mapNotNull { (input, value) -> value?.let { input to it } }.toMap()
+        return Context(records, outputs, if (given.isEmpty()) filled - entry else filled + (entry to given), inputs)
     }
 
     /** What [producer] gave for [output] on its latest visit, or null when it gave nothing of that name and type. */
@@ -270,7 +284,7 @@ class Context private constructor(
     ): T? = outputs[producer]?.get(output.name)?.takeIf { it.output == output }?.value as T?
 
     /** What the next step receives: all of this but the inputs, which were for this step alone. */
-    fun forNextStep(): Context = if (inputs.isEmpty()) this else Context(records, outputs, emptyMap())
+    fun forNextStep(): Context = if (inputs.isEmpty()) this else Context(records, outputs, filled, emptyMap())
 
     /** The record of [type], or null. */
     @Suppress("UNCHECKED_CAST")
@@ -280,14 +294,14 @@ class Context private constructor(
     val all: Collection<Any> get() = records.values
 
     override fun equals(other: Any?): Boolean =
-        other is Context && other.records == records && other.outputs == outputs && other.inputs == inputs
+        other is Context && other.records == records && other.outputs == outputs && other.filled == filled && other.inputs == inputs
 
-    override fun hashCode(): Int = 31 * (31 * records.hashCode() + outputs.hashCode()) + inputs.hashCode()
+    override fun hashCode(): Int = Objects.hash(records, outputs, filled, inputs)
 
-    override fun toString(): String = "Context(${records.values}, outputs=$outputs, inputs=$inputs)"
+    override fun toString(): String = "Context(${records.values}, outputs=$outputs, filled=$filled, inputs=$inputs)"
 
     companion object {
-        val EMPTY: Context = Context(emptyMap(), emptyMap(), emptyMap())
+        val EMPTY: Context = Context(emptyMap(), emptyMap(), emptyMap(), emptyMap())
     }
 }
 

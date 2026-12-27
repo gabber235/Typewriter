@@ -95,13 +95,17 @@ enum FormulaPlace(84080006) {
 
 /// What `producer` gives a chain as `name`. Without `always` some ways to get there do not bring it
 /// along, and it can be null. Its links can also give it under this name with `others` than `type`,
-/// and then no formula can read it.
+/// and then no formula can read it. Formulas write it as `called`, which for what a link filled in
+/// can change while `name` stays. A `covered` one is read only through `producer`, since a later
+/// input has the same name.
 struct ChainOutput(84080007) {
   producer: ResourceId = 0;
   name: string = 1;
   type: TypeUse = 2;
   always: bool = 3;
   others: [TypeUse] = 4;
+  called: string = 5;
+  covered: bool = 6;
 }
 
 /// What the server that runs `engine` says about one value. `name` is what creators call it.

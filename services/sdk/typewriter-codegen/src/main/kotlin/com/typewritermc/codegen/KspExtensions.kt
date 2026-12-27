@@ -113,6 +113,7 @@ fun KSType.portableScalarKind(): ScalarKind? =
         "java.math.BigDecimal" -> ScalarKind.DECIMAL
         "kotlin.time.Instant", "java.time.Instant" -> ScalarKind.TIMESTAMP
         "kotlin.time.Duration", "java.time.Duration" -> ScalarKind.DURATION
+        "com.typewritermc.types.Type" -> ScalarKind.TYPE
         else -> null
     }
 

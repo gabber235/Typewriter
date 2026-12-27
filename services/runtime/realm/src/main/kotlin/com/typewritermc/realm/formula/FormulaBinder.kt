@@ -24,17 +24,19 @@ import com.typewritermc.realm.authoring.chainEvidence
 import com.typewritermc.realm.authoring.holds
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.checking.CheckEvidence
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * What an edit wrote whose names bind: the [resources] it changed, and what it [stated] its creator left alone in a formula
- * of them, which no text shows once two elements swapped names.
+ * What an edit wrote that the realm finishes: the [resources] it changed, whose names bind, what it [stated] its creator
+ * left alone in a formula of them, which no text shows once two elements swapped names, and the links it has [drawn].
  */
-internal data class EditedFormulas(
+internal data class EditedContent(
     val resources: Set<ResourceId>,
     val stated: Map<ValueLocation, StoredFormula> = emptyMap(),
+    val drawn: Collection<LinkProjection> = emptyList(),
 )
 
 /**
@@ -45,12 +47,12 @@ internal fun interface CommitRepairs {
     fun intents(
         saved: AuthoringView,
         candidate: AuthoringView,
-        changed: EditedFormulas,
+        changed: EditedContent,
         work: GraphWork,
     ): List<EditIntent>
 }
 
-/** The binder over this store's graph. */
+/** The binder over this store's graph, and what fills in the links an edit has drawn. */
 internal fun AuthoringViewStore.commitRepairs(): CommitRepairs =
     CommitRepairs {
         saved,
@@ -58,7 +60,7 @@ internal fun AuthoringViewStore.commitRepairs(): CommitRepairs =
         changed,
         work,
         ->
-        repairIntents(saved, candidate, changed, work)
+        repairIntents(saved, candidate, changed, work) + fillingIntents(candidate, changed.drawn, work)
     }
 
 /**
@@ -140,7 +142,7 @@ private sealed interface BindingReason {
 internal fun AuthoringViewStore.repairIntents(
     saved: AuthoringView,
     proposed: AuthoringView,
-    changed: EditedFormulas,
+    changed: EditedContent,
     work: GraphWork,
 ): List<EditIntent> {
     val (edited, emptied) = touchedFormulas(saved, proposed, changed)
@@ -215,7 +217,7 @@ private data class TouchedFormulas(
 private fun touchedFormulas(
     saved: AuthoringView,
     proposed: AuthoringView,
-    changed: EditedFormulas,
+    changed: EditedContent,
 ): TouchedFormulas {
     val edited = linkedMapOf<ValueLocation, StoredFormula?>()
     val emptied = linkedMapOf<ValueLocation, StoredFormula>()

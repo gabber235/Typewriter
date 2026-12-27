@@ -132,7 +132,7 @@ private fun keyOf(resource: ResourceId): TypeUse? =
         ?.firstOrNull()
 
 context(reads: RealmReads)
-private fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
+internal fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
 
 internal fun ValuePath.on(resource: ResourceId) = ValueLocation(resource = resource, path = this)
 

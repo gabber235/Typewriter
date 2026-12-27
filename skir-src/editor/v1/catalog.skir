@@ -154,6 +154,7 @@ enum RepresentationKind(84060011) {
   map = 13;
   enumeration = 14;
   link = 15;
+  type = 16;
 }
 
 struct RuleDescriptor(84060012) {

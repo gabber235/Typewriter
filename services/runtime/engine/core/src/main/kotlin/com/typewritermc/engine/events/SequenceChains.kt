@@ -20,6 +20,7 @@ object SequenceChains : DynamicProvider {
         begins(CalendarEventEntryDefinition.id)
         begins(TriggerAudienceEntryDefinition.id)
 
+        takes(TriggerableFields.inputs)
         refuses(RefusableFields.refused)
         listOf(EventEntryFields.triggers, EventEntryFields.refused).forEach { links ->
             produces(links) { field(EVENT, EventEntryBind.E) }

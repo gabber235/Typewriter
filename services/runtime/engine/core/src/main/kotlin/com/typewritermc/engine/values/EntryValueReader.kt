@@ -499,8 +499,14 @@ private fun Values<*>.engineOf(slot: EngineSlot): Engine? {
 
 private fun Values<*>.producer(name: OutputName) = ResourceIdentity<Resource>(name.producer, resource.path)
 
-/** What the producer of [name] gave this chain, as the instance of it this entry belongs to; null when it gave nothing. */
-private fun Values<*>.output(name: OutputName): Any? = context.outputs[producer(name)]?.get(name.output)?.value
+/**
+ * What the producer of [name] gave this chain, or what a link into it filled in, as the instance of it this entry belongs
+ * to. Null when there is nothing.
+ */
+private fun Values<*>.output(name: OutputName): Any? {
+    val producer = producer(name)
+    return context.outputs[producer]?.get(name.output)?.value ?: context.filled[producer]?.get(name.output)
+}
 
 /** The context parameter a formula reads the protagonist it runs for through. */
 internal const val PROTAGONIST = "protagonist"

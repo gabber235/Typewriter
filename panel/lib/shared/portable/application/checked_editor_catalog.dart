@@ -1218,6 +1218,7 @@ final class CheckedEditorCatalog {
         skir.ScalarKind.decimal => skir.RepresentationKind.decimal,
         skir.ScalarKind.timestamp => skir.RepresentationKind.timestamp,
         skir.ScalarKind.duration => skir.RepresentationKind.duration,
+        skir.ScalarKind.type => skir.RepresentationKind.type,
         _ => null,
       };
 

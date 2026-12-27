@@ -1,5 +1,6 @@
 package com.typewritermc.types
 
+import kotlinx.serialization.Serializable
 import skirout.editor.v1.type_catalog.TypeUse
 
 /**
@@ -7,6 +8,9 @@ import skirout.editor.v1.type_catalog.TypeUse
  * are declared on the resource that holds it.
  */
 @JvmInline
+@Serializable
 value class Type(
-    val use: TypeUse,
+    @Serializable(with = TypeUseSerializer::class) val use: TypeUse,
 )
+
+private object TypeUseSerializer : SkirJsonSerializer<TypeUse>("skir.TypeUse", TypeUse.serializer)

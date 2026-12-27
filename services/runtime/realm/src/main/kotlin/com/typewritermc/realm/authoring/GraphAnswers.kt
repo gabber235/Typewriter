@@ -133,6 +133,8 @@ internal fun chainEvidence(
                     type = it.type,
                     always = it.always,
                     others = it.others,
+                    called = it.called,
+                    covered = it.isCovered,
                 )
             },
     )
