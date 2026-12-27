@@ -165,7 +165,8 @@ class _SelectorButton extends StatelessWidget {
       final quiet = context.colors.contentSecondary;
       return Pressable(
         tooltip: narrow ? face.label : null,
-        label: narrow ? face.label : null,
+        // A link to the same place, such as in the sidebar, has the bare name.
+        label: face.empty ? face.label : "${face.label}, choose another",
         radius: 8,
         color: face.empty ? quiet : null,
         onPressed: show,

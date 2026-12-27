@@ -115,6 +115,8 @@ class Slider extends HookWidget {
       const [],
     );
     final available = onChanged != null;
+    final ownNode = useFocusNode(debugLabel: "Slider");
+    final node = focusNode ?? ownNode;
     final reach = useSpringTo(
       available && (hovered.value || focused.value || held.value) ? 1 : 0,
       still: still,
@@ -173,6 +175,8 @@ class Slider extends HookWidget {
     }
 
     void start(Offset position) {
+      // The arrow keys go on from where the pointer put the knob.
+      node.requestFocus();
       last.value = value;
       final share = along(position);
       final length =
@@ -285,7 +289,7 @@ class Slider extends HookWidget {
         onKeyEvent: key,
         child: FocusableActionDetector(
           enabled: available,
-          focusNode: focusNode,
+          focusNode: node,
           onShowHoverHighlight: (on) => hovered.value = on,
           onShowFocusHighlight: (on) => focused.value = on,
           mouseCursor: available

@@ -28,6 +28,7 @@ class ColorArea extends StatefulWidget {
 class _ColorAreaState extends State<ColorArea> {
   final _focusNode = FocusNode(debugLabel: "Color area");
   var _focused = false;
+  var _pressedAt = Offset.zero;
 
   @override
   void dispose() {
@@ -100,6 +101,7 @@ class _ColorAreaState extends State<ColorArea> {
       child: LayoutBuilder(
         builder: (context, constraints) => GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onPanDown: (details) => _pressedAt = details.localPosition,
           onTapDown: (details) {
             _focusNode.requestFocus();
             _updateFromPosition(details.localPosition, constraints.biggest);
@@ -112,7 +114,13 @@ class _ColorAreaState extends State<ColorArea> {
               _updateFromPosition(details.localPosition, constraints.biggest),
           child: ControlDetector(
             highlighted: _focused,
-            onPressed: widget.enabled ? () {} : null,
+            // A quick click ends here, before the tap around it is told.
+            onPressed: widget.enabled
+                ? () {
+                    _focusNode.requestFocus();
+                    _updateFromPosition(_pressedAt, constraints.biggest);
+                  }
+                : null,
             builder: (context, touch) => CustomPaint(
               painter: _ColorAreaPainter(
                 color: widget.color,
