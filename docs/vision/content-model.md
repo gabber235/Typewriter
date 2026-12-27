@@ -147,7 +147,7 @@ Bo  (level 4)                -> does not apply
 | Stored data (his progress) | Kept, unused |
 
 - **The condition turns false mid interaction:** the running interaction from that book **stops right away**.
-- **Each player is asked on their own.** Example: Ann (applies) and Bo (does not) enter the dragon cave together, and a chain goes on for each of them. The cutscene plays for Ann, and Bo sees nothing. What a cutscene that they share does is [open](../design/interactions.md#several-players-in-one-interaction).
+- **Each player is asked on their own.** Example: Ann (applies) and Bo (does not) enter the dragon cave together, and a chain goes on for each of them. The cutscene plays for Ann, and Bo sees nothing. In a cutscene that they share, Bo is not in it either.
 - **Content without a protagonist** (a world trigger such as "every day at 18:00") **always runs**; the condition does not apply to it.
 - **Per instance:** the condition can use book variables, so each instance applies to different protagonists: `protagonist.town == book.town`.
 - **Books only.** Chapters and pages have no conditions. The book is the boundary: nothing outside it can reach in except through edges, so a protagonist outside the book simply never triggers its content. Inside a book, pages reference each other freely, so a page condition would make no sense.
@@ -158,7 +158,7 @@ A chain is not about a player by itself. An event gives what it knows, such as a
 
 - **Something that lasts** (a party, a team, a guild) is a variable with its own data (see [data-storage.md](data-storage.md)). It is not a special kind of group.
 - **Whoever it is about right now** (everyone in a region, every member of a party) is a list of players. Continue For Each Member goes on once for each.
-- **Playing one dialogue or scene together** is wanted, and how it works is [open](../design/interactions.md#several-players-in-one-interaction).
+- **Playing one dialogue or scene together** is wanted. Who joins the party halfway comes in, a lost connection does not stop the others, and a formula says who decides that it goes on. How it works is [open](../design/interactions.md#several-players-in-one-interaction).
 
 ## Who it serves
 

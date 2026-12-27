@@ -11,7 +11,7 @@ The product intent and full syntax tour live in [../vision/formulas.md](../visio
 A formula is built from three ideas:
 
 - **Types**: every value has a catalog type.
-- **Functions**: members and operators are plain functions. Context parameters are filled from scope by type (the same rule as handler parameters) or explicitly; normal parameters are always passed.
+- **Functions**: members and operators are plain functions. Context parameters are filled from scope by name and type, or explicitly; normal parameters are always passed.
 - **Scope**: typed named values. Lambdas and blocks stack more levels on top.
 
 Sugar keeps formulas short: nothing in scope needs a prefix, and a call needs no parentheses when nothing is left to pass.
@@ -133,7 +133,7 @@ struct FunctionTypeTemplate {
 // TypeTemplate.function = 5; TypeUse.function = 4 holds the same shape over TypeUse
 ```
 
-- **Context** parameters fill from scope by type, innermost scope level first; two candidates on one level is an error. The keys of a variable fill by name and type ([One way to call](#one-way-to-call)). They can also be passed by name. A dot call fills the first one: `player.health` is `health(player)`.
+- **Context** parameters fill from scope by name and type, innermost scope level first (decided 2026-12-27), for variables, Definitions and functions of an extension alike. With only a `victim` in scope, `is_veteran` and `coins` are both an error, and `victim.is_veteran` works. Built today: functions fill by type alone, and only the keys of a variable go by name as well. They can also be passed by name. A dot call fills the first one: `player.health` is `health(player)`.
 - **Normal** parameters are passed explicitly, by position or name, so `bonus` with `level: Int` never picks up an unrelated `Int` from scope.
 - Both are in scope in the body by name. A body has no member scope: it writes `protagonist.quests_done`, not `quests_done`.
 - Function types carry no default arguments; defaults stay on declared functions.
@@ -162,7 +162,7 @@ members(club)            club.members
 drop(club)               club.drop()
 ```
 
-- The keys of a variable are context parameters, in their order. One that is left out is filled from scope by name and type: `guild.rank` uses `protagonist`. Without one in scope it is an error.
+- The keys of a variable are context parameters, in their order. One that is left out is filled from scope by name and type, as for every function: `guild.rank` uses `protagonist`. Without one in scope it is an error.
 - A call that [makes a new thing](stored-data.md#making-one) never fills a key from scope.
 - A field of a thing always needs its dot: `club.bank`, never only `bank`.
 
@@ -959,6 +959,7 @@ A formula can start a chain: when a condition turns true, or whenever a formula'
 
 ## Open
 
+- **Filling by name for a function about a broader type.** KSP names a receiver after its type, so a function about a `Player` or a trait has a parameter `player`, which a chain's `protagonist` would not fill. Either such a function names its receiver, or the dot is needed.
 - `XDraft` modeling of invalid values: confirmed by the roadmap survey (`Availability`), but its fit for `dynamic()` is not yet verified in code.
 - Provider override details: whether a same name function replaces a generated member and how `hidden` hides one.
 - Where cross resource diagnostics from `dynamic()` are produced.
@@ -966,6 +967,5 @@ A formula can start a chain: when a condition turns true, or whenever a formula'
 - A book variable named like a book member (`pages`): which wins, or whether the name is refused.
 - Inside a chapter: `page.chapter` is a `HierarchyPath`, and a provider for "this chapter or below" is not designed.
 - Link queries: a `Ref` in a formula reading through to its target's fields (`it.name`, `it.elements`), and `is` as an expression, which the design so far shows only in `when` branches.
-- A context parameter of a function is filled by type, so with only a `victim` in scope `is_veteran` asks about the victim, while `coins` is an error there because keys go by name. Whether both follow one rule is open.
 - How often a `follow` over very many stored values is worked out again, and what limits it beyond the ordinary step limit.
 - Live formula values per protagonist in the panel (vision item) have no design yet.

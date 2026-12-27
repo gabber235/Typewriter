@@ -142,6 +142,21 @@ held(book.item) >= book.amount
 
 A formula without `chain` in its context (a manifest element, the book's `condition`) cannot call `book.item`: a type error while editing. Only `New` embeds can pass per run values; listed instances get theirs from the book's own list.
 
+Links carry values since 2026-12-27, so there are two ways in, and what the value is for decides which. This is a proposal that adds no new concept, not yet tried on real books:
+
+| The value | Where it is written |
+| --- | --- |
+| Belongs to this use of the book, such as what the smith wants fetched | A book variable, on a `New` embed. The whole book reads it as `book.item`, also when it comes from the chain. A listed instance has its values in the book's own list |
+| Is asked for by the entry behind the inlet, such as `protagonist` or an `amount` | An input, on the link into the inlet, as on any link |
+
+An inlet has no inputs of its own to declare. It takes the shape of what it connects, so a link into it shows the inputs of the entry behind it, and the same name and type is filled in.
+
+- **The link that leads to an entry fills its inputs**, or the link into the inlet in front of it. A link into an outlet fills nothing, because the book cannot know what comes after it. The link out of the embed does, and reads the exports and what else the chain knows. So exactly one link has the values, also when an inlet leads straight to an outlet.
+- **Every condition on the way must hold**: the one on the link into an outlet and the one on the link behind it.
+- **Two targets** show the inputs of both, one field for each name. One name with two types is an error on the inlet.
+- **Two links that bring a different `item` to one embed** make reading it there an error, like any value that only some ways bring. The fix stays outside the book: a Simple Action before the embed with an input `item`, which the embed reads.
+- **A needed input on the entry behind an inlet** is asked from every link into the book, so adding one later breaks those links until they fill it in. Give it a type that may be empty, or a book variable with a default, when others already use the book.
+
 **Out:** the book decides what leaves it through a `Definition` with a function type, which is exported by default. An embed exposes its copy's exports like an import of one instance: `fetch_iron.delivered`. The link from `completed` carries the chain to `reward_line`, so the chain still holds `wait_for_item`'s record. If `reward_line` can be reached without passing through the book, reading `fetch_iron.delivered` there is an error, like any value that only some ways bring. An input on `reward_line` fixes it ([events-and-handlers.md](events-and-handlers.md#inputs-and-values)). With `Existing` holding several keys or `All`, the caller picks one like an import: `town_intro.riverside.greeting`.
 
 Nothing outside a book names an entry inside it: renaming `wait_for_item` never breaks Village.
@@ -171,7 +186,7 @@ When a book does not apply, its content acts as if it does not exist for that pr
 | A derive with an entry or `Running` receiver and a `who` parameter | Runs only for players the entry applies to, so their holds and views never appear |
 | `Queued.gaveUp` | A queued step whose entry no longer applies leaves the queue ([interactions.md](interactions.md#the-queue)) |
 
-What a shared interaction does for a player the book does not apply to is [open](interactions.md#several-players-in-one-interaction). Stored data of a book that does not apply is kept, unused.
+In an interaction that several players [share](interactions.md#several-players-in-one-interaction), a player the book does not apply to is not in it, and the others are. Stored data of a book that does not apply is kept, unused.
 
 Demand: every conditional book's condition is watched for every protagonist this engine holds, from the moment its session is claimed ([live-data.md](live-data.md#demand)). A `Var.Value(true)` condition is no formula and costs nothing.
 
@@ -245,14 +260,14 @@ Nothing compiled or ran. Checked against code: KSP accepts a universal endpoint 
 - **`Book<V>` as a reference target** in `Ref<EmbeddedBook.Embed, Book<V>>`.
 - **The back link fields on the embed** belong to whichever relation the outside link uses, so the relay family rule must also cover the embed's `inlets` fields. Whether the panel's link drag writes both sides for a relation it learns from a bind.
 - **A universal endpoint in a realm test.** Only the KSP fixture exists.
-- **Chain through a rewired edge.** Assumed to carry the context like any link.
+- **Chain through a rewired edge.** Assumed to carry the context like any link, and the values and condition of the authored link.
 - **A `Definition` body with `chain`.** `DefinitionScope` is the definition's surroundings and a function's own context parameters are in scope, but no example uses `chain`.
 - **Cost of conditions.** Conditions times online protagonists.
 
 ## Open
 
-- **Two links into one inlet.** `inlets.started` names the entry and the field it is linked from, not the place in that field's list, so two links from one entry into one inlet cannot be told apart.
-- **Inputs across the edge of a book.** A link into an inlet carries values for the inputs of the entry behind it ([events-and-handlers.md](events-and-handlers.md#inputs-and-values)), but the outside does not know that entry. The same goes for an outlet: a link out of the book reads what an entry inside gave. An inlet with two targets would hand one set of values to both. Whether an inlet has inputs of its own is not decided. An earlier version of this record removed them as a second way to pass values; links have values again since 2026-12-27.
+- **Two links into one inlet.** `inlets.started` names the entry and the field it is linked from, not the place in that field's list, so two links from one entry into one inlet cannot be told apart. A kill that goes into a book once for the killer and once for the victim needs this, since the two differ only in their values.
+- **A weighted link into an inlet with two targets.** It would become two ways for a random gate, with twice the odds and only one of them picked. Either it stays one way that starts both, or it is a link error like a `One` field.
 - A formula field for `Existing.keys`, so "every town that has a market" follows the list.
 - The panel's embed node with inlet and outlet slots.
 - Repair when an inlet or outlet is renamed or removed while embeds link to it.

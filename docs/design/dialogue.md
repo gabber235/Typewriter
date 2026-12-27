@@ -406,5 +406,5 @@ Nothing compiled or ran. The key table comes from Paper 26.2 jar classes; specta
 - **`context.with(...)` and a configuration type as a derive parameter.** Both are new forms.
 - **`ProtagonistJoined` as the creator of a `Runtime`.** No precedent, and its close is assumed.
 - **Cost.** Every chat packet turns into `RichText` for the history, and `batches` needs a size estimate from text.
-- **Several players in one dialogue** is [open](interactions.md#several-players-in-one-interaction): who may choose, and who `protagonist` is. The code above is for one player.
+- **Several players in one dialogue** has settled behaviour (who is in it, who picks, who `protagonist` is) and no design yet: [interactions.md](interactions.md#several-players-in-one-interaction). The code above is for one player.
 - **Not drawn.** Speaker sound, darkening of `RichText`, Bedrock forms (a candidate to leave out of the alpha).
