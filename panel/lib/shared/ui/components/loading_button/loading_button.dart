@@ -1,5 +1,6 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+export "button_spinner.dart";
 export "loading_button_controller.dart";
 export "loading_button_controller_hook.dart";
 export "loading_icon_button.dart";
@@ -243,6 +244,12 @@ class LoadingButton extends HookWidget {
     };
     final mergedStyle = style?.merge(themeStyle) ?? themeStyle;
 
+    final spinner = ButtonSpinner(
+      color:
+          mergedStyle?.foregroundColor?.resolve({WidgetState.disabled}) ??
+          Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
+    );
+
     final button = switch ((variant, icon)) {
       (LoadingVariant.filled, null) => FilledButton(
         style: mergedStyle,
@@ -256,9 +263,7 @@ class LoadingButton extends HookWidget {
         autofocus: autofocus,
         clipBehavior: clipBehavior,
         statesController: statesController,
-        child: ElasticSwitcher(
-          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : child,
-        ),
+        child: ElasticSwitcher(child: showsProgress ? spinner : child),
       ),
       (LoadingVariant.filled, _) => FilledButton.icon(
         style: mergedStyle,
@@ -272,9 +277,7 @@ class LoadingButton extends HookWidget {
         autofocus: autofocus,
         clipBehavior: clipBehavior,
         statesController: statesController,
-        icon: ElasticSwitcher(
-          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : icon!,
-        ),
+        icon: ElasticSwitcher(child: showsProgress ? spinner : icon!),
         label: child,
       ),
       (LoadingVariant.text, null) => TextButton(
@@ -289,9 +292,7 @@ class LoadingButton extends HookWidget {
         autofocus: autofocus,
         clipBehavior: clipBehavior,
         statesController: statesController,
-        child: ElasticSwitcher(
-          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : child,
-        ),
+        child: ElasticSwitcher(child: showsProgress ? spinner : child),
       ),
       (LoadingVariant.text, _) => TextButton.icon(
         style: mergedStyle,
@@ -305,9 +306,7 @@ class LoadingButton extends HookWidget {
         autofocus: autofocus,
         clipBehavior: clipBehavior,
         statesController: statesController,
-        icon: ElasticSwitcher(
-          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : icon!,
-        ),
+        icon: ElasticSwitcher(child: showsProgress ? spinner : icon!),
         label: child,
       ),
       (LoadingVariant.outlined, null) => OutlinedButton(
@@ -322,9 +321,7 @@ class LoadingButton extends HookWidget {
         autofocus: autofocus,
         clipBehavior: clipBehavior,
         statesController: statesController,
-        child: ElasticSwitcher(
-          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : child,
-        ),
+        child: ElasticSwitcher(child: showsProgress ? spinner : child),
       ),
       (LoadingVariant.outlined, _) => OutlinedButton.icon(
         style: mergedStyle,
@@ -338,9 +335,7 @@ class LoadingButton extends HookWidget {
         autofocus: autofocus,
         clipBehavior: clipBehavior,
         statesController: statesController,
-        icon: ElasticSwitcher(
-          child: showsProgress ? _Spinner(buttonStyle: mergedStyle) : icon!,
-        ),
+        icon: ElasticSwitcher(child: showsProgress ? spinner : icon!),
         label: child,
       ),
     };
@@ -352,30 +347,5 @@ class LoadingButton extends HookWidget {
     if (effectiveController.lastError == null) return animated;
 
     return Tooltip(message: effectiveController.lastError, child: animated);
-  }
-}
-
-class _Spinner extends StatelessWidget {
-  const _Spinner({required this.buttonStyle});
-
-  final ButtonStyle? buttonStyle;
-
-  @override
-  Widget build(BuildContext context) {
-    final color =
-        buttonStyle?.foregroundColor?.resolve({WidgetState.disabled}) ??
-        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38);
-
-    final indicator = CircularProgressIndicator(
-      semanticsLabel: "Loading",
-      strokeWidth: 3,
-      valueColor: AlwaysStoppedAnimation(color),
-    );
-
-    // The button around the spinner publishes its icon size here.
-    return SizedBox.square(
-      dimension: IconTheme.of(context).size,
-      child: indicator,
-    );
   }
 }

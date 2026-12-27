@@ -274,12 +274,13 @@ void main() {
   });
 
   for (final variant in LoadingVariant.values) {
-    testWidgets("the ${variant.name} spinner is as large as the icon", (
+    testWidgets("the ${variant.name} spinner is as large as the text", (
       tester,
     ) async {
       for (final MapEntry(key: scale, value: size) in {
-        1.0: 18.0,
+        1.0: 14.0,
         2.0: 28.0,
+        // No larger than the icon it replaces.
         3.0: 28.0,
       }.entries) {
         for (final shape in LoadingButtonShape.values) {

@@ -82,7 +82,7 @@ class FloatingButton extends HookWidget {
             ),
             icon: ElasticSwitcher(
               child: controller.isLoading
-                  ? _Spinner(color: colors.onSurface)
+                  ? ButtonSpinner(color: colors.onSurface)
                   : icon,
             ),
             label: Text(label),
@@ -91,20 +91,4 @@ class FloatingButton extends HookWidget {
       ],
     );
   }
-}
-
-class _Spinner extends StatelessWidget {
-  const _Spinner({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: IconTheme.of(context).size ?? 24,
-    child: CircularProgressIndicator(
-      semanticsLabel: "In progress",
-      strokeWidth: 3,
-      valueColor: AlwaysStoppedAnimation(color),
-    ),
-  );
 }

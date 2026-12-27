@@ -4,7 +4,7 @@ import "package:typewriter_testkit/testing.dart";
 
 void main() {
   // The user hears it together with the label of the button.
-  Finder progress() => find.bySemanticsLabel(RegExp("In progress"));
+  Finder progress() => find.bySemanticsLabel(RegExp("Loading"));
 
   testWidgets("a running action shows progress until it finishes", (
     tester,
