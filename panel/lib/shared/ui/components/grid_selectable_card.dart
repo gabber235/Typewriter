@@ -102,52 +102,58 @@ class GridSelectableCard extends StatelessWidget {
 
     final backgroundColor = _backgroundColor();
 
-    final card = SurfaceContainer(
-      duration: animationDuration,
-      curve: animationCurve,
-      foreground: isSelected ? onBase : baseColor,
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: .circular(borderRadius),
-        border: .all(
-          width: 2,
-          color: isFocused ? baseColor : Colors.transparent,
+    final card = AnimatedScale(
+      scale: isHovered ? 1.05 : 1,
+      duration: Duration(milliseconds: isHovered ? 750 : 300),
+      curve: isHovered ? const ElasticOutCurve(0.4) : Curves.easeInOutQuad,
+      child: SurfaceContainer(
+        duration: animationDuration,
+        curve: animationCurve,
+        foreground: isSelected ? onBase : baseColor,
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: .circular(borderRadius),
+          border: .all(
+            width: 2,
+            color: isFocused ? baseColor : Colors.transparent,
+          ),
         ),
-      ),
-      padding: padding,
-      child: Builder(
-        builder: (context) => Column(
-          crossAxisAlignment: .start,
-          children: [
-            if (badgeLabel != null)
-              _Badge(
-                label: badgeLabel!,
-                isSelected: isSelected,
-                color: (badgeColor ?? baseColor).withValues(alpha: 0.90),
-                onColor: badgeOnColor ?? onBase,
-              ),
-            if (header != null) ...[
-              if (badgeLabel != null) const SizedBox(height: 6),
-              header!,
-            ],
-            Expanded(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Text(
-                  title,
-                  maxLines: 3,
-                  overflow: .ellipsis,
-                  style: titleStyle ?? Theme.of(context).textTheme.titleMedium,
+        padding: padding,
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: .start,
+            children: [
+              if (badgeLabel != null)
+                _Badge(
+                  label: badgeLabel!,
+                  isSelected: isSelected,
+                  color: (badgeColor ?? baseColor).withValues(alpha: 0.90),
+                  onColor: badgeOnColor ?? onBase,
+                ),
+              if (header != null) ...[
+                if (badgeLabel != null) const SizedBox(height: 6),
+                header!,
+              ],
+              Expanded(
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Text(
+                    title,
+                    maxLines: 3,
+                    overflow: .ellipsis,
+                    style:
+                        titleStyle ?? Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
               ),
-            ),
-            if (footer != null) ...[const SizedBox(height: 6), footer!],
-          ],
+              if (footer != null) ...[const SizedBox(height: 6), footer!],
+            ],
+          ),
         ),
       ),
-    ).animate(target: isHovered ? 1 : 0).hoverScale(isHovered);
+    );
 
     return PresentationInteractionScope(
       value: PresentationInteraction(

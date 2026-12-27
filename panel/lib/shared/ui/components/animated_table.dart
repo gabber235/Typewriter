@@ -145,25 +145,22 @@ class AnimatedTableState extends State<AnimatedTable>
         ? entry.removedBuilder!(context, entry.animation)
         : widget.rowBuilder(context, entry.index, entry.animation);
     return TableRow(
-      key: entry.outgoing ? ObjectKey(entry) : source.key ?? ObjectKey(entry),
+      key: ObjectKey(entry),
       decoration: source.decoration,
       children: source.children.map((child) {
         final content = child is TableCell ? child.child : child;
-        var transitioned = widget.transitionBuilder(
-          context,
-          entry.animation,
-          content,
+        // The same widgets around it while it leaves, so nothing in it starts
+        // over.
+        final transitioned = Gliding(
+          glide: glide,
+          child: ExcludeInteraction(
+            excluding: entry.outgoing,
+            child: widget.transitionBuilder(context, entry.animation, content),
+          ),
         );
-        if (entry.outgoing) {
-          transitioned = ExcludeSemantics(
-            child: ExcludeFocus(child: IgnorePointer(child: transitioned)),
-          );
-        }
         if (child is! TableCell) return transitioned;
         return TableCell(
-          key: entry.outgoing && child.key != null
-              ? ValueKey((entry, child.key))
-              : child.key,
+          key: child.key == null ? null : ValueKey((entry, child.key)),
           verticalAlignment: child.verticalAlignment,
           child: transitioned,
         );

@@ -35,7 +35,7 @@ Widget indexPageUseCase(BuildContext context) {
   return Story([
     signedIn(ada, others: belongsTo),
     if (organizations == "Loading")
-      backendOverNats
+      silentUserBackend
     else
       userBackend(
         joinRequests: storyUserJoinRequests(generator, switch (requests) {

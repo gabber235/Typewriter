@@ -453,16 +453,45 @@ class _SearchTreeGapRow extends ConsumerWidget {
         bottom: context.spacing.space1,
       ),
       child: loading
-          ? Semantics(
-              label: searchLoadingSemanticLabel,
-              child: ShimmerBox(radius: context.shapes.medium),
-            )
+          ? const Shimmer(label: "results", child: _ResultSample())
           : Material(
               color: Theme.of(context).colorScheme.surfaceContainerLowest,
               borderRadius: borderRadius,
             ),
     );
   }
+}
+
+/// A made up result, for the shapes of a [Shimmer].
+class _ResultSample extends StatelessWidget {
+  const _ResultSample();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: context.spacing.space3,
+    children: [
+      SizedBox(width: context.spacing.space1),
+      const Icones(MaterialSymbols.dns, size: 24),
+      Expanded(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Name of a result",
+              maxLines: 1,
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            Text(
+              "What it is and where it belongs",
+              maxLines: 1,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 class _SearchTreeResultRow extends HookConsumerWidget {

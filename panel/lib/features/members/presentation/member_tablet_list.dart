@@ -34,7 +34,7 @@ class MembersTabletList extends HookConsumerWidget {
         child: const StandIn(
           title: "No members yet",
           text: "Share a join code to invite someone.",
-          behind: ShimmerRows(row: memberShimmer),
+          behind: MembersSample(),
         ),
       );
     }
@@ -109,7 +109,7 @@ class MembersTabletList extends HookConsumerWidget {
     return IgnorePointer(
       key: ValueKey(member.userId),
       ignoring: ignorePointer,
-      child: ElasticTransition(
+      child: RowTransition(
         animation: animation,
         child: StaggerEntrance(
           child: Padding(

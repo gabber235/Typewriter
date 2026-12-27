@@ -14,7 +14,7 @@ extension AsyncValueExtension<T> on AsyncValue<T> {
   /// Renders data, loading, and error states using the panel's standard widgets.
   ///
   /// [loading] has the shape of what [builder] makes of the data, see
-  /// [ShimmerBox]. An [error] builder replaces how a failure shows. With
+  /// [Shimmer]. An [error] builder replaces how a failure shows. With
   /// [shrink] that failure takes no more room than its words need.
   Widget call({
     required String name,

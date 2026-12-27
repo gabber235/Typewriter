@@ -236,7 +236,7 @@ class Well extends HookWidget {
           ),
           // What stands in it keeps still. Text that moves less than a pixel
           // jitters.
-          child: child,
+          child: Bone.ground(radius: borderRadius.topLeft.x, child: child),
         ),
       ),
     );

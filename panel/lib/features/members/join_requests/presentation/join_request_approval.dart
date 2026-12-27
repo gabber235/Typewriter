@@ -57,13 +57,16 @@ class JoinRequestApproval extends StatelessWidget {
                 rolesAsync(
                   name: "Roles",
                   shrink: true,
-                  loading: Wrap(
-                    spacing: context.spacing.space2,
-                    children: const [
-                      ShimmerBox(width: 72, height: 32),
-                      ShimmerBox(width: 96, height: 32),
-                      ShimmerBox(width: 64, height: 32),
-                    ],
+                  loading: Shimmer(
+                    label: "roles",
+                    child: RoleMultiselectChips(
+                      availableRoles: [
+                        for (final role in const ["Admin", "Editor", "Writer"])
+                          sampleRole(role),
+                      ],
+                      selectedRoles: const [],
+                      onRolesChanged: (_) {},
+                    ),
                   ),
                   builder: (availableRoles) => RoleMultiselectChips(
                     availableRoles: availableRoles,

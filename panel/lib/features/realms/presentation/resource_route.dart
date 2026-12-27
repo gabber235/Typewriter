@@ -297,10 +297,13 @@ class _SurfaceState extends ConsumerWidget {
       AsyncValue(:final error?) => ErrorScreen(
         title: "This Realm cannot be edited right now",
         details: "$error",
-        behind: const ShimmerCards(),
+        behind: const ResourceSample(),
       ),
-      AsyncValue(hasValue: false) => const ShimmerFill(child: ShimmerCards()),
-      _ => StandIn(title: missing, behind: const ShimmerCards()),
+      AsyncValue(hasValue: false) => const Shimmer(
+        label: "this Realm",
+        child: ResourceSample(),
+      ),
+      _ => StandIn(title: missing, behind: const ResourceSample()),
     };
   }
 }

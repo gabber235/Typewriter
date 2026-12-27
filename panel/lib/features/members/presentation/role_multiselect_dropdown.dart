@@ -22,10 +22,8 @@ class RoleMultiselectDropdown extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rolesAsync = ref.watch(organizationRolesProvider);
-    return rolesAsync(
-      name: "Roles",
-      builder: (availableRoles) {
-        return MultiDropdown<skir.OrganizationRole>(
+    Widget dropdown(Iterable<skir.OrganizationRole> availableRoles) =>
+        MultiDropdown<skir.OrganizationRole>(
           semanticLabel: "Roles",
           look: FieldLook(hint: placeholder),
           choices: [
@@ -41,8 +39,10 @@ class RoleMultiselectDropdown extends ConsumerWidget {
           selected: selectedRoles,
           onChanged: onRolesChanged,
         );
-      },
-      loading: const ShimmerBox(height: 40),
+    return rolesAsync(
+      name: "Roles",
+      builder: dropdown,
+      loading: Shimmer(label: "roles", child: dropdown(selectedRoles)),
       error: (_, _) => const SizedBox.shrink(),
     );
   }

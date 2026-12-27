@@ -18,6 +18,12 @@ class OrganizationLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Shimmer.shapesOnly(context)) {
+      return Bone(
+        radius: borderRadius,
+        child: SizedBox.square(dimension: size),
+      );
+    }
     if (logoUrl == null) {
       return _buildPlaceholder(context);
     }

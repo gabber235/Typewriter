@@ -576,15 +576,19 @@ class Button extends HookWidget {
       onTap: available && idle ? run : null,
       child: face,
     );
+    // One without a face looks like its icon and words.
+    final shaped = strength == ButtonStrength.plain
+        ? spoken
+        : Bone(radius: size.radius, child: spoken);
     final target = usesTouch
         ? ConstrainedBox(
             constraints: const BoxConstraints(
               minWidth: _finger,
               minHeight: _finger,
             ),
-            child: Center(widthFactor: 1, heightFactor: 1, child: spoken),
+            child: Center(widthFactor: 1, heightFactor: 1, child: shaped),
           )
-        : spoken;
+        : shaped;
     final button = FocusableActionDetector(
       enabled: available,
       autofocus: autofocus,

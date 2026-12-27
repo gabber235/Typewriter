@@ -76,18 +76,22 @@ class SelectorPopup<T> extends StatelessWidget {
   );
 }
 
-/// Placeholder shown while selector choices load. The shimmer has no text,
-/// so assistive technology hears what is loading instead.
 class _SelectorLoading extends StatelessWidget {
   const _SelectorLoading({required this.name});
 
   final String name;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: "Loading $name",
-    child: const ShimmerBox(width: 120, height: _SelectorButton.height),
+  Widget build(BuildContext context) => Shimmer(
+    label: name,
+    child: _SelectorButton(
+      face: const SelectorFace(
+        label: "Some name",
+        icon: Icones(MaterialSymbols.dns),
+      ),
+      controller: null,
+      content: (_) => const SizedBox.shrink(),
+    ),
   );
 }
 

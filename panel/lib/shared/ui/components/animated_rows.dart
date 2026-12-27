@@ -29,6 +29,10 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
   /// Every row on screen, with leaving rows where they were.
   @protected
   final List<AnimatedRow<R>> rows = [];
+
+  /// Carries rows to their new place after [reorderItems].
+  @protected
+  late final RowGlide glide = RowGlide(vsync: this);
   bool _disposed = false;
 
   /// The number of rows the collection starts with.
@@ -103,6 +107,25 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
     });
   }
 
+  /// Puts the active rows in a new [order], in which each number is the index a
+  /// row has now, and lets them glide there. Rows that are leaving stay where
+  /// they are.
+  void reorderItems(
+    List<int> order, {
+    Duration duration = const Duration(milliseconds: 420),
+  }) {
+    final active = rows.where((row) => !row.outgoing).toList();
+    assert(order.length == active.length);
+    var next = 0;
+    setState(() {
+      for (final (place, row) in rows.indexed) {
+        if (!row.outgoing) rows[place] = active[order[next++]];
+      }
+      _reindexActiveRows();
+    });
+    glide.start(duration);
+  }
+
   int get _activeCount => rows.where((row) => !row.outgoing).length;
 
   int _visualIndexForInsertion(int index) {
@@ -129,6 +152,7 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
     for (final row in rows) {
       row.controller?.dispose();
     }
+    glide.dispose();
     super.dispose();
   }
 }
@@ -169,13 +193,170 @@ class SliverAnimatedRowsState extends State<SliverAnimatedRows>
 
   Widget _buildRow(BuildContext context, int visualIndex) {
     final row = rows[visualIndex];
-    return row.outgoing
-        ? row.removedBuilder!(context, row.animation)
-        : widget.itemBuilder(context, row.index, row.animation);
+    return Gliding(
+      key: ObjectKey(row),
+      glide: glide,
+      child: row.outgoing
+          ? row.removedBuilder!(context, row.animation)
+          : widget.itemBuilder(context, row.index, row.animation),
+    );
+  }
+
+  int? _placeOf(Key key) {
+    final place = rows.indexWhere((row) => ObjectKey(row) == key);
+    return place < 0 ? null : place;
   }
 
   @override
   Widget build(BuildContext context) => SliverList(
-    delegate: SliverChildBuilderDelegate(_buildRow, childCount: rows.length),
+    delegate: SliverChildBuilderDelegate(
+      _buildRow,
+      childCount: rows.length,
+      findChildIndexCallback: _placeOf,
+    ),
   );
+}
+
+/// Drives the rows of one collection from where they were to where they are.
+final class RowGlide extends ChangeNotifier {
+  RowGlide({required TickerProvider vsync})
+    : _controller = AnimationController(vsync: vsync, value: 1) {
+    _controller.addListener(notifyListeners);
+  }
+
+  final AnimationController _controller;
+
+  /// Counts the times rows were put in a new order.
+  int _round = 0;
+
+  double get _left => 1 - Curves.easeInOutCubic.transform(_controller.value);
+
+  void start(Duration duration) {
+    _round++;
+    _controller.duration = duration;
+    if (duration == Duration.zero) {
+      _controller.value = 1;
+    } else {
+      unawaited(_controller.forward(from: 0));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+}
+
+/// Paints [child] on its way from its last place among the rows to its new one.
+///
+/// Its layout is in the new place at once, so nothing around it waits.
+class Gliding extends SingleChildRenderObjectWidget {
+  const Gliding({required this.glide, required super.child, super.key});
+
+  final RowGlide glide;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGliding(glide);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderGliding).glide = glide;
+}
+
+class _RenderGliding extends RenderProxyBox {
+  _RenderGliding(this._glide) : _round = _glide._round;
+
+  RowGlide _glide;
+  RowGlide get glide => _glide;
+  set glide(RowGlide value) {
+    if (_glide == value) return;
+    if (attached) {
+      _glide.removeListener(markNeedsPaint);
+      value.addListener(markNeedsPaint);
+    }
+    _glide = value;
+    _round = value._round;
+    _from = 0;
+    markNeedsPaint();
+  }
+
+  int _round;
+
+  /// How far above or below its new place this round started.
+  double _from = 0;
+
+  /// Where it was painted last.
+  double? _seen;
+
+  double get _shift => _from * _glide._left;
+
+  /// Where the collection put the row, whatever is scrolled.
+  double? get _place {
+    for (RenderObject? node = this; node != null; node = node.parent) {
+      switch (node.parentData) {
+        case SliverMultiBoxAdaptorParentData(:final layoutOffset):
+          return layoutOffset;
+        case TableCellParentData(:final offset):
+          return offset.dy;
+      }
+    }
+    return null;
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _glide.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _glide.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final place = _place;
+    if (_round != _glide._round) {
+      _round = _glide._round;
+      final seen = _seen;
+      _from = seen == null || place == null ? 0 : seen - place;
+    }
+    if (place != null) _seen = place + _shift;
+    final at = offset + Offset(0, _shift);
+    // Two rows that pass each other cannot both be read. The one on its way
+    // down steps back.
+    final passing = _from < 0 ? sin(pi * _glide._left) : 0.0;
+    if (passing < 0.01) {
+      layer = null;
+      return super.paint(context, at);
+    }
+    layer = context.pushOpacity(
+      at,
+      (255 * (1 - 0.75 * passing)).round(),
+      super.paint,
+      oldLayer: layer as OpacityLayer?,
+    );
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => child != null;
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    super.applyPaintTransform(child, transform);
+    transform.translateByDouble(0, _shift, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: Offset(0, _shift),
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
 }

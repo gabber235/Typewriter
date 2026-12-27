@@ -133,9 +133,7 @@ class AnimatedSectionsStory extends HookWidget {
                                   child: StandIn(
                                     title: "No join requests",
                                     text: "Whoever asks to join shows up here.",
-                                    behind: ShimmerRows(
-                                      row: joinRequestShimmer,
-                                    ),
+                                    behind: JoinRequestsSample(),
                                   ),
                                 ),
                         ),
@@ -197,16 +195,12 @@ class _Request extends StatelessWidget {
                   ],
                 ),
               ),
-              Button.icon(
-                label: "Decline $name",
-                icon: const Icones(MaterialSymbols.close_rounded),
+              Button(
+                label: "Decline",
+                strength: ButtonStrength.plain,
                 onPressed: onAnswer,
               ),
-              Button.icon(
-                label: "Approve $name",
-                icon: const Icones(MaterialSymbols.check),
-                onPressed: onAnswer,
-              ),
+              Button(label: "Approve", onPressed: onAnswer),
             ],
           ),
         ),

@@ -12,14 +12,16 @@ class AuthPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return StandIn(
       title: "Your journey starts here",
-      behind: const ShimmerPanel(),
-      action: Button(
-        label: "Sign in",
-        strength: ButtonStrength.solid,
-        busyLabel: "Signing in",
-        size: ButtonSize.large,
-        onPressed: () => ref.read(authProvider.notifier).signIn(),
-      ),
+      behind: const PanelSample(),
+      actions: [
+        Button(
+          label: "Sign in",
+          strength: ButtonStrength.solid,
+          busyLabel: "Signing in",
+          size: ButtonSize.large,
+          onPressed: () => ref.read(authProvider.notifier).signIn(),
+        ),
+      ],
     );
   }
 }

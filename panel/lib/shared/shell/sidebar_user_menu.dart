@@ -127,7 +127,10 @@ class UserMenu extends HookConsumerWidget {
 
     return userInfoAsync(
       name: "user info",
-      loading: const ShimmerBox(width: 40, height: 40),
+      loading: const Shimmer(
+        label: "user info",
+        child: Bone(radius: 14, child: SizedBox.square(dimension: 28)),
+      ),
       // Nobody is signed in for a moment while the panel signs out.
       error: (_, _) => const SizedBox.shrink(),
       builder: (user) {

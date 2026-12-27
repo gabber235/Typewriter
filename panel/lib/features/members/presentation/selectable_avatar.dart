@@ -20,15 +20,20 @@ class SelectableAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CircleAvatar(
+    return Bone(
       radius: radius,
-      backgroundImage: isSelected ? null : NetworkImage(avatarUrl),
-      backgroundColor: isSelected
-          ? context.colors.success
-          : WellColors.of(context).fill,
-      child: isSelected
-          ? Icon(Icons.check, color: context.colors.onSuccess, size: radius)
-          : null,
+      child: CircleAvatar(
+        radius: radius,
+        backgroundImage: isSelected || Shimmer.shapesOnly(context)
+            ? null
+            : NetworkImage(avatarUrl),
+        backgroundColor: isSelected
+            ? context.colors.success
+            : WellColors.of(context).fill,
+        child: isSelected
+            ? Icon(Icons.check, color: context.colors.onSuccess, size: radius)
+            : null,
+      ),
     );
   }
 }

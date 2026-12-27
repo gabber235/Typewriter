@@ -111,16 +111,19 @@ class CheckMark extends HookWidget {
     );
     useListenable(Listenable.merge([filled.controller, dash.controller]));
     final fill = color ?? context.colors.brand;
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _CheckPainter(
-        filled: filled.value,
-        dash: dash.value,
-        touch: touch,
-        well: WellColors.of(context),
-        color: fill,
-        tick: tickColor ?? fill.readableOn(fill, contrast: 4.8),
-        ring: context.colors.focusRing,
+    return Bone(
+      radius: size * 0.3,
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _CheckPainter(
+          filled: filled.value,
+          dash: dash.value,
+          touch: touch,
+          well: WellColors.of(context),
+          color: fill,
+          tick: tickColor ?? fill.readableOn(fill, contrast: 4.8),
+          ring: context.colors.focusRing,
+        ),
       ),
     );
   }

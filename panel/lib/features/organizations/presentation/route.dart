@@ -142,25 +142,25 @@ class _IndexPageContent extends StatelessWidget {
 class _EntryLoading extends StatelessWidget {
   const _EntryLoading();
 
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: "Loading organizations",
-    container: true,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 480),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.space4,
-        children: [
-          ShimmerBox.line(
-            width: 240,
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          const ShimmerBox(height: 44),
-          const ShimmerRows(row: ShimmerListRow(), count: 4),
-        ],
+  static final _organizations = [
+    for (final (index, name) in const [
+      "Riverside",
+      "Night market",
+      "The old harbor",
+    ].indexed)
+      skir.Organization(
+        organizationId: skir.recordId("organization:sample_$index"),
+        name: name,
+        logoUrl: "",
       ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Shimmer(
+    label: "organizations",
+    child: _IndexPageContent(
+      organizations: _organizations,
+      joinRequests: const [],
     ),
   );
 }

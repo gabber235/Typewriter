@@ -97,10 +97,10 @@ class JoinCodesTable extends HookConsumerWidget {
         emptyBuilder: (context) => const StandIn(
           title: "No active join codes",
           text: "Generate one above and share it with whoever should join.",
-          behind: ShimmerRows(row: joinCodeShimmer),
+          behind: JoinCodesSample(),
         ),
         transitionBuilder: (context, animation, child) =>
-            ElasticTransition(animation: animation, child: child),
+            RowTransition(animation: animation, child: child),
         tableBuilder: (context, table) => Surface(
           color: Surface.colorOf(context),
           child: Container(

@@ -95,10 +95,10 @@ class MembersTable extends HookConsumerWidget {
         emptyBuilder: (context) => const StandIn(
           title: "No members yet",
           text: "Share a join code to invite someone.",
-          behind: ShimmerRows(row: memberShimmer),
+          behind: MembersSample(),
         ),
         transitionBuilder: (context, animation, child) {
-          return ElasticTransition(animation: animation, child: child);
+          return RowTransition(animation: animation, child: child);
         },
         tableBuilder: (context, table) => Surface(
           color: Surface.colorOf(context),

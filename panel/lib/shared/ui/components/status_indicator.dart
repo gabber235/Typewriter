@@ -168,18 +168,19 @@ class StatusMark extends HookWidget {
     final turns = useAnimationController(duration: const Duration(seconds: 1));
     useEffect(() {
       final turning = tone == StatusTone.working && !still;
-      // Something may stay busy for long, and a page full of it would never
-      // come to rest.
-      turning ? unawaited(turns.repeat(count: 3)) : turns.stop();
+      turning ? unawaited(turns.repeat()) : turns.stop();
       return null;
     }, [tone, still]);
-    return CustomPaint(
-      size: const Size.square(size),
-      painter: _StatusPainter(
-        from: from.value,
-        to: to.value,
-        arrives: arrives,
-        turns: turns,
+    return Bone(
+      radius: size / 2,
+      child: CustomPaint(
+        size: const Size.square(size),
+        painter: _StatusPainter(
+          from: from.value,
+          to: to.value,
+          arrives: arrives,
+          turns: turns,
+        ),
       ),
     );
   }

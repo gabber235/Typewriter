@@ -125,7 +125,12 @@ final class _InkPainter extends CustomPainter {
     final covered = words.getBoxesForSelection(
       TextSelection(baseOffset: from, extentOffset: text.text!.length),
     );
-    final paint = light.paint(ink, rest: 0.22, lit: 0.42);
+    final shader = light.over(Offset.zero & size, ink, rest: 0.22, lit: 0.42);
+    final paint = Paint()
+      ..shader = shader
+      ..color = ink.withValues(
+        alpha: (shader == null ? ink.a * 0.22 : 1) * light.presence,
+      );
     for (final box in covered) {
       final area = box.toRect().intersect(Offset.zero & size);
       if (area.isEmpty) continue;

@@ -52,7 +52,7 @@ class SearchCommandInfo extends HookConsumerWidget {
       switchInCurve: Curves.linear,
       switchOutCurve: Curves.linear,
       transitionBuilder: (child, animation) =>
-          ElasticTransition(animation: animation, child: child),
+          RowTransition(animation: animation, child: child),
       child: child,
     );
   }

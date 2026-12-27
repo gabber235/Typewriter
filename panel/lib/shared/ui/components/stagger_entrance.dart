@@ -119,6 +119,7 @@ class StaggerEntrance extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Shimmer.shapesOnly(context)) return child;
     final marker = context
         .dependOnInheritedWidgetOfExactType<_StaggerScopeMarker>();
     assert(
@@ -178,6 +179,7 @@ class SliverStaggerEntrance extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Shimmer.shapesOnly(context)) return sliver;
     final marker = context
         .dependOnInheritedWidgetOfExactType<_StaggerScopeMarker>();
     assert(

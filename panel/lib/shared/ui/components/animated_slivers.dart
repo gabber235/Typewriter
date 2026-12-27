@@ -65,7 +65,7 @@ class AnimatedSliverList<T> extends HookWidget {
       );
       return reduced
           ? child
-          : ElasticTransition(
+          : RowTransition(
               animation: animation,
               child: StaggerEntrance(child: child),
             );
@@ -74,12 +74,8 @@ class AnimatedSliverList<T> extends HookWidget {
     final collection = useSliverAnimatedList(
       items: items,
       identity: identity,
-      insertDuration: reduced
-          ? Duration.zero
-          : const Duration(milliseconds: 300),
-      removeDuration: reduced
-          ? Duration.zero
-          : const Duration(milliseconds: 180),
+      insertDuration: reduced ? Duration.zero : RowTransition.arrival,
+      removeDuration: reduced ? Duration.zero : RowTransition.departure,
       removedItemBuilder: (context, item, animation) =>
           row(context, item, animation, departing: true),
     );

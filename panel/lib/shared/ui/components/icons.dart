@@ -42,6 +42,14 @@ class Icones extends StatelessWidget {
     final color = this.color ?? IconTheme.of(context).color;
     final size = this.size ?? IconTheme.of(context).size;
 
+    if (Shimmer.shapesOnly(context)) {
+      final side = size ?? 24;
+      return Bone(
+        radius: side * 0.28,
+        child: SizedBox.square(dimension: side),
+      );
+    }
+
     final source = switch (_value) {
       IconifyIconValue(:final value) when value.isValidIconifyValue =>
         _IconifySource(value),

@@ -65,19 +65,22 @@ class ToggleChip extends StatelessWidget {
               // A chip is small, and so is its step.
               rise: 2.5,
             );
-            return CustomPaint(
-              painter: paint.base,
-              child: Transform.translate(
-                offset: Offset(0, paint.travel),
-                child: CustomPaint(
-                  painter: paint.face,
-                  child: Shine(
-                    active: onChanged != null,
-                    color: colors.light,
-                    borderRadius: const BorderRadius.all(
-                      Radius.circular(radius),
+            return Bone(
+              radius: radius,
+              child: CustomPaint(
+                painter: paint.base,
+                child: Transform.translate(
+                  offset: Offset(0, paint.travel),
+                  child: CustomPaint(
+                    painter: paint.face,
+                    child: Shine(
+                      active: onChanged != null,
+                      color: colors.light,
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(radius),
+                      ),
+                      child: _content(context, colors.content),
                     ),
-                    child: _content(context, colors.content),
                   ),
                 ),
               ),

@@ -69,7 +69,7 @@ class JoinRequestsList extends HookConsumerWidget {
         child: const StandIn(
           title: "No join requests",
           text: "Whoever asks to join shows up here.",
-          behind: ShimmerRows(row: joinRequestShimmer),
+          behind: JoinRequestsSample(),
         ),
       );
     }
@@ -184,7 +184,7 @@ class JoinRequestsList extends HookConsumerWidget {
     return ExcludeInteraction(
       key: ValueKey(request.requestId),
       excluding: deleting,
-      child: ElasticTransition(
+      child: RowTransition(
         animation: animation,
         child: StaggerEntrance(
           child: Padding(

@@ -115,16 +115,19 @@ class MembersTab extends HookConsumerWidget {
                     ),
             );
           },
-          loading: const SliverShimmerList(
-            label: "members",
-            row: memberShimmer,
+          loading: const SliverFillRemaining(
+            child: Shimmer(
+              label: "members",
+              fades: true,
+              child: MembersSample(),
+            ),
           ),
           error: (title, details) => SliverFillRemaining(
             hasScrollBody: false,
             child: ErrorScreen(
               title: title,
               details: details,
-              behind: const ShimmerRows(row: memberShimmer),
+              behind: const MembersSample(),
             ),
           ),
         ),
@@ -133,10 +136,56 @@ class MembersTab extends HookConsumerWidget {
   }
 }
 
-/// What a member looks like before it is there.
-const memberShimmer = ShimmerListRow(
-  trailing: [
-    ShimmerBox(width: 88, height: 24),
-    ShimmerBox(width: 64, height: 24),
-  ],
+/// Made up members, for the shapes of [Shimmer] and [Ghost].
+class MembersSample extends HookWidget {
+  const MembersSample({super.key});
+
+  static final _members = [
+    for (final (index, (name, roles)) in const [
+      ("Eleanor Whitfield", ["Admin", "Editor"]),
+      ("Tom Reyes", ["Writer"]),
+      ("Priya Raman", ["Editor", "Moderator"]),
+      ("Lucas van Dijk", ["Writer"]),
+      ("Mia Chen", ["Guest"]),
+      ("Oliver Santos", ["Writer", "Moderator"]),
+      ("Hana Sato", ["Guest"]),
+      ("Benjamin Clarke", ["Editor"]),
+    ].indexed)
+      skir.OrganizationMember(
+        userId: skir.recordId("user:sample_$index"),
+        name: name,
+        email: "${name.replaceAll(" ", ".")}@example.com".toLowerCase(),
+        avatarUrl: null,
+        roles: [for (final role in roles) sampleRole(role)],
+        joinedAt: DateTime.utc(2026),
+      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedIds = useState<Set<skir.RecordId>>({});
+    return SampleSliver(
+      sliver: context.isDesktop
+          ? MembersTable(
+              members: _members,
+              selectedIds: selectedIds,
+              onRemoveSelection: () {},
+            )
+          : MembersTabletList(
+              members: _members,
+              selectedIds: selectedIds,
+              onRemoveSelection: () {},
+            ),
+    );
+  }
+}
+
+/// A made up role, for the shapes of [Shimmer] and [Ghost].
+skir.OrganizationRole sampleRole(String name) => skir.OrganizationRole(
+  roleId: skir.recordId("organization_role:sample_${name.toLowerCase()}"),
+  name: name,
+  color: skir.Color.defaultInstance,
+  defaultRole: false,
+  assignable: true,
+  deletable: false,
 );

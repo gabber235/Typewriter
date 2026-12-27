@@ -31,7 +31,7 @@ class ServicesGraph extends ConsumerWidget {
       return const StandIn(
         title: "No services connected",
         text: "Start a Typewriter service and enter its registration token above.",
-        behind: ShimmerCards(),
+        behind: ServicesSample(),
       );
     }
     final data = const ServicesPackedLayout().layout(
@@ -271,29 +271,94 @@ class _ServiceGraphNode extends HookWidget {
           color: Surface.colorOf(context),
           child: Opacity(
             opacity: item.available || isSelected ? 1 : 0.58,
-            child: GridSelectableCard(
-              title: item.title,
-              baseColor: item.color,
-              onBaseColor: item.color.on(context),
-              badgeOnColor: item.color.on(context),
+            child: _ServiceCard(
+              item: item,
               isSelected: isSelected,
               isFocused: isFocused,
               isHovered: isHovered,
-              badgeLabel: item.badge,
-              header: Icon(item.icon, size: 30),
-              footer: StatusIndicator(
-                label: item.status,
-                tone: item.tone,
-                ink: isSelected ? item.color.on(context) : null,
-              ),
-              width: _nodeWidth * servicesGraphCellSize,
-              height: _nodeHeight * servicesGraphCellSize,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Made up services, for the shapes of [Shimmer] and [Ghost].
+class ServicesSample extends StatelessWidget {
+  const ServicesSample({super.key});
+
+  static const _services = [
+    ("Paper host", "Survival", "Online"),
+    ("Realm", "Main realm", "Active"),
+    ("Engine", "Paper 26.1", "Active"),
+    ("Standalone host", "Backup machine", "Offline"),
+    ("Paper host", "Creative", "Online"),
+    ("Engine", "Paper 26.1", "Starting"),
+    ("Paper host", "Lobby", "Online"),
+    ("Realm", "Test realm", "Active"),
+  ];
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    primary: false,
+    physics: const NeverScrollableScrollPhysics(),
+    padding: EdgeInsets.all(context.spacing.space6),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      spacing: servicesGraphCellSize,
+      runSpacing: servicesGraphCellSize,
+      children: [
+        for (final (badge, title, status) in _services)
+          _ServiceCard(
+            item: _ServiceGraphItem(
+              selectableId: ServiceIdentifier(skir.recordId("service:sample")),
+              title: title,
+              badge: badge,
+              status: status,
+              tone: StatusTone.active,
+              color: standaloneServiceColor,
+              icon: Icons.cloud_outlined,
+              available: true,
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _ServiceCard extends StatelessWidget {
+  const _ServiceCard({
+    required this.item,
+    this.isSelected = false,
+    this.isFocused = false,
+    this.isHovered = false,
+  });
+
+  final _ServiceGraphItem item;
+  final bool isSelected;
+  final bool isFocused;
+  final bool isHovered;
+
+  @override
+  Widget build(BuildContext context) => GridSelectableCard(
+    title: item.title,
+    baseColor: item.color,
+    onBaseColor: item.color.on(context),
+    badgeOnColor: item.color.on(context),
+    isSelected: isSelected,
+    isFocused: isFocused,
+    isHovered: isHovered,
+    badgeLabel: item.badge,
+    header: Icon(item.icon, size: 30),
+    footer: StatusIndicator(
+      label: item.status,
+      tone: item.tone,
+      ink: isSelected ? item.color.on(context) : null,
+    ),
+    width: _nodeWidth * servicesGraphCellSize,
+    height: _nodeHeight * servicesGraphCellSize,
+  );
 }
 
 class _ServicesGraphProjection {

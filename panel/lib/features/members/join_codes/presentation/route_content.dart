@@ -100,7 +100,14 @@ class JoinCodesTab extends HookConsumerWidget {
                       onOptionsChanged: (options) =>
                           joinCodeOptions.value = options,
                     ),
-                    loading: () => const ShimmerBox(width: 160, height: 20),
+                    loading: () => Shimmer(
+                      label: "options",
+                      child: JoinCodeSettings(
+                        initialOptions: joinCodeOptions.value,
+                        availableRoles: const [],
+                        onOptionsChanged: (_) {},
+                      ),
+                    ),
                     error: (error, stack) => const Admonition.danger(
                       child: Text("The advanced options did not load"),
                     ),
@@ -159,16 +166,19 @@ class JoinCodesTab extends HookConsumerWidget {
                     ),
             );
           },
-          loading: const SliverShimmerList(
-            label: "join codes",
-            row: joinCodeShimmer,
+          loading: const SliverFillRemaining(
+            child: Shimmer(
+              label: "join codes",
+              fades: true,
+              child: JoinCodesSample(),
+            ),
           ),
           error: (title, details) => SliverFillRemaining(
             hasScrollBody: false,
             child: ErrorScreen(
               title: title,
               details: details,
-              behind: const ShimmerRows(row: joinCodeShimmer),
+              behind: const JoinCodesSample(),
             ),
           ),
         ),
@@ -177,11 +187,47 @@ class JoinCodesTab extends HookConsumerWidget {
   }
 }
 
-/// What a join code looks like before it is there.
-const joinCodeShimmer = ShimmerListRow(
-  leading: ShimmerBox(width: 24, height: 24),
-  trailing: [
-    ShimmerBox(width: 76, height: 24),
-    ShimmerBox(width: 64, height: 24),
-  ],
-);
+/// Made up join codes, for the shapes of [Shimmer] and [Ghost].
+class JoinCodesSample extends HookWidget {
+  const JoinCodesSample({super.key});
+
+  static List<skir.JoinCode> _codes() {
+    final now = clock.now().toUtc();
+    return [
+      for (final (index, (code, hours)) in const [
+        ("KQ7P2MXWVN", 20),
+        ("H3RT9BZC", null),
+        ("W8LNDG4JYEKQ", 3),
+        ("P5XVM2SA", 90),
+        ("C9QKHTRW7B", null),
+        ("J4ZNYPLD", 46),
+      ].indexed)
+        skir.JoinCode(
+          code: skir.recordId("join_code:$code"),
+          createdAt: now,
+          expiresAt: hours == null ? null : now.add(Duration(hours: hours)),
+          singleUse: index.isEven,
+          autoAccept: skir.JoinCode_AutoAccept(roleIds: const []),
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final codes = useMemoized(_codes);
+    final selectedCodes = useState<Set<skir.RecordId>>({});
+    return SampleSliver(
+      sliver: context.isDesktop
+          ? JoinCodesTable(
+              codes: codes,
+              selectedCodes: selectedCodes,
+              onRevokeSelection: () {},
+            )
+          : JoinCodesCardList(
+              codes: codes,
+              selectedCodes: selectedCodes,
+              onRevokeSelection: () {},
+            ),
+    );
+  }
+}

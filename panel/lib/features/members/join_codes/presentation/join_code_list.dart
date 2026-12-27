@@ -35,7 +35,7 @@ class JoinCodesCardList extends HookConsumerWidget {
         child: StandIn(
           title: "No active join codes",
           text: "Generate one above and share it with whoever should join.",
-          behind: ShimmerRows(row: joinCodeShimmer),
+          behind: JoinCodesSample(),
         ),
       );
     }
@@ -95,7 +95,7 @@ class JoinCodesCardList extends HookConsumerWidget {
   }) => ExcludeInteraction(
     key: ValueKey(code.code),
     excluding: deleting,
-    child: ElasticTransition(
+    child: RowTransition(
       animation: animation,
       child: StaggerEntrance(
         child: Padding(

@@ -40,10 +40,16 @@ class ServicesPage extends ConsumerWidget {
             Expanded(
               child: servicesAsync(
                 name: "Services",
-                loading: const _ServicesLoading(),
+                loading: const Shimmer(
+                  label: "services",
+                  child: ServicesSample(),
+                ),
                 builder: (services) => topologyAsync(
                   name: "Runtime topology",
-                  loading: const _ServicesLoading(),
+                  loading: const Shimmer(
+                    label: "services",
+                    child: ServicesSample(),
+                  ),
                   builder: (topology) =>
                       ServicesGraph(services: services, topology: topology),
                 ),
@@ -54,15 +60,4 @@ class ServicesPage extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _ServicesLoading extends StatelessWidget {
-  const _ServicesLoading();
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: "Loading services",
-    container: true,
-    child: const ShimmerFill(child: ShimmerCards()),
-  );
 }

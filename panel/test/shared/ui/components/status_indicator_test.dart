@@ -73,7 +73,18 @@ void main() {
       tone.value = next;
       await tester.pump();
       expect(tester.hasRunningAnimations, isTrue, reason: next.name);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
     }
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets("a mark that works keeps turning", (tester) async {
+    await tester.showComponent(const SizedBox.shrink());
+    await tester.showComponent(
+      const StatusIndicator(tone: StatusTone.working, label: "Starting"),
+      settle: false,
+    );
+    await tester.pump(const Duration(seconds: 30));
+    expect(tester.hasRunningAnimations, isTrue);
   });
 }

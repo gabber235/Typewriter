@@ -24,7 +24,7 @@ Widget errorScreenUseCase(BuildContext context) => Story(
         details: context.knobs.boolean(label: "Details", initialValue: true)
             ? _message
             : null,
-        behind: const ShimmerPanel(),
+        behind: const PanelSample(),
         action: Button(
           label: "Retry",
           strength: ButtonStrength.solid,
