@@ -1,327 +1,265 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Creates the theme derived gradient used by [Shimmer].
+/// Stands where something is still loading, in the shape it will have.
 ///
-/// Explicit colors override the corresponding theme colors. The gradient is
-/// translated by [ShimmerState] while at least one descendant is registered.
-LinearGradient createShimmerGradient(
-  BuildContext context, {
-  Color? baseColor,
-  Color? highlightColor,
-}) {
-  baseColor ??= Color.alphaBlend(
-    WellColors.of(context).fill,
-    Theme.of(context).scaffoldBackgroundColor,
-  );
-  highlightColor ??= Theme.of(context).colorScheme.surfaceContainerLowest;
+/// One light runs over the whole window, so every box on it is lit by the same
+/// one, wherever it stands. The first moment shows nothing, since most things
+/// load faster than anyone can look. Without a ticker or with reduced motion
+/// the box stays still, which [Ghost] uses to show what is not there.
+class ShimmerBox extends HookWidget {
+  const ShimmerBox({this.width, this.height, this.radius, super.key})
+    : _line = false,
+      style = null;
 
-  return LinearGradient(
-    colors: [baseColor, highlightColor, baseColor],
-    stops: const [0.1, 0.3, 0.4],
-    begin: const Alignment(-1.0, -0.3),
-    end: const Alignment(1.0, 0.3),
-    tileMode: TileMode.clamp,
-  );
-}
+  const ShimmerBox.circle(double size, {super.key})
+    : width = size,
+      height = size,
+      radius = size / 2,
+      _line = false,
+      style = null;
 
-class _SlidingGradientTransform extends GradientTransform {
-  const _SlidingGradientTransform({required this.slidePercent});
+  /// A line of text in [style], as high as the text that takes its place.
+  const ShimmerBox.line({this.width, this.style, super.key})
+    : height = null,
+      radius = null,
+      _line = true;
 
-  final double slidePercent;
+  final double? width;
+  final double? height;
 
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
-    return Matrix4.translationValues(bounds.width * slidePercent, 0.0, 0.0);
-  }
-}
-
-/// Owns one shimmer timeline shared by registered loading descendants.
-///
-/// Wrap a loading region with this widget, then use [ShimmerLoading] for each
-/// placeholder that should move with the same gradient. The animation stops
-/// when no loading descendant remains registered, and never runs while the
-/// user asked the platform to reduce motion.
-class Shimmer extends StatefulWidget {
-  const Shimmer({super.key, this.linearGradient, this.child});
-
-  /// Finds the nearest shimmer owner without creating a dependency.
-  static ShimmerState? of(BuildContext context) {
-    return context.findAncestorStateOfType<ShimmerState>();
-  }
-
-  /// Gradient to translate. When absent, [createShimmerGradient] is used.
-  final LinearGradient? linearGradient;
-
-  /// Loading subtree whose descendants may register with this shimmer.
-  final Widget? child;
-
-  @override
-  ShimmerState createState() => ShimmerState();
-}
-
-/// State and geometry registry for a [Shimmer] owner.
-///
-/// Registered descendants contribute their bounds so separate placeholders
-/// share one coordinate space. The state also owns the animation controller
-/// and disposes it with the widget.
-class ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
-  late AnimationController _shimmerController;
-  int _listenerCount = 0;
-  bool _reducedMotion = false;
-  final Map<Object, Rect> _childBounds = {};
-
-  @override
-  void initState() {
-    super.initState();
-
-    _shimmerController = AnimationController.unbounded(vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _shimmerController.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _reducedMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    _syncAnimation();
-  }
-
-  void _addListener() {
-    _listenerCount++;
-    _syncAnimation();
-  }
-
-  void _removeListener() {
-    _listenerCount--;
-    _syncAnimation();
-  }
-
-  /// Moves the gradient while a placeholder is registered, unless the user
-  /// asked for reduced motion; then the placeholders stay still.
-  void _syncAnimation() {
-    if (_listenerCount > 0 && !_reducedMotion) {
-      if (!_shimmerController.isAnimating) {
-        _shimmerController.repeat(min: -0.5, max: 1.5, period: 1000.ms);
-      }
-    } else {
-      _shimmerController.stop();
-    }
-  }
-
-  /// Current gradient, translated to the shared animation position.
-  LinearGradient get gradient {
-    final baseGradient =
-        widget.linearGradient ?? createShimmerGradient(context);
-    return LinearGradient(
-      colors: baseGradient.colors,
-      stops: baseGradient.stops,
-      begin: baseGradient.begin,
-      end: baseGradient.end,
-      transform: _SlidingGradientTransform(
-        slidePercent: _shimmerController.value,
-      ),
-    );
-  }
-
-  void _registerChild(Object key, Rect bounds) {
-    _childBounds[key] = bounds;
-  }
-
-  void _unregisterChild(Object key) {
-    _childBounds.remove(key);
-  }
-
-  Rect? get _computedBounds {
-    if (_childBounds.isEmpty) return null;
-
-    var left = double.infinity;
-    var top = double.infinity;
-    var right = double.negativeInfinity;
-    var bottom = double.negativeInfinity;
-
-    for (final rect in _childBounds.values) {
-      left = rect.left < left ? rect.left : left;
-      top = rect.top < top ? rect.top : top;
-      right = rect.right > right ? rect.right : right;
-      bottom = rect.bottom > bottom ? rect.bottom : bottom;
-    }
-
-    return Rect.fromLTRB(left, top, right, bottom);
-  }
-
-  /// Bounds covering all registered descendants, or the owner size.
-  Size get effectiveSize {
-    final computedBounds = _computedBounds;
-    if (computedBounds != null) {
-      return computedBounds.size;
-    }
-    return size;
-  }
-
-  /// Top left of the shared descendant bounds, or zero without registrations.
-  Offset get effectiveOffset {
-    final computedBounds = _computedBounds;
-    if (computedBounds != null) {
-      return computedBounds.topLeft;
-    }
-    return Offset.zero;
-  }
-
-  /// Whether the owner render object has completed layout.
-  bool get isSized =>
-      (context.findRenderObject() as RenderBox?)?.hasSize ?? false;
-
-  /// The laid out size of the owner render object.
-  Size get size => (context.findRenderObject()! as RenderBox).size;
-
-  /// Converts [descendant]'s local [offset] into shimmer coordinates.
-  Offset getDescendantOffset({
-    required RenderBox? descendant,
-    Offset offset = Offset.zero,
-  }) {
-    if (descendant == null) return offset;
-    final shimmerBox = context.findRenderObject() as RenderBox?;
-    return descendant.localToGlobal(offset, ancestor: shimmerBox);
-  }
-
-  /// Notifies consumers whenever the shared shimmer position changes.
-  Listenable get shimmerChanges => _shimmerController;
+  /// How round its corners are, or null for those of a control.
+  final double? radius;
+  final TextStyle? style;
+  final bool _line;
 
   @override
   Widget build(BuildContext context) {
-    return widget.child ?? const SizedBox();
+    final light = useShimmer();
+    final ink = Surface.foregroundOf(context);
+    var high = height;
+    var inset = 0.0;
+    if (_line) {
+      final style = this.style ?? DefaultTextStyle.of(context).style;
+      final letters = MediaQuery.textScalerOf(context)
+          .scale(style.fontSize ?? 14);
+      high = letters * (style.height ?? 1.3);
+      inset = (high - letters * 0.72) / 2;
+    }
+    return ExcludeSemantics(
+      child: CustomPaint(
+        painter: _ShimmerPainter(
+          light: light,
+          ink: ink,
+          radius: radius ?? context.shapes.small,
+          inset: inset,
+        ),
+        child: SizedBox(width: width, height: high),
+      ),
+    );
   }
 }
 
-/// Applies the nearest [Shimmer] gradient to [child].
-///
-/// The child should contain shapes with solid colors that will be
-/// replaced by the shimmer gradient. Without a laid out [Shimmer] ancestor,
-/// this renders an empty placeholder. The registered owner is captured at
-/// mount and must remain stable for the loading widget's lifetime.
-class ShimmerLoading extends HookWidget {
-  const ShimmerLoading({required this.child, super.key});
+/// Follows the light that runs over everything that is busy.
+ShimmerLight useShimmer({bool active = true}) {
+  final context = useContext();
+  final still = !active || MediaQuery.disableAnimationsOf(context);
+  final window = MediaQuery.sizeOf(context).width;
+  final vsync = useSingleTickerProvider();
+  final light = useMemoized(() => ShimmerLight._(context), [context])
+    .._window = window;
+  useEffect(() => light.dispose, [light]);
+  useEffect(() {
+    if (still) {
+      light._rest();
+      return null;
+    }
+    // The time of the frame, and not of this ticker, keeps all of them equal.
+    final ticker = vsync.createTicker(
+      (_) => light._moveTo(SchedulerBinding.instance.currentFrameTimeStamp),
+    )..start();
+    return ticker.dispose;
+  }, [still, light]);
+  return light;
+}
 
-  /// Placeholder subtree whose solid colors receive the animated gradient.
+/// Where the light that runs over the window is now.
+final class ShimmerLight extends ChangeNotifier {
+  ShimmerLight._(this._context);
+
+  final BuildContext _context;
+  double _window = 0;
+  Duration? _since;
+  Duration? _now;
+
+  static const _round = Duration(milliseconds: 1900);
+  static const _quiet = Duration(milliseconds: 120);
+  static const _arrival = Duration(milliseconds: 260);
+  static const _reach = 260.0;
+
+  void _moveTo(Duration time) {
+    _since ??= time;
+    _now = time;
+    notifyListeners();
+  }
+
+  void _rest() {
+    _since = null;
+    _now = null;
+  }
+
+  /// How much of what is busy shows already.
+  double get presence => switch ((_since, _now)) {
+    (final since?, final now?) => clampDouble(
+      (now - since - _quiet).inMicroseconds / _arrival.inMicroseconds,
+      0,
+      1,
+    ),
+    _ => 1,
+  };
+
+  /// Paint in [ink] that is as strong as [rest] and gets as strong as [lit]
+  /// where the light is.
+  Paint paint(Color ink, {double rest = 0.07, double lit = 0.17}) {
+    Color strong(double strength) =>
+        ink.withValues(alpha: ink.a * strength * presence);
+    final paint = Paint()..color = strong(rest);
+    final now = _now;
+    final box = _context.findRenderObject();
+    if (now == null || box is! RenderBox || !box.attached) return paint;
+    final round =
+        now.inMicroseconds.remainder(_round.inMicroseconds) /
+        _round.inMicroseconds;
+    final middle =
+        lerpDouble(
+          -_reach,
+          _window + _reach * 2,
+          Curves.easeInOutSine.transform(round),
+        )! -
+        box.localToGlobal(Offset.zero).dx;
+    final top = -box.localToGlobal(Offset.zero).dy;
+    return paint
+      // Its strength would dim the light a second time.
+      ..color = ink.withValues(alpha: 1)
+      ..shader =
+          LinearGradient(
+            colors: [strong(rest), strong(lit), strong(rest)],
+            transform: const GradientRotation(0.35),
+          ).createShader(
+            Rect.fromLTRB(middle - _reach, top, middle + _reach, top + _reach),
+          );
+  }
+}
+
+final class _ShimmerPainter extends CustomPainter {
+  _ShimmerPainter({
+    required this.light,
+    required this.ink,
+    required this.radius,
+    required this.inset,
+  }) : super(repaint: light);
+
+  final ShimmerLight light;
+  final Color ink;
+  final double radius;
+  final double inset;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromLTRB(0, inset, size.width, size.height - inset),
+      Radius.circular(radius),
+    ),
+    light.paint(ink),
+  );
+
+  @override
+  bool shouldRepaint(_ShimmerPainter old) =>
+      old.light != light ||
+      old.ink != ink ||
+      old.radius != radius ||
+      old.inset != inset;
+}
+
+/// [count] times the same [row], each fainter than the one before, since nobody
+/// knows yet how many there are.
+class ShimmerRows extends StatelessWidget {
+  const ShimmerRows({
+    required this.row,
+    this.count = 6,
+    this.gap = 0,
+    super.key,
+  });
+
+  final Widget row;
+  final int count;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: gap,
+    children: [
+      for (var index = 0; index < count; index++)
+        Opacity(opacity: 1 - index / count, child: row),
+    ],
+  );
+}
+
+/// Fills its place with [child] from the top, and cuts off what does not fit.
+class ShimmerFill extends StatelessWidget {
+  const ShimmerFill({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: OverflowBox(
+      alignment: Alignment.topCenter,
+      maxHeight: double.infinity,
+      child: child,
+    ),
+  );
+}
+
+/// Shows the shapes of [child] without their light: what could be here, but is
+/// not. It fades out towards the bottom, and around the words in its middle.
+class Ghost extends StatelessWidget {
+  const Ghost({required this.child, super.key});
+
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final shimmerChanges = useState<Listenable?>(null);
-    final childKey = useMemoized(Object.new, []);
-
-    useEffect(() {
-      final shimmer = Shimmer.of(context);
-      if (shimmer != null) {
-        shimmer._addListener();
-        shimmerChanges.value = shimmer.shimmerChanges;
-        return shimmer._removeListener;
-      }
-      return null;
-    }, []);
-
-    useEffect(() {
-      final shimmer = Shimmer.of(context);
-      if (shimmer != null) {
-        return () => shimmer._unregisterChild(childKey);
-      }
-      return null;
-    }, [childKey]);
-
-    useListenable(shimmerChanges.value);
-
-    final shimmer = Shimmer.of(context);
-    if (shimmer == null || !shimmer.isSized) {
-      return const SizedBox();
-    }
-
-    final renderBox = context.findRenderObject() as RenderBox?;
-    final offsetWithinShimmer = shimmer.getDescendantOffset(
-      descendant: renderBox,
-    );
-
-    if (renderBox != null && renderBox.hasSize) {
-      final childBounds = Rect.fromLTWH(
-        offsetWithinShimmer.dx,
-        offsetWithinShimmer.dy,
-        renderBox.size.width,
-        renderBox.size.height,
-      );
-      shimmer._registerChild(childKey, childBounds);
-    }
-
-    final effectiveSize = shimmer.effectiveSize;
-    final effectiveOffset = shimmer.effectiveOffset;
-    final gradient = shimmer.gradient;
-    return ShaderMask(
-      blendMode: BlendMode.srcATop,
-      shaderCallback: (bounds) {
-        return gradient.createShader(
-          Rect.fromLTWH(
-            -offsetWithinShimmer.dx + effectiveOffset.dx,
-            -offsetWithinShimmer.dy + effectiveOffset.dy,
-            effectiveSize.width,
-            effectiveSize.height,
+    final solid = context.colors.contentPrimary.withValues(alpha: 1);
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: TickerMode(
+          enabled: false,
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [solid, solid.withValues(alpha: 0)],
+              stops: const [0, 0.75],
+            ).createShader(bounds),
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (bounds) {
+                final middle = Rect.fromCenter(
+                  center: bounds.center,
+                  width: 640,
+                  height: 640,
+                );
+                return RadialGradient(
+                  colors: [solid.withValues(alpha: 0), solid],
+                  stops: const [0.55, 1],
+                ).createShader(middle);
+              },
+              child: ShimmerFill(child: child),
+            ),
           ),
-        );
-      },
-      child: child,
-    );
-  }
-}
-
-/// A shaped loading placeholder that requires a [Shimmer] ancestor.
-class ShimmerBox extends HookWidget {
-  const ShimmerBox({
-    super.key,
-    this.width,
-    this.height,
-    this.shape,
-    this.color,
-  });
-
-  /// Creates a rectangular shimmer box with optional border radius.
-  ShimmerBox.rectangle({
-    super.key,
-    this.width,
-    this.height,
-    BorderRadius? borderRadius,
-    this.color,
-  }) : shape = RoundedRectangleBorder(
-         borderRadius: borderRadius ?? BorderRadius.circular(8),
-       );
-
-  /// Creates a circular shimmer box.
-  const ShimmerBox.circle({super.key, this.width, this.height, this.color})
-    : shape = const CircleBorder();
-
-  /// Creates a stadium shaped shimmer box.
-  const ShimmerBox.stadium({super.key, this.width, this.height, this.color})
-    : shape = const StadiumBorder();
-
-  final double? width;
-  final double? height;
-  final ShapeBorder? shape;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    final baseColor = color ?? theme.colorScheme.surfaceContainerLowest;
-
-    return ShimmerLoading(
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: Material(
-          color: baseColor,
-          shape: shape ?? const RoundedRectangleBorder(),
-          child: Surface(color: baseColor, child: const SizedBox()),
         ),
       ),
     );

@@ -32,12 +32,7 @@ void main() {
     );
 
     expect(panel.shows("No active join codes"), isFalse);
-    expect(
-      panel.shows(
-        "Something went wrong, please report this to the Typewriter discord.",
-      ),
-      isTrue,
-    );
+    expect(panel.shows("Join Codes did not load"), isTrue);
   });
 
   testWidgets("declining a join request in the story removes it", (

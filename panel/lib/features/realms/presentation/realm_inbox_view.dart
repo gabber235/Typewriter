@@ -109,7 +109,7 @@ class RealmInboxView extends StatelessWidget {
   }) => Padding(
     key: ValueKey(id),
     padding: EdgeInsets.symmetric(vertical: context.spacing.space8),
-    child: EmptyState(title: title, description: ""),
+    child: StandIn(title: title),
   );
 
   Widget _publication(BuildContext context) => switch (state.publication) {

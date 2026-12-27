@@ -127,8 +127,9 @@ class UserMenu extends HookConsumerWidget {
 
     return userInfoAsync(
       name: "user info",
-      // The menu sits in the sidebar column, where only the small error fits.
-      shrink: true,
+      loading: const ShimmerBox(width: 40, height: 40),
+      // Nobody is signed in for a moment while the panel signs out.
+      error: (_, _) => const SizedBox.shrink(),
       builder: (user) {
         final name = user.name ?? user.username ?? user.sub;
         final avatarUrl = user.avatarUrl ?? "$userIconUrl&seed=${user.sub}";

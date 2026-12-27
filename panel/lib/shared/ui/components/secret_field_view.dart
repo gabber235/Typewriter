@@ -65,40 +65,13 @@ class _SecretFieldContent extends StatelessWidget {
           reacts: false,
           child: Padding(
             padding: EdgeInsets.all(context.spacing.space4),
-            child: _buildSecretDisplay(context),
+            child: _SecretDisplay(state: state, prefix: prefix),
           ),
         ),
         SizedBox(height: context.spacing.space3),
         _buildActions(context),
       ],
     );
-  }
-
-  Widget _buildSecretDisplay(BuildContext context) {
-    final hasPrefix = prefix != null;
-
-    return switch (state) {
-      SecretFieldIdle() => _ConcealedDisplay(
-        prefix: prefix,
-        hasPrefix: hasPrefix,
-      ),
-      SecretFieldLoading() => _TypewriterLoadingDisplay(
-        prefix: prefix,
-        hasPrefix: hasPrefix,
-      ),
-      SecretFieldRevealed(:final value) => _RevealedDisplay(
-        prefix: prefix,
-        value: value,
-      ),
-      SecretFieldExpired(:final value) => _ExpiredDisplay(
-        prefix: prefix,
-        value: value,
-      ),
-      SecretFieldError() => _ConcealedDisplay(
-        prefix: prefix,
-        hasPrefix: hasPrefix,
-      ),
-    };
   }
 
   Widget _buildActions(BuildContext context) {

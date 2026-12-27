@@ -185,25 +185,25 @@ final class _ConnectionFailure extends StatelessWidget {
       NatsFailureKind.authentication ||
       NatsFailureKind.permission => const ErrorScreen(
         title: "Access denied",
-        message: "Your session could not be authorized. Sign out, then sign in again.",
-        child: SignOutButton(),
+        text: "Your session could not be authorized. Sign out, then sign in again.",
+        action: SignOutButton(),
       ),
       NatsFailureKind.protocol => ErrorScreen(
         title: "Connection incompatible",
-        message: "The panel could not complete the NATS protocol handshake. Retry, then report the problem if it continues.",
-        child: _RetryNatsButton(),
+        text: "The panel could not complete the NATS protocol handshake. Retry, then report the problem if it continues.",
+        action: _RetryNatsButton(),
       ),
       NatsFailureKind.unavailable ||
       NatsFailureKind.timeout ||
       NatsFailureKind.noResponders => ErrorScreen(
         title: "Server unavailable",
-        message: "The Typewriter service is unavailable. Check your connection and try again.",
-        child: _RetryNatsButton(),
+        text: "The Typewriter service is unavailable. Check your connection and try again.",
+        action: _RetryNatsButton(),
       ),
       NatsFailureKind.closed || NatsFailureKind.unknown => ErrorScreen(
         title: "Connection failed",
-        message: "The panel could not connect to Typewriter. Retry, then report the problem if it continues.",
-        child: _RetryNatsButton(),
+        text: "The panel could not connect to Typewriter. Retry, then report the problem if it continues.",
+        action: _RetryNatsButton(),
       ),
     };
   }
@@ -216,8 +216,8 @@ final class _ConnectionClosed extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const ErrorScreen(
     title: "Connection closed",
-    message: "The Typewriter connection was closed.",
-    child: _RetryNatsButton(),
+    text: "The Typewriter connection was closed.",
+    action: _RetryNatsButton(),
   );
 }
 

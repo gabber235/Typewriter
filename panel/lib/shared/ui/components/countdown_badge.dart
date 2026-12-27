@@ -59,9 +59,16 @@ class CountdownBadge extends HookWidget {
         colors.contentWarning,
       _ => null,
     };
-    final calm = phase == _Phase.endless || phase == _Phase.over
-        ? Surface.secondaryForegroundOf(context)
-        : Surface.foregroundOf(context);
+    final calm = switch (phase) {
+      _Phase.endless => Surface.secondaryForegroundOf(context),
+      // What is left of the red of its last seconds.
+      _Phase.over => Color.lerp(
+        Surface.secondaryForegroundOf(context),
+        colors.contentDanger,
+        0.55,
+      )!,
+      _ => Surface.foregroundOf(context),
+    };
     final change = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _change;
@@ -76,8 +83,15 @@ class CountdownBadge extends HookWidget {
         duration: change,
         curve: Curves.easeInOut,
         builder: (context, ink, mark) => TweenAnimationBuilder(
-          // An urgent one lies in its own color, so it draws the eye.
-          tween: Tween<double>(end: urgency == null ? 0.07 : 0.14),
+          // An urgent one lies in its own color, so it draws the eye. One that
+          // is over lost its ground: it no longer does anything.
+          tween: Tween<double>(
+            end: phase == _Phase.over
+                ? 0
+                : urgency == null
+                ? 0.07
+                : 0.14,
+          ),
           duration: change,
           builder: (context, fill, _) => DecoratedBox(
             decoration: BoxDecoration(

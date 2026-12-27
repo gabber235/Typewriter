@@ -276,7 +276,8 @@ void main() {
       await panel.settle();
       nats.openIn(const NatsConnecting());
 
-      await panel.tapOn(panel.labeled("Retry"));
+      await tester.tap(panel.labeled("Retry"));
+      await tester.pump(const Duration(milliseconds: 400));
       nats.connection.setConnectionState(const NatsConnected());
       await panel.settle();
 

@@ -12,7 +12,6 @@ export "src/doubles/projection_watch.dart";
 export "src/doubles/realm.dart";
 export "src/doubles/realm_library.dart";
 export "src/doubles/reported_rows.dart";
-export "src/doubles/rive.dart";
 export "src/doubles/route_reevaluation.dart";
 export "src/doubles/services_service.dart";
 export "src/doubles/session.dart";

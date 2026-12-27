@@ -66,10 +66,10 @@ class JoinRequestsList extends HookConsumerWidget {
 
     if (requests.isEmpty) {
       return SliverFillRemaining(
-        child: EmptyState(
-          icon: Fa6Solid.user_plus,
+        child: const StandIn(
           title: "No join requests",
-          description: "When members request to join, they will appear here.",
+          text: "Whoever asks to join shows up here.",
+          behind: ShimmerRows(row: joinRequestShimmer),
         ),
       );
     }

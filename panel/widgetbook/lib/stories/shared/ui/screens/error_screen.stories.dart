@@ -15,29 +15,22 @@ const _message =
   type: ErrorScreen,
   path: "Building blocks/Loading, empty and error",
 )
-Widget errorScreenUseCase(BuildContext context) {
-  final size = context.knobs.object.segmented(
-    label: "Size",
-    options: const ["Full", "Small"],
-    initialOption: "Full",
-  );
-  final action = context.knobs.boolean(label: "Retry action");
-  final retry = action
-      ? Button(label: "Retry", strength: ButtonStrength.solid, onPressed: () {})
-      : null;
-  return Story(
-    const [],
-    at: PanelLocation.component(switch (size) {
-      "Small" => ErrorScreen.small(
+Widget errorScreenUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(
+    SizedBox.expand(
+      child: ErrorScreen(
         title: "Realm unavailable",
-        message: _message,
-        child: retry,
+        details: context.knobs.boolean(label: "Details", initialValue: true)
+            ? _message
+            : null,
+        behind: const ShimmerPanel(),
+        action: Button(
+          label: "Retry",
+          strength: ButtonStrength.solid,
+          onPressed: () {},
+        ),
       ),
-      _ => ErrorScreen(
-        title: "Realm unavailable",
-        message: _message,
-        child: retry,
-      ),
-    }),
-  );
-}
+    ),
+  ),
+);

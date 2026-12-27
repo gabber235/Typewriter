@@ -13,35 +13,27 @@ class StateException implements Exception {
 extension AsyncValueExtension<T> on AsyncValue<T> {
   /// Renders data, loading, and error states using the panel's standard widgets.
   ///
-  /// [builder] receives data. Optional builders replace the default loading and
-  /// error presentations. The source [AsyncValue] remains the state owner.
+  /// [loading] has the shape of what [builder] makes of the data, see
+  /// [ShimmerBox]. An [error] builder replaces how a failure shows. With
+  /// [shrink] that failure takes no more room than its words need.
   Widget call({
     required String name,
     required Widget Function(T value) builder,
+    required Widget loading,
     bool shrink = false,
     bool skipLoadingOnReload = true,
-    Widget Function(String name)? loading,
-    Widget Function(String title, String message)? error,
+    Widget Function(String title, String details)? error,
   }) {
     return when(
       skipLoadingOnReload: skipLoadingOnReload,
       data: (value) => HookBuilder(builder: (context) => builder(value)),
-      loading: loading != null
-          ? () => loading(name)
-          : () => LoadingIndicator(
-              message: "Loading ${name.formatted}...",
-              shrink: shrink,
-            ),
+      loading: () => loading,
       error: (e, stackTrace) {
-        final title = "";
-        final message = e.toString();
-        if (error != null) {
-          return error(title, message);
-        }
-        if (shrink) {
-          return ErrorScreen.small(title: title, message: message);
-        }
-        return ErrorScreen(title: title, message: message);
+        final title = "${name.formatted} did not load";
+        final details = e.toString();
+        if (error != null) return error(title, details);
+        if (shrink) return Admonition.danger(child: Text(title));
+        return ErrorScreen(title: title, details: details);
       },
     );
   }

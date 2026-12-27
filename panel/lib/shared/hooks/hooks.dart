@@ -13,7 +13,6 @@ export "forward_animation.dart";
 export "global_key.dart";
 export "menu_controller.dart";
 export "refresh_at.dart";
-export "rive.dart";
 export "text_size.dart";
 export "timer.dart";
 export "value_update_policy.dart";

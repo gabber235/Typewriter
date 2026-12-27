@@ -10,32 +10,16 @@ class AuthPage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Spacer(),
-        Expanded(
-          flex: 2,
-          child: const RiveAsset(
-            asset: "assets/game_character.riv",
-            stateMachineName: "State Machine",
-          ),
-        ),
-        Text(
-          "Your journey starts here",
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.displayLarge,
-        ),
-        SizedBox(height: context.spacing.space6),
-        Button(
-          label: "Sign in",
-          strength: ButtonStrength.solid,
-          busyLabel: "Signing in",
-          size: ButtonSize.large,
-          onPressed: () => ref.read(authProvider.notifier).signIn(),
-        ),
-        Spacer(),
-      ],
+    return StandIn(
+      title: "Your journey starts here",
+      behind: const ShimmerPanel(),
+      action: Button(
+        label: "Sign in",
+        strength: ButtonStrength.solid,
+        busyLabel: "Signing in",
+        size: ButtonSize.large,
+        onPressed: () => ref.read(authProvider.notifier).signIn(),
+      ),
     );
   }
 }

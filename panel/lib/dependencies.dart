@@ -15,7 +15,6 @@ import "package:nats_core/nats_core.dart"
         NatsSubscription;
 import "package:petitparser/petitparser.dart" show Parser, any;
 import "package:responsive_framework/responsive_framework.dart" show Breakpoint;
-import "package:rive/rive.dart" show Factory, File;
 
 export "dart:async" hide AsyncError;
 export "dart:collection";
@@ -131,16 +130,6 @@ export "package:okcolor/models/extensions.dart";
 export "package:petitparser/debug.dart";
 export "package:petitparser/petitparser.dart" hide Context, any, anyOf, ref;
 export "package:responsive_framework/responsive_framework.dart" hide Breakpoint;
-export "package:rive/rive.dart"
-    hide
-        Animation,
-        Factory,
-        File,
-        PaintingStyle,
-        PathFillType,
-        RenderImage,
-        RiveSemanticsMixin,
-        RiveSemanticsWidget;
 export "package:riverpod/misc.dart";
 export "package:riverpod/riverpod.dart";
 // Generated Riverpod parts require the annotation library support types.
@@ -168,10 +157,6 @@ typedef CoreNatsReconnecting = NatsReconnecting;
 typedef CoreNatsSubscription = NatsSubscription;
 
 typedef ResponsiveBreakpoint = Breakpoint;
-
-typedef RiveFactory = Factory;
-
-typedef RiveFile = File;
 
 /// Matches a single character in a query parser.
 const Parser<String> Function({String message, bool unicode}) anyCharacter =

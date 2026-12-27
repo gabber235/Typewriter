@@ -23,8 +23,10 @@ class IndexPage extends ConsumerWidget {
     final content = Center(
       child: organizations(
         name: "organizations",
+        loading: const _EntryLoading(),
         builder: (organizations) => joinRequests(
           name: "joinRequests",
+          loading: const _EntryLoading(),
           builder: (joinRequests) => Pane(
             id: "index",
             primary: true,
@@ -135,4 +137,30 @@ class _IndexPageContent extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EntryLoading extends StatelessWidget {
+  const _EntryLoading();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: "Loading organizations",
+    container: true,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.space4,
+        children: [
+          ShimmerBox.line(
+            width: 240,
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const ShimmerBox(height: 44),
+          const ShimmerRows(row: ShimmerListRow(), count: 4),
+        ],
+      ),
+    ),
+  );
 }

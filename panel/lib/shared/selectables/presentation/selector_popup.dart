@@ -59,7 +59,7 @@ class SelectorPopup<T> extends StatelessWidget {
         : selected(
             name: name,
             builder: _choices,
-            loading: (_) => _SelectorLoading(name: name),
+            loading: _SelectorLoading(name: name),
             error: _SelectorFailure.new,
           );
   }
@@ -71,7 +71,7 @@ class SelectorPopup<T> extends StatelessWidget {
       controller: controller,
       content: (close) => contentBuilder(items, current, (_) => close()),
     ),
-    loading: (_) => _SelectorLoading(name: name),
+    loading: _SelectorLoading(name: name),
     error: _SelectorFailure.new,
   );
 }
@@ -87,7 +87,7 @@ class _SelectorLoading extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     label: "Loading $name",
-    child: ShimmerBox.rectangle(width: 120, height: _SelectorButton.height),
+    child: const ShimmerBox(width: 120, height: _SelectorButton.height),
   );
 }
 

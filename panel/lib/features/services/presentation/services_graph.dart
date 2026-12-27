@@ -28,12 +28,10 @@ class ServicesGraph extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final projection = _project(context, ref);
     if (projection.nodes.isEmpty) {
-      return Center(
-        child: EmptyState(
-          title: "No services connected",
-          description: "Start a Typewriter service and enter its registration token above.",
-          icon: MaterialSymbols.dns,
-        ),
+      return const StandIn(
+        title: "No services connected",
+        text: "Start a Typewriter service and enter its registration token above.",
+        behind: ShimmerCards(),
       );
     }
     final data = const ServicesPackedLayout().layout(

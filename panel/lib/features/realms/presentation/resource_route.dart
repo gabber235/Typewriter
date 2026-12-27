@@ -294,13 +294,13 @@ class _SurfaceState extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (ref.watch(workingAuthoringDocumentProvider(scope))) {
-      AsyncValue(:final error?) => Center(
-        child: Text("Authoring is unavailable: $error"),
+      AsyncValue(:final error?) => ErrorScreen(
+        title: "This Realm cannot be edited right now",
+        details: "$error",
+        behind: const ShimmerCards(),
       ),
-      AsyncValue(hasValue: false) => const Center(
-        child: CircularProgressIndicator(),
-      ),
-      _ => EmptyScreen(title: missing),
+      AsyncValue(hasValue: false) => const ShimmerFill(child: ShimmerCards()),
+      _ => StandIn(title: missing, behind: const ShimmerCards()),
     };
   }
 }

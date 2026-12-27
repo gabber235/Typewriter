@@ -94,10 +94,10 @@ class JoinCodesTable extends HookConsumerWidget {
             ],
           ),
         ],
-        emptyBuilder: (context) => const EmptyState(
-          icon: MaterialSymbols.link_off_rounded,
+        emptyBuilder: (context) => const StandIn(
           title: "No active join codes",
-          description: "Generate a join code above to get started!",
+          text: "Generate one above and share it with whoever should join.",
+          behind: ShimmerRows(row: joinCodeShimmer),
         ),
         transitionBuilder: (context, animation, child) =>
             ElasticTransition(animation: animation, child: child),
@@ -230,10 +230,12 @@ class JoinCodesTable extends HookConsumerWidget {
                 child: Row(
                   children: [
                     Expanded(
-                      child: BlurReveal(
-                        blurSigma: 3,
-                        child: SelectableText(
-                          fullUrl,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: HiddenText(
+                          code.code.id,
+                          what: "join code",
+                          prefix: joinCodeUrlPrefix,
                           style: theme.textTheme.bodyMedium!.technical.copyWith(
                             fontSize: 13,
                             color: theme.colorScheme.onSurface,

@@ -102,7 +102,7 @@ void main() {
               backgroundColor: Colors.white,
             ),
             SearchResultTypeLabel(label: "Quest"),
-            SmallErrorScreen(title: "Failed", message: "No connection"),
+            StandIn(title: "Failed", text: "No connection"),
           ],
         ),
       ),

@@ -31,10 +31,10 @@ class MembersTabletList extends HookConsumerWidget {
 
     if (members.isEmpty) {
       return SliverFillRemaining(
-        child: const EmptyState(
-          icon: MaterialSymbols.groups_2_rounded,
+        child: const StandIn(
           title: "No members yet",
-          description: "Invite someone to get started!",
+          text: "Share a join code to invite someone.",
+          behind: ShimmerRows(row: memberShimmer),
         ),
       );
     }

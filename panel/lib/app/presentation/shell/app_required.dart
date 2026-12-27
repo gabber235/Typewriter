@@ -25,7 +25,7 @@ class AppRequiredWidgets extends HookWidget {
             child: GlobalActionsManager(
               child: GlobalModeShortcut(
                 child: ShortcutOverviewKey(
-                  child: GlobalOperationShortcuts(child: Shimmer(child: child)),
+                  child: GlobalOperationShortcuts(child: child),
                 ),
               ),
             ),

@@ -21,8 +21,6 @@ final _useCases = WidgetbookRoot(children: catalog).leaves
 /// The widgets no story can show, each with the reason. Prefer a story that
 /// starts opened or a knob for the state over an entry here.
 const _cannotBeShown = {
-  "_LoadedRiveAsset":
-      "plays through the native Rive library, which the test runner lacks",
   "RevealedActions":
       "gets another design at the position field, and its story with that",
   "MissingSearchResultRendererRow":

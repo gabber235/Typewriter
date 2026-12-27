@@ -48,7 +48,6 @@ dependencies:
   okcolor: ^1.1.0
   petitparser: ^7.1.0
   responsive_framework: ^1.5.1
-  rive: ^0.14.11
   riverpod_annotation: 4.0.8
   skir_client:
     git:
@@ -63,6 +62,7 @@ dependencies:
   searchlight: ^0.2.3
   timezone: ^0.11.2
   crypto: 3.0.8
+  skeletonizer: ^3.0.0
 
 dev_dependencies:
   analyzer: ^14.0.0
@@ -117,11 +117,6 @@ icons_launcher:
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/cute_robot.riv
-    - assets/game_character.riv
-    - assets/robot_island.riv
-    - assets/tour.riv
   fonts:
     - family: IBMPlexSans
       fonts:

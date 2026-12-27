@@ -22,22 +22,20 @@ void main() {
     );
   });
 
-  for (final (name, screen) in [
-    ("full", const ErrorScreen(message: "The Realm did not answer")),
-    (
-      "small",
-      const ErrorScreen.small(title: "", message: "The Realm did not answer"),
-    ),
-  ]) {
-    testWidgets("an untitled $name error always shows the default title", (
-      tester,
-    ) async {
-      final panel = await tester.pumpPanel(
-        const [],
-        at: PanelLocation.component(screen),
-      );
+  testWidgets("what the machine says about a failure can be copied", (
+    tester,
+  ) async {
+    final clipboard = tester.recordClipboard();
+    final panel = await tester.pumpPanel(
+      const [],
+      at: const PanelLocation.component(
+        ErrorScreen(details: "The Realm did not answer"),
+      ),
+    );
+    expect(panel.shows(ErrorScreen.defaultTitle), isTrue);
 
-      expect(panel.shows(ErrorScreen.defaultTitle), isTrue);
-    });
-  }
+    await panel.tapOn(find.text("Copy details"));
+
+    expect(clipboard, ["The Realm did not answer"]);
+  });
 }

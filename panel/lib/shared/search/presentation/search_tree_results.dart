@@ -455,7 +455,7 @@ class _SearchTreeGapRow extends ConsumerWidget {
       child: loading
           ? Semantics(
               label: searchLoadingSemanticLabel,
-              child: ShimmerBox.rectangle(borderRadius: borderRadius),
+              child: ShimmerBox(radius: context.shapes.medium),
             )
           : Material(
               color: Theme.of(context).colorScheme.surfaceContainerLowest,

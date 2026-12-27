@@ -100,10 +100,9 @@ class JoinCodesTab extends HookConsumerWidget {
                       onOptionsChanged: (options) =>
                           joinCodeOptions.value = options,
                     ),
-                    loading: () => ShimmerBox.rectangle(width: 160, height: 20),
-                    error: (error, stack) => ErrorScreen.small(
-                      title: "Could not load advanced options",
-                      message: error.toString(),
+                    loading: () => const ShimmerBox(width: 160, height: 20),
+                    error: (error, stack) => const Admonition.danger(
+                      child: Text("The advanced options did not load"),
                     ),
                   ),
                 ],
@@ -160,13 +159,16 @@ class JoinCodesTab extends HookConsumerWidget {
                     ),
             );
           },
-          loading: (_) => const _JoinCodesLoadingShimmer(),
-          error: (title, message) => SliverFillRemaining(
-            child: Padding(
-              padding: EdgeInsets.all(context.spacing.space4),
-              child: Center(
-                child: ErrorScreen(title: title, message: message),
-              ),
+          loading: const SliverShimmerList(
+            label: "join codes",
+            row: joinCodeShimmer,
+          ),
+          error: (title, details) => SliverFillRemaining(
+            hasScrollBody: false,
+            child: ErrorScreen(
+              title: title,
+              details: details,
+              behind: const ShimmerRows(row: joinCodeShimmer),
             ),
           ),
         ),
@@ -175,114 +177,11 @@ class JoinCodesTab extends HookConsumerWidget {
   }
 }
 
-class _JoinCodesLoadingShimmer extends StatelessWidget {
-  const _JoinCodesLoadingShimmer();
-
-  @override
-  Widget build(BuildContext context) => SliverSemantics(
-    label: "Loading join codes",
-    container: true,
-    sliver: context.isDesktop
-        ? const _JoinCodesTableShimmer()
-        : const _JoinCodesListShimmer(),
-  );
-}
-
-class _JoinCodesTableShimmer extends StatelessWidget {
-  const _JoinCodesTableShimmer();
-
-  @override
-  Widget build(BuildContext context) => SliverFillRemaining(
-    hasScrollBody: false,
-    child: Surface(
-      color: Surface.colorOf(context),
-      child: Table(
-        columnWidths: const {
-          0: FixedColumnWidth(48),
-          1: FlexColumnWidth(2),
-          2: IntrinsicColumnWidth(),
-          3: IntrinsicColumnWidth(),
-          4: FixedColumnWidth(80),
-        },
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        children: [
-          for (var row = 0; row < 8; row++)
-            TableRow(
-              children: [
-                _ShimmerCell(
-                  child: ShimmerBox.rectangle(width: 24, height: 24),
-                ),
-                _ShimmerCell(
-                  child: ShimmerBox.rectangle(width: 180, height: 42),
-                ),
-                _ShimmerCell(child: ShimmerBox.stadium(width: 76, height: 24)),
-                _ShimmerCell(
-                  child: ShimmerBox.rectangle(width: 72, height: 14),
-                ),
-                _ShimmerCell(
-                  child: Center(
-                    child: ShimmerBox.circle(width: 20, height: 20),
-                  ),
-                ),
-              ],
-            ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _ShimmerCell extends StatelessWidget {
-  const _ShimmerCell({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(
-      horizontal: context.spacing.space2,
-      vertical: context.spacing.space3,
-    ),
-    child: child,
-  );
-}
-
-class _JoinCodesListShimmer extends StatelessWidget {
-  const _JoinCodesListShimmer();
-
-  @override
-  Widget build(BuildContext context) => SliverMainAxisGroup(
-    slivers: [
-      SliverToBoxAdapter(
-        child: SizedBox(
-          height: 56,
-          child: Row(
-            children: [
-              ShimmerBox.rectangle(width: 24, height: 24),
-              SizedBox(width: context.spacing.space3),
-              ShimmerBox.rectangle(width: 72, height: 14),
-            ],
-          ),
-        ),
-      ),
-      SliverList.builder(
-        itemCount: context.responsive(mobile: 6, tablet: 8),
-        itemBuilder: (context, index) => Padding(
-          padding: EdgeInsets.only(bottom: context.spacing.space3),
-          child: Surface(
-            color: Surface.colorOf(context),
-            child: Padding(
-              padding: EdgeInsets.all(context.spacing.space3),
-              child: Row(
-                children: [
-                  ShimmerBox.circle(width: 40, height: 40),
-                  SizedBox(width: context.spacing.space3),
-                  Expanded(child: ShimmerBox.rectangle(height: 36)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ],
-  );
-}
+/// What a join code looks like before it is there.
+const joinCodeShimmer = ShimmerListRow(
+  leading: ShimmerBox(width: 24, height: 24),
+  trailing: [
+    ShimmerBox(width: 76, height: 24),
+    ShimmerBox(width: 64, height: 24),
+  ],
+);

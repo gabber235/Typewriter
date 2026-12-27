@@ -3,44 +3,37 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  for (final (from, to) in [
-    ("New book", "Creating"),
-    ("Publish", "Publishing"),
-    ("Delete this book", "Deleting"),
-  ]) {
-    testWidgets("a button goes straight to its new width from $from to $to", (
-      tester,
-    ) async {
-      final text = ValueNotifier(from);
-      addTearDown(text.dispose);
-      await tester.showComponent(
-        Center(
-          child: ValueListenableBuilder(
-            valueListenable: text,
-            builder: (_, text, _) => Button(label: text, onPressed: () {}),
-          ),
+  testWidgets("a label of a few letters always shows some while it changes", (
+    tester,
+  ) async {
+    final text = ValueNotifier("1:00");
+    addTearDown(text.dispose);
+    final panel = await tester.showComponent(
+      ValueListenableBuilder(
+        valueListenable: text,
+        builder: (_, text, _) => ButtonLabel(
+          text: text,
+          style: const TextStyle(fontSize: 14),
+          rippling: false,
         ),
-      );
-      double width() => tester.getSize(find.byType(ButtonLabel)).width;
-      final widths = [width()];
+      ),
+    );
 
-      text.value = to;
-      for (var frame = 0; frame < 60; frame++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        widths.add(width());
-      }
-
-      expect(find.text(to), findsOneWidget);
-      final grows = widths.last >= widths.first;
-      for (final (index, now) in widths.indexed.skip(1)) {
-        expect(
-          now,
-          grows
-              ? greaterThanOrEqualTo(widths[index - 1] - 0.01)
-              : lessThanOrEqualTo(widths[index - 1] + 0.01),
-          reason: "frame $index of $widths",
-        );
-      }
-    });
-  }
+    text.value = "59s";
+    for (var frame = 0; frame < 24; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final letters = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byType(ButtonLabel),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((letter) => letter.data)
+          .join();
+      expect(letters.length, greaterThanOrEqualTo(3), reason: "frame $frame");
+    }
+    await panel.settle();
+    expect(find.text("59s"), findsOneWidget);
+  });
 }

@@ -92,10 +92,10 @@ class MembersTable extends HookConsumerWidget {
             ],
           ),
         ],
-        emptyBuilder: (context) => EmptyState(
+        emptyBuilder: (context) => const StandIn(
           title: "No members yet",
-          description: "Invite someone to get started!",
-          icon: MaterialSymbols.groups_2_rounded,
+          text: "Share a join code to invite someone.",
+          behind: ShimmerRows(row: memberShimmer),
         ),
         transitionBuilder: (context, animation, child) {
           return ElasticTransition(animation: animation, child: child);
@@ -248,15 +248,12 @@ class MembersTable extends HookConsumerWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         if (member.email != null)
-                          BlurReveal(
-                            blurSigma: 3,
-                            child: Text(
-                              member.email!,
-                              style: theme.textTheme.bodyMedium!.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                              overflow: TextOverflow.ellipsis,
+                          HiddenText(
+                            member.email!,
+                            what: "email address",
+                            style: theme.textTheme.bodyMedium!.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: 13,
                             ),
                           ),
                       ],

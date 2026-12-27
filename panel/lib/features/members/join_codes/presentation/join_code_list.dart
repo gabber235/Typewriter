@@ -32,10 +32,10 @@ class JoinCodesCardList extends HookConsumerWidget {
     if (codes.isEmpty) {
       return const SliverFillRemaining(
         hasScrollBody: false,
-        child: EmptyState(
-          icon: MaterialSymbols.link_off_rounded,
+        child: StandIn(
           title: "No active join codes",
-          description: "Generate a join code above to get started!",
+          text: "Generate one above and share it with whoever should join.",
+          behind: ShimmerRows(row: joinCodeShimmer),
         ),
       );
     }

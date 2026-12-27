@@ -42,10 +42,6 @@ final class WorldBuilder {
   /// reading [World.nats], where the test registers replies.
   bool organizationDoubles = true;
 
-  /// What renders Rive assets, since a test runner has no native Rive library;
-  /// null renders them through the real Rive runtime.
-  FakeRive? animations = const FakeRive();
-
   /// How long after a failure a provider retries by itself, as release builds
   /// do; null never retries, so a failure shows at once.
   Duration? automaticRetry;
@@ -125,7 +121,6 @@ final class World {
         nats.override,
         if (_builder.organizationDoubles) ...organizations.overrides,
         appearance.override,
-        ?_builder.animations?.override,
         deviceStorageProvider.overrideWithValue(deviceStorage),
         ...?realm?.overrides,
         ..._builder.overrides,

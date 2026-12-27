@@ -11,8 +11,7 @@ import "package:widgetbook_workspace/support/press.dart";
 /// values, so clicks through a story (saves, creations, failures) stay in its
 /// doubles; changing a knob, or the Widgetbook theme, starts a fresh world.
 ///
-/// Rive animations play in the browser and render as empty boxes in story
-/// tests. The Widgetbook theme chooses the appearance unless [traits] set one. A
+/// The Widgetbook theme chooses the appearance unless [traits] set one. A
 /// window trait renders the panel at that window's size, scaled down when
 /// the preview is smaller, until someone picks a viewport. The stage never reports its routes to the browser,
 /// so Widgetbook keeps its own address.
@@ -43,13 +42,7 @@ class Story extends HookWidget {
     final identity =
         "${widgetbook?.path}?${widgetbook?.queryParams["knobs"]}&dark=$darkTheme";
     final world = useMemoized(() {
-      final world = World.build([
-        ...traits,
-        if (darkTheme) dark,
-        // A browser runs the real Rive runtime; a test runner has none.
-        if (kIsWeb && !traits.any((trait) => trait.slot == liveAnimations.slot))
-          liveAnimations,
-      ]);
+      final world = World.build([...traits, if (darkTheme) dark]);
       // The panel's router would read and rewrite the browser address, where
       // Widgetbook keeps the open story and its knobs.
       world.container

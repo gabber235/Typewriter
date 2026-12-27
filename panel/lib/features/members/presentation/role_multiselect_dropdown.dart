@@ -42,7 +42,7 @@ class RoleMultiselectDropdown extends ConsumerWidget {
           onChanged: onRolesChanged,
         );
       },
-      loading: (_) => ShimmerBox.stadium(),
+      loading: const ShimmerBox(height: 40),
       error: (_, _) => const SizedBox.shrink(),
     );
   }

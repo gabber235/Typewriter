@@ -124,16 +124,13 @@ class JoinCodeCard extends HookConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          BlurReveal(
-                            blurSigma: 3,
-                            child: Text(
-                              fullUrl,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium!
-                                  .technical,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                          HiddenText(
+                            code.code.id,
+                            what: "join code",
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium!
+                                .technical,
                           ),
                           const SizedBox(height: 6),
                           Wrap(

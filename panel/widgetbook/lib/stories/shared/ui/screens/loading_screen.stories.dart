@@ -4,9 +4,8 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The [LoadingScreen] shown at boot and while the backend connection is
-/// (re)established, with its rotating connection messages; with reduced
-/// motion the messages stay still.
+/// The whole panel before any of it is known: at the start, and while there is no
+/// connection.
 @widgetbook.UseCase(
   name: "Loading page",
   type: LoadingScreen,

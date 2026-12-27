@@ -46,9 +46,9 @@ class _OrganizationsSelector extends HookWidget {
           SliverPadding(
             padding: EdgeInsets.symmetric(vertical: context.spacing.space6),
             sliver: SliverToBoxAdapter(
-              child: EmptyState(
-                title: "No organizations found.",
-                description: "Try adjusting your search query.",
+              child: StandIn(
+                title: "No organizations found",
+                text: "No name has these letters.",
               ),
             ),
           )

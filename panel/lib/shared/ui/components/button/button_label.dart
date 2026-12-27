@@ -1,8 +1,10 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The label of a button. A changed label is typed: letters the old and new
-/// text share stay, and only the rest is erased and typed again. A label that
-/// is not [typed] changes at once, since a value may change faster than that.
+/// text share stay, and only the rest is erased and typed again. With only a few
+/// letters there is nothing to type, and the label would just blink. Those roll
+/// over instead, each letter pushing the old one out. A label that is not
+/// [typed] changes at once, since a value may change faster than that.
 ///
 /// The width does not follow the typing. It goes straight to what the new text
 /// needs, so whatever stands beside the button moves once and one way.
@@ -28,6 +30,16 @@ class ButtonLabel extends HookWidget {
   final double rippleAfter;
 
   static const _stroke = Duration(milliseconds: 22);
+  static const _roll = Duration(milliseconds: 420);
+
+  /// The most letters that are too few to type.
+  static const _few = 5;
+
+  static bool _rolls(String old, String now) =>
+      min(old.length, now.length) <= _few &&
+      old.isNotEmpty &&
+      now.isNotEmpty &&
+      _sharedStart(old, now) == 0;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +50,7 @@ class ButtonLabel extends HookWidget {
     final target = useRef(text);
     String shown() {
       final (old, now) = (before.value, target.value);
+      if (_rolls(old, now)) return typing.value < 0.5 ? old : now;
       final same = _sharedStart(old, now);
       final erased = old.length - same;
       final step = (typing.value * (erased + now.length - same)).floor();
@@ -52,8 +65,9 @@ class ButtonLabel extends HookWidget {
       before.value = shown();
       target.value = text;
       final same = _sharedStart(before.value, text);
-      typing.duration =
-          _stroke * (before.value.length + text.length - 2 * same);
+      typing.duration = _rolls(before.value, text)
+          ? _roll
+          : _stroke * (before.value.length + text.length - 2 * same);
       still ? typing.value = 1 : typing.forward(from: 0);
     }
 
@@ -100,7 +114,8 @@ class ButtonLabel extends HookWidget {
           softWrap: false,
           overflow: TextOverflow.ellipsis,
         );
-        if (move.isCompleted && now == text && wave.rests) {
+        final rolling = !typing.isCompleted && _rolls(before.value, text);
+        if (move.isCompleted && now == text && wave.rests && !rolling) {
           return plain;
         }
         return SizedBox(
@@ -110,7 +125,14 @@ class ButtonLabel extends HookWidget {
             alignment: AlignmentDirectional.centerStart,
             minWidth: 0,
             maxWidth: double.infinity,
-            child: wave.rests
+            child: rolling
+                ? _RollingLetters(
+                    from: before.value,
+                    to: text,
+                    along: typing.value,
+                    style: style,
+                  )
+                : wave.rests
                 ? plain
                 : Row(
                     mainAxisSize: MainAxisSize.min,
@@ -138,6 +160,56 @@ class ButtonLabel extends HookWidget {
     final size = painter.size;
     painter.dispose();
     return size;
+  }
+}
+
+/// The letters of [from] leave upwards while those of [to] come from below, one
+/// after the other.
+class _RollingLetters extends StatelessWidget {
+  const _RollingLetters({
+    required this.from,
+    required this.to,
+    required this.along,
+    required this.style,
+  });
+
+  final String from;
+  final String to;
+  final double along;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget letters(String text, {required bool leaving}) {
+      final characters = text.characters.toList();
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, character) in characters.indexed)
+            Builder(
+              builder: (context) {
+                final late = 0.4 * index / characters.length;
+                final moved = Curves.easeInOutCubic.transform(
+                  clampDouble((along - late) / 0.6, 0, 1),
+                );
+                return Slide(
+                  position: AlwaysStoppedAnimation(
+                    Offset(0, leaving ? -0.7 * moved : 0.7 - 0.7 * moved),
+                  ),
+                  child: Opacity(
+                    opacity: leaving ? 1 - moved : moved,
+                    child: Text(character, style: style),
+                  ),
+                );
+              },
+            ),
+        ],
+      );
+    }
+
+    return Stack(
+      children: [letters(from, leaving: true), letters(to, leaving: false)],
+    );
   }
 }
 

@@ -56,8 +56,8 @@ class EagerInitialization extends HookConsumerWidget {
         if (lastFailure.value case final failure?) {
           return _StartupShell(
             child: ErrorScreen(
-              message: "$failure",
-              child: Button(
+              details: "$failure",
+              action: Button(
                 label: "Retry",
                 strength: ButtonStrength.solid,
                 busyLabel: "Retrying",

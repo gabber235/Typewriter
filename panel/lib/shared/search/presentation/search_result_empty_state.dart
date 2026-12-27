@@ -135,9 +135,8 @@ class _GuidanceOrEmptyState extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.all(context.spacing.space4),
       child: guidance.isEmpty
-          ? const EmptyScreen(title: _noResults, small: true)
-          : EmptyScreen(
-              small: true,
+          ? const StandIn(title: _noResults)
+          : Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
