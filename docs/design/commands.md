@@ -93,7 +93,7 @@ A node with triggers runs `ContentCommandRan(node, args)`, whose handler fires t
 
 | Need | How |
 | --- | --- |
-| `/tw fire <player> <entry>` | Held by `Engine`, so it reaches every player and the console. The target comes first, so suggestions follow it |
+| `/tw fire <player> <entry>` | Held by `Engine`, so it reaches every player and the console. The target comes first, so suggestions follow it, and is the entry's `protagonist`. Its other inputs come behind it by name: `/tw fire Bob give_reward amount=5`. When a needed one is missing, the command is refused and names it, since an entry never runs without its inputs (decided 2026-12-27, not built) |
 | An extension adds `/tw quest` | Its contribution also starts with `literal("tw")`, and the nodes merge. `@TypewriterCommand` and its loader scan go away |
 | `/accept` during a dialogue | Derived from the step's stored value |
 | Detect or cancel another plugin's command | `CancelableEventEntry<CommandLine>`, the [shared event entry](events-and-handlers.md#event-entries), from `PlayerCommandPreprocessEvent`. A condition formula replaces the regex field |

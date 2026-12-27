@@ -95,7 +95,7 @@ Milestones, used the same way in every design record: **alpha** is the first clo
   - In layer 5: `CommandContribution`, the node data and its KSP checks, `CommandTree`, `HasCommands`, `CommandEntry`, `LiteralEntry`, `ArgumentEntry<T>`, `CommandArgument<T>`, the `CommandLine` event, `/tw fire`, the `ConsoleCommand` and `PlayerCommand` actions, and the wrap over another plugin's command.
   - Later: other `/tw` commands with their layers; `/accept` with dialogue (16).
   - Test first in the plan: the wrap over a real `BukkitCommandNode`; adding nodes after the lifecycle event on 1.21.4 and the newest; 500 players with 20 content commands.
-- Layer 16 contents (2026-11-05, [interactions.md](interactions.md), [dialogue.md](dialogue.md)):
+- Layer 16 contents (2026-11-05, [interactions.md](interactions.md), [dialogue.md](dialogue.md)). Interactions are to be rethought as a whole before this is built (2026-12-27):
   - Demo: on a real Paper server, an NPC click starts an option dialogue. Other chat waits and returns afterwards, the wheel moves the selection without moving the slot, a wand keeps working during a spoken line, and a queued dialogue waits until a protected chain has ended.
   - Split (2026-11-13, [build-graph.md](build-graph.md)): 16 is the interactions core (steps through rejoin); 16d is chat, the wheel, key offers, and the dialogue kinds.
   - In layer 16: `StepEntry`, `StepRules`, `Running`, `Queued`, `InteractionStart`, `Held`, clash decisions, the queue, `giveUp`, `Holder`, rejoin; `ChatHold`, `HasChat.send` and `sendPacket`, `ChatHistory`, `ChatSent`; `HotbarScrollHold`; key offers, `OfferedKey`, `JumpLock`; spoken, option, action bar, timed, input, and message dialogues.

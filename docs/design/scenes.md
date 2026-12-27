@@ -454,7 +454,7 @@ fun Added<Prepared>.notReady(exit: Exits) {
 }
 ```
 
-Whether the scene ends for Ann when Bo leaves is [open](interactions.md#several-players-in-one-interaction), like everything about several players in one interaction. A scene for each player, through `ContinueForEachMember`, never has that question.
+When Bo's connection is lost the scene goes on for Ann by default, and a creator can have it pause ([interactions.md](interactions.md#several-players-in-one-interaction)). How that works for a scene is part of the open design there. A scene for each player, through `ContinueForEachMember`, never has that question.
 
 ### 8. Skip and cues
 

@@ -2,6 +2,8 @@
 
 How Typewriter runs things that take time for a protagonist: interactions and their steps, the holds they place on a protagonist's view, local runtime objects, scenes, NPC scope, and preview. Product intent lives in [../vision/interactions.md](../vision/interactions.md); this file says how it works.
 
+**To be rethought (2026-12-27).** How an interaction starts, how one thing in it leads to the next, how it knows that it is over, and how a creator says all this in a simple way get a new design before node 16 is built, together with [several players in one interaction](#several-players-in-one-interaction). It should first try what now exists: links with conditions and values, variables with keys, and [configurations](configurations.md). What follows on interactions, steps, clashes and the queue is input for that design, not a plan to build.
+
 Related files: [overview.md](overview.md) (the primitives), [events-and-handlers.md](events-and-handlers.md) (handlers, verdicts, chains, `Triggered`), [stored-data.md](stored-data.md) (`Stored`, keys, `apply()`), [live-data.md](live-data.md) (mirrors, sessions, routing), [formula-language.md](formula-language.md) (`Var<T, C>`, scopes), [glossary.md](glossary.md).
 
 ## Holds
@@ -641,7 +643,7 @@ data class InStep(
 )
 ```
 
-`leavable` is interaction wide: one running step that is not leavable blocks leaving. What one player's leaving does to the others in the same interaction is [open](#several-players-in-one-interaction). An interaction for each player, through `ContinueForEachMember`, never has that question.
+`leavable` is interaction wide: one running step that is not leavable blocks leaving. Whether one player who chooses to leave takes the others along is part of the [open](#several-players-in-one-interaction) design; one who loses the connection does not. An interaction for each player, through `ContinueForEachMember`, never has that question.
 
 ### Leaving
 
@@ -822,7 +824,7 @@ Interaction fields read `chain`, their inputs and what came before through `Inte
 
 ## Several players in one interaction
 
-**Open.** There are no groups (decided 2026-12-27). A party is a [variable](stored-data.md#variables), and its members are the players whose `party` is that party. Being in a party and being in the same dialogue are different things, so a shared interaction needs a design of its own. It is the next topic. Until then this record describes an interaction for one player.
+**Open.** There are no groups (decided 2026-12-27). A party is a [variable](stored-data.md#variables), and its members are the players whose `party` is that party. Being in a party and being in the same dialogue are different things, so a shared interaction needs a design of its own, as part of rethinking interactions as a whole. Until then this record describes an interaction for one player.
 
 What already works without it:
 
@@ -833,16 +835,26 @@ What already works without it:
 | Tell every member something | `ContinueForEachMember` with `club.members`, one chain for each |
 | Each member gets the same dialogue, on their own | The same. Each decides their own clashes |
 
-What the next design has to answer:
+How it should behave (decided 2026-12-27). The new design may find another form for it:
 
-- **Who is in it**, and whether that follows the party while it runs.
-- **Who is `protagonist`** in a text that all of them see, and in the changes of a choice.
-- **Who may go on**: anyone, everyone, or one appointed player. The earlier `advance: Anyone | Everyone | Leader` assumed a leader, which only a variable can name now.
-- **What goes on after it**: one chain, or one for each player.
-- **When one player leaves.** The earlier design said both that the interaction ends for everyone and that it keeps running while one stays.
-- **When one player is busy.** The earlier rule was all or nothing: everyone starts together or nobody does.
-- **When the party itself is dropped** while the interaction runs.
-- **A book that does not apply to one of them** ([book-composition.md](book-composition.md#6-conditions)).
+| Moment | What happens | A creator can change it |
+| --- | --- | --- |
+| Who is in it | A formula, such as `club.members`, that is followed while it runs. Who joins the party halfway comes in and sees the line that is showing | Hand over a fixed list through an input instead |
+| Somebody picks an option | `protagonist` is who picked, in the changes and behind the option. When several must press, it is the last who did. In a text it is who reads it | Write another player: `club.leader.coins -= 50`, or `protagonist = club.leader` on the link |
+| Who decides that it goes on | A formula over who pressed and who is in it: anybody, everybody, the leader, most of them. By default the first press counts | The formula |
+| One player's connection is lost | The others go on, and the player comes back in at the line that is showing then | Yes: it can also pause until they are back |
+| One player is busy in another dialogue | It starts, and the player comes in when they are free | Yes: it can also wait for them |
+| It is over | One chain goes on. `ContinueForEachMember` behind it gives one for each player | |
+| The party is dropped while it runs | It closes, and nothing behind it runs | |
+| The book does not apply to one of them | That player is not in it, the others are | |
+
+What the new design still has to answer:
+
+- What an interaction is once it is more than one dialogue: what starts it, what carries it from one entry to the next, and what ends it.
+- How a creator expresses the choices above without a field for each on every dialogue. A configuration that a whole book shares is one candidate.
+- What a player who comes in halfway gets of what they missed.
+- What becomes of `onRejoin` in a shared interaction. A step drops by default when its player leaves, while here the player comes back in.
+- How pausing for one player shows for the others, and how long it lasts.
 
 ## Scenes
 
@@ -919,5 +931,5 @@ Writes go through [transaction functions](stored-data.md#transaction-functions).
 
 ## Open
 
-- [Several players in one interaction](#several-players-in-one-interaction).
+- Interactions as a whole, with [several players in one interaction](#several-players-in-one-interaction): see the note at the top.
 - A default way out for every conversation needs a query over the whole library; the name of that scope is open.

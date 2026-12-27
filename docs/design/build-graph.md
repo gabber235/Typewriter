@@ -159,7 +159,7 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 15 | Holds: lifecycle, grace, adoption, priority, snapshots, input holds, and the displays without the wire (potion, boss bar, title, tab list) | 6, 8, 10A, G; demo 10B (spyglass) | engine, realm, codegen | roughly designed |
 | 15w | Wire displays: sidebar and the action bar block | 14, 15, G | engine | roughly designed |
 | 5 | Commands as holds, content commands, the wrap over other plugins, `/tw fire` | 4, 6, 15, 9a, G | engine, realm, codegen | roughly designed |
-| 16 | Interactions core: steps, `StepRules`, `Running`, `Queued`, clashes, the queue, `Holder`, rejoin. Several players in one interaction is [open](interactions.md#several-players-in-one-interaction) | 7, 8, 11, 15, G | realm, engine | roughly designed |
+| 16 | Interactions core: steps, `StepRules`, `Running`, `Queued`, clashes, the queue, `Holder`, rejoin. To be rethought as a whole before it is built, with [several players in one interaction](interactions.md#several-players-in-one-interaction) | 7, 8, 11, 15, G | realm, engine | roughly designed |
 | 16d | Chat and dialogue: `ChatHold`, history, the hotbar wheel, key offers, `JumpLock`, the dialogue kinds | 10A, 12, 14, 16, G | engine | roughly designed |
 | 17 | Ways out: `leavable`, `LeaveAsked`, leash, `HasAttributes`, `WayOut`, link fields as queries | 10A, 13, 15, 16, G; demo 5 (`/leave`), 16d (smith dialogue) | engine, realm, codegen | roughly designed |
 | 18a | Scenes without the camera: `Playhead`, waits, `ScenePlaying`, potion, skip, and cue tracks, the layer 18 actions, `PlayerDamaged` | 7, 10A, 15, 16, G | realm, engine | roughly designed |

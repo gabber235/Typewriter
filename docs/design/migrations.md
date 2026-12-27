@@ -79,7 +79,7 @@ Example: the `coins` variable changes from `Int` to `String`.
 
 - The default clears the values. The creator replaces it with a formula when the data must survive.
 - The formula is a creator formula, not a v1 portable expression.
-- A key change is different, see [Keys and fields](#keys-and-fields).
+- For a key, see [Keys and fields](#keys-and-fields).
 
 ## Checks while editing
 
@@ -110,21 +110,33 @@ Rolling a production realm back to an earlier revision is a realm mode feature, 
 
 ## Keys and fields
 
-What a [variable](stored-data.md#variables) holds or is kept for can change after it has data. This is a first sketch: only the row about one value becoming fields was accepted, the others follow from the rules for types and lifetimes and are not designed.
+What a [variable](stored-data.md#variables) holds or is kept for can change after it has data. A key is no exception to the rest of this record: the realm sees that stored rows no longer fit, asks for a formula as a [pending migration](#pendingmigration), tries it on the real data while the creator edits, and runs it at publication. The default clears.
 
 | Change | What happens |
 | --- | --- |
 | A field is added | Nothing to convert. It reads its default |
 | A field is removed, or a field's type changes | The conversion formula, for that field |
 | One value becomes fields, or the other way | The conversion formula, and the editor lists each formula that must change |
+| A key is added | A formula for the new key, where `old` is the value and the old keys are in scope |
+| A key is removed | A formula that brings together what now has the same keys, where `old` is the list of those values |
 | A key's type changes, or a choice is removed from a key's list | A formula from the old key to the new one. Everything that has the thing as a key, or points to it, moves with it |
 | The variable is deleted | Its things end, as with a [drop](stored-data.md#drop). The review shows how much that takes along |
 
-- Two rows that end up with the same keys fail the dry run.
+For `coins`, kept for each `protagonist`:
+
+```
+// the key `world` is added. Alice has 120: in which world?
+world = (the world Spawn, picked as a plain value)
+
+// the key `world` is removed again. Alice has 70 and 50: what is left?
+value = old.sumOf { it }
+```
+
+- After any other change, two rows that end up with the same keys fail the dry run.
 - A key that becomes empty ends the thing.
 - Moving everything keyed by one thing is new, and renaming a book instance needs it too.
 
-Which key changes are offered, and what a creator is asked for each, is open.
+The rows and formulas of this table are a sketch for layer 28. That key changes go through a migration is settled.
 
 ## Books
 
@@ -168,7 +180,7 @@ The importer moves legacy 0.9 content and data into the new model once per host,
 
 ## Open
 
-- Adding or removing a key of a variable that has data: which player's coins become everyone's, and the other way around.
+- Whether a [requirement](stored-data.md#requirements) can stop a migration, such as `value != null` on `party` when the `Party` variable itself is deleted. A failing dry run would block the publication and name it.
 - Whether a conversion formula may read other stored values.
 - The exact body API of `migrate()`: how it returns `Changes`, and how `input` names a type and a clearing default.
 - How a developer writes the step between two type revisions (the shape of the revision hook for Kotlin types).

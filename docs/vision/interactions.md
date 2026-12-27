@@ -55,7 +55,7 @@ Quests keep the idea of the legacy quest system (quests and objectives), rebuilt
 Applies to engines in the same realm; data is not synchronized between realms.
 
 - A **server move** is a leave and a rejoin: the same per step choice applies (drop, restart the step, or restart the interaction), so there is no separate "follow" setting. Restarted steps keep their chain's produced data.
-- Running interactions are **stored**. What happens when a protagonist leaves and returns is **decided by the creator** per step: each step entry says drop, restart the step, or restart the interaction, and the strictest running step wins. What leaving does to an interaction that several players share is [open](../design/interactions.md#several-players-in-one-interaction).
+- Running interactions are **stored**. What happens when a protagonist leaves and returns is **decided by the creator** per step: each step entry says drop, restart the step, or restart the interaction, and the strictest running step wins. When several players share an interaction, one lost connection does not stop the others, unless the creator wants it to pause. The rest of that is [open](../design/interactions.md#several-players-in-one-interaction).
 
 ### Several interactions at once
 

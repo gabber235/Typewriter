@@ -343,6 +343,7 @@ Party.all.filter { it.bank > 100 }                              // with fields, 
 
 - A `filter` with `==` on a key or the value fetches only those rows. Any other reads them all, and the editor says so.
 - With an `Id`, a row exists from when it is made until it is dropped. Without one, from its first write until it is emptied or dropped.
+- Something between two players, such as a friendship, is a variable with an `Id` and the fields `first` and `second`. A creator gets no key for a pair.
 - One party per player follows from the keys: one value cannot be two parties. Several guilds per player is `rank`, with both as keys.
 
 ### `drop`
@@ -354,7 +355,7 @@ Party.all.filter { it.bank > 100 }                              // with fields, 
 3. **What points to it is emptied.** A value that holds it becomes empty, and a list loses it.
 
 - What can point to a dropped thing must be able to be empty, so it is a `Party?` or a list. The editor asks for this.
-- An emptied value is a change: its requirements are checked, with a `previous` that is empty too, and a variable event on `party` runs for each member. The data that went away starts nothing.
+- An emptied value is a change: its requirements are checked, with a `previous` that is empty too, and a variable event on `party` runs for each member. One that does not hold refuses the whole drop with its message, so `value != null` on `party` keeps a party from being dropped while somebody is in it (decided 2026-12-27). The end of a player passes requirements, so deleting a player always works. The data that went away starts nothing.
 - With an `Id` the thing is gone for ever. Without one, it starts again with its defaults and can be used on the next line: after `alice.stats.drop()` her kills are 0.
 - It is for variables with fields. For one value, write the value: `coins = 0`. A player or an island is only ended by what owns it, with the same three steps.
 - A bank goes with its party. Pay it out first, or `require(club.bank == 0, "Empty the bank first")`.
@@ -402,7 +403,7 @@ triggers   Praise
 - **A side without a row** is the default as it read at the change, so a new default published before the event runs changes nothing.
 - **Once.** Its changes commit together with the end of their work, so they are made once whichever realm runs them. Refused changes keep their reason ([node-7.md](node-7.md#durable-occurrences)) and are not tried again.
 - **Other values** are read as they are when it runs, not as they were at the change.
-- **The book** decides for the player when it runs. A variable without a player has nobody to ask, so its event runs whatever the book says. With two players among the keys, such as `debt(from, to)`, whose book counts is [open](#open).
+- **The book** decides for the player when it runs. A variable without a player has nobody to ask, so its event runs whatever the book says. With two players among the keys, such as `debt(from, to)`, it runs, and each link asks for the player it fills in, as for [any event about two players](events-and-handlers.md#firing-and-triggered).
 - **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. Without a player among the keys they start once, on the [server the event names](#which-server). They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. A refusal starts the refused links.
 
 A creator is told while writing when an event cannot work: the variable has no player among its keys but the event uses a player's values, or its changes lead back to the variable they follow.
@@ -619,6 +620,7 @@ Stored data can change while its protagonist is offline, for example through a p
 - A stored event rule returning a portable `Write?` or `GuardedWrite?` runs on the realm. The realm evaluates that call as part of completing the pending work. Returning null finishes the work without a write. Calling `ensure()` inside this rule would wait on the work currently being completed.
 - A live event rule returning `Unit` runs on eligible engines. Acquiring or losing an observation produces `Because.Tracking`. A change to confirmed data produces `Because.Value`. Predictions never emit stored events.
 - Each committed journal occurrence keeps its original values for the realm handler. If a value changes from 9 to 10 and back to 9, both occurrences remain distinct. The returned write and completion of that work commit together. A delayed occurrence cannot write into a recipient lifetime created after it occurred. A maintained rule instead recomputes the current answer from its tracked inputs. Passing time is not one of them, so a rule whose fields read `now` answers for the moment an input last changed. A live observer recovering from a gap can miss both transitions.
+- To pay every member, also those who are offline, write it as one change: `club.members.forEach { it.coins += 25 }`. A [`ContinueForEachMember`](events-and-handlers.md#protagonist-is-an-ordinary-value) reaches only who is on the network (decided 2026-12-27).
 - Firing links needs an engine, because a chain may need a player (decided 2026-11-04). A handler that fires links runs where its subject is live, so it does not run while the subject is offline; firing from the realm is an error, not a silent no-op. This matches legacy, which watches facts only for online players.
 - Live reactions to a moment can be missed, and missed events are never replayed. The guideline is **store what is owed, not what happened**: a derive produces owed state, and a live handler acts on it whenever the protagonist is online.
 
@@ -669,7 +671,4 @@ Errors block publication; warnings never do.
 ## Open
 
 - How the panel edits a variable's keys and fields.
-- Whose book counts for an event about two players, such as a kill or a change of `debt(from, to)`.
-- Whether a requirement can refuse the emptying that a [`drop`](#drop) does, such as `value != null` on `party`. The end of a player bypasses requirements today.
-- Whether a chain goes on for a player who is offline when nothing behind the link needs them live. Today firing links needs the player on an engine, so a chain that pays every member skips those who are offline.
 - Stored reads as query graph inputs (type plus partial key), so a stored commit reruns the realm checks and searches that read it (layer 10, [closed-beta-roadmap.md](closed-beta-roadmap.md)).

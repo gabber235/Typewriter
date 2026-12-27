@@ -464,10 +464,10 @@ An entry has a protagonist only when a link fills one in, or when something befo
 | Furnace finished | `location`, `item`, `viewers` | There is none, so Continue For Each Member comes first |
 
 - An event about one player names that field `protagonist`. Today the built events still call it `player`. One about two players names both for what they did. `Protagonist` is their type, not a value with that name.
-- The input `protagonist` follows from the handler. `Triggered<SimpleMessageActionEntry>.send(chat: HasChat)` needs someone to talk to, so the entry has the input. A Simple Action does not, and a creator can add it there like any other input.
+- The input `protagonist` follows from the handler. `Triggered<SimpleMessageActionEntry>.send(chat: HasChat)` needs someone to talk to, so the entry has the input. Drop Item has it too, since without a place the item falls where that player stands. A Simple Action does not, and a creator can add it there like any other input.
 - `coins` is short for `protagonist.coins`, and an error in a chain without a protagonist. `victim.coins` always works, also to write.
 - `ContinueForEachMember(who: Var<List<Protagonist>, InteractionContext>)` goes on once for each listed player and gives each way its `protagonist`. It replaces the legacy group trigger.
-- When the player on a link is held by another engine, that way goes on there with the values of the chain. When they are on no engine, that way stops and the ways beside it go on.
+- When the player on a link is held by another engine, that way goes on there with the values of the chain. When they are on no engine, that way stops and the ways beside it go on, also when the entries behind it only change data (decided 2026-12-27). The editor warns when the list of a `ContinueForEachMember` can hold players who are offline, and names the change that [reaches them](stored-data.md#offline-changes).
 
 ### Conditions
 
@@ -509,7 +509,7 @@ suspend fun <E : Event> E.start(entry: Candidate<EventEntry<E>>) {
 }
 ```
 
-That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own start the same way. Extra needs are extra parameters (traits, stored values, mirrors). Entries stay plain data; the handler only says it started, the core follows the links. Book narrowing happens there too: a link into an entry whose book does not apply to the protagonist is skipped ([book-composition.md](book-composition.md#6-conditions)).
+That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own start the same way. Extra needs are extra parameters (traits, stored values, mirrors). Entries stay plain data; the handler only says it started, the core follows the links. Book narrowing happens there too: a link into an entry whose book does not apply to the protagonist is skipped ([book-composition.md](book-composition.md#6-conditions)). An event about two players runs without asking its book, and each link asks for the player it fills in: when the book applies only to the killer, the link for the killer is taken and the one for the victim is not (decided 2026-12-27). So the changes of such an event itself run whoever the book applies to. Today `@EventSubject` makes such an event ask the book of the one player it names, which this replaces.
 
 Forwarding is declared by the trigger type: the extension marks it forwardable.
 
@@ -565,7 +565,7 @@ Extra update fields (dialogue options) are applied the same way: `option.changes
 
 - **Conditions and the link record** are being built (#688). Inputs, values on a link and a chain without a protagonist follow in that order. All Kotlin about them above is a sketch.
 - **What reads as nullable today.** An output can still be optional, and one that only some ways bring reads as nullable. The error, a `let` that goes on to the links, and taking values away are not built.
-- **An event about two players.** Without `@EventSubject` its links go nowhere today, and with it every link runs for that one player. Choosing the player on the link comes with values. Whose book such an event asks is [open](stored-data.md#open).
+- **An event about two players.** Without `@EventSubject` its links go nowhere today, and with it every link runs for that one player. Choosing the player on the link comes with values.
 - **A condition that proves something for its link.** With `killer != null` on a link, the values of that link may use `killer`. Formulas narrow inside a `when` today, not from a condition to another field.
 - **A way that goes on at another engine** sends what the chain knows along. Events already travel; the values of a chain do not.
 - **Running twice.** When an entry links to two entries that both link to a third, the third runs twice. The panel should warn.
@@ -758,5 +758,6 @@ KSP rejects, for handlers: `suspend`, stored writes, and effects in a mirror wri
 ## Open
 
 - The same occurrence reaching a handler twice through forwarding.
-- What `force` does for `/tw fire`.
+- Whether a `cancel` on an event about two players asks a book. Without it, an entry that forbids fighting in a book for level 10 and up also stops a fight between two players below it, unless its own condition looks at their level.
+- What `force` does for `/tw fire`, whose inputs are settled in [commands.md](commands.md#other-needs).
 - Event declaration details (how an event names its subject and typed roles in code) are settled when the event core is built.
