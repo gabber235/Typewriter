@@ -34,8 +34,8 @@ const _cannotBeShown = {
 const phoneWindow = Size(390, 844);
 
 /// Renders every story with each option of its choice knobs (dropdowns,
-/// segments and switches) in turn, and its initial knobs once in the window of
-/// a phone and once in the dark theme.
+/// segments and switches) in turn, its initial knobs and its loading state in
+/// the window of a phone, and its initial knobs in the dark theme.
 ///
 /// A story fails when it throws or overflows in any variant. A widget of the
 /// panel fails when none of them shows it.
@@ -95,15 +95,26 @@ void main() {
         await watch(tester, "$path ($name)");
       }
 
-      // Nothing of the large window carries over to the phone.
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpStory(
-        story.builder,
-        path: path,
-        window: phoneWindow,
-        viewport: true,
-      );
-      await watch(tester, "$path (phone)");
+      for (final knobs in [
+        const <String, String>{},
+        // What stands in for a list is made for the phone separately.
+        ...variants.where(
+          (variant) => variant.values.any(
+            (value) => value.toLowerCase().contains("loading"),
+          ),
+        ),
+      ]) {
+        // Nothing of the window before carries over to the phone.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpStory(
+          story.builder,
+          path: path,
+          knobs: knobs,
+          window: phoneWindow,
+          viewport: true,
+        );
+        await watch(tester, "$path (phone $knobs)");
+      }
 
       await tester.pumpStory(story.builder, path: path, dark: true);
       await watch(tester, "$path (dark)");

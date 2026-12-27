@@ -3,8 +3,8 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-/// What the panel tells at the thing you just touched. The first one shows with
-/// the story.
+/// What the panel tells at the thing you just touched. Two show with
+/// the story: one at a button, and one about something that is gone.
 ///
 /// Rest the pointer on a notice to stop its time. Click somewhere else and it
 /// is out of your way: it leaves, or waits in the corner while you can still
@@ -33,7 +33,10 @@ class _Notices extends HookWidget {
     }
 
     useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) => fill());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Notices.of(context).problem("The harbor is no longer available");
+        fill();
+      });
       return null;
     }, const []);
 
