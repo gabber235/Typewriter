@@ -509,7 +509,7 @@ suspend fun <E : Event> E.start(entry: Candidate<EventEntry<E>>) {
 }
 ```
 
-That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own start the same way. Extra needs are extra parameters (traits, stored values, mirrors). Entries stay plain data; the handler only says it started, the core follows the links. Book narrowing happens there too: a link into an entry whose book does not apply to the protagonist is skipped ([book-composition.md](book-composition.md#6-conditions)). An event about two players runs without asking its book, and each link asks for the player it fills in: when the book applies only to the killer, the link for the killer is taken and the one for the victim is not (decided 2026-12-27). So the changes of such an event itself run whoever the book applies to. Today `@EventSubject` makes such an event ask the book of the one player it names, which this replaces.
+That shared handler serves most events ([Event entries](#event-entries)); `event.message.contains("hello")` in the condition replaces the legacy chat entry. An extension can write its own start the same way. Extra needs are extra parameters (traits, stored values, mirrors). Entries stay plain data; the handler only says it started, the core follows the links. **The `protagonist` of an entry decides whether its book applies** (decided 2026-12-27): `fire` checks the book of the entry a link leads to for the protagonist that link fills in, and skips the link when it does not apply ([book-composition.md](book-composition.md#6-conditions)). So when a killer is level 12, the victim level 3, and the book is for level 10 and up, the link with `protagonist = killer` is taken and the one with `protagonist = victim` is not. Today `@EventSubject` picks one player for the whole event instead, which this replaces.
 
 Forwarding is declared by the trigger type: the extension marks it forwardable.
 
@@ -758,6 +758,6 @@ KSP rejects, for handlers: `suspend`, stored writes, and effects in a mirror wri
 ## Open
 
 - The same occurrence reaching a handler twice through forwarding.
-- Whether a `cancel` on an event about two players asks a book. Without it, an entry that forbids fighting in a book for level 10 and up also stops a fight between two players below it, unless its own condition looks at their level.
+- What an event entry does by itself, its `cancel` and its `changes`, when the event names no `protagonist`, such as a kill. The condition of its book is about a protagonist, and there is none until a link fills one in.
 - What `force` does for `/tw fire`, whose inputs are settled in [commands.md](commands.md#other-needs).
 - Event declaration details (how an event names its subject and typed roles in code) are settled when the event core is built.
