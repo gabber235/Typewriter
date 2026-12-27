@@ -559,7 +559,7 @@ extension _PortableContentRendering on PortablePresentationNodeRenderer {
             : now.toLocal();
         final description = display.describeRelativeTo(now: displayNow);
         useRefreshAt(description.nextRefreshAt, now: clock.now);
-        final tooltipKey = useMemoized(GlobalKey<TooltipState>.new);
+        final tooltipKey = useMemoized(GlobalKey<RawTooltipState>.new);
         final label = content.style == skir.RelativeTimeStyle.compact
             ? description.compact
             : description.natural;
@@ -568,12 +568,12 @@ extension _PortableContentRendering on PortablePresentationNodeRenderer {
           Localizations.localeOf(context).toLanguageTag(),
         ).format(display);
         return Tooltip(
-          key: tooltipKey,
+          state: tooltipKey,
           message: exact,
           child: Focus(
             onFocusChange: (focused) {
               if (!focused) {
-                Tooltip.dismissAllToolTips();
+                RawTooltip.dismissAllToolTips();
                 return;
               }
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -618,72 +618,39 @@ extension _PortableContentRendering on PortablePresentationNodeRenderer {
       return Duration(milliseconds: milliseconds);
     }
 
+    bool has(Object? Function(skir.InputAppearance) asks) =>
+        _hasControlAppearance(childScope, options?.appearance, asks);
     final border = style.decoration.border;
-    final theme = Theme.of(context);
-    final native = theme.tooltipTheme;
-    final nativeDecoration = native.decoration is BoxDecoration
-        ? native.decoration! as BoxDecoration
-        : BoxDecoration(
-            color: context.colors.surfaceRaised,
-            borderRadius: context.shapes.mediumBorderRadius,
-          );
-    final hasPaint =
-        _hasControlAppearance(childScope, options?.appearance, (a) => a.fill) ||
-        _hasControlAppearance(
-          childScope,
-          options?.appearance,
-          (a) => a.border,
-        ) ||
-        _hasControlAppearance(childScope, options?.appearance, (a) => a.radius);
-    final decoration = !hasPaint
-        ? null
-        : nativeDecoration.copyWith(
-            color: style.decoration.fillColor,
-            border:
-                _hasControlAppearance(
-                  childScope,
-                  options?.appearance,
-                  (a) => a.border,
-                )
-                ? Border.fromBorderSide(border?.borderSide ?? BorderSide.none)
-                : null,
-            borderRadius:
-                _hasControlAppearance(
-                      childScope,
-                      options?.appearance,
-                      (a) => a.radius,
-                    ) &&
-                    border is OutlineInputBorder
-                ? border.borderRadius
-                : null,
-          );
-    final nativeText =
-        native.textStyle ??
-        theme.textTheme.bodyMedium!.copyWith(
-          color: context.colors.contentPrimary,
-        );
     final text = _nativeAppearanceTextStyle(
       childScope,
       options?.appearance,
       style,
     );
-    final tooltipKey = GlobalKey<TooltipState>();
+    final tooltipKey = GlobalKey<RawTooltipState>();
     return Tooltip(
-      key: tooltipKey,
+      state: tooltipKey,
       message: (message as _ResolvedValue<String>).value,
-      textStyle: text == null ? null : nativeText.merge(text),
-      padding:
-          style.padding ??
-          (style.dense == true ? const EdgeInsets.all(6) : null),
-      decoration: decoration,
-      waitDuration: duration(options?.waitMilliseconds),
-      showDuration: duration(options?.showMilliseconds),
-      preferBelow: options?.preferBelow,
+      look: TooltipLook(
+        card: PointingCardLook(
+          fill: has((a) => a.fill) ? style.decoration.fillColor : null,
+          side: has((a) => a.border) ? border?.borderSide : null,
+          radius: has((a) => a.radius) && border is OutlineInputBorder
+              ? border.borderRadius
+              : null,
+        ),
+        text: text,
+        padding:
+            style.padding ??
+            (style.dense == true ? const EdgeInsets.all(6) : null),
+        waits: duration(options?.waitMilliseconds),
+        stays: duration(options?.showMilliseconds),
+        below: options?.preferBelow,
+      ),
       child: Focus(
         skipTraversal: _hasFocusableContent(tooltip.child),
         onFocusChange: (focused) {
           if (!focused) {
-            Tooltip.dismissAllToolTips();
+            RawTooltip.dismissAllToolTips();
             return;
           }
           WidgetsBinding.instance.addPostFrameCallback(

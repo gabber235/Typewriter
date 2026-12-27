@@ -281,6 +281,17 @@ void main() {
       await panel.settle();
       await panel.press(LogicalKeyboardKey.backspace);
       expect(panel.shows("Picked alpha"), isTrue);
+
+      await panel.press(LogicalKeyboardKey.backspace);
+      expect(panel.shows("Picked "), isTrue);
+      tester.testTextInput.enterText("be");
+      await panel.settle();
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(
+        panel.shows("Picked beta"),
+        isTrue,
+        reason: "typing goes on without the last chip",
+      );
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets("moving through the list leaves every tick as it is", (

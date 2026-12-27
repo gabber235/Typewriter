@@ -2,6 +2,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Sets a number by feel, between a [minimum] and a [maximum].
 ///
+/// These are the ends of the groove. When they are only the usual values and
+/// not the true limits, [lowest] and [highest] say how far a typed number may
+/// go past each of them.
+///
 /// The knob lies flat in its groove and pops out a little once a person reaches
 /// it. The direction keys along the slider change the value, with Shift in
 /// bigger steps, and the other two go on to the next control. A person can also
@@ -13,6 +17,8 @@ class Slider extends HookWidget {
     this.onChangeEnd,
     this.minimum = 0,
     this.maximum = 1,
+    double? lowest,
+    double? highest,
     this.divisions,
     this.axis = Axis.horizontal,
     this.display,
@@ -30,12 +36,21 @@ class Slider extends HookWidget {
     this.checkered = false,
     this.thickness = 6,
     super.key,
-  }) : assert(minimum < maximum),
+  }) : lowest = lowest ?? minimum,
+       highest = highest ?? maximum,
+       assert(minimum < maximum),
+       assert(lowest == null || lowest <= minimum),
+       assert(highest == null || highest >= maximum),
        assert(divisions == null || divisions > 0);
 
   final double value;
   final double minimum;
   final double maximum;
+
+  /// The true limits, which may be infinite. The ends of the groove unless told
+  /// otherwise.
+  final double lowest;
+  final double highest;
 
   /// Into how many steps the range is divided, or null when every value goes.
   final int? divisions;
@@ -81,17 +96,61 @@ class Slider extends HookWidget {
   double get _division => (maximum - minimum) / divisions!;
 
   double _settle(double value) {
-    final bounded = clampDouble(value, minimum, maximum);
+    final bounded = clampDouble(value, lowest, highest);
     if (divisions == null) return bounded;
     return clampDouble(
       minimum + ((bounded - minimum) / _division).round() * _division,
-      minimum,
-      maximum,
+      lowest,
+      highest,
     );
   }
 
   double _share(double value) =>
       clampDouble((value - minimum) / (maximum - minimum), 0, 1);
+
+  double _at(double share) =>
+      minimum + clampDouble(share, 0, 1) * (maximum - minimum);
+
+  /// The value a person means with the number they typed so far.
+  double? _read(String typed) {
+    final number = double.tryParse(typed.replaceAll(",", "."));
+    return number == null ? null : number * typedUnit;
+  }
+
+  /// Why the value is not what a person typed, or null when it is.
+  String? _correction(String typed) {
+    final meant = _read(typed) ?? (typed == "-" ? -double.minPositive : null);
+    if (meant == null) return null;
+    if (meant < lowest) return "at least ${_text(lowest)}";
+    if (meant > highest) return "at most ${_text(highest)}";
+    final settled = _settle(meant);
+    final off = (settled - meant).abs();
+    return typed != "-" && off > (maximum - minimum) * 1e-6
+        ? "becomes ${_text(settled)}"
+        : null;
+  }
+
+  /// What the bubble says while a person types: the number with its unit, and
+  /// what happens with it.
+  TextSpan _typing(String typed, TextStyle style, TypewriterColors colors) {
+    final unit = RegExp(r"^([^\d−-]*)[−-]?[\d.,\s]*\d(.*)$")
+        .firstMatch(_text(value));
+    final quiet = style.copyWith(color: colors.contentSecondary);
+    return TextSpan(
+      style: style,
+      children: [
+        TextSpan(text: unit?.group(1), style: quiet),
+        TextSpan(text: typed.replaceFirst("-", "−")),
+        TextSpan(
+          text: "|",
+          style: style.copyWith(color: colors.focusRing),
+        ),
+        TextSpan(text: unit?.group(2), style: quiet),
+        if (_correction(typed) case final correction?)
+          TextSpan(text: "  $correction", style: quiet),
+      ],
+    );
+  }
 
   String _text(double value) =>
       display?.call(value) ??
@@ -115,7 +174,7 @@ class Slider extends HookWidget {
       const [],
     );
     // What a person is typing, and the value from before they began.
-    final typed = useState("");
+    final typed = useState<String?>(null);
     final before = useRef(value);
     final typedEnd = useRef<Timer?>(null);
     useEffect(
@@ -139,7 +198,13 @@ class Slider extends HookWidget {
       damping: 70,
     );
     final bubble = useSpringTo(
-      typed.value.isNotEmpty || showBubble && (held.value || nudged.value)
+      typed.value != null ||
+              showBubble &&
+                  (held.value ||
+                      nudged.value ||
+                      // The knob alone cannot show a value past the end.
+                      value < minimum ||
+                      value > maximum)
           ? 1
           : 0,
       still: still,
@@ -163,26 +228,25 @@ class Slider extends HookWidget {
 
     void finishTyping() {
       typedEnd.value?.cancel();
-      if (typed.value.isEmpty) return;
-      typed.value = "";
+      if (typed.value == null) return;
+      typed.value = null;
       onChangeEnd?.call(last.value);
     }
 
     void type(String next) {
-      if (typed.value.isEmpty) before.value = value;
+      if (typed.value == null) before.value = value;
       typed.value = next;
       typedEnd.value?.cancel();
       typedEnd.value = Timer(_typingPause, () {
         if (context.mounted) finishTyping();
       });
-      final number = double.tryParse(next.replaceAll(",", "."));
-      set(number == null ? before.value : number * typedUnit);
+      set(_read(next) ?? before.value);
     }
 
     /// Reads [event] as part of a number. False when it is something else.
     bool readTyped(KeyEvent event) {
       final now = typed.value;
-      if (now.isNotEmpty) {
+      if (now != null) {
         if (NavigationCommands.dismiss.read(event) != null) {
           set(before.value);
           finishTyping();
@@ -193,23 +257,36 @@ class Slider extends HookWidget {
           return true;
         }
         if (FieldCommands.eraseBefore.read(event) != null) {
-          type(now.substring(0, now.length - 1));
+          type(now.isEmpty ? now : now.substring(0, now.length - 1));
           return true;
         }
       }
       if (HeldKey.primary.isHeld) return false;
       final character = event.character ?? "";
-      final next = "$now$character";
-      final fits =
-          character.isNotEmpty &&
-          RegExp(minimum < 0 ? _signedNumber : _number).hasMatch(next);
+      final number = now ?? "";
+      // A minus turns the number around, wherever a person is in it.
+      final turns = character == "-" || character == "−";
+      final next = !turns
+          ? "$number$character"
+          : number.startsWith("-")
+          ? number.substring(1)
+          : "-$number";
+      final fits = character.isNotEmpty && RegExp(_number).hasMatch(next);
       if (fits) type(next);
       return fits;
     }
 
     void nudge(double by) {
       finishTyping();
-      set(value + by);
+      // The keys stop at the end of the groove too, unless a typed number went
+      // past it already.
+      set(
+        clampDouble(
+          value + by,
+          value < minimum ? lowest : minimum,
+          value > maximum ? highest : maximum,
+        ),
+      );
       onChangeEnd?.call(last.value);
       nudged.value = true;
       nudgeEnd.value?.cancel();
@@ -248,12 +325,12 @@ class Slider extends HookWidget {
       grip.value = onKnob ? _share(value) - share : 0;
       if (!onKnob && !jumps) grip.value = double.nan;
       held.value = !grip.value.isNaN;
-      if (held.value && !onKnob) set(minimum + share * (maximum - minimum));
+      if (held.value && !onKnob) set(_at(share));
     }
 
     void move(Offset position) {
       if (!held.value) return;
-      set(minimum + (along(position) + grip.value) * (maximum - minimum));
+      set(_at(along(position) + grip.value));
     }
 
     void end() {
@@ -296,6 +373,8 @@ class Slider extends HookWidget {
     final colors = context.colors;
     final well = WellColors.of(context, fill: grooveColor);
     final horizontal = axis == Axis.horizontal;
+    final bubbleStyle = Theme.of(context).textTheme.labelMedium!
+        .copyWith(color: colors.contentPrimary);
     final drawing = ListenableBuilder(
       listenable: Listenable.merge([
         reach.controller,
@@ -327,9 +406,11 @@ class Slider extends HookWidget {
           ring: colors.focusRing,
           bubble: bubble.value,
           bubbleFill: colors.surfaceEmphasized,
-          text: typed.value.isEmpty ? _text(value) : typed.value,
-          textStyle: Theme.of(context).textTheme.labelMedium!
-              .copyWith(color: colors.contentPrimary),
+          words: switch (typed.value) {
+            final typed? => _typing(typed, bubbleStyle, colors),
+            null => TextSpan(text: _text(value), style: bubbleStyle),
+          },
+          tick: colors.contentPrimary.withValues(alpha: 0.35),
         ),
       ),
     );
@@ -395,8 +476,7 @@ class Slider extends HookWidget {
 
   /// A digit after this starts a new number.
   static const _typingPause = Duration(milliseconds: 1400);
-  static const _number = r"^\d*[.,]?\d*$";
-  static const _signedNumber = r"^-?\d*[.,]?\d*$";
+  static const _number = r"^-?\d*[.,]?\d*$";
 }
 
 final class _SliderPainter extends CustomPainter {
@@ -415,8 +495,8 @@ final class _SliderPainter extends CustomPainter {
     required this.ring,
     required this.bubble,
     required this.bubbleFill,
-    required this.text,
-    required this.textStyle,
+    required this.words,
+    required this.tick,
   });
 
   final double share;
@@ -433,8 +513,8 @@ final class _SliderPainter extends CustomPainter {
   final Color ring;
   final double bubble;
   final Color bubbleFill;
-  final String text;
-  final TextStyle textStyle;
+  final TextSpan words;
+  final Color tick;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -475,7 +555,7 @@ final class _SliderPainter extends CustomPainter {
           Paint()
             ..color = place <= share
                 ? Colors.white.withValues(alpha: 0.6)
-                : textStyle.color!.withValues(alpha: 0.35),
+                : this.tick,
         );
       }
     }
@@ -508,7 +588,7 @@ final class _SliderPainter extends CustomPainter {
 
   void _paintBubble(Canvas canvas, Size size, Offset center) {
     final words = TextPainter(
-      text: TextSpan(text: text, style: textStyle),
+      text: this.words,
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();

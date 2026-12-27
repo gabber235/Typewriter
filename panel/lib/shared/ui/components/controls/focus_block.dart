@@ -17,6 +17,9 @@ enum BlockFocus {
 /// are, and the direction keys go on to the next control. Enter goes in, the
 /// ring glows, and the arrows and the letters both move what is inside. Escape
 /// goes back out, just like a text field. A click goes in at once.
+///
+/// The block itself has the keyboard and moves something of its own, such as a
+/// pin on a map. A part that holds other controls is a [FocusArea].
 class FocusBlock extends HookConsumerWidget {
   const FocusBlock({
     required this.builder,
@@ -66,8 +69,6 @@ class FocusBlock extends HookConsumerWidget {
   final bool entersAtOnce;
   final double radius;
 
-  static const _gap = 3.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final node = useFocusNode(debugLabel: "Focus block");
@@ -95,21 +96,6 @@ class FocusBlock extends HookConsumerWidget {
         ? BlockFocus.inside
         : BlockFocus.standing;
     final inside = focus == BlockFocus.inside;
-    final still = MediaQuery.disableAnimationsOf(context);
-    // A small window is used by touch, where nothing shows a keyboard.
-    final ring = useSpringTo(
-      focus != BlockFocus.away && !context.isMobile ? 1 : 0,
-      still: still,
-      stiffness: 1600,
-      damping: 80,
-    );
-    final working = useSpringTo(
-      inside ? 1 : 0,
-      still: still,
-      stiffness: 1600,
-      damping: 80,
-    );
-
     return Actions(
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
@@ -163,23 +149,71 @@ class FocusBlock extends HookConsumerWidget {
             reached.value = has;
             if (!has) entered.value = false;
           },
-          child: ListenableBuilder(
-            listenable: Listenable.merge([ring.controller, working.controller]),
-            builder: (context, child) => CustomPaint(
-              foregroundPainter: RingPainter(
-                color: context.colors.focusRing.withValues(
-                  alpha: clampDouble(ring.value, 0, 1),
-                ),
-                borderRadius: BorderRadius.circular(radius + _gap),
-                working: clampDouble(working.value, 0, 1),
-                gap: _gap,
-              ),
-              child: child,
-            ),
+          child: BlockRing(
+            focus: focus,
+            radius: radius,
             child: builder(context, focus, enter),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The ring around a part of the screen the keyboard can go into: thin while a
+/// person stands on it, and glowing while they are inside.
+class BlockRing extends HookWidget {
+  const BlockRing({
+    required this.focus,
+    required this.radius,
+    required this.child,
+    this.faint = false,
+    super.key,
+  });
+
+  final BlockFocus focus;
+  final double radius;
+
+  /// Whether a person is inside something else in it, which matters more.
+  final bool faint;
+  final Widget child;
+
+  static const _gap = 3.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    // A small window is used by touch, where nothing shows a keyboard.
+    final ring = useSpringTo(
+      focus == BlockFocus.away || context.isMobile
+          ? 0
+          : faint
+          ? 0.35
+          : 1,
+      still: still,
+      stiffness: 1600,
+      damping: 80,
+    );
+    final working = useSpringTo(
+      focus == BlockFocus.inside && !faint ? 1 : 0,
+      still: still,
+      stiffness: 1600,
+      damping: 80,
+    );
+    return ListenableBuilder(
+      listenable: Listenable.merge([ring.controller, working.controller]),
+      builder: (context, child) => CustomPaint(
+        foregroundPainter: RingPainter(
+          color: context.colors.focusRing.withValues(
+            alpha: clampDouble(ring.value, 0, 1),
+          ),
+          borderRadius: BorderRadius.circular(radius + _gap),
+          working: clampDouble(working.value, 0, 1),
+          gap: _gap,
+        ),
+        child: child,
+      ),
+      child: child,
     );
   }
 }

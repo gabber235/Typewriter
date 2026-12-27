@@ -14,7 +14,6 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
     skir.ValueMappings? mappings,
     skir.TextEntryInteractionOptions? entry,
     TextInputType keyboardType = TextInputType.text,
-    bool selectsAll = false,
     String? Function(skir.DataValue)? validate,
     Widget Function(
       BuildContext,
@@ -84,7 +83,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                       icon: icon,
                       enabled: scope.enabled,
                       readOnly: scope.readOnly,
-                      selectAllOnFocus: entry?.selectAllOnFocus ?? selectsAll,
+                      selectAllOnFocus: entry?.selectAllOnFocus,
                       statesController: states,
                       keyboardType: keyboardType,
                       style: style.valueStyle,
@@ -263,8 +262,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                           leading: outsideLeading ? null : leading,
                           trailing: outsideSuffix ? null : suffix,
                         ),
-                        selectAllOnFocus:
-                            input.entry?.selectAllOnFocus ?? false,
+                        selectAllOnFocus: input.entry?.selectAllOnFocus,
                         onChanged: (text) {
                           write(skir.DataValue.wrapStringValue(text));
                           completion?.typed();
@@ -388,7 +386,6 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
           (portableNumericInputText(current: value, expected: expected) ?? "")
               .replaceAll(".", symbols?.DECIMAL_SEP ?? "."),
       parse: parse,
-      selectsAll: true,
       keyboardType: const TextInputType.numberWithOptions(
         signed: true,
         decimal: true,

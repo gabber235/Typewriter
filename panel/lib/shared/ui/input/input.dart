@@ -1,6 +1,7 @@
 library;
 
 export "complaint.dart";
+export "differing_values.dart";
 export "editor_text_field.dart";
 export "field_look.dart";
 export "field_message.dart";

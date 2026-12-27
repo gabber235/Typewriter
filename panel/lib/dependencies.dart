@@ -113,6 +113,8 @@ export "package:material_ui/material_ui.dart"
         SwitchListTile,
         TextButton,
         Title,
+        Tooltip,
+        TooltipState,
         showDialog;
 export "package:nats_core/nats_core.dart"
     hide

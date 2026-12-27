@@ -60,6 +60,8 @@ class ToggleChip extends StatelessWidget {
               hover: touch.reach,
               press: touch.press,
               focused: touch.ring,
+              // A chip is small, and so is its step.
+              rise: 2.5,
             );
             return CustomPaint(
               painter: paint.base,

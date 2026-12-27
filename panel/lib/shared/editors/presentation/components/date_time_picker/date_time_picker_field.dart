@@ -27,7 +27,7 @@ class DateTimePickerField extends HookConsumerWidget {
     this.look = const FieldLook(),
     this.style,
     this.textAlign = TextAlign.start,
-    this.selectAllOnFocus = false,
+    this.selectAllOnFocus,
     this.showDefaultIcon = true,
     this.statesController,
     this.onCommittedDone,
@@ -58,7 +58,7 @@ class DateTimePickerField extends HookConsumerWidget {
     this.look = const FieldLook(),
     this.style,
     this.textAlign = TextAlign.start,
-    this.selectAllOnFocus = false,
+    this.selectAllOnFocus,
     this.showDefaultIcon = true,
     this.statesController,
     this.onCommittedDone,
@@ -83,7 +83,7 @@ class DateTimePickerField extends HookConsumerWidget {
   final FieldLook look;
   final TextStyle? style;
   final TextAlign textAlign;
-  final bool selectAllOnFocus;
+  final bool? selectAllOnFocus;
   final bool showDefaultIcon;
   final WidgetStatesController? statesController;
   final ValueChanged<TextEditingValue>? onCommittedDone;

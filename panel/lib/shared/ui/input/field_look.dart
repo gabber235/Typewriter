@@ -24,6 +24,10 @@ abstract class FieldLook with _$FieldLook {
     /// Usually a small button, after the value.
     Widget? trailing,
 
+    /// What each of the selected things holds, for a field that stands for
+    /// several of them with different values.
+    @Default([]) List<({String owner, String? value})> differing,
+
     /// What the value is counted in, such as "seconds".
     String? unit,
 

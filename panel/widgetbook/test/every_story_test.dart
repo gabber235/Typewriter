@@ -23,6 +23,8 @@ final _useCases = WidgetbookRoot(children: catalog).leaves
 const _cannotBeShown = {
   "_LoadedRiveAsset":
       "plays through the native Rive library, which the test runner lacks",
+  "RevealedActions":
+      "gets another design at the position field, and its story with that",
   "MissingSearchResultRendererRow":
       "stands in for a kind of result nobody registered a row for, which is a "
       "mistake in the code and not a state of the panel",

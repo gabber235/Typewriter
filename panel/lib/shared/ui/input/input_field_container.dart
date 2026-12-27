@@ -80,7 +80,8 @@ class InputFieldController {
 /// A field has two levels for the keyboard. Moving through the panel only
 /// *stands* on it: a ring shows where you are, and letters keep moving you.
 /// Enter goes in, the well sinks, and letters belong to the field until Enter
-/// or Escape. A click goes in at once. Going to the next field while typing
+/// or Escape. A click goes in at once. A field that is [readOnly] is only stood
+/// on, since there is nothing to do inside. Going to the next field while typing
 /// keeps typing there when that field [travels] too.
 class InputFieldContainer extends HookConsumerWidget {
   const InputFieldContainer({
@@ -177,13 +178,14 @@ class InputFieldContainer extends HookConsumerWidget {
       actions: {
         ActivateIntent: _BeginInputAction(
           surroundingNode: surroundingNode,
+          goesIn: !readOnly,
           onBegin: () => modeCoordinator.begin(id),
         ),
       },
       child: ManagedActionSet(
         shortcuts: [
           if (surroundingNode.hasPrimaryFocus) ...[
-            if (enabled)
+            if (enabled && !readOnly)
               ActionShortcut(
                 command: ItemCommands.activate,
                 label: "Focus Input",
@@ -247,7 +249,9 @@ class InputFieldContainer extends HookConsumerWidget {
                       standing: surroundingNode.hasPrimaryFocus,
                       enabled: enabled,
                       readOnly: readOnly,
-                      onEnter: inputFocusNode.requestFocus,
+                      onEnter: readOnly
+                          ? surroundingNode.requestFocus
+                          : inputFocusNode.requestFocus,
                       child: child,
                     ),
                     FieldMessage(look: look, count: count, enabled: enabled),
@@ -324,28 +328,36 @@ class _FieldFrame extends StatelessWidget {
         ),
       ),
     );
-    if (look.bare) return body;
+    Widget telling(Widget field) => look.differing.isEmpty
+        ? field
+        : DifferingValues(
+            values: look.differing,
+            reached: standing || typing,
+            child: field,
+          );
+    if (look.bare) return telling(body);
     // A small window is used by touch, where nothing shows a keyboard.
     final keyboard = !context.isMobile;
-    return Well(
-      open: typing,
-      enabled: enabled,
-      reacts: !readOnly,
-      ring: wrong
-          ? colors.danger
-          : look.warning != null
-          ? colors.warning
-          : keyboard && (standing || typing)
-          ? colors.focusRing
-          : null,
-      fill: look.fill,
-      side: look.side,
-      borderRadius:
-          look.radius ?? const BorderRadius.all(Radius.circular(Well.radius)),
-      cursor: enabled && !readOnly
-          ? SystemMouseCursors.text
-          : SystemMouseCursors.basic,
-      child: body,
+    return telling(
+      Well(
+        open: typing,
+        enabled: enabled,
+        reacts: !readOnly,
+        mark: wrong
+            ? colors.danger
+            : look.warning != null
+            ? colors.warning
+            : null,
+        ring: keyboard && (standing || typing) ? colors.focusRing : null,
+        fill: look.fill,
+        side: look.side,
+        borderRadius:
+            look.radius ?? const BorderRadius.all(Radius.circular(Well.radius)),
+        cursor: enabled && !readOnly
+            ? SystemMouseCursors.text
+            : SystemMouseCursors.basic,
+        child: body,
+      ),
     );
   }
 }
@@ -354,13 +366,21 @@ class _FieldFrame extends StatelessWidget {
 ///
 /// It is off while the field itself is edited, so Enter still reaches the text.
 class _BeginInputAction extends Action<ActivateIntent> {
-  _BeginInputAction({required this.surroundingNode, required this.onBegin});
+  _BeginInputAction({
+    required this.surroundingNode,
+    required this.goesIn,
+    required this.onBegin,
+  });
 
   final FocusNode surroundingNode;
+
+  /// Whether there is anything to do inside.
+  final bool goesIn;
   final VoidCallback onBegin;
 
   @override
-  bool isEnabled(ActivateIntent intent) => surroundingNode.hasPrimaryFocus;
+  bool isEnabled(ActivateIntent intent) =>
+      goesIn && surroundingNode.hasPrimaryFocus;
 
   @override
   void invoke(ActivateIntent intent) => onBegin();

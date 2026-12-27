@@ -1,6 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-export "button_card.dart";
 export "button_face.dart";
 export "button_failure.dart";
 export "button_hold.dart";
@@ -156,9 +155,6 @@ class Button extends HookWidget {
   /// The room a finger needs around a button.
   static const _finger = 44.0;
 
-  /// A hint that comes sooner would flash as the pointer passes.
-  static const _hintAfter = Duration(milliseconds: 350);
-
   /// How long a hint stays after a press that was too short.
   static const _hintShows = Duration(seconds: 2);
 
@@ -180,6 +176,10 @@ class Button extends HookWidget {
     );
     final drain = useAnimationController(
       duration: const Duration(milliseconds: 160),
+    );
+    // What a hold filled, once it acted. Gone too soon it would flash.
+    final spent = useAnimationController(
+      duration: const Duration(milliseconds: 360),
     );
     final jam = useAnimationController(
       duration: const Duration(milliseconds: 320),
@@ -267,7 +267,7 @@ class Button extends HookWidget {
         lingers.value = false;
         return null;
       }
-      final linger = Timer(_hintAfter, () => lingers.value = true);
+      final linger = Timer(PointingPortal.delay, () => lingers.value = true);
       return linger.cancel;
     }, [near, hold == null]);
 
@@ -338,12 +338,17 @@ class Button extends HookWidget {
     clock = useHoldClock(
       hold,
       onHeld: () {
-        // The sweep covers the button now, and stays as the ink of the press.
-        ink.value = 1;
+        spent.reverse(from: 1);
         gripped.value = false;
         taught.value = false;
         lingers.value = false;
-        if (usesTouch) unawaited(HapticFeedback.mediumImpact());
+        if (usesTouch) {
+          unawaited(switch (hold!.weight) {
+            HoldWeight.light => HapticFeedback.lightImpact(),
+            HoldWeight.heavy => HapticFeedback.mediumImpact(),
+            HoldWeight.permanent => HapticFeedback.heavyImpact(),
+          });
+        }
         unawaited(run());
       },
       onLetGo: letGo,
@@ -487,6 +492,7 @@ class Button extends HookWidget {
       );
     }
 
+    final surface = Surface.colorOf(context);
     final face = ListenableBuilder(
       listenable: Listenable.merge([
         hover.controller,
@@ -495,6 +501,7 @@ class Button extends HookWidget {
         glow.controller,
         ink,
         drain,
+        spent,
         jam,
         clock.progress,
         pointer,
@@ -513,20 +520,27 @@ class Button extends HookWidget {
           ink: ink.value,
           drain: drain.value,
           focused: focused.value,
+          weight: hold?.weight ?? HoldWeight.light,
           held: clock.progress.value,
+          gripped: gripped.value,
+          spent: still ? 0 : Curves.easeInOut.transform(spent.value),
+          surface: surface,
           still: still,
           direction: Directionality.of(context),
         );
         final shake = sin(jam.value * pi * 6) * 6 * (1 - jam.value);
         return Transform.translate(
-          offset: Offset(shake + (still ? 0 : paint.tremble), 0),
+          offset: Offset(shake + paint.tremble, 0),
           child: CustomPaint(
             painter: paint.base,
             child: Transform.translate(
               offset: Offset(0, still ? 0 : paint.travel),
               child: Transform.scale(
                 scale: still ? 1 : paint.scale,
-                child: CustomPaint(painter: paint.face, child: content(paint)),
+                child: CustomPaint(
+                  painter: paint.face,
+                  child: InkedContent(paint: paint, child: content(paint)),
+                ),
               ),
             ),
           ),
@@ -619,12 +633,16 @@ class Button extends HookWidget {
             idle &&
             fault.value == null &&
             !done.value &&
-            (gripped.value || taught.value || lingers.value),
+            // A mouse takes the words along when it leaves. A finger is gone as
+            // soon as it learned something.
+            (gripped.value ||
+                lingers.value ||
+                taught.value && (near || usesTouch)),
         child: button,
       );
     } else {
       told = switch (tooltip ?? (iconOnly ? label : null)) {
-        final message? => CommandTooltip(
+        final message? => Tooltip(
           message: message,
           command: iconOnly ? command : null,
           child: button,

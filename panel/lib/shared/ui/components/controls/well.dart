@@ -121,6 +121,7 @@ class Well extends HookWidget {
     this.enabled = true,
     this.reacts = true,
     this.ring,
+    this.mark,
     this.fill,
     this.side,
     this.borderRadius = const BorderRadius.all(Radius.circular(radius)),
@@ -140,8 +141,13 @@ class Well extends HookWidget {
   /// not.
   final bool reacts;
 
-  /// The color of the ring around it, or null for none.
+  /// The color of the ring that shows the keyboard is here, or null while it
+  /// is not.
   final Color? ring;
+
+  /// The color of the line that says something about the value, such as that it
+  /// is wrong. The [ring] then stands around it, so both show.
+  final Color? mark;
 
   /// Replaces the color the well has on the surface below it.
   final Color? fill;
@@ -168,6 +174,12 @@ class Well extends HookWidget {
       stiffness: 1600,
       damping: 80,
     );
+    final markShown = useSpringTo(
+      mark == null ? 0 : 1,
+      still: still,
+      stiffness: 1600,
+      damping: 80,
+    );
     final working = useSpringTo(
       open ? 1 : 0,
       still: still,
@@ -176,6 +188,8 @@ class Well extends HookWidget {
     );
     final lastRing = useRef(ring);
     if (ring != null) lastRing.value = ring;
+    final lastMark = useRef(mark);
+    if (mark != null) lastMark.value = mark;
     final colors = WellColors.of(context, fill: fill);
 
     return MouseRegion(
@@ -186,6 +200,7 @@ class Well extends HookWidget {
         listenable: Listenable.merge([
           sink.controller,
           ringShown.controller,
+          markShown.controller,
           working.controller,
         ]),
         child: Surface(
@@ -194,10 +209,10 @@ class Well extends HookWidget {
         ),
         builder: (context, child) => CustomPaint(
           painter: _WellPainter(
-            colors: ring == null
+            colors: (mark ?? ring) == null
                 ? colors
                 : colors.tinted(
-                    ring!.withValues(
+                    (mark ?? ring)!.withValues(
                       alpha: 0.09 * clampDouble(working.value, 0, 1),
                     ),
                   ),
@@ -210,8 +225,14 @@ class Well extends HookWidget {
             color: (lastRing.value ?? Colors.transparent).withValues(
               alpha: clampDouble(ringShown.value, 0, 1),
             ),
-            borderRadius: borderRadius,
+            borderRadius:
+                borderRadius +
+                BorderRadius.circular(3 * clampDouble(markShown.value, 0, 1)),
             working: clampDouble(working.value, 0, 1),
+            gap: 3 * clampDouble(markShown.value, 0, 1),
+            mark: (lastMark.value ?? Colors.transparent).withValues(
+              alpha: clampDouble(markShown.value, 0, 1),
+            ),
           ),
           // What stands in it keeps still. Text that moves less than a pixel
           // jitters.
@@ -269,7 +290,11 @@ final class RingPainter extends CustomPainter {
     required this.borderRadius,
     required this.working,
     this.gap = 0,
+    this.mark = Colors.transparent,
   });
+
+  /// The line at the edge itself, which the ring leaves room for.
+  final Color mark;
 
   final Color color;
   final BorderRadius borderRadius;
@@ -284,9 +309,18 @@ final class RingPainter extends CustomPainter {
   /// says that what a person types goes into it.
   @override
   void paint(Canvas canvas, Size size) {
-    if (color.a <= 0) return;
     final shape = borderRadius.toRRect((Offset.zero & size).inflate(gap));
     final width = 1 + working;
+    if (mark.a > 0) {
+      canvas.drawRRect(
+        shape.deflate(gap + 0.75),
+        Paint()
+          ..color = mark
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+    if (color.a <= 0) return;
     if (working > 0) {
       canvas.drawRRect(
         shape.inflate(1.5),
@@ -310,5 +344,6 @@ final class RingPainter extends CustomPainter {
       old.color != color ||
       old.borderRadius != borderRadius ||
       old.working != working ||
-      old.gap != gap;
+      old.gap != gap ||
+      old.mark != mark;
 }

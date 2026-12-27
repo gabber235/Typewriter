@@ -151,6 +151,45 @@ void main() {
     expect(panel.shows("Saturday, February 12, 2028"), isTrue);
   });
 
+  testWidgets("the years and months never end", (tester) async {
+    final (panel, _) = await tester.showDateTimeField();
+    await panel.tapOn(find.tooltip("Open picker"));
+
+    await panel.tapOn(panel.labeled("2024"));
+    for (var row = 0; row < 12; row++) {
+      await panel.press(LogicalKeyboardKey.arrowDown);
+    }
+    expect(find.byType(CalendarCell), findsNWidgets(16));
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(panel.shows("Friday, August 12, 2072"), isTrue);
+
+    await panel.tapOn(panel.labeled("August"));
+    for (var row = 0; row < 3; row++) {
+      await panel.press(LogicalKeyboardKey.arrowDown);
+    }
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(panel.shows("Friday, May 12, 2073"), isTrue);
+  });
+
+  testWidgets("scrolling brings up other years without choosing one", (
+    tester,
+  ) async {
+    final (panel, _) = await tester.showDateTimeField();
+    await panel.tapOn(find.tooltip("Open picker"));
+    await panel.tapOn(panel.labeled("2024"));
+    expect(find.text("1990"), findsNothing);
+
+    final wheel = TestPointer(1, PointerDeviceKind.mouse);
+    final years = find.byType(DateTimeCalendarSelectionGrid);
+    wheel.hover(tester.getCenter(years));
+    await tester.sendEventToBinding(wheel.scroll(const Offset(0, -400)));
+    await panel.settle();
+    expect(find.text("1990"), findsOne);
+
+    await panel.press(LogicalKeyboardKey.escape);
+    expect(panel.shows("Monday, August 12, 2024"), isTrue);
+  });
+
   testWidgets("month and year pickers support keyboard selection", (
     tester,
   ) async {

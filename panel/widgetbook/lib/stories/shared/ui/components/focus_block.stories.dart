@@ -79,3 +79,102 @@ class _Map extends HookWidget {
     );
   }
 }
+
+/// A building with floors, floors with rooms, and rooms with things in them.
+/// Enter goes one deeper and Escape one back, and the glow shows how deep you
+/// are.
+@widgetbook.UseCase(
+  name: "Focus areas inside each other",
+  type: FocusArea,
+  path: "Around every page/Keyboard",
+)
+Widget focusAreaUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(
+    SizedBox(
+      width: 620,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 20,
+        children: [
+          Button(label: "New building", autofocus: true, onPressed: () {}),
+          for (final building in ["Lighthouse", "Harbor inn"])
+            _Place(
+              name: building,
+              children: [
+                for (final floor in ["Upstairs", "Downstairs"])
+                  Expanded(
+                    child: _Place(
+                      name: floor,
+                      children: [
+                        for (final room in ["Left room", "Right room"])
+                          Expanded(
+                            child: _Place(
+                              name: room,
+                              children: const [_Lamp(), _Lamp()],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    ),
+  ),
+);
+
+class _Place extends StatelessWidget {
+  const _Place({required this.name, required this.children});
+
+  final String name;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => FocusArea(
+    child: Surface(
+      color: Color.alphaBlend(
+        context.colors.contentPrimary.withValues(alpha: 0.05),
+        Surface.colorOf(context),
+      ),
+      child: Builder(
+        builder: (context) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: Surface.colorOf(context),
+            borderRadius: const BorderRadius.all(Radius.circular(10)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                Text(name, maxLines: 1),
+                Row(spacing: 14, children: children),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Lamp extends HookWidget {
+  const _Lamp();
+
+  @override
+  Widget build(BuildContext context) {
+    final on = useState(false);
+    return Button.icon(
+      label: on.value ? "Turn off" : "Turn on",
+      icon: Icon(on.value ? Icons.lightbulb : Icons.lightbulb_outline),
+      size: ButtonSize.small,
+      selected: on.value,
+      color: on.value ? context.colors.warning : null,
+      onPressed: () => on.value = !on.value,
+    );
+  }
+}

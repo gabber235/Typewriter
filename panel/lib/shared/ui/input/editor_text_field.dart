@@ -41,7 +41,7 @@ class EditorTextField extends HookWidget {
     this.textAlign = TextAlign.start,
     this.readOnly = false,
     this.enabled = true,
-    this.selectAllOnFocus = false,
+    this.selectAllOnFocus,
     this.onInputFocus,
     this.onDismiss,
     this.semanticLabel,
@@ -113,7 +113,10 @@ class EditorTextField extends HookWidget {
   final TextAlign textAlign;
   final bool enabled;
   final bool readOnly;
-  final bool selectAllOnFocus;
+
+  /// Whether going in selects the text, so that typing replaces it. A single
+  /// line does unless told otherwise.
+  final bool? selectAllOnFocus;
   final VoidCallback? onInputFocus;
   final VoidCallback? onDismiss;
 
@@ -125,10 +128,13 @@ class EditorTextField extends HookWidget {
   /// field's description.
   final String? semanticHint;
 
+  static const _copiedShows = Duration(milliseconds: 1600);
+
   @override
   Widget build(BuildContext context) {
     final effectiveMaxLines = maxLines ?? (singleLine ? 1 : null);
     final isSingleLine = effectiveMaxLines == 1;
+    final selectAllOnFocus = this.selectAllOnFocus ?? isSingleLine;
     final controller = this.controller ?? useTextEditingController(text: text);
     final defaultInputFieldController = useInputFieldController(
       inputFocusNode: this.focusNode,
@@ -237,6 +243,17 @@ class EditorTextField extends HookWidget {
       previousFocus.value = hasFocus;
     }, [text]);
 
+    final copied = useState(false);
+    useEffect(() {
+      if (!copied.value) return null;
+      final over = Timer(_copiedShows, () => copied.value = false);
+      return over.cancel;
+    }, [copied.value]);
+    void copy() {
+      unawaited(Clipboard.setData(ClipboardData(text: controller.text)));
+      copied.value = true;
+    }
+
     final states = statesController;
     final invalid = useState<String?>(null);
     final error = look.error ?? invalid.value;
@@ -262,7 +279,10 @@ class EditorTextField extends HookWidget {
               ? context.spacing.space1
               : context.spacing.space2,
         );
-    final shownLook = look.copyWith(error: error);
+    final shownLook = look.copyWith(
+      error: error,
+      help: copied.value ? "Copied" : look.help,
+    );
 
     return InputFieldContainer(
       controller: inputFieldController,
@@ -272,7 +292,17 @@ class EditorTextField extends HookWidget {
       travels: enabled && !readOnly,
       actions: actions,
       inputActions: textFieldActions,
-      surroundingActions: surroundingActions,
+      surroundingActions: [
+        // There is no text to select in a field nobody can go into.
+        if (readOnly && enabled)
+          ActionShortcut(
+            command: ItemCommands.copy,
+            label: "Copy",
+            priority: 100,
+            onInvoke: (_) => copy(),
+          ),
+        ...?surroundingActions,
+      ],
       onInputFocus: onInputFocus,
       onDismiss: onDismiss,
       count: maxLength == null || !focusNode.hasFocus
@@ -317,6 +347,10 @@ class EditorTextField extends HookWidget {
             keyboardType: isSingleLine ? keyboardType : TextInputType.multiline,
             enabled: enabled,
             readOnly: readOnly,
+            // Someone may be typing while it becomes read only, such as during
+            // a conflict. They keep their place.
+            canRequestFocus: !readOnly || focusNode.hasFocus,
+            onTap: readOnly ? surroundingFocusNode.requestFocus : null,
             selectAllOnFocus: selectAllOnFocus,
             inputFormatters: [
               if (isSingleLine) FilteringTextInputFormatter.singleLineFormatter,

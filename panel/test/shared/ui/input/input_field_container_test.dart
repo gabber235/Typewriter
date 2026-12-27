@@ -78,6 +78,123 @@ void main() {
     });
   });
 
+  testWidgets("going into a line selects it, and a longer text keeps its "
+      "cursor", (tester) async {
+    final line = TextEditingController(text: "Harbor");
+    final story = TextEditingController(text: "Once\nupon a time");
+    addTearDown(line.dispose);
+    addTearDown(story.dispose);
+    final panel = await tester.showComponent(
+      Column(
+        children: [
+          EditorTextField(controller: line, semanticLabel: "Town"),
+          EditorTextField(
+            controller: story,
+            semanticLabel: "Story",
+            singleLine: false,
+          ),
+        ],
+      ),
+    );
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(line.selection.textInside(line.text), "Harbor");
+
+    await panel.press(LogicalKeyboardKey.escape);
+    await panel.press(LogicalKeyboardKey.tab);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(story.selection.isCollapsed, isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets("a field that cannot change is stood on and copied, never gone "
+      "into", (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == "Clipboard.setData") {
+          final data = call.arguments as Map<Object?, Object?>;
+          copied = data["text"] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final panel = await tester.showComponent(
+      const EditorTextField(
+        text: "old_fisherman",
+        semanticLabel: "Identifier",
+        readOnly: true,
+      ),
+    );
+
+    await panel.tapOn(find.byType(EditorTextField));
+    expect(panel.field("Identifier").isFocused, isFalse);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(panel.field("Identifier").isFocused, isFalse);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(copied, "old_fisherman");
+    expect(panel.shows("Copied"), isTrue);
+    await tester.pump(const Duration(seconds: 2));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets("a field for several things tells what each of them holds", (
+    tester,
+  ) async {
+    final panel = await tester.showComponent(
+      const EditorTextField(
+        semanticLabel: "Pause",
+        look: FieldLook(
+          differing: [
+            (owner: "Fisherman", value: "4"),
+            (owner: "Baker", value: "12"),
+            (owner: "Guard", value: "12"),
+            (owner: "Merchant", value: null),
+          ],
+        ),
+      ),
+    );
+    final both = find.textContaining("Baker, Guard", findRichText: true);
+    expect(both, findsNothing);
+    await panel.press(LogicalKeyboardKey.tab);
+    expect(both, findsOne);
+    expect(find.textContaining("Empty", findRichText: true), findsOne);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(both, findsOne, reason: "they matter most while typing");
+    await panel.press(LogicalKeyboardKey.escape);
+    expect(both, findsOne);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final (name, look) in const [
+    ("an error", FieldLook(error: "Taken")),
+    ("a warning", FieldLook(warning: "Short")),
+  ]) {
+    testWidgets("$name does not hide where the keyboard is", (tester) async {
+      final panel = await tester.showComponent(
+        EditorTextField(semanticLabel: "Name", look: look),
+      );
+      Color? ring() => tester.widget<Well>(find.byType(Well)).ring;
+      Color? mark() => tester.widget<Well>(find.byType(Well)).mark;
+      final marked = mark();
+      expect(marked, isNotNull);
+      expect(ring(), isNull);
+
+      await panel.press(LogicalKeyboardKey.tab);
+      expect(ring(), isNotNull);
+      expect(ring(), isNot(marked));
+      expect(mark(), marked);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
   for (final (from, to) in const [
     (Size(1136, 900), Size(340, 600)),
     (Size(340, 600), Size(1136, 900)),

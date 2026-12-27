@@ -280,7 +280,7 @@ class PortablePresentationChrome extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tooltip = useMemoized(GlobalKey<TooltipState>.new);
+    final tooltip = useMemoized(GlobalKey<RawTooltipState>.new);
     final placement = PortableDiagnosticScope.of(context).placement;
     final expanded =
         role == skir.PresentationRole.workspace ||
@@ -307,7 +307,7 @@ class PortablePresentationChrome extends HookWidget {
       if (hasFocus && diagnostics.isNotEmpty) {
         tooltip.currentState?.ensureTooltipVisible();
       } else {
-        Tooltip.dismissAllToolTips();
+        RawTooltip.dismissAllToolTips();
       }
     }, [focus, diagnostics]);
     if (expanded) {
@@ -339,9 +339,9 @@ class PortablePresentationChrome extends HookWidget {
               maintainState: true,
               child: IgnorePointer(
                 child: Tooltip(
-                  key: tooltip,
+                  state: tooltip,
                   message: diagnostics.map((item) => item.message).join("\n"),
-                  triggerMode: TooltipTriggerMode.manual,
+                  trigger: TooltipTriggerMode.manual,
                   excludeFromSemantics: true,
                   child: Semantics(
                     label: label,

@@ -119,7 +119,7 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
                   enabled: scope.enabled,
                   readOnly: scope.readOnly,
                   statesController: states,
-                  selectAllOnFocus: input.entry?.selectAllOnFocus ?? false,
+                  selectAllOnFocus: input.entry?.selectAllOnFocus,
                   style: style.valueStyle,
                   textAlign: style.alignment,
                   look: style.look.copyWith(

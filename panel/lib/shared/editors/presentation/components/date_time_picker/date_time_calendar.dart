@@ -32,9 +32,17 @@ class DateTimeCalendar extends StatefulWidget {
 class _DateTimeCalendarState extends State<DateTimeCalendar> {
   static const _weekdays = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
+  /// The first and last dates that have a year of four digits.
+  static final _earliest = DateTime.utc(1);
+  static final _latest = DateTime.utc(9999, 12, 31);
+
   late DateTime _focusedDate;
   late DateTime _visibleMonth;
   DateTimeCalendarView _view = DateTimeCalendarView.days;
+
+  /// The month a person is at while they choose a month or a year, which is no
+  /// choice yet.
+  DateTime? _looking;
 
   /// Whether a person came back from choosing a month or a year, and so goes on
   /// with the days.
@@ -56,7 +64,12 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
     }
   }
 
-  void _focus(DateTime next) {
+  void _focus(DateTime date) {
+    final next = date.isBefore(_earliest)
+        ? _earliest
+        : date.isAfter(_latest)
+        ? _latest
+        : date;
     setState(() {
       _focusedDate = next;
       _visibleMonth = DateTime.utc(next.year, next.month);
@@ -65,43 +78,37 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
 
   void _moveMonth(int delta) => _focus(_focusedDate.moveMonth(delta));
 
-  void _selectMonth(int month) {
-    _focus(
-      DateTime.utc(
-        _focusedDate.year,
-        month,
-        _focusedDate.day.clamp(1, daysInMonth(_focusedDate.year, month)),
-      ),
-    );
-  }
+  /// Goes to the same day in [month], as far as it has that day.
+  void _goToMonth(DateTime month) => _focus(
+    DateTime.utc(
+      month.year,
+      month.month,
+      _focusedDate.day.clamp(1, daysInMonth(month.year, month.month)),
+    ),
+  );
 
-  void _selectYear(int year) {
-    _focus(
-      DateTime.utc(
-        year,
-        _focusedDate.month,
-        _focusedDate.day.clamp(1, daysInMonth(year, _focusedDate.month)),
-      ),
-    );
-  }
+  void _lookAt(int year, int month) =>
+      setState(() => _looking = DateTime.utc(year.clamp(1, 9999), month));
 
   void _show(DateTimeCalendarView view) {
     setState(() {
       _view = _view == view ? DateTimeCalendarView.days : view;
       _returned = true;
+      _looking = _view == DateTimeCalendarView.days ? null : _visibleMonth;
     });
   }
 
   void _showDays() => _show(DateTimeCalendarView.days);
 
   void _stepHeader(int delta) {
+    final at = _looking ?? _visibleMonth;
     switch (_view) {
       case DateTimeCalendarView.days:
         _moveMonth(delta);
       case DateTimeCalendarView.months:
-        _selectYear(_focusedDate.year + delta);
+        _lookAt(at.year + delta, at.month);
       case DateTimeCalendarView.years:
-        _selectYear((_focusedDate.year + delta * 16).clamp(1, 9999));
+        _lookAt(at.year + delta * 16, at.month);
     }
   }
 
@@ -113,9 +120,9 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
       case TraversalDirection.right:
         bigger ? _moveMonth(1) : _moveDays(1);
       case TraversalDirection.up:
-        bigger ? _moveMonth(-1) : _moveDays(-DateTime.daysPerWeek);
+        bigger ? _moveMonth(-1) : _moveDays(-_week);
       case TraversalDirection.down:
-        bigger ? _moveMonth(1) : _moveDays(DateTime.daysPerWeek);
+        bigger ? _moveMonth(1) : _moveDays(_week);
     }
   }
 
@@ -137,7 +144,7 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DateTimeCalendarHeader(
-          visibleMonth: _visibleMonth,
+          visibleMonth: _looking ?? _visibleMonth,
           view: _view,
           onPrevious: () => _stepHeader(-1),
           onNext: () => _stepHeader(1),
@@ -154,38 +161,49 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
     );
   }
 
+  static const _week = DateTime.daysPerWeek;
+  static const _months = DateTime.monthsPerYear;
+
+  /// Months are numbered through from January of year zero.
+  static int _numberOf(DateTime month) =>
+      month.year * _months + month.month - 1;
+  static DateTime _monthOf(int number) =>
+      DateTime.utc(number ~/ _months, number % _months + 1);
+
   Widget _buildMonths() => DateTimeCalendarSelectionGrid(
     label: "Choose month",
-    items: [
-      for (var index = 0; index < calendarMonthNames.length; index++)
-        (value: index + 1, label: calendarMonthNames[index]),
-    ],
-    selectedValue: _visibleMonth.month,
+    nameOf: (number) => calendarMonthNames[number % _months],
+    selected: _numberOf(_visibleMonth),
+    looking: _numberOf(_looking ?? _visibleMonth),
+    lowest: _numberOf(_earliest),
+    highest: _numberOf(_latest),
     columns: 3,
-    onSelected: (month) {
-      _selectMonth(month);
+    byPage: true,
+    onLook: (number) {
+      final month = _monthOf(number);
+      _lookAt(month.year, month.month);
+    },
+    onSelected: (number) {
+      _goToMonth(_monthOf(number));
       _showDays();
     },
     onLeave: _showDays,
   );
 
-  Widget _buildYears() {
-    final startYear = ((_visibleMonth.year - 1) ~/ 16) * 16 + 1;
-    return DateTimeCalendarSelectionGrid(
-      label: "Choose year",
-      items: [
-        for (var year = startYear; year < startYear + 16; year++)
-          (value: year, label: "$year"),
-      ],
-      selectedValue: _visibleMonth.year,
-      columns: 4,
-      onSelected: (year) {
-        _selectYear(year);
-        _showDays();
-      },
-      onLeave: _showDays,
-    );
-  }
+  Widget _buildYears() => DateTimeCalendarSelectionGrid(
+    label: "Choose year",
+    nameOf: (number) => "${number + 1}",
+    selected: _visibleMonth.year - 1,
+    looking: (_looking ?? _visibleMonth).year - 1,
+    highest: _latest.year - 1,
+    columns: 4,
+    onLook: (number) => _lookAt(number + 1, _visibleMonth.month),
+    onSelected: (number) {
+      _goToMonth(DateTime.utc(number + 1, _visibleMonth.month));
+      _showDays();
+    },
+    onLeave: _showDays,
+  );
 
   Widget _buildDays(BuildContext context) {
     final first = DateTime.utc(_visibleMonth.year, _visibleMonth.month);
@@ -248,14 +266,19 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
             hint: widget.enabled
                 ? "Press Enter to go through the days and again to select one"
                 : "Press Enter to look through the days",
-            child: SlidingWeeks(
-              first: gridStart,
-              week: (monday) => Row(
+            child: SlidingRows(
+              // The very first day was a Monday, so weeks count from there.
+              first: gridStart.difference(_earliest).inDays ~/ _week,
+              shown: 6,
+              height: CalendarCell.height,
+              scrollStep: 120,
+              onScrolled: _moveMonth,
+              row: (week) => Row(
                 children: [
-                  for (var day = 0; day < DateTime.daysPerWeek; day++)
+                  for (var day = 0; day < _week; day++)
                     Expanded(
                       child: _day(
-                        monday.add(Duration(days: day)),
+                        _earliest.add(Duration(days: week * _week + day)),
                         focused: focus == BlockFocus.inside,
                         enter: enter,
                       ),

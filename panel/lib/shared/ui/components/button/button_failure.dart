@@ -8,9 +8,6 @@ final class ButtonFault {
   final String message;
 }
 
-/// The button whose failure is being told. A page tells one at a time.
-final _telling = ValueNotifier<Object?>(null);
-
 /// Points at [child] with a card that tells its [fault].
 ///
 /// The card leaves by itself once a person had time to read it, and waits while
@@ -45,13 +42,13 @@ class ButtonFailure extends HookWidget {
     final told = useRef("");
     // Returned on being reached, so it leaves with the pointer.
     final recalled = useRef(false);
-    final arrival = useButtonCardArrival();
+    final arrival = usePointingCardArrival();
     final reading = useRef<Timer?>(null);
     final left = useRef(Duration.zero);
     final since = useRef(Stopwatch());
 
     void close() {
-      if (_telling.value == self) _telling.value = null;
+      if (cardOnScreen.value == self) cardOnScreen.value = null;
     }
 
     void read() {
@@ -76,7 +73,7 @@ class ButtonFailure extends HookWidget {
       // Showing a portal rebuilds the overlay, which may not happen mid build.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        _telling.value = self;
+        cardOnScreen.value = self;
         portal.show();
         arrival.forward();
         recall ? reading.value?.cancel() : read();
@@ -85,18 +82,18 @@ class ButtonFailure extends HookWidget {
 
     useEffect(() {
       void follow() {
-        if (_telling.value == self || !portal.isShowing) return;
+        if (cardOnScreen.value == self || !portal.isShowing) return;
         reading.value?.cancel();
         arrival.reverse().whenComplete(() {
           if (context.mounted && arrival.isDismissed) portal.hide();
         });
       }
 
-      _telling.addListener(follow);
+      cardOnScreen.addListener(follow);
       return () {
-        _telling.removeListener(follow);
+        cardOnScreen.removeListener(follow);
         reading.value?.cancel();
-        if (_telling.value == self) _telling.value = null;
+        if (cardOnScreen.value == self) cardOnScreen.value = null;
       };
     }, const []);
     useEffect(() {
@@ -111,7 +108,7 @@ class ButtonFailure extends HookWidget {
     useEffect(() {
       final failed = fault;
       if (failed == null) return null;
-      if (reached && _telling.value != self) tell(failed, recall: true);
+      if (reached && cardOnScreen.value != self) tell(failed, recall: true);
       if (!reached && recalled.value) {
         // Leaves room to move from the button onto the card.
         left.value = const Duration(milliseconds: 400);
@@ -122,7 +119,7 @@ class ButtonFailure extends HookWidget {
 
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: portal,
-      overlayChildBuilder: (context, layout) => ButtonCard(
+      overlayChildBuilder: (context, layout) => PointingCardLayer(
         layout: layout,
         arrival: arrival,
         child: TapRegion(

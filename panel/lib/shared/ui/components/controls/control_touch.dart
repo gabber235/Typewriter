@@ -174,6 +174,6 @@ class ControlDetector extends HookWidget {
           );
     return tooltip == null
         ? detector
-        : Tooltip(message: tooltip, child: detector);
+        : Tooltip(message: tooltip!, child: detector);
   }
 }

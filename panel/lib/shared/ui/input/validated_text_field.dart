@@ -70,7 +70,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
     this.textAlign = TextAlign.start,
     this.readOnly = false,
     this.enabled = true,
-    this.selectAllOnFocus = false,
+    this.selectAllOnFocus,
     this.mixed = false,
     this.onValidationChanged,
     this.validationIdentity,
@@ -140,7 +140,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
   final TextAlign textAlign;
   final bool readOnly;
   final bool enabled;
-  final bool selectAllOnFocus;
+  final bool? selectAllOnFocus;
   final bool mixed;
 
   /// Reports parser validity without admitting invalid drafts to the edit owner.

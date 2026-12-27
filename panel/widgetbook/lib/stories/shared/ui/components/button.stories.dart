@@ -7,7 +7,7 @@ import "package:widgetbook_workspace/support/story.dart";
 
 /// The buttons of the panel where they are used: a page, a dialog, a row, a
 /// toolbar and things with a color of their own. Every press takes a moment,
-/// then succeeds or fails.
+/// then succeeds or fails. What cannot be undone has to be held.
 @widgetbook.UseCase(
   name: "Button",
   type: Button,
@@ -38,7 +38,7 @@ Widget buttonUseCase(BuildContext context) {
   );
 }
 
-class _Buttons extends StatelessWidget {
+class _Buttons extends HookWidget {
   const _Buttons({required this.onPressed});
 
   final Future<void> Function()? onPressed;
@@ -46,6 +46,15 @@ class _Buttons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Opens with the hint of a press that was too short, where fingers press.
+    final tapped = useButtonController();
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) tapped.press();
+      });
+      return null;
+    }, const []);
+    const removeAda = ButtonHold.heavy("Ada loses access straight away.");
     return SingleChildScrollView(
       padding: EdgeInsets.all(context.spacing.space8),
       child: Column(
@@ -128,68 +137,8 @@ class _Buttons extends StatelessWidget {
                   ),
               ],
             ),
-          _Dialog(onPressed: onPressed),
-        ],
-      ),
-    );
-  }
-}
-
-/// Buttons for what cannot be undone. A click only says what holding does.
-@widgetbook.UseCase(
-  name: "Hold to confirm",
-  type: Button,
-  path: "Building blocks/Buttons",
-)
-Widget holdButtonUseCase(BuildContext context) {
-  final fails = context.knobs.boolean(label: "Fails", initialValue: false);
-  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
-  Future<void> run() async {
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
-    if (fails) {
-      throw const ApiException(
-        code: 500,
-        message: "The server refused the request",
-      );
-    }
-  }
-
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      SizedBox(
-        width: 780,
-        child: _HoldButtons(onPressed: enabled ? run : null),
-      ),
-    ),
-  );
-}
-
-class _HoldButtons extends HookWidget {
-  const _HoldButtons({required this.onPressed});
-
-  final Future<void> Function()? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    // Opens with the hint of a press that was too short.
-    final tapped = useButtonController();
-    useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) tapped.press();
-      });
-      return null;
-    }, const []);
-    const removeAda = ButtonHold.heavy("Ada loses access straight away.");
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(context.spacing.space8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.space8,
-        children: [
           _Group(
-            title: "The more is lost, the longer it takes",
+            title: "Hold for what cannot be undone. The more is lost, the heavier it is",
             children: [
               for (final (label, busy, done, icon, hold) in [
                 (
@@ -229,7 +178,7 @@ class _HoldButtons extends HookWidget {
             ],
           ),
           _Group(
-            title: "Every strength, size and color",
+            title: "Holding in every strength and size",
             children: [
               for (final (strength, size, color) in [
                 (ButtonStrength.solid, ButtonSize.large, colors.danger),
@@ -251,7 +200,7 @@ class _HoldButtons extends HookWidget {
             ],
           ),
           _Group(
-            title: "In a row, with only an icon",
+            title: "Holding in a row, with only an icon",
             children: [
               SizedBox(
                 width: 420,
@@ -275,6 +224,7 @@ class _HoldButtons extends HookWidget {
               ),
             ],
           ),
+          _Dialog(onPressed: onPressed),
         ],
       ),
     );

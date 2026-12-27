@@ -105,26 +105,6 @@ ThemeData applyComponentThemes(
       selectionColor: colors.selectionContainer,
       selectionHandleColor: colors.selection,
     ),
-    tooltipTheme: TooltipThemeData(
-      preferBelow: false,
-      triggerMode: TooltipTriggerMode.longPress,
-      verticalOffset: spacing.space8,
-      waitDuration: 100.ms,
-      decoration: BoxDecoration(
-        color: colors.surfaceRaised,
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.16),
-            blurRadius: spacing.space1,
-            offset: const Offset(0, 2),
-          ),
-        ],
-        borderRadius: shapes.mediumBorderRadius,
-      ),
-      textStyle: base.textTheme.bodySmall?.copyWith(
-        color: colors.contentPrimary,
-      ),
-    ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: colors.brand,
       linearTrackColor: colors.surfaceEmphasized,

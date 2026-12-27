@@ -373,14 +373,14 @@ void main() {
               .readableOn(tester._fill, contrast: 4.7),
         );
         expect(style.decoration, isNot(TextDecoration.underline));
-        expect(tester._ring, isNot(tester._colors.danger));
+        expect(tester._mark, isNot(tester._colors.danger));
         expect(find.text(missingType), findsNothing);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.eventually(() => expect(bar.showsSuggestions, isFalse));
 
         expect(find.text(missingType), findsOneWidget);
-        expect(tester._ring, tester._colors.danger);
+        expect(tester._mark, tester._colors.danger);
         expect(
           bar.stylesOf("type:").single?.color,
           tester._colors.contentDanger,
@@ -433,20 +433,20 @@ void main() {
         final bar = await tester._showBar("", isDark: isDark);
         await bar.type("type:quest");
         final accepted = bar.stylesOf("quest").single!;
-        final ring = tester._ring;
+        final ring = tester._mark;
 
         await bar.type("type:q");
         await tester.eventually(() => expect(bar.suggestions, ["quest"]));
 
         expect(bar.stylesOf("q").single, accepted);
-        expect(tester._ring, ring);
+        expect(tester._mark, ring);
         expect(find.text(message), findsNothing);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.eventually(() => expect(bar.showsSuggestions, isFalse));
 
         expect(find.text(message), findsOneWidget);
-        expect(tester._ring, tester._colors.warning);
+        expect(tester._mark, tester._colors.warning);
         expect(bar.stylesOf("q").single?.color, tester._colors.contentWarning);
       });
     }
@@ -611,7 +611,7 @@ void main() {
           tester.paragraphOf(message).text.style?.color,
           colors.contentWarning,
         );
-        expect(tester._ring, colors.warning);
+        expect(tester._mark, colors.warning);
         expect(
           wcagContrast(colors.contentWarning, tester._fill),
           greaterThanOrEqualTo(4.5),
@@ -646,7 +646,7 @@ void main() {
           colors.contentDanger,
         );
         expect(find.text("Another warning"), findsNothing);
-        expect(tester._ring, colors.danger);
+        expect(tester._mark, colors.danger);
       });
 
       testWidgets("a validation error wins over a $theme parse warning", (
@@ -668,7 +668,7 @@ void main() {
           tester.paragraphOf("Rejected").text.style?.color,
           tester._colors.contentDanger,
         );
-        expect(tester._ring, tester._colors.danger);
+        expect(tester._mark, tester._colors.danger);
       });
 
       testWidgets("a $theme completion warning is amber", (tester) async {
@@ -737,5 +737,5 @@ extension on WidgetTester {
   ).fill;
 
   /// The color of the ring around the field.
-  Color? get _ring => widget<Well>(find.byType(Well).first).ring;
+  Color? get _mark => widget<Well>(find.byType(Well).first).mark;
 }

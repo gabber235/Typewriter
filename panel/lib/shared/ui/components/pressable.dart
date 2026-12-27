@@ -119,7 +119,7 @@ class Pressable extends HookWidget {
       container: true,
       child: tooltip == null
           ? pressable
-          : Tooltip(message: tooltip, child: pressable),
+          : Tooltip(message: tooltip!, child: pressable),
     );
   }
 }

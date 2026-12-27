@@ -488,6 +488,9 @@ class _DropdownField extends HookWidget {
     final aimed = aimedNow();
     final still = MediaQuery.disableAnimationsOf(context);
     final field = useMemoized(GlobalKey.new);
+    // The search stands elsewhere once the last chip is gone, and has to keep
+    // the keyboard on its way there.
+    final searchKey = useMemoized(GlobalKey.new);
     // The list is as wide as the field, which has no size while it builds.
     final fieldWidth = useRef(0.0);
     useEffect(() {
@@ -640,6 +643,7 @@ class _DropdownField extends HookWidget {
     final valueStyle = Theme.of(context).textTheme.bodyMedium!.merge(textStyle);
     final input = open && writes
         ? TextField(
+            key: searchKey,
             controller: search.query,
             focusNode: typing,
             showCursor: aimed == null,
@@ -664,11 +668,8 @@ class _DropdownField extends HookWidget {
     Widget well(VoidCallback showPopup) => Well(
       open: open,
       enabled: enabled,
-      ring: wrong
-          ? colors.danger
-          : focused.value || open
-          ? colors.focusRing
-          : null,
+      mark: wrong ? colors.danger : null,
+      ring: focused.value || open ? colors.focusRing : null,
       fill: look.fill,
       side: look.side,
       borderRadius:

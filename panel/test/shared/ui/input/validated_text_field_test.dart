@@ -129,7 +129,7 @@ void main() {
       final caret = tester.widget<EditableText>(find.byType(EditableText));
       expect(caret.cursorColor, isSameColorAs(danger));
       expect(
-        tester.widget<Well>(find.byType(Well)).ring,
+        tester.widget<Well>(find.byType(Well)).mark,
         isSameColorAs(danger),
       );
     });
@@ -164,6 +164,7 @@ void main() {
         final field = await tester.showWatchedNumberField(value);
         final WatchedNumberField(:controller, :focus) = field;
         await tester.enterText(find.bySemanticsLabel("Amount"), "invalid");
+        await tester.pump();
         controller.selection = const TextSelection(
           baseOffset: 1,
           extentOffset: 4,

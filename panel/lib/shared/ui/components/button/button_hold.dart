@@ -9,20 +9,17 @@ import "package:typewriter_panel/typewriter_panel.dart";
 @immutable
 final class ButtonHold {
   /// Loses a little work of the person who holds, such as a draft.
-  const ButtonHold.light(this.outcome)
-    : time = const Duration(milliseconds: 1200);
+  const ButtonHold.light(this.outcome) : weight = HoldWeight.light;
 
   /// Takes something from someone else, such as their access.
-  const ButtonHold.heavy(this.outcome)
-    : time = const Duration(milliseconds: 1800);
+  const ButtonHold.heavy(this.outcome) : weight = HoldWeight.heavy;
 
   /// Destroys what nobody can bring back.
-  const ButtonHold.permanent(this.outcome)
-    : time = const Duration(milliseconds: 2600);
+  const ButtonHold.permanent(this.outcome) : weight = HoldWeight.permanent;
 
   /// What happens then, such as "Ada loses access straight away."
   final String outcome;
-  final Duration time;
+  final HoldWeight weight;
 
   /// What a person has to do for the action called [label].
   static String ask(String label) => label.isEmpty
@@ -31,10 +28,92 @@ final class ButtonHold {
             "${label.characters.skip(1).string}";
 }
 
+/// How much is lost, which a person feels in the button before it is.
+enum HoldWeight {
+  /// One quick sweep, barely longer than a click.
+  light(time: Duration(milliseconds: 450), sink: 0.5, squeeze: 0.02),
+
+  /// The button gives way slowly and shivers just before it lets go.
+  heavy(time: Duration(milliseconds: 1400), sink: 1.5, squeeze: 0.04),
+
+  /// Three locks to break. Each one slams shut, and the button shakes harder
+  /// towards the end.
+  permanent(
+    time: Duration(milliseconds: 3400),
+    letsGo: Duration(milliseconds: 1000),
+    sink: 3,
+    squeeze: 0.07,
+  );
+
+  const HoldWeight({
+    required this.time,
+    required this.sink,
+    required this.squeeze,
+    Duration? letsGo,
+  }) : letsGo = letsGo ?? time;
+
+  final Duration time;
+
+  /// How long a full hold takes to run back. A slip of the finger costs little,
+  /// but not where everything is lost.
+  final Duration letsGo;
+
+  /// How far the button is pushed in at the end, and how much it shrinks.
+  final double sink;
+  final double squeeze;
+
+  static const _locks = 3;
+
+  /// The part of the time for one lock after which it has slammed shut.
+  static const _slam = 0.8;
+
+  /// How much of the button is full once this share of the time has [passed].
+  /// Something always shows at once.
+  double filled(double passed) {
+    switch (this) {
+      case light:
+        return Curves.easeOut.transform(passed);
+      case heavy:
+        return lerpDouble(passed, Curves.easeOutCubic.transform(passed), 0.35)!;
+      case permanent:
+        final lock = min(_locks - 1, (passed * _locks).floor());
+        final along = min(1.0, (passed * _locks - lock) / _slam);
+        return (lock + 0.35 * along + 0.65 * pow(along, 4)) / _locks;
+    }
+  }
+
+  /// How far the button is off to the side at that moment.
+  double shake(double passed) {
+    final seconds = passed * time.inMilliseconds / 1000;
+    switch (this) {
+      case light:
+        return 0;
+      case heavy:
+        final along = (passed - 0.84) / 0.14;
+        if (along <= 0 || along >= 1) return 0;
+        return sin(along * pi * 6) * sin(along * pi) * 2.5;
+      case permanent:
+        final shut = shutAt(passed);
+        final since = shut == 0
+            ? 1.0
+            : seconds -
+                  (shut - 1 + _slam) / _locks * time.inMilliseconds / 1000;
+        final jolt =
+            sin(since * 2 * pi * 12) * exp(-since * 14) * (2.5 + 1.5 * shut);
+        final rumble = sin(seconds * 2 * pi * 15) * 1.1 * passed * passed;
+        return jolt + rumble;
+    }
+  }
+
+  /// How many locks have slammed shut by then.
+  int shutAt(double passed) => this == permanent
+      ? min(_locks, (passed * _locks + 1 - _slam).floor())
+      : 0;
+}
+
 /// How far a person has held a button.
 ///
-/// Letting go runs the time back as fast as it went, so a slip of the finger
-/// costs little and holding again goes on from there.
+/// Letting go runs the time back, so holding again soon goes on from there.
 final class HoldClock {
   HoldClock._(this.progress);
 
@@ -89,7 +168,8 @@ HoldClock useHoldClock(
   required VoidCallback onLetGo,
 }) {
   final progress = useAnimationController(
-    duration: hold?.time ?? Duration.zero,
+    duration: hold?.weight.time ?? Duration.zero,
+    reverseDuration: hold?.weight.letsGo,
     // Without motion a person still has to hold for as long.
     animationBehavior: AnimationBehavior.preserve,
   );
@@ -104,12 +184,25 @@ HoldClock useHoldClock(
       held.value();
     }
 
-    progress.addStatusListener(finish);
+    var shut = 0;
+    void feel() {
+      final now = hold?.weight.shutAt(progress.value) ?? 0;
+      if (now > shut && clock._gripped && usesTouch) {
+        unawaited(HapticFeedback.heavyImpact());
+      }
+      shut = now;
+    }
+
+    progress
+      ..addStatusListener(finish)
+      ..addListener(feel);
     return () {
-      progress.removeStatusListener(finish);
+      progress
+        ..removeListener(feel)
+        ..removeStatusListener(finish);
       clock._forgetKeys();
     };
-  }, [clock]);
+  }, [clock, hold?.weight]);
   // Another window may take the release of the key or the pointer.
   useOnAppLifecycleStateChange((_, state) {
     if (state == AppLifecycleState.resumed) return;
@@ -177,7 +270,7 @@ class HoldDetector extends StatelessWidget {
 /// Says at a [Button] what holding it does, for as long as [shown].
 ///
 /// The words fill along with the button, which a finger covers.
-class HoldHint extends HookWidget {
+class HoldHint extends StatelessWidget {
   const HoldHint({
     required this.hold,
     required this.label,
@@ -196,57 +289,28 @@ class HoldHint extends HookWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final portal = useMemoized(OverlayPortalController.new);
-    final arrival = useButtonCardArrival();
-    useEffect(() {
-      // Showing a portal rebuilds the overlay, which may not happen mid build.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        if (shown) {
-          portal.show();
-          arrival.forward();
-        } else if (portal.isShowing) {
-          arrival.reverse().whenComplete(() {
-            if (context.mounted && arrival.isDismissed) portal.hide();
-          });
-        }
-      });
-      return null;
-    }, [shown]);
-
-    return OverlayPortal.overlayChildLayoutBuilder(
-      controller: portal,
-      overlayChildBuilder: (context, layout) => IgnorePointer(
-        // The button itself tells a screen reader the same.
-        child: ExcludeSemantics(
-          child: ButtonCard(
-            layout: layout,
-            arrival: arrival,
-            child: _HoldWords(
-              ask: ButtonHold.ask(label),
-              outcome: hold.outcome,
-              color: color,
-              progress: progress,
-            ),
-          ),
-        ),
-      ),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => PointingPortal(
+    shown: shown,
+    card: _HoldWords(
+      hold: hold,
+      label: label,
+      color: color,
+      progress: progress,
+    ),
+    child: child,
+  );
 }
 
 class _HoldWords extends StatelessWidget {
   const _HoldWords({
-    required this.ask,
-    required this.outcome,
+    required this.hold,
+    required this.label,
     required this.color,
     required this.progress,
   });
 
-  final String ask;
-  final String outcome;
+  final ButtonHold hold;
+  final String label;
   final Color color;
   final Animation<double> progress;
 
@@ -269,8 +333,9 @@ class _HoldWords extends StatelessWidget {
           AnimatedBuilder(
             animation: progress,
             builder: (context, _) {
-              final letters = ask.characters;
-              final done = (letters.length * progress.value).ceil();
+              final letters = ButtonHold.ask(label).characters;
+              final full = hold.weight.filled(progress.value);
+              final done = (letters.length * full).ceil();
               return Text.rich(
                 TextSpan(
                   children: [
@@ -286,7 +351,7 @@ class _HoldWords extends StatelessWidget {
             },
           ),
           Text(
-            outcome,
+            hold.outcome,
             style: texts.bodySmall!.copyWith(color: colors.contentSecondary),
           ),
         ],

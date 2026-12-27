@@ -1,6 +1,8 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// Everything a text field can have, as the form of one character.
@@ -12,9 +14,18 @@ import "package:widgetbook_workspace/support/story.dart";
   type: EditorTextField,
   path: "Building blocks/Text fields",
 )
-Widget textFieldUseCase(BuildContext context) => const Story(
-  [],
-  at: PanelLocation.component(SizedBox(width: 460, child: _CharacterForm())),
+Widget textFieldUseCase(BuildContext context) => Story(
+  const [],
+  presses: [
+    if (context.knobs.boolean(
+      label: "In the field with different values",
+      initialValue: false,
+    ))
+      Press.on("Walking pause"),
+  ],
+  at: const PanelLocation.component(
+    SizedBox(width: 460, child: _CharacterForm()),
+  ),
 );
 
 class _CharacterForm extends HookWidget {
@@ -76,7 +87,7 @@ class _CharacterForm extends HookWidget {
               look: FieldLook(error: "Another character already has this"),
             ),
           ]),
-          _Part("Checked: try an address without a dot, or letters", [
+          _Part("Checked, and one for four characters that differ", [
             EditorTextField(
               semanticLabel: "Email",
               text: "fisherman@harbor.com",
@@ -90,7 +101,14 @@ class _CharacterForm extends HookWidget {
             ),
             _Seconds(
               label: "Walking pause",
-              mixed: speed.value == null,
+              differing: [
+                if (speed.value == null) ...const [
+                  (owner: "Old Fisherman", value: "4 seconds"),
+                  (owner: "Baker", value: "12 seconds"),
+                  (owner: "Guard", value: "12 seconds"),
+                  (owner: "Merchant", value: null),
+                ],
+              ],
               value: speed.value,
               onChanged: (value) => speed.value = value,
             ),
@@ -155,23 +173,25 @@ class _Seconds extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
-    this.mixed = false,
+    this.differing = const [],
   });
 
   final String label;
   final int? value;
-  final bool mixed;
+
+  /// What each selected character has, while they differ.
+  final List<({String owner, String? value})> differing;
   final ValueChanged<int?> onChanged;
 
   @override
   Widget build(BuildContext context) => ValidatedTextField<int>(
     semanticLabel: label,
     value: value,
-    mixed: mixed,
+    mixed: differing.isNotEmpty,
     name: label.toLowerCase(),
     icon: Ic.round_timer,
     keyboardType: TextInputType.number,
-    look: const FieldLook(unit: "seconds"),
+    look: FieldLook(unit: "seconds", differing: differing),
     serialize: (text) {
       final seconds = int.tryParse(text.trim());
       if (seconds == null || seconds < 0) {
@@ -181,6 +201,6 @@ class _Seconds extends StatelessWidget {
     },
     validator: (value) => value > 3600 ? "Use at most 3600 seconds" : null,
     onChanged: onChanged,
-    onCleared: mixed ? null : () => onChanged(null),
+    onCleared: differing.isNotEmpty ? null : () => onChanged(null),
   );
 }

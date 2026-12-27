@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  const hold = ButtonHold.light("The draft is gone for good.");
+  const hold = ButtonHold.heavy("The draft is gone for good.");
   final button = find.byType(Button);
 
   Future<void> wait(WidgetTester tester, int milliseconds) async {
@@ -48,7 +48,7 @@ void main() {
         "${still ? "without" : "with"} motion", (tester) async {
       final runs = await show(tester, still: still);
       final finger = await tester.startGesture(tester.getCenter(button));
-      await wait(tester, 1000);
+      await wait(tester, 1200);
       expect(runs, isEmpty);
       await wait(tester, 300);
       expect(runs, ["discard"]);
@@ -58,6 +58,65 @@ void main() {
       await wait(tester, 2500);
     });
   }
+
+  test("the more is lost, the longer and the harder it is", () {
+    const weights = HoldWeight.values;
+    expect(
+      weights.map((weight) => weight.time),
+      weights.map((weight) => weight.time).sorted((a, b) => a.compareTo(b)),
+    );
+    double hardest(HoldWeight weight) => [
+      for (var step = 0; step <= 1000; step++) weight.shake(step / 1000).abs(),
+    ].max;
+    expect(hardest(HoldWeight.light), 0);
+    expect(
+      hardest(HoldWeight.permanent),
+      greaterThan(hardest(HoldWeight.heavy)),
+    );
+    for (final weight in weights) {
+      var last = 0.0;
+      for (var step = 0; step <= 1000; step++) {
+        final filled = weight.filled(step / 1000);
+        expect(filled, greaterThanOrEqualTo(last - 1e-9));
+        last = filled;
+      }
+      expect(weight.filled(0), 0);
+      expect(last, closeTo(1, 1e-9));
+    }
+  });
+
+  testWidgets("the words leave with the pointer, and the next button says its "
+      "own at once", (tester) async {
+    await tester.showComponent(
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 60,
+        children: [
+          for (final name in ["Ada", "Bram"])
+            Button(
+              label: name,
+              hold: ButtonHold.heavy("$name is gone."),
+              onPressed: () {},
+            ),
+        ],
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(button.first));
+    await wait(tester, 600);
+    expect(find.text("Ada is gone."), findsOne);
+
+    await mouse.down(tester.getCenter(button.first));
+    await wait(tester, 100);
+    await mouse.up();
+    await mouse.moveTo(tester.getCenter(button.last));
+    await wait(tester, 200);
+    expect(find.text("Ada is gone."), findsNothing);
+    expect(find.text("Bram is gone."), findsOne);
+    await mouse.removePointer();
+    await wait(tester, 2500);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets("a short press says to hold and what that does", (tester) async {
     var rowTaps = 0;
@@ -77,11 +136,11 @@ void main() {
     final runs = await show(tester);
     final center = tester.getCenter(button);
     final slip = await tester.startGesture(center);
-    await wait(tester, 900);
+    await wait(tester, 1000);
     await slip.up();
     await wait(tester, 160);
     final again = await tester.startGesture(center);
-    await wait(tester, 640);
+    await wait(tester, 800);
     expect(runs, ["discard"]);
     await again.up();
     await wait(tester, 2500);
@@ -104,7 +163,7 @@ void main() {
     var rowPresses = 0;
     final runs = await show(tester, onRowLongPress: () => rowPresses++);
     final finger = await tester.startGesture(tester.getCenter(button));
-    await wait(tester, 1400);
+    await wait(tester, 1600);
     await finger.up();
     expect(runs, ["discard"]);
     expect(rowPresses, 0);
@@ -126,7 +185,7 @@ void main() {
       await tester.sendKeyDownEvent(key);
       await wait(tester, 700);
       await tester.sendKeyRepeatEvent(key);
-      await wait(tester, 600);
+      await wait(tester, 850);
       expect(runs, hasLength(1));
       for (var repeat = 0; repeat < 20; repeat++) {
         await tester.sendKeyRepeatEvent(key);
@@ -150,7 +209,7 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyD);
     controller.press();
-    await wait(tester, 1300);
+    await wait(tester, 1550);
     expect(runs, ["discard"]);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyD);
     await wait(tester, 2500);

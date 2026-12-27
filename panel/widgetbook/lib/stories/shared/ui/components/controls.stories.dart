@@ -115,18 +115,34 @@ Widget radioUseCase(BuildContext context) => _Column(
 Widget sliderUseCase(BuildContext context) => _Column(
   builder: (context) {
     final volume = useState(0.6);
+    final temperature = useState(12.0);
     final players = useState(4.0);
     return [
-      const Text("Volume"),
+      const Text("Volume, typed up to 200%"),
       Slider(
         semanticLabel: "Volume",
         value: volume.value,
+        highest: 2,
         display: (value) => "${(value * 100).round()}%",
         typedUnit: 0.01,
         onChanged: (value) => volume.value = value,
       ),
       const SizedBox(height: 12),
-      const Text("Players in a party"),
+      const Text("Temperature, typed as cold or hot as you like"),
+      Slider(
+        semanticLabel: "Temperature",
+        value: temperature.value,
+        minimum: -20,
+        maximum: 40,
+        lowest: -273,
+        highest: double.infinity,
+        divisions: 60,
+        showTicks: false,
+        display: (value) => "${value.round()} °C",
+        onChanged: (value) => temperature.value = value,
+      ),
+      const SizedBox(height: 12),
+      const Text("Players in a party, never more than 8"),
       Slider(
         semanticLabel: "Players in a party",
         value: players.value,

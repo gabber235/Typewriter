@@ -532,7 +532,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
               onTap: enabled ? entry.onSelected : null,
               child: entry.note == null || !enabled
                   ? row
-                  : Tooltip(message: entry.note, child: row),
+                  : Tooltip(message: entry.note!, child: row),
             ),
           ),
         ),

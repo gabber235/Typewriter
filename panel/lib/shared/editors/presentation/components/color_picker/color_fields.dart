@@ -314,7 +314,6 @@ class _ChannelField extends StatelessWidget {
         },
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        selectAllOnFocus: true,
         look: FieldLook(
           leading: Text(
             label,
