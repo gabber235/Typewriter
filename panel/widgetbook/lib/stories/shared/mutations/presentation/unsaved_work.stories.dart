@@ -28,6 +28,10 @@ WorkEntryState _draft(
   saving: saving,
   needsAttention: needsAttention,
   needsInput: needsInput,
+  details: [
+    if (needsAttention)
+      const WorkFact(label: "Answer", value: "403: Only an owner can do this"),
+  ],
 );
 
 LocalWorkSubmissionState _submission(
@@ -35,17 +39,9 @@ LocalWorkSubmissionState _submission(
   LocalWorkSubmissionPhase phase,
 ) => LocalWorkSubmissionState(id: label, label: label, phase: phase);
 
-/// The save activity outside a Realm in every phase it resolves to.
-final _phases = <String, LocalWorkState>{
-  "Idle": const LocalWorkState(),
-  "Pending": LocalWorkState(
-    submissions: [
-      _submission(
-        "Generate join code",
-        const LocalWorkSubmissionPhase.prepared(),
-      ),
-    ],
-  ),
+/// The work of a person outside a realm, by what is the matter with it.
+final _work = <String, LocalWorkState>{
+  "Everything saved": const LocalWorkState(),
   "Saving": LocalWorkState(
     submissions: [
       _submission(
@@ -54,24 +50,9 @@ final _phases = <String, LocalWorkState>{
       ),
     ],
   ),
-  "Saving with attention": LocalWorkState(
-    submissions: [
-      _submission(
-        "Generate join code",
-        const LocalWorkSubmissionPhase.active(),
-      ),
-      _submission(
-        "Remove member Grace",
-        const LocalWorkSubmissionPhase.settled(
-          LocalWorkKnownOutcome.rejected("Grace owns this organization"),
-          LocalWorkIntegration.applied(),
-        ),
-      ),
-    ],
-  ),
-  "Needs attention": LocalWorkState(
+  "Drafts left open": LocalWorkState(
     entries: {
-      for (final entry in [_draft("Roles of Grace", needsAttention: true)])
+      for (final entry in [_draft("Roles of Grace"), _draft("Service name")])
         entry.id: entry,
     },
   ),
@@ -81,53 +62,73 @@ final _phases = <String, LocalWorkState>{
         entry.id: entry,
     },
   ),
-  "Drafts": LocalWorkState(
+  "Refused": LocalWorkState(
     entries: {
-      for (final entry in [_draft("Roles of Grace"), _draft("Service name")])
+      for (final entry in [_draft("Roles of Grace", needsAttention: true)])
         entry.id: entry,
     },
+    submissions: [
+      _submission(
+        "Remove member Grace",
+        const LocalWorkSubmissionPhase.settled(
+          LocalWorkKnownOutcome.rejected("Grace owns this organization"),
+          LocalWorkIntegration.applied(),
+        ),
+      ),
+    ],
   ),
-  "Saved": LocalWorkState(
+  "No answer": LocalWorkState(
     submissions: [
       _submission(
         "Generate join code",
-        const LocalWorkSubmissionPhase.settled(
-          LocalWorkKnownOutcome.confirmed(),
-          LocalWorkIntegration.applied(),
+        const LocalWorkSubmissionPhase.uncertain(
+          "No answer in time",
+          SubmissionReplay.identicalRequest,
         ),
       ),
     ],
   ),
 };
 
-/// The [MutationActivityButton] the app bar shows for work outside a Realm
-/// (members, join codes, services), in each phase; it opens its details as a
-/// popup on desktop and as a sheet in a compact window.
+/// Work outside a realm that is not saved, such as the roles of a member. The
+/// bar shows it only while there is any: choose what is the matter and watch it
+/// come and go.
 @widgetbook.UseCase(
-  name: "Save activity",
-  type: MutationActivityButton,
+  name: "Unsaved work",
+  type: UnsavedWorkButton,
   path: "Around every page/App bar",
 )
-Widget mutationActivityUseCase(BuildContext context) {
-  final phase = context.knobs.object.dropdown(
-    label: "Phase",
-    options: _phases.keys.toList(),
-    initialOption: "Needs attention",
+Widget unsavedWorkUseCase(BuildContext context) {
+  final shown = context.knobs.object.dropdown(
+    label: "Work",
+    options: _work.keys.toList(),
+    initialOption: "Refused",
   );
+  final details = context.knobs.boolean(label: "Details open");
   final open = context.knobs.startsOpen([
-    Press.first<MutationActivityButton>(),
+    Press.first<UnsavedWorkButton>(),
+    if (details && shown == "Refused") Press.on("Details"),
   ]);
   return Story(
-    // Without work there is no button to press.
-    presses: phase == "Idle" ? const [] : open,
+    // With everything saved there is no button to press.
+    presses: switch (shown) {
+      "Everything saved" || "Saving" => const [],
+      _ => open,
+    },
     [signedIn(ada, organization: acme)],
     at: PanelLocation.component(
       ProviderScope(
-        key: ValueKey(phase),
+        key: ValueKey(shown),
         overrides: [
-          localWorkProvider.overrideWithBuild((_, _) => _phases[phase]!),
+          localWorkProvider.overrideWithBuild((_, _) => _work[shown]!),
         ],
-        child: const MutationActivityButton(),
+        child: const Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: EdgeInsets.all(8),
+            child: SizedBox(height: 40, child: UnsavedWorkButton()),
+          ),
+        ),
       ),
     ),
   );

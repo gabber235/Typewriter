@@ -7,6 +7,9 @@ enum ResourceItemDensity {
   /// A list or tree row.
   row,
 
+  /// A line of the sidebar.
+  navigation,
+
   /// A graph node.
   node,
 
@@ -29,6 +32,7 @@ class ResourceItemChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (density == ResourceItemDensity.navigation) return _navigation(context);
     final interaction = PresentationInteractionScope.of(context);
     final accent = appearance.accentColor;
     final emphasized =
@@ -97,6 +101,38 @@ class ResourceItemChrome extends StatelessWidget {
         border: border,
       ),
       child: content,
+    );
+  }
+
+  Widget _navigation(BuildContext context) {
+    final interaction = PresentationInteractionScope.of(context);
+    final corners = context.shapes.mediumBorderRadius;
+    final ring = interaction.dropRejected
+        ? context.colors.danger
+        : interaction.dropAccepted
+        ? appearance.accentColor
+        : interaction.focused
+        ? context.colors.focusRing
+        : null;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: corners,
+        border: ring == null ? null : Border.all(color: ring, width: 2),
+      ),
+      child: Shine(
+        active: !interaction.disabled,
+        borderRadius: corners,
+        child: NavigationRowFace(
+          icon: ResourceIcon(
+            icon: appearance.icon,
+            color: appearance.accentColor,
+            size: NavigationRowFace.iconSize,
+          ),
+          label: appearance.label,
+          selected: interaction.routed,
+        ),
+      ),
     );
   }
 }

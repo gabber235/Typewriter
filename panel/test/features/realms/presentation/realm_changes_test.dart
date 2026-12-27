@@ -4,8 +4,12 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
+/// Whether the app bar offers changes to publish.
+bool _offersChanges() =>
+    find.textContaining(RegExp(r"^\d+ changes?$")).evaluate().isNotEmpty;
+
 void main() {
-  test("local findings retain every resource target for inbox navigation", () {
+  test("local findings retain every resource target for navigation", () {
     final owner = skir.ResourceId(value: "owner");
     final primary = skir.ValueLocation(
       resource: owner,
@@ -15,7 +19,7 @@ void main() {
       resource: owner,
       path: editorRootPath.field("title"),
     );
-    final issue = RealmInboxIssue.finding(
+    final issue = RealmChangesIssue.finding(
       ResourceIssue(
         current: true,
         diagnostic: PortablePresentationDiagnostic(
@@ -42,7 +46,7 @@ void main() {
   final first = book("First");
 
   testWidgets(
-    "Shift+P opens a blocked inbox, but not while typing in a field",
+    "Shift+P opens a blocked realm's changes, but not while typing in a field",
     (tester) async {
       final panel = await tester.pumpPanel([
         signedIn(ada, organization: acme),
@@ -53,14 +57,14 @@ void main() {
       await panel.settle();
 
       await panel.pressShifted(LogicalKeyboardKey.keyP);
-      expect(panel.shows("Publish blocked"), isTrue);
+      expect(panel.shows("Fix one problem to publish"), isTrue);
       await panel.press(LogicalKeyboardKey.escape);
-      expect(panel.shows("Publish blocked"), isFalse);
+      expect(panel.shows("Fix one problem to publish"), isFalse);
 
       await panel.field("title").focus();
       await panel.pressShifted(LogicalKeyboardKey.keyP);
 
-      expect(panel.shows("Publish blocked"), isFalse);
+      expect(panel.shows("Fix one problem to publish"), isFalse);
       expect(panel.field("title").isFocused, isTrue);
     },
   );
@@ -70,6 +74,7 @@ void main() {
       "the publish shortcut ${blocked ? "does nothing once the "
                 "Realm stops being ready" : "publishes a ready Realm"}",
       (tester) async {
+        tester.reduceMotion();
         final panel = await tester.pumpPanel([
           signedIn(ada, organization: acme),
           realm(books: [first]),
@@ -96,20 +101,20 @@ void main() {
     );
   }
 
-  testWidgets("saved work reaches the inbox after the panel replaced its "
+  testWidgets("saved work reaches the changes after the panel replaced its "
       "connection", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       realm(books: [first]),
     ]);
     await panel.openSurface(first.bookId);
-    await panel.settleInbox();
-    expect(panel.shows("Review changes"), isFalse);
+    await panel.settleChanges();
+    expect(_offersChanges(), isFalse);
 
     await panel.container.read(natsProvider.notifier).retry();
     await panel.reportPublication(readyPublicationStatus());
 
-    expect(panel.shows("Review changes"), isTrue);
+    expect(_offersChanges(), isTrue);
     await panel.pressShifted(LogicalKeyboardKey.keyP);
     expect(find.text("Publish"), findsWidgets);
   });

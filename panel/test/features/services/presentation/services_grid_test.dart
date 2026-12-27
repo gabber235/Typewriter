@@ -346,7 +346,7 @@ void main() {
 
     expect(panel.shows("Could not unlink Discord Bridge"), isTrue);
     expect(panel.shows("404: Service not found"), isTrue);
-    expect(panel.shows("Needs attention"), isTrue);
+    expect(panel.shows("1 not saved"), isTrue);
     expect(
       panel.container
           .read(canonicalServicesProvider)

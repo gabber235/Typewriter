@@ -1,5 +1,9 @@
 part of "local_work_session.dart";
 
+/// How long a confirmed submission stays in the journal. Unresolved work never
+/// expires by itself.
+const savedFeedbackDuration = Duration(seconds: 5);
+
 /// Publishes the session's canonical read model without exposing mutable owners.
 ///
 /// Expiry timers belong to the session and are created only for settled
@@ -22,7 +26,7 @@ extension _LocalWorkSnapshot on ScopedWorkSession {
       entries: {
         for (final owned in _drivers.values)
           for (final entry in owned.driver.snapshot.entries)
-            if (entry.retained || entry.hasWork)
+            if (entry.hasWork)
               entry.id: entry.copyWith(
                 destination: owned.destination == null
                     ? LocalWorkDestinationState.unavailable

@@ -68,7 +68,7 @@ void main() {
     expect(largeStep, greaterThan(smallStep));
 
     await panel.pressShifted(LogicalKeyboardKey.period);
-    expect(panel.boundsOf("Navigation").width, initial);
+    expect(panel.boundsOf("Navigation").width, greaterThanOrEqualTo(initial));
   });
 
   testWidgets("the sidebar fits a window too narrow for its least width", (

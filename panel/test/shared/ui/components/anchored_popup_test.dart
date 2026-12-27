@@ -502,4 +502,111 @@ void main() {
     expect(panel.field("Reason").value, "late");
     expect(panel.field("Reason").isFocused, isTrue);
   });
+
+  testWidgets("a preview leaves as soon as another one shows", (tester) async {
+    Widget popup(String name) => AnchoredPopup(
+      targetAnchor: Alignment.bottomLeft,
+      popupAnchor: Alignment.topLeft,
+      builder: (context, show) =>
+          SizedBox(width: 120, height: 40, child: Text(name)),
+      popupBuilder: (context, close) => Text("Inside $name"),
+    );
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Scaffold(body: Row(children: [popup("First"), popup("Second")])),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text("First")));
+    await panel.eventually(() => expect(panel.shows("Inside First"), isTrue));
+
+    await mouse.moveTo(tester.getCenter(find.text("Second")));
+    await panel.eventually(() => expect(panel.shows("Inside Second"), isTrue));
+
+    expect(panel.shows("Inside First"), isFalse);
+  });
+
+  testWidgets("a popup takes the keyboard once what opens it stands there", (
+    tester,
+  ) async {
+    final popup = AnchoredPopupController();
+    addTearDown(popup.dispose);
+    final hidden = ValueNotifier(true);
+    addTearDown(hidden.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: hidden,
+            builder: (context, hidden, child) =>
+                ExcludeFocus(excluding: hidden, child: child!),
+            child: AnchoredPopup(
+              controller: popup,
+              targetAnchor: Alignment.bottomLeft,
+              popupAnchor: Alignment.topLeft,
+              builder: (context, show) => const SizedBox(width: 40, height: 40),
+              popupBuilder: (context, close) =>
+                  const Focus(debugLabel: "Inside", child: Text("Inside")),
+            ),
+          ),
+        ),
+      ),
+    );
+    popup.openFocused();
+    await tester.pump();
+    hidden.value = false;
+    await panel.settle();
+
+    expect(FocusManager.instance.primaryFocus?.debugLabel, "Inside");
+  });
+
+  testWidgets("a pane shows no ring while the keyboard is in a popup of it", (
+    tester,
+  ) async {
+    final popup = AnchoredPopupController();
+    addTearDown(popup.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Scaffold(
+          body: Pane(
+            id: "bar",
+            child: AnchoredPopup(
+              controller: popup,
+              targetAnchor: Alignment.bottomLeft,
+              popupAnchor: Alignment.topLeft,
+              builder: (context, show) =>
+                  Button(label: "Open", onPressed: show),
+              popupBuilder: (context, close) =>
+                  Button(label: "Inside", onPressed: close),
+            ),
+          ),
+        ),
+      ),
+    );
+    FocusType ring() => tester
+        .widget<FocusHighlight>(
+          find
+              .ancestor(
+                of: find.byType(AnchoredPopup),
+                matching: find.byType(FocusHighlight),
+              )
+              .first,
+        )
+        .type;
+    await panel.press(LogicalKeyboardKey.tab);
+    expect(ring(), isNot(FocusType.none));
+
+    popup.openFocused();
+    await panel.settle();
+    expect(ring(), FocusType.none);
+
+    popup.close();
+    await panel.settle();
+    expect(ring(), isNot(FocusType.none));
+  });
 }

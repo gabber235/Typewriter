@@ -10,7 +10,7 @@ FocusType _primaryFocus(FocusNode node) {
 FocusType _childPrimaryFocus(FocusNode node) {
   return node.hasPrimaryFocus
       ? FocusType.primaryFocus
-      : node.hasFocus
+      : node.hasFocus && !PopupFocusHold.heldBelow(node)
       ? FocusType.focus
       : FocusType.none;
 }
@@ -20,7 +20,8 @@ enum FocusHighlighting {
   /// Only highlight when it has primary focus, otherwise don't highlight at all.
   onlyPrimary(_primaryFocus),
 
-  /// Highlights when this node or one of its descendants has focus.
+  /// Highlights when this node or one of its descendants has focus, but not
+  /// while that is in a popup which opened from it.
   primaryAndChild(_childPrimaryFocus);
 
   const FocusHighlighting(this.fetchFocusType);

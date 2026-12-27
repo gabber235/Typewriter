@@ -19,6 +19,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     required this.accentContainer,
     required this.onAccentContainer,
     required this.accentTint,
+    required this.ground,
     required this.canvas,
     required this.panel,
     required this.surface,
@@ -29,7 +30,6 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     required this.contentSecondary,
     required this.contentHelper,
     required this.contentDisabled,
-    required this.contentInverse,
     required this.contentBrand,
     required this.contentAccent,
     required this.contentInfo,
@@ -41,35 +41,21 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     required this.divider,
     required this.focusRing,
     required this.selection,
-    required this.onSelection,
     required this.selectionContainer,
     required this.onSelectionContainer,
     required this.shadow,
     required this.scrim,
     required this.info,
-    required this.onInfo,
     required this.infoContainer,
-    required this.onInfoContainer,
     required this.success,
     required this.onSuccess,
-    required this.successContainer,
-    required this.onSuccessContainer,
     required this.warning,
-    required this.onWarning,
-    required this.warningContainer,
-    required this.onWarningContainer,
     required this.danger,
     required this.onDanger,
     required this.dangerContainer,
     required this.onDangerContainer,
     required this.online,
-    required this.onOnline,
-    required this.onlineContainer,
-    required this.onOnlineContainer,
     required this.offline,
-    required this.onOffline,
-    required this.offlineContainer,
-    required this.onOfflineContainer,
   });
 
   final Color brand;
@@ -83,6 +69,11 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
 
   /// Quiet accent fill behind [contentAccent] text.
   final Color accentTint;
+
+  /// What the bar, the sidebar and the page stand on.
+  final Color ground;
+
+  /// The page itself.
   final Color canvas;
   final Color panel;
   final Color surface;
@@ -98,7 +89,6 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
   /// text style to adjust the contrast against the background.
   final Color contentHelper;
   final Color contentDisabled;
-  final Color contentInverse;
 
   /// Brand color for action labels and outlines drawn directly on a surface.
   ///
@@ -137,35 +127,21 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
   /// Outline of the control that holds keyboard focus.
   final Color focusRing;
   final Color selection;
-  final Color onSelection;
   final Color selectionContainer;
   final Color onSelectionContainer;
   final Color shadow;
   final Color scrim;
   final Color info;
-  final Color onInfo;
   final Color infoContainer;
-  final Color onInfoContainer;
   final Color success;
   final Color onSuccess;
-  final Color successContainer;
-  final Color onSuccessContainer;
   final Color warning;
-  final Color onWarning;
-  final Color warningContainer;
-  final Color onWarningContainer;
   final Color danger;
   final Color onDanger;
   final Color dangerContainer;
   final Color onDangerContainer;
   final Color online;
-  final Color onOnline;
-  final Color onlineContainer;
-  final Color onOnlineContainer;
   final Color offline;
-  final Color onOffline;
-  final Color offlineContainer;
-  final Color onOfflineContainer;
 
   @override
   TypewriterColors copyWith({
@@ -178,6 +154,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     Color? accentContainer,
     Color? onAccentContainer,
     Color? accentTint,
+    Color? ground,
     Color? canvas,
     Color? panel,
     Color? surface,
@@ -188,7 +165,6 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     Color? contentSecondary,
     Color? contentHelper,
     Color? contentDisabled,
-    Color? contentInverse,
     Color? contentBrand,
     Color? contentAccent,
     Color? contentInfo,
@@ -200,35 +176,21 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     Color? divider,
     Color? focusRing,
     Color? selection,
-    Color? onSelection,
     Color? selectionContainer,
     Color? onSelectionContainer,
     Color? shadow,
     Color? scrim,
     Color? info,
-    Color? onInfo,
     Color? infoContainer,
-    Color? onInfoContainer,
     Color? success,
     Color? onSuccess,
-    Color? successContainer,
-    Color? onSuccessContainer,
     Color? warning,
-    Color? onWarning,
-    Color? warningContainer,
-    Color? onWarningContainer,
     Color? danger,
     Color? onDanger,
     Color? dangerContainer,
     Color? onDangerContainer,
     Color? online,
-    Color? onOnline,
-    Color? onlineContainer,
-    Color? onOnlineContainer,
     Color? offline,
-    Color? onOffline,
-    Color? offlineContainer,
-    Color? onOfflineContainer,
   }) => TypewriterColors(
     brand: brand ?? this.brand,
     onBrand: onBrand ?? this.onBrand,
@@ -239,6 +201,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     accentContainer: accentContainer ?? this.accentContainer,
     onAccentContainer: onAccentContainer ?? this.onAccentContainer,
     accentTint: accentTint ?? this.accentTint,
+    ground: ground ?? this.ground,
     canvas: canvas ?? this.canvas,
     panel: panel ?? this.panel,
     surface: surface ?? this.surface,
@@ -249,7 +212,6 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     contentSecondary: contentSecondary ?? this.contentSecondary,
     contentHelper: contentHelper ?? this.contentHelper,
     contentDisabled: contentDisabled ?? this.contentDisabled,
-    contentInverse: contentInverse ?? this.contentInverse,
     contentBrand: contentBrand ?? this.contentBrand,
     contentAccent: contentAccent ?? this.contentAccent,
     contentInfo: contentInfo ?? this.contentInfo,
@@ -261,35 +223,21 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
     divider: divider ?? this.divider,
     focusRing: focusRing ?? this.focusRing,
     selection: selection ?? this.selection,
-    onSelection: onSelection ?? this.onSelection,
     selectionContainer: selectionContainer ?? this.selectionContainer,
     onSelectionContainer: onSelectionContainer ?? this.onSelectionContainer,
     shadow: shadow ?? this.shadow,
     scrim: scrim ?? this.scrim,
     info: info ?? this.info,
-    onInfo: onInfo ?? this.onInfo,
     infoContainer: infoContainer ?? this.infoContainer,
-    onInfoContainer: onInfoContainer ?? this.onInfoContainer,
     success: success ?? this.success,
     onSuccess: onSuccess ?? this.onSuccess,
-    successContainer: successContainer ?? this.successContainer,
-    onSuccessContainer: onSuccessContainer ?? this.onSuccessContainer,
     warning: warning ?? this.warning,
-    onWarning: onWarning ?? this.onWarning,
-    warningContainer: warningContainer ?? this.warningContainer,
-    onWarningContainer: onWarningContainer ?? this.onWarningContainer,
     danger: danger ?? this.danger,
     onDanger: onDanger ?? this.onDanger,
     dangerContainer: dangerContainer ?? this.dangerContainer,
     onDangerContainer: onDangerContainer ?? this.onDangerContainer,
     online: online ?? this.online,
-    onOnline: onOnline ?? this.onOnline,
-    onlineContainer: onlineContainer ?? this.onlineContainer,
-    onOnlineContainer: onOnlineContainer ?? this.onOnlineContainer,
     offline: offline ?? this.offline,
-    onOffline: onOffline ?? this.onOffline,
-    offlineContainer: offlineContainer ?? this.offlineContainer,
-    onOfflineContainer: onOfflineContainer ?? this.onOfflineContainer,
   );
 
   @override
@@ -306,6 +254,7 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
       accentContainer: l(accentContainer, other.accentContainer),
       onAccentContainer: l(onAccentContainer, other.onAccentContainer),
       accentTint: l(accentTint, other.accentTint),
+      ground: l(ground, other.ground),
       canvas: l(canvas, other.canvas),
       panel: l(panel, other.panel),
       surface: l(surface, other.surface),
@@ -316,7 +265,6 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
       contentSecondary: l(contentSecondary, other.contentSecondary),
       contentHelper: l(contentHelper, other.contentHelper),
       contentDisabled: l(contentDisabled, other.contentDisabled),
-      contentInverse: l(contentInverse, other.contentInverse),
       contentBrand: l(contentBrand, other.contentBrand),
       contentAccent: l(contentAccent, other.contentAccent),
       contentInfo: l(contentInfo, other.contentInfo),
@@ -328,35 +276,21 @@ class TypewriterColors extends ThemeExtension<TypewriterColors> {
       divider: l(divider, other.divider),
       focusRing: l(focusRing, other.focusRing),
       selection: l(selection, other.selection),
-      onSelection: l(onSelection, other.onSelection),
       selectionContainer: l(selectionContainer, other.selectionContainer),
       onSelectionContainer: l(onSelectionContainer, other.onSelectionContainer),
       shadow: l(shadow, other.shadow),
       scrim: l(scrim, other.scrim),
       info: l(info, other.info),
-      onInfo: l(onInfo, other.onInfo),
       infoContainer: l(infoContainer, other.infoContainer),
-      onInfoContainer: l(onInfoContainer, other.onInfoContainer),
       success: l(success, other.success),
       onSuccess: l(onSuccess, other.onSuccess),
-      successContainer: l(successContainer, other.successContainer),
-      onSuccessContainer: l(onSuccessContainer, other.onSuccessContainer),
       warning: l(warning, other.warning),
-      onWarning: l(onWarning, other.onWarning),
-      warningContainer: l(warningContainer, other.warningContainer),
-      onWarningContainer: l(onWarningContainer, other.onWarningContainer),
       danger: l(danger, other.danger),
       onDanger: l(onDanger, other.onDanger),
       dangerContainer: l(dangerContainer, other.dangerContainer),
       onDangerContainer: l(onDangerContainer, other.onDangerContainer),
       online: l(online, other.online),
-      onOnline: l(onOnline, other.onOnline),
-      onlineContainer: l(onlineContainer, other.onlineContainer),
-      onOnlineContainer: l(onOnlineContainer, other.onOnlineContainer),
       offline: l(offline, other.offline),
-      onOffline: l(onOffline, other.onOffline),
-      offlineContainer: l(offlineContainer, other.offlineContainer),
-      onOfflineContainer: l(onOfflineContainer, other.onOfflineContainer),
     );
   }
 }

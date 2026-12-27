@@ -169,7 +169,9 @@ final class ScopedWorkSession implements LocalWorkCommands {
     if (_submissions.containsKey(submission.id)) return;
     for (final previous in _submissions.values.toList()) {
       if (!previous.sending &&
-          previous.result is SubmissionRejected &&
+          (previous.result is SubmissionRejected ||
+              previous.result is SubmissionNotSubmitted ||
+              previous.result is SubmissionUndelivered) &&
           submission.resources.isNotEmpty &&
           previous.label == submission.label &&
           setEquals(previous.resources, submission.resources)) {

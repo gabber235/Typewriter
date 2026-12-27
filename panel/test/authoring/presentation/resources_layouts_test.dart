@@ -42,20 +42,20 @@ void main() {
       ),
     ]);
     await panel.openSurface(libraryId);
-    await panel.tapOn(find.tooltip("Move Zebra up"));
-    await panel.eventually(
-      () => expect(
-        panel.resources.row("Zebra").rect.top,
-        lessThan(panel.resources.row("Atlas").rect.top),
-      ),
-    );
-    await panel.tapOn(find.tooltip("Move Zebra down"));
-    await panel.eventually(
-      () => expect(
-        panel.resources.row("Atlas").rect.top,
-        lessThan(panel.resources.row("Zebra").rect.top),
-      ),
-    );
+    bool zebraFirst() =>
+        panel.resources.row("Zebra").rect.top <
+        panel.resources.row("Atlas").rect.top;
+
+    await panel.resources.row("Zebra").select();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.alt);
+    await panel.press(LogicalKeyboardKey.arrowUp);
+    await panel.eventually(() => expect(zebraFirst(), isTrue));
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.alt);
+    await panel.eventually(() => expect(zebraFirst(), isFalse));
+
+    await panel.resources.drag("Zebra", onto: "Atlas");
+    await panel.eventually(() => expect(zebraFirst(), isTrue));
   });
 
   testWidgets("a section workspace offers its new configurations", (
@@ -117,14 +117,14 @@ void main() {
       greaterThan(panel.resources.row("Opening").rect.left),
     );
 
-    await panel.tapOn(find.tooltip("Collapse act1"));
+    await panel.tapOn(find.text("act1"));
 
     expect(find.text("intro"), findsNothing);
     expect(panel.resources.showing("Opening"), isFalse);
     expect(panel.resources.showing("Scene"), isFalse);
     expect(panel.resources.showing("Loose"), isTrue);
 
-    await panel.tapOn(find.tooltip("Expand act1"));
+    await panel.tapOn(find.text("act1"));
     expect(panel.resources.showing("Scene"), isTrue);
   });
 

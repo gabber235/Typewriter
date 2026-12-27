@@ -6,25 +6,15 @@ part of "sidebar.dart";
 /// error. Account identity and avatar data come from [authSessionProvider],
 /// while appearance changes are written through [appearanceProvider].
 class UserMenu extends HookConsumerWidget {
-  const UserMenu({
-    this.compact = false,
-    this.expand = true,
-    this.showLinks = true,
-    super.key,
-  });
+  const UserMenu({this.compact = false, super.key});
 
+  /// Shows only the picture, where the name has no room.
   final bool compact;
-  final bool expand;
-
-  /// Whether the menu holds Support and Documentation. Leave them out where
-  /// the sidebar shows those links itself.
-  final bool showLinks;
 
   List<MenuItem> _buildMenuItems(
     BuildContext context,
     WidgetRef ref,
     ThemeMode currentThemeMode,
-    UserInfo user,
   ) {
     MenuItem theme(ThemeMode mode, String label, String icon) => MenuItem(
       label: label,
@@ -44,30 +34,6 @@ class UserMenu extends HookConsumerWidget {
         ],
       ),
       const MenuItem.divider(),
-      if (showLinks) ...[
-        MenuItem(
-          label: "Support",
-          icon: Icones(MaterialSymbols.contact_support_rounded),
-          onPressed: () => Uri.parse(discordUrl).launchExternally(),
-        ),
-        MenuItem(
-          label: "Documentation",
-          icon: Icones(MaterialSymbols.book),
-          onPressed: () => Uri.parse(docsUrl).launchExternally(),
-        ),
-      ],
-      MenuItem(
-        label: "Keyboard shortcuts",
-        icon: const Icon(Icons.keyboard_outlined),
-        command: GeneralCommands.showShortcuts,
-        onPressed: () => showKeyboardShortcuts(context),
-      ),
-      MenuItem(
-        label: "Copy support details",
-        icon: Icones(MaterialSymbols.content_copy),
-        onPressed: () => _copySupportDetails(context, ref, user),
-      ),
-      const MenuItem.divider(),
       MenuItem(
         label: "Sign out",
         icon: Icones(MaterialSymbols.logout),
@@ -84,32 +50,6 @@ class UserMenu extends HookConsumerWidget {
         },
       ),
     ];
-  }
-
-  /// Copies what a supporter needs to find this user's problem in the logs.
-  /// It holds identifiers only, no name, email or token.
-  Future<void> _copySupportDetails(
-    BuildContext context,
-    WidgetRef ref,
-    UserInfo user,
-  ) async {
-    final details = [
-      "Panel: ${AppConfig.version}",
-      "Platform: ${kIsWeb ? "web on " : ""}${defaultTargetPlatform.name}",
-      "User: ${user.sub}",
-      if (ref.read(organizationIdProvider) case final organization?)
-        "Organization: ${organization.id}",
-      if (ref.read(realmIdProvider) case final realm?) "Realm: ${realm.id}",
-      "Time: ${clock.now().toUtc().toIso8601String()}",
-    ];
-    try {
-      await Clipboard.setData(ClipboardData(text: details.join("\n")));
-      if (!context.mounted) return;
-      Notices.of(context).done("Support details copied");
-    } on Object catch (_) {
-      if (!context.mounted) return;
-      Notices.of(context).problem("Could not copy the support details.");
-    }
   }
 
   @override
@@ -138,20 +78,20 @@ class UserMenu extends HookConsumerWidget {
         final name = user.name ?? user.username ?? user.sub;
         final avatarUrl = user.avatarUrl ?? "$userIconUrl&seed=${user.sub}";
 
-        final text = Text(
-          name,
-          style: Theme.of(context).textTheme.bodyMedium,
-          overflow: TextOverflow.ellipsis,
+        final items = _buildMenuItems(context, ref, currentThemeMode);
+
+        final picture = CircleAvatar(
+          radius: compact ? 14 : 12,
+          foregroundImage: NetworkImage(avatarUrl),
+          // Shows until the picture loads, or when it cannot.
+          child: ExcludeSemantics(
+            child: Text(
+              name.characters.take(1).toUpperCase().toString(),
+              style: Theme.of(context).textTheme.labelMedium,
+              textScaler: TextScaler.noScaling,
+            ),
+          ),
         );
-
-        final items = _buildMenuItems(context, ref, currentThemeMode, user);
-
-        // The compact button is a circle around the picture. Elsewhere the
-        // button fills its row.
-        final radius = compact
-            ? BorderRadius.circular(999)
-            : context.shapes.mediumBorderRadius;
-
         final menu = ContextMenuRegion(
           // The compact button shows no name, so its menu does.
           items: compact
@@ -160,47 +100,18 @@ class UserMenu extends HookConsumerWidget {
           enableGestures: false,
           matchWidth: !compact,
           controller: controller,
-          builder: (context, controller, _) => Material(
-            color: controller.isOpen
-                ? Theme.of(context).hoverColor
-                : Colors.transparent,
-            borderRadius: radius,
-            child: InkWell(
-              onTap: ContextMenuRegion.onPress(controller),
-              borderRadius: radius,
-              child: Padding(
-                padding: EdgeInsets.all(
-                  compact ? context.spacing.space2 : context.spacing.space3,
-                ),
-                child: Row(
-                  mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-                  children: [
-                    CircleAvatar(
-                      radius: 14,
-                      foregroundImage: NetworkImage(avatarUrl),
-                      // Shows until the picture loads, or when it cannot.
-                      child: ExcludeSemantics(
-                        child: Text(
-                          name.characters.take(1).toUpperCase().toString(),
-                          style: Theme.of(context).textTheme.labelMedium,
-                          textScaler: TextScaler.noScaling,
-                        ),
-                      ),
-                    ),
-                    if (!compact) ...[
-                      SizedBox(width: context.spacing.space3),
-                      if (expand) Expanded(child: text) else text,
-                      SizedBox(width: context.spacing.space2),
-                      Icones(
-                        MaterialSymbols.unfold_more,
-                        size: 18,
-                        color: context.colors.contentSecondary,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+          builder: (context, controller, _) => Pressable(
+            label: name,
+            // The compact button is a circle around the picture.
+            radius: compact ? 999 : context.shapes.medium,
+            fill: controller.isOpen ? GlidingSelection.colorOf(context) : null,
+            onPressed: ContextMenuRegion.onPress(controller),
+            child: compact
+                ? Padding(
+                    padding: EdgeInsets.all(context.spacing.space2),
+                    child: picture,
+                  )
+                : NavigationRowFace(icon: picture, label: name),
           ),
         );
         // A wider slot must not stretch the circle.

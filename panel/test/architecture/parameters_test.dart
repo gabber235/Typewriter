@@ -8,7 +8,7 @@ import "package:typewriter_testkit/architecture.dart";
 const _limit = 12;
 
 /// Holds values that each stand on their own, so there is nothing to group.
-const _records = {"TypewriterColors": 60, "TypewriterColors.copyWith": 60};
+const _records = {"TypewriterColors": 46, "TypewriterColors.copyWith": 46};
 
 /// Took too many before there was a limit. Compose them when you work on them;
 /// never raise a number here.

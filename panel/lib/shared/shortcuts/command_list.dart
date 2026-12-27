@@ -37,11 +37,11 @@ abstract final class GeneralCommands {
     ]),
     repeats: false,
   );
-  static const realmInbox = ModeCommand(
+  static const realmChanges = ModeCommand(
     mode: CommandMode.normal,
-    id: "realm_inbox",
-    label: "Realm inbox",
-    description: "See the problems of your realm and publish saved changes.",
+    id: "realm_changes",
+    label: "Changes",
+    description: "See what changed in your realm, and publish it.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyP, shift: true)]),
     repeats: false,
   );
@@ -84,7 +84,7 @@ abstract final class GeneralCommands {
   static const group = CommandGroup("Anywhere", [
     search,
     showShortcuts,
-    realmInbox,
+    realmChanges,
     undo,
     redo,
     choosePlayer,

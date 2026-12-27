@@ -214,8 +214,8 @@ void main() {
       await panel.inspector.toggle("Host a Realm");
 
       expect(
-        panel.shows("2 drafts"),
-        isTrue,
+        panel.drafts,
+        2,
         reason: "The shared configuration drafts a change for each host",
       );
     });
@@ -459,7 +459,7 @@ void main() {
         hostWorkload("RealmHosted", {"target": "paper@*"}),
       );
       await panel.settle();
-      expect(panel.shows("1 draft"), isTrue);
+      expect(panel.drafts, 1);
 
       unawaited(
         panel.container
@@ -470,7 +470,7 @@ void main() {
       await panel.dialog.choose("Leave", message: "Leave this work session?");
 
       expect(panel.path, startsWith("/organization/globex"));
-      expect(panel.shows("1 draft"), isFalse);
+      expect(panel.drafts, 0);
       expect(
         panel.world.nats.connection.requests.where(
           (request) => request.subject.endsWith(".topology.configure"),

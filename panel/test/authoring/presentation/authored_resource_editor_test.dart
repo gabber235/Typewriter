@@ -910,40 +910,44 @@ void main() {
     });
   });
 
-  testWidgets("editor roles leave unmatched resource findings with the inbox", (
-    tester,
-  ) async {
-    final fixture = AuthoredDraft.titled(
-      title: "",
-      requireTitle: true,
-      inspectorLayout:
-          (skir.PresentationNode.mutable()
-                ..nodeId = "canvas"
-                ..element = skir.PresentationElement.wrapText(
-                  (skir.TextContent.mutable()
-                        ..value = skir.ExpressionNode.wrapLiteral(
-                          skir.DataValue.wrapStringValue("Canvas"),
-                        ))
-                      .toFrozen(),
-                ))
-              .toFrozen(),
-    );
-    final panel = await tester.pumpPanel(fixture.servedHeld);
-    await panel.showAbove(
-      Scaffold(
-        body: AuthoredResourceEditor(
-          resource: fixture.resource,
-          document: fixture.draft.toDocument(),
-          role: skir.PresentationRole.workspace,
-          budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
+  testWidgets(
+    "editor roles leave unmatched resource findings with the changes",
+    (tester) async {
+      final fixture = AuthoredDraft.titled(
+        title: "",
+        requireTitle: true,
+        inspectorLayout:
+            (skir.PresentationNode.mutable()
+                  ..nodeId = "canvas"
+                  ..element = skir.PresentationElement.wrapText(
+                    (skir.TextContent.mutable()
+                          ..value = skir.ExpressionNode.wrapLiteral(
+                            skir.DataValue.wrapStringValue("Canvas"),
+                          ))
+                        .toFrozen(),
+                  ))
+                .toFrozen(),
+      );
+      final panel = await tester.pumpPanel(fixture.servedHeld);
+      await panel.showAbove(
+        Scaffold(
+          body: AuthoredResourceEditor(
+            resource: fixture.resource,
+            document: fixture.draft.toDocument(),
+            role: skir.PresentationRole.workspace,
+            budget: skir.EvaluationBudget(
+              maxSteps: 100,
+              maxCollectionItems: 100,
+            ),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text("Title must not be blank"), findsNothing);
-    expect(find.bySemanticsLabel("Presentation error"), findsNothing);
-  });
+      expect(find.text("Title must not be blank"), findsNothing);
+      expect(find.bySemanticsLabel("Presentation error"), findsNothing);
+    },
+  );
 
   testWidgets(
     "a control listing no kinds offers every kind the catalog knows",
@@ -1067,7 +1071,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        // The panel around the editor lists the Realm's issues in its inbox;
+        // The panel around the editor lists the Realm's issues among its changes;
         // only what the editor itself shows counts here.
         Finder inEditor(Finder finder) => find.descendant(
           of: find.byType(AuthoredResourceEditor),

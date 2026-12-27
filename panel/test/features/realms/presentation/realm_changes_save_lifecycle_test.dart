@@ -8,7 +8,7 @@ const _autosave = Duration(milliseconds: 250);
 void main() {
   final original = book("Original");
 
-  testWidgets("a successful save never shows as an inbox issue while its "
+  testWidgets("a successful save never shows as a problem while its "
       "reply is pending", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
@@ -18,7 +18,7 @@ void main() {
     await panel.openSurface(original.bookId);
     final issues = <int>[];
     final subscription = panel.container.listen(
-      realmInboxProvider(panel.world.requireRealm.scope),
+      realmChangesProvider(panel.world.requireRealm.scope),
       (_, next) => issues.add(next.issues.length),
       fireImmediately: true,
     );
@@ -27,13 +27,13 @@ void main() {
     await panel.field("title").enter("Draft");
     await tester.pump(_autosave);
     await panel.settle();
-    await panel.settleInbox();
-    expect(panel.inboxShowsIssues, isFalse);
+    await panel.settleChanges();
+    expect(panel.changesShowProblems, isFalse);
 
     panel.world.requireRealm.saves.single.confirm();
-    await panel.settleInbox();
+    await panel.settleChanges();
 
-    expect(panel.inboxShowsIssues, isFalse);
+    expect(panel.changesShowProblems, isFalse);
     expect(issues, everyElement(0));
   });
 
@@ -92,7 +92,7 @@ void main() {
           ?.authoredString,
       "After the outage",
     );
-    expect(panel.shows("Needs attention"), isFalse);
+    expect(find.textContaining("not saved"), findsNothing);
   });
 
   testWidgets("a save that could not be prepared shows why and is not sent "
@@ -130,7 +130,7 @@ void main() {
     await panel.openSurface(original.bookId);
     final issues = <int>[];
     final subscription = panel.container.listen(
-      realmInboxProvider(saved.scope),
+      realmChangesProvider(saved.scope),
       (_, next) => issues.add(next.issues.length),
       fireImmediately: true,
     );
@@ -140,13 +140,13 @@ void main() {
     await panel.settle();
 
     saved.saves.single.loseReply(TimeoutException("No answer in time"));
-    await panel.settleInbox();
-    expect(panel.inboxShowsIssues, isFalse);
+    await panel.settleChanges();
+    expect(panel.changesShowProblems, isFalse);
 
     await tester.pump(const Duration(seconds: 1));
     await tester.eventually(() => expect(saved.saves, hasLength(2)));
     saved.saves.last.confirm();
-    await panel.settleInbox();
+    await panel.settleChanges();
 
     expect(panel.field("title").value, "Draft");
     expect(
@@ -159,7 +159,7 @@ void main() {
     expect(issues, everyElement(0));
   });
 
-  testWidgets("Retry request on an unanswered Apply settles it from the "
+  testWidgets("trying again on an unanswered Apply settles it from the "
       "reply", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
@@ -177,23 +177,22 @@ void main() {
     await tester.eventually(() => expect(saved.saves, hasLength(1)));
 
     saved.saves.single.loseReply(TimeoutException("No answer in time"));
-    await panel.settleInbox();
-    await tester.tap(find.textContaining(RegExp(r"^\d+ issues?$")));
+    await panel.settleChanges();
+    await tester.tap(find.textContaining(RegExp(r"^\d+ not saved$")));
     await panel.settle();
-    await panel.tapOn(find.text("Retry request").first);
+    // The button shows progress until the held Realm answers.
+    await tester.tap(find.text("Try again"));
     await tester.eventually(() => expect(saved.saves, hasLength(2)));
     saved.saves.last.confirm();
-    await panel.settleInbox();
+    await panel.settleChanges();
 
-    expect(panel.inboxShowsIssues, isFalse);
+    expect(panel.changesShowProblems, isFalse);
     expect(form.hasSubmittedWork, isFalse);
     expect(form.dirty, isFalse);
   });
 
-  testWidgets("an unanswered Apply shows that Retry is safe, and Retry "
-      "captured request in the activity settles it from the reply", (
-    tester,
-  ) async {
+  testWidgets("an unanswered Apply shows that trying again is safe, and "
+      "that settles it from the reply", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       realm(books: [original]),
@@ -213,28 +212,24 @@ void main() {
 
     saved.saves.single.loseReply(TimeoutException("No answer in time"));
     await panel.settle();
-    // Outside a Realm the app bar shows the save activity instead of the inbox.
+    // Outside a Realm the app bar shows what is not saved.
     await panel.follow(
       OrganizationRoute(organizationId: acme.organizationId.id),
     );
-    await panel.activity.open("Needs attention");
-    // A Realm save is safe to repeat, so the activity offers Retry instead of
-    // asking to verify first.
+    await panel.unsaved.open("1 not saved");
+    // A Realm save is safe to repeat, so nobody has to verify it first.
     expect(
-      panel.shows(
-        "Outcome unknown. Retry sends the same request, which is safe to "
-        "repeat.",
-      ),
+      panel.shows("Nobody knows whether this was saved. Trying again is safe."),
       isTrue,
     );
     // The resend shows progress until the held Realm answers, so the panel
     // cannot settle before then.
-    await tester.tap(find.text("Retry captured request"));
+    await tester.tap(find.text("Try again"));
     await tester.eventually(() => expect(saved.saves, hasLength(2)));
     saved.saves.last.confirm();
     await panel.settle();
 
-    expect(panel.shows("Needs attention"), isFalse);
+    expect(find.byType(StatusButton), findsNothing);
     expect(editing.workspace.hasSubmittedWork(applied.group), isFalse);
     expect(
       saved.document

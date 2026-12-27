@@ -54,8 +54,8 @@ void main() {
   final destinations = {
     "Services": "/organization/acme/services",
     "Members": "/organization/acme/members",
-    "Join Requests": "/organization/acme/members/join-requests",
-    "Join Codes": "/organization/acme/members/join-codes",
+    "Join requests": "/organization/acme/members/join-requests",
+    "Join codes": "/organization/acme/members/join-codes",
   };
   for (final MapEntry(key: link, value: path) in destinations.entries) {
     testWidgets("the organization sidebar link $link opens its page", (
@@ -98,7 +98,7 @@ void main() {
       membership(),
     ]);
 
-    expect(panel.shows("Join Requests"), isTrue);
+    expect(panel.shows("Join requests"), isTrue);
     expect(panel.shows("0"), isFalse);
   });
 }

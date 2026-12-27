@@ -50,7 +50,6 @@ abstract class WorkEntryState with _$WorkEntryState {
     required String label,
     required String phase,
     @Default([]) List<WorkFact> details,
-    @Default(false) bool retained,
     @Default(false) bool hasWork,
     @Default(false) bool canSave,
     @Default(false) bool canDiscard,
@@ -60,6 +59,9 @@ abstract class WorkEntryState with _$WorkEntryState {
     @Default(false) bool saving,
     @Default(false) bool needsAttention,
     @Default(false) bool needsInput,
+
+    /// The last request that carried this work. What became of it shows here.
+    Object? submission,
     @Default(LocalWorkDestinationState.unavailable)
     LocalWorkDestinationState destination,
   }) = _WorkEntryState;

@@ -14,53 +14,43 @@ AnchoredPopupController playerSelectorPopup(Ref ref, AuthoringScope scope) {
 }
 
 /// Lets the user choose the player that actions of the editor are for. The
-/// choice asks nothing of that player.
+/// choice asks nothing of that player. [builder] draws what opens the list.
 class PlayerSelector extends ConsumerWidget {
-  const PlayerSelector({required this.scope, super.key});
+  const PlayerSelector({required this.scope, required this.builder, super.key});
 
   final AuthoringScope scope;
+  final Widget Function(BuildContext context, VoidCallback open) builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chosen = ref.watch(chosenPlayerProvider(scope));
-    final online = ref.watch(chosenTargetProvider(scope));
-    final players = ref.watch(onlinePlayersProvider(scope));
-    final label = online?.name ?? _missing(chosen, players.value ?? const []);
-    return SelectorPopup<OnlinePlayer?>(
-      choices: players,
-      name: "players",
-      controller: ref.watch(playerSelectorPopupProvider(scope)),
-      face: (_) => SelectorFace(
-        label: label,
-        empty: online == null,
-        icon: Icon(
-          Icons.person,
-          color: online == null ? null : context.colors.online,
-        ),
+    final popup = ref.watch(playerSelectorPopupProvider(scope));
+    Widget menu(BuildContext context, VoidCallback close) =>
+        _PlayerMenu(scope: scope, close: close);
+    return SheetOnPhone(
+      controller: popup,
+      content: menu,
+      trigger: builder(context, popup.openFocused),
+      popup: AnchoredPopup(
+        controller: popup,
+        previews: false,
+        targetAnchor: Alignment.topLeft,
+        popupAnchor: Alignment.bottomLeft,
+        offset: const Offset(0, -6),
+        // The sidebar around it at its normal width, without the margins.
+        maxWidth: 232,
+        popupBuilder: menu,
+        builder: builder,
       ),
-      contentBuilder: (players, _, onSelect) =>
-          _PlayerMenu(scope: scope, onSelect: onSelect),
     );
-  }
-
-  /// Why actions have no player now.
-  static String _missing(PlayerChoice? chosen, List<OnlinePlayer> players) {
-    if (chosen == null) return "Choose player";
-    final connections = players.where(
-      (player) => player.session.protagonist == chosen.player,
-    );
-    if (connections.length > 1) return "Choose a connection";
-    final name = chosen.name;
-    return name == null ? "Chosen player is offline" : "$name left";
   }
 }
 
 /// Follows who is online while the menu is open.
 class _PlayerMenu extends ConsumerWidget {
-  const _PlayerMenu({required this.scope, required this.onSelect});
+  const _PlayerMenu({required this.scope, required this.close});
 
   final AuthoringScope scope;
-  final void Function(OnlinePlayer?) onSelect;
+  final VoidCallback close;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,24 +58,29 @@ class _PlayerMenu extends ConsumerWidget {
     final target = ref.watch(chosenTargetProvider(scope));
     void choose(OnlinePlayer? player) {
       ref.read(chosenPlayerProvider(scope).notifier).choose(player);
-      onSelect(player);
+      close();
     }
 
-    final players = ref.watch(onlinePlayersProvider(scope)).value ?? const [];
+    final online = ref.watch(onlinePlayersProvider(scope));
+    final players = online.value ?? const <OnlinePlayer>[];
     final connections = players.groupListsBy(
       (player) => player.session.protagonist,
     );
 
     return ChoiceMenu(
       searchHint: "Search online players",
-      emptyMessage: "Nobody is online",
+      emptyMessage: switch (online) {
+        AsyncValue(:final error?) => "$error",
+        AsyncValue(hasValue: false) => "Looking who is online",
+        _ => "Nobody is online",
+      },
       sections: [
         ChoiceMenuSection(
           entries: [
             for (final player in players)
               ChoiceMenuEntry(
                 label: player.name,
-                icon: Icon(Icons.person, color: context.colors.online),
+                icon: PlayerHead(name: player.name, size: 18),
                 // Tells two connections of one player apart.
                 detail: connections[player.session.protagonist]!.length > 1
                     ? Text("On ${player.engine}")

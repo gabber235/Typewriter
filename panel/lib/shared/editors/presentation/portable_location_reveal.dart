@@ -5,6 +5,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Coordinates the latest navigation request with controls that may mount later.
 /// Requests stay pending until a matching ancestor location registers. The most
 /// specific mounted target wins, optionally restricted to a presentation role.
+/// One that only surrounds the location and has no control yet does not count:
+/// that is a card of the resource, or a page whose fields still come.
 /// The caller owns disposal and can invalidate a request through isCurrent.
 class PortableLocationRevealController {
   final Map<Object, _LocationTarget> _targets = {};
@@ -29,7 +31,7 @@ class PortableLocationRevealController {
   void _register(
     Object id,
     skir.ValueLocation location,
-    VoidCallback reveal,
+    bool Function() reveal,
     skir.PresentationRole? presentation,
   ) {
     if (_closed) return;
@@ -66,10 +68,11 @@ class PortableLocationRevealController {
               ),
             );
       if (candidates.isEmpty) return;
+      final target = candidates.first;
+      if (!target.reveal() && target.location.path != pending.path) return;
       _pending = null;
       _pendingPresentation = null;
       _pendingIsCurrent = null;
-      candidates.first.reveal();
     });
   }
 
@@ -86,7 +89,9 @@ final class _LocationTarget {
   const _LocationTarget(this.location, this.reveal, this.presentation);
   final skir.PresentationRole? presentation;
   final skir.ValueLocation location;
-  final VoidCallback reveal;
+
+  /// Brings it into view, and tells whether something there took the keyboard.
+  final bool Function() reveal;
 }
 
 class PortableLocationRevealScope extends InheritedWidget {
@@ -137,7 +142,7 @@ class PortableLocationTarget extends HookWidget {
     useEffect(() {
       if (controller == null || location == null) return null;
       controller._register(identity, location!, () {
-        if (!context.mounted) return;
+        if (!context.mounted) return false;
         unawaited(
           Scrollable.ensureVisible(
             context,
@@ -150,9 +155,10 @@ class PortableLocationTarget extends HookWidget {
         final target = focus.traversalDescendants.firstOrNull;
         if (target != null) {
           target.requestFocus();
-        } else if (focusWhenEmpty) {
-          focus.requestFocus();
+          return true;
         }
+        if (focusWhenEmpty) focus.requestFocus();
+        return focusWhenEmpty;
       }, scope?.presentation);
       return () => controller._targets.remove(identity);
     }, [controller, location, scope?.presentation, focusWhenEmpty]);

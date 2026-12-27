@@ -9,12 +9,12 @@ import "package:widgetbook_workspace/stories/features/members/membership_story.d
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The organization the story's user can switch to from the breadcrumbs.
+/// The organization the story's user can switch to.
 final globex = organization("Globex");
 
-/// The app bar of an open Realm with search growing out of it: organization
-/// and Realm breadcrumbs, the player, the Realm inbox, the interaction mode
-/// and, in a compact window, the sidebar button. Narrower windows collapse its
+/// The app bar of an open Realm with search growing out of it: the
+/// organization and the Realm, what asks for attention, the interaction mode
+/// and, on a phone, the button for the sidebar. Narrower windows collapse its
 /// items in their order.
 ///
 /// Search starts open; closed, it opens with the button or its shortcut. In a Realm it finds the

@@ -3,7 +3,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/core/pump_panel.dart";
-import "package:typewriter_testkit/src/drivers/mutations/save_activity_driver.dart";
+import "package:typewriter_testkit/src/drivers/mutations/unsaved_work_driver.dart";
 import "package:typewriter_testkit/src/drivers/panel_driver.dart";
 import "package:typewriter_testkit/src/shared/editing/value_editing_fixture.dart";
 import "package:typewriter_testkit/src/shared/editors/editor_fixture.dart";
@@ -166,12 +166,12 @@ extension WorkDestinations on PanelDriver {
 }
 
 /// The save activity of one draft that leads back to its resource.
-extension OpenDraftActivity on WidgetTester {
+extension OpenLeftDraft on WidgetTester {
   /// Pumps the save activity of a fresh work session whose one text draft of
   /// [resource] reads "Host configuration", saved as "original" and edited
   /// to "draft". The draft leads back to [resource]'s inspector, and the
   /// activity's "1 draft" list is open.
-  Future<({PanelDriver panel, ValueEditing draft})> openDraftActivity(
+  Future<({PanelDriver panel, ValueEditing draft})> openLeftDraft(
     ServiceIdentifier resource,
   ) async {
     final work = testWorkSession();
@@ -182,7 +182,7 @@ extension OpenDraftActivity on WidgetTester {
       saved: "original",
       draft: "draft",
     );
-    final panel = await pumpPanel(const [], at: saveActivityOf(work));
+    final panel = await pumpPanel(const [], at: unsavedWorkOf(work));
     work.setDestination(
       WorkDriverId(
         domain: "value",
@@ -190,7 +190,7 @@ extension OpenDraftActivity on WidgetTester {
       ),
       panel.inspectorDestination(resource),
     );
-    await panel.activity.open("1 draft");
+    await panel.unsaved.open("1 draft");
     return (panel: panel, draft: draft);
   }
 }

@@ -94,6 +94,9 @@ TypewriterColors buildTypewriterColors(Brightness brightness) {
       ),
       neutral.surface,
     ),
+    ground: brightness == Brightness.dark
+        ? neutral.surfaceContainerLowest
+        : neutral.surfaceContainer,
     canvas: neutral.surface,
     panel: brightness == Brightness.dark
         ? neutral.surface
@@ -110,7 +113,6 @@ TypewriterColors buildTypewriterColors(Brightness brightness) {
         ? _darkContentHelperColor
         : _lightContentHelperColor,
     contentDisabled: neutral.onSurface.withValues(alpha: 0.38),
-    contentInverse: neutral.onInverseSurface,
     contentBrand: brightness == Brightness.dark
         ? brand.color
         : _lightContentBrandColor,
@@ -136,35 +138,21 @@ TypewriterColors buildTypewriterColors(Brightness brightness) {
         ? _darkFocusRingColor
         : _lightFocusRingColor,
     selection: brand.color,
-    onSelection: brand.onColor,
     selectionContainer: brand.container,
     onSelectionContainer: brand.onContainer,
     shadow: neutral.shadow,
     scrim: neutral.scrim,
     info: info.color,
-    onInfo: info.onColor,
     infoContainer: info.container,
-    onInfoContainer: info.onContainer,
     success: success.color,
     onSuccess: success.onColor,
-    successContainer: success.container,
-    onSuccessContainer: success.onContainer,
     warning: warning.color,
-    onWarning: warning.onColor,
-    warningContainer: warning.container,
-    onWarningContainer: warning.onContainer,
     danger: danger.color,
     onDanger: danger.onColor,
     dangerContainer: danger.container,
     onDangerContainer: danger.onContainer,
     online: success.color,
-    onOnline: success.onColor,
-    onlineContainer: success.container,
-    onOnlineContainer: success.onContainer,
     offline: neutral.secondary,
-    onOffline: neutral.onSecondary,
-    offlineContainer: neutral.secondaryContainer,
-    onOfflineContainer: neutral.onSecondaryContainer,
   );
 }
 

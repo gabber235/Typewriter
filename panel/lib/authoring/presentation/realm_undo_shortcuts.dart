@@ -22,30 +22,37 @@ VoidCallback? _action(
 
 /// The same undo and redo as a menu, for a phone, which has no keys and shows
 /// no action row.
-class RealmHistoryButton extends ConsumerWidget {
+class RealmHistoryButton extends HookConsumerWidget {
   const RealmHistoryButton({required this.scope, super.key});
 
   final AuthoringScope scope;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MenuAnchor(
-    menuChildren: [
-      for (final (step, icon) in const [
-        (HistoryStep.undo, Icons.undo),
-        (HistoryStep.redo, Icons.redo),
-      ])
-        MenuItemButton(
-          leadingIcon: Icon(icon, size: 18),
-          onPressed: _action(context, ref, scope, step),
-          child: Text(step.label),
-        ),
-    ],
-    builder: (context, menu, _) => Button.icon(
-      label: "Undo or redo",
-      icon: const Icon(Icons.history),
-      onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-    ),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = useMenuController();
+    return ContextMenuRegion(
+      enableGestures: false,
+      controller: controller,
+      items: [
+        for (final (step, icon, command) in const [
+          (HistoryStep.undo, Icons.undo_rounded, GeneralCommands.undo),
+          (HistoryStep.redo, Icons.redo_rounded, GeneralCommands.redo),
+        ])
+          MenuItem(
+            label: step.label,
+            icon: Icon(icon),
+            command: command,
+            onPressed: _action(context, ref, scope, step),
+          ),
+      ],
+      builder: (context, controller, _) => Button.icon(
+        label: "Undo or redo",
+        icon: const Icon(Icons.history_rounded),
+        selected: controller.isOpen,
+        onPressed: ContextMenuRegion.onPress(controller),
+      ),
+    );
+  }
 }
 
 /// Offers undo and redo of what the user saved in the active Realm, wherever

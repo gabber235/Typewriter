@@ -23,9 +23,12 @@ class AppBarPalette extends ConsumerStatefulWidget {
     required this.navigation,
     required this.actions,
     required this.child,
+    this.leading,
     super.key,
   });
 
+  /// Stands before the [navigation], such as the menu of a phone.
+  final Widget? leading;
   final Widget navigation;
   final List<AppBarItem> actions;
   final Widget child;
@@ -198,8 +201,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
   }
 
   Widget _bar(BuildContext context, Size shell) {
-    final theme = Theme.of(context);
-    final rest = theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface;
+    final rest = context.colors.ground;
     final open = context.colors.surfaceContainer;
     final radius = context.shapes.mediumBorderRadius;
     final session = _session;
@@ -347,7 +349,17 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                   ),
                   child: CustomAppBarLayout(
                     spacing: context.spacing.space2,
-                    navigation: widget.navigation,
+                    navigation: switch (widget.leading) {
+                      final leading? => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: context.spacing.space1,
+                        children: [
+                          leading,
+                          Flexible(child: widget.navigation),
+                        ],
+                      ),
+                      null => widget.navigation,
+                    },
                     primary: AppBarItem.adaptive(
                       key: const ValueKey("search"),
                       collapseOrder: 0,
@@ -434,7 +446,7 @@ class PaletteActionRow extends StatelessWidget {
         // Its buttons act on the query, so a click leaves the focus there.
         child: TextFieldTapRegion(
           child: ColoredBox(
-            color: Theme.of(context).scaffoldBackgroundColor,
+            color: context.colors.ground,
             child: const ActionRow(),
           ),
         ),
@@ -445,7 +457,7 @@ class PaletteActionRow extends StatelessWidget {
 
 /// The focus ring of the closed bar. It follows the focus on its own, so the
 /// bar does not build again when the focus enters it.
-class _BarRing extends StatefulWidget {
+class _BarRing extends HookWidget {
   const _BarRing({
     required this.shown,
     required this.borderRadius,
@@ -457,22 +469,24 @@ class _BarRing extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_BarRing> createState() => _BarRingState();
-}
-
-class _BarRingState extends State<_BarRing> {
-  var _focused = false;
-
-  @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    skipTraversal: true,
-    onFocusChange: (focused) => setState(() => _focused = focused),
-    child: FocusHighlight(
-      type: _focused && widget.shown ? FocusType.focus : FocusType.none,
-      borderRadius: widget.borderRadius,
-      size: _ring,
-      child: widget.child,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final node = useFocusNode(
+      debugLabel: "App bar",
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
+    final type = useListenableSelector(
+      FocusManager.instance,
+      () => FocusHighlighting.primaryAndChild(node),
+    );
+    return Focus(
+      focusNode: node,
+      child: FocusHighlight(
+        type: shown ? type : FocusType.none,
+        borderRadius: borderRadius,
+        size: _ring,
+        child: child,
+      ),
+    );
+  }
 }

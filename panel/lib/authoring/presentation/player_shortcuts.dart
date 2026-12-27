@@ -1,31 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Opens in this tab what the chosen player selects in the game. The player
-/// has to accept it there first, and either side can end it.
-class PlayerFollowButton extends ConsumerWidget {
-  const PlayerFollowButton({required this.scope, super.key});
-
-  final AuthoringScope scope;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final follow = ref.watch(playerFollowProvider(scope));
-    final following = follow.status == PlayerFollowStatus.following;
-    return Button.icon(
-      label: follow.label,
-      icon: Icon(switch (follow.status) {
-        PlayerFollowStatus.idle => Icons.add_link,
-        PlayerFollowStatus.invited => Icons.hourglass_empty,
-        PlayerFollowStatus.following => Icons.link,
-        PlayerFollowStatus.denied => Icons.link_off,
-      }),
-      selected: following,
-      color: following ? context.colors.online : null,
-      onPressed: follow.act,
-    );
-  }
-}
-
 /// The shortcuts for choosing and following a player belong to the active
 /// Realm, wherever the keyboard focus is.
 class PlayerShortcuts extends ConsumerWidget {
@@ -64,8 +38,8 @@ class PlayerShortcuts extends ConsumerWidget {
         ActionShortcut(
           command: GeneralCommands.followPlayer,
           label: follow.status == PlayerFollowStatus.idle
-              ? "Follow player"
-              : "Stop following",
+              ? "X-ray"
+              : "Stop the X-ray",
           priority: 9,
           onInvoke: (_) => act(),
           description: follow.label,

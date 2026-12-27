@@ -1104,7 +1104,7 @@ final class EditingWorkspace<S, E> extends ChangeNotifier {
 
   /// Settles every result of [submission], whoever ran the attempt: a resend
   /// the submission scheduled, the group's Retry, or Retry in the activity
-  /// journal or the Realm inbox.
+  /// journal or the changes of the realm.
   void _listen(
     _LiveEditGroup<S> group,
     MutationSubmission<EditSettlement<S>> submission,

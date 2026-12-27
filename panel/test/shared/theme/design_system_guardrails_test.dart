@@ -70,6 +70,11 @@ final exemptions = <Exemption>[
     "the knob is the same light piece in every theme",
   ),
   Exemption(
+    "lib/authoring/presentation/player_head.dart",
+    RegExp(r"Color\(0x"),
+    "the skin, hair and eyes of a drawn face",
+  ),
+  Exemption(
     "lib/shared/ui/components/controls/checkers.dart",
     RegExp(r"Color\(0x"),
     "alpha checkerboard colors",

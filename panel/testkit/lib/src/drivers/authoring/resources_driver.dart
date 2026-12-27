@@ -57,22 +57,29 @@ final class ResourcesDriver extends ComponentDriver {
 final class ResourceRowDriver extends SelectableDriver {
   ResourceRowDriver(super.tester, super.label);
 
-  /// The breadcrumbs name resources too, but they open a selector instead of
-  /// selecting the resource.
+  /// The way back of the sidebar names a resource too, but it opens the list
+  /// that holds it instead of selecting the resource.
   @override
-  Finder get items {
-    final labels = super.items;
-    return find.byElementPredicate(
-      (element) =>
-          element.findAncestorWidgetOfExactType<ResourceCrumbSelector>() ==
-              null &&
-          labels.evaluate().contains(element),
-      description: "a resource labeled $label",
-    );
-  }
+  Finder get items => _OutsideWayBack(super.items);
 
   /// The resource's operations, through its context menu.
   ResourceOperationsDriver get operations => ResourceOperationsDriver(this);
+}
+
+/// What [parent] finds, without the way back.
+final class _OutsideWayBack extends ChainedFinder {
+  _OutsideWayBack(super.parent);
+
+  @override
+  String get description =>
+      "${parent.describeMatch(Plurality.many)}, as a resource";
+
+  @override
+  Iterable<Element> filter(Iterable<Element> parentCandidates) =>
+      parentCandidates.where(
+        (element) =>
+            element.findAncestorWidgetOfExactType<SidebarWayBack>() == null,
+      );
 }
 
 /// The operations a resource offers in its context menu.

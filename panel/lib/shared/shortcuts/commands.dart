@@ -264,7 +264,7 @@ enum CommandPlace {
     list => {search, picker, field},
     picker => {field},
     search => {field},
-    board => {timeline},
+    board => {timeline, list},
     timeline || field => const {},
   };
 }

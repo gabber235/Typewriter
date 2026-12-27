@@ -1,0 +1,34 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/press.dart";
+import "package:widgetbook_workspace/support/story.dart";
+
+/// The player at the foot of the sidebar. Choose Steve and turn the X-ray on:
+/// what they select in the game then opens here.
+@widgetbook.UseCase(
+  name: "Player and X-ray",
+  type: XRayCard,
+  path: "Around every page/Sidebar",
+)
+Widget xrayCardUseCase(BuildContext context) => Story(
+  presses: context.knobs.startsOpen(
+    pressesInSidebar(context, [Press.first<PlayerSelector>()]),
+  ),
+  [
+    signedIn(ada, organization: acme),
+    realm(books: [book("Atlas")]),
+    ...context.knobs.traits("Players", {
+      "Several": [
+        playersOnline(const ["Steve", "Alex", "Notch"]),
+      ],
+      "One, who accepts": [
+        playersOnline(const ["Steve"]),
+        invitationsAccepted,
+      ],
+      "Nobody": const [],
+      "Not permitted": const [enginesRefuse],
+    }),
+  ],
+);

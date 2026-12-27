@@ -46,19 +46,13 @@ class _SidebarView extends StatelessWidget {
                   bottom: context.spacing.space1,
                 ),
                 borderRadius: context.shapes.mediumBorderRadius,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: context.shapes.mediumBorderRadius,
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.all(context.spacing.space1),
-                    child: Surface(
-                      color: Theme.of(context).colorScheme.surface,
-                      foreground: context.colors.contentPrimary,
-                      secondaryForeground: context.colors.contentSecondary,
-                      child: child,
-                    ),
+                child: Padding(
+                  padding: EdgeInsets.all(context.spacing.space1),
+                  child: Surface(
+                    color: context.colors.ground,
+                    foreground: context.colors.contentPrimary,
+                    secondaryForeground: context.colors.contentSecondary,
+                    child: child,
                   ),
                 ),
               ),

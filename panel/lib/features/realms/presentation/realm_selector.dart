@@ -23,15 +23,50 @@ class RealmSelector extends HookConsumerWidget {
       face: (selected) => SelectorFace(
         label: selected?.ownerHost.name.formatted ?? "Select Realm",
         empty: selected == null,
-        icon: Icon(
-          Icons.cloud,
-          color: selected == null ? null : realmServiceRoleColor,
-        ),
+        icon: selected == null
+            ? const Icon(Icons.cloud_outlined)
+            : _RealmMark(realm: selected),
       ),
       contentBuilder: (realms, selected, onDismiss) => _RealmMenuContent(
         realms: realms,
         selectedRealm: selected,
         onDismiss: onDismiss,
+      ),
+    );
+  }
+}
+
+/// Whether a realm answers, as a dot.
+class _RealmMark extends ConsumerWidget {
+  const _RealmMark({required this.realm});
+
+  final skir.RealmInstance realm;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final answers =
+        realm.state.status == skir.ChildRuntimeStatus.active &&
+        ref.watch(hostConnectedProvider(realm.ownerHost.id));
+    return SizedBox.square(
+      dimension: 18,
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: answers
+                ? context.colors.online
+                : context.colors.online.withValues(alpha: 0),
+            border: Border.all(
+              width: 2,
+              color: answers
+                  ? context.colors.online
+                  : context.colors.contentSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }

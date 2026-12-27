@@ -280,6 +280,13 @@ class _PaneState extends State<Pane> {
     super.initState();
     _scope = _PaneScopeNode(debugLabel: "Pane-${widget.id}");
     _registration = _PaneRegistration(scope: _scope);
+    FocusManager.instance.addListener(_focusMoved);
+  }
+
+  // Moving into a popup stays inside the pane, so its own focus never changes.
+  void _focusMoved() {
+    final type = FocusHighlighting.primaryAndChild(_scope);
+    if (mounted && type != _focusType) setState(() => _focusType = type);
   }
 
   @override
@@ -323,6 +330,7 @@ class _PaneState extends State<Pane> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_focusMoved);
     _coordinator?.unregister(_registration);
     _scope.dispose();
     super.dispose();
@@ -337,8 +345,6 @@ class _PaneState extends State<Pane> {
       skipTraversal: false,
       onFocusChange: (focused) {
         if (focused) _coordinator?.markActive(_registration);
-        final type = FocusHighlighting.primaryAndChild(_scope);
-        if (mounted && type != _focusType) setState(() => _focusType = type);
       },
       child: widget.child,
     );

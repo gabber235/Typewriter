@@ -1,5 +1,27 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+/// How much room the viewport gives a story.
+enum StoryWindow {
+  desktop,
+  compact,
+  phone;
+
+  static StoryWindow of(BuildContext context) =>
+      switch (MediaQuery.sizeOf(context).width) {
+        <= 450 => phone,
+        < 1000 => compact,
+        _ => desktop,
+      };
+}
+
+/// The [presses] on something in the sidebar. A phone keeps the sidebar behind
+/// a button, which goes first.
+List<Press> pressesInSidebar(BuildContext context, List<Press> presses) => [
+  if (StoryWindow.of(context) == StoryWindow.phone)
+    Press.first<SidebarMenuButton>(),
+  ...presses,
+];
+
 /// What a story presses for the person looking at it, so what a control opens
 /// shows at once.
 ///

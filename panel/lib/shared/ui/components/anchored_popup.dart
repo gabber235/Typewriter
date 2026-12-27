@@ -91,6 +91,9 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
   Timer? _hoverExit;
   final _side = _PopupSide();
 
+  /// Every popup that shows now.
+  static final _open = <_AnchoredPopupState>{};
+
   @override
   void initState() {
     super.initState();
@@ -137,6 +140,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
       return;
     }
     _presentation = next;
+    _closeOtherPreviews();
     if (next == PopupPresentation.focused && !widget.takesFocus) {
       _side.above = null;
     } else if (next == PopupPresentation.focused) {
@@ -152,19 +156,44 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
         );
         route.addLocalHistoryEntry(_history!);
       }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _presentation == PopupPresentation.focused) {
-          if (!_focus.hasFocus) {
-            (_focus.traversalDescendants.firstOrNull ?? _entry).requestFocus();
-          }
-        }
-      });
+      WidgetsBinding.instance.addPostFrameCallback(_takeFocus);
     }
     if (!_portal.isShowing) _portal.show();
     setState(() {});
   }
 
+  /// What opens the popup may only be appearing itself, and until it stands
+  /// there nothing below it may have the keyboard. So this asks again in the
+  /// frames that bring it in.
+  void _takeFocus(Duration _) {
+    if (!mounted || _presentation != PopupPresentation.focused) return;
+    if (_focus.hasFocus) return;
+    if (!_focus.canRequestFocus) {
+      WidgetsBinding.instance.addPostFrameCallback(_takeFocus);
+      return;
+    }
+    (_focus.traversalDescendants.firstOrNull ?? _entry).requestFocus();
+  }
+
+  /// A preview leaves a moment after the pointer did. Another popup does not
+  /// wait for that, or the two would lie over each other.
+  void _closeOtherPreviews() {
+    final around = <_AnchoredPopupState>{this};
+    var next = context.findAncestorStateOfType<_AnchoredPopupState>();
+    while (next != null) {
+      around.add(next);
+      next = next.context.findAncestorStateOfType<_AnchoredPopupState>();
+    }
+    for (final popup in _open.difference(around)) {
+      if (popup._presentation == PopupPresentation.preview) {
+        popup._controller.close();
+      }
+    }
+    _open.add(this);
+  }
+
   void _retire() {
+    _open.remove(this);
     _hoverExit?.cancel();
     _previousFocus = null;
     _presentation = PopupPresentation.closed;

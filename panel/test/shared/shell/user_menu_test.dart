@@ -21,33 +21,26 @@ void main() {
     }
   });
 
-  testWidgets("Support and Documentation show once in every sidebar footer", (
+  testWidgets("the help menu holds everything a person looks for when stuck", (
     tester,
   ) async {
-    for (final compact in [false, true]) {
-      await tester.pumpWidget(const SizedBox.shrink());
-      final panel = await tester.pumpPanel([
-        signedIn(ada),
-      ], at: PanelLocation.component(FooterSidebarLinks(compact: compact)));
-      await panel.tapOn(find.byType(UserMenu));
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+    ], at: PanelLocation.component(const SidebarFooter()));
 
-      expect(panel.menu.entries, [
-        if (compact) ada.name,
-        "Appearance",
-        if (compact) ...["Support", "Documentation"],
-        "Keyboard shortcuts",
-        "Copy support details",
-        "Sign out",
-      ]);
-      expect(find.text("Support"), findsOneWidget);
-      expect(find.text("Documentation"), findsOneWidget);
-    }
+    await panel.tapOn(find.byType(HelpMenu));
+    expect(panel.menu.entries, [
+      "Documentation",
+      "Support",
+      "Keyboard shortcuts",
+      "Copy support details",
+    ]);
   });
 
-  testWidgets("the user menu copies who and where the user is", (tester) async {
+  testWidgets("the help menu copies who and where the user is", (tester) async {
     final copied = tester.recordClipboard();
     final panel = await tester.pumpPanel([signedIn(ada, organization: acme)]);
-    await panel.tapOn(find.byType(UserMenu));
+    await panel.tapOn(find.byType(HelpMenu));
     await panel.menu.choose("Copy support details");
 
     expect(copied.single, contains("User: ${ada.id}"));
@@ -66,7 +59,7 @@ void main() {
     await panel.tapOn(find.byType(UserMenu));
 
     final button = tester.getRect(find.byType(UserMenu));
-    final entry = panel.menu.rectOf("Support");
+    final entry = panel.menu.rectOf("Appearance");
     expect(entry.center.dx, moreOrLessEquals(button.center.dx));
     expect(entry.width, moreOrLessEquals(button.width, epsilon: 12));
   });
@@ -80,7 +73,7 @@ void main() {
         const SizedBox(width: 120, child: UserMenu(compact: true)),
       ),
     );
-    final button = tester.getRect(find.byType(InkWell));
+    final button = tester.getRect(find.byType(Pressable));
     expect(button.width, button.height);
     expect(button.center, tester.getCenter(find.byType(CircleAvatar)));
   });

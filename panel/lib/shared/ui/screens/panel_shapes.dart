@@ -9,79 +9,71 @@ class PanelSample extends StatelessWidget {
   Widget build(BuildContext context) {
     final space = context.spacing;
     final wide = !context.isMobile;
-    return Column(
-      children: [
-        SizedBox(
-          height: 50,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: space.space3),
+    return ColoredBox(
+      color: context.colors.ground,
+      child: Column(
+        children: [
+          SizedBox(
+            height: 56,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: space.space5),
+              child: Row(
+                spacing: space.space4,
+                children: [
+                  const _Named(MaterialSymbols.dns, "Riverside"),
+                  if (wide) const Text("Main realm"),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
             child: Row(
-              spacing: space.space2,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _Named(MaterialSymbols.dns, "Riverside"),
-                if (wide) const _Named(MaterialSymbols.key, "Main realm"),
-                const Spacer(),
-                Button.icon(
-                  label: "Activity",
-                  icon: const Icones(MaterialSymbols.dns),
-                  onPressed: () {},
-                ),
-                Button.icon(
-                  label: "Menu",
-                  icon: const Icones(MaterialSymbols.dns),
-                  onPressed: () {},
+                if (wide)
+                  const SizedBox(
+                    width: 248,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Link("Library"),
+                        _Link("Tags"),
+                        _Group("Organization"),
+                        _Link("Services"),
+                        _Link("Members"),
+                        _Link("Join requests"),
+                        _Link("Join codes"),
+                        Spacer(),
+                        _Link("Somebody online"),
+                        _Link("Your account"),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      end: wide ? space.space2 : 0,
+                      bottom: wide ? space.space2 : 0,
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: context.colors.canvas,
+                        borderRadius: context.shapes.largeBorderRadius,
+                      ),
+                      child: const ResourceSample(),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (wide)
-                const SizedBox(
-                  width: 220,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _Group("Realm"),
-                      _Link("Pages"),
-                      _Link("Shared configurations"),
-                      _Link("Layouts"),
-                      _Group("Organization"),
-                      _Link("Services"),
-                      _Link("Members"),
-                      _Link("Join requests"),
-                      _Link("Join codes"),
-                      Spacer(),
-                      _Link("Support"),
-                      _Link("Documentation"),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.all(space.space2),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: context.shapes.largeBorderRadius,
-                    ),
-                    child: const ResourceSample(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// A made up open resource: its heading, what it belongs with, and its
-/// workspace of cards.
+/// A made up open resource: its heading, and its workspace of cards.
 class ResourceSample extends StatelessWidget {
   const ResourceSample({super.key});
 
@@ -96,89 +88,51 @@ class ResourceSample extends StatelessWidget {
     ("Storm warning", "Sound"),
   ];
 
-  static const _pages = [
-    ("Chapter one", 0),
-    ("The river", 1),
-    ("Old bridge", 1),
-    ("Chapter two", 0),
-    ("Harbor", 1),
-    ("Epilogue", 0),
-  ];
-
   static const _card = 156.0;
 
-  /// About how high the heading above the cards is, and one page in the list.
+  /// About how high the heading above the cards is.
   static const _heading = 100.0;
-  static const _page = 36.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, place) {
       final space = context.spacing;
-      final list = context.isMobile ? 0.0 : 200.0;
       final across =
-          (place.maxWidth - list - 2 * space.space4 + space.space6) ~/
+          (place.maxWidth - 2 * space.space4 + space.space6) ~/
           (_card + space.space6);
       final down = ((place.maxHeight - _heading) / (_card + space.space6))
           .ceil();
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (list > 0)
-            SizedBox(
-              width: list,
-              child: _Cut(
-                padding: EdgeInsets.symmetric(vertical: space.space4),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < place.maxHeight / _page; i++)
-                      if (_pages[i % _pages.length] case (
-                        final name,
-                        final depth,
-                      ))
-                        _Link(name, depth: depth),
-                  ],
-                ),
-              ),
+      return _Cut(
+        padding: EdgeInsets.all(space.space4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: space.space6,
+          children: [
+            const PageHeading(
+              title: "The river",
+              subtext: "Everything that happens at the crossing.",
             ),
-          Expanded(
-            child: _Cut(
-              padding: EdgeInsets.all(space.space4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: space.space6,
-                children: [
-                  const PageHeading(
-                    title: "The river",
-                    subtext: "Everything that happens at the crossing.",
-                  ),
-                  Wrap(
-                    spacing: space.space6,
-                    runSpacing: space.space6,
-                    children: [
-                      for (var i = 0; i < max(1, across) * max(1, down); i++)
-                        if (_cards[i % _cards.length] case (
-                          final title,
-                          final kind,
-                        ))
-                          GridSelectableCard(
-                            title: title,
-                            badgeLabel: kind,
-                            baseColor: context.colors.brand,
-                            isSelected: false,
-                            isFocused: false,
-                            isHovered: false,
-                            header: const Icon(Icons.memory_outlined, size: 30),
-                            width: _card,
-                            height: _card,
-                          ),
-                    ],
-                  ),
-                ],
-              ),
+            Wrap(
+              spacing: space.space6,
+              runSpacing: space.space6,
+              children: [
+                for (var i = 0; i < max(1, across) * max(1, down); i++)
+                  if (_cards[i % _cards.length] case (final title, final kind))
+                    GridSelectableCard(
+                      title: title,
+                      badgeLabel: kind,
+                      baseColor: context.colors.brand,
+                      isSelected: false,
+                      isFocused: false,
+                      isHovered: false,
+                      header: const Icon(Icons.memory_outlined, size: 30),
+                      width: _card,
+                      height: _card,
+                    ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       );
     },
   );
@@ -235,15 +189,14 @@ class _Group extends StatelessWidget {
 }
 
 class _Link extends StatelessWidget {
-  const _Link(this.name, {this.depth = 0});
+  const _Link(this.name);
 
   final String name;
-  final int depth;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(
-      context.spacing.space3 + depth * context.spacing.space5,
+      context.spacing.space3,
       context.spacing.space2,
       context.spacing.space3,
       context.spacing.space2,

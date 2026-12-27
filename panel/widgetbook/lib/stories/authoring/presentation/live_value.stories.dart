@@ -49,7 +49,7 @@ Widget liveValueUseCase(BuildContext context) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PlayerSelector(scope: storyRealmScope),
+              XRayCard(scope: storyRealmScope),
               _LiveMessage(
                 resource: message.resource,
                 document: workspace.document,

@@ -17,7 +17,6 @@ class PrimarySearchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colorScheme;
     return AppBarControl(
       contentBuilder: (context, compact) => AppBarControlContent(
         compact: compact,
@@ -29,8 +28,10 @@ class PrimarySearchButton extends StatelessWidget {
       semanticLabel: "Search",
       preferredWidth: 360,
       onPressed: onPressed,
-      fill: colors.surfaceContainer,
-      color: colors.onSurfaceVariant,
+      fill: context.isDarkMode
+          ? context.colors.surfaceContainer
+          : context.colors.surface,
+      color: context.colors.contentSecondary,
     );
   }
 }

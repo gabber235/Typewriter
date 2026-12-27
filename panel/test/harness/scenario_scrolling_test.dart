@@ -12,30 +12,31 @@ double _offsetOf(WidgetTester tester, String text) =>
     Scrollable.of(tester.element(find.text(text).first)).position.pixels;
 
 void main() {
-  testWidgets("a scenario finds what is at the end of a long inbox", (
+  testWidgets("a scenario finds what is at the end of a long list of changes", (
     tester,
   ) async {
-    final scenario = await _longInbox(tester);
-    expect(find.text("Publish blocked").hitTestable(), findsNothing);
+    final scenario = await _longChanges(tester);
+    expect(find.text("Draft 29").hitTestable(), findsNothing);
 
-    await scenario.expectVisible("Publish blocked");
+    await scenario.expectVisible("Draft 29");
 
-    expect(find.text("Publish blocked").hitTestable(), findsOne);
+    expect(find.text("Draft 29").hitTestable(), findsOne);
   });
 
-  testWidgets("a scenario at the end of a long inbox returns to its start", (
-    tester,
-  ) async {
-    final scenario = await _longInbox(tester);
-    await _scrollToEnd(tester, from: "Text must not be blank");
-    expect(find.text("Publish blocked").hitTestable(), findsOne);
-    expect(find.text("Text must not be blank").hitTestable(), findsNothing);
+  testWidgets(
+    "a scenario at the end of a long list of changes returns to its start",
+    (tester) async {
+      final scenario = await _longChanges(tester);
+      await _scrollToEnd(tester, from: "Text must not be blank");
+      expect(find.text("Draft 29").hitTestable(), findsOne);
+      expect(find.text("Text must not be blank").hitTestable(), findsNothing);
 
-    await scenario.expectVisible("Text must not be blank");
+      await scenario.expectVisible("Text must not be blank");
 
-    expect(find.text("Text must not be blank").hitTestable(), findsOne);
-    expect(find.text("Publish blocked").hitTestable(), findsNothing);
-  });
+      expect(find.text("Text must not be blank").hitTestable(), findsOne);
+      expect(find.text("Draft 29").hitTestable(), findsNothing);
+    },
+  );
 
   testWidgets("a scenario presses what is before and after what a list shows, "
       "and scrolls no other list", (tester) async {
@@ -100,9 +101,9 @@ void main() {
   });
 }
 
-/// A scenario with the realm's inbox open: an issue at its start, then more
+/// A scenario with the realm's changes open: an issue at its start, then more
 /// changes than fit the screen, then what blocks publishing.
-Future<Panel> _longInbox(WidgetTester tester) async {
+Future<Panel> _longChanges(WidgetTester tester) async {
   final original = book("Original");
   final drafts = [
     for (var index = 0; index < 30; index++) book("Draft $index"),
@@ -129,7 +130,7 @@ Future<Panel> _longInbox(WidgetTester tester) async {
   ]);
   await panel.openSurface(original.bookId);
   final scenario = Panel.over(tester);
-  await scenario.press("Realm inbox");
+  await scenario.press("1 problem");
   await scenario.expectVisible("Text must not be blank");
   return scenario;
 }

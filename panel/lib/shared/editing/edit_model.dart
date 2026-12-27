@@ -181,7 +181,8 @@ sealed class EditGroupPhase<S> with _$EditGroupPhase<S> {
       "The editor contract changed. Review or discard pending work",
     EditGroupRepeatedContention() =>
       "The resource changed repeatedly. Retry when other edits stop",
-    EditGroupUncertain() => "The outcome is unknown. Local work is retained",
+    EditGroupUncertain() =>
+      "Nobody knows whether this was saved. Trying again is safe.",
     EditGroupResourceMissing() =>
       "The resource was removed. Its proposal is retained for comparison",
   };

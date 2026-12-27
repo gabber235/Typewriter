@@ -5,11 +5,11 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// Choose Steve and follow them from the pane.
+/// Choose Steve, turn the X-ray on, and see what a pane does with their picks.
 @widgetbook.UseCase(
   name: "Follow a player's picks",
   type: PickFollowControl,
-  path: "Around every page/App bar",
+  path: "Around every page/Sidebar",
 )
 Widget pickFollowControlUseCase(BuildContext context) => Story(
   [
@@ -31,7 +31,7 @@ Widget pickFollowControlUseCase(BuildContext context) => Story(
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PlayerSelector(scope: storyRealmScope),
+          SizedBox(width: 260, child: XRayCard(scope: storyRealmScope)),
           PickFollowControl(
             scope: storyRealmScope,
             events: [PlayerFollow.picked],

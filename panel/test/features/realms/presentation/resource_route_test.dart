@@ -59,7 +59,7 @@ void main() {
     },
   );
 
-  testWidgets("a narrow surface opens its outline from a menu in the heading", (
+  testWidgets("a phone opens the outline of a book from its menu", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -69,7 +69,7 @@ void main() {
     await panel.openSurface(intro);
     expect(semanticsButtons("Route").isNotEmpty, isFalse);
 
-    await panel.tapOn(find.tooltip("Open Route"));
+    await panel.tapOn(find.tooltip("Open navigation"));
 
     expect(semanticsButtons("Route").isNotEmpty, isTrue);
     expect(semanticsButtons("Intro").isNotEmpty, isTrue);

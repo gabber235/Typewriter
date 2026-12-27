@@ -11,23 +11,26 @@ import "realm_story.dart";
 
 const _noRealm = "No realm open";
 
-/// The review of the showcase Realm, as the organization app bar shows it:
-/// the inbox button opens it, and outside a Realm the activity button
-/// shows the organization's own saves instead.
+/// Where nothing asks for attention, so there is no button.
+const _quiet = {_noRealm, "Everything published", "Nothing published yet"};
+
+/// What changed in the showcase realm and publishing it. Publish, and the
+/// button says so for a moment and leaves: it is only there while the changes
+/// ask for something.
 @widgetbook.UseCase(
-  name: "Realm inbox",
-  type: RealmInboxButton,
+  name: "Changes",
+  type: RealmChangesButton,
   path: "Around every page/App bar",
 )
-Widget realmInboxButtonUseCase(BuildContext context) {
+Widget realmChangesButtonUseCase(BuildContext context) {
   final review = context.knobs.object.dropdown(
     label: "Review",
     options: [...storyPublications.keys, _noRealm],
     initialOption: "Ready",
   );
-  final open = review == _noRealm
+  final open = _quiet.contains(review)
       ? const <Press>[]
-      : context.knobs.startsOpen([Press.first<RealmInboxButton>()]);
+      : context.knobs.startsOpen([Press.first<RealmChangesButton>()]);
   return Story(
     presses: open,
     [

@@ -2,63 +2,63 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-part "realm_inbox.freezed.dart";
-part "realm_inbox.g.dart";
+part "realm_changes.freezed.dart";
+part "realm_changes.g.dart";
 
 /// Resource findings share one projection; work retains its own lifecycle.
 @freezed
-sealed class RealmInboxIssue with _$RealmInboxIssue {
-  const factory RealmInboxIssue.finding(ResourceIssue finding) =
-      RealmInboxFinding;
-  const factory RealmInboxIssue.work(WorkEntryState entry) =
-      RealmInboxWorkIssue;
-  const factory RealmInboxIssue.submission(
+sealed class RealmChangesIssue with _$RealmChangesIssue {
+  const factory RealmChangesIssue.finding(ResourceIssue finding) =
+      RealmChangesFinding;
+  const factory RealmChangesIssue.work(WorkEntryState entry) =
+      RealmChangesWorkIssue;
+  const factory RealmChangesIssue.submission(
     LocalWorkSubmissionState submission,
-  ) = RealmInboxSubmissionIssue;
-  const RealmInboxIssue._();
+  ) = RealmChangesSubmissionIssue;
+  const RealmChangesIssue._();
   Object get identity => switch (this) {
-    RealmInboxFinding(:final finding) => finding.identity,
-    RealmInboxWorkIssue(:final entry) => ("work", entry.id),
-    RealmInboxSubmissionIssue(:final submission) => (
+    RealmChangesFinding(:final finding) => finding.identity,
+    RealmChangesWorkIssue(:final entry) => ("work", entry.id),
+    RealmChangesSubmissionIssue(:final submission) => (
       "submission",
       submission.id,
     ),
   };
   String get message => switch (this) {
-    RealmInboxFinding(:final finding) => finding.diagnostic.message,
-    RealmInboxWorkIssue(:final entry) => entry.phase,
-    RealmInboxSubmissionIssue(:final submission) =>
+    RealmChangesFinding(:final finding) => finding.diagnostic.message,
+    RealmChangesWorkIssue(:final entry) => entry.phase,
+    RealmChangesSubmissionIssue(:final submission) =>
       submission.message ?? "Publication outcome is unknown",
   };
   skir.DiagnosticSeverity get severity => switch (this) {
-    RealmInboxFinding(:final finding) => finding.diagnostic.severity,
+    RealmChangesFinding(:final finding) => finding.diagnostic.severity,
     _ => skir.DiagnosticSeverity.error,
   };
   skir.ValueLocation? get primary => switch (this) {
-    RealmInboxFinding(:final finding) => finding.primary,
+    RealmChangesFinding(:final finding) => finding.primary,
     _ => null,
   };
   List<skir.ValueLocation> get related => switch (this) {
-    RealmInboxFinding(:final finding) => finding.locations.skip(1).toList(),
+    RealmChangesFinding(:final finding) => finding.locations.skip(1).toList(),
     _ => [],
   };
   String get provenance => switch (this) {
-    RealmInboxFinding(:final finding) => finding.provenance,
-    RealmInboxWorkIssue() => "Local work. Does not block saved publication",
-    RealmInboxSubmissionIssue() => "Request activity",
+    RealmChangesFinding(:final finding) => finding.provenance,
+    RealmChangesWorkIssue() => "Local work. Does not block saved publication",
+    RealmChangesSubmissionIssue() => "Request activity",
   };
 }
 
 @freezed
-abstract class RealmInboxState with _$RealmInboxState {
-  const factory RealmInboxState({
+abstract class RealmChangesState with _$RealmChangesState {
+  const factory RealmChangesState({
     required RealmPublicationView publication,
-    @Default([]) List<RealmInboxIssue> issues,
+    @Default([]) List<RealmChangesIssue> issues,
     @Default([]) List<skir.PublicationChange> changes,
     @Default([]) List<skir.CompilationRoot> pendingRoots,
     @Default([]) List<WorkEntryState> localWork,
     @Default([]) List<LocalWorkSubmissionState> submissions,
-  }) = _RealmInboxState;
+  }) = _RealmChangesState;
 }
 
 bool realmOwnsWork(AuthoringScope scope, WorkDriverId driver) =>
@@ -81,7 +81,7 @@ bool realmOwnsReservation(AuthoringScope scope, Object resource) =>
 
 /// Projects saved issues from publication and local activity from its owners.
 @riverpod
-RealmInboxState realmInbox(Ref ref, AuthoringScope scope) {
+RealmChangesState realmChanges(Ref ref, AuthoringScope scope) {
   final publication =
       ref
           .watch(realmPublicationProvider(scope.organizationId, scope.realmId))
@@ -103,28 +103,24 @@ RealmInboxState realmInbox(Ref ref, AuthoringScope scope) {
         ),
       )
       .toList();
-  final issues = <Object, RealmInboxIssue>{};
-  void add(RealmInboxIssue issue) => issues[issue.identity] = issue;
+  final issues = <Object, RealmChangesIssue>{};
+  void add(RealmChangesIssue issue) => issues[issue.identity] = issue;
   final semantic =
       projected.value?.findings ??
       publication.projectSavedIssues(null).toList();
   for (final finding in semantic) {
-    add(RealmInboxIssue.finding(finding));
+    add(RealmChangesIssue.finding(finding));
   }
   final review = publication.review;
   for (final entry in local.where(
     (entry) => entry.needsAttention || entry.needsInput,
   )) {
-    add(RealmInboxIssue.work(entry));
+    add(RealmChangesIssue.work(entry));
   }
-  for (final submission in submissions.where(
-    (submission) =>
-        submission.integrationFailed ||
-        submission.result == LocalWorkSubmissionResult.uncertain ||
-        submission.result == LocalWorkSubmissionResult.rejected ||
-        submission.result == LocalWorkSubmissionResult.notSubmitted,
+  for (final submission in work.submissionsNeedingCare.where(
+    submissions.contains,
   )) {
-    add(RealmInboxIssue.submission(submission));
+    add(RealmChangesIssue.submission(submission));
   }
   final changes = switch (review) {
     skir.PublicationStatus_readyWrapper(:final value) => [
@@ -146,7 +142,7 @@ RealmInboxState realmInbox(Ref ref, AuthoringScope scope) {
   };
   final sorted = issues.values.toList()
     ..sort((a, b) => b.severity.kind.index.compareTo(a.severity.kind.index));
-  return RealmInboxState(
+  return RealmChangesState(
     publication: publication,
     issues: sorted,
     changes: changes,
@@ -158,7 +154,7 @@ RealmInboxState realmInbox(Ref ref, AuthoringScope scope) {
 
 /// Reveals the editor for the issue location.
 @riverpod
-Future<bool> openRealmInboxLocation(
+Future<bool> openRealmChangesLocation(
   Ref ref,
   AuthoringScope scope,
   skir.ValueLocation location,

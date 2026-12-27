@@ -9,7 +9,7 @@ void main() {
       final panel = await tester.pumpPanel([signedIn(ada)]);
       final provider = panel.world.session.providerLogout..outcome = outcome;
 
-      await panel.tapOn(find.text(ada.name));
+      await panel.tapOn(find.byType(UserMenu));
       await tester.hold(find.text("Sign out"), weight: .light);
       await tester.pump();
 

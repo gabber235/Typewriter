@@ -4,13 +4,13 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
-/// How long the inbox button collects changes before it shows them.
-final _deadline = const CoalesceUpdates<RealmInboxStatus>().duration;
+/// How long the button collects changes before it shows them.
+final _deadline = const CoalesceUpdates<RealmChangesStatus>().duration;
 
 void main() {
   final first = book("First");
 
-  testWidgets("a Realm's inbox shows its issues as soon as the Realm opens", (
+  testWidgets("a Realm shows its issues as soon as the Realm opens", (
     tester,
   ) async {
     final panel = await tester.pumpPanel(
@@ -35,10 +35,10 @@ void main() {
         .navigate(const RealmRouteTree().realm(panel.world.requireRealm.scope));
     await panel.settle();
 
-    expect(panel.shows("3 issues"), isTrue);
+    expect(panel.shows("3 problems"), isTrue);
   });
 
-  testWidgets("the inbox button opens the Realm's issues and Escape closes "
+  testWidgets("the changes button opens the Realm's issues and Escape closes "
       "them", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
@@ -47,9 +47,9 @@ void main() {
     await panel.reportPublication(
       publicationBlockedBy(["Missing title"], resource: "book:first"),
     );
-    expect(panel.shows("1 issue"), isTrue);
+    expect(panel.shows("1 problem"), isTrue);
 
-    await tester.tap(find.text("1 issue"));
+    await tester.tap(find.text("1 problem"));
     await panel.settle();
     expect(panel.shows("Missing title"), isTrue);
 
@@ -58,11 +58,11 @@ void main() {
   });
 
   test("projection preserves attention priority across publication states", () {
-    RealmInboxState withIssues(int issues) => RealmInboxState(
+    RealmChangesState withIssues(int issues) => RealmChangesState(
       publication: const RealmPublicationView.checking(),
       issues: [
         for (var i = 0; i < issues; i++)
-          RealmInboxIssue.finding(
+          RealmChangesIssue.finding(
             ResourceIssue(
               current: true,
               diagnostic: PortablePresentationDiagnostic(
@@ -77,30 +77,30 @@ void main() {
 
     final ready =
         (readyPublicationStatus() as skir.PublicationStatus_readyWrapper).value;
-    final variants = <RealmPublicationView, RealmInboxStatus>{
+    final variants = <RealmPublicationView, RealmChangesStatus?>{
       RealmPublicationView.empty(
         skir.PublicationStatus_Empty(notices: const []),
-      ): const RealmInboxStatus.quiet(),
+      ): const RealmChangesStatus.quiet(),
       RealmPublicationView.current(
         skir.PublicationStatus_Current(
           selected: skir.PublicationId(value: "published"),
           notices: const [],
         ),
-      ): const RealmInboxStatus.quiet(),
+      ): const RealmChangesStatus.quiet(),
       RealmPublicationView.ready(
         ready,
         RealmPublishCommand(
           ready.candidate,
           () async => skir.PublishAuthoringResponse.noChanges,
         ),
-      ): const RealmInboxStatus.ready(),
+      ): const RealmChangesStatus.ready(
+        0,
+      ),
       RealmPublicationView.blocked(
         (blockedPublicationStatus() as skir.PublicationStatus_blockedWrapper)
             .value,
-      ): const RealmInboxStatus.attention(
-        0,
-      ),
-      const RealmPublicationView.checking(): const RealmInboxStatus.checking(),
+      ): const RealmChangesStatus.stuck(),
+      const RealmPublicationView.checking(): null,
       RealmPublicationView.publishing(
         skir.PublicationStatus_Publishing(
           publication: skir.PublicationId(value: "publishing"),
@@ -108,27 +108,27 @@ void main() {
           releasing: ready.changes,
           next: skir.PublicationPendingReview.defaultInstance,
         ),
-      ): const RealmInboxStatus.publishing(),
+      ): const RealmChangesStatus.publishing(),
       const RealmPublicationView.requestActive():
-          const RealmInboxStatus.publishing(),
+          const RealmChangesStatus.publishing(),
       const RealmPublicationView.unavailable("Offline"):
-          const RealmInboxStatus.attention(0),
+          const RealmChangesStatus.stuck(),
       const RealmPublicationView.uncertain("Unknown"):
-          const RealmInboxStatus.attention(0),
+          const RealmChangesStatus.stuck(),
     };
     for (final entry in variants.entries) {
-      final state = RealmInboxState(publication: entry.key);
-      expect(state.buttonStatus, entry.value);
+      final state = RealmChangesState(publication: entry.key);
+      expect(state.status, entry.value);
       expect(
-        state.copyWith(issues: withIssues(2).issues).buttonStatus,
-        const RealmInboxStatus.attention(2),
+        state.copyWith(issues: withIssues(2).issues).status,
+        const RealmChangesStatus.problems(2),
       );
     }
     final first = withIssues(2);
     final changedDetails = first.copyWith(
       issues: first.issues.reversed.toList(),
     );
-    expect(first.buttonStatus, changedDetails.buttonStatus);
+    expect(first.status, changedDetails.status);
   });
 
   for (final reduced in [false, true]) {
@@ -164,22 +164,22 @@ void main() {
         ], resource: "book:first"),
       );
       await tester.pump(_deadline ~/ 3);
-      expect(panel.shows("1 issue"), isTrue);
-      expect(panel.shows("2 issues"), isFalse);
+      expect(panel.shows("1 problem"), isTrue);
+      expect(panel.shows("2 problems"), isFalse);
 
       await tester.pump(_deadline);
       await panel.settle();
-      expect(panel.shows("3 issues"), isTrue);
-      expect(panel.shows("1 issue"), isFalse);
-      expect(panel.shows("2 issues"), isFalse);
+      expect(panel.shows("3 problems"), isTrue);
+      expect(panel.shows("1 problem"), isFalse);
+      expect(panel.shows("2 problems"), isFalse);
 
-      await tester.tap(find.text("3 issues"));
+      await tester.tap(find.text("3 problems"));
       await panel.settle();
       expect(panel.shows("Missing color"), isTrue);
     });
   }
 
-  testWidgets("the open inbox shows new issues before its button does", (
+  testWidgets("the open card shows new issues before its button does", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -189,7 +189,7 @@ void main() {
     await panel.reportPublication(
       publicationBlockedBy(["Missing title"], resource: "book:first"),
     );
-    await tester.tap(find.text("1 issue"));
+    await tester.tap(find.text("1 problem"));
     await panel.settle();
 
     panel.world.requireRealm.publication.emit(
@@ -203,11 +203,39 @@ void main() {
 
     expect(panel.shows("Missing title"), isTrue);
     expect(panel.shows("Missing icon"), isTrue);
-    expect(panel.shows("1 issue"), isTrue);
+    expect(panel.shows("1 problem"), isTrue);
 
     await tester.pump(_deadline);
     await panel.settle();
-    expect(panel.shows("2 issues"), isTrue);
+    expect(panel.shows("2 problems"), isTrue);
     expect(panel.shows("Missing icon"), isTrue);
+  });
+
+  testWidgets("once everything went out the button says so and leaves", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [first]),
+    ]);
+    await panel.reportPublication(readyPublicationStatus());
+    expect(panel.shows("1 change"), isTrue);
+
+    // Quicker than the button follows.
+    final publication = panel.world.requireRealm.publication
+      ..emit(publishingPublicationStatus());
+    await tester.pump();
+    await tester.pump();
+    publication.emit(
+      skir.PublicationStatus.createCurrent(
+        selected: skir.PublicationId(value: "published"),
+        notices: const [],
+      ),
+    );
+    await panel.eventually(() => expect(panel.shows("Published"), isTrue));
+
+    await tester.pump(RealmChangesButton.publishedFor);
+    await panel.settle();
+    expect(find.byType(StatusButton), findsNothing);
   });
 }

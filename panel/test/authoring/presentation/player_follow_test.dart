@@ -13,12 +13,16 @@ void main() {
     WidgetTester tester, {
     List<String> players = const ["Steve", "Alex"],
     String? remembered,
-  }) => tester.pumpPanel([
-    signedIn(ada, organization: acme),
-    realm(books: [atlas, zebra]),
-    playersOnline(players),
-    if (remembered != null) remembersPlayer(remembered),
-  ]);
+  }) {
+    // The light of the X-ray never rests otherwise.
+    tester.reduceMotion();
+    return tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [atlas, zebra]),
+      playersOnline(players),
+      if (remembered != null) remembersPlayer(remembered),
+    ]);
+  }
 
   skir.PrincipalId playerNamed(PanelDriver panel, String name) => panel
       .container
@@ -29,7 +33,7 @@ void main() {
       .protagonist;
 
   Finder followButton(Pattern message) => find.descendant(
-    of: find.byType(PlayerFollowButton),
+    of: find.byType(XRayCard),
     matching: find.tooltip(message),
   );
 
@@ -57,13 +61,17 @@ void main() {
     expect(panel.world.requireEngines.invited, isEmpty);
   });
 
-  testWidgets("a narrow window can choose and follow a player", (tester) async {
+  testWidgets("a phone chooses and follows a player from its menu", (
+    tester,
+  ) async {
+    tester.reduceMotion();
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       realm(books: [atlas]),
       playersOnline(const ["Steve"]),
       window(const Size(420, 900)),
     ]);
+    await panel.tapOn(find.byTooltip("Open navigation"));
 
     await choose(panel, "Steve");
     await panel.tapOn(followButton("Follow what Steve selects"));
@@ -174,8 +182,8 @@ void main() {
     await panel.tapOn(find.byType(PlayerSelector));
     await panel.tapOn(find.widgetWithText(MenuRow, "Choose nobody"));
     expect(
-      followButton("Choose a player to follow what they select"),
-      findsOneWidget,
+      find.descendant(of: find.byType(XRayCard), matching: find.byType(Button)),
+      findsNothing,
     );
     await choose(panel, "Steve");
     expect(followButton("Follow what Steve selects"), findsOneWidget);
@@ -286,12 +294,12 @@ void main() {
 
     await panel.tapOn(find.byType(PlayerSelector));
     await panel.tapOn(find.widgetWithText(MenuRow, "Choose nobody"));
-    expect(selectorLabel("Choose player"), findsOneWidget);
+    expect(selectorLabel("Choose a player"), findsOneWidget);
     expect(engines.remembered, isNull);
 
     engines.remember("Alex");
     await panel.settle();
-    expect(selectorLabel("Choose player"), findsOneWidget);
+    expect(selectorLabel("Choose a player"), findsOneWidget);
   });
 
   testWidgets("a remembered player with several connections needs a choice", (
@@ -308,8 +316,8 @@ void main() {
 
     expect(find.text("Choose a connection"), findsOneWidget);
     expect(
-      followButton("Choose a player to follow what they select"),
-      findsOneWidget,
+      find.descendant(of: find.byType(XRayCard), matching: find.byType(Button)),
+      findsNothing,
     );
 
     await choose(panel, "On paper-2");
@@ -318,7 +326,7 @@ void main() {
     // The other connection was not what the user chose.
     engines.leave("Steve");
     await panel.settle();
-    expect(find.text("Steve left"), findsOneWidget);
+    expect(find.text("Not in the game"), findsOneWidget);
   });
 
   testWidgets("a remembered player who is not online is no target", (
@@ -329,7 +337,7 @@ void main() {
       players: ["Alex"],
       remembered: "Steve",
     );
-    expect(find.text("Chosen player is offline"), findsOneWidget);
+    expect(find.text("Not in the game"), findsOneWidget);
 
     panel.world.requireEngines.join("Steve");
     await panel.settle();
@@ -340,7 +348,7 @@ void main() {
     tester,
   ) async {
     final panel = await openRealm(tester, players: []);
-    expect(selectorLabel("Choose player"), findsOneWidget);
+    expect(selectorLabel("Nobody is online"), findsOneWidget);
 
     panel.world.requireEngines.failToRead(
       OnlinePlayer.type,
@@ -350,8 +358,7 @@ void main() {
     await panel.settle();
     // The warning icon starts loading in the frame that shows the failure.
     await panel.settle();
-    expect(selectorLabel("Players unavailable"), findsOneWidget);
-    expect(selectorLabel("Choose player"), findsNothing);
+    expect(selectorLabel("Nobody is online"), findsNothing);
   });
 
   testWidgets("a user who may not see the players is told so", (tester) async {

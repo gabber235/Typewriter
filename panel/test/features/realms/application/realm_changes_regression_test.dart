@@ -24,7 +24,7 @@ void main() {
           await testWorld([
             signedIn(ada, organization: acme),
             realm(books: [_book]),
-          ]).inboxReviewing(
+          ]).changesReviewing(
             blockedPublication([
               realmDiagnostic("check:2", _title).publicationDetails,
             ]),
@@ -61,7 +61,7 @@ void main() {
           await testWorld([
             signedIn(ada, organization: acme),
             realm(books: [_book]),
-          ]).inboxReviewing(
+          ]).changesReviewing(
             blockedPublication([
               realmDiagnostic("check:1", _title).publicationDetails,
               realmDiagnostic("check:2", location).publicationDetails,
@@ -83,7 +83,7 @@ void main() {
           await testWorld([
             signedIn(ada, organization: acme),
             realm(books: [_book]),
-          ]).inboxReviewing(
+          ]).changesReviewing(
             blockedPublication([
               realmDiagnostic(
                 "check:1",
@@ -138,7 +138,7 @@ void main() {
         final inbox = await testWorld([
           signedIn(ada, organization: acme),
           realm(books: [_book]),
-        ]).inboxReviewing(status);
+        ]).changesReviewing(status);
         expect(
           inbox.issues.map((issue) => issue.message),
           unorderedEquals(["Text must not be blank", "Check failed"]),
@@ -186,12 +186,13 @@ void main() {
         final inbox = await testWorld([
           signedIn(ada, organization: acme),
           realm(books: [_book]),
-        ]).inboxReviewing(status);
+        ]).changesReviewing(status);
         expect(inbox.issues, hasLength(2));
         expect(
           inbox.issues.every(
             (issue) =>
-                issue is RealmInboxFinding && !issue.finding.blocksPublication,
+                issue is RealmChangesFinding &&
+                !issue.finding.blocksPublication,
           ),
           isTrue,
         );
@@ -241,17 +242,17 @@ void main() {
     final inbox = await testWorld([
       signedIn(ada, organization: acme),
       realm(books: [_book]),
-    ]).inboxReviewing(status);
+    ]).changesReviewing(status);
 
     final shown = {
-      for (final issue in inbox.issues.whereType<RealmInboxFinding>())
+      for (final issue in inbox.issues.whereType<RealmChangesFinding>())
         issue.message: issue.finding.blocksPublication,
     };
     expect(shown["Title is reserved"], isTrue);
     expect(shown["Title is long"], isFalse);
     expect(shown, isNot(contains("Title was captured")));
     expect(
-      inbox.issues.whereType<RealmInboxFinding>().where(
+      inbox.issues.whereType<RealmChangesFinding>().where(
         (issue) => issue.finding.outdated,
       ),
       isEmpty,
@@ -305,7 +306,7 @@ void main() {
         for (var attempt = 0; attempt < 2; attempt++) {
           expect(
             await panel.container.read(
-              openRealmInboxLocationProvider(scope, location).future,
+              openRealmChangesLocationProvider(scope, location).future,
             ),
             isTrue,
           );

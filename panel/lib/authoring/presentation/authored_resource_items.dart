@@ -68,6 +68,20 @@ class AuthoredResourcesInteractions extends StatelessWidget {
         child: header,
       );
     },
+    orderBuilder: (context, view, rows, onMove) =>
+        SortableRows<GraphDragPayload<ResourceDrag>>(
+          rows: rows,
+          onMove: onMove,
+          dragged: (payload) {
+            final drag = payload.value;
+            final pointer = payload.pointer;
+            if (pointer == null || drag.subjects.length > 1) return null;
+            final row = view.members.indexWhere(
+              (member) => member.resource == drag.primary.resourceId,
+            );
+            return row < 0 ? null : (row: row, pointer: pointer);
+          },
+        ),
     canvasBuilder: (context, view, toGrid, canvas) {
       final resources = _AuthoredResourcesScope.of(context);
       final location = view.location;

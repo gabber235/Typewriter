@@ -68,10 +68,11 @@ extension RealmWorld on World {
     return form;
   }
 
-  /// What the panel's save activity shows across all local work.
-  MutationActivityPhase get saveActivity {
+  /// Whether the panel tells that some work did not get saved.
+  bool get tellsOfUnsavedWork {
     final work = container.read(localWorkProvider);
-    return MutationActivityPhase.resolve(work.submissions, work.entries.values);
+    return work.submissionsNeedingCare.isNotEmpty ||
+        work.entries.values.any((entry) => entry.needsAttention);
   }
 
   /// The panel's publication view of the seeded Realm.

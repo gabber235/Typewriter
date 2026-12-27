@@ -37,17 +37,13 @@ Widget userMenuUseCase(BuildContext context) {
     initialOption: ada,
   );
   final compact = context.knobs.boolean(label: "Compact");
-  final showLinks = context.knobs.boolean(
-    label: "Support and Documentation",
-    initialValue: true,
-  );
   return Story(
     [signedIn(user, organization: acme)],
     presses: context.knobs.startsOpen([Press.first<UserMenu>()]),
     at: PanelLocation.component(
       SizedBox(
         width: compact ? 64 : 280,
-        child: UserMenu(compact: compact, showLinks: showLinks),
+        child: UserMenu(compact: compact),
       ),
     ),
   );

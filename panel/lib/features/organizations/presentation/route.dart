@@ -48,8 +48,9 @@ class IndexPage extends ConsumerWidget {
           automaticallyImplyLeading: false,
           title: const SizedBox.shrink(),
           actions: [
-            const MutationActivityButton(),
-            const FooterSidebarLinks(compact: true, expand: false),
+            const UnsavedWorkButton(),
+            const HelpMenu(),
+            const UserMenu(compact: true),
             SizedBox(width: context.spacing.space2),
           ],
         ),
@@ -63,7 +64,7 @@ class IndexPage extends ConsumerWidget {
         const Positioned(
           top: 8,
           right: 8,
-          child: NoticesBelow(child: MutationActivityButton()),
+          child: NoticesBelow(child: UnsavedWorkButton()),
         ),
         const Positioned(
           left: 8,
@@ -72,7 +73,10 @@ class IndexPage extends ConsumerWidget {
             id: "footer",
             highlightOnFocus: false,
             trapFocus: false,
-            child: FooterSidebarLinks(expand: false),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [UserMenu(compact: true), HelpMenu()],
+            ),
           ),
         ),
       ],

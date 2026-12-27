@@ -644,7 +644,7 @@ final class FakeRealm {
   /// stories; the panel reaches it through [overrides].
   late final RealmEditPersistence persistence = RealmEditPersistence(
     // Resources are named as the panel's Realm persistence names them, so
-    // the Realm's inbox and activity attribute these saves to the Realm.
+    // the Realm's changes attribute these saves to the Realm.
     reservations: (edits) => {
       for (final edit in edits)
         for (final resource in edit.editedResources)

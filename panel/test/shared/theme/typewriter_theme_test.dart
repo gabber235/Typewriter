@@ -15,12 +15,8 @@ void main() {
           (c.brandContainer, c.onBrandContainer),
           (c.accent, c.onAccent),
           (c.accentContainer, c.onAccentContainer),
-          (c.info, c.onInfo),
           (c.success, c.onSuccess),
-          (c.warning, c.onWarning),
           (c.danger, c.onDanger),
-          (c.online, c.onOnline),
-          (c.offline, c.onOffline),
         ];
         for (final (background, foreground) in pairs) {
           expect(

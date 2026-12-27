@@ -43,6 +43,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     required this.layoutBuilder,
     required super.child,
     this.groupBuilder,
+    this.orderBuilder,
     this.canvasBuilder,
     this.linkFieldBuilder,
     this.selectableFor,
@@ -75,6 +76,16 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     Widget header,
   )?
   groupBuilder;
+
+  /// Lays out the rows of a list so a person can put them in another order with
+  /// [onMove], which is null while they cannot.
+  final Widget Function(
+    BuildContext context,
+    PortableResourcesView view,
+    List<({Key key, Widget child})> rows,
+    void Function(int from, int to)? onMove,
+  )?
+  orderBuilder;
 
   /// Wraps the viewport of a graph layout. [toGrid] converts a global
   /// position into grid units of the canvas.
@@ -123,6 +134,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       itemBuilder != oldWidget.itemBuilder ||
       layoutBuilder != oldWidget.layoutBuilder ||
       groupBuilder != oldWidget.groupBuilder ||
+      orderBuilder != oldWidget.orderBuilder ||
       canvasBuilder != oldWidget.canvasBuilder ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
       selectableFor != oldWidget.selectableFor;

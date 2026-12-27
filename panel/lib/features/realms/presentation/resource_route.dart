@@ -22,8 +22,8 @@ class RealmHomePage extends ConsumerWidget {
   }
 }
 
-/// The surface of one resource: its workspace beside its navigator, or its
-/// inspector when its type declares no workspace.
+/// The surface of one resource: its workspace, or its inspector when its type
+/// declares no workspace.
 @RoutePage()
 class ResourcePage extends ConsumerWidget {
   const ResourcePage({
@@ -44,12 +44,11 @@ class ResourcePage extends ConsumerWidget {
   }
 }
 
-/// Shows [resource] as the routed resource of [scope]: the rail with the
-/// nearest navigator, then a heading from the resource's appearance and owning
-/// link fields above its workspace or, without one, its inspector. On narrow
-/// layouts the rail opens from a menu button in the heading. The first
-/// creation is the surface's main action: a floating button over the body and
-/// a shortcut that works anywhere in the heading and body.
+/// Shows [resource] as the routed resource of [scope]: a heading from the
+/// resource's appearance and owning link fields above its workspace or,
+/// without one, its inspector. The first creation is the surface's main
+/// action: a floating button over the body and a shortcut that works anywhere
+/// in the heading and body.
 class ResourceSurface extends HookConsumerWidget {
   const ResourceSurface({
     required this.scope,
@@ -112,7 +111,7 @@ class ResourceSurface extends HookConsumerWidget {
         missing: "This resource is no longer available",
       );
     }
-    final ResourceSurfaceLayout(:workspace, :rail) = layout;
+    final workspace = layout == ResourceSurfaceLayout.workspace;
     final editing = ref.watch(realmEditingProvider(scope));
     final commands = ref.watch(authoredResourceCommandsProvider(scope));
     final creation = ref
@@ -136,7 +135,7 @@ class ResourceSurface extends HookConsumerWidget {
       padding: EdgeInsets.all(context.spacing.space2),
       child: workspace ? body : SingleChildScrollView(child: body),
     );
-    final main = Pane(
+    return Pane(
       id: "resource",
       primary: true,
       borderRadius: context.shapes.largeBorderRadius,
@@ -165,17 +164,7 @@ class ResourceSurface extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ResourceHeading(
-                scope: scope,
-                resource: resource,
-                leading: rail != null && compact
-                    ? ResourceRailMenuButton(
-                        scope: scope,
-                        rail: rail,
-                        routedResource: resource,
-                      )
-                    : null,
-              ),
+              ResourceHeading(scope: scope, resource: resource),
               Expanded(
                 child: switch (creation) {
                   final creation? => Stack(
@@ -204,78 +193,6 @@ class ResourceSurface extends HookConsumerWidget {
                 },
               ),
             ],
-          ),
-        ),
-      ),
-    );
-    if (rail == null || compact) return main;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: 280,
-          child: Pane(
-            id: "resource-rail",
-            borderRadius: context.shapes.largeBorderRadius,
-            margin: EdgeInsets.only(
-              top: context.spacing.space2,
-              left: context.spacing.space2,
-            ),
-            child: Material(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(context.spacing.space2),
-                child: AuthoredResourceNavigator(
-                  key: ValueKey(rail),
-                  scope: scope,
-                  resource: rail,
-                  routedResource: resource,
-                  showHeader: true,
-                ),
-              ),
-            ),
-          ),
-        ),
-        Expanded(child: main),
-      ],
-    );
-  }
-}
-
-/// Opens the rail navigator of a narrow surface in a sheet. Opening a member
-/// closes the sheet.
-class ResourceRailMenuButton extends ConsumerWidget {
-  const ResourceRailMenuButton({
-    required this.scope,
-    required this.rail,
-    required this.routedResource,
-    super.key,
-  });
-
-  final AuthoringScope scope;
-
-  /// The resource whose navigator the sheet shows.
-  final skir.ResourceId rail;
-  final skir.ResourceId routedResource;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final label = ref.watch(resourceAppearanceProvider(scope, rail))?.label;
-    return SidebarMenuButton(
-      tooltip: label == null ? "Open navigator" : "Open $label",
-      icon: const Icon(Icons.menu_open),
-      // The sheet paints its own surface, so list tiles need a Material.
-      sidebar: Builder(
-        builder: (sheet) => Material(
-          type: MaterialType.transparency,
-          child: SingleChildScrollView(
-            child: AuthoredResourceNavigator(
-              key: ValueKey(rail),
-              scope: scope,
-              resource: rail,
-              routedResource: routedResource,
-              showHeader: true,
-              onOpen: () => Navigator.pop(sheet),
-            ),
           ),
         ),
       ),
@@ -311,19 +228,16 @@ class _SurfaceState extends ConsumerWidget {
 /// The routed resource's name, icon and accent from its appearance, the
 /// issues found on it, and one creation button per owning link field whose
 /// members a person may create beyond the first, which the surface offers as
-/// its main action. [leading] precedes the icon, such as the rail menu of a
-/// narrow surface.
+/// its main action.
 class ResourceHeading extends ConsumerWidget {
   const ResourceHeading({
     required this.scope,
     required this.resource,
-    this.leading,
     super.key,
   });
 
   final AuthoringScope scope;
   final skir.ResourceId resource;
-  final Widget? leading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -360,7 +274,6 @@ class ResourceHeading extends ConsumerWidget {
           child: Row(
             spacing: context.spacing.space3,
             children: [
-              ?leading,
               ResourceIcon(
                 icon: appearance.icon,
                 color: appearance.accentColor,
@@ -384,7 +297,7 @@ class ResourceHeading extends ConsumerWidget {
                         description,
                         overflow: TextOverflow.ellipsis,
                         style: context.theme.textTheme.bodySmall?.copyWith(
-                          color: context.colors.contentDisabled,
+                          color: context.colors.contentHelper,
                         ),
                       ),
                   ],

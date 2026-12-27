@@ -19,7 +19,6 @@ final class FakeWorkDriver extends ChangeNotifier implements WorkDriver {
           id: WorkEntryId(driver: id, identity: "entry"),
           label: "Retained work",
           phase: "Local changes",
-          retained: dirty,
           hasWork: dirty,
         ),
     ],

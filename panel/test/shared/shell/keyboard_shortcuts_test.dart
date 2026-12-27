@@ -29,14 +29,14 @@ void main() {
     },
   );
 
-  testWidgets("the user menu opens the overview and Escape closes it", (
+  testWidgets("the help menu opens the overview and Escape closes it", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
       signedIn(ada),
-    ], at: PanelLocation.component(const UserMenu()));
+    ], at: PanelLocation.component(const HelpMenu()));
 
-    await panel.tapOn(find.byType(UserMenu));
+    await panel.tapOn(find.byType(HelpMenu));
     await panel.tapOn(find.text("Keyboard shortcuts"));
     expect(panel.shows(NavigationCommands.group.label), isTrue);
 

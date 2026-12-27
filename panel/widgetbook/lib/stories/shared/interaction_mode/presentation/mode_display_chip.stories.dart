@@ -4,9 +4,10 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The chips of the real interaction modes, as the app bar shows them.
+/// The normal mode has none.
 @widgetbook.UseCase(
   name: "Keyboard mode",
-  type: ModeDisplayChip,
+  type: ModeDisplayWidget,
   path: "Around every page/Keyboard",
 )
 Widget modeDisplayChipUseCase(BuildContext context) {
@@ -19,13 +20,19 @@ Widget modeDisplayChipUseCase(BuildContext context) {
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
             children: [
-              for (final mode in <ModeDisplay>[
-                const NormalMode(),
+              for (final mode in <InteractionMode>[
                 const InsertMode(),
                 GraphMoveMode(),
                 GraphResizeMode(),
               ])
-                mode.buildDisplay(context),
+                ProviderScope(
+                  overrides: [
+                    currentInteractionModeProvider.overrideWithBuild(
+                      (_, _) => mode,
+                    ),
+                  ],
+                  child: const ModeDisplayWidget(),
+                ),
             ],
           );
         },

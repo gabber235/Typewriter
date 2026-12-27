@@ -6,23 +6,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// It is the provider's initial state and the destination for dismiss and
 /// cancel transitions. Its shortcuts cover directional focus movement.
-/// Selection clearing belongs to `GlobalOperationShortcuts`. It also supplies
-/// the app bar display for this baseline context.
+/// Selection clearing belongs to `GlobalOperationShortcuts`. The app
+/// bar names only the other modes: normal is what a person expects.
 class NormalMode extends InteractionMode
-    with ModeDisplay, ModeShortcut, DirectionalInteractionMode {
+    with ModeShortcut, DirectionalInteractionMode {
   const NormalMode();
 
   @override
   CommandMode get commandMode => CommandMode.normal;
-
-  @override
-  Widget buildDisplay(BuildContext context) {
-    return ModeDisplayChip(
-      label: "Normal",
-      color: context.colors.contentSecondary,
-      backgroundColor: context.modeTint(context.colors.contentSecondary),
-    );
-  }
 
   @override
   List<ActionShortcut> getShortcuts() => const [

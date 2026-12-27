@@ -33,15 +33,15 @@ void main() {
     await source.save();
     expect(source.phase, isA<EditGroupUncertain<ValueEditDocument>>());
 
-    final panel = await tester.pumpPanel(const [], at: saveActivityOf(work));
-    await panel.activity.open("Needs attention");
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.unsaved.open("1 not saved");
 
     expect(
-      panel.shows("The outcome is unknown. Local work is retained"),
+      panel.shows("Nobody knows whether this was saved. Trying again is safe."),
       isTrue,
     );
     expect(
-      panel.activity.entry("Uncertain configuration").hasDetails,
+      panel.unsaved.entry("Uncertain configuration").hasDetails,
       isFalse,
       reason: "an uncertain outcome has no diagnostics to disclose",
     );

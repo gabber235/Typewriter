@@ -56,37 +56,26 @@ class OrganizationScaffold extends ConsumerWidget {
       child: RealmUndoShortcuts(
         scope: scope,
         enabled: !interaction.suspended,
-        child: RealmInboxShortcut(
-          child: AppBarPalette(
-            navigation: AppBarBreadcrumbs(
-              children: [
-                if (organizationId != null) ...[
-                  const OrganizationSelector(),
-                  if (realmId != null) ...[
+        child: RealmChangesShortcut(
+          child: ColoredBox(
+            color: context.colors.ground,
+            child: AppBarPalette(
+              navigation: AppBarPlaces(
+                places: [
+                  if (organizationId != null) const OrganizationSelector(),
+                  if (organizationId != null && realmId != null)
                     const RealmSelector(),
-                    const ResourceBreadcrumbs(),
-                  ],
                 ],
-              ],
-            ),
-            actions: [
-              if (scope != null) ...[
-                AppBarItem.adaptive(
-                  key: const ValueKey("player"),
-                  collapseOrder: 3,
-                  child: RealmSuspensionInline(
-                    suspended: interaction.suspended,
-                    child: PlayerSelector(scope: scope),
-                  ),
-                ),
-                AppBarItem.fixed(
-                  key: const ValueKey("follow"),
-                  child: RealmSuspensionInline(
-                    suspended: interaction.suspended,
-                    child: PlayerFollowButton(scope: scope),
-                  ),
-                ),
-                if (context.isMobile)
+              ),
+              leading: context.isMobile
+                  ? SidebarMenuButton(
+                      sidebar: OrganizationSidebarContent(
+                        suspended: interaction.suspended,
+                      ),
+                    )
+                  : null,
+              actions: [
+                if (scope != null && context.isMobile)
                   AppBarItem.fixed(
                     key: const ValueKey("history"),
                     child: RealmSuspensionInline(
@@ -94,68 +83,109 @@ class OrganizationScaffold extends ConsumerWidget {
                       child: RealmHistoryButton(scope: scope),
                     ),
                   ),
-              ],
-              AppBarItem.adaptive(
-                key: const ValueKey("activity"),
-                collapseOrder: 1,
-                child: const WorkspaceActivityButton(),
-              ),
-              AppBarItem.expandedOnly(
-                key: const ValueKey("mode"),
-                collapseOrder: 2,
-                child: RealmSuspensionInline(
-                  suspended: interaction.suspended,
+                AppBarItem.fixed(
+                  key: const ValueKey("mode"),
                   child: const ModeDisplayWidget(),
                 ),
-              ),
-              AppBarItem.compactOnly(
-                key: const ValueKey("sidebar"),
-                collapseOrder: 2,
-                child: SidebarMenuButton(
-                  sidebar: OrganizationSidebarContent(
-                    suspended: interaction.suspended,
-                  ),
+                AppBarItem.adaptive(
+                  key: const ValueKey("activity"),
+                  collapseOrder: 1,
+                  child: const WorkspaceActivityButton(),
                 ),
-              ),
-            ],
-            child: Row(
-              children: [
-                if (!context.isMobile)
-                  Sidebar(
-                    child: OrganizationSidebarContent(
-                      suspended: interaction.suspended,
+              ],
+              child: Row(
+                children: [
+                  if (!context.isMobile)
+                    Sidebar(
+                      child: OrganizationSidebarContent(
+                        suspended: interaction.suspended,
+                      ),
                     ),
-                  ),
-                Expanded(
-                  child: RealmSuspensionBarrier(
-                    interaction: interaction,
-                    realm: selectedRealm,
-                    onRetry: retryConnection,
+                  Expanded(
                     child: Column(
                       children: [
                         Expanded(
-                          child: InspectorScaffold(
-                            margin: EdgeInsets.only(
-                              top: context.spacing.space2,
-                              right: context.spacing.space2,
+                          child: _PageSheet(
+                            child: RealmSuspensionBarrier(
+                              interaction: interaction,
+                              realm: selectedRealm,
+                              onRetry: retryConnection,
+                              child: InspectorScaffold(
+                                margin: EdgeInsets.only(
+                                  top: context.spacing.space2,
+                                  right: context.spacing.space2,
+                                  bottom: context.spacing.space2,
+                                ),
+                                showInspector:
+                                    scope == null ||
+                                    ref.watch(
+                                      showsSideInspectorProvider(scope),
+                                    ),
+                                // The nested router's route barriers block the
+                                // semantics of earlier painted siblings up to
+                                // the nearest boundary; without this one they
+                                // hide the app bar and sidebar from assistive
+                                // technology.
+                                child: Semantics(container: true, child: child),
+                              ),
                             ),
-                            showInspector:
-                                scope == null ||
-                                ref.watch(showsSideInspectorProvider(scope)),
-                            // The nested router's route barriers block the
-                            // semantics of earlier painted siblings up to the
-                            // nearest boundary; without this one they hide the
-                            // app bar and sidebar from assistive technology.
-                            child: Semantics(container: true, child: child),
                           ),
                         ),
                         const PaletteActionRow(),
                       ],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The page of the panel: the one sheet that lies on the ground, with the bar
+/// and the sidebar around it. A phone has no room for ground around it.
+class _PageSheet extends StatelessWidget {
+  const _PageSheet({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = context.isMobile;
+    final corner = Radius.circular(context.shapes.large);
+    final corners = phone
+        ? BorderRadius.vertical(top: corner)
+        : BorderRadius.all(corner);
+    final colors = context.colors;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(
+        top: context.spacing.space1,
+        end: phone ? 0 : context.spacing.space2,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.canvas,
+          borderRadius: corners,
+          boxShadow: [
+            BoxShadow(
+              color: colors.shadow.withValues(
+                alpha: context.isDarkMode ? 0.3 : 0.06,
+              ),
+              blurRadius: 12,
+              offset: const Offset(0, 1),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: corners,
+          child: Surface(
+            color: colors.canvas,
+            foreground: colors.contentPrimary,
+            secondaryForeground: colors.contentSecondary,
+            child: child,
           ),
         ),
       ),
@@ -167,7 +197,7 @@ class OrganizationScaffold extends ConsumerWidget {
 ///
 /// Pending request count is a derived projection used only for the sidebar badge;
 /// link construction remains pure and keeps route identity explicit.
-class OrganizationSidebarContent extends HookConsumerWidget {
+class OrganizationSidebarContent extends ConsumerWidget {
   const OrganizationSidebarContent({required this.suspended, super.key});
 
   final bool suspended;
@@ -198,7 +228,7 @@ class OrganizationSidebarContent extends HookConsumerWidget {
       ),
       SidebarLink(
         icon: Icones(MaterialSymbols.person_add),
-        text: "Join Requests",
+        text: "Join requests",
         trailing: pendingRequests > 0
             ? Semantics(
                 label: "$pendingRequests pending join requests",
@@ -214,7 +244,7 @@ class OrganizationSidebarContent extends HookConsumerWidget {
       ),
       SidebarLink(
         icon: Icones(MaterialSymbols.key),
-        text: "Join Codes",
+        text: "Join codes",
         route: OrganizationRoute(
           organizationId: organizationId.id,
           children: [
@@ -228,34 +258,35 @@ class OrganizationSidebarContent extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final organizationId = ref.watch(organizationIdProvider);
-    final realmId = ref.watch(realmIdProvider);
+    final scope = ref.watch(selectedAuthoringScopeProvider);
     final pendingRequests = ref.watch(joinRequestCountProvider);
+    final links = organizationId == null
+        ? const SizedBox.shrink()
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: organizationLinks(organizationId, pendingRequests),
+          );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (organizationId != null) ...[
-          if (realmId != null) ...[
-            RealmSuspensionInline(
-              suspended: suspended,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SidebarHeader(text: "Realm"),
-                  RealmSectionsNavigator(
-                    scope: AuthoringScope(
-                      organizationId: organizationId,
-                      realmId: realmId,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: context.spacing.space4),
-          ],
-          ...organizationLinks(organizationId, pendingRequests),
+        Expanded(
+          child: scope == null
+              ? SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.all(2),
+                  child: GlidingSelection(child: links),
+                )
+              : RealmSidebar(scope: scope, suspended: suspended, below: links),
+        ),
+        SizedBox(height: context.spacing.space2),
+        if (scope != null) ...[
+          RealmSuspensionInline(
+            suspended: suspended,
+            child: XRayCard(scope: scope),
+          ),
+          SizedBox(height: context.spacing.space2),
         ],
-        const Spacer(),
-        const FooterSidebarLinks(),
+        const SidebarFooter(),
       ],
     );
   }

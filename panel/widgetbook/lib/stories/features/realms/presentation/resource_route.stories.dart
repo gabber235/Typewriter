@@ -9,8 +9,8 @@ import "package:widgetbook_workspace/stories/features/realms/presentation/realm_
 import "package:widgetbook_workspace/support/press.dart";
 
 /// The showcase Realm at its home, on one of its resources or on one that is
-/// gone, with the sections, breadcrumbs and navigator around it. The open menu
-/// is that of the first breadcrumb, or on a phone the navigator.
+/// gone, with the bar and the sidebar around it. A phone has the sidebar behind
+/// the menu button.
 @widgetbook.UseCase(
   name: "Realm page",
   type: ResourceSurface,
@@ -29,15 +29,14 @@ Widget resourceSurfaceUseCase(BuildContext context) {
     ],
     initialOption: "Page",
   );
-  final menuOpen = context.knobs.boolean(label: "Menu open");
+  final menuOpen = context.knobs.boolean(label: "Menu open on a phone");
   return realmStory(
     context,
     presses: (window) => [
       if (menuOpen)
         ...switch (window) {
-          StoryWindow.desktop => [Press.first<ResourceCrumbSelector>()],
-          StoryWindow.compact => const [],
-          StoryWindow.phone => [Press.first<ResourceRailMenuButton>()],
+          StoryWindow.phone => [Press.first<SidebarMenuButton>()],
+          _ => const [],
         },
     ],
     target: switch (shown) {

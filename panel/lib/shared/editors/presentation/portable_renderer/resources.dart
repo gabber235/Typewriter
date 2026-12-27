@@ -381,10 +381,14 @@ Widget _resourceItem(
 ) {
   final parent = view.scope;
   final projected = member.resourceProjection;
-  final selected = parent.catalog?.selectPresentation(
-    projected.configuration,
-    skir.PresentationRole.item,
-  );
+  // The lines of a sidebar all look the same, whatever they stand for.
+  final navigates = parent.role == skir.PresentationRole.navigator;
+  final selected = navigates
+      ? null
+      : parent.catalog?.selectPresentation(
+          projected.configuration,
+          skir.PresentationRole.item,
+        );
   final content = switch (selected) {
     SelectedEditorPresentation() => PortablePresentationNodeRenderer(
       node: selected.material.layout,
@@ -404,6 +408,7 @@ Widget _resourceItem(
       density: switch (view.layout) {
         PortableResourcesLayoutKind.grid => ResourceItemDensity.card,
         PortableResourcesLayoutKind.graph => ResourceItemDensity.node,
+        _ when navigates => ResourceItemDensity.navigation,
         _ => ResourceItemDensity.row,
       },
     ),
@@ -536,53 +541,31 @@ class _ResourceList extends StatelessWidget {
   Widget build(BuildContext context) {
     if (view.members.isEmpty) return const _EmptyResources();
     final order = _order;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (index, member) in view.members.indexed)
-          KeyedSubtree(
-            key: ValueKey(member.resource),
-            child: _row(context, member, index, order),
+    final sorts = PortableResourcesInteractionScope.maybeOf(context)
+        ?.orderBuilder;
+    final rows = [
+      for (final member in view.members)
+        (
+          key: ValueKey(member.resource) as Key,
+          child: _wrapResourceItem(
+            context,
+            view,
+            member,
+            _resourceItem(context, member, view),
           ),
-      ],
-    );
-  }
+        ),
+    ];
+    void move(int from, int to) {
+      final others = [...order!]..removeAt(from);
+      view.scope.moveListItem(
+        element.control.binding,
+        order[from],
+        to == 0 ? null : others[to - 1],
+      );
+    }
 
-  Widget _row(
-    BuildContext context,
-    PortableResourceMember member,
-    int index,
-    List<skir.ItemId>? order,
-  ) {
-    final content = _wrapResourceItem(
-      context,
-      view,
-      member,
-      _resourceItem(context, member, view),
-    );
-    if (order == null) return content;
-    void move(skir.ItemId? after) =>
-        view.scope.moveListItem(element.control.binding, order[index], after);
-    return Row(
-      children: [
-        Expanded(child: content),
-        Button.icon(
-          label: "Move ${member.appearance.label} up",
-          icon: const Icon(Icons.arrow_upward),
-          onPressed: index == 0
-              ? null
-              : () => move(index == 1 ? null : order[index - 2]),
-        ),
-        Button.icon(
-          label: "Move ${member.appearance.label} down",
-          icon: const Icon(Icons.arrow_downward),
-          onPressed: index == order.length - 1
-              ? null
-              : () => move(order[index + 1]),
-        ),
-      ],
-    );
+    return sorts?.call(context, view, rows, order == null ? null : move) ??
+        SortableRows<Never>(rows: rows, onMove: order == null ? null : move);
   }
 }
 
@@ -672,7 +655,13 @@ class _ResourceTree extends HookWidget {
             key: ValueKey(member.resource),
             child: Padding(
               padding: EdgeInsetsDirectional.only(
-                start: depth * _treeIndent + _treeIndent,
+                // A sidebar keeps the names in line. Elsewhere the button that
+                // folds a group stands before its name.
+                start:
+                    (view.scope.role == skir.PresentationRole.navigator
+                        ? depth
+                        : depth + 1) *
+                    _treeIndent,
               ),
               child: _wrapResourceItem(
                 context,
@@ -728,6 +717,9 @@ class _ResourceTreeGroupHeader extends StatelessWidget {
               _hierarchyGroupValue(scope.catalog, group),
             ),
           );
+    if (scope.role == skir.PresentationRole.navigator) {
+      return _interactive(context, _navigation(context));
+    }
     final row = Padding(
       padding: EdgeInsetsDirectional.only(start: depth * _treeIndent),
       child: Row(
@@ -742,20 +734,91 @@ class _ResourceTreeGroupHeader extends StatelessWidget {
         ],
       ),
     );
-    return PortableResourcesInteractionScope.maybeOf(context)?.groupBuilder
-            ?.call(
-              context,
-              view,
-              PortableResourcesGroup(
-                field: layout.path,
-                path: group.path,
-                name: group.name,
-                members: group.allMembers.toList(growable: false),
-              ),
-              row,
-            ) ??
-        row;
+    return _interactive(context, row);
   }
+
+  Widget _interactive(BuildContext context, Widget row) =>
+      PortableResourcesInteractionScope.maybeOf(context)?.groupBuilder?.call(
+        context,
+        view,
+        PortableResourcesGroup(
+          field: layout.path,
+          path: group.path,
+          name: group.name,
+          members: group.allMembers.toList(growable: false),
+        ),
+        row,
+      ) ??
+      row;
+
+  /// A line of the sidebar that opens and closes as a whole. Of the declared
+  /// group only its buttons show, as quiet icons, since a sidebar is read and
+  /// not worked in.
+  Widget _navigation(BuildContext context) {
+    final node = layout.group;
+    final scope = view.scope.declare(
+      layout.groupBinding,
+      _hierarchyGroupValue(view.scope.catalog, group),
+    );
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: depth * _treeIndent),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              expanded: expanded,
+              child: NavigationRow(
+                icon: AnimatedRotation(
+                  turns: expanded ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: const Icon(Icons.chevron_right_rounded),
+                ),
+                label: group.name,
+                onPressed: onToggle,
+              ),
+            ),
+          ),
+          if (node != null)
+            for (final button in _buttonsIn(node))
+              PortablePresentationNodeRenderer(
+                node: _asIcon(button),
+                scope: scope,
+              ),
+        ],
+      ),
+    );
+  }
+
+  static Iterable<skir.PresentationNode> _buttonsIn(
+    skir.PresentationNode node,
+  ) sync* {
+    if (node.element
+        case skir.PresentationElement_buttonWrapper() ||
+            skir.PresentationElement_iconButtonWrapper()) {
+      yield node;
+      return;
+    }
+    for (final child in node.presentationBodyNodes) {
+      yield* _buttonsIn(child);
+    }
+  }
+
+  static skir.PresentationNode _asIcon(skir.PresentationNode node) =>
+      switch (node.element) {
+        skir.PresentationElement_buttonWrapper(:final value) =>
+          (node.toMutable()
+                ..element = skir.PresentationElement.createIconButton(
+                  icon: skir.ExpressionNode.wrapLiteral(
+                    skir.DataValue.wrapStringValue(MaterialSymbols.add_rounded),
+                  ),
+                  semanticLabel: value.label,
+                  action: value.action,
+                  appearance: null,
+                ))
+              .toFrozen(),
+        _ => node,
+      };
 }
 
 /// The hierarchy group value a tree group header binds, typed by the catalog's

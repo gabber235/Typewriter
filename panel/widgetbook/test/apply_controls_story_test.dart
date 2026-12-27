@@ -47,7 +47,7 @@ void main() {
 
     expect(field.value, "Pending");
     expect(
-      panel.shows("The outcome is unknown. Local work is retained"),
+      panel.shows("Nobody knows whether this was saved. Trying again is safe."),
       isTrue,
     );
     expect(panel.applyControls.isEnabled("Apply"), isFalse);

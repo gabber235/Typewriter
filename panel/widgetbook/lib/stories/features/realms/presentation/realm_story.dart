@@ -13,20 +13,6 @@ final showcaseScope = AuthoringScope(
   realmId: skir.recordId("realm_instance:main"),
 );
 
-/// How much room the viewport gives a Realm story.
-enum StoryWindow {
-  desktop,
-  compact,
-  phone;
-
-  static StoryWindow of(BuildContext context) =>
-      switch (MediaQuery.sizeOf(context).width) {
-        < 600 => phone,
-        < 1000 => compact,
-        _ => desktop,
-      };
-}
-
 /// The showcase Realm opened at [target] as Ada sees it, with knobs for
 /// how the Realm answers, plus [traits] of the story. [presses]
 /// tells what to press at the start in a window.
@@ -51,6 +37,7 @@ Widget realmStory(
             failure: StateError("The topology could not be read"),
           ),
         ],
+        "Content loading": const [realmDocumentLoads],
         "Content unreadable": [
           realmDocumentFails(StateError("The Realm did not answer")),
         ],

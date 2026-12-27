@@ -1,13 +1,13 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
-import "package:widgetbook_workspace/stories/features/realms/presentation/realm_inbox.stories.dart";
+import "package:widgetbook_workspace/stories/features/realms/presentation/realm_changes.stories.dart";
 
 import "support/stories.dart";
 
-/// The button in the open inbox; the shortcut bar names the same action.
+/// The button in the open card; the shortcut bar names the same action.
 final _publish = find.descendant(
-  of: find.byType(RealmInboxContent),
+  of: find.byType(RealmChangesContent),
   matching: find.bySemanticsLabel("Publish"),
 );
 
@@ -23,7 +23,7 @@ void main() {
       "a $review review ${publishes ? "offers" : "withholds"} Publish",
       (tester) async {
         await tester.pumpStory(
-          realmInboxButtonUseCase,
+          realmChangesButtonUseCase,
           knobs: {"Review": review},
         );
 
@@ -37,7 +37,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpStory(
-      realmInboxButtonUseCase,
+      realmChangesButtonUseCase,
       knobs: {"Review": "Large review"},
     );
 
@@ -46,7 +46,7 @@ void main() {
       300,
       scrollable: find
           .descendant(
-            of: find.byType(RealmInboxContent),
+            of: find.byType(RealmChangesContent),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -58,17 +58,17 @@ void main() {
 
   testWidgets("a blocked review names the blocker", (tester) async {
     final panel = await tester.pumpStory(
-      realmInboxButtonUseCase,
+      realmChangesButtonUseCase,
       knobs: {"Review": "Blocked"},
     );
 
-    expect(panel.shows("Publish blocked"), isTrue);
+    expect(panel.shows("Fix one problem to publish"), isTrue);
     expect(panel.shows("Dialogue points to a missing page"), isTrue);
     await tester.runStory();
   });
 
   testWidgets("publishing a ready review publishes everything", (tester) async {
-    final panel = await tester.pumpStory(realmInboxButtonUseCase);
+    final panel = await tester.pumpStory(realmChangesButtonUseCase);
 
     await tester.tap(_publish);
 
@@ -78,12 +78,12 @@ void main() {
     await tester.runStory();
   });
 
-  testWidgets("the app bar inbox opens by keyboard and publishes nothing "
+  testWidgets("the changes open by keyboard and publishes nothing "
       "once dismissed", (tester) async {
-    final panel = await tester.pumpStory(realmInboxButtonUseCase);
+    final panel = await tester.pumpStory(realmChangesButtonUseCase);
 
     await tester.pressInStory(LogicalKeyboardKey.keyP, shift: true);
-    // The open inbox offers Publish twice: in its review and as its chip in
+    // The open card offers Publish twice: in its review and as its chip in
     // the action row.
     expect(semanticsButtons("Publish"), hasLength(2));
 
@@ -97,15 +97,15 @@ void main() {
     expect(semanticsButtons("Publish"), hasLength(2));
   });
 
-  testWidgets("outside a Realm the app bar has no Realm inbox", (tester) async {
-    final panel = await tester.pumpStory(
-      realmInboxButtonUseCase,
+  testWidgets("outside a Realm the app bar has no changes", (tester) async {
+    await tester.pumpStory(
+      realmChangesButtonUseCase,
       knobs: {"Review": "No realm open"},
     );
 
     await tester.pressInStory(LogicalKeyboardKey.keyP, shift: true);
 
-    expect(panel.shows("Realm inbox"), isFalse);
+    expect(find.byType(ReviewCard), findsNothing);
     expect(_publish, findsNothing);
   });
 }

@@ -18,6 +18,14 @@ class PopupFocusHold extends StatefulWidget {
   final bool active;
   final Widget child;
 
+  /// Whether the keyboard is in a popup that opened from inside [node]. The
+  /// popup shows that itself, so what it stands on needs no ring.
+  static bool heldBelow(FocusNode node) {
+    final hold = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<_PopupFocusHoldState>();
+    return hold != null && hold._inside.ancestors.contains(node);
+  }
+
   @override
   State<PopupFocusHold> createState() => _PopupFocusHoldState();
 }

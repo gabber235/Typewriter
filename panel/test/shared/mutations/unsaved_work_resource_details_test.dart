@@ -9,7 +9,7 @@ void main() {
   final target = editorRootPath.field("target");
 
   for (final mobile in [false, true]) {
-    testWidgets("a failure summary expands from its header and collapses "
+    testWidgets("a failure shows its details and hides them "
         "again on ${mobile ? "mobile" : "desktop"}", (tester) async {
       final diagnostic = EditorDiagnostic(
         code: EditorDiagnosticCode.invalidValue,
@@ -21,30 +21,22 @@ void main() {
       final work = await rejectedWork("Paper Host configuration", [diagnostic]);
       final panel = await tester.pumpPanel([
         if (mobile) window(phone),
-      ], at: saveActivityOf(work));
-      await panel.activity.open("Needs attention");
-      final entry = panel.activity.entry("Paper Host configuration");
-      final summary = find.text("Save failed: ${diagnostic.message}");
+      ], at: unsavedWorkOf(work));
+      await panel.unsaved.open("1 not saved");
+      final entry = panel.unsaved.entry("Paper Host configuration");
       expect(entry.hasDetails, isTrue);
       expect(entry.isExpanded, isFalse);
       expect(panel.shows("Code"), isFalse);
-      final collapsed = tester.getSize(summary).height;
 
       await entry.toggleDetails();
       expect(entry.isExpanded, isTrue);
       expect(panel.shows("invalidValue"), isTrue);
       expect(panel.shows("Diagnostic path"), isTrue);
       expect(panel.shows("unsupported"), isFalse, reason: "drafts stay out");
-      expect(
-        tester.getSize(summary).height,
-        greaterThan(collapsed),
-        reason: "the expanded summary shows every line",
-      );
 
       await entry.toggleDetails();
       expect(entry.isExpanded, isFalse);
       expect(panel.shows("Code"), isFalse);
-      expect(tester.getSize(summary).height, collapsed);
     });
 
     testWidgets("failure actions stay on screen on "
@@ -58,13 +50,13 @@ void main() {
       ]);
       final panel = await tester.pumpPanel([
         if (mobile) window(phone),
-      ], at: saveActivityOf(work));
-      await panel.activity.open("Needs attention");
+      ], at: unsavedWorkOf(work));
+      await panel.unsaved.open("1 not saved");
 
       final width = mobile ? phone.width : desktopWindow.width;
       for (final action in [
-        find.text("Copy report"),
-        find.text("Retry"),
+        find.text("Details"),
+        find.text("Try again"),
         find.text("Discard"),
       ]) {
         final rect = tester.getRect(action);
@@ -101,10 +93,10 @@ void main() {
         null,
       ),
     );
-    final panel = await tester.pumpPanel(const [], at: saveActivityOf(work));
-    await panel.activity.open("Needs attention");
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.unsaved.open("1 not saved");
 
-    await panel.activity.entry("Paper Host configuration").copyReport();
+    await panel.unsaved.entry("Paper Host configuration").copyReport();
 
     expect(panel.shows("Copied"), isTrue);
     expect(
@@ -142,10 +134,10 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await saving;
     expect(source.phase, isA<EditGroupRepeatedContention<ValueEditDocument>>());
-    final panel = await tester.pumpPanel(const [], at: saveActivityOf(work));
-    await panel.activity.open("Needs attention");
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.unsaved.open("1 not saved");
 
-    final entry = panel.activity.entry("Contended configuration");
+    final entry = panel.unsaved.entry("Contended configuration");
     expect(
       panel.shows(
         "The resource changed repeatedly. Retry when other edits stop",
@@ -177,11 +169,11 @@ void main() {
       draft: "local draft",
       commit: (_) async => throw StateError("No save expected"),
     );
-    final panel = await tester.pumpPanel(const [], at: saveActivityOf(work));
-    await panel.activity.open("1 draft");
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.unsaved.open("1 draft");
 
     expect(panel.shows("Changes await applying"), isTrue);
-    final entry = panel.activity.entry("Draft configuration");
+    final entry = panel.unsaved.entry("Draft configuration");
     expect(entry.hasDetails, isFalse);
     await panel.tapOn(find.text("Changes await applying"));
     expect(panel.shows("Code"), isFalse);
