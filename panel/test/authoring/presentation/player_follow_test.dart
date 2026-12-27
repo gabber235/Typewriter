@@ -348,6 +348,8 @@ void main() {
       code: "no_producer",
     );
     await panel.settle();
+    // The warning icon starts loading in the frame that shows the failure.
+    await panel.settle();
     expect(selectorLabel("Players unavailable"), findsOneWidget);
     expect(selectorLabel("Choose player"), findsNothing);
   });

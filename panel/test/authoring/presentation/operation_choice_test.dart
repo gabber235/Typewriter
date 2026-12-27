@@ -64,10 +64,8 @@ void main() {
     );
     await panel.tapOn(dropdown);
     await panel.tapOn(find.text("First page").last);
-    expect(
-      tester.getSemantics(dropdown).label,
-      allOf(startsWith(title), contains("First page")),
-    );
+    expect(tester.getSemantics(dropdown).label, startsWith(title));
+    expect(tester.getSemantics(dropdown).value, "First page");
 
     await panel.tapOn(find.text("Submit"));
     expect(answers, [

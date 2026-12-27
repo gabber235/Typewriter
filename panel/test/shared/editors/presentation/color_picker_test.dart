@@ -103,10 +103,9 @@ void main() {
     expect(clipboardText, "#807C4DFF");
 
     await panel.press(LogicalKeyboardKey.keyF);
-    expect(find.tooltip("Remove from favorites"), findsOneWidget);
-
     await panel.press(LogicalKeyboardKey.keyP);
     expect(panel.shows(area), isTrue);
+    expect(find.tooltip("Remove from favorites"), findsOneWidget);
   });
 
   testWidgets("HSV surface keeps the top right hue fully bright", (
@@ -118,8 +117,8 @@ void main() {
       RepaintBoundary(
         key: boundaryKey,
         child: SizedBox(
-          width: 200,
-          height: 100,
+          width: 400,
+          height: 200,
           child: ColorArea(
             color: HSVColor.fromAHSV(1, 0, 0.5, 0.5),
             onChanged: (_) {},
@@ -134,7 +133,11 @@ void main() {
     final pixel = await tester.runAsync(() async {
       final image = await boundary.toImage();
       final bytes = await image.toByteData();
-      final value = bytes!.getUint32((image.width + 198) * 4);
+      // The nearest pixel that the round corner leaves whole.
+      const inset = 4;
+      final value = bytes!.getUint32(
+        (inset * image.width + image.width - inset) * 4,
+      );
       image.dispose();
       return value;
     });
