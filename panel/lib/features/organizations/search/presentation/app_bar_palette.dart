@@ -44,6 +44,10 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
 
   /// The palette on screen, also while it closes.
   PaletteSession? _session;
+
+  /// Whether the results are built. They come a frame after the query, so the
+  /// bar answers at once.
+  var _unfolded = false;
   bool get _open => _session?.isOpen ?? false;
 
   /// The pointer that pressed the action row, which does not close the palette
@@ -89,13 +93,12 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
     );
     unawaited(session.push(ref.read(primarySearchRequestProvider)));
     _replaceSession(session);
-    // The frame that builds the palette is the slowest one. Starting after it
-    // keeps its time out of the motion, which would otherwise begin with a
-    // jump.
+    _unfolded = false;
+    _move();
     _afterFrame(() {
       if (!_open) return;
       _session!.focusQuery();
-      _move();
+      setState(() => _unfolded = true);
     });
   }
 
@@ -237,7 +240,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                         child: surface(rest, _stripOf(context)),
                       ),
                     ),
-                    if (session != null)
+                    if (session != null && _unfolded)
                       PaletteReveal(
                         key: ObjectKey(session),
                         fold: _fold,

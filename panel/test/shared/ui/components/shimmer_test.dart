@@ -87,4 +87,33 @@ void main() {
       expect(reached.reduce(max), greaterThan(light.lengthOf(region)));
     }
   });
+
+  testWidgets("the shapes of what is missing light up under the pointer", (
+    tester,
+  ) async {
+    await tester.showComponent(
+      const SizedBox(
+        width: 300,
+        height: 200,
+        child: Ghost(child: Center(child: Text("Some words"))),
+      ),
+    );
+    final ghost = tester.renderObject(
+      find.byWidgetPredicate((widget) => "${widget.runtimeType}" == "_Bones"),
+    );
+    final lit = paints
+      ..rrect()
+      ..rrect();
+    expect(ghost, isNot(lit));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byType(Ghost)));
+    await tester.pumpAndSettle();
+    expect(ghost, lit);
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(ghost, isNot(lit));
+  });
 }

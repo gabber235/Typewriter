@@ -176,8 +176,8 @@ class _PaletteDialogState<T> extends ConsumerState<_PaletteDialog<T>> {
           child: AnimatedSize(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
-                : const Duration(milliseconds: 165),
-            curve: Curves.easeOut,
+                : const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             child: Padding(
               padding: surface.padding ?? EdgeInsets.zero,

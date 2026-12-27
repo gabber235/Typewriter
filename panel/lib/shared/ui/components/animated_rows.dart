@@ -30,9 +30,22 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
   @protected
   final List<AnimatedRow<R>> rows = [];
 
+  /// Drives everything that moves here.
+  @protected
+  TickerProvider get clock => this;
+
+  late final _ownGlide = RowGlide(vsync: clock);
+
   /// Carries rows to their new place after [reorderItems].
   @protected
-  late final RowGlide glide = RowGlide(vsync: this);
+  RowGlide get glide => _ownGlide;
+
+  /// How long the first rows take to come. None of them moves when it is zero.
+  @protected
+  Duration get initialArrival => Duration.zero;
+
+  /// The most rows that arrive one by one. More of them do not fit a window.
+  static const mostArrivals = 12;
   bool _disposed = false;
 
   /// The number of rows the collection starts with.
@@ -43,9 +56,33 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
   void initState() {
     super.initState();
     for (var index = 0; index < initialRowCount; index++) {
-      rows.add(AnimatedRow(index: index, animation: kAlwaysCompleteAnimation));
+      final arrives = initialArrival > Duration.zero && index < mostArrivals;
+      final controller = arrives
+          ? AnimationController(duration: initialArrival, vsync: clock)
+          : null;
+      rows.add(
+        AnimatedRow(
+          index: index,
+          animation: controller ?? kAlwaysCompleteAnimation,
+          controller: controller,
+        ),
+      );
+      if (controller != null) _arrive(controller);
     }
   }
+
+  void _arrive(AnimationController controller) =>
+      controller.forward().then<void>((_) {
+        if (_disposed || !rows.any((row) => row.controller == controller)) {
+          return;
+        }
+        setState(() {
+          rows.firstWhere((row) => row.controller == controller)
+            ..animation = kAlwaysCompleteAnimation
+            ..controller = null;
+        });
+        controller.dispose();
+      });
 
   /// Inserts an active row at [index] and animates it in.
   ///
@@ -56,7 +93,7 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
     Duration duration = const Duration(milliseconds: 300),
   }) {
     assert(index >= 0 && index <= _activeCount);
-    final controller = AnimationController(duration: duration, vsync: this);
+    final controller = AnimationController(duration: duration, vsync: clock);
     final visualIndex = _visualIndexForInsertion(index);
     setState(() {
       rows.insert(
@@ -69,15 +106,7 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
       );
       _reindexActiveRows();
     });
-    controller.forward().then<void>((_) {
-      if (_disposed || !rows.any((row) => row.controller == controller)) return;
-      setState(() {
-        rows.firstWhere((row) => row.controller == controller)
-          ..animation = kAlwaysCompleteAnimation
-          ..controller = null;
-      });
-      controller.dispose();
-    });
+    _arrive(controller);
   }
 
   /// Removes the active row at [index], keeping [builder] alive for the reverse
@@ -91,7 +120,7 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
     final row = rows.firstWhere((row) => !row.outgoing && row.index == index);
     final controller =
         row.controller ??
-        AnimationController(duration: duration, value: 1, vsync: this);
+        AnimationController(duration: duration, value: 1, vsync: clock);
     setState(() {
       row
         ..outgoing = true
@@ -152,7 +181,7 @@ mixin AnimatedRows<W extends StatefulWidget, R> on TickerProviderStateMixin<W> {
     for (final row in rows) {
       row.controller?.dispose();
     }
-    glide.dispose();
+    _ownGlide.dispose();
     super.dispose();
   }
 }
@@ -176,11 +205,19 @@ class SliverAnimatedRows extends StatefulWidget {
   const SliverAnimatedRows({
     required this.initialItemCount,
     required this.itemBuilder,
+    this.initialArrival = Duration.zero,
+    this.glide,
     super.key,
   }) : assert(initialItemCount >= 0);
 
   final int initialItemCount;
   final SliverAnimatedRowBuilder itemBuilder;
+
+  /// How long the rows it starts with take to come.
+  final Duration initialArrival;
+
+  /// Moves the rows of several lists as one, or null for a list on its own.
+  final RowGlide? glide;
 
   @override
   SliverAnimatedRowsState createState() => SliverAnimatedRowsState();
@@ -191,11 +228,43 @@ class SliverAnimatedRowsState extends State<SliverAnimatedRows>
   @override
   int get initialRowCount => widget.initialItemCount;
 
+  @override
+  Duration get initialArrival => widget.initialArrival;
+
+  @override
+  RowGlide get glide => widget.glide ?? super.glide;
+
+  @override
+  late final TickerProvider clock = widget.initialArrival > Duration.zero
+      ? SteadyTickers(this)
+      : this;
+
+  /// How many of the first rows are built, or null for all of them. Building a
+  /// few in each frame keeps the first one short, so what opens around the list
+  /// does not stand still.
+  late int? _ready = widget.initialArrival > Duration.zero ? _atOnce : null;
+  static const _atOnce = 2;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_ready != null) _buildMore();
+  }
+
+  void _buildMore() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    final ready = _ready! + _atOnce;
+    final all = ready >= min(rows.length, AnimatedRows.mostArrivals);
+    setState(() => _ready = all ? null : ready);
+    if (!all) _buildMore();
+  });
+
   Widget _buildRow(BuildContext context, int visualIndex) {
     final row = rows[visualIndex];
     return Gliding(
       key: ObjectKey(row),
       glide: glide,
+      stays: row.outgoing && widget.glide != null,
       child: row.outgoing
           ? row.removedBuilder!(context, row.animation)
           : widget.itemBuilder(context, row.index, row.animation),
@@ -204,14 +273,14 @@ class SliverAnimatedRowsState extends State<SliverAnimatedRows>
 
   int? _placeOf(Key key) {
     final place = rows.indexWhere((row) => ObjectKey(row) == key);
-    return place < 0 ? null : place;
+    return place < 0 || place >= (_ready ?? rows.length) ? null : place;
   }
 
   @override
   Widget build(BuildContext context) => SliverList(
     delegate: SliverChildBuilderDelegate(
       _buildRow,
-      childCount: rows.length,
+      childCount: min(rows.length, _ready ?? rows.length),
       findChildIndexCallback: _placeOf,
     ),
   );
@@ -219,17 +288,18 @@ class SliverAnimatedRowsState extends State<SliverAnimatedRows>
 
 /// Drives the rows of one collection from where they were to where they are.
 final class RowGlide extends ChangeNotifier {
-  RowGlide({required TickerProvider vsync})
+  RowGlide({required TickerProvider vsync, this.curve = Curves.easeInOutCubic})
     : _controller = AnimationController(vsync: vsync, value: 1) {
     _controller.addListener(notifyListeners);
   }
 
+  final Curve curve;
   final AnimationController _controller;
 
   /// Counts the times rows were put in a new order.
   int _round = 0;
 
-  double get _left => 1 - Curves.easeInOutCubic.transform(_controller.value);
+  double get _left => 1 - curve.transform(_controller.value);
 
   void start(Duration duration) {
     _round++;
@@ -252,17 +322,27 @@ final class RowGlide extends ChangeNotifier {
 ///
 /// Its layout is in the new place at once, so nothing around it waits.
 class Gliding extends SingleChildRenderObjectWidget {
-  const Gliding({required this.glide, required super.child, super.key});
+  const Gliding({
+    required this.glide,
+    required super.child,
+    this.stays = false,
+    super.key,
+  });
 
   final RowGlide glide;
 
+  /// Whether it is on its way out, so it stays where it was last seen.
+  final bool stays;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderGliding(glide);
+      _RenderGliding(glide)..stays = stays;
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderGliding).glide = glide;
+      (renderObject as _RenderGliding)
+        ..glide = glide
+        ..stays = stays;
 }
 
 class _RenderGliding extends RenderProxyBox {
@@ -273,8 +353,8 @@ class _RenderGliding extends RenderProxyBox {
   set glide(RowGlide value) {
     if (_glide == value) return;
     if (attached) {
-      _glide.removeListener(markNeedsPaint);
-      value.addListener(markNeedsPaint);
+      _glide.removeListener(_moved);
+      value.addListener(_moved);
     }
     _glide = value;
     _round = value._round;
@@ -290,14 +370,29 @@ class _RenderGliding extends RenderProxyBox {
   /// Where it was painted last.
   double? _seen;
 
-  double get _shift => _from * _glide._left;
+  bool _stays = false;
+  bool get stays => _stays;
+  set stays(bool value) {
+    if (_stays == value) return;
+    _stays = value;
+    markNeedsPaint();
+  }
 
-  /// Where the collection put the row, whatever is scrolled.
+  double get _shift => _stays ? _from : _from * _glide._left;
+
+  /// Where the collection put the row, whatever is scrolled. In a scroll view
+  /// that is counted from its start, so rows also glide when another collection
+  /// above theirs grows.
   double? get _place {
+    var inside = 0.0;
     for (RenderObject? node = this; node != null; node = node.parent) {
+      if (node is RenderSliver) {
+        return node.constraints.precedingScrollExtent + inside;
+      }
       switch (node.parentData) {
         case SliverMultiBoxAdaptorParentData(:final layoutOffset):
-          return layoutOffset;
+          if (layoutOffset == null) return null;
+          inside = layoutOffset;
         case TableCellParentData(:final offset):
           return offset.dy;
       }
@@ -305,15 +400,21 @@ class _RenderGliding extends RenderProxyBox {
     return null;
   }
 
+  void _moved() {
+    markNeedsPaint();
+    // A screen reader needs only the place where it ends.
+    if (_glide._left == 0) markNeedsSemanticsUpdate();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _glide.addListener(markNeedsPaint);
+    _glide.addListener(_moved);
   }
 
   @override
   void detach() {
-    _glide.removeListener(markNeedsPaint);
+    _glide.removeListener(_moved);
     super.detach();
   }
 
@@ -329,7 +430,7 @@ class _RenderGliding extends RenderProxyBox {
     final at = offset + Offset(0, _shift);
     // Two rows that pass each other cannot both be read. The one on its way
     // down steps back.
-    final passing = _from < 0 ? sin(pi * _glide._left) : 0.0;
+    final passing = _from < 0 && !_stays ? sin(pi * _glide._left) : 0.0;
     if (passing < 0.01) {
       layer = null;
       return super.paint(context, at);

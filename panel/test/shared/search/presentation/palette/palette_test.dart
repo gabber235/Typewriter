@@ -116,6 +116,36 @@ void main() {
     expect(places(), before);
   });
 
+  testWidgets("the last results stay until the next query is answered, and "
+      "leave when that takes long", (tester) async {
+    final (:panel, :source, outcome: _) = await tester._openPalette();
+    await panel.search.show(source, [resultNode("alpha"), resultNode("beta")]);
+
+    source.firstAnswer = SearchSourceSnapshot.loading(
+      nodes: [resultNode("gamma")],
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(PaletteQueryBar),
+        matching: find.byType(EditableText),
+      ),
+      "a",
+    );
+    await tester.pump(_answered);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text("Result alpha"), findsOne);
+    expect(find.text("Result gamma"), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 400));
+    await panel.settle();
+    expect(find.text("Result alpha"), findsNothing);
+    expect(find.text("Result gamma"), findsOne);
+
+    await panel.search.show(source, [resultNode("beta")]);
+    expect(find.text("Result beta"), findsOne);
+  });
+
   group("filters", () {
     const kind = KeyValueSelectorDefinition(
       id: "kind",

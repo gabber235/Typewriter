@@ -44,7 +44,7 @@ final class PaletteChoices {
 }
 
 /// Shows [choices] as rows, with a mark on the one the keys apply to.
-class PaletteChoiceList extends StatelessWidget {
+class PaletteChoiceList extends HookWidget {
   const PaletteChoiceList({
     required this.choices,
     required this.active,
@@ -55,17 +55,32 @@ class PaletteChoiceList extends StatelessWidget {
   final int active;
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
-    shrinkWrap: true,
-    itemCount: choices.items.length + 1,
-    itemBuilder: (context, index) {
-      if (index == 0) return _heading(context);
-      return _PaletteChoiceRow(
-        choice: choices.items[index - 1],
-        active: index - 1 == active,
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final vsync = useSingleTickerProvider();
+    final arrival = useAnimationController(
+      vsync: useMemoized(() => SteadyTickers(vsync), [vsync]),
+      duration: still ? Duration.zero : RowArrival.duration,
+    );
+    useEffect(() {
+      unawaited(arrival.forward());
+      return null;
+    }, [arrival]);
+    return ListView.builder(
+      shrinkWrap: true,
+      itemCount: choices.items.length + 1,
+      itemBuilder: (context, index) => RowArrival(
+        animation: arrival,
+        order: index,
+        child: index == 0
+            ? _heading(context)
+            : _PaletteChoiceRow(
+                choice: choices.items[index - 1],
+                active: index - 1 == active,
+              ),
+      ),
+    );
+  }
 
   Widget _heading(BuildContext context) => Semantics(
     header: true,

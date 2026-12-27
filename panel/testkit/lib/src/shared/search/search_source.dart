@@ -269,7 +269,11 @@ final class FakeSearchSource
   @override
   void search(SearchQueryContext context) {
     searches.add(context);
+    if (firstAnswer case final snapshot?) emitSnapshot(snapshot);
   }
+
+  /// What it says at once to each search, as sources that take a while do.
+  SearchSourceSnapshot? firstAnswer;
 
   @override
   Future<SearchSelectorCompletionResult> completeSelector(

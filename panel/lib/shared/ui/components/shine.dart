@@ -26,33 +26,16 @@ class Shine extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pointer = useValueNotifier(Offset.zero);
-    final hovered = useState(false);
-    final strength = useAnimationController(
-      duration: const Duration(milliseconds: 140),
-    );
-    final lit = active && hovered.value;
-    useEffect(() {
-      lit ? strength.forward() : strength.reverse();
-      return null;
-    }, [lit]);
-
+    final light = usePointerLight(active: active);
     final color = this.color ?? neutral(context);
-    return MouseRegion(
-      opaque: false,
-      onEnter: (event) {
-        pointer.value = event.localPosition;
-        hovered.value = true;
-      },
-      onHover: (event) => pointer.value = event.localPosition,
-      onExit: (_) => hovered.value = false,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([pointer, strength]),
+    return light.follow(
+      ListenableBuilder(
+        listenable: light,
         child: child,
         builder: (context, child) => CustomPaint(
           painter: _ShinePainter(
-            pointer: pointer.value,
-            color: color.withValues(alpha: color.a * strength.value),
+            pointer: light.at,
+            color: color.withValues(alpha: color.a * light.strength),
             borderRadius: borderRadius,
           ),
           child: child,
@@ -60,6 +43,68 @@ class Shine extends HookWidget {
       ),
     );
   }
+}
+
+/// A light that stays with the pointer over a widget, and is out while the
+/// pointer is elsewhere.
+PointerLight usePointerLight({bool active = true}) {
+  final light = PointerLight._(
+    useValueNotifier(Offset.zero),
+    useState(false),
+    useAnimationController(duration: const Duration(milliseconds: 140)),
+  );
+  final lit = active && light._over.value;
+  useEffect(() {
+    lit ? light._strength.forward() : light._strength.reverse();
+    return null;
+  }, [lit]);
+  return light;
+}
+
+@immutable
+final class PointerLight implements Listenable {
+  const PointerLight._(this._at, this._over, this._strength);
+
+  final ValueNotifier<Offset> _at;
+  final ValueNotifier<bool> _over;
+  final AnimationController _strength;
+
+  /// Where the pointer is, or was last.
+  Offset get at => _at.value;
+
+  /// From 0, out, to 1.
+  double get strength => _strength.value;
+
+  /// Follows the pointer over [child].
+  Widget follow(Widget child) => MouseRegion(
+    opaque: false,
+    onEnter: (event) {
+      _at.value = event.localPosition;
+      _over.value = true;
+    },
+    onHover: (event) => _at.value = event.localPosition,
+    onExit: (_) => _over.value = false,
+    child: child,
+  );
+
+  @override
+  void addListener(VoidCallback listener) {
+    _at.addListener(listener);
+    _strength.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    _at.removeListener(listener);
+    _strength.removeListener(listener);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PointerLight && other._strength == _strength;
+
+  @override
+  int get hashCode => _strength.hashCode;
 }
 
 /// Lets light of [color] fall on a surface of [size] at [pointer].

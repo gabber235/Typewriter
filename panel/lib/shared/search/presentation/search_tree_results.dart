@@ -29,8 +29,13 @@ class SearchTreeResults extends HookConsumerWidget {
     this.shrinkWrap = false,
     this.openableSections = false,
     this.onFocusLost,
+    this.held = false,
     super.key,
   });
+
+  /// Whether to keep the last results, since something else is about to take
+  /// their place.
+  final bool held;
 
   final Map<String, SearchResultRowBuilder> rowRenderers;
   final Widget? empty;
@@ -48,13 +53,26 @@ class SearchTreeResults extends HookConsumerWidget {
     final collapsedKey = Object.hashAll(collapsedIds);
     final snapshot = controller.snapshot;
     final openedId = controller.openedSectionId;
-    final viewModel = useMemoized(
+    final found = useMemoized(
       () => buildSearchTreeViewModel(
         nodes: controller.shownNodes,
         isCollapsed: controller.isCollapsed,
       ),
       [controller.shownNodes, openedId, collapsedKey],
     );
+    final layout = SearchResultLayout.of(context);
+    final answered = useRef<String?>(null);
+    if (snapshot.status != .loading) answered.value = controller.query;
+    final waiting = answered.value != controller.query;
+    final overdue = useOverdue(waiting: waiting, about: controller.query);
+    final before = useRef(found);
+    // The last results stay until every source answered the new query. Its
+    // answers come one by one, so the list would empty, fill and shift with
+    // every letter.
+    final stale =
+        layout == SearchResultLayout.palette && (held || waiting && !overdue);
+    if (!stale) before.value = found;
+    final viewModel = before.value;
 
     final visibleRows = useMemoized(SearchVisibleRows.new);
     final reporting = useRef(false);
@@ -113,7 +131,6 @@ class SearchTreeResults extends HookConsumerWidget {
       }
     }
 
-    final layout = SearchResultLayout.of(context);
     final marked = useRef(controller.currentPreview?.id);
     final query = useRef(controller.query);
     final requeried = query.value != controller.query;
@@ -140,6 +157,12 @@ class SearchTreeResults extends HookConsumerWidget {
       }
     }
 
+    final glide = _useRowGlide([
+      for (final group in viewModel.groups) ...[
+        ?group.section?.key,
+        for (final row in group.rows) row.key,
+      ],
+    ], active: layout == SearchResultLayout.palette);
     final groupsStart = useMemoized(GlobalKey.new);
     final overview = useRef<_OverviewPlace?>(null);
     void openSection(BuildContext group, String id) {
@@ -187,8 +210,11 @@ class SearchTreeResults extends HookConsumerWidget {
     }
 
     final newOrderNotice = controller.newOrderNotice;
-    final list = ClipPath(
-      clipper: VerticalClipper(additionalWidth: 500),
+    final list = ClipRect(
+      // The palette clips what reaches below the list by itself.
+      clipper: VerticalClipper(
+        below: glide != null && newOrderNotice == null ? 500 : 0,
+      ),
       child: NotificationListener<Notification>(
         onNotification: (notification) {
           if (notification is ScrollUpdateNotification ||
@@ -216,6 +242,7 @@ class SearchTreeResults extends HookConsumerWidget {
                 group: viewModel.groups[i],
                 rowRenderers: rowRenderers,
                 visibleRows: visibleRows,
+                glide: glide,
                 opened:
                     openedId != null &&
                     viewModel.groups[i].section?.id == openedId,
@@ -242,10 +269,32 @@ class SearchTreeResults extends HookConsumerWidget {
       ),
     );
     return switch (layout) {
-      SearchResultLayout.palette => results,
+      SearchResultLayout.palette => ExcludeSemantics(
+        excluding: stale,
+        child: IgnorePointer(ignoring: stale, child: results),
+      ),
       SearchResultLayout.inline => results.fadeInSoftly(context),
     };
   }
+}
+
+/// Moves results to their new place whenever [keys] change, or returns null
+/// when it is not [active].
+RowGlide? _useRowGlide(List<String> keys, {required bool active}) {
+  final context = useContext();
+  final still = MediaQuery.disableAnimationsOf(context);
+  final vsync = useSingleTickerProvider();
+  final glide = useMemoized(
+    () => RowGlide(vsync: SteadyTickers(vsync), curve: Curves.easeOutCubic),
+  );
+  useEffect(() => glide.dispose, [glide]);
+  final shown = Object.hashAll(keys);
+  final previous = usePrevious(shown);
+  useMemoized(() {
+    if (previous == null || !active) return;
+    glide.start(still ? Duration.zero : const Duration(milliseconds: 300));
+  }, [shown]);
+  return active ? glide : null;
 }
 
 /// Where a list was when one of its groups was opened as a full list.
@@ -715,10 +764,14 @@ class SearchTreeSectionSliver extends ConsumerWidget {
     required this.group,
     required this.rowRenderers,
     required this.visibleRows,
+    this.glide,
     this.opened = false,
     this.onOpenChanged,
     super.key,
   });
+
+  /// Moves the rows of all groups as one.
+  final RowGlide? glide;
 
   final SearchTreeTopLevelGroup group;
   final Map<String, SearchResultRowBuilder> rowRenderers;
@@ -740,22 +793,30 @@ class SearchTreeSectionSliver extends ConsumerWidget {
       slivers: [
         if (section != null)
           PinnedHeaderSliver(
-            child: SearchTreeSectionHeader(
-              row: section,
-              onToggle: () =>
-                  ref.read(searchProvider)!.toggleSection(section.id),
-              opened: opened,
-              onOpenChanged: onOpenChanged == null
-                  ? null
-                  : () => onOpenChanged(context, section),
+            child: _gliding(
+              SearchTreeSectionHeader(
+                row: section,
+                onToggle: () =>
+                    ref.read(searchProvider)!.toggleSection(section.id),
+                opened: opened,
+                onOpenChanged: onOpenChanged == null
+                    ? null
+                    : () => onOpenChanged(context, section),
+              ),
             ),
           ),
         SearchTreeAnimatedBody(
           rows: group.rows,
           rowRenderers: rowRenderers,
           visibleRows: visibleRows,
+          glide: glide,
         ),
       ],
     );
   }
+
+  Widget _gliding(Widget header) => switch (glide) {
+    final glide? => Gliding(glide: glide, child: header),
+    null => header,
+  };
 }

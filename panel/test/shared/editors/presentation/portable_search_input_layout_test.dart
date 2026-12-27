@@ -148,9 +148,7 @@ void main() {
   }, variant: desktop);
 
   testWidgets("reduced motion opens and closes at once", (tester) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.reduceMotion();
     final panel = await SearchInputScenario().show(tester);
 
     await tester.tap(panel.searchInput.summaryButton);

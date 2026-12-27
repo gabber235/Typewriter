@@ -78,6 +78,8 @@ void main() {
     testWidgets("a runtime report keeps the focused name field", (
       tester,
     ) async {
+      // The indicator of a host that is reconciling turns without end.
+      tester.reduceMotion();
       final panel = await tester.pumpPanel(_gabbe);
       await panel.services.card("Paper host", "Gabbe").select();
       await panel.field("Name").focus();

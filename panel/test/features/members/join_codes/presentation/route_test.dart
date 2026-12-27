@@ -16,9 +16,7 @@ void main() {
   testWidgets("join codes show loading, not the empty state, before they "
       "arrive", (tester) async {
     // Reduced motion keeps the placeholders still, so the panel settles.
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.reduceMotion();
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       membership(joinCodes: null),

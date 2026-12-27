@@ -49,11 +49,7 @@ void main() {
       tester,
     ) async {
       // Reduced motion keeps the placeholders still, so the panel settles.
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
+      tester.reduceMotion();
       final panel = await tester.pumpPanel([
         signedIn(ada, organization: acme),
         membership(members: null),

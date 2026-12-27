@@ -8,7 +8,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// [SearchTreeRow.key]. Animations honor the platform reduced motion setting.
 ///
 /// Results that fill a gap, and gaps that take the place of dropped results,
-/// change in place without moving. A row that changes its place keeps its state,
+/// change in place without moving. In the palette the list has its new shape at
+/// once, and new rows fade in while the others glide there. A row that changes its place keeps its state,
 /// so the keyboard focus stays on the same result. Rows that come far out of
 /// sight have their full height at once, so the list can scroll to them.
 class SearchTreeAnimatedBody extends StatefulWidget {
@@ -16,9 +17,12 @@ class SearchTreeAnimatedBody extends StatefulWidget {
     required this.rows,
     required this.rowRenderers,
     required this.visibleRows,
+    this.glide,
     super.key,
   });
 
+  /// Moves the rows of all groups as one.
+  final RowGlide? glide;
   final List<SearchTreeRow> rows;
   final Map<String, SearchResultRowBuilder> rowRenderers;
   final SearchVisibleRows visibleRows;
@@ -41,13 +45,16 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
   var _layout = SearchResultLayout.palette;
 
   Duration get _insertDuration => switch (_layout) {
-    SearchResultLayout.palette => Duration.zero,
+    SearchResultLayout.palette => RowArrival.duration,
     SearchResultLayout.inline => 180.ms,
   };
   Duration get _deleteDuration => switch (_layout) {
-    SearchResultLayout.palette => Duration.zero,
+    SearchResultLayout.palette => RowDeparture.duration,
     SearchResultLayout.inline => 140.ms,
   };
+
+  /// How many rows come before each row that arrives now.
+  final _order = <String, int>{};
 
   @override
   void initState() {
@@ -80,22 +87,28 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
     _rows = fillSearchTreeGaps(previous: _rows, next: nextRows);
     final diff = diffSearchTreeRows(previous: _rows, next: nextRows);
     final nextByKey = {for (final row in nextRows) row.key: row};
+    final inPalette = _layout == SearchResultLayout.palette;
+    _order.clear();
 
     for (final removal in diff.removals) {
       final removed = _rows.removeAt(removal.index);
       // A row that only moves takes its state along to its new place.
-      final stateKey = nextByKey.containsKey(removed.key)
-          ? null
-          : _stateKeys[removed.key];
+      final moves = nextByKey.containsKey(removed.key);
+      final stateKey = moves ? null : _stateKeys[removed.key];
+      final leavesSeen =
+          !inPalette || (!moves && stateKey?.currentContext != null);
       state.removeItem(
         removal.index,
         (context, animation) => _animatedRow(
           removed,
           animation,
           stateKey: stateKey,
-          movedOn: nextByKey.containsKey(removed.key),
+          movedOn: moves,
+          leaves: true,
         ),
-        duration: _durationOf(removed, _deleteDuration),
+        duration: leavesSeen
+            ? _durationOf(removed, _deleteDuration)
+            : Duration.zero,
       );
     }
 
@@ -107,8 +120,13 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
             _stateKeys[_rows[index].key]?.currentContext != null);
     for (final insertion in diff.insertions) {
       final index = insertion.index;
-      final seen = _rows.isEmpty || inSight(index - 1) || inSight(index);
-      if (seen) animated.add(insertion.row.key);
+      final seen =
+          (_rows.isEmpty || inSight(index - 1) || inSight(index)) &&
+          !(inPalette && animated.length >= AnimatedRows.mostArrivals);
+      if (seen) {
+        _order[insertion.row.key] = animated.length;
+        animated.add(insertion.row.key);
+      }
       _rows.insert(index, insertion.row);
       state.insertItem(
         index,
@@ -148,6 +166,10 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
     return SliverAnimatedRows(
       key: _listKey,
       initialItemCount: _rows.length,
+      glide: widget.glide,
+      initialArrival: _disableAnimations || _layout == SearchResultLayout.inline
+          ? Duration.zero
+          : RowArrival.duration,
       itemBuilder: (context, index, animation) {
         final row = _rows[index];
         return _animatedRow(row, animation, stateKey: _stateKeyOf(row));
@@ -162,6 +184,7 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
     Animation<double> animation, {
     Key? stateKey,
     bool movedOn = false,
+    bool leaves = false,
   }) {
     final child = SearchTreeRowWidget(
       key: stateKey ?? ValueKey(row.key),
@@ -173,7 +196,17 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
     );
     final key = ValueKey(row.key);
     return switch (_layout) {
-      SearchResultLayout.palette => KeyedSubtree(key: key, child: child),
+      SearchResultLayout.palette when leaves => RowDeparture(
+        key: key,
+        animation: animation,
+        child: child,
+      ),
+      SearchResultLayout.palette => RowArrival(
+        key: key,
+        animation: animation,
+        order: _order[row.key] ?? _rows.indexOf(row),
+        child: child,
+      ),
       SearchResultLayout.inline => _InlineRowTransition(
         key: key,
         animation: animation,

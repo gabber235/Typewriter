@@ -3,8 +3,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Stands where something went wrong, with what broke in plain words and
 /// [action] to get out of it.
 ///
-/// [details] is what the machine says about it. Two lines of it show, and all
-/// of it can be copied for whoever fixes it.
+/// [details] is what the machine says about it. It helps whoever fixes it and
+/// nobody else, so it stands apart and can be copied. A small place shows its
+/// first lines instead of the advice.
 class ErrorScreen extends StatelessWidget {
   const ErrorScreen({
     this.title = defaultTitle,
@@ -31,21 +32,68 @@ class ErrorScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = this.details?.trim().nullIfEmpty;
-    return StandIn(
-      title: title,
-      text: text ?? details ?? _advice,
-      behind: behind,
-      actions: [
-        ?action,
-        if (details != null)
-          Button(
-            label: "Copy details",
-            icon: const Icones(MaterialSymbols.content_copy_rounded),
-            strength: ButtonStrength.plain,
-            doneLabel: "Copied",
-            onPressed: () => Clipboard.setData(ClipboardData(text: details)),
-          ),
-      ],
+    return PlaceBuilder(
+      builder: (context, place) {
+        final roomy = StandIn.isRoomy(place);
+        return StandIn(
+          title: title,
+          text: text ?? (roomy ? null : details) ?? _advice,
+          more: roomy && details != null ? _Details(details) : null,
+          behind: behind,
+          actions: [
+            ?action,
+            if (!roomy && details != null) _CopyDetails(details),
+          ],
+        );
+      },
     );
   }
+}
+
+class _Details extends StatelessWidget {
+  const _Details(this.details);
+
+  final String details;
+
+  @override
+  Widget build(BuildContext context) => Well(
+    reacts: false,
+    child: Padding(
+      padding: EdgeInsets.all(context.spacing.space2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(context.spacing.space2),
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                details,
+                style: Theme.of(context).textTheme.bodySmall!.technical
+                    .copyWith(color: context.colors.contentSecondary),
+              ),
+            ),
+          ),
+          _CopyDetails(details),
+        ],
+      ),
+    ),
+  );
+}
+
+class _CopyDetails extends StatelessWidget {
+  const _CopyDetails(this.details);
+
+  final String details;
+
+  @override
+  Widget build(BuildContext context) => Button(
+    label: "Copy details",
+    icon: const Icones(MaterialSymbols.content_copy_rounded),
+    strength: ButtonStrength.plain,
+    size: ButtonSize.small,
+    doneLabel: "Copied",
+    onPressed: () => Clipboard.setData(ClipboardData(text: details)),
+  );
 }

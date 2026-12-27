@@ -88,9 +88,7 @@ void main() {
   });
 
   testWidgets("reduced motion opens in one step", (tester) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.reduceMotion();
     final panel = await tester._showRealm();
     final rested = tester.getRect(_workspace).top;
 

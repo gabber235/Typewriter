@@ -46,9 +46,7 @@ void main() {
   });
 
   testWidgets("without motion they all change at once", (tester) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.reduceMotion();
     final ticked = ValueNotifier(false);
     addTearDown(ticked.dispose);
     await tester._showMarks(ticked, count: 3);

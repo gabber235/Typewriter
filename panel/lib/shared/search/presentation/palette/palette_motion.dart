@@ -6,32 +6,26 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// frame of the motion neither builds nor lays out the results or the
 /// workspace.
 final class PaletteFold {
-  PaletteFold(TickerProvider vsync)
+  PaletteFold(TickerProvider vsync) : this._(SteadyTickers(vsync));
+
+  PaletteFold._(TickerProvider vsync)
     : opening = AnimationController(
         vsync: vsync,
-        duration: const Duration(milliseconds: 220),
-      ),
-      _resizing = AnimationController(
-        vsync: vsync,
-        duration: const Duration(milliseconds: 165),
-        value: 1,
-      );
+        duration: const Duration(milliseconds: 360),
+        reverseDuration: const Duration(milliseconds: 260),
+      ) {
+    _room = _PaletteRoom(vsync, () => opening.isCompleted);
+  }
 
-  static const curve = Cubic(0.27, 0.12, 0.27, 1);
+  static const curve = Cubic(0.3, 0, 0.1, 1);
 
   /// From 0, folded into the app bar, to 1, fully open.
   final AnimationController opening;
-  final AnimationController _resizing;
+  late final _PaletteRoom _room;
 
-  var _from = 0.0;
-  var _to = 0.0;
+  late final Listenable motion = Listenable.merge([opening, _room]);
 
-  late final Listenable motion = Listenable.merge([opening, _resizing]);
-
-  double get height => opening.value * _extent;
-
-  double get _extent =>
-      _from + (_to - _from) * Curves.easeOut.transform(_resizing.value);
+  double get height => opening.value * _room.height;
 
   void move({required bool open, required bool animate}) {
     if (!animate) {
@@ -44,20 +38,83 @@ final class PaletteFold {
   }
 
   /// Makes room for content of [height].
-  void fit(double height, {required bool animate}) {
-    if (height == _to) return;
-    _from = _extent;
-    _to = height;
-    if (animate && opening.value > 0) {
-      _resizing.forward(from: 0);
-    } else {
-      _resizing.value = 1;
-    }
-  }
+  void fit(double height, {required bool animate}) =>
+      animate ? _room.follow(height) : _room.take(height);
 
   void dispose() {
     opening.dispose();
-    _resizing.dispose();
+    _room.dispose();
+  }
+}
+
+/// The height the content of the palette has, on its way to the height it
+/// needs.
+///
+/// It keeps its speed when that height changes on the way. Room is made at
+/// once and given back a little later, since a search often finds less for a
+/// moment and the workspace below would go up and down with every letter.
+final class _PaletteRoom extends ChangeNotifier {
+  _PaletteRoom(TickerProvider vsync, this._mayShrink) {
+    _ticker = vsync.createTicker(_step);
+  }
+
+  /// How long less has to be enough before the room shrinks.
+  static const _patience = Duration(milliseconds: 280);
+
+  /// How firmly it goes to its goal, which takes about a third of a second.
+  static const _firmness = 17.0;
+
+  final bool Function() _mayShrink;
+  late final Ticker _ticker;
+
+  double height = 0;
+  double _speed = 0;
+  double _needed = 0;
+  double _goal = 0;
+  Duration _last = Duration.zero;
+  Duration _spare = Duration.zero;
+
+  void take(double height) {
+    _ticker.stop();
+    _speed = 0;
+    this.height = _needed = _goal = height;
+    notifyListeners();
+  }
+
+  void follow(double height) {
+    if (height == _needed) return;
+    _needed = height;
+    if (_ticker.isActive) return;
+    _last = _spare = Duration.zero;
+    unawaited(_ticker.start());
+  }
+
+  void _step(Duration elapsed) {
+    final passed = elapsed - _last;
+    _last = elapsed;
+    if (_needed >= _goal) {
+      _goal = _needed;
+      _spare = Duration.zero;
+    } else if (_mayShrink()) {
+      _spare += passed;
+      if (_spare >= _patience) _goal = _needed;
+    }
+    final seconds = passed.inMicroseconds / Duration.microsecondsPerSecond;
+    final away = height - _goal;
+    final pull = _speed + _firmness * away;
+    final left = exp(-_firmness * seconds);
+    height = _goal + (away + pull * seconds) * left;
+    _speed = (_speed - _firmness * pull * seconds) * left;
+    if (_goal == _needed && (height - _goal).abs() < 0.3 && _speed.abs() < 8) {
+      return take(_goal);
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
   }
 }
 

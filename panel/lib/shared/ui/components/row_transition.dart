@@ -43,3 +43,81 @@ class RowTransition extends StatelessWidget {
     },
   );
 }
+
+/// Lets a row come and go in a list that has its new shape at once, for results
+/// that change with every letter.
+///
+/// A new row fades in where it belongs, the first ones after each other. The
+/// rows around it glide there meanwhile, see [RowGlide].
+class RowArrival extends StatelessWidget {
+  const RowArrival({
+    required this.animation,
+    required this.child,
+    this.order = 0,
+    super.key,
+  });
+
+  /// How long a row takes to come, with the wait for the ones before it.
+  static const duration = Duration(milliseconds: 380);
+
+  final Animation<double> animation;
+
+  /// How many rows come before this one.
+  final int order;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final start = min(order, AnimatedRows.mostArrivals) * 0.045;
+    final look = animation.drive(
+      CurveTween(curve: Interval(start, start + 0.45, curve: Curves.easeOut)),
+    );
+    return AnimatedBuilder(
+      animation: look,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, context.spacing.space2 * (1 - look.value)),
+        child: child,
+      ),
+      child: FadeTransition(opacity: look, child: child),
+    );
+  }
+}
+
+/// Fades a row out over what takes its place, without room of its own.
+class RowDeparture extends StatelessWidget {
+  const RowDeparture({required this.animation, required this.child, super.key});
+
+  static const duration = Duration(milliseconds: 110);
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: ExcludeFocus(
+        child: _Roomless(
+          child: FadeTransition(opacity: animation, child: child),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Roomless extends SingleChildRenderObjectWidget {
+  const _Roomless({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRoomless();
+}
+
+class _RenderRoomless extends RenderProxyBox {
+  /// A list does not paint a row without any height.
+  static const _height = 0.01;
+
+  @override
+  void performLayout() {
+    child!.layout(constraints, parentUsesSize: true);
+    size = constraints.constrain(Size(child!.size.width, _height));
+  }
+}

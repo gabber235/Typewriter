@@ -232,11 +232,20 @@ class PaletteContent extends StatelessWidget {
   final double windowHeight;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: session,
-    builder: (context, _) {
-      final choices = session.choices;
+  Widget build(BuildContext context) => HookBuilder(
+    builder: (context) {
+      useListenable(session);
       final filters = session.filters;
+      final asked = session.choices;
+      final waiting =
+          asked != null &&
+          asked.items.isEmpty &&
+          asked.waiting &&
+          session.step.listHeight > 0;
+      final overdue = useOverdue(waiting: waiting);
+      // What was there stays until there is something to choose from.
+      final held = waiting && !overdue;
+      final choices = held ? null : asked;
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -275,7 +284,11 @@ class PaletteContent extends StatelessWidget {
                       covered: choices != null || step != session.step,
                       child: UncontrolledProviderScope(
                         container: step.container,
-                        child: _PaletteResults(session: session, step: step),
+                        child: _PaletteResults(
+                          session: session,
+                          step: step,
+                          held: held,
+                        ),
                       ),
                     ),
                 ],
@@ -313,6 +326,7 @@ class PaletteContent extends StatelessWidget {
       : Padding(
           padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
           child: PaletteChoiceList(
+            key: ValueKey(choices.title),
             choices: choices,
             active: session.activeChoice,
           ),
@@ -371,7 +385,13 @@ class PaletteMessage extends StatelessWidget {
 
 /// The results of one [step], with what its last command did.
 class _PaletteResults extends ConsumerWidget {
-  const _PaletteResults({required this.session, required this.step});
+  const _PaletteResults({
+    required this.session,
+    required this.step,
+    required this.held,
+  });
+
+  final bool held;
 
   final PaletteSession session;
   final PaletteStep<dynamic> step;
@@ -390,6 +410,7 @@ class _PaletteResults extends ConsumerWidget {
           child: SearchTreeResults(
             rowRenderers: step.request.rowRenderers,
             shrinkWrap: true,
+            held: held,
             openableSections: step.request.openableSections,
             onFocusLost: session.focusQuery,
             loading: PaletteMessage(

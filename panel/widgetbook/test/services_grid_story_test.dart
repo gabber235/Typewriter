@@ -113,6 +113,7 @@ void main() {
   testWidgets("turning Realm hosting off asks which Realm to assign", (
     tester,
   ) async {
+    tester.reduceMotion();
     final host = completeTopologyScenario().topology.hosts.first;
     final panel = await tester.pumpStory(
       servicesPageUseCase,
@@ -129,6 +130,7 @@ void main() {
   testWidgets(
     "from the name field, Tab reaches the Realm hosting toggle and Space turns it off",
     (tester) async {
+      tester.reduceMotion();
       final host = completeTopologyScenario().topology.hosts.first;
       final panel = await tester.pumpStory(
         servicesPageUseCase,
@@ -153,6 +155,7 @@ void main() {
   testWidgets("turning the execution engine on asks for its target", (
     tester,
   ) async {
+    tester.reduceMotion();
     final host = completeTopologyScenario().topology.hosts.first;
     final panel = await tester.pumpStory(
       servicesPageUseCase,

@@ -64,11 +64,7 @@ void main() {
       tester,
     ) async {
       // Reduced motion keeps the shimmer still, so the panel settles.
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
+      tester.reduceMotion();
       final panel = await tester.pumpPanel(
         const [],
         at: PanelLocation.component(selector),

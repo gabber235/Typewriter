@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// Give it the real widget, filled with made up content. Its shapes then always
 /// match what takes their place, also after someone changes that widget. A light
-/// runs over all of it. The first moment shows nothing, since most things load
+/// runs over all of it, and another one stays with the pointer. The first moment shows nothing, since most things load
 /// faster than anyone can look.
 class Shimmer extends HookWidget {
   const Shimmer({
@@ -32,36 +32,47 @@ class Shimmer extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final light = useShimmer();
-    return _Bones(
-      look: _BoneLook(
-        ink: Surface.foregroundOf(context),
-        surface: Surface.colorOf(context),
-        light: light,
-        fades: fades,
-        label: "Loading $label",
-        direction: Directionality.of(context),
+    final pointer = usePointerLight();
+    return pointer.follow(
+      _Bones(
+        look: _BoneLook(
+          ink: Surface.foregroundOf(context),
+          surface: Surface.colorOf(context),
+          light: light,
+          pointer: pointer,
+          fades: fades,
+          label: "Loading $label",
+          direction: Directionality.of(context),
+        ),
+        child: _Still(child: child),
       ),
-      child: _Still(child: child),
     );
   }
 }
 
-/// The shapes of [child] without any light: what could be here, but is not.
-class Ghost extends StatelessWidget {
+/// The shapes of [child] at rest: what could be here, but is not. Only the
+/// pointer brings light.
+class Ghost extends HookWidget {
   const Ghost({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _Bones(
-    look: _BoneLook(
-      ink: Surface.foregroundOf(context),
-      surface: Surface.colorOf(context),
-      fades: true,
-      direction: Directionality.of(context),
-    ),
-    child: _Still(child: child),
-  );
+  Widget build(BuildContext context) {
+    final pointer = usePointerLight();
+    return pointer.follow(
+      _Bones(
+        look: _BoneLook(
+          ink: Surface.foregroundOf(context),
+          surface: Surface.colorOf(context),
+          pointer: pointer,
+          fades: true,
+          direction: Directionality.of(context),
+        ),
+        child: _Still(child: child),
+      ),
+    );
+  }
 }
 
 /// Keeps what is only read for its shapes from moving or taking the keyboard.
@@ -190,11 +201,12 @@ final class ShimmerLight extends ChangeNotifier {
 
 @immutable
 final class _BoneLook {
-  const _BoneLook({
+  _BoneLook({
     required this.ink,
     required this.surface,
     required this.direction,
     required this.fades,
+    required this.pointer,
     this.light,
     this.label,
   });
@@ -203,8 +215,15 @@ final class _BoneLook {
   final Color surface;
   final TextDirection direction;
   final bool fades;
+  final PointerLight pointer;
   final ShimmerLight? light;
   final String? label;
+
+  /// How strong the light at the pointer is, and how far it reaches.
+  static const _near = 0.42;
+  static const _reach = 190.0;
+
+  late final motion = Listenable.merge([light, pointer]);
 
   static const _ground = 0.045;
   static const _rest = 0.1;
@@ -219,6 +238,8 @@ final class _BoneLook {
     final end = fades
         ? min(region.bottom, bones.map((bone) => bone.shape.bottom).reduce(max))
         : region.bottom;
+    final lit = Rect.fromCircle(center: pointer.at, radius: _reach);
+    final near = pointer.strength == 0 ? null : _nearLight();
     canvas
       ..save()
       ..clipRect(region);
@@ -246,9 +267,29 @@ final class _BoneLook {
         paint.color = ink.withValues(alpha: ink.a * _rest * strength);
       }
       canvas.drawRRect(shape, paint);
+      if (near == null || !shape.outerRect.overlaps(lit)) continue;
+      canvas.drawRRect(
+        shape,
+        Paint()
+          ..shader = near
+          // The light shows even where the shapes themselves are faint.
+          ..color = ink.withValues(
+            alpha: presence * (ground ? 0.3 : 0.4 + 0.6 * strength),
+          ),
+      );
     }
     canvas.restore();
   }
+
+  ui.Shader _nearLight() => ui.Gradient.radial(
+    pointer.at,
+    _reach,
+    [
+      for (final share in const [1.0, 0.62, 0.2, 0.0])
+        ink.withValues(alpha: ink.a * _near * pointer.strength * share),
+    ],
+    const [0, 0.32, 0.68, 1],
+  );
 
   void describe(SemanticsConfiguration config) {
     final label = this.label;
@@ -266,11 +307,13 @@ final class _BoneLook {
       other.surface == surface &&
       other.direction == direction &&
       other.fades == fades &&
+      other.pointer == pointer &&
       other.light == light &&
       other.label == label;
 
   @override
-  int get hashCode => Object.hash(ink, surface, direction, fades, light, label);
+  int get hashCode =>
+      Object.hash(ink, surface, direction, fades, pointer, light, label);
 }
 
 class _Bones extends SingleChildRenderObjectWidget {
@@ -295,8 +338,8 @@ class _RenderBones extends RenderProxyBox {
   set look(_BoneLook value) {
     if (_look == value) return;
     if (attached) {
-      _look.light?.removeListener(markNeedsPaint);
-      value.light?.addListener(markNeedsPaint);
+      _look.motion.removeListener(markNeedsPaint);
+      value.motion.addListener(markNeedsPaint);
     }
     _look = value;
     markNeedsPaint();
@@ -306,12 +349,12 @@ class _RenderBones extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _look.light?.addListener(markNeedsPaint);
+    _look.motion.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    _look.light?.removeListener(markNeedsPaint);
+    _look.motion.removeListener(markNeedsPaint);
     super.detach();
   }
 
