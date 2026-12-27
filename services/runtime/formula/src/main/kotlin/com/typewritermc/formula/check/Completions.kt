@@ -319,7 +319,10 @@ private fun Checker.functionOffer(
     return Offer(name, CompletionKind.Function, result, detail)
 }
 
-/** The fields of what stands before the dot, what it gives a chain when it is an entry, and the functions that take it. */
+/**
+ * The fields of what stands before the dot, what it gives a chain when it is an entry, the variables kept for it and the
+ * functions that take it.
+ */
 private fun Checker.memberOffers(
     place: CaretPlace.Member,
     names: FormulaNames,
@@ -343,8 +346,13 @@ private fun Checker.memberOffers(
             ?.takeIf { ENGINE_NAME !in known }
             ?.let { Offer(ENGINE_NAME, CompletionKind.Value, it.type) }
     if (engine != null) known += ENGINE_NAME
+    val kept =
+        (names.scopeNames() - known).mapNotNull { name ->
+            keptFor(receiver, name).singleOrNull()?.takeIf { keysTaking(it, receiver).size == 1 }?.let { resourceOffer(name, it) }
+        }
+    known += kept.map { it.label }
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }
-    return (fields + given + listOfNotNull(engine) + functions).map { it.copy(throughNull = throughNull) }
+    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) }
 }
 
 /** The first function called [name] that takes a [receiver] before its dot. */
@@ -353,15 +361,23 @@ private fun Checker.takingOffer(
     receiver: TypeUse,
 ): Offer? =
     usable(name).firstNotNullOfOrNull { function ->
-        val slot = function.signature.context.firstOrNull() ?: return@firstNotNullOfOrNull null
-        val solved = mutableMapOf<ParameterKey, TypeUse>()
-        val takes =
-            unify(slot.type, receiver, solved) &&
-                function.typeParameters.all { parameter ->
-                    solved[parameter.key]?.let { actual -> parameter.bounds.all { meets(actual, it, solved) } } ?: true
-                }
-        if (takes) functionOffer(name, function, solved) else null
+        solvedBefore(function, receiver)?.let { functionOffer(name, function, it) }
     }
+
+/** What a [receiver] before the dot makes of the type parameters of [function], or null when it does not take one. */
+internal fun Checker.solvedBefore(
+    function: FormulaFunction,
+    receiver: TypeUse,
+): Map<ParameterKey, TypeUse>? {
+    val slot = function.signature.context.firstOrNull() ?: return null
+    val solved = mutableMapOf<ParameterKey, TypeUse>()
+    val takes =
+        unify(slot.type, receiver, solved) &&
+            function.typeParameters.all { parameter ->
+                solved[parameter.key]?.let { actual -> parameter.bounds.all { meets(actual, it, solved) } } ?: true
+            }
+    return solved.takeIf { takes }
+}
 
 /** Every field a formula reads of a value of [type], through references, by name. */
 private fun Checker.fieldsOf(type: TypeUse): Map<String, TypeUse> {

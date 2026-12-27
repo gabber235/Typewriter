@@ -59,6 +59,8 @@ data class StoredView(
     val ready: Boolean,
     val demand: StoredDemand = StoredDemand(),
     val pending: Set<StoredPlace> = emptySet(),
+    /** The last change of the realm this covers. */
+    val seen: Long = 0,
 )
 
 /** What the realm holds now, with the [outcomes] it covers that were not told before. */
@@ -309,7 +311,7 @@ private fun WireStoredBatch.items(): Map<FollowKey, FollowValue?> =
         lifetimes.forEach { put(FollowKey.Owner(it.owner), FollowValue.Lifetime(it.token)) }
     }
 
-private fun WireStoredBatch.toBatch() = StoredBatch(UUID.fromString(stream), sequence, items(), decidedThrough, outcomes)
+private fun WireStoredBatch.toBatch() = StoredBatch(UUID.fromString(stream), sequence, items(), decidedThrough, outcomes, seen)
 
 private fun WireStoredBatch.toSnapshot() =
     StoredSnapshot(
@@ -317,6 +319,7 @@ private fun WireStoredBatch.toSnapshot() =
         sequence,
         items().mapNotNull { (key, value) -> value?.let { key to it } }.toMap(),
         decidedThrough,
+        seen,
     )
 
 private fun StoredFollow<FollowKey, FollowValue>.update(): StoredUpdate = synchronized(this) { StoredUpdate(view(), takeOutcomes()) }
@@ -344,6 +347,7 @@ private fun StoredFollow<FollowKey, FollowValue>.view(): StoredView =
                 current.mapNotNullTo(linkedSetOf()) { (key, value) ->
                     if (key is FollowKey.Row && value == FollowValue.Pending) key.place else null
                 },
+            seen = coveredSeen,
         )
     }
 

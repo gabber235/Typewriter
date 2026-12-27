@@ -11,14 +11,15 @@ import skirout.editor.v1.type_catalog.ScalarKind
 
 internal val CHANGE_UNIT = ScalarKind.UNIT.use
 
+/** Writes [value] to the row of the variable [target] reads. */
 internal data class Assign(
-    val target: ResourceId,
+    val target: ResourceRead,
     val value: CheckedExpression,
     val onlyIfAbsent: Boolean,
     override val span: TextSpan,
 ) : CheckedExpression {
     override val type = CHANGE_UNIT
-    override val parts: List<CheckedExpression> get() = listOf(value)
+    override val parts: List<CheckedExpression> get() = target.parts + value
 }
 
 internal data class Guard(
@@ -43,7 +44,7 @@ class CheckedChanges internal constructor(
 fun CheckedFormula.writes(): Set<ResourceId> = buildSet { tree.collectWrites(this) }
 
 private fun CheckedExpression.collectWrites(into: MutableSet<ResourceId>) {
-    if (this is Assign) into += target
+    if (this is Assign) into += target.id
     parts.forEach { it.collectWrites(into) }
 }
 
@@ -65,9 +66,13 @@ internal fun Checker.assignment(
         report(node.target.span, "formula_not_writable", "Only a stored variable can be changed here")
         return Invalid(ERROR, node.span)
     }
+    if (target.safe) {
+        target.keys.values.forEach(::readsNull)
+        return Invalid(ERROR, node.span)
+    }
     val value = infer(node.value, target.type, scope)
     expect(value, target.type)
-    return Assign(target.id, value, node.onlyIfAbsent, node.span)
+    return Assign(target, value, node.onlyIfAbsent, node.span)
 }
 
 internal fun Checker.requirement(

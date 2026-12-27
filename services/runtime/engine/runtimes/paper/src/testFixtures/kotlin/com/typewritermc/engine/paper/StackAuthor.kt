@@ -153,6 +153,7 @@ internal class StackAuthor private constructor(
                 lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
                 call = SubmittedCall.SentWrapper(storedCodec.encode(SelectPlaytestGate(protagonist, gate, selected))),
                 run = "$storedEpoch:$nextStoredSequence",
+                seen = 0,
             )
         pendingStored = submission
         recoverStored(started)

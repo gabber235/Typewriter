@@ -95,12 +95,13 @@ val PredictedRowsTest by testSuite {
                 ),
                 mapOf("protagonist" to input(first), "recipient" to input(second)),
             )
-        val view = StoredView(emptyMap(), mapOf(first to "first-life", second to "second-life"), 0L, true)
+        val view = StoredView(emptyMap(), mapOf(first to "first-life", second to "second-life"), 0L, true, seen = 9)
         codec.probe(codec.encode(write), view, WriteRun.first(Instant.EPOCH), values).refusal shouldBe
             com.typewritermc.stored.Refused("local guard")
         val captured = codec.capture(write, view, WriteRun.first(Instant.EPOCH), values)
         val submission = StoredSubmission.serializer.fromBytes(captured.payload.toByteString())
         submission.lifetimes.associate { it.owner to it.token } shouldBe view.lifetimes
+        submission.seen shouldBe 9
     }
 
     test("a write the transport cannot carry is refused before it could hold up later writes") {

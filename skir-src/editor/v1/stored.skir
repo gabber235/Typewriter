@@ -54,6 +54,9 @@ struct StoredSubmission(84220008) {
   call: SubmittedCall = 4;
   /// What its random choices come from. It is made with the call, so every prediction and every try rolls the same.
   run: string = 5;
+  /// The last change of the realm the engine had seen when it made this. The write may also reach an owner that is not among
+  /// the lifetimes, as long as that owner was there by then.
+  seen: int64 = 6;
 }
 
 enum StoredDecision(84220009) {
@@ -88,6 +91,8 @@ struct StoredBatch(84220012) {
   lifetimes: [StoredLifetime] = 5;
   /// Every row they wrote is in this batch or an earlier one.
   outcomes: [StoredOutcome] = 6;
+  /// The last change of the realm this covers.
+  seen: int64 = 7;
 }
 
 method CommitStored(

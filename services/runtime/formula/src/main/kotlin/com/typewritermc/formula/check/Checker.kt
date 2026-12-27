@@ -152,13 +152,17 @@ internal class Checker(
     /** Whether the place this formula stands in gives it a context value called [slot]. */
     fun declares(slot: String): Boolean = context.any { it.name == slot }
 
-    /** Resource keys bind to the formula owner's declared context roles, independently of local name shadowing. */
+    /**
+     * Resource keys bind to the formula owner's declared context roles, independently of local name shadowing. The key
+     * [given] was written before the dot, so nothing has to provide it.
+     */
     fun referenceInputs(
         value: ReferencedValue,
         span: TextSpan,
+        given: String? = null,
     ) {
         trace.stored = trace.stored || value.stored
-        value.context.forEach { (name, type) ->
+        value.context.filterKeys { it != given }.forEach { (name, type) ->
             val slot = context.singleOrNull { it.name == name }
             if (slot == null || !fits(normalize(slot.type), normalize(type))) {
                 report(

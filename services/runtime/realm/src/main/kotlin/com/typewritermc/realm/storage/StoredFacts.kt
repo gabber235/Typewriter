@@ -163,6 +163,8 @@ internal class StoredView(
     val selected: String?,
     owners: Map<String, String>,
     private val proposed: Map<StoredAddress, JsonElement?> = emptyMap(),
+    /** The last change whoever made the write had seen. */
+    private val seen: Long = 0,
 ) {
     /** The publication, for work that only a published realm has. */
     val publication: String get() = checkNotNull(selected) { "No active stored publication" }
@@ -177,9 +179,14 @@ internal class StoredView(
     private val submittedOwners = owners.keys.toSet()
     private val owners = owners.toMutableMap()
 
-    /** Reads may discover owners. A queued write must never borrow a later lifetime for its targets. */
+    /**
+     * A queued write must never borrow a later lifetime for its targets. It says the lifetimes it was made for. An owner it
+     * finds only while it runs, as when a value it reads names another one by now, must have been there when it was made.
+     */
     fun requireSubmittedOwners(address: StoredAddress) {
-        require(submittedOwners.containsAll(address.owners), "Missing owner lifetime")
+        val found = address.owners - submittedOwners
+        observeOwners(found)
+        require(found.all { owner -> repository.began(owner)?.let { it <= seen } == true }, "Missing owner lifetime")
     }
 
     fun requireExistingOwners(address: StoredAddress) {

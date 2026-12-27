@@ -173,6 +173,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                         lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
                         call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "book"))),
                         run = "book",
+                        seen = 0L,
                     )
                 impostor.commit(SubmissionId(UUID.randomUUID(), 1), StoredSubmission.serializer.toBytes(request).toByteArray()) shouldBe
                     Refused(FOREIGN_ENGINE)
@@ -218,6 +219,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                                 lifetimes = listOf(StoredLifetime(owner = owner, token = fresh)),
                                 call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "late"))),
                                 run = "late",
+                                seen = 0L,
                             ),
                         ).toByteArray()
                 val id = SubmissionId(UUID.randomUUID(), 1)

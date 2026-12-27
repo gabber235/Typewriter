@@ -94,8 +94,14 @@ interface EvaluationEnvironment : EvaluationValues {
         field: String,
     ): Any?
 
-    /** What naming [resource] gives: its exported value, or a Ref to it when it exports nothing. */
-    fun exported(resource: ResourceId): Any?
+    /**
+     * What naming [resource] gives: its exported value, or a Ref to it when it exports nothing. A variable gives what is
+     * kept for [keys], and takes every other key from where the formula runs.
+     */
+    fun exported(
+        resource: ResourceId,
+        keys: Map<String, Any?> = emptyMap(),
+    ): Any?
 
     /** What this engine knows of the live value of [key]. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")

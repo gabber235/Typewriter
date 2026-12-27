@@ -96,6 +96,30 @@ val EntryInputsTest by testSuite {
         }
     }
 
+    test("a variable after the dot of an input is that of the player it holds, and keeps its name after a rename") {
+        val content =
+            chain("inputs-keyed", variables = listOf("coins")) {
+                val asked = mapOf("victim" to ProtagonistDefinition.id.use(), "amount" to intUse)
+                mapOf(
+                    "revenge" to step("revenge", inputs = asked, condition = reading("victim.coins > 5")),
+                    "count" to step("count", inputs = asked, condition = reading("amount.coins > 5")),
+                )
+            }
+        withSetup(content, catalog = inputCatalog) { entries ->
+            val revenge = entries.getValue("revenge")
+            errorCodesOn(revenge) shouldBe emptyList()
+            errorCodesOn(entries.getValue("count")) shouldBe listOf("formula_unknown_member")
+            val (input, coins) = references(revenge)
+            input shouldBe (TextSpan(0, 6) to revenge)
+            coins.first shouldBe TextSpan(7, 12)
+
+            commit(rename(checkNotNull(coins.second), "gold")).shouldBeCommitted()
+
+            displayOf(revenge) shouldBe "victim.gold > 5"
+            errorCodesOn(revenge) shouldBe emptyList()
+        }
+    }
+
     test("the nearest input takes a name, and a formula written before keeps the value it had") {
         val content =
             chain("inputs-nearest") {

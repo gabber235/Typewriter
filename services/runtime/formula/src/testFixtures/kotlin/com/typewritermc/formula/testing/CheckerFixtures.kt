@@ -366,6 +366,8 @@ data class WorldResource(
     val naming: TypeUse,
     val typeValue: TypeUse? = null,
     val id: ResourceId = ResourceId(name),
+    /** What it is kept for, when it is a variable. */
+    val keys: Map<String, TypeUse>? = null,
 )
 
 private val typeOfTypes: TypeUse = ScalarKind.TYPE.use
@@ -413,7 +415,7 @@ class CheckerWorld(
     override fun functions(name: String): List<FormulaFunction> = testFunctions[name].orEmpty()
 
     override fun reference(target: ResourceId): ReferencedValue? =
-        present.firstOrNull { it.id == target }?.naming?.let { ReferencedValue(it) }
+        present.firstOrNull { it.id == target }?.let { ReferencedValue(it.naming, it.keys.orEmpty(), stored = it.keys != null) }
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = catalogNames[name].orEmpty()
 

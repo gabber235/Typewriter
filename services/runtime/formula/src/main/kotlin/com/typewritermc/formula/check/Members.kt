@@ -23,8 +23,8 @@ import skirout.editor.v1.type_catalog.ResourceMatch
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 
-// Members on a type: a record's fields, read through any number of references, then provider functions whose first
-// context slot takes the type. A Var reads as its value wherever it sits in what a field holds.
+// Members on a type: a record's fields, read through any number of references, then the variables kept for such a value,
+// then provider functions whose first context slot takes the type. A Var reads as its value wherever it sits in what a field holds.
 
 /** How many references a field read follows before it gives up, so a reference loop cannot hang the checker. */
 private const val MAX_REFERENCE_HOPS = 64
@@ -190,6 +190,7 @@ internal fun Checker.member(
         readsNull(target)
         return Invalid(ERROR, span)
     }
+    boundKeyedRead(target, name, safe, span)?.let { return it }
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field
@@ -213,6 +214,7 @@ private fun Checker.providerMember(
 ): CheckedExpression {
     (target as? ResourceRead)?.let { entry -> outputMember(entry.id, name)?.let { return readOrCall(it, it.type.function, site) } }
     val functions = environment.functions(name.text)
+    offeredKeyedRead(target, name, functions, site.span)?.let { return it }
     if (functions.isEmpty()) {
         report(name.span, "formula_unknown_member", "${shown(recordBehind(target.type.nonNull()))} has no member `${name.text}`")
         return Invalid(ERROR, site.span)

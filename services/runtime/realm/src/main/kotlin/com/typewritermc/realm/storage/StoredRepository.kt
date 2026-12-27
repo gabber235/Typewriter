@@ -159,7 +159,8 @@ internal class StoredRepository(
         publication: String?,
         owners: Map<String, String>,
         proposed: Map<StoredAddress, JsonElement?> = emptyMap(),
-    ) = StoredView(this, publication, owners.toMap(), proposed.toMap())
+        seen: Long = 0,
+    ) = StoredView(this, publication, owners.toMap(), proposed.toMap(), seen)
 
     fun publication(
         id: String,
@@ -245,6 +246,9 @@ internal class StoredRepository(
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
 
     fun providerToken(id: String): String? = database.inPreviewTransaction { it.record("stored_provider", id).string("token") }
+
+    /** The change that began the current lifetime of [owner], or null when it has none. */
+    fun began(owner: String): Long? = database.inPreviewTransaction { it.record("stored_owner", owner).long("since") }
 
     fun lifetime(owner: String): String? = database.inPreviewTransaction { it.record("stored_owner", owner).string("lifetime") }
 

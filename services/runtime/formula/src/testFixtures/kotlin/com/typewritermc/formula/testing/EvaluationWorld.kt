@@ -65,6 +65,8 @@ data class EvaluationResource(
     val fields: Map<String, Any?> = emptyMap(),
     val typeValue: TypeUse? = null,
     val id: ResourceId = ResourceId(name),
+    /** What it is kept for, when it is a variable. */
+    val keys: Map<String, TypeUse> = emptyMap(),
 )
 
 /** The stored, not yet evaluated item [item] of the list in [field] on the resource [resource]. */
@@ -254,11 +256,7 @@ class EvaluationWorld(
             override fun functions(name: String): List<FormulaFunction> = evaluationFunctions[name].orEmpty()
 
             override fun reference(target: ResourceId): ReferencedValue? =
-                resources
-                    .firstOrNull {
-                        it.id == target
-                    }?.naming
-                    ?.let { ReferencedValue(it) }
+                resources.firstOrNull { it.id == target }?.let { ReferencedValue(it.naming, it.keys) }
 
             override fun catalogTypeNamed(name: String): List<CatalogType> = evaluationTypeNames[name].orEmpty()
 
@@ -291,7 +289,10 @@ class EvaluationWorld(
                 field: String,
             ): Any? = resource(resource).fields.getValue(field)
 
-            override fun exported(resource: ResourceId): Any? = resource(resource).value
+            override fun exported(
+                resource: ResourceId,
+                keys: Map<String, Any?>,
+            ): Any? = resource(resource).value
 
             override fun typeName(id: TypeDefinitionId): String? =
                 if (id == prizeDefinition) "Prize" else typeNames.entries.firstOrNull { it.value == id }?.key

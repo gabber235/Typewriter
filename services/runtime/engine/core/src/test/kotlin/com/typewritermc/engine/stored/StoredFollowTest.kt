@@ -28,11 +28,12 @@ val StoredFollowTest by testSuite {
         val stream = UUID.randomUUID()
         val follow = StoredFollow<String, Int>()
         val request = follow.begin(setOf("coins"))
-        val batch = StoredBatch(stream, 2, mapOf("coins" to 12), 1)
+        val batch = StoredBatch(stream, 2, mapOf("coins" to 12), 1, seen = 8)
         follow.push(batch, 0) shouldBe BatchAcceptance.Buffered
-        follow.install(request, StoredSnapshot(stream, 1, mapOf("coins" to 10), 0), 0) shouldBe true
+        follow.install(request, StoredSnapshot(stream, 1, mapOf("coins" to 10), 0, seen = 7), 0) shouldBe true
         follow.values shouldBe mapOf("coins" to 12)
         follow.coveredThrough shouldBe 1
+        follow.coveredSeen shouldBe 8
         follow.push(batch, 1) shouldBe BatchAcceptance.Duplicate
     }
 

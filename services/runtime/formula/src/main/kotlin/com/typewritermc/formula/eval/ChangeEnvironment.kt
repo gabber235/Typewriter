@@ -2,7 +2,6 @@ package com.typewritermc.formula.eval
 
 import com.typewritermc.discovery.ReportedAnswer
 import com.typewritermc.discovery.ReportedKey
-import com.typewritermc.formula.check.Assign
 import com.typewritermc.formula.check.CheckedChanges
 import com.typewritermc.identity.Engine
 import com.typewritermc.stored.GuardedTransaction
@@ -20,10 +19,21 @@ class VariableBinding(
     val default: () -> Any?,
 )
 
+/**
+ * Finds the row of a variable while changes run: of the keys written before its dot, and of where the changes run for every
+ * other key. Null for a resource changes cannot write.
+ */
+fun interface VariableRows {
+    fun row(
+        variable: ResourceId,
+        keys: Map<String, Any?>,
+    ): VariableBinding?
+}
+
 /** The transaction owns mutations; every read uses the environment refreshed after the previous assignment. */
 internal class ChangeEnvironment(
     private val transaction: GuardedTransaction,
-    private val variables: Map<ResourceId, VariableBinding>,
+    private val variables: VariableRows,
     private val base: () -> EvaluationEnvironment,
     private val changed: () -> Unit,
 ) : EvaluationEnvironment {
@@ -65,18 +75,23 @@ internal class ChangeEnvironment(
 
     override fun fail(message: String): Nothing = base().fail(message)
 
-    override fun exported(resource: ResourceId): Any? {
-        val variable = variables[resource] ?: return base().exported(resource)
+    override fun exported(
+        resource: ResourceId,
+        keys: Map<String, Any?>,
+    ): Any? {
+        val variable = variables.row(resource, keys) ?: return base().exported(resource, keys)
         return transaction.read(variable.address)?.let(variable.toFormula) ?: variable.default()
     }
 
     fun assign(
-        node: Assign,
+        target: ResourceId,
+        keys: Map<String, Any?>,
+        onlyIfAbsent: Boolean,
         value: () -> Any?,
     ) {
-        val variable = variables.getValue(node.target)
+        val variable = checkNotNull(variables.row(target, keys)) { "The checker allows a change only of a variable." }
         val address = variable.address
-        if (node.onlyIfAbsent && transaction.read(address) != null) return
+        if (onlyIfAbsent && transaction.read(address) != null) return
         val next = value()
         if (next == null) transaction.clear(address) else transaction.set(address, variable.toNative(next))
         changed()
@@ -92,7 +107,7 @@ internal class ChangeEnvironment(
 
 fun CheckedChanges.applyChanges(
     transaction: GuardedTransaction,
-    variables: Map<ResourceId, VariableBinding>,
+    variables: VariableRows,
     base: () -> EvaluationEnvironment,
     locals: Map<String, Any?>,
     at: ValueLocation,

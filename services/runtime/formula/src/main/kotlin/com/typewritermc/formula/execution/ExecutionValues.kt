@@ -25,6 +25,7 @@ import com.typewritermc.formula.check.isDeclared
 import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.VariableBinding
+import com.typewritermc.formula.eval.VariableRows
 import com.typewritermc.formula.eval.applyChanges
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
@@ -452,18 +453,19 @@ class ExecutionValues(
         val view = within(tx)
         GraphWork.counted(record = {}) { work ->
             var snapshot = view.environment(view.graph.pin(work), locals)
-            val targets =
-                site.formula.references.mapNotNull { it.target }.distinct().filter { writable(it.toSkir()) }.associateWith { id ->
+            val rows =
+                VariableRows { id, keys ->
+                    if (!writable(id.toSkir())) return@VariableRows null
                     val at = checkNotNull(export(id.toSkir()))
-                    val place = variablePlace(id, at.path, locals, environment)
+                    val place = variablePlace(id, at.path, locals + keys, environment)
                     val codec = binding(checkNotNull(reads.read(NamedAs(id.toSkir()))))
                     VariableBinding(
                         Settable(place) { place.keys },
                         toFormula = { codec.toValueAny(it, snapshot) },
                         toNative = { requireNotNull(codec.fromValueAny(snapshot.force(it), snapshot)) },
-                    ) { snapshot.exported(id) }
+                    ) { snapshot.exported(id, keys) }
                 }
-            checked.applyChanges(tx, targets, { snapshot }, locals, site.at) {
+            checked.applyChanges(tx, rows, { snapshot }, locals, site.at) {
                 snapshot = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
             }
         }

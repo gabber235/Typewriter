@@ -65,7 +65,16 @@ internal fun StoredCodec.capture(
     val lifetimes = owners.map { owner -> StoredLifetime(owner = owner, token = view.lifetimes.getValue(owner)) }
 
     fun payload(submitted: SubmittedCall): ByteArray {
-        val submission = StoredSubmission(engine = "", epoch = "", sequence = 0, lifetimes = lifetimes, call = submitted, run = run.id)
+        val submission =
+            StoredSubmission(
+                engine = "",
+                epoch = "",
+                sequence = 0,
+                lifetimes = lifetimes,
+                call = submitted,
+                run = run.id,
+                seen = view.seen,
+            )
         return StoredSubmission.serializer.toBytes(submission).toByteArray()
     }
     val sent = payload(SubmittedCall.SentWrapper(call))
