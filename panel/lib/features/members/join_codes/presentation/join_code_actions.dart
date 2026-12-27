@@ -1,17 +1,21 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Actions shown while one or more visible codes are selected.
-/// Confirmation and submission remain in the route callback so this
+/// Submission remains in the route callback so this
 /// control can stay independent of the live projection.
 class BulkJoinCodeActions extends StatelessWidget {
   const BulkJoinCodeActions({
     required this.selectedCount,
+    required this.revoking,
     required this.onRevoke,
     required this.onClearSelection,
     super.key,
   });
 
   final int selectedCount;
+
+  /// Presses the button that revokes them, for the rows they are in.
+  final ButtonController revoking;
   final Future<void> Function() onRevoke;
   final VoidCallback onClearSelection;
 
@@ -23,7 +27,7 @@ class BulkJoinCodeActions extends StatelessWidget {
           command: ItemCommands.delete,
           label: "Revoke join codes",
           priority: 2,
-          onInvoke: (_) => onRevoke(),
+          onInvoke: (_) => revoking.press(),
         ),
         ActionShortcut(
           command: NavigationCommands.dismiss,
@@ -44,6 +48,12 @@ class BulkJoinCodeActions extends StatelessWidget {
             label: "Revoke All",
             icon: const Icon(Icons.link_off),
             color: context.colors.danger,
+            hold: selectedCount == 1
+                ? joinCodeRevocation
+                : ButtonHold.heavy(
+                    "Nobody can join with these $selectedCount codes anymore.",
+                  ),
+            controller: revoking,
             onPressed: onRevoke,
           ),
         ],

@@ -51,14 +51,7 @@ void main() {
     expect(panel.shows(name), isTrue);
 
     final requests = find.text("Decline").evaluate().length;
-    await tester.tap(find.text("Decline").first);
-    await tester.runStory();
-    final dialog = find.semantics
-        .byPredicate((node) => node.spoken.contains("request?"))
-        .evaluate()
-        .last
-        .route!;
-    await tester.tapAt(dialog.button("Decline").screenRect.center);
+    await tester.hold(find.text("Decline").first);
 
     await tester.eventually(
       () => expect(find.text("Decline"), findsNWidgets(requests - 1)),

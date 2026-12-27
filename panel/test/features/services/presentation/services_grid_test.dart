@@ -280,10 +280,37 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed(
-      "Unlink",
-      question: "Unlink Discord Bridge?",
+    await panel.inspector.holdOperation("Unlink");
+
+    await panel.eventually(
+      () => expect(
+        panel.services.cards,
+        isNot(contains(startsWith("Discord service"))),
+      ),
     );
+  });
+
+  testWidgets("holding the unlink keys removes the selected service", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+    panel.world.nats.registerHandler(
+      _unbindSubject,
+      (_) => skir.UnbindServiceResponse.serializer.toBytes(
+        skir.UnbindServiceResponse.createSuccess(),
+      ),
+    );
+    await panel.services.card("Discord service", "Discord Bridge").select();
+
+    final primary = isApple
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(primary);
+    await tester.holdKey(LogicalKeyboardKey.backspace);
+    await tester.sendKeyUpEvent(primary);
 
     await panel.eventually(
       () => expect(
@@ -308,10 +335,7 @@ void main() {
     );
     await panel.services.card("Discord service", "Discord Bridge").select();
 
-    await panel.inspector.runConfirmed(
-      "Unlink",
-      question: "Unlink Discord Bridge?",
-    );
+    await panel.inspector.holdOperation("Unlink");
 
     expect(panel.shows("Could not unlink Discord Bridge"), isTrue);
     expect(panel.shows("404: Service not found"), isTrue);

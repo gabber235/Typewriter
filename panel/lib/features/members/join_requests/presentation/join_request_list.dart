@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// The input list is the provider's read model. This widget owns only selected
 /// identifiers and list animation. It keeps selection intersected with visible
-/// requests, confirms bulk decline, and executes prepared repository commands
+/// requests and executes prepared repository commands
 /// through shared local work.
 class JoinRequestsList extends HookConsumerWidget {
   const JoinRequestsList({required this.requests, super.key});
@@ -17,16 +17,15 @@ class JoinRequestsList extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedIds = useState<Set<skir.RecordId>>({});
     final theme = Theme.of(context);
-    final isDecliningSelection = useRef(false);
+    final declining = useButtonController();
 
-    /// Confirms and declines the currently selected visible requests.
+    /// Declines the currently selected visible requests.
     ///
     /// Decline is intentionally issued one request at a time because the wire
     /// contract exposes a single request operation. A failed or uncertain
     /// submission stops the loop. Pending removal visibility belongs to the
     /// shared activity projection, rather than mutating the observed list.
     Future<void> declineSelection() async {
-      if (isDecliningSelection.value) return;
       final requestIds = requests.map((request) => request.requestId).toSet();
       final idsToDecline = selectedIds.value.intersection(requestIds);
       if (idsToDecline.isEmpty) {
@@ -34,27 +33,13 @@ class JoinRequestsList extends HookConsumerWidget {
         return;
       }
 
-      isDecliningSelection.value = true;
-      try {
-        await showConfirmationDialogue(
-          context: context,
-          title: "Decline ${idsToDecline.length} request(s)?",
-          content: "Are you sure you want to decline these join requests?",
-          confirmText: "Decline All",
-          confirmIcon: Fa6Solid.xmark,
-          onConfirm: () async {
-            for (final id in idsToDecline) {
-              await ref.executeMembership(
-                ref.membershipCommands.decline(id),
-                (response) => response.requireAccepted(),
-              );
-            }
-            selectedIds.value = {};
-          },
+      for (final id in idsToDecline) {
+        await ref.executeMembership(
+          ref.membershipCommands.decline(id),
+          (response) => response.requireAccepted(),
         );
-      } finally {
-        isDecliningSelection.value = false;
       }
+      selectedIds.value = {};
     }
 
     useEffect(() {
@@ -73,7 +58,7 @@ class JoinRequestsList extends HookConsumerWidget {
         context,
         item,
         selectedIds,
-        declineSelection,
+        declining.press,
         animation,
         deleting: true,
       ),
@@ -152,6 +137,7 @@ class JoinRequestsList extends HookConsumerWidget {
                       selectedCount: selectedIds.value.length,
                       selectedIds: selectedIds.value,
                       onClearSelection: () => selectedIds.value = {},
+                      declining: declining,
                       onDecline: declineSelection,
                     )
                   else
@@ -160,6 +146,7 @@ class JoinRequestsList extends HookConsumerWidget {
                         selectedCount: selectedIds.value.length,
                         selectedIds: selectedIds.value,
                         onClearSelection: () => selectedIds.value = {},
+                        declining: declining,
                         onDecline: declineSelection,
                       ),
                     ),
@@ -176,7 +163,7 @@ class JoinRequestsList extends HookConsumerWidget {
                 context,
                 request,
                 selectedIds,
-                declineSelection,
+                declining.press,
                 animation,
               );
             },
@@ -190,7 +177,7 @@ class JoinRequestsList extends HookConsumerWidget {
     BuildContext context,
     skir.OrganizationJoinRequest request,
     ValueNotifier<Set<skir.RecordId>> selectedIds,
-    Future<void> Function() onDeclineSelection,
+    VoidCallback onDeclineSelection,
     Animation<double> animation, {
     bool deleting = false,
   }) {

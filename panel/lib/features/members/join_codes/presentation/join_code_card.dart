@@ -25,12 +25,13 @@ class JoinCodeCard extends HookConsumerWidget {
   final VoidCallback onSelectAll;
   final VoidCallback onClearSelection;
   final bool hasSelection;
-  final Future<void> Function() onRevokeSelection;
+  final VoidCallback onRevokeSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final expansibleController = useExpansibleController();
+    final revoking = useButtonController();
     final fullUrl = joinCodeUrl(code.code);
 
     useListenable(expansibleController);
@@ -94,7 +95,7 @@ class JoinCodeCard extends HookConsumerWidget {
                 priority: 1,
                 onInvoke: (_) => hasSelection && isSelected
                     ? onRevokeSelection()
-                    : _confirmRevokeCode(context, ref),
+                    : revoking.pressIn(expansibleController),
               ),
             ],
             child: InkWell(
@@ -197,7 +198,15 @@ class JoinCodeCard extends HookConsumerWidget {
                         label: "Revoke",
                         icon: const Icon(Icons.link_off),
                         color: context.colors.danger,
-                        onPressed: () => _confirmRevokeCode(context, ref),
+                        hold: joinCodeRevocation,
+                        controller: revoking,
+                        onPressed: () {
+                          onSelectionChanged(false);
+                          return ref.executeMembership(
+                            ref.membershipCommands.revoke(code.code),
+                            (response) => response.requireAccepted(),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -212,22 +221,5 @@ class JoinCodeCard extends HookConsumerWidget {
 
   void _copyToClipboard(BuildContext context, String text) {
     Clipboard.setData(ClipboardData(text: text));
-  }
-
-  Future<void> _confirmRevokeCode(BuildContext context, WidgetRef ref) async {
-    await showConfirmationDialogue(
-      context: context,
-      title: "Revoke this join code?",
-      content: "Are you sure you want to revoke this join code? It will no longer work for new members.",
-      confirmText: "Revoke",
-      confirmIcon: Fa6Solid.link_slash,
-      onConfirm: () async {
-        onSelectionChanged(false);
-        await ref.executeMembership(
-          ref.membershipCommands.revoke(code.code),
-          (response) => response.requireAccepted(),
-        );
-      },
-    );
   }
 }

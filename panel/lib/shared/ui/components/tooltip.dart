@@ -59,7 +59,7 @@ class Tooltip extends HookConsumerWidget {
         ),
         size: at.tooltipSize,
         window: at.overlaySize,
-        below: look.below ?? false,
+        side: look.below ?? false ? CardSide.below : CardSide.above,
       ),
       tooltipBuilder: (context, arrival) => ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: CardPlace.widest),

@@ -177,23 +177,10 @@ class _JoinOrganization extends HookConsumerWidget {
     required WidgetRef ref,
     required skir.UserJoinRequest request,
   }) async {
-    final confirmed = await showConfirmationDialogue(
-      context: context,
-      title: "Cancel join request?",
-      content:
-          "Are you sure you want to cancel your request to join ${request.organizationName.formatted}?",
-      confirmText: "Cancel Request",
-      confirmIcon: Fa6Solid.xmark,
-      onConfirm: () async {
-        await ref
-            .read(userJoinRequestsProvider.notifier)
-            .cancelRequest(request.requestId);
-      },
-    );
-
-    if (!confirmed || !context.mounted) {
-      return;
-    }
+    await ref
+        .read(userJoinRequestsProvider.notifier)
+        .cancelRequest(request.requestId);
+    if (!context.mounted) return;
     showSuccessSnackBar(context, "Join request canceled.");
   }
 }
@@ -202,7 +189,7 @@ class _JoinOrganization extends HookConsumerWidget {
 ///
 /// The countdown only triggers local cleanup when expiry is reached. It does not
 /// imply that the server request was cancelled.
-class _PendingJoinRequestTile extends StatelessWidget {
+class _PendingJoinRequestTile extends HookWidget {
   const _PendingJoinRequestTile({
     required this.request,
     required this.onCancel,
@@ -210,12 +197,13 @@ class _PendingJoinRequestTile extends StatelessWidget {
   });
 
   final skir.UserJoinRequest request;
-  final VoidCallback onCancel;
+  final Future<void> Function() onCancel;
   final VoidCallback onExpire;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cancelling = useButtonController();
 
     return Material(
       color: Colors.transparent,
@@ -226,9 +214,9 @@ class _PendingJoinRequestTile extends StatelessWidget {
         shortcuts: [
           ActionShortcut(
             command: ItemCommands.delete,
-            label: "Revoke request",
+            label: "Cancel request",
             priority: 2,
-            onInvoke: (_) => onCancel(),
+            onInvoke: (_) => cancelling.press(),
           ),
         ],
         child: ManagedFocusHighlight(
@@ -254,6 +242,11 @@ class _PendingJoinRequestTile extends StatelessWidget {
                   label: "Cancel request",
                   icon: const Icon(Icons.close),
                   color: context.colors.danger,
+                  command: ItemCommands.delete,
+                  hold: ButtonHold.light(
+                    "You can ask ${request.organizationName.formatted} again.",
+                  ),
+                  controller: cancelling,
                   onPressed: onCancel,
                 ),
               ],

@@ -12,6 +12,8 @@ void main() {
     testWidgets("${key.keyLabel} in the bulk join request actions invokes "
         "$invoked", (tester) async {
       final calls = <String>[];
+      final declining = ButtonController();
+      addTearDown(declining.dispose);
       final panel = await tester.pumpPanel(
         [signedIn(ada, organization: acme), membership()],
         at: PanelLocation.component(
@@ -19,20 +21,21 @@ void main() {
             selectedCount: 1,
             selectedIds: {skir.recordId("request_to_join:request")},
             onClearSelection: () => calls.add("clear"),
+            declining: declining,
             onDecline: () async => calls.add("decline"),
           ),
         ),
       );
       await panel.press(LogicalKeyboardKey.tab);
 
-      await panel.press(key);
+      await tester.holdKey(key);
 
       expect(calls, [invoked]);
     });
   }
 
   testWidgets("Delete on a selected join request declines the whole "
-      "selection without asking", (tester) async {
+      "selection", (tester) async {
     var bulkDeclines = 0;
     final request = skir.OrganizationJoinRequest(
       requestId: skir.recordId("request_to_join:selected"),
@@ -65,6 +68,5 @@ void main() {
     await panel.press(LogicalKeyboardKey.delete);
 
     expect(bulkDeclines, 1);
-    expect(panel.dialog.showing("Decline Selected's request?"), isFalse);
   });
 }

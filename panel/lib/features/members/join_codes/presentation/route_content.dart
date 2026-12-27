@@ -19,7 +19,7 @@ class JoinCodesTab extends HookConsumerWidget {
     final joinCodeOptions = useState(const JoinCodeOptions());
     final liveCodes = useRef<List<skir.JoinCode>>([]);
 
-    final isRevokingSelection = useRef(false);
+    final revoking = useButtonController();
 
     // The card reveals the code it generated until the code leaves the
     // authoritative list, by revocation or by its single use; a new key then
@@ -47,7 +47,6 @@ class JoinCodesTab extends HookConsumerWidget {
     }, [liveCodes.value, selectedCodes.value]);
 
     Future<void> revokeSelection() async {
-      if (isRevokingSelection.value) return;
       final codeIds = liveCodes.value.map((code) => code.code).toSet();
       final codesToRevoke = selectedCodes.value.intersection(codeIds);
       if (codesToRevoke.isEmpty) {
@@ -55,27 +54,13 @@ class JoinCodesTab extends HookConsumerWidget {
         return;
       }
 
-      isRevokingSelection.value = true;
-      try {
-        await showConfirmationDialogue(
-          context: context,
-          title: "Revoke ${codesToRevoke.length} join code(s)?",
-          content: "Are you sure you want to revoke these join codes? They will no longer work.",
-          confirmText: "Revoke All",
-          confirmIcon: Fa6Solid.link_slash,
-          onConfirm: () async {
-            for (final code in codesToRevoke) {
-              await ref.executeMembership(
-                ref.membershipCommands.revoke(code),
-                (response) => response.requireAccepted(),
-              );
-            }
-            selectedCodes.value = {};
-          },
+      for (final code in codesToRevoke) {
+        await ref.executeMembership(
+          ref.membershipCommands.revoke(code),
+          (response) => response.requireAccepted(),
         );
-      } finally {
-        isRevokingSelection.value = false;
       }
+      selectedCodes.value = {};
     }
 
     return SliverMainAxisGroup(
@@ -148,6 +133,7 @@ class JoinCodesTab extends HookConsumerWidget {
                         ? const SizedBox.shrink()
                         : BulkJoinCodeActions(
                             selectedCount: selectedCodes.value.length,
+                            revoking: revoking,
                             onRevoke: revokeSelection,
                             onClearSelection: () => selectedCodes.value = {},
                           ),
@@ -166,12 +152,12 @@ class JoinCodesTab extends HookConsumerWidget {
                   ? JoinCodesTable(
                       codes: codes,
                       selectedCodes: selectedCodes,
-                      onRevokeSelection: revokeSelection,
+                      onRevokeSelection: revoking.press,
                     )
                   : JoinCodesCardList(
                       codes: codes,
                       selectedCodes: selectedCodes,
-                      onRevokeSelection: revokeSelection,
+                      onRevokeSelection: revoking.press,
                     ),
             );
           },

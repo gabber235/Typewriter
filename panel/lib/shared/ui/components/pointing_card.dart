@@ -72,45 +72,89 @@ const cardGoes = Duration(milliseconds: 90);
 /// comes sooner would flash as the pointer passes.
 const cardAfter = Duration(milliseconds: 350);
 
-/// Where a [PointingCard] lies beside its target: above it, or below without
-/// room there, and always inside the window.
+/// Where a [PointingCard] should lie, when there is room.
+enum CardSide {
+  above,
+  below,
+
+  /// To the right, or to the left. For a target among others above and below
+  /// it, which the card may not cover.
+  aside,
+}
+
+/// Where a [PointingCard] lies beside its target. It goes to the other side
+/// without room where it should be, and is always inside the window.
 final class CardPlace {
   static const _gap = 12.0;
   static const _edge = 12.0;
   static const widest = 340.0;
 
   Size _size = Size.zero;
+
+  /// How far along its edge the card points, and where it lies.
   double _arrow = 0;
-  bool _above = true;
+  AxisDirection _to = AxisDirection.up;
 
   /// The point of the card nearest to its target.
-  Alignment get anchor => Alignment(
-    _size.width == 0 ? 0 : _arrow / _size.width * 2 - 1,
-    _above ? 1 : -1,
-  );
+  Alignment get anchor {
+    double along(double length) => length == 0 ? 0 : _arrow / length * 2 - 1;
+    return switch (_to) {
+      AxisDirection.up => Alignment(along(_size.width), 1),
+      AxisDirection.down => Alignment(along(_size.width), -1),
+      AxisDirection.right => Alignment(-1, along(_size.height)),
+      AxisDirection.left => Alignment(1, along(_size.height)),
+    };
+  }
+
+  /// Where the tip is, on the edge of a card of [size].
+  Offset _tip(Size size) => switch (_to) {
+    AxisDirection.up => Offset(_arrow, size.height - 1),
+    AxisDirection.down => Offset(_arrow, 1),
+    AxisDirection.right => Offset(1, _arrow),
+    AxisDirection.left => Offset(size.width - 1, _arrow),
+  };
 
   /// Places a card of [size] in a window of [window] and returns its corner.
   Offset beside(
     Rect target, {
     required Size size,
     required Size window,
-    bool below = false,
+    CardSide side = CardSide.above,
   }) {
-    final need = size.height + _gap + _edge;
-    final roomAbove = target.top >= need;
-    final roomBelow = window.height - target.bottom >= need;
-    _above = below ? !roomBelow && roomAbove : roomAbove || !roomBelow;
+    final tall = size.height + _gap + _edge;
+    final wide = size.width + _gap + _edge;
+    final roomAbove = target.top >= tall;
+    final roomBelow = window.height - target.bottom >= tall;
     _size = size;
-    final left = clampDouble(
-      target.center.dx - size.width / 2,
-      _edge,
-      max(_edge, window.width - size.width - _edge),
-    );
-    _arrow = clampDouble(target.center.dx - left, 18, max(18, size.width - 18));
-    return Offset(
-      left,
-      _above ? target.top - _gap - size.height : target.bottom + _gap,
-    );
+    _to = switch (side) {
+      CardSide.aside when window.width - target.right >= wide =>
+        AxisDirection.right,
+      CardSide.aside when target.left >= wide => AxisDirection.left,
+      CardSide.below when roomBelow || !roomAbove => AxisDirection.down,
+      CardSide.below => AxisDirection.up,
+      _ when roomAbove || !roomBelow => AxisDirection.up,
+      _ => AxisDirection.down,
+    };
+
+    /// Centers the card on the target along one edge, and points at it.
+    double slide(double center, double length, double room) {
+      final start = clampDouble(
+        center - length / 2,
+        _edge,
+        max(_edge, room - length - _edge),
+      );
+      _arrow = clampDouble(center - start, 18, max(18, length - 18));
+      return start;
+    }
+
+    double across() => slide(target.center.dx, size.width, window.width);
+    double down() => slide(target.center.dy, size.height, window.height);
+    return switch (_to) {
+      AxisDirection.up => Offset(across(), target.top - _gap - size.height),
+      AxisDirection.down => Offset(across(), target.bottom + _gap),
+      AxisDirection.right => Offset(target.right + _gap, down()),
+      AxisDirection.left => Offset(target.left - _gap - size.width, down()),
+    };
   }
 }
 
@@ -120,12 +164,14 @@ class PointingCardLayer extends HookWidget {
     required this.layout,
     required this.arrival,
     required this.child,
+    this.side = CardSide.above,
     super.key,
   });
 
   /// Where the child is, as its [OverlayPortal] tells.
   final OverlayChildLayoutInfo layout;
   final Animation<double> arrival;
+  final CardSide side;
   final Widget child;
 
   @override
@@ -138,6 +184,7 @@ class PointingCardLayer extends HookWidget {
           layout.childPaintTransform,
           Offset.zero & layout.childSize,
         ),
+        side,
       ),
       child: PointingCard(place: place, arrival: arrival, child: child),
     );
@@ -150,6 +197,7 @@ class PointingPortal extends HookWidget {
     required this.shown,
     required this.card,
     required this.child,
+    this.side = CardSide.above,
     super.key,
   });
 
@@ -165,6 +213,7 @@ class PointingPortal extends HookWidget {
       : cardAfter;
 
   final bool shown;
+  final CardSide side;
   final Widget card;
   final Widget child;
 
@@ -212,6 +261,7 @@ class PointingPortal extends HookWidget {
           child: PointingCardLayer(
             layout: layout,
             arrival: arrival,
+            side: side,
             child: card,
           ),
         ),
@@ -222,10 +272,11 @@ class PointingPortal extends HookWidget {
 }
 
 final class _Beside extends SingleChildLayoutDelegate {
-  const _Beside(this.place, this.target);
+  const _Beside(this.place, this.target, this.side);
 
   final CardPlace place;
   final Rect target;
+  final CardSide side;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -238,11 +289,11 @@ final class _Beside extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) =>
-      place.beside(target, size: childSize, window: size);
+      place.beside(target, size: childSize, window: size, side: side);
 
   @override
   bool shouldRelayout(_Beside old) =>
-      old.target != target || old.place != place;
+      old.target != target || old.side != side || old.place != place;
 }
 
 final class _CardPainter extends CustomPainter {
@@ -273,13 +324,9 @@ final class _CardPainter extends CustomPainter {
           const Radius.circular(2.5),
         ),
       );
+    final at = place._tip(size);
     final turn = Matrix4.identity()
-      ..translateByDouble(
-        place._arrow,
-        place._above ? size.height - 1 : 1,
-        0,
-        1,
-      )
+      ..translateByDouble(at.dx, at.dy, 0, 1)
       ..rotateZ(pi / 4);
     final shape = Path.combine(
       PathOperation.union,

@@ -688,6 +688,29 @@ ButtonController useButtonController() {
   return controller;
 }
 
+/// The controller of the button in each row, for rows built by a list.
+ButtonController Function(Object row) useButtonControllers() {
+  final controllers = useMemoized(() => <Object, ButtonController>{});
+  useEffect(
+    () => () {
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
+    },
+    const [],
+  );
+  return (row) => controllers.putIfAbsent(row, ButtonController.new);
+}
+
+/// Presses a button inside something that unfolds, which has to be open first.
+extension PressInside on ButtonController {
+  void pressIn(ExpansibleController fold) {
+    if (fold.isExpanded) return press();
+    fold.expand();
+    WidgetsBinding.instance.addPostFrameCallback((_) => press());
+  }
+}
+
 /// Whether another route, such as a dialog, lies over the page of [context].
 /// Pages nest, so a dialog may lie over any page around it.
 bool _isCovered(BuildContext context) {

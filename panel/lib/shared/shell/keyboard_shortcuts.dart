@@ -56,14 +56,10 @@ class KeyboardShortcutsDialog extends ConsumerWidget {
               label: "Reset all keys",
               icon: const Icon(Icons.restart_alt_rounded),
               strength: ButtonStrength.plain,
-              onPressed: () => showConfirmationDialogue(
-                context: context,
-                title: "Reset all keys?",
-                content: "Every shortcut gets its default keys again.",
-                confirmText: "Reset",
-                confirmIcon: Fa6Solid.arrow_rotate_left,
-                onConfirm: ref.read(customKeysProvider.notifier).resetAll,
+              hold: const ButtonHold.light(
+                "Every shortcut gets its default keys again.",
               ),
+              onPressed: ref.read(customKeysProvider.notifier).resetAll,
             ),
         ],
         content: SizedBox(

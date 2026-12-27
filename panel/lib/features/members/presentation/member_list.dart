@@ -5,7 +5,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Coordinates the live member projection with shared selection state.
 ///
 /// Selection is local UI state and is intersected with the last rendered member
-/// ids. Bulk removal captures that intersection before confirmation and submits
+/// ids. Bulk removal captures that intersection and submits
 /// each repository command through shared local work. Failures leave later
 /// members eligible for removal; successful ids are cleared from selection.
 /// This widget also chooses the table or tablet list and projection error UI.
@@ -18,7 +18,7 @@ class MembersTab extends HookConsumerWidget {
     final membersAsync = ref.watch(organizationMembersProvider);
     final selectedIds = useState<Set<skir.RecordId>>({});
     final liveMembers = useRef<List<skir.OrganizationMember>>([]);
-    final isRemovingSelection = useRef(false);
+    final removing = useButtonController();
 
     useEffect(() {
       final memberIds = liveMembers.value
@@ -31,7 +31,6 @@ class MembersTab extends HookConsumerWidget {
     }, [liveMembers.value, selectedIds.value]);
 
     Future<void> removeSelection() async {
-      if (isRemovingSelection.value) return;
       final memberIds = liveMembers.value
           .map((member) => member.userId)
           .toSet();
@@ -41,36 +40,22 @@ class MembersTab extends HookConsumerWidget {
         return;
       }
 
-      isRemovingSelection.value = true;
-      try {
-        await showConfirmationDialogue(
-          context: context,
-          title: "Remove ${idsToRemove.length} member(s)?",
-          content: "Are you sure you want to remove these members from the organization?",
-          confirmText: "Remove",
-          confirmIcon: Fa6Solid.user_minus,
-          onConfirm: () async {
-            final succeeded = <skir.RecordId>{};
-            for (final id in idsToRemove) {
-              try {
-                await ref.executeMembership(
-                  ref.membershipCommands.remove(id),
-                  (response) => response.requireAccepted(),
-                );
-                succeeded.add(id);
-              } on ApiException catch (error) {
-                if (context.mounted) showErrorSnackBar(context, error.message);
-              } on SubmissionException {
-                continue;
-              }
-            }
-            if (context.mounted) {
-              selectedIds.value = selectedIds.value.difference(succeeded);
-            }
-          },
-        );
-      } finally {
-        isRemovingSelection.value = false;
+      final succeeded = <skir.RecordId>{};
+      for (final id in idsToRemove) {
+        try {
+          await ref.executeMembership(
+            ref.membershipCommands.remove(id),
+            (response) => response.requireAccepted(),
+          );
+          succeeded.add(id);
+        } on ApiException catch (error) {
+          if (context.mounted) showErrorSnackBar(context, error.message);
+        } on SubmissionException {
+          continue;
+        }
+      }
+      if (context.mounted) {
+        selectedIds.value = selectedIds.value.difference(succeeded);
       }
     }
 
@@ -98,6 +83,7 @@ class MembersTab extends HookConsumerWidget {
                         : BulkMemberActions(
                             selectedCount: selectedIds.value.length,
                             selectedIds: selectedIds.value,
+                            removing: removing,
                             onRemove: removeSelection,
                             onUnselect: (ids) => selectedIds.value = selectedIds
                                 .value
@@ -118,12 +104,12 @@ class MembersTab extends HookConsumerWidget {
                   ? MembersTable(
                       members: members,
                       selectedIds: selectedIds,
-                      onRemoveSelection: removeSelection,
+                      onRemoveSelection: removing.press,
                     )
                   : MembersTabletList(
                       members: members,
                       selectedIds: selectedIds,
-                      onRemoveSelection: removeSelection,
+                      onRemoveSelection: removing.press,
                     ),
             );
           },

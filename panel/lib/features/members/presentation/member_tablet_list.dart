@@ -17,7 +17,7 @@ class MembersTabletList extends HookConsumerWidget {
 
   final List<skir.OrganizationMember> members;
   final ValueNotifier<Set<skir.RecordId>> selectedIds;
-  final Future<void> Function() onRemoveSelection;
+  final VoidCallback onRemoveSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

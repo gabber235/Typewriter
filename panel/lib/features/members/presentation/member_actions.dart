@@ -12,6 +12,7 @@ class BulkMemberActions extends HookConsumerWidget {
   const BulkMemberActions({
     required this.selectedCount,
     required this.selectedIds,
+    required this.removing,
     required this.onRemove,
     required this.onUnselect,
     super.key,
@@ -19,7 +20,10 @@ class BulkMemberActions extends HookConsumerWidget {
 
   final int selectedCount;
   final Set<skir.RecordId> selectedIds;
-  final VoidCallback onRemove;
+
+  /// Presses the button that removes them, for the rows they are in.
+  final ButtonController removing;
+  final Future<void> Function() onRemove;
   final ValueChanged<Set<skir.RecordId>> onUnselect;
 
   @override
@@ -70,7 +74,7 @@ class BulkMemberActions extends HookConsumerWidget {
           command: ItemCommands.delete,
           label: "Remove members",
           priority: 2,
-          onInvoke: (_) => onRemove(),
+          onInvoke: (_) => removing.press(),
         ),
         ActionShortcut(
           command: NavigationCommands.dismiss,
@@ -108,6 +112,12 @@ class BulkMemberActions extends HookConsumerWidget {
             label: "Remove",
             icon: const Icon(Icons.person_remove_outlined),
             color: context.colors.danger,
+            hold: ButtonHold.heavy(
+              selectedCount == 1
+                  ? "They lose access straight away."
+                  : "All $selectedCount of them lose access straight away.",
+            ),
+            controller: removing,
             onPressed: onRemove,
           ),
         ],

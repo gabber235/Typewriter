@@ -26,13 +26,14 @@ class MemberTabletCard extends HookConsumerWidget {
   final VoidCallback onSelectAll;
   final VoidCallback onClearSelection;
   final bool hasSelection;
-  final Future<void> Function() onRemoveSelection;
+  final VoidCallback onRemoveSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
     final expansibleController = useExpansibleController();
+    final removing = useButtonController();
 
     final backgroundColor = isSelected
         ? theme.colorScheme.primaryContainer.withValues(alpha: 0.3)
@@ -88,7 +89,7 @@ class MemberTabletCard extends HookConsumerWidget {
                   priority: 1,
                   onInvoke: (_) => hasSelection && isSelected
                       ? onRemoveSelection()
-                      : _confirmRemoveMember(context, ref),
+                      : removing.pressIn(expansibleController),
                 ),
               ],
               child: InkWell(
@@ -203,7 +204,15 @@ class MemberTabletCard extends HookConsumerWidget {
                             label: "Remove Member",
                             icon: const Icon(Icons.person_remove_outlined),
                             color: context.colors.danger,
-                            onPressed: () => _confirmRemoveMember(context, ref),
+                            hold: member.removal,
+                            controller: removing,
+                            onPressed: () {
+                              onSelectionChanged(false);
+                              return ref.executeMembership(
+                                ref.membershipCommands.remove(member.userId),
+                                (response) => response.requireAccepted(),
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -215,24 +224,6 @@ class MemberTabletCard extends HookConsumerWidget {
           },
         ),
       ),
-    );
-  }
-
-  Future<void> _confirmRemoveMember(BuildContext context, WidgetRef ref) async {
-    await showConfirmationDialogue(
-      context: context,
-      title: "Remove ${member.name}?",
-      content:
-          "Are you sure you want to remove this member from the organization?",
-      confirmText: "Remove",
-      confirmIcon: Fa6Solid.user_minus,
-      onConfirm: () async {
-        onSelectionChanged(false);
-        await ref.executeMembership(
-          ref.membershipCommands.remove(member.userId),
-          (response) => response.requireAccepted(),
-        );
-      },
     );
   }
 }

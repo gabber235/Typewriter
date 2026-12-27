@@ -11,6 +11,7 @@ void main() {
     (false, LogicalKeyboardKey.keyC, true, ["copy"]),
     (true, LogicalKeyboardKey.escape, false, ["clear"]),
     (true, LogicalKeyboardKey.keyC, true, <String>[]),
+    (false, LogicalKeyboardKey.delete, false, ["revoke"]),
     (true, LogicalKeyboardKey.delete, false, ["revoke selection"]),
   ]) {
     testWidgets("${keyName(key, primary: primary)} on "
@@ -21,18 +22,6 @@ void main() {
       await row.press(key, primary: primary);
 
       expect(row.invoked, invoked);
-      expect(row.panel.dialog.showing("Revoke this join code?"), isFalse);
     });
   }
-
-  testWidgets("Delete on an unselected join code row asks before revoking", (
-    tester,
-  ) async {
-    final row = await tester.pumpJoinCodeRow(_code, selected: false);
-
-    await row.press(LogicalKeyboardKey.delete);
-
-    expect(row.panel.dialog.showing("Revoke this join code?"), isTrue);
-    expect(row.invoked, isEmpty);
-  });
 }

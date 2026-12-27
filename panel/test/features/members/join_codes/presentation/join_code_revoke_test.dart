@@ -25,16 +25,7 @@ void main() {
     );
     expect(panel.shows("No active join codes"), isFalse);
 
-    await panel.tapOn(find.tooltip("Revoke join code"));
-    // The revocation keeps the panel busy until the reply below, so the
-    // next steps wait for what they need instead of settling.
-    const question = "Revoke this join code?";
-    final dialog = find.semantics
-        .byPredicate((node) => node.spoken.contains(question))
-        .evaluate()
-        .last
-        .route!;
-    await tester.tapAt(dialog.button("Revoke").screenRect.center);
+    await tester.hold(find.bySemanticsLabel("Revoke join code"));
 
     await panel.eventually(
       () => expect(panel.shows("No active join codes"), isTrue),
@@ -66,8 +57,7 @@ void main() {
     final link = clipboard.single;
     await panel.eventually(() => expect(panel.reads(link), isTrue));
 
-    await panel.tapOn(find.tooltip("Revoke join code"));
-    await panel.dialog.choose("Revoke", message: "Revoke this join code?");
+    await tester.hold(find.bySemanticsLabel("Revoke join code"));
 
     await panel.eventually(
       () => expect(panel.shows("No active join codes"), isTrue),

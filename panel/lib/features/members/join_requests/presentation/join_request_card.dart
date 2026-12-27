@@ -26,7 +26,7 @@ class JoinRequestCard extends HookConsumerWidget {
   final VoidCallback onSelectAll;
   final VoidCallback onClearSelection;
   final bool hasSelection;
-  final Future<void> Function() onDeclineSelection;
+  final VoidCallback onDeclineSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,6 +37,7 @@ class JoinRequestCard extends HookConsumerWidget {
 
     final expansibleController = useExpansibleController();
     useListenable(expansibleController);
+    final declining = useButtonController();
 
     final backgroundColor = isSelected
         ? theme.colorScheme.primaryContainer.withValues(alpha: 0.3)
@@ -65,6 +66,7 @@ class JoinRequestCard extends HookConsumerWidget {
               theme,
               isDesktop,
               expansibleController,
+              declining,
             );
           },
           bodyBuilder: (context, animation) {
@@ -100,6 +102,7 @@ class JoinRequestCard extends HookConsumerWidget {
     ThemeData theme,
     bool isDesktop,
     ExpansibleController expansibleController,
+    ButtonController declining,
   ) {
     return ManagedActionSet(
       shortcuts: [
@@ -128,7 +131,7 @@ class JoinRequestCard extends HookConsumerWidget {
           priority: 1,
           onInvoke: (ref) => hasSelection && isSelected
               ? onDeclineSelection()
-              : _confirmDeclineRequest(context, ref),
+              : declining.press(),
         ),
         ActionShortcut(
           command: ItemCommands.mainAction,
@@ -145,7 +148,12 @@ class JoinRequestCard extends HookConsumerWidget {
         child: Padding(
           padding: EdgeInsets.all(context.spacing.space4),
           child: isDesktop
-              ? _buildDesktopLayout(context, ref, theme, expansibleController)
+              ? _buildDesktopLayout(
+                  context,
+                  theme,
+                  expansibleController,
+                  _declineButton(context, ref, declining),
+                )
               : JoinRequestResponsiveContent(
                   request: request,
                   isSelected: isSelected,
@@ -153,7 +161,7 @@ class JoinRequestCard extends HookConsumerWidget {
                   onExpired: () {
                     onSelectionChanged(false);
                   },
-                  onDecline: () => _confirmDeclineRequest(context, ref),
+                  decline: _declineButton(context, ref, declining),
                   onToggle: () => expansibleController.toggle(),
                 ),
         ),
@@ -161,11 +169,31 @@ class JoinRequestCard extends HookConsumerWidget {
     );
   }
 
-  Widget _buildDesktopLayout(
+  Widget _declineButton(
     BuildContext context,
     WidgetRef ref,
+    ButtonController declining,
+  ) => Button(
+    label: "Decline",
+    color: context.colors.danger,
+    hold: ButtonHold.heavy(
+      "${request.userName ?? "This person"} has to ask again to join.",
+    ),
+    controller: declining,
+    onPressed: () {
+      onSelectionChanged(false);
+      return ref.executeMembership(
+        ref.membershipCommands.decline(request.requestId),
+        (response) => response.requireAccepted(),
+      );
+    },
+  );
+
+  Widget _buildDesktopLayout(
+    BuildContext context,
     ThemeData theme,
     ExpansibleController expansibleController,
+    Widget decline,
   ) {
     return Row(
       children: [
@@ -208,11 +236,7 @@ class JoinRequestCard extends HookConsumerWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Button(
-              label: "Decline",
-              color: context.colors.danger,
-              onPressed: () => _confirmDeclineRequest(context, ref),
-            ),
+            decline,
             SizedBox(width: context.spacing.space2),
             Button(
               label: expansibleController.isExpanded ? "Cancel" : "Accept",
@@ -224,27 +248,6 @@ class JoinRequestCard extends HookConsumerWidget {
           ],
         ),
       ],
-    );
-  }
-
-  /// Clears local selection on confirmation before submitting the decline.
-  Future<void> _confirmDeclineRequest(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    await showConfirmationDialogue(
-      context: context,
-      title: "Decline ${request.userName}'s request?",
-      content: "Are you sure you want to decline this join request?",
-      confirmText: "Decline",
-      confirmIcon: Fa6Solid.xmark,
-      onConfirm: () async {
-        onSelectionChanged(false);
-        await ref.executeMembership(
-          ref.membershipCommands.decline(request.requestId),
-          (response) => response.requireAccepted(),
-        );
-      },
     );
   }
 }

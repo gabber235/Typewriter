@@ -46,11 +46,11 @@ void main() {
     ]);
   });
 
-  test("a new key for deleting still skips the question with Shift", () {
-    final change = possible(defaults.change(ItemCommands.delete, g));
+  test("a new key for an edge still takes bigger steps with Shift", () {
+    final change = possible(defaults.change(FieldCommands.moveEdgeLeft, g));
 
     expect(
-      change.bindings.chordsOf(ItemCommands.delete).last.optionalShift,
+      change.bindings.chordsOf(FieldCommands.moveEdgeLeft).last.optionalShift,
       isTrue,
     );
   });
@@ -265,7 +265,7 @@ void main() {
     expect(
       refused(
         defaults.change(
-          ItemCommands.delete,
+          FieldCommands.moveEdgeLeft,
           const KeyChord(LogicalKeyboardKey.exclamation, optionalShift: true),
         ),
       ),

@@ -38,20 +38,7 @@ void main() {
       (_) => reply.future,
     );
 
-    // The confirmation and the decline keep the panel busy until the reply
-    // below, so these steps wait for what they need instead of settling.
-    await tester.tap(find.text("Decline"));
-    const question = "Decline Grace's request?";
-    await panel.eventually(
-      () => expect(panel.dialog.showing(question), isTrue),
-    );
-    final dialog = find.semantics
-        .byPredicate((node) => node.spoken.contains(question))
-        .evaluate()
-        .last
-        .route!;
-    await tester.tapAt(dialog.button("Decline").screenRect.center);
-
+    await tester.hold(find.text("Decline"));
     await panel.eventually(() => expect(find.text("Grace"), findsNothing));
 
     final linus = skir.OrganizationJoinRequest(

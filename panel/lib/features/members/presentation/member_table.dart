@@ -18,13 +18,14 @@ class MembersTable extends HookConsumerWidget {
 
   final List<skir.OrganizationMember> members;
   final ValueNotifier<Set<skir.RecordId>> selectedIds;
-  final Future<void> Function() onRemoveSelection;
+  final VoidCallback onRemoveSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
 
     final focusedMemberId = useState<skir.RecordId?>(null);
+    final removing = useButtonControllers();
     final animated = useAnimatedTable(
       items: members,
       identity: (member) => member.userId,
@@ -34,6 +35,7 @@ class MembersTable extends HookConsumerWidget {
         member,
         selectedIds.value.contains(member.userId),
         focusedMemberId,
+        removing(member.userId),
         theme,
       ),
     );
@@ -117,6 +119,7 @@ class MembersTable extends HookConsumerWidget {
             member,
             selectedIds.value.contains(member.userId),
             focusedMemberId,
+            removing(member.userId),
             theme,
           );
         },
@@ -149,6 +152,7 @@ class MembersTable extends HookConsumerWidget {
     skir.OrganizationMember member,
     bool isSelected,
     ValueNotifier<skir.RecordId?> focusedMemberId,
+    ButtonController removing,
     ThemeData theme,
   ) {
     final isFocused = focusedMemberId.value == member.userId;
@@ -172,17 +176,14 @@ class MembersTable extends HookConsumerWidget {
     }
 
     Widget withShortcuts(Widget child) => MemberTableRowShortcuts(
-      member: member,
       onToggleSelection: toggleSelection,
       onSelectAll: () =>
           selectedIds.value = members.map((m) => m.userId).toSet(),
       onClearSelection: () => selectedIds.value = {},
       isSelected: isSelected,
       hasSelection: selectedIds.value.isNotEmpty,
+      onRemove: removing.press,
       onRemoveSelection: onRemoveSelection,
-      onRemoveFromSelection: () => selectedIds.value = selectedIds.value
-          .where((id) => id != member.userId)
-          .toSet(),
       onFocusChange: updateFocus,
       child: child,
     );
@@ -294,7 +295,9 @@ class MembersTable extends HookConsumerWidget {
         ),
         TableCell(
           child: StaggerEntrance(
-            child: withShortcuts(MemberRowActions(member: member)),
+            child: withShortcuts(
+              MemberRowActions(member: member, removing: removing),
+            ),
           ),
         ),
       ],

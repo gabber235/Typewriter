@@ -6,7 +6,8 @@ import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// A Book's [ContextMenuRegion]: a right click or long press opens its
-/// entries, with shortcuts, a submenu, a divider and a disabled entry.
+/// entries, with shortcuts, a submenu, a divider, a disabled entry
+/// and one that has to be held.
 @widgetbook.UseCase(
   name: "Right click menu",
   type: ContextMenuRegion,
@@ -47,6 +48,7 @@ Widget contextMenuRegionUseCase(BuildContext context) {
             label: "Delete",
             icon: const Icon(Icons.delete_outline),
             color: Colors.red,
+            hold: const ButtonHold.heavy("The Lost Village is gone for good."),
             onPressed: () {},
             command: ItemCommands.delete,
           ),

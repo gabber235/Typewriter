@@ -279,6 +279,7 @@ class HoldHint extends StatelessWidget {
     required this.spent,
     required this.shown,
     required this.child,
+    this.side = CardSide.above,
     super.key,
   });
 
@@ -290,11 +291,13 @@ class HoldHint extends StatelessWidget {
   /// Above zero just after the button acted. The words stay full as they leave.
   final Animation<double> spent;
   final bool shown;
+  final CardSide side;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => PointingPortal(
     shown: shown,
+    side: side,
     card: AnimatedBuilder(
       animation: Listenable.merge([progress, spent]),
       builder: (context, _) => _HoldWords(

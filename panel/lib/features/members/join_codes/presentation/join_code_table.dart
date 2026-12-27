@@ -18,12 +18,13 @@ class JoinCodesTable extends HookConsumerWidget {
 
   final List<skir.JoinCode> codes;
   final ValueNotifier<Set<skir.RecordId>> selectedCodes;
-  final Future<void> Function() onRevokeSelection;
+  final VoidCallback onRevokeSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final focusedCodeId = useState<skir.RecordId?>(null);
+    final revoking = useButtonControllers();
     final animated = useAnimatedTable(
       items: codes,
       identity: (code) => code.code,
@@ -33,6 +34,7 @@ class JoinCodesTable extends HookConsumerWidget {
         code,
         selectedCodes.value.contains(code.code),
         focusedCodeId,
+        revoking(code.code),
         theme,
       ),
     );
@@ -118,6 +120,7 @@ class JoinCodesTable extends HookConsumerWidget {
             code,
             selectedCodes.value.contains(code.code),
             focusedCodeId,
+            revoking(code.code),
             theme,
           );
         },
@@ -150,6 +153,7 @@ class JoinCodesTable extends HookConsumerWidget {
     skir.JoinCode code,
     bool isSelected,
     ValueNotifier<skir.RecordId?> focusedCodeId,
+    ButtonController revoking,
     ThemeData theme,
   ) {
     final isFocused = focusedCodeId.value == code.code;
@@ -174,13 +178,13 @@ class JoinCodesTable extends HookConsumerWidget {
     }
 
     Widget withShortcuts(Widget child) => JoinCodeTableRowShortcuts(
-      code: code,
       onToggleSelection: toggleSelection,
       onSelectAll: () => selectedCodes.value = codes.map((c) => c.code).toSet(),
       onClearSelection: () => selectedCodes.value = {},
       onCopy: () => _copyToClipboard(context, fullUrl),
       isSelected: isSelected,
       hasSelection: selectedCodes.value.isNotEmpty,
+      onRevoke: revoking.press,
       onRevokeSelection: onRevokeSelection,
       onFocusChange: updateFocus,
       child: child,
@@ -278,7 +282,9 @@ class JoinCodesTable extends HookConsumerWidget {
         ),
         TableCell(
           child: StaggerEntrance(
-            child: withShortcuts(JoinCodeRowActions(code: code)),
+            child: withShortcuts(
+              JoinCodeRowActions(code: code, revoking: revoking),
+            ),
           ),
         ),
       ],

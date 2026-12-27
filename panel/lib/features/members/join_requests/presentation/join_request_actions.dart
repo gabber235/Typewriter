@@ -13,6 +13,7 @@ class BulkJoinRequestActions extends HookConsumerWidget {
     required this.selectedCount,
     required this.selectedIds,
     required this.onClearSelection,
+    required this.declining,
     required this.onDecline,
     super.key,
   });
@@ -20,6 +21,9 @@ class BulkJoinRequestActions extends HookConsumerWidget {
   final int selectedCount;
   final Set<skir.RecordId> selectedIds;
   final VoidCallback onClearSelection;
+
+  /// Presses the button that declines them, for the cards they are in.
+  final ButtonController declining;
   final Future<void> Function() onDecline;
 
   @override
@@ -69,7 +73,7 @@ class BulkJoinRequestActions extends HookConsumerWidget {
           command: ItemCommands.delete,
           label: "Decline requests",
           priority: 2,
-          onInvoke: (_) => onDecline(),
+          onInvoke: (_) => declining.press(),
         ),
         ActionShortcut(
           command: NavigationCommands.dismiss,
@@ -117,6 +121,10 @@ class BulkJoinRequestActions extends HookConsumerWidget {
                       label: "Decline All",
                       icon: const Icon(Icons.close),
                       color: context.colors.danger,
+                      hold: const ButtonHold.heavy(
+                        "They have to ask again to join.",
+                      ),
+                      controller: declining,
                       onPressed: onDecline,
                     ),
                   ],

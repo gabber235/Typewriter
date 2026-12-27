@@ -182,8 +182,8 @@ void main() {
       await panel.tapOn(find.byTooltip("Remove N"));
       expect(panel.shows("No key"), isTrue);
 
-      await panel.tapOn(find.text("Reset all keys"));
-      await panel.tapOn(find.text("Reset").last);
+      await tester.hold(find.text("Reset all keys"), weight: HoldWeight.light);
+      await panel.settle();
       expect(panel.container.read(keyBindingsProvider).custom, isEmpty);
       expect(panel.shows("No key"), isFalse);
     });

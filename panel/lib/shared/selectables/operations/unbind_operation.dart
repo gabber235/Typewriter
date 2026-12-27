@@ -1,5 +1,15 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "unbind_operation.g.dart";
+
+/// Presses the unlink button of the inspector, for the keys that do the same.
+@Riverpod(keepAlive: true)
+Raw<ButtonController> unlinkButton(Ref ref) {
+  final controller = ButtonController();
+  ref.onDispose(controller.dispose);
+  return controller;
+}
+
 /// Advertises unbinding for one selectable.
 ///
 /// The callback owns the resource side effect. [UnbindOperation] invokes
@@ -26,27 +36,26 @@ class UnbindOperation extends ShortcutableOperation {
   Command get command => ItemCommands.unlink;
 
   @override
+  ActionShortcut get shortcut => ActionShortcut(
+    command: command,
+    label: name,
+    description: description,
+    priority: 10,
+    onInvoke: (ref) => ref.read(unlinkButtonProvider).press(),
+  );
+
+  static ButtonHold _hold(List<Selectable> selection) => ButtonHold.heavy(
+    "${describeSelection(selection)} "
+    "${selection.length == 1 ? "is" : "are"} disconnected.",
+  );
+
+  @override
   bool canExecuteOn(List<Selectable> selection) =>
       selection.allHaveCapability<UnbindSelectionCapability>();
 
   @override
   FutureOr<void> executeOn(WidgetRef ref) async {
     final selection = ref.read(selectedProvider).requireValue;
-
-    final context = ref.context;
-    final colors = context.colors;
-
-    final confirmed = await showConfirmationDialogue(
-      context: context,
-      title: "Unlink ${describeSelection(selection)}?",
-      content: selection.length == 1
-          ? "This disconnects it."
-          : "This disconnects them.",
-      confirmText: "Unlink",
-      confirmIcon: Fa6Solid.link_slash,
-      confirmColor: colors.warning,
-    );
-    if (!confirmed) return;
 
     final callbacks = <(Selectable, Future<void> Function())>[];
     for (final (s, op)
@@ -80,6 +89,7 @@ class UnbindOperation extends ShortcutableOperation {
       icon: const Icon(Icons.link_off),
       label: "Unlink",
       color: ref.context.colors.contentWarning,
+      hold: _hold(ref.read(selectedProvider).requireValue),
       onPressed: () => executeOn(ref),
     );
   }
@@ -89,7 +99,7 @@ class UnbindOperation extends ShortcutableOperation {
       UnbindOperationButton(selection: selection, operation: this);
 }
 
-/// Inspector control for [UnbindOperation], including confirmation and count.
+/// Inspector control for [UnbindOperation], including the count.
 class UnbindOperationButton extends HookConsumerWidget {
   const UnbindOperationButton({
     required this.selection,
@@ -107,7 +117,9 @@ class UnbindOperationButton extends HookConsumerWidget {
       icon: const Icon(Icons.link_off),
       strength: ButtonStrength.solid,
       color: context.colors.warning,
-      command: operation.shortcut.command,
+      command: operation.command,
+      hold: UnbindOperation._hold(selection),
+      controller: ref.watch(unlinkButtonProvider),
       onPressed: () async {
         await operation.executeOn(ref);
       },

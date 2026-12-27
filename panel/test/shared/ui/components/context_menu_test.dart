@@ -6,36 +6,41 @@ void main() {
   final chosen = <String>[];
   setUp(chosen.clear);
 
-  Future<PanelDriver> pumpMenu(WidgetTester tester) => tester.pumpPanel(
-    const [],
-    at: PanelLocation.component(
-      ContextMenuRegion(
-        items: [
-          MenuItem(label: "Open", onPressed: () => chosen.add("Open")),
-          const MenuItem(label: "Publish"),
-          MenuItem.submenu(
-            label: "Move to",
+  Future<PanelDriver> pumpMenu(WidgetTester tester, {ButtonHold? hold}) =>
+      tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          ContextMenuRegion(
             items: [
-              MenuItem(
-                label: "Library",
-                onPressed: () => chosen.add("Library"),
+              MenuItem(label: "Open", onPressed: () => chosen.add("Open")),
+              const MenuItem(label: "Publish"),
+              MenuItem.submenu(
+                label: "Move to",
+                items: [
+                  MenuItem(
+                    label: "Library",
+                    onPressed: () => chosen.add("Library"),
+                  ),
+                  MenuItem(
+                    label: "Archive",
+                    onPressed: () => chosen.add("Archive"),
+                  ),
+                ],
               ),
+              const MenuItem.divider(),
               MenuItem(
-                label: "Archive",
-                onPressed: () => chosen.add("Archive"),
+                label: "Delete",
+                hold: hold,
+                onPressed: () => chosen.add("Delete"),
               ),
             ],
+            child: const Focus(
+              autofocus: true,
+              child: SizedBox(width: 200, height: 80, child: Text("Book")),
+            ),
           ),
-          const MenuItem.divider(),
-          MenuItem(label: "Delete", onPressed: () => chosen.add("Delete")),
-        ],
-        child: const Focus(
-          autofocus: true,
-          child: SizedBox(width: 200, height: 80, child: Text("Book")),
         ),
-      ),
-    ),
-  );
+      );
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);
@@ -157,5 +162,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Archive"), findsNothing);
     expect(highlighted(), "Open");
+  });
+
+  testWidgets("an entry that must be held ignores a click and a press", (
+    tester,
+  ) async {
+    const hold = ButtonHold.heavy("The book is gone.");
+    final panel = await pumpMenu(tester, hold: hold);
+    await openWithPointer(tester);
+
+    await panel.menu.choose("Delete");
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(chosen, isEmpty);
+    expect(panel.menu.isOpen, isTrue);
+
+    await tester.holdAt(panel.menu.rectOf("Delete").center);
+    expect(chosen, ["Delete"]);
+    expect(panel.menu.isOpen, isFalse);
+  });
+
+  testWidgets("what a hold does shows beside the menu, not over it", (
+    tester,
+  ) async {
+    const hold = ButtonHold.heavy("The book is gone.");
+    final panel = await pumpMenu(tester, hold: hold);
+    await press(tester, LogicalKeyboardKey.contextMenu);
+    await press(tester, LogicalKeyboardKey.end);
+    await tester.pumpAndSettle(cardAfter);
+
+    expect(
+      tester.getRect(find.text("The book is gone.")).left,
+      greaterThan(panel.menu.rectOf("Delete").right),
+    );
+  });
+
+  testWidgets("an entry that must be held can be held with Enter", (
+    tester,
+  ) async {
+    const hold = ButtonHold.heavy("The book is gone.");
+    final panel = await pumpMenu(tester, hold: hold);
+    await press(tester, LogicalKeyboardKey.contextMenu);
+    await press(tester, LogicalKeyboardKey.end);
+
+    await tester.holdKey(LogicalKeyboardKey.enter);
+
+    expect(chosen, ["Delete"]);
+    expect(panel.menu.isOpen, isFalse);
   });
 }

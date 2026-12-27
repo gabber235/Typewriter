@@ -128,7 +128,7 @@ void main() {
       });
     }
 
-    for (final (name, location, tooltip) in [
+    for (final (name, location, label) in [
       ("member removal", membersPage(), "Remove member"),
       (
         "join code revocation",
@@ -146,7 +146,7 @@ void main() {
         final removals = tester
             .widgetList<Button>(
               find.ancestor(
-                of: find.byTooltip(tooltip),
+                of: find.bySemanticsLabel(label),
                 matching: find.byType(Button),
               ),
             )

@@ -17,7 +17,7 @@ class JoinCodesCardList extends HookConsumerWidget {
 
   final List<skir.JoinCode> codes;
   final ValueNotifier<Set<skir.RecordId>> selectedCodes;
-  final Future<void> Function() onRevokeSelection;
+  final VoidCallback onRevokeSelection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

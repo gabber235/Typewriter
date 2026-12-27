@@ -126,16 +126,13 @@ abstract final class ItemCommands {
     label: "Delete",
     description:
         "Delete, remove or decline the item. "
-        "Hold Shift to skip the question.",
-    keys: EditableKeys(
-      [
-        KeyChord(LogicalKeyboardKey.delete),
-        KeyChord(LogicalKeyboardKey.backspace),
-        KeyChord(LogicalKeyboardKey.keyD),
-        KeyChord(LogicalKeyboardKey.keyX),
-      ],
-      alsoWith: {HeldKey.shift},
-    ),
+        "Hold it down where that cannot be undone.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.delete),
+      KeyChord(LogicalKeyboardKey.backspace),
+      KeyChord(LogicalKeyboardKey.keyD),
+      KeyChord(LogicalKeyboardKey.keyX),
+    ]),
   );
   static const unlink = ItemCommand(
     id: "unlink",
@@ -679,12 +676,6 @@ abstract final class HeldCommands {
     description:
         "Hold it while changing a value, or on a timeline or panel edge.",
   );
-  static const skipQuestion = HeldCommand(
-    key: HeldKey.shift,
-    id: "skip_question",
-    label: "Skip the question",
-    description: "Hold it while deleting to delete right away.",
-  );
   static const selectMore = HeldCommand(
     key: HeldKey.shift,
     id: "select_more",
@@ -700,7 +691,6 @@ abstract final class HeldCommands {
 
   static const group = CommandGroup("While you hold", [
     biggerSteps,
-    skipQuestion,
     selectMore,
     zoomWithWheel,
   ]);

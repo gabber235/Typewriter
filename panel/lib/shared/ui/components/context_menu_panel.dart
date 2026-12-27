@@ -366,6 +366,9 @@ class _MenuEntry {
   final submenuController = MenuController();
   final submenu = GlobalKey<_MenuAnchorState>();
 
+  /// Holds the entry for as long as the keys that chose it stay down.
+  VoidCallback? holdKeys;
+
   bool get isSubmenu => item is MenuItemSubmenu;
   bool get submenuIsOpen => submenu.currentState?.isOpen ?? false;
 
@@ -595,7 +598,11 @@ class _MenuPanelState extends State<_MenuPanel> {
       widget.anchor.widget.controller.close();
     } else if (ItemCommands.activate.read(event) != null &&
         (_typed.isEmpty || event.character != " ")) {
-      if (entry != null) _activate(entry, highlightFirst: true);
+      if (entry?.item case _MenuItem(hold: _?) when entry!.enabled) {
+        entry.holdKeys?.call();
+      } else if (entry != null) {
+        _activate(entry, highlightFirst: true);
+      }
     } else if (event.character case final character?
         when character.isNotEmpty && character.codeUnitAt(0) >= 0x20) {
       _jumpTo(character);
@@ -706,31 +713,45 @@ class _MenuPanelState extends State<_MenuPanel> {
   ];
 
   Widget _buildEntry(_MenuEntry entry) {
+    final highlighted =
+        entry.enabled && (entry.focus.hasFocus || entry.submenuIsOpen);
+    final face = _MenuEntryRow(
+      entry: entry,
+      highlighted: highlighted,
+      reserveIcon: _entries.any(
+        (entry) => switch (entry.item) {
+          _MenuItem(:final icon) ||
+          MenuItemSubmenu(:final icon) => icon != null,
+          _ => false,
+        },
+      ),
+      onActivated: () => _activate(entry),
+    );
     final row = MouseRegion(
       cursor: entry.enabled
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
       onHover: (event) => _hovered(entry, event),
       onExit: (_) => _left(entry),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTapDown: entry.enabled ? (_) => _highlight(entry) : null,
-        onTap: entry.enabled ? () => _activate(entry) : null,
-        child: _MenuEntryRow(
-          entry: entry,
-          highlighted:
-              entry.enabled && (entry.focus.hasFocus || entry.submenuIsOpen),
-          reserveIcon: _entries.any(
-            (entry) => switch (entry.item) {
-              _MenuItem(:final icon) ||
-              MenuItemSubmenu(:final icon) => icon != null,
-              _ => false,
-            },
+      child: switch (entry.item) {
+        _MenuItem(:final hold?, :final color) when entry.enabled =>
+          _HeldMenuEntry(
+            entry: entry,
+            hold: hold,
+            color: color ?? context.colors.danger,
+            highlighted: highlighted,
+            onDown: () => _highlight(entry),
+            onHeld: () => _activate(entry),
+            child: face,
           ),
-          onActivated: () => _activate(entry),
+        _ => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTapDown: entry.enabled ? (_) => _highlight(entry) : null,
+          onTap: entry.enabled ? () => _activate(entry) : null,
+          child: face,
         ),
-      ),
+      },
     );
     return Focus(
       focusNode: entry.focus,
@@ -749,6 +770,106 @@ class _MenuPanelState extends State<_MenuPanel> {
         ),
         _ => row,
       },
+    );
+  }
+}
+
+/// An entry that acts once a person held it, like a [Button] with a hold.
+class _HeldMenuEntry extends HookWidget {
+  const _HeldMenuEntry({
+    required this.entry,
+    required this.hold,
+    required this.color,
+    required this.highlighted,
+    required this.onDown,
+    required this.onHeld,
+    required this.child,
+  });
+
+  final _MenuEntry entry;
+  final ButtonHold hold;
+  final Color color;
+  final bool highlighted;
+  final VoidCallback onDown;
+  final VoidCallback onHeld;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final lingers = useState(false);
+    final gripped = useState(false);
+    useEffect(() {
+      if (!highlighted) {
+        lingers.value = false;
+        return null;
+      }
+      final linger = Timer(PointingPortal.delay, () => lingers.value = true);
+      return linger.cancel;
+    }, [highlighted]);
+
+    late final HoldClock clock;
+    void letGo() {
+      if (!clock.gripped) return;
+      clock.letGo();
+      gripped.value = false;
+      lingers.value = true;
+    }
+
+    clock = useHoldClock(hold, onHeld: onHeld, onLetGo: letGo);
+    entry.holdKeys = () {
+      if (clock.heldByKeys) return;
+      gripped.value = clock.gripKeys();
+      lingers.value = true;
+    };
+    return HoldHint(
+      hold: hold,
+      label: entry.label,
+      color: color,
+      progress: clock.progress,
+      spent: kAlwaysDismissedAnimation,
+      shown: highlighted && (gripped.value || lingers.value),
+      side: CardSide.aside,
+      child: HoldDetector(
+        onHold: (_) {
+          onDown();
+          clock.grip();
+          gripped.value = true;
+        },
+        onLetGo: letGo,
+        child: AnimatedBuilder(
+          animation: clock.progress,
+          builder: (context, child) {
+            final passed = clock.progress.value;
+            return Transform.translate(
+              offset: Offset(
+                still || !gripped.value ? 0 : hold.weight.shake(passed),
+                0,
+              ),
+              child: ClipRRect(
+                borderRadius: const BorderRadius.all(Radius.circular(6)),
+                child: Stack(
+                  children: [
+                    child!,
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: FractionallySizedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: hold.weight.filled(passed),
+                          child: ColoredBox(
+                            color: color.withValues(alpha: 0.32),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+          child: child,
+        ),
+      ),
     );
   }
 }
@@ -787,6 +908,11 @@ class _MenuEntryRow extends StatelessWidget {
       checked: checked,
       expanded: entry.isSubmenu ? entry.submenuIsOpen : null,
       label: entry.label,
+      hint: switch (item) {
+        _MenuItem(:final hold?) =>
+          "${ButtonHold.ask(entry.label)}. ${hold.outcome}",
+        _ => null,
+      },
       onTap: entry.enabled ? onActivated : null,
       excludeSemantics: true,
       child: MenuRow(

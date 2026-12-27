@@ -1,4 +1,5 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/shared/selectables/operations/selection_operations.stories.dart";
 
 import "support/stories.dart";
@@ -21,7 +22,7 @@ void main() {
   testWidgets("an unbind that one resource refuses says which and why", (
     tester,
   ) async {
-    final panel = await tester.pumpStory(
+    await tester.pumpStory(
       selectionOperationsUseCase,
       knobs: {
         "Operation": "Unlink",
@@ -30,12 +31,7 @@ void main() {
       },
     );
 
-    // The open confirmation keeps animating, so the steps run frames
-    // instead of settling.
-    await tester.tap(find.text("Unlink (2)"));
-    await tester.runStory();
-    expect(panel.shows("Unlink 2 items?"), isTrue);
-    await tester.tap(find.text("Unlink").last);
+    await tester.hold(find.text("Unlink (2)"));
     await tester.runStory();
 
     expect(

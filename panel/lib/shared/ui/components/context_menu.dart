@@ -204,6 +204,9 @@ abstract class MenuItem with _$MenuItem {
     /// The command that does the same from the keyboard, to show its keys.
     Command? command,
     bool? checked,
+
+    /// Asks a person to hold the entry, like [Button.hold].
+    ButtonHold? hold,
   }) = _MenuItem;
 
   @Assert("label != \"\"", "Label must not be empty.")

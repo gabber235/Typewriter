@@ -2,56 +2,39 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Desktop row action that confirms and delegates membership removal.
+/// Removes one member from the organization, at the end of their row.
 ///
-/// The local flag removes the action after confirmation begins, preventing
-/// repeated clicks while shared local work submits the repository command.
-/// This flag is not reset on failure; the action remains hidden until this
-/// widget state is recreated. Errors use the shared submission handling.
-class MemberRowActions extends HookConsumerWidget {
-  const MemberRowActions({required this.member, super.key});
+/// The row presses it through [removing] with the delete command.
+class MemberRowActions extends ConsumerWidget {
+  const MemberRowActions({
+    required this.member,
+    required this.removing,
+    super.key,
+  });
 
   final skir.OrganizationMember member;
+  final ButtonController removing;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isRemoving = useState(false);
-
-    if (isRemoving.value) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-      child: Button.icon(
-        label: "Remove member",
-        command: ItemCommands.delete,
-        icon: const Icon(Icons.person_remove_outlined),
-        color: context.colors.danger,
-        onPressed: () => _confirmRemoveMember(context, ref, isRemoving),
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+    child: Button.icon(
+      label: "Remove member",
+      command: ItemCommands.delete,
+      icon: const Icon(Icons.person_remove_outlined),
+      color: context.colors.danger,
+      hold: member.removal,
+      controller: removing,
+      onPressed: () => ref.executeMembership(
+        ref.membershipCommands.remove(member.userId),
+        (response) => response.requireAccepted(),
       ),
-    );
-  }
+    ),
+  );
+}
 
-  Future<void> _confirmRemoveMember(
-    BuildContext context,
-    WidgetRef ref,
-    ValueNotifier<bool> isRemoving,
-  ) async {
-    await showConfirmationDialogue(
-      context: context,
-      title: "Remove ${member.name}?",
-      content:
-          "Are you sure you want to remove this member from the organization?",
-      confirmText: "Remove",
-      confirmIcon: Fa6Solid.user_minus,
-      onConfirm: () async {
-        isRemoving.value = true;
-        await ref.executeMembership(
-          ref.membershipCommands.remove(member.userId),
-          (response) => response.requireAccepted(),
-        );
-      },
-    );
-  }
+extension MemberRemoval on skir.OrganizationMember {
+  ButtonHold get removal => ButtonHold.heavy(
+    "${name ?? email ?? "This member"} loses access straight away.",
+  );
 }
