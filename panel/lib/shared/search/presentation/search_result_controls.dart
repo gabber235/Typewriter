@@ -152,6 +152,7 @@ class SearchResultActionButtons extends StatelessWidget {
           else
             Button.icon(
               label: searchMoreActionsLabel,
+              command: FieldCommands.showActions,
               icon: const Icon(Icons.more_horiz_rounded),
               size: ButtonSize.small,
               color: color,

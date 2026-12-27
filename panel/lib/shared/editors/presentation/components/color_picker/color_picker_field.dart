@@ -235,6 +235,7 @@ class ColorPickerField extends HookConsumerWidget {
                 warnsAboutAlpha: !includeAlpha && pickerColor.alphaByte != 0xFF,
                 replacing: mixed,
                 onChanged: updatePicker,
+                onClose: close,
               ),
             ),
           ),
@@ -320,6 +321,7 @@ class ColorPickerField extends HookConsumerWidget {
                 if (showCopyAction)
                   Button.icon(
                     label: "Copy color",
+                    command: ItemCommands.copy,
                     size: ButtonSize.small,
                     icon: const Icones(MaterialSymbols.content_copy_rounded),
                     onPressed: enabled ? copyColor : null,
@@ -329,6 +331,7 @@ class ColorPickerField extends HookConsumerWidget {
                   label: open.value
                       ? "Close color picker"
                       : "Open color picker",
+                  command: FieldCommands.togglePicker,
                   size: ButtonSize.small,
                   onPressed: enabled ? toggle : null,
                   icon: const Icones(MaterialSymbols.palette, size: 18),

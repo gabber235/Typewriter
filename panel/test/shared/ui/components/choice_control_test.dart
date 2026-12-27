@@ -104,36 +104,36 @@ void main() {
     });
   }
 
-  testWidgets("the arrows choose along the bar and skip what is unavailable", (
-    tester,
-  ) async {
-    var selected = "One";
-    final panel = await tester.showComponent(
-      SizedBox(
-        width: 360,
-        child: StatefulBuilder(
-          builder: (context, setState) => ChoiceBar<String>(
-            selected: selected,
-            choices: const [
-              Choice(value: "One", label: "One"),
-              Choice(value: "Two", label: "Two", enabled: false),
-              Choice(value: "Three", label: "Three"),
-            ],
-            onSelected: (value) => setState(() => selected = value),
+  testWidgets(
+    "the direction keys choose along the bar and skip what is unavailable",
+    (tester) async {
+      var selected = "One";
+      final panel = await tester.showComponent(
+        SizedBox(
+          width: 360,
+          child: StatefulBuilder(
+            builder: (context, setState) => ChoiceBar<String>(
+              selected: selected,
+              choices: const [
+                Choice(value: "One", label: "One"),
+                Choice(value: "Two", label: "Two", enabled: false),
+                Choice(value: "Three", label: "Three"),
+              ],
+              onSelected: (value) => setState(() => selected = value),
+            ),
           ),
         ),
-      ),
-    );
-    await panel.tapOn(find.text("Two"));
-    expect(selected, "One");
+      );
+      await panel.tapOn(find.text("Two"));
+      expect(selected, "One");
 
-    await panel.press(LogicalKeyboardKey.tab);
-    await panel.press(LogicalKeyboardKey.arrowRight);
-    expect(selected, "Three");
-    // The letters navigate everywhere, so they may never change a value.
-    await panel.press(LogicalKeyboardKey.keyH);
-    expect(selected, "Three");
-  });
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.press(LogicalKeyboardKey.arrowRight);
+      expect(selected, "Three");
+      await panel.press(LogicalKeyboardKey.keyH);
+      expect(selected, "One");
+    },
+  );
 
   testWidgets("a disabled control ignores clicks", (tester) async {
     final chosen = <String>[];

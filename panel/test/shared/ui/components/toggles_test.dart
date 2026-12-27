@@ -139,7 +139,7 @@ void main() {
       ),
     );
 
-    testWidgets("changes along its own arrows, and leaves the letters alone", (
+    testWidgets("changes along itself with the arrows and the letters alike", (
       tester,
     ) async {
       final value = testNotifier<double>(4);
@@ -149,7 +149,7 @@ void main() {
       await panel.press(LogicalKeyboardKey.arrowRight);
       expect(value.value, 5);
       await panel.press(LogicalKeyboardKey.keyL);
-      expect(value.value, 5);
+      expect(value.value, 6);
       await panel.press(LogicalKeyboardKey.home);
       expect(value.value, 1);
       await panel.press(LogicalKeyboardKey.end);

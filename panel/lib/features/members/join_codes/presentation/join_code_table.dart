@@ -236,6 +236,7 @@ class JoinCodesTable extends HookConsumerWidget {
                     SizedBox(width: context.spacing.space2),
                     Button.icon(
                       label: "Copy Join Code",
+                      command: ItemCommands.copy,
                       icon: const Icon(Icons.copy),
                       size: ButtonSize.small,
                       onPressed: () => _copyToClipboard(context, fullUrl),

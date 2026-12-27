@@ -2,6 +2,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Selects a calendar date while retaining keyboard navigation state locally.
 ///
+/// The keyboard goes into the days first, as into a text field. Inside, the
+/// direction keys go from day to day, and with Shift from month to month.
+///
 /// The caller owns the selected timestamp and receives a new date through
 /// [onChanged]. The calendar owns its focused date, visible month, and current
 /// navigation level. When the incoming calendar date changes externally, its
@@ -32,6 +35,10 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
   late DateTime _focusedDate;
   late DateTime _visibleMonth;
   DateTimeCalendarView _view = DateTimeCalendarView.days;
+
+  /// Whether a person came back from choosing a month or a year, and so goes on
+  /// with the days.
+  var _returned = false;
 
   @override
   void initState() {
@@ -78,21 +85,14 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
     );
   }
 
-  void _toggleMonthPicker() {
+  void _show(DateTimeCalendarView view) {
     setState(() {
-      _view = _view == DateTimeCalendarView.months
-          ? DateTimeCalendarView.days
-          : DateTimeCalendarView.months;
+      _view = _view == view ? DateTimeCalendarView.days : view;
+      _returned = true;
     });
   }
 
-  void _toggleYearPicker() {
-    setState(() {
-      _view = _view == DateTimeCalendarView.years
-          ? DateTimeCalendarView.days
-          : DateTimeCalendarView.years;
-    });
-  }
+  void _showDays() => _show(DateTimeCalendarView.days);
 
   void _stepHeader(int delta) {
     switch (_view) {
@@ -105,42 +105,29 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
     }
   }
 
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
+  void _move(TraversalDirection direction) {
+    final bigger = HeldCommands.biggerSteps.isHeld;
+    switch (direction) {
+      case TraversalDirection.left:
+        bigger ? _moveMonth(-1) : _moveDays(-1);
+      case TraversalDirection.right:
+        bigger ? _moveMonth(1) : _moveDays(1);
+      case TraversalDirection.up:
+        bigger ? _moveMonth(-1) : _moveDays(-DateTime.daysPerWeek);
+      case TraversalDirection.down:
+        bigger ? _moveMonth(1) : _moveDays(DateTime.daysPerWeek);
     }
-    if (FieldCommands.changeValue.read(event)?.argument
-        case final TraversalDirection direction) {
-      final days = switch (direction) {
-        TraversalDirection.left => -1,
-        TraversalDirection.right => 1,
-        TraversalDirection.up => -7,
-        TraversalDirection.down => 7,
-      };
-      _focus(_focusedDate.add(Duration(days: days)));
-    } else if (FieldCommands.first.read(event) != null) {
-      _focus(DateTime.utc(_focusedDate.year, _focusedDate.month));
-    } else if (FieldCommands.last.read(event) != null) {
-      _focus(
-        DateTime.utc(
-          _focusedDate.year,
-          _focusedDate.month,
-          daysInMonth(_focusedDate.year, _focusedDate.month),
-        ),
-      );
-    } else if (FieldCommands.bigStepUp.read(event) != null) {
-      _moveMonth(HeldCommands.biggerSteps.isHeld ? -12 : -1);
-    } else if (FieldCommands.bigStepDown.read(event) != null) {
-      _moveMonth(HeldCommands.biggerSteps.isHeld ? 12 : 1);
-    } else if (ItemCommands.activate.read(event) != null) {
-      if (widget.enabled &&
-          (widget.selectableDate?.call(_focusedDate) ?? true)) {
-        widget.onChanged(_focusedDate);
-      }
-    } else {
-      return KeyEventResult.ignored;
+  }
+
+  void _moveDays(int days) => _focus(_focusedDate.add(Duration(days: days)));
+
+  void _goToDay(int day) =>
+      _focus(DateTime.utc(_focusedDate.year, _focusedDate.month, day));
+
+  void _pick(DateTime date) {
+    if (widget.enabled && (widget.selectableDate?.call(date) ?? true)) {
+      widget.onChanged(date);
     }
-    return KeyEventResult.handled;
   }
 
   @override
@@ -154,10 +141,10 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
           view: _view,
           onPrevious: () => _stepHeader(-1),
           onNext: () => _stepHeader(1),
-          onMonthPickerRequested: _toggleMonthPicker,
-          onYearPickerRequested: _toggleYearPicker,
+          onMonthPickerRequested: () => _show(DateTimeCalendarView.months),
+          onYearPickerRequested: () => _show(DateTimeCalendarView.years),
         ),
-        SizedBox(height: context.spacing.space1),
+        SizedBox(height: context.spacing.space2),
         switch (_view) {
           DateTimeCalendarView.days => _buildDays(context),
           DateTimeCalendarView.months => _buildMonths(),
@@ -177,8 +164,9 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
     columns: 3,
     onSelected: (month) {
       _selectMonth(month);
-      setState(() => _view = DateTimeCalendarView.days);
+      _showDays();
     },
+    onLeave: _showDays,
   );
 
   Widget _buildYears() {
@@ -193,8 +181,9 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
       columns: 4,
       onSelected: (year) {
         _selectYear(year);
-        setState(() => _view = DateTimeCalendarView.days);
+        _showDays();
       },
+      onLeave: _showDays,
     );
   }
 
@@ -219,45 +208,72 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
               ),
           ],
         ),
-        Focus(
+        // Room for the ring around the days.
+        SizedBox(height: context.spacing.space2),
+        FocusBlock(
           autofocus: widget.autofocus,
-          onKeyEvent: _handleKey,
-          child: Builder(
-            builder: (context) {
-              final focused = Focus.of(context).hasFocus;
-              return Semantics(
-                focusable: true,
-                focused: focused,
-                label: "Calendar date",
-                value: _focusedDate.semanticCalendarLabel,
-                hint: widget.enabled
-                    ? "Use arrow keys to move and Enter to select"
-                    : "Use arrow keys to inspect dates",
-                child: Column(
-                  children: [
-                    for (var week = 0; week < 6; week++)
-                      Row(
-                        children: [
-                          for (var day = 0; day < 7; day++)
-                            Expanded(
-                              child: _day(
-                                gridStart.add(Duration(days: week * 7 + day)),
-                                focused: focused,
-                              ),
-                            ),
-                        ],
-                      ),
-                  ],
+          entersAtOnce: _returned,
+          onMove: _move,
+          onActivate: () => _pick(_focusedDate),
+          shortcuts: [
+            for (final (command, move) in [
+              (FieldCommands.first, () => _goToDay(1)),
+              (
+                FieldCommands.last,
+                () => _goToDay(
+                  daysInMonth(_focusedDate.year, _focusedDate.month),
                 ),
-              );
-            },
+              ),
+              (
+                FieldCommands.bigStepUp,
+                () => _moveMonth(HeldCommands.biggerSteps.isHeld ? -12 : -1),
+              ),
+              (
+                FieldCommands.bigStepDown,
+                () => _moveMonth(HeldCommands.biggerSteps.isHeld ? 12 : 1),
+              ),
+            ])
+              ActionShortcut(
+                command: command,
+                priority: 0,
+                show: false,
+                onInvoke: (_) => move(),
+              ),
+          ],
+          builder: (context, focus, enter) => Semantics(
+            focusable: true,
+            focused: focus != BlockFocus.away,
+            label: "Calendar date",
+            value: _focusedDate.semanticCalendarLabel,
+            hint: widget.enabled
+                ? "Press Enter to go through the days and again to select one"
+                : "Press Enter to look through the days",
+            child: SlidingWeeks(
+              first: gridStart,
+              week: (monday) => Row(
+                children: [
+                  for (var day = 0; day < DateTime.daysPerWeek; day++)
+                    Expanded(
+                      child: _day(
+                        monday.add(Duration(days: day)),
+                        focused: focus == BlockFocus.inside,
+                        enter: enter,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _day(DateTime date, {required bool focused}) {
+  Widget _day(
+    DateTime date, {
+    required bool focused,
+    required VoidCallback enter,
+  }) {
     final selectable =
         widget.enabled && (widget.selectableDate?.call(date) ?? true);
     return CalendarCell(
@@ -267,12 +283,13 @@ class _DateTimeCalendarState extends State<DateTimeCalendar> {
       focused: focused && date.hasSameCalendarDate(_focusedDate),
       quiet: date.month != _visibleMonth.month,
       today: date.hasSameCalendarDate(DateTime.now()),
-      onPressed: selectable ? () => _focusAndSelect(date) : null,
+      onPressed: selectable
+          ? () {
+              enter();
+              _focus(date);
+              _pick(date);
+            }
+          : null,
     );
-  }
-
-  void _focusAndSelect(DateTime date) {
-    _focus(date);
-    if (widget.selectableDate?.call(date) ?? true) widget.onChanged(date);
   }
 }

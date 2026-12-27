@@ -85,6 +85,7 @@ class Button extends HookWidget {
     this.tooltip,
     this.hint,
     this.hold,
+    this.command,
     this.selected,
     this.working = false,
     this.autofocus = false,
@@ -95,8 +96,7 @@ class Button extends HookWidget {
   }) : iconOnly = true,
        trailing = null,
        busyLabel = null,
-       doneLabel = null,
-       command = null;
+       doneLabel = null;
 
   final String label;
 
@@ -129,7 +129,8 @@ class Button extends HookWidget {
   /// Asks a person to hold the button, for what cannot be undone.
   final ButtonHold? hold;
 
-  /// The command that does the same, whose keys the button shows.
+  /// The command that does the same, whose keys the button shows. A button
+  /// with only an icon shows them in its tooltip.
   final Command? command;
 
   /// Whether what the button switches is on, or null when it switches nothing.
@@ -623,7 +624,11 @@ class Button extends HookWidget {
       );
     } else {
       told = switch (tooltip ?? (iconOnly ? label : null)) {
-        final message? => Tooltip(message: message, child: button),
+        final message? => CommandTooltip(
+          message: message,
+          command: iconOnly ? command : null,
+          child: button,
+        ),
         null => button,
       };
     }

@@ -283,7 +283,7 @@ void main() {
         budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
       );
       final panel = await tester.showRenderer(host);
-      await panel.fieldAt(0).type("-");
+      await panel.fieldAt(0).typeAndRest("-");
       // The feedback shows once, between the edited field and its duplicate.
       final feedback = find.text("Enter a valid number");
       expect(feedback, findsOneWidget);

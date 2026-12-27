@@ -352,7 +352,7 @@ void main() {
         skir.PresentationElement.wrapDateTimeInput(input),
       );
       expect(find.tooltip("Open picker"), findsNothing);
-      await panel.fieldAt(0).type("2026-11-30 14:30:00");
+      await panel.fieldAt(0).typeAndRest("2026-11-30 14:30:00");
       expect(
         fixture.value,
         skir.DataValue.wrapTimestamp(DateTime.utc(2026, 10, 13, 14, 30)),

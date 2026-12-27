@@ -15,6 +15,7 @@ export "blur_reveal.dart";
 export "button/button.dart";
 export "centered_sliver_main_axis_group.dart";
 export "command_keys_display.dart";
+export "command_tooltip.dart";
 export "context_menu.dart";
 export "controls/controls.dart";
 export "countdown_badge.dart";

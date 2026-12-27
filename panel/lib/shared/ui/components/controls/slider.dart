@@ -3,8 +3,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Sets a number by feel, between a [minimum] and a [maximum].
 ///
 /// The knob lies flat in its groove and pops out a little once a person reaches
-/// it. The arrow keys along the slider change the value, with Shift in bigger
-/// steps, and the other two arrows go on to the next control. A person can also
+/// it. The direction keys along the slider change the value, with Shift in
+/// bigger steps, and the other two go on to the next control. A person can also
 /// type the number: the knob follows every digit.
 class Slider extends HookWidget {
   const Slider({
@@ -265,7 +265,9 @@ class Slider extends HookWidget {
     KeyEventResult key(FocusNode node, KeyEvent event) {
       if (!available || event is KeyUpEvent) return KeyEventResult.ignored;
       if (readTyped(event)) return KeyEventResult.handled;
-      final direction = FieldCommands.changeValue.read(event)?.argument;
+      final direction = FieldCommands.changeValue
+          .readIn(context, event)
+          ?.argument;
       final leftToRight = Directionality.of(context) == TextDirection.ltr;
       final by = switch ((axis, direction)) {
         (Axis.horizontal, TraversalDirection.right) => leftToRight ? 1 : -1,

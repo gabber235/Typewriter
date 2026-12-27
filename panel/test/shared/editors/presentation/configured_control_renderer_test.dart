@@ -206,7 +206,7 @@ void main() {
         read: () => value,
         write: (next) => value = next,
       );
-      await panel.fieldAt(0).type("-");
+      await panel.fieldAt(0).typeAndRest("-");
 
       final message = tester.paragraphOf("Enter a valid number");
       expect(message.text.style?.color, const Color(0xFFBB2535));
@@ -411,7 +411,7 @@ void main() {
       expect(labelColor(), const Color(0xff0000a0));
       await field.type("2");
       expect(labelColor(), const Color(0xff008000));
-      await field.type("2e");
+      await field.typeAndRest("2e");
       expect(labelColor(), const Color(0xffa00000));
       expect(value, skir.DataValue.wrapFloat(2));
       await mouse.removePointer();

@@ -206,7 +206,7 @@ class Well extends HookWidget {
             side: side,
             faded: !enabled,
           ),
-          foregroundPainter: _RingPainter(
+          foregroundPainter: RingPainter(
             color: (lastRing.value ?? Colors.transparent).withValues(
               alpha: clampDouble(ringShown.value, 0, 1),
             ),
@@ -262,11 +262,13 @@ final class _WellPainter extends CustomPainter {
       old.faded != faded;
 }
 
-final class _RingPainter extends CustomPainter {
-  const _RingPainter({
+/// Draws the ring around a place the keyboard can stand on or work in.
+final class RingPainter extends CustomPainter {
+  const RingPainter({
     required this.color,
     required this.borderRadius,
     required this.working,
+    this.gap = 0,
   });
 
   final Color color;
@@ -275,12 +277,15 @@ final class _RingPainter extends CustomPainter {
   /// How far a person is inside it, from zero to one.
   final double working;
 
+  /// How far it stays away from what it goes around.
+  final double gap;
+
   /// A thin line says that the keyboard stands on it. A thick one that glows
   /// says that what a person types goes into it.
   @override
   void paint(Canvas canvas, Size size) {
     if (color.a <= 0) return;
-    final shape = borderRadius.toRRect(Offset.zero & size);
+    final shape = borderRadius.toRRect((Offset.zero & size).inflate(gap));
     final width = 1 + working;
     if (working > 0) {
       canvas.drawRRect(
@@ -301,8 +306,9 @@ final class _RingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) =>
+  bool shouldRepaint(RingPainter old) =>
       old.color != color ||
       old.borderRadius != borderRadius ||
-      old.working != working;
+      old.working != working ||
+      old.gap != gap;
 }

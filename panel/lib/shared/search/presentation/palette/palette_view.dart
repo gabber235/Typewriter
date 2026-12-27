@@ -86,6 +86,7 @@ class PaletteQueryBar extends StatelessWidget {
             PaletteTraversal._button(
               Button.icon(
                 label: "Back",
+                command: NavigationCommands.leaveMode,
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () {
                   session.end(session.step);
@@ -94,7 +95,12 @@ class PaletteQueryBar extends StatelessWidget {
               ),
             )
           else if (session.canGoBack)
-            _button("Previous step", Icons.arrow_back_rounded, session.back)
+            _button(
+              "Previous step",
+              Icons.arrow_back_rounded,
+              session.back,
+              command: NavigationCommands.leaveMode,
+            )
           else if (style.look.leading ??
                   (style.defaultIcon
                       ? Icon(
@@ -116,17 +122,32 @@ class PaletteQueryBar extends StatelessWidget {
           ),
           if (style.look.trailing case final suffix?)
             PaletteTraversal._button(suffix),
-          _button("Close", Icons.close_rounded, session.close),
+          _button(
+            "Close",
+            Icons.close_rounded,
+            session.close,
+            // With steps to go back to, Escape goes one back instead.
+            command: session.canGoBack ? null : NavigationCommands.leaveMode,
+          ),
           SizedBox(width: context.spacing.space1),
         ],
       );
     },
   );
 
-  Widget _button(String tooltip, IconData icon, VoidCallback onPressed) =>
-      PaletteTraversal._button(
-        Button.icon(label: tooltip, icon: Icon(icon), onPressed: onPressed),
-      );
+  Widget _button(
+    String tooltip,
+    IconData icon,
+    VoidCallback onPressed, {
+    Command? command,
+  }) => PaletteTraversal._button(
+    Button.icon(
+      label: tooltip,
+      command: command,
+      icon: Icon(icon),
+      onPressed: onPressed,
+    ),
+  );
 
   Widget _field(BuildContext context) {
     final style = session.step.request.fieldStyle;

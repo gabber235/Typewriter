@@ -551,7 +551,7 @@ class _DropdownField extends HookWidget {
       final aimed = aimedNow();
       if (!writes || event is KeyUpEvent) return false;
       if (HeldCommands.biggerSteps.isHeld) return false;
-      final forward = switch (FieldCommands.changeValue.read(event)?.argument) {
+      final forward = switch (FieldCommands.walkChoices.read(event)?.argument) {
         TraversalDirection.left => false,
         TraversalDirection.right => true,
         final Object? other => () {

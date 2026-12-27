@@ -570,7 +570,7 @@ class _MenuPanelState extends State<_MenuPanel> {
         : TraversalDirection.left;
     final highlighted = _highlighted;
     final entry = highlighted < 0 ? null : _entries[highlighted];
-    final direction = FieldCommands.changeValue.read(event)?.argument;
+    final direction = FieldCommands.walkChoices.read(event)?.argument;
 
     if (next || direction == TraversalDirection.down) {
       _step(1);

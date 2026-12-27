@@ -172,11 +172,22 @@ CommandMode activeCommandMode(Ref ref) => CommandMode.normal;
 extension FixedCommandX on Command {
   /// What [event] means for this command, or null when it is another key.
   ///
-  /// Only for commands whose keys the user cannot change.
+  /// Only for commands whose keys the user cannot change. Read others with
+  /// [readIn].
   BoundChord? read(KeyEvent event) {
-    assert(keys is! EditableKeys, "$id has keys the user may change.");
+    assert(switch (keys) {
+      EditableKeys() || DirectionKeys(arrowsOnly: false) => false,
+      _ => true,
+    }, "$id has keys the user may change.");
     return const KeyBindings().read(this, event);
   }
+
+  /// What [event] means for this command with the keys it has right now.
+  BoundChord? readIn(BuildContext context, KeyEvent event) =>
+      ProviderScope.containerOf(
+        context,
+        listen: false,
+      ).read(keyBindingsProvider).read(this, event);
 
   /// Whether a key of this command is down right now.
   bool get isPressed => HardwareKeyboard.instance.logicalKeysPressed.any(

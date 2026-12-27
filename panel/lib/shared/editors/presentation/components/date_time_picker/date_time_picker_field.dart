@@ -305,6 +305,7 @@ class DateTimePickerField extends HookConsumerWidget {
                   Button.icon(
                     focusNode: pickerFocus,
                     label: open.value ? "Close picker" : "Open picker",
+                    command: FieldCommands.togglePicker,
                     size: ButtonSize.small,
                     icon: Icones(
                       includeDate

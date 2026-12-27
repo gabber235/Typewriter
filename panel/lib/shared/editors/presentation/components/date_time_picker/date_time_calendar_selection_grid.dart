@@ -3,11 +3,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// A selectable calendar navigation item and its accessible label.
 typedef DateTimeCalendarChoice = ({int value, String label});
 
-/// Provides keyboard and pointer selection for calendar months or years.
+/// Chooses one of the months or years of a calendar.
 ///
-/// [selectedValue] identifies the current item. Focus navigation is local to
-/// the grid, and [onSelected] reports the chosen item value without changing
-/// the supplied list.
+/// A person opens it to choose, so the keyboard is inside at once. Escape goes
+/// back through [onLeave] without a choice.
 class DateTimeCalendarSelectionGrid extends StatefulWidget {
   const DateTimeCalendarSelectionGrid({
     required this.label,
@@ -15,6 +14,7 @@ class DateTimeCalendarSelectionGrid extends StatefulWidget {
     required this.selectedValue,
     required this.columns,
     required this.onSelected,
+    required this.onLeave,
     super.key,
   });
 
@@ -23,6 +23,7 @@ class DateTimeCalendarSelectionGrid extends StatefulWidget {
   final int selectedValue;
   final int columns;
   final ValueChanged<int> onSelected;
+  final VoidCallback onLeave;
 
   @override
   State<DateTimeCalendarSelectionGrid> createState() =>
@@ -55,76 +56,68 @@ class _DateTimeCalendarSelectionGridState
     return index < 0 ? 0 : index;
   }
 
-  void _moveFocus(int index) {
+  void _goTo(int index) {
     setState(() => _focusedIndex = index.clamp(0, widget.items.length - 1));
   }
 
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    if (FieldCommands.changeValue.read(event)?.argument
-        case final TraversalDirection direction) {
-      _moveFocus(
+  void _move(TraversalDirection direction) {
+    final next =
         _focusedIndex +
-            switch (direction) {
-              TraversalDirection.left => -1,
-              TraversalDirection.right => 1,
-              TraversalDirection.up => -widget.columns,
-              TraversalDirection.down => widget.columns,
-            },
-      );
-    } else if (FieldCommands.first.read(event) != null) {
-      _moveFocus(0);
-    } else if (FieldCommands.last.read(event) != null) {
-      _moveFocus(widget.items.length - 1);
-    } else if (ItemCommands.activate.read(event) != null) {
-      widget.onSelected(widget.items[_focusedIndex].value);
-    } else {
-      return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
+        switch (direction) {
+          TraversalDirection.left => -1,
+          TraversalDirection.right => 1,
+          TraversalDirection.up => -widget.columns,
+          TraversalDirection.down => widget.columns,
+        };
+    if (next >= 0 && next < widget.items.length) _goTo(next);
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
-    autofocus: true,
-    onKeyEvent: _handleKey,
-    child: Builder(
-      builder: (context) {
-        final hasFocus = Focus.of(context).hasFocus;
-        return Semantics(
-          container: true,
-          explicitChildNodes: true,
-          focusable: true,
-          focused: hasFocus,
-          label: widget.label,
-          value: widget.items[_focusedIndex].label,
-          hint: "Use arrow keys to move and Enter to select",
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: widget.columns,
-              mainAxisExtent: 40,
-              crossAxisSpacing: context.spacing.space1,
-              mainAxisSpacing: context.spacing.space1,
-            ),
-            itemCount: widget.items.length,
-            itemBuilder: (context, index) {
-              final item = widget.items[index];
-              final selected = item.value == widget.selectedValue;
-              final focused = hasFocus && index == _focusedIndex;
-              return CalendarCell(
-                label: item.label,
-                selected: selected,
-                focused: focused,
-                onPressed: () => widget.onSelected(item.value),
-              );
-            },
-          ),
-        );
-      },
+  Widget build(BuildContext context) => FocusBlock(
+    entersAtOnce: true,
+    onMove: _move,
+    onActivate: () => widget.onSelected(widget.items[_focusedIndex].value),
+    onLeave: widget.onLeave,
+    shortcuts: [
+      for (final (command, index) in [
+        (FieldCommands.first, 0),
+        (FieldCommands.last, widget.items.length - 1),
+      ])
+        ActionShortcut(
+          command: command,
+          priority: 0,
+          show: false,
+          onInvoke: (_) => _goTo(index),
+        ),
+    ],
+    builder: (context, focus, enter) => Semantics(
+      container: true,
+      explicitChildNodes: true,
+      focusable: true,
+      focused: focus != BlockFocus.away,
+      label: widget.label,
+      value: widget.items[_focusedIndex].label,
+      hint: "Use the direction keys to move and Enter to select",
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: widget.columns,
+          mainAxisExtent: 40,
+          crossAxisSpacing: context.spacing.space1,
+          mainAxisSpacing: context.spacing.space1,
+        ),
+        itemCount: widget.items.length,
+        itemBuilder: (context, index) {
+          final item = widget.items[index];
+          return CalendarCell(
+            label: item.label,
+            selected: item.value == widget.selectedValue,
+            focused: focus == BlockFocus.inside && index == _focusedIndex,
+            onPressed: () => widget.onSelected(item.value),
+          );
+        },
+      ),
     ),
   );
 }

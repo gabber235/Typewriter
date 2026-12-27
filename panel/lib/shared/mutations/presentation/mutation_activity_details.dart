@@ -66,6 +66,7 @@ class _ActivityDetails extends StatelessWidget {
               ),
               Button.icon(
                 label: "Close",
+                command: NavigationCommands.dismiss,
                 icon: const Icon(Icons.close),
                 onPressed: onClose,
               ),

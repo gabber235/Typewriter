@@ -74,6 +74,7 @@ class RealmInboxView extends StatelessWidget {
         SizedBox(width: context.spacing.space2),
         Button.icon(
           label: "Close",
+          command: NavigationCommands.dismiss,
           icon: const Icon(Icons.close),
           size: ButtonSize.small,
           onPressed: onClose,

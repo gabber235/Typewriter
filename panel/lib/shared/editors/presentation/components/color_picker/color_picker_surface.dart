@@ -13,6 +13,7 @@ class ColorPickerSurface extends HookConsumerWidget {
     required this.color,
     required this.includeAlpha,
     required this.onChanged,
+    required this.onClose,
     this.enabled = true,
     this.warnsAboutAlpha = false,
     this.replacing = false,
@@ -36,6 +37,7 @@ class ColorPickerSurface extends HookConsumerWidget {
   final Color color;
   final bool includeAlpha;
   final ValueChanged<Color> onChanged;
+  final VoidCallback onClose;
   final bool enabled;
   final bool warnsAboutAlpha;
   final bool replacing;
@@ -66,6 +68,14 @@ class ColorPickerSurface extends HookConsumerWidget {
       onChanged(value);
     }
 
+    final isFavorite = library.favorites.contains(color.argbValue);
+    void toggleFavorite() => libraryController.toggleFavorite(color.argbValue);
+    Future<void> copy() => Clipboard.setData(
+      ClipboardData(text: color.formatHex(includeAlpha: includeAlpha)),
+    );
+    // While a person types a color, the letters belong to the text.
+    final typing = ref.watch(activeCommandModeProvider) == CommandMode.typing;
+
     return FocusScope(
       child: FocusTraversalGroup(
         policy: OrderedTraversalPolicy(),
@@ -79,6 +89,26 @@ class ColorPickerSurface extends HookConsumerWidget {
                 onNumber: (_, index) =>
                     setFormat(ColorFieldFormat.values[index]),
               ),
+            if (!typing) ...[
+              if (showCopyAction)
+                ActionShortcut(
+                  command: ItemCommands.copy,
+                  label: "Copy color",
+                  priority: 0,
+                  onInvoke: (_) => copy(),
+                ),
+              if (enabled)
+                ActionShortcut(
+                  command: FieldCommands.favoriteColor,
+                  priority: 0,
+                  onInvoke: (_) => toggleFavorite(),
+                ),
+              ActionShortcut(
+                command: FieldCommands.togglePicker,
+                priority: 0,
+                onInvoke: (_) => onClose(),
+              ),
+            ],
           ],
           child: MenuSurface(
             color: popupColor,
@@ -157,31 +187,23 @@ class ColorPickerSurface extends HookConsumerWidget {
                           if (showCopyAction)
                             Button.icon(
                               label: "Copy color",
+                              command: ItemCommands.copy,
                               icon: const Icones(
                                 MaterialSymbols.content_copy_rounded,
                               ),
-                              onPressed: () => Clipboard.setData(
-                                ClipboardData(
-                                  text: color.formatHex(
-                                    includeAlpha: includeAlpha,
-                                  ),
-                                ),
-                              ),
+                              onPressed: copy,
                             ),
                           Button.icon(
-                            label: library.favorites.contains(color.argbValue)
+                            label: isFavorite
                                 ? "Remove from favorites"
                                 : "Add to favorites",
+                            command: FieldCommands.favoriteColor,
                             icon: Icones(
-                              library.favorites.contains(color.argbValue)
+                              isFavorite
                                   ? MaterialSymbols.star_rounded
                                   : MaterialSymbols.star_outline_rounded,
                             ),
-                            onPressed: enabled
-                                ? () => libraryController.toggleFavorite(
-                                    color.argbValue,
-                                  )
-                                : null,
+                            onPressed: enabled ? toggleFavorite : null,
                           ),
                         ],
                       ),

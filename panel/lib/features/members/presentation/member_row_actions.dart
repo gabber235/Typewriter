@@ -25,6 +25,7 @@ class MemberRowActions extends HookConsumerWidget {
       padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
       child: Button.icon(
         label: "Remove member",
+        command: ItemCommands.delete,
         icon: const Icon(Icons.person_remove_outlined),
         color: context.colors.danger,
         onPressed: () => _confirmRemoveMember(context, ref, isRemoving),

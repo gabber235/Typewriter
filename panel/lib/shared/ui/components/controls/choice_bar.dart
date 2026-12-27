@@ -124,7 +124,7 @@ class ChoiceBar<T extends Object> extends HookWidget {
     KeyEventResult key(FocusNode node, KeyEvent event) {
       if (!enabled || event is KeyUpEvent) return KeyEventResult.ignored;
       final leftToRight = Directionality.of(context) == TextDirection.ltr;
-      switch (FieldCommands.changeValue.read(event)?.argument) {
+      switch (FieldCommands.changeValue.readIn(context, event)?.argument) {
         case TraversalDirection.right:
           step(leftToRight ? 1 : -1);
         case TraversalDirection.left:

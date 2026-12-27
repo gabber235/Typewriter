@@ -188,6 +188,13 @@ final class FieldDriver extends ComponentDriver {
     await settle();
   }
 
+  /// Types [text] and then rests, after which the field tells what is wrong.
+  Future<void> typeAndRest(String text) async {
+    await type(text);
+    await tester.pump(const Duration(seconds: 1));
+    await settle();
+  }
+
   /// Replaces the text of the field, which already holds focus, with [text]
   /// and selects [selection], the caret after the text by default; keeps
   /// focus where it is and commits nothing.

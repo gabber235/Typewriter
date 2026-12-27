@@ -537,8 +537,22 @@ abstract final class FieldCommands {
     id: "change_value",
     label: "Change value",
     description:
-        "Change the value or panel size you are on, or go through days, "
-        "colors and results.",
+        "Change the value or panel size you are on, or move the day, color or "
+        "knob you are in.",
+    keys: DirectionKeys(optionalShift: true),
+  );
+  static const changeFinely = ItemCommand(
+    id: "change_finely",
+    label: "Change finely",
+    description: "Move the knob you are in by the smallest step.",
+    keys: DirectionKeys(control: true),
+  );
+  static const walkChoices = ItemCommand(
+    id: "walk_choices",
+    label: "Go through choices",
+    description:
+        "Go through a menu, or over the items you chose before the text you "
+        "type.",
     keys: DirectionKeys(arrowsOnly: true, optionalShift: true),
   );
   static const stepNumber = ItemCommand(
@@ -640,6 +654,8 @@ abstract final class FieldCommands {
     moveLater,
     discardEdit,
     changeValue,
+    changeFinely,
+    walkChoices,
     stepNumber,
     bigStepUp,
     bigStepDown,

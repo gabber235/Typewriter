@@ -23,6 +23,7 @@ class JoinCodeRowActions extends HookConsumerWidget {
       padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
       child: Button.icon(
         label: "Revoke join code",
+        command: ItemCommands.delete,
         icon: const Icon(Icons.link_off),
         color: context.colors.danger,
         onPressed: () => _confirmRevokeCode(context, ref, isRevoking),

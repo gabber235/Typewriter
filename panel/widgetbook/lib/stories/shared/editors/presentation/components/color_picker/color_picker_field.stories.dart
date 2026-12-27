@@ -178,6 +178,7 @@ class ColorPickerSurfaceStory extends HookWidget {
     return SizedBox(
       width: 320,
       child: ColorPickerSurface(
+        onClose: () {},
         color: color.value,
         includeAlpha: includeAlpha,
         replacing: replacing,

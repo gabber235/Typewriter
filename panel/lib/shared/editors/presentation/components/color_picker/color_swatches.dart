@@ -1,11 +1,10 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Displays selectable colors with optional removal and reordering actions.
+/// Shows colors to pick from, which a person may also remove and reorder.
 ///
-/// The caller owns [colors]. Selection, deletion, and reordering are reported
-/// through their callbacks. The grid also exposes arrow key navigation, Enter
-/// or Space selection, Delete removal, and reordering with
-/// [FieldCommands.moveEarlier] and [FieldCommands.moveLater].
+/// The caller owns [colors] and hears of every change. Each color is a control
+/// of its own, so the keyboard moves through them, and on to what is around
+/// them, as it does everywhere.
 class ColorSwatchGrid extends StatefulWidget {
   const ColorSwatchGrid({
     required this.label,
@@ -29,59 +28,71 @@ class ColorSwatchGrid extends StatefulWidget {
 }
 
 class _ColorSwatchGridState extends State<ColorSwatchGrid> {
-  final _focusNode = FocusNode();
-  var _focusedIndex = 0;
+  /// Kept here, so the keyboard stays on a color that moves to another place.
+  final _nodes = <int, FocusNode>{};
 
   @override
   void dispose() {
-    _focusNode.dispose();
+    for (final node in _nodes.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 
-  void _moveFocus(int index) {
-    if (widget.colors.isEmpty) return;
-    setState(() => _focusedIndex = index.clamp(0, widget.colors.length - 1));
-  }
+  FocusNode _nodeOf(int argb) =>
+      _nodes[argb] ??= FocusNode(debugLabel: "Color swatch");
 
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event, int columns) {
-    if (event is! KeyDownEvent || widget.colors.isEmpty) {
-      return KeyEventResult.ignored;
-    }
-    if (ItemCommands.activate.read(event) != null) {
-      if (widget.enabled) widget.onSelected(widget.colors[_focusedIndex]);
-    } else if (FieldCommands.changeValue.read(event)?.argument
-        case final TraversalDirection direction) {
-      _moveFocus(
-        _focusedIndex +
-            switch (direction) {
-              TraversalDirection.left => -1,
-              TraversalDirection.right => 1,
-              TraversalDirection.up => -columns,
-              TraversalDirection.down => columns,
-            },
-      );
-    } else if (FieldCommands.first.read(event) != null) {
-      _moveFocus(0);
-    } else if (FieldCommands.last.read(event) != null) {
-      _moveFocus(widget.colors.length - 1);
-    } else {
-      return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
-  }
+  void _goTo(int index) => _nodeOf(widget.colors[index]).requestFocus();
+
+  /// The color the keyboard is on.
+  int get _current =>
+      widget.colors.indexWhere((argb) => _nodes[argb]?.hasFocus ?? false);
 
   void _remove() {
-    widget.onRemoved!(widget.colors[_focusedIndex]);
-    _moveFocus(_focusedIndex - 1);
+    final index = _current;
+    if (index < 0) return;
+    if (widget.colors.length > 1) _goTo(index > 0 ? index - 1 : 1);
+    widget.onRemoved!(widget.colors[index]);
   }
 
   void _reorder(int from, int to) {
-    if (to < 0 || to >= widget.colors.length) return;
+    if (from < 0 || to < 0 || to >= widget.colors.length) return;
     final reordered = [...widget.colors];
     reordered.insert(to, reordered.removeAt(from));
     widget.onReordered!(reordered);
-    _moveFocus(to);
   }
+
+  List<ActionShortcut> get _shortcuts => [
+    for (final (command, act) in [
+      (FieldCommands.first, () => _goTo(0)),
+      (FieldCommands.last, () => _goTo(widget.colors.length - 1)),
+    ])
+      ActionShortcut(
+        command: command,
+        priority: 0,
+        show: false,
+        onInvoke: (_) => act(),
+      ),
+    if (widget.enabled && widget.onRemoved != null)
+      ActionShortcut(
+        command: ItemCommands.delete,
+        label: "Remove color",
+        priority: 0,
+        onInvoke: (_) => _remove(),
+      ),
+    if (widget.enabled && widget.onReordered != null) ...[
+      ActionShortcut(
+        command: FieldCommands.moveEarlier,
+        priority: 0,
+        onInvoke: (_) => _reorder(_current, _current - 1),
+      ),
+      ActionShortcut(
+        command: FieldCommands.moveLater,
+        priority: 0,
+        onInvoke: (_) => _reorder(_current, _current + 1),
+      ),
+    ],
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -96,11 +107,10 @@ class _ColorSwatchGridState extends State<ColorSwatchGrid> {
                 argb.toUnsigned(32).toRadixString(16).padLeft(8, "0"),
               ),
               color: Color(argb),
-              focused: _focusNode.hasFocus && index == _focusedIndex,
+              focusNode: _nodeOf(argb),
               enabled: widget.enabled,
               onPressed: () {
-                _moveFocus(index);
-                _focusNode.requestFocus();
+                _nodeOf(argb).requestFocus();
                 widget.onSelected(argb);
               },
               onRemoved: widget.onRemoved == null
@@ -124,47 +134,22 @@ class _ColorSwatchGridState extends State<ColorSwatchGrid> {
           crossAxisSpacing: context.spacing.space1,
           children: values,
         );
-        final child = widget.onReordered == null
-            ? grid(children)
-            : ReorderableBuilder<int>(
-                enableDraggable: widget.enabled,
-                longPressDelay: const Duration(milliseconds: 180),
-                onReorder: (reorder) =>
-                    widget.onReordered!(reorder(widget.colors)),
-                builder: grid,
-                children: children,
-              );
         return Semantics(
           label: widget.label,
           container: true,
           explicitChildNodes: true,
-          child: RegisteredActionShortcuts(
-            shortcuts: [
-              if (widget.enabled && widget.onRemoved != null)
-                ActionShortcut(
-                  command: ItemCommands.delete,
-                  priority: 0,
-                  onInvoke: (_) => _remove(),
-                ),
-              if (widget.enabled && widget.onReordered != null) ...[
-                ActionShortcut(
-                  command: FieldCommands.moveEarlier,
-                  priority: 0,
-                  onInvoke: (_) => _reorder(_focusedIndex, _focusedIndex - 1),
-                ),
-                ActionShortcut(
-                  command: FieldCommands.moveLater,
-                  priority: 0,
-                  onInvoke: (_) => _reorder(_focusedIndex, _focusedIndex + 1),
-                ),
-              ],
-            ],
-            child: Focus(
-              focusNode: _focusNode,
-              onFocusChange: (_) => setState(() {}),
-              onKeyEvent: (node, event) => _handleKey(node, event, columns),
-              child: child,
-            ),
+          child: ManagedActionSet(
+            shortcuts: _shortcuts,
+            child: widget.onReordered == null
+                ? grid(children)
+                : ReorderableBuilder<int>(
+                    enableDraggable: widget.enabled,
+                    longPressDelay: const Duration(milliseconds: 180),
+                    onReorder: (reorder) =>
+                        widget.onReordered!(reorder(widget.colors)),
+                    builder: grid,
+                    children: children,
+                  ),
           ),
         );
       },
@@ -175,7 +160,7 @@ class _ColorSwatchGridState extends State<ColorSwatchGrid> {
 class _ColorSwatch extends StatelessWidget {
   const _ColorSwatch({
     required this.color,
-    required this.focused,
+    required this.focusNode,
     required this.enabled,
     required this.onPressed,
     this.onRemoved,
@@ -185,7 +170,7 @@ class _ColorSwatch extends StatelessWidget {
   });
 
   final Color color;
-  final bool focused;
+  final FocusNode focusNode;
   final bool enabled;
   final VoidCallback onPressed;
   final VoidCallback? onRemoved;
@@ -201,7 +186,7 @@ class _ColorSwatch extends StatelessWidget {
       enabled: enabled,
       onTap: enabled ? onPressed : null,
       child: ControlDetector(
-        highlighted: focused,
+        focusNode: focusNode,
         tooltip: hex,
         onPressed: enabled ? onPressed : null,
         builder: (context, touch) => Padding(

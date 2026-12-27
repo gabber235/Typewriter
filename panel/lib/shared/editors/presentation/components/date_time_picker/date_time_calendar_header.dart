@@ -27,6 +27,9 @@ class DateTimeCalendarHeader extends StatelessWidget {
   final VoidCallback onMonthPickerRequested;
   final VoidCallback onYearPickerRequested;
 
+  /// Whether the days have a key for the same step.
+  bool get _steps => view == DateTimeCalendarView.days;
+
   String get _previousTooltip => switch (view) {
     DateTimeCalendarView.days => "Previous month",
     DateTimeCalendarView.months => "Previous year",
@@ -47,6 +50,7 @@ class DateTimeCalendarHeader extends StatelessWidget {
       children: [
         _StepButton(
           tooltip: _previousTooltip,
+          command: _steps ? FieldCommands.bigStepUp : null,
           icon: MaterialSymbols.chevron_left_rounded,
           onPressed: onPrevious,
         ),
@@ -76,6 +80,7 @@ class DateTimeCalendarHeader extends StatelessWidget {
         SizedBox(width: context.spacing.space1),
         _StepButton(
           tooltip: _nextTooltip,
+          command: _steps ? FieldCommands.bigStepDown : null,
           icon: MaterialSymbols.chevron_right_rounded,
           onPressed: onNext,
         ),
@@ -111,13 +116,19 @@ class _StepButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.command,
   });
 
+  final Command? command;
   final String tooltip;
   final String icon;
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) =>
-      Button.icon(label: tooltip, icon: Icones(icon), onPressed: onPressed);
+  Widget build(BuildContext context) => Button.icon(
+    label: tooltip,
+    command: command,
+    icon: Icones(icon),
+    onPressed: onPressed,
+  );
 }

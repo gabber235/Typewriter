@@ -13,9 +13,10 @@ class CalendarCell extends StatelessWidget {
     this.semanticLabel,
     this.quiet = false,
     this.today = false,
-    this.height = 34,
     super.key,
   });
+
+  static const double height = 34;
 
   final String label;
   final String? semanticLabel;
@@ -27,7 +28,6 @@ class CalendarCell extends StatelessWidget {
 
   /// Marks the present day.
   final bool today;
-  final double height;
 
   /// Picks it, or null when it cannot be picked.
   final VoidCallback? onPressed;
@@ -62,22 +62,19 @@ class CalendarCell extends StatelessWidget {
               ring: colors.focusRing,
               today: today ? (selected ? colors.onBrand : colors.brand) : null,
             ),
-            child: Transform.translate(
-              offset: Offset(
-                0,
-                selected ? -1.5 * touch.popped + touch.press : touch.press,
-              ),
-              child: SizedBox(
-                height: height,
-                child: Center(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: ink,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+            // The label keeps still. Text that moves less than a pixel jitters.
+            child: SizedBox(
+              height: height,
+              child: Center(
+                child: AnimatedDefaultTextStyle(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 160),
+                  style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                    color: ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
+                  child: Text(label, maxLines: 1),
                 ),
               ),
             ),

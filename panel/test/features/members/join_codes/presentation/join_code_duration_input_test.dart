@@ -17,7 +17,7 @@ void main() {
       ),
     );
 
-    await panel.fieldAt(0).type("30m");
+    await panel.fieldAt(0).typeAndRest("30m");
 
     expect(panel.shows("Duration must be at least 1 hour"), isTrue);
     expect(chosen, isEmpty);

@@ -106,16 +106,33 @@ final class _BasePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (paintOf.lifted <= 0) return;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Offset.zero & size,
-        Radius.circular(paintOf.radius),
+    final it = paintOf;
+    if (it.lifted <= 0) return;
+    final shape = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(it.radius),
+    );
+    // There at once, so the button never seems to float.
+    final shown = clampDouble(it.lifted * 5, 0, 1);
+    if (it.strength != ButtonStrength.plain) {
+      canvas.drawRRect(
+        shape,
+        Paint()..color = it.below.withValues(alpha: shown),
+      );
+      return;
+    }
+    // The face of a plain button fades away while it sinks. A whole base would
+    // shine through it, so only the edge below the face is there.
+    final face = shape.shift(Offset(0, it.travel)).deflate(0.5);
+    canvas.drawPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRRect(shape),
+        Path()..addRRect(face),
       ),
       Paint()
-        ..color = paintOf.below.withValues(
-          // There at once, so the button never seems to float.
-          alpha: clampDouble(paintOf.lifted * 5, 0, 1),
+        ..color = it.below.withValues(
+          alpha: shown * clampDouble(max(it.hover, it.press), 0, 1),
         ),
     );
   }

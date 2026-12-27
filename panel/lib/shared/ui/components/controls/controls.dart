@@ -8,6 +8,7 @@ export "choice_control.dart";
 export "choice_menu.dart";
 export "control_touch.dart";
 export "dropdown.dart";
+export "focus_block.dart";
 export "radio.dart";
 export "selection_initialization.dart";
 export "slider.dart";

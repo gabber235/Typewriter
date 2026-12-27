@@ -159,6 +159,7 @@ Future<void> showOperationErrorsPopup(
             Button.icon(
               autofocus: true,
               label: "Close",
+              command: NavigationCommands.dismiss,
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.of(context).pop(),
             ),

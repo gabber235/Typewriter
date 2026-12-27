@@ -10,7 +10,7 @@ void main() {
   ) async {
     final (panel, value) = await tester.showDateTimeField();
 
-    await panel.fieldAt(0).type("2028-02");
+    await panel.fieldAt(0).typeAndRest("2028-02");
     expect(panel.shows("Use YYYY-MM-DD HH:mm:ss"), isTrue);
     expect(value().year, 2024);
 
@@ -78,6 +78,7 @@ void main() {
   ) async {
     final (panel, value) = await tester.showDateTimeField();
     await panel.tapOn(find.tooltip("Open picker"));
+    await panel.press(LogicalKeyboardKey.enter);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -100,6 +101,26 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(value().year, 2023);
+  });
+
+  testWidgets("a later month slides up from below and settles on six weeks", (
+    tester,
+  ) async {
+    final (panel, _) = await tester.showDateTimeField();
+    await panel.tapOn(find.tooltip("Open picker"));
+    final shared = panel.labeled("Saturday, August 31, 2024");
+    final before = tester.getTopLeft(shared).dy;
+
+    await tester.tap(find.tooltip("Next month"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final during = tester.getTopLeft(shared).dy;
+    await panel.settle();
+    final after = tester.getTopLeft(shared).dy;
+
+    expect(during, lessThan(before));
+    expect(after, lessThan(during));
+    expect(find.byType(CalendarCell), findsNWidgets(42));
   });
 
   testWidgets("pointer date selection preserves time precision", (
@@ -276,6 +297,7 @@ void main() {
     await panel.press(LogicalKeyboardKey.tab);
     await panel.press(LogicalKeyboardKey.keyP);
     expect(panel.shows(_picker), isTrue);
+    await panel.press(LogicalKeyboardKey.enter);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);

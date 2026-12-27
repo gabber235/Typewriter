@@ -44,6 +44,7 @@ class KeyboardShortcutsDialog extends ConsumerWidget {
             const Expanded(child: Text("Keyboard shortcuts")),
             Button.icon(
               label: "Close",
+              command: NavigationCommands.dismiss,
               icon: const Icon(Icons.close_rounded),
               onPressed: close,
             ),
