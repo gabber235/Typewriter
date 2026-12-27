@@ -72,11 +72,11 @@ Design records use milestones instead ([closed-beta-roadmap.md](../design/closed
 | Entry | The basic unit of content |
 | Page, chapter, book, tag | Organizational units of content |
 | Publication | Turning authored content into what engines run |
-| Stored value | Data the realm stores for one or more identities. Its **blueprint** comes only from an extension; **instances** come from creators or extension code. Read as `entry.value(identity)`, for example `dragon_quest.stage(group)` |
+| Stored value | Data the realm stores for one or more identities. Its **blueprint** comes only from an extension; **instances** come from creators or extension code. Read as `entry.value(identity)`, for example `dragon_quest.stage(protagonist)` |
 | Entry variable | A stored value tied to an entry. Stored data can also be global or on other identities, through extension code |
 | Context | Everything a formula can use: the protagonist, the book, `minecraft`, and more. Not one single type |
 | Field types | `Var<T, CONTEXT>` (a value or a formula) and `Formula` (always a formula, with a declared signature) |
-| Identity | Anything clearly identifiable that data can belong to (protagonist, group, NPC, book instance) |
+| Identity | Anything clearly identifiable that data can belong to (protagonist, party, NPC, book instance) |
 | Protagonist | A player (also the panel user) |
 | Development realm | A realm for building and trying content; full editing and history |
 | Production realm | A realm that runs compiled revisions of content; no editing, easy rollback |

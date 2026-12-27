@@ -13,7 +13,7 @@ Read `overview.md` first; it introduces the seven primitives. Use the [build gra
 | [stored-data.md](stored-data.md) | Identities, stored values, changes, transactions, variables, requirements, Due |
 | [node-7.md](node-7.md) | Time, requirements on variables, the formula library, durable events and their delivery order |
 | [live-data.md](live-data.md) | Mirrors, audiences, objectives, sessions, routing, multi server behavior, checks |
-| [interactions.md](interactions.md) | Holds, Runtime, interactions and steps, groups, scenes, NPC scope, preview |
+| [interactions.md](interactions.md) | Holds, Runtime, interactions and steps, scenes, NPC scope, preview |
 | [scenes.md](scenes.md) | Scenes end to end: the shared playhead, tracks, camera kinds, the fake entity rig, landing, preparation waits, skip, cues, and the key way out |
 | [dialogue.md](dialogue.md) | Chat as a hold with history on top, the hotbar wheel, key offers, and the option dialogue end to end |
 | [capture.md](capture.md) | Copying a value from a player into a field: the full flow, and custom events |

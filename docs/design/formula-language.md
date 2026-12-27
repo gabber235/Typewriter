@@ -17,7 +17,7 @@ A formula is built from three ideas:
 Sugar keeps formulas short: nothing in scope needs a prefix, and a call needs no parentheses when nothing is left to pass.
 
 ```
-quest.coins >= 100 && protagonist.island.island_bank > 0
+quest.coins >= 100 && (protagonist.party?.bank ?: 0) > 0
 ```
 
 Formulas are side effect free. Conditions, text, verdicts and derives are pure. Update fields describe changes as values and the entry applies them (see [Changes fields](#changes-fields)).
@@ -48,9 +48,9 @@ Every formula field on an entry or resource is `Var<T, C>`. `T` is the value typ
 data class GiveCoinsActionEntry(
     val amount: Var<Int, MemberContext>,
     val message: Var<RichText, MemberContext>,
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
+    override val triggers: List<Link>,
     override val changes: Var<Changes, InteractionContext>,
-) : ActionEntry, Triggerable
+) : ActionEntry
 ```
 
 What `T` is decides what the text may be:
@@ -133,7 +133,7 @@ struct FunctionTypeTemplate {
 // TypeTemplate.function = 5; TypeUse.function = 4 holds the same shape over TypeUse
 ```
 
-- **Context** parameters fill from scope by type, innermost scope level first; two candidates on one level is an error. They can also be passed by name. A dot call fills the first one: `player.health` is `health(player)`.
+- **Context** parameters fill from scope by type, innermost scope level first; two candidates on one level is an error. The keys of a variable fill by name and type ([One way to call](#one-way-to-call)). They can also be passed by name. A dot call fills the first one: `player.health` is `health(player)`.
 - **Normal** parameters are passed explicitly, by position or name, so `bonus` with `level: Int` never picks up an unrelated `Int` from scope.
 - Both are in scope in the body by name. A body has no member scope: it writes `protagonist.quests_done`, not `quests_done`.
 - Function types carry no default arguments; defaults stay on declared functions.
@@ -150,6 +150,23 @@ reward: context(protagonist: Protagonist) () -> Int
 ```
 
 The book then reads `book.reward`. Dot calls fill the first context parameter: `energy.current` is `current(energy)`.
+
+### One way to call
+
+`f(a, b, c)` is always the same as `a.f(b, c)` (decided 2026-12-27). It holds for variables, Definitions, and functions of an extension alike, and the dot fills the first parameter, whether that is a context parameter or an ordinary one:
+
+```
+coins(alice)             alice.coins
+rank(guild, alice)       guild.rank(alice)
+members(club)            club.members
+drop(club)               club.drop()
+```
+
+- The keys of a variable are context parameters, in their order. One that is left out is filled from scope by name and type: `guild.rank` uses `protagonist`. Without one in scope it is an error.
+- A call that [makes a new thing](stored-data.md#making-one) never fills a key from scope.
+- A field of a thing always needs its dot: `club.bank`, never only `bank`.
+
+Built today for context parameters. Variables, Definitions and a first ordinary parameter after a dot are not built.
 
 ### Type fields
 
@@ -177,7 +194,7 @@ enum ContentKey { generated: string = 1; field: string = 2; derived: string = 3;
 ```
 
 - A declaration's id is `content(resource, generated(key))`: the resource that declares it and a generated key, which survives a reorder, a rename and a retype. A use may instead name `content(resource, field(name))`, which means whatever that field holds: a declaration by its generated key, or a plain type such as an alias. So a stored use of a creator type is live, an alias works in a stored position, and a retype keeps its users. Field keys expand at the catalog boundary through one walk that resolve and `definition` share; the compiler expands them in published content.
-- Each case is its own declaration with id `member(owner, name)` under its union. A case is always a new declaration (a record, possibly empty, or a nested union), and a content type's only parent is its own union. An enum is a closed record whose cases are all unit, `union { Open, Closed }`; the panel shows it as a dropdown.
+- Each case is its own declaration with id `member(owner, name)` under its union. A case is always a new declaration (a record, possibly empty, or a nested union), and a content type's only parent is its own union. The type of a [variable with fields](stored-data.md#one-value-or-the-thing) is not declared here: the variable gives it, and it is an identity. An enum is a closed record whose cases are all unit, `union { Open, Closed }`; the panel shows it as a dropdown.
 - A creator type whose value is a plain named use is an alias.
 - `set_types` (`ResourceTypesIntent`) replaces a resource's declarations and is guarded by `EditExpectation.types`, so a type field edit and its declarations commit together; a create sends them in its record. Commit validates every declaration a stored use reaches (no type parameters, the owner is this resource, closed cases and their parents agree; a used invalid declaration is a new misfit) and drops declarations nothing reaches.
 - The view's checked catalog is the code catalog plus saved content declarations, read through the query graph. Engine admission checks an artifact against the code catalog plus the declarations it carries.
@@ -199,16 +216,26 @@ Generated leaf calls can suspend. A missing row suspends the caller until its de
 quest.coins += 50
 quest.stage = forge_sword
 if (quest.coins > 100) quest.rank = gold
-group.members.forEach { it.reputation += 5 }
+club.members.forEach { it.reputation += 5 }
 ```
+
+A `let` keeps a value for the lines below it. Every `let` at the top level of the field also goes on to the entry's links, under its name (decided 2026-12-27). Its `refused` links do not get it, since a refused change made nothing. So an entry can hand on what it made, or what it was about to drop:
+
+```
+let title = club.title
+let crew = club.members
+club.drop()
+```
+
+The links then know `title` and `crew`, and no longer `club` ([stored-data.md](stored-data.md#what-is-dropped-leaves-the-chain)). When a link uses a value that only the realm can decide, the chain waits for the realm first. Today a `let` stays inside the change.
 
 `Settable` members come from `stored()` declarations and their keys fill from scope. Change operators are plain stdlib provider functions; the operations they produce are in [stored-data.md](stored-data.md#change-operations).
 
-Assigning inside a verdict or another pure field is a type error. Update fields may set and update stored values only, never world actions such as giving items; those stay explicit entries. The change operations, transactions and the `Triggerable` trait are in [stored-data.md](stored-data.md).
+Assigning inside a verdict or another pure field is a type error. Update fields may set and update stored values only, never world actions such as giving items; those stay explicit entries. The change operations and transactions are in [stored-data.md](stored-data.md). A `Changes` field is also the only place that can [make](stored-data.md#making-one) or [drop](stored-data.md#drop) a thing.
 
 ### Link fields as queries
 
-A link field can be a `Var` like any other field (decided 2026-11-06 in the layer 17 rough design). Plain mode picks links by hand, as before; formula mode is a query that returns references, evaluated by the realm at publish (`PublishScope`), as book `instances` are. While editing, the panel shows the links the query finds. At publish they become ordinary edges, so a new entry on the page joins on the next publish, and they pass the same link checks as hand picked links, relays included ([book-composition.md](book-composition.md#2-inlets-and-outlets)).
+A link field that only names entries, and is no link of a chain, can be a `Var` like any other field (decided 2026-11-06 in the layer 17 rough design). Plain mode picks links by hand, as before; formula mode is a query that returns references, evaluated by the realm at publish (`PublishScope`), as book `instances` are. While editing, the panel shows the links the query finds. At publish they become ordinary edges, so a new entry on the page joins on the next publish, and they pass the same link checks as hand picked links, relays included ([book-composition.md](book-composition.md#2-inlets-and-outlets)).
 
 ```kotlin
 val during: Var<Set<Ref<RunningAudience.Steps, StepEntry>>, PublishScope> = Var.Value(emptySet())
@@ -229,7 +256,7 @@ book.pages.flatMap { it.elements }.filter { it is DialogueEntry && it.name.start
 A context is a plain Kotlin interface whose properties are the scope values a field gets. KSP turns `C` into the field's `scope` call. The code that evaluates the field (the entry's handler) passes an instance, with core helpers for core contexts:
 
 ```kotlin
-interface InteractionContext { val chain: Chain } // `protagonist` or the widened `group` comes from `produces`
+interface InteractionContext { val chain: Chain } // what else is in scope comes from the inputs and the entries before
 interface MemberContext : InteractionContext { val protagonist: Protagonist }
 
 interface ShopItemContext : MemberContext { val item: ShopItem }
@@ -243,8 +270,8 @@ Core defines every context. Capability modules define none: engine values are ge
 
 | Context | Used by | Provides |
 | --- | --- | --- |
-| `InteractionContext` | Fields evaluated once per interaction | `chain`, `engine`, plus the chain's subject: `protagonist`, or `group` after widening |
-| `MemberContext` | Fields evaluated per member | `InteractionContext` plus `protagonist` |
+| `InteractionContext` | Fields of an entry in a chain | `chain`, `engine`, the entry's inputs, and what the entries before it gave. It promises no `protagonist` |
+| `MemberContext` | Fields read for one player | `InteractionContext` plus that `protagonist` |
 | `PublishScope` | Fields evaluated by the realm at publish (book instances) | Pure values only |
 | `TypeScope` | `Var<Type, TypeScope>` type fields | Pure values only; types in scope |
 | `DefinitionScope` | A `Definition`'s value | The definition's surroundings |
@@ -252,24 +279,19 @@ Core defines every context. Capability modules define none: engine values are ge
 | `MigrationScope` | Migration inputs ([migrations.md](migrations.md)) | `old` |
 | `CaptureContext` | A formula run on a player by [`Capture`](capture.md) | `protagonist`, `engine` |
 | `EventContext<E>` | The condition and cancel of an [event entry](events-and-handlers.md#event-entries) | `InteractionContext` plus `event: E` |
-| `VariableContext<T>` | The condition and changes of a [variable event](stored-data.md#reacting-to-a-variable) | `value`, `previous`, plus `protagonist` when the variable is kept per player |
+| `VariableContext<T>` | The condition and changes of a [variable event](stored-data.md#reacting-to-a-variable) | `value`, `previous`, and the variable's keys by their names |
+| `RequirementScope<T>` | A [requirement](stored-data.md#requirements) | `value`, `previous`, the variable's keys by their names, and other stored variables |
 | `DeadlineScope<T>` | The deadline of a [deadline event](stored-data.md#waiting-for-a-moment-in-a-variable) | `value` alone |
-| `DeadlineContext<T>` | The changes of a deadline event | `value`, plus `protagonist` when the variable is kept per player |
+| `DeadlineContext<T>` | The changes of a deadline event | `value`, and the variable's keys by their names |
 | `CalendarContext` | The changes of a [calendar event](stored-data.md#running-on-a-schedule) | `scheduled` alone |
+
+Not built: `MemberContext`, and the keys of a variable by name. `InteractionContext` still promises a `protagonist` today, and variable and deadline events get theirs from it.
 
 In formulas the protagonist is named `protagonist`, matching the engine neutral identity.
 
-### Group fields
+`protagonist` is an ordinary value of a chain ([events-and-handlers.md](events-and-handlers.md#protagonist-is-an-ordinary-value)). An entry whose handler needs a player has it as an input, so the fields of such an entry can be `MemberContext`. `coins` in a chain without one is an error, and `victim.coins` is the explicit form.
 
-The extension picks per field whether it is evaluated per member (`Var<String, MemberContext>`, `protagonist` in scope) or once per interaction (`Var<Int, InteractionContext>`, `group` in scope, no `protagonist`). The group's type comes from how the chain was widened, through `produces`:
-
-| Widening | `group` type in scope |
-| --- | --- |
-| `ContinueForGroup(islands)` | `Island` |
-| `ContinueForEveryone(who)` | `Snapshot` |
-| None | No `group`; only `protagonist` |
-
-Keys fill from scope by type, so `island_bank += 50` after `ContinueForEveryone` is a panel error, and `protagonist.island.island_bank += 50` is the explicit form. Groups and widening are in [interactions.md](interactions.md).
+There is no context for a group. A party is a value like any other, and a field reads it by name: `club.members.sumOf { it.coins }`.
 
 ## dynamic(): what content means to the type system
 
@@ -280,7 +302,7 @@ Each resource and entry type has a `dynamic()` hook. It says what its content me
 | `bind(XBind.T) { draft -> }` | Derive a type parameter from content |
 | `scope(target) { value(name, type) }` | What one own field's formulas (or my contents) can see |
 | `exports { }` | What others get when they name me |
-| `produces { field(...) }` | Content shaped chain context for downstream entries |
+| `produces { field(...) }` | What an entry gives the entries behind it. Beside it an entry says what it takes away |
 | `stored(name, keys, value, default)` | Stored data shapes, visible without an engine |
 
 `dynamic()` does not declare which sources must run, derived relations, capability needs, or cross resource diagnostics.
@@ -291,7 +313,7 @@ Static Kotlin declarations compile through KSP to the same builder calls as gene
 
 - An entry's produced context becomes a default `produces { use(T) }`.
 - A Kotlin `Stored` value with `@Key` fields becomes a generated `stored(...)` call. Creator blueprints (`Variable`) use the same builder.
-- `Settable` members and readers such as `quest.stage(group)` are generated from `stored()`.
+- `Settable` members and readers such as `quest.stage(protagonist)` are generated from `stored()`.
 - A Kotlin `Live` value becomes a generated `live(...)` call, which generates a read only reader by the same rule ([live-data.md](live-data.md#reading-a-mirror-in-a-formula)).
 - Names come from types (fields, cases), `scope` and `stored`. Implementations come from static Kotlin functions:
 
@@ -368,7 +390,7 @@ Names resolve innermost first:
 
 The page level holds that page's elements and the book level includes every page, so it holds all of them, and the same page wins. A level's own names and the names of every level it includes are one level: two entries for one name there are an ambiguity error at the use site with a quick fix that qualifies by page (`village.spawn`), whichever level each came from. Element names need no uniqueness check.
 
-Chain records are functions on their producing entry: `produces { field("chosen", Chosen) }` on `smith_question` generates `chosen: context(entry: SmithQuestionEntry, chain: Chain) () -> Chosen`, so `smith_question.chosen.index` fills `entry` by the dot and `chain` from `C`. The short form `chosen.index` (decided 2026-11-04) walks the links backwards from the entry holding the formula. One producer fills `entry`; no producer falls through to normal lookup. Two producers, or a producer and a container element with the same name, are an ambiguity error at the use site with a quick fix that qualifies, so adding a link or an element never silently changes what a formula means. A producer that is not on every path gives a nullable record.
+Chain records are functions on their producing entry: `produces { field("chosen", Chosen) }` on `smith_question` generates `chosen: context(entry: SmithQuestionEntry, chain: Chain) () -> Chosen`, so `smith_question.chosen.index` fills `entry` by the dot and `chain` from `C`. The short form `chosen.index` (decided 2026-11-04) walks the links backwards from the entry holding the formula. The entry's own inputs come first. Otherwise one producer fills `entry`; no producer falls through to normal lookup. Two producers, or a producer and a container element with the same name, are an ambiguity error at the use site with a quick fix that qualifies. A saved formula remembers its producer, so adding a link or an element never changes what it means. Reading a producer that only some ways pass is an error, and the fix adds an [input](events-and-handlers.md#inputs-and-values) where the ways come together. Inputs and that error are not built; today such a value reads as nullable.
 
 ### Names
 
@@ -413,6 +435,15 @@ fun <T> List<T>.sumOf(f: (T) -> Int): Int = fold(0) { total, item -> total + f(i
 Stdlib providers may call the existing Kotlin portable kernels (`sdk/typewriter-api/.../expression/operations/`, for example `PortableNumberKernel`, the regex matcher) as a library where their rules matter, such as regex step budgets. Text functions (`length`, `substring`, `indexOf`, and the like) count code points, as the portable text operations do, by calling the portable kernel instead of Kotlin's UTF-16 `String` members, so a creator gets the same answer in formulas and rules. Text positions inside formula source are a separate, internal matter and count UTF-16 units (see [WatchFormula](#watchformula)). Each catalog scalar is the Kotlin type KSP maps it from, and arithmetic is checked (see [Exceptions](#exceptions)).
 
 A provider declares an ordered value as `T : Comparable<T>`. Codegen turns that bound into `Ordered`, which the checker accepts for every type that has a `compareTo` of its own kind, so `max`, `clamp` and `sortedBy` work wherever `<` does. A code type gets such a `compareTo` only when its Kotlin type is `Comparable` to itself, which codegen checks.
+
+`follow` walks from one thing to the next (accepted 2026-12-27, not built). It is given the next one, or a list of them, and answers everything it can reach, each once:
+
+```
+guild.follow { it.overlord }                                   // every guild above this one
+camp.owner.follow { camp.trusts(it) }.contains(protagonist)    // trusted by somebody who is trusted
+```
+
+A circle ends by itself. The start is in the answer only when something leads back to it. Nothing is stored, so there is nothing to keep up to date.
 
 Units and formatting are ordinary providers through existing sugar (`5.seconds` is `val Int.seconds: Duration`, `format`). PlaceholderAPI is a provider function `context(engine: Engine) fun papi(name: String): String`, backed by a `Tick` mirror where it is used.
 
@@ -528,6 +559,13 @@ data class Definition<T>(
   ```
   Definition "is_veteran" type: context(protagonist: Protagonist) () -> Boolean
   value: protagonist.quests_done >= 10
+  ```
+
+- **Functions about a party** are the same. `members`, with `club: Party`, is read as `club.members`.
+
+  ```
+  Definition "members" type: (club: Party) -> List<Protagonist>
+  value: party.all.filter { it.value == club }.map { it.protagonist }
   ```
 
 - **Creator types**: a definition whose type is `Type`. Exported `Type` values become type names in scope; record types get a constructor.
@@ -928,4 +966,6 @@ A formula can start a chain: when a condition turns true, or whenever a formula'
 - A book variable named like a book member (`pages`): which wins, or whether the name is refused.
 - Inside a chapter: `page.chapter` is a `HierarchyPath`, and a provider for "this chapter or below" is not designed.
 - Link queries: a `Ref` in a formula reading through to its target's fields (`it.name`, `it.elements`), and `is` as an expression, which the design so far shows only in `when` branches.
+- A context parameter of a function is filled by type, so with only a `victim` in scope `is_veteran` asks about the victim, while `coins` is an error there because keys go by name. Whether both follow one rule is open.
+- How often a `follow` over very many stored values is worked out again, and what limits it beyond the ordinary step limit.
 - Live formula values per protagonist in the panel (vision item) have no design yet.

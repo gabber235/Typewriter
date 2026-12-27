@@ -240,7 +240,7 @@ Derive inputs are tracked; incrementality comes from read tracking and early cut
 
 ### Stored derives over mirrors
 
-A stored derive that reads a mirror keeps its last result when the input vanished with `because = Tracking`. Group sync from a placeholder or world therefore keeps the protagonist's last group while they are offline. A stored derive that reads mirrors cannot run offline; the realm flags it (see checks).
+A stored derive that reads a mirror keeps its last result when the input vanished with `because = Tracking`. So what it stored about a player, such as their last world, stays while they are offline. A stored derive that reads mirrors cannot run offline; the realm flags it (see checks).
 
 ## Formula changes
 
@@ -478,8 +478,6 @@ A handler asks for one parameter per trait, ECS style. Parameters of the same id
 @Rule
 fun SwapHands.heal(health: HasHealth, inventory: HasInventory) = ...
 ```
-
-When the subject is a group, protagonist kind parameters iterate its members; see [events-and-handlers.md](events-and-handlers.md#resolution).
 
 Capabilities declare their formula functions as interfaces that engines implement; see [formula-language.md](formula-language.md#members-and-providers).
 

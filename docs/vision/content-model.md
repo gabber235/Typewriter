@@ -102,8 +102,8 @@ Using `reward` inside the book:
 ```
 amount = book.reward                 protagonist in context: passed implicitly
 amount = book.reward(protagonist)         same, explicit
-group in context: book.reward        error, which protagonist?
-group.map { book.reward }            ok, map puts a protagonist in context
+no protagonist: book.reward          error, which protagonist?
+club.members.map { book.reward(it) } ok, one for each member
 ```
 
 **Stored data is per instance automatically.** A book instance is an identity (see [data-storage.md](data-storage.md)), so progress in the Riverside bounty board is separate from Hilltop.
@@ -147,19 +147,18 @@ Bo  (level 4)                -> does not apply
 | Stored data (his progress) | Kept, unused |
 
 - **The condition turns false mid interaction:** the running interaction from that book **stops right away**.
-- **Groups are filtered.** When a group meets a conditional book, the group is narrowed to the members the book applies to. Example: Ann (applies) and Bo (does not) enter the dragon cave as a party; the cutscene plays for Ann alone, and Bo sees nothing.
+- **Each player is asked on their own.** Example: Ann (applies) and Bo (does not) enter the dragon cave together, and a chain goes on for each of them. The cutscene plays for Ann, and Bo sees nothing. What a cutscene that they share does is [open](../design/interactions.md#several-players-in-one-interaction).
 - **Content without a protagonist** (a world trigger such as "every day at 18:00") **always runs**; the condition does not apply to it.
 - **Per instance:** the condition can use book variables, so each instance applies to different protagonists: `protagonist.town == book.town`.
 - **Books only.** Chapters and pages have no conditions. The book is the boundary: nothing outside it can reach in except through edges, so a protagonist outside the book simply never triggers its content. Inside a book, pages reference each other freely, so a page condition would make no sense.
 
-### Groups as the trigger unit
+### One player, several, or none
 
-Entries are triggered for a **group of protagonists**, not one by one. A group can contain one protagonist, and groups allow synchronized experiences for many protagonists at once.
+A chain is not about a player by itself. An event gives what it knows, such as a `killer` and a `victim`, and each link says for whom the next entry runs. A calendar moment has nobody.
 
-Groups come in two forms, and both are wanted:
-
-- **Lasting groups** (a party, a team) with their own identity and stored data (see [data-storage.md](data-storage.md)).
-- **Ad hoc groups**: whoever a trigger is for right now (for example everyone in a region).
+- **Something that lasts** (a party, a team, a guild) is a variable with its own data (see [data-storage.md](data-storage.md)). It is not a special kind of group.
+- **Whoever it is about right now** (everyone in a region, every member of a party) is a list of players. Continue For Each Member goes on once for each.
+- **Playing one dialogue or scene together** is wanted, and how it works is [open](../design/interactions.md#several-players-in-one-interaction).
 
 ## Who it serves
 
@@ -186,9 +185,10 @@ Reuse and composition without code: books behave like functions with parameters,
 | Conditional books | closed beta | shaped (work started) |
 | Non applying content acts as absent; running interactions stop | closed beta | shaped |
 | Conditions per instance using book variables | closed beta | shaped |
-| Groups filtered to members the book applies to | closed beta | shaped |
+| A shared interaction with a player the book does not apply to | closed beta | sketch |
 | Conditions only on books, not chapters or pages | closed beta | settled |
-| Groups as the trigger unit | closed beta | shaped |
+| Links say for whom an entry runs | closed beta | settled |
+| Playing one interaction together | closed beta | sketch |
 
 ## Open questions
 

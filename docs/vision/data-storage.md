@@ -19,18 +19,18 @@ Many writes to the same place can be **collapsed**: the closures run one after a
 
 ### What data belongs to: identities
 
-Data belongs to an **identity**: anything in Typewriter that is clearly identifiable.
+Data belongs to an **identity**: anything in Typewriter that is clearly identifiable. A variable can also be kept by a name, a number, or a choice, such as a faction called Red.
 
 | Identity | Example |
 | --- | --- |
 | Protagonist | One player |
-| Group | A party or team |
+| A thing a creator made | A party, a guild, a faction |
 | Entity | An NPC or display entity |
 | Entry | A specific entry |
 | Book instance | One instance of a book |
 | Items | Possible, but probably not |
 
-Identities can be **delegated**: `protagonist.group` resolves to the protagonist's group, while still remembering the original protagonist. The panel can later show where a value came from (for example, which protagonist wrote group data).
+One can lead to another: `protagonist.party` is the party of that protagonist. The panel can later show where a value came from (for example, which protagonist changed the bank of a party).
 
 Because data is not tied to special entries, fact entries are no longer needed.
 
@@ -38,9 +38,9 @@ Because data is not tied to special entries, fact entries are no longer needed.
 
 Formulas read stored data directly.
 
-Read syntax is `entry.variable(identity)`, with generated shortcuts such as `my_entry(my_group)` and `my_group.my_entry`. Example, a stored value from a quest extension: `dragon_quest.stage(group) == dragon_quest.stages.forge_sword` (see [formulas.md](formulas.md)).
+Read syntax is `entry.variable(identity)`, with generated shortcuts such as `coins(alice)` and `alice.coins`, which mean the same. Example, a stored value from a quest extension: `dragon_quest.stage(protagonist) == dragon_quest.stages.forge_sword` (see [formulas.md](formulas.md)).
 
-**Only extensions define stored value blueprints**; creators never define them in the panel. A blueprint states which identities it needs and which type it stores. The exact shape is decided later.
+**Extensions define stored value blueprints.** The generic Variable is the one through which a creator decides the keys and what is stored. A blueprint states which identities it needs and which type it stores. The exact shape is decided later.
 
 ### Blueprints and instances
 
@@ -52,10 +52,10 @@ Read syntax is `entry.variable(identity)`, with generated shortcuts such as `my_
 **Entry variables** are stored values tied to an entry. Interactive, dynamic content always uses these. For them, usually:
 
 - The entry is one identity, plus others: `times_talked(protagonist)`, `friendship(ann, smith)`. Several identities, also of the same kind, are allowed.
-- Many act on a **group** (a protagonist is a group of one), but that is not forced. Example blueprints: a *permanent group variable* (one value per group) and a *permanent variable* (one value shared by everything and everyone, on all servers).
+- Others belong to everyone at once, on all servers, or to something a creator made, such as a party.
 - Other identities are possible, for example a Minecraft world or a region.
 
-**Not every stored value is tied to an entry.** Extension code can also store **global data**, or data directly on a protagonist, group, or other identity, without an entry. Creators cannot create these; only extension code can.
+**Not every stored value is tied to an entry.** Extension code can also store **global data**, or data directly on a protagonist or other identity, without an entry. Creators cannot create these; only extension code can.
 
 **Extensions keep control:**
 
@@ -71,7 +71,8 @@ entry "times_talked"   (generic stored value, type integer)
 times_talked(protagonist) >= 3
 ```
 
-- One generic **variable** entry: a name, **keys** (who it belongs to: protagonist, group, interaction, session, an NPC, a pair of protagonists, or none for global), a **type** (any type, not only numbers), and a default. It is still checked statically, because its type and keys become a real type.
+- One generic **variable** entry: a name, **keys** (which one it is: a protagonist, an interaction, a session, an NPC, a party, a name, or none for global), and what it **holds**: one value of any type, or several fields, each with a default. It is still checked statically, because its type and keys become a real type.
+- With an `Id` as key, a creator makes new ones: a party with a title, a leader and a bank. `club.drop()` ends it, together with everything that belongs to it. There is no separate concept of a group.
 - What legacy facts did with special lifetimes is now generic: lifetime follows the keys (an `interaction` keyed value is gone when the interaction ends, a `session` keyed value on logout), and behaviour comes from ordinary parts: a **requirement** on the variable refuses a value that may not be stored, an **event entry** changes data when a value changes or its time comes, and a cooldown is a stored time compared with now.
 
 ### When a shape changes
@@ -93,8 +94,8 @@ dragon_quest.stage(bo)        -> find_scales (declared default)
 Each book instance **duplicates its entries**, so every copy is a separate entry identity. Data tied to an entry is therefore automatically per instance:
 
 ```
-dragon_quest@Riverside.stage(party1)   = forge_sword
-dragon_quest@Hilltop.stage(party1)     = find_scales
+dragon_quest@Riverside.stage(ann)   = forge_sword
+dragon_quest@Hilltop.stage(ann)     = find_scales
 ```
 
 Publication must keep references between entries correct across these duplicated identities (see [publication.md](publication.md)).
@@ -103,9 +104,9 @@ Publication must keep references between entries correct across these duplicated
 
 Viewing and editing a protagonist's stored data in the panel, **also for offline protagonists**. One of the most requested features ever.
 
-- Shows the value for the group the protagonist is in **right now**, and updates live when they change groups.
-- For offline protagonists, the **last group** they were in is stored, so it works even when the server is offline.
-- Editing in the panel acts **as if the protagonist wrote it**, so it goes to their current group (or their last group when offline).
+- From a protagonist it leads on to what they point to, such as their party and its bank, and updates live.
+- Which party a protagonist is in is itself stored, so it works even when they or the server are offline.
+- An edit obeys the variable's requirements, like every other write.
 
 ### Freshness
 
@@ -126,13 +127,13 @@ Facts were limited to numbers and to fact entries. Concurrent engines need safe 
 | Facts removed | closed beta | settled |
 | Realm managed transactional storage | closed beta | shaped |
 | Write collapsing | closed beta | shaped |
-| Identities, delegated identities | closed beta | shaped |
+| Identities, and one that points to another | closed beta | shaped |
 | Slightly stale reads accepted | closed beta | settled |
 | Blueprints from extensions; instances from creators or code | closed beta | shaped |
 | Entry variables with flexible identities | closed beta | shaped |
 | Global and identity data without an entry, from extension code | closed beta | shaped |
 | Write rejection by extensions | closed beta | shaped |
-| Generic stored value entries with lifetime variants | closed beta | shaped |
+| Generic variables with keys, fields and their own lifetime | closed beta | shaped |
 | Declared defaults | closed beta | shaped |
 | Per instance data through duplicated entries | closed beta | shaped |
 | Panel view and edit, online and offline | closed beta (not at the start) | shaped |

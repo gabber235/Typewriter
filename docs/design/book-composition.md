@@ -104,7 +104,7 @@ sealed interface InstanceChoice<V : Record> {
 - An outside link names the inlet through the existing `opposite` path, so both sides are stored, as for any link authored on both sides (`ResourceValueMapper.kt:215-227`):
 
 ```kotlin
-smith_question.triggers   = [Ref(fetch_iron, opposite = [inlets, started])]
+smith_question.triggers   = [Link(to = Ref(fetch_iron, opposite = [inlets, started]))]
 fetch_iron.inlets.started = [Ref(smith_question, opposite = [triggers])]
 ```
 
@@ -142,7 +142,7 @@ held(book.item) >= book.amount
 
 A formula without `chain` in its context (a manifest element, the book's `condition`) cannot call `book.item`: a type error while editing. Only `New` embeds can pass per run values; listed instances get theirs from the book's own list.
 
-**Out:** the book decides what leaves it through a `Definition` with a function type, which is exported by default. An embed exposes its copy's exports like an import of one instance: `fetch_iron.delivered`. The link from `completed` carries the chain to `reward_line`, so the chain still holds `wait_for_item`'s record. If `reward_line` can be reached without passing through the book, `fetch_iron.delivered` is nullable, like a chain record not on every path. With `Existing` holding several keys or `All`, the caller picks one like an import: `town_intro.riverside.greeting`.
+**Out:** the book decides what leaves it through a `Definition` with a function type, which is exported by default. An embed exposes its copy's exports like an import of one instance: `fetch_iron.delivered`. The link from `completed` carries the chain to `reward_line`, so the chain still holds `wait_for_item`'s record. If `reward_line` can be reached without passing through the book, reading `fetch_iron.delivered` there is an error, like any value that only some ways bring. An input on `reward_line` fixes it ([events-and-handlers.md](events-and-handlers.md#inputs-and-values)). With `Existing` holding several keys or `All`, the caller picks one like an import: `town_intro.riverside.greeting`.
 
 Nothing outside a book names an entry inside it: renaming `wait_for_item` never breaks Village.
 
@@ -157,7 +157,6 @@ fun Element.appliesTo(who: Protagonist): Boolean   // every book on the path, Bo
 
 fun Element.appliesTo(subject: Holder): Boolean = when (subject) {
     is Protagonist -> appliesTo(subject)
-    is GroupIdentity -> subject.members().any { appliesTo(it) }   // members from Membership (layer 11)
     is Session -> appliesTo(subject.protagonist)   // a connection gets what its protagonist gets
     else -> true   // Engine: content without a protagonist always runs
 }
@@ -168,11 +167,11 @@ When a book does not apply, its content acts as if it does not exist for that pr
 | Place | Effect |
 | --- | --- |
 | `Candidate<E>` | No run for an entry that does not apply to the subject ([events-and-handlers.md](events-and-handlers.md#resolution)) |
-| `fire` | A link into an entry that does not apply to the subject is skipped |
-| A derive with an entry or `Running` receiver and a `who` parameter | Runs only for members the entry applies to, so their holds and views never appear |
+| A link | One into an entry that does not apply to the `protagonist` it fills in is skipped |
+| A derive with an entry or `Running` receiver and a `who` parameter | Runs only for players the entry applies to, so their holds and views never appear |
 | `Queued.gaveUp` | A queued step whose entry no longer applies leaves the queue ([interactions.md](interactions.md#the-queue)) |
 
-A group is never rewritten. The `who` filter narrows what each member sees and takes; `group` in formulas stays the whole group. Stored data of a book that does not apply is kept, unused.
+What a shared interaction does for a player the book does not apply to is [open](interactions.md#several-players-in-one-interaction). Stored data of a book that does not apply is kept, unused.
 
 Demand: every conditional book's condition is watched for every protagonist this engine holds, from the moment its session is claimed ([live-data.md](live-data.md#demand)). A `Var.Value(true)` condition is no formula and costs nothing.
 
@@ -203,7 +202,7 @@ fun stopForBook(row: Running<*>, whole: Boolean) {
 
 - `start` is filled from `Running.interaction`, the key of `InteractionStart`.
 - `whole`: the book the interaction started in no longer applies, so the whole interaction ends with its identity. Otherwise only the step from the embedded book ends, and its links do not fire.
-- For a group subject this happens when the book applies to no member; a member it stops applying to only loses their view through the `who` filter.
+- When several players share the interaction, what happens to the one the book stops applying to is [open](interactions.md#several-players-in-one-interaction).
 
 ### 8. The whole run
 
@@ -234,7 +233,7 @@ Bo clicks the smith: `smith_question` runs, but `fire` skips `ask_line@["fetch_i
 | `condition`, `BookContext`, `appliesTo`, `BookGone` | Legacy criteria on books |
 | `BookInlet`, `BookOutlet`, the `resource.relay` family, one validity predicate | A handler and an extra event hop per book crossing |
 | `EmbedBook<V, I, O>`, `InstanceChoice` | A separate catalog type per book, and the catalog invalidation every book edit would cause |
-| Per run variables and exported definitions across embeds | A second way to pass values (inputs on inlets, values on links) |
+| Per run variables and exported definitions across embeds | |
 
 ## Not proven
 
@@ -248,11 +247,12 @@ Nothing compiled or ran. Checked against code: KSP accepts a universal endpoint 
 - **A universal endpoint in a realm test.** Only the KSP fixture exists.
 - **Chain through a rewired edge.** Assumed to carry the context like any link.
 - **A `Definition` body with `chain`.** `DefinitionScope` is the definition's surroundings and a function's own context parameters are in scope, but no example uses `chain`.
-- **`members()` on a group identity** is assumed from `Membership`.
 - **Cost of conditions.** Conditions times online protagonists.
 
 ## Open
 
+- **Two links into one inlet.** `inlets.started` names the entry and the field it is linked from, not the place in that field's list, so two links from one entry into one inlet cannot be told apart.
+- **Inputs across the edge of a book.** A link into an inlet carries values for the inputs of the entry behind it ([events-and-handlers.md](events-and-handlers.md#inputs-and-values)), but the outside does not know that entry. The same goes for an outlet: a link out of the book reads what an entry inside gave. An inlet with two targets would hand one set of values to both. Whether an inlet has inputs of its own is not decided. An earlier version of this record removed them as a second way to pass values; links have values again since 2026-12-27.
 - A formula field for `Existing.keys`, so "every town that has a market" follows the list.
 - The panel's embed node with inlet and outlet slots.
 - Repair when an inlet or outlet is renamed or removed while embeds link to it.

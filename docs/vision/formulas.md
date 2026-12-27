@@ -37,7 +37,7 @@ A formula's context is **everything it can use**: the protagonist, the book, `mi
 
 | Context | Example |
 | --- | --- |
-| Who the content runs for | A protagonist or a group |
+| Who the content runs for | A protagonist, when a link gives one |
 | What happened | The start: `block.type == diamond_ore` when a block is broken |
 | Interaction context | This entry, previous entries in the sequence, data from other entries (which can contain more) |
 | The book instance | `book.reward` |
@@ -73,18 +73,18 @@ While the available context is fixed, the **functions** on things are determined
 - Identities (book instances, NPCs, other identities) get functions declared on them. Example: an NPC instance entry gives position data.
 - An entry can declare "if you have this, you can call this function". A function with no other parameters reads like a property.
 - **Functions can come from an entry's field values.** Example: an entry defines a map of quest stages; the system then offers each stage, so a creator can ask "is this stored value at this quest stage?"
-- Stored data (see [data-storage.md](data-storage.md)) is read **directly**, as `entry.variable(identity)`: the entry name, a dot, and the name of the stored variable on that entry. Entry types can get generated shortcuts: a protagonist variable entry reads as `my_entry.value(my_group)`, as `my_entry(my_group)`, or with receiver sugar as `my_group.my_entry`. Only extensions define stored value blueprints (never creators); instances come from creators or extension code. The entry's own fields (with generated members) are separate:
+- Stored data (see [data-storage.md](data-storage.md)) is read **directly**, as `entry.variable(identity)`: the entry name, a dot, and the name of the stored variable on that entry. Entry types can get generated shortcuts: a variable reads as `coins(alice)` or, with the dot, as `alice.coins`. Only extensions define stored value blueprints (never creators); instances come from creators or extension code. The entry's own fields (with generated members) are separate:
 
   ```
-  dragon_quest.stage(group) == dragon_quest.stages.forge_sword
+  dragon_quest.stage(protagonist) == dragon_quest.stages.forge_sword
   ```
 
   | Part | Meaning |
   | --- | --- |
-  | `dragon_quest.stage(group)` | Stored value, synchronized by the realm, for this group |
+  | `dragon_quest.stage(protagonist)` | Stored value, synchronized by the realm, for this protagonist |
   | `dragon_quest.stages.forge_sword` | A field on the entry; its members are generated from the values the creator entered |
 
-  A formula can only use identities in its context: with only a protagonist in context, `group` is an error.
+  A formula can only use what is in its context: in a chain without a protagonist, `protagonist` is an error.
 - Extensions, capabilities, the realm, and engines also contribute functions, even while the realm runs and content is being edited.
 
 ### One field type: the value type decides
@@ -108,7 +108,7 @@ A formula that does not fit `T` is an error in the panel (`"fifty"` where an int
 
 Typewriter only guarantees that each field gets the correct context. What an entry does with it is up to the **extension developer** who declared the entry. The entry's context and its fields' contexts can differ.
 
-Example: a "give money" action triggered for a group. `amount` is a normal field, so it uses `Var`, with the context the extension chose:
+Example: a "give money" action. `amount` is a normal field, so it uses `Var`, with the context the extension chose:
 
 ```kotlin
 class GiveMoneyActionEntry(
@@ -121,23 +121,23 @@ class GiveMoneyActionEntry(
 amount: Var<Int, MemberContext>
   amount = 50                       plain value
   amount = book.reward              formula, protagonist in context
-  the extension iterates the group's members and evaluates amount per protagonist
+  the extension evaluates amount for the protagonist it gives the money to
 
 amount: Var<Int, InteractionContext>
-  amount = group.members.sumOf { book.reward }
-  the extension decides what one amount for a group means
+  amount = club.members.size * 10
+  one amount, such as for the bank of a party, with or without a protagonist
 ```
 
 ### Implicit context arguments
 
-A function parameter can be filled **implicitly from context**, or passed explicitly. Example: `book.reward` and `book.reward(protagonist)` are the same when a protagonist is in context. With a group in context there is no single protagonist, so it must be explicit, or used inside something that brings a protagonist into context, like `group.map { book.reward }`.
+A function parameter can be filled **implicitly from context**, or passed explicitly. Example: `book.reward` and `book.reward(protagonist)` are the same when a protagonist is in context. Without one it must be explicit, as in `club.members.map { book.reward(it) }`.
 
 ### Lists and lambdas
 
 Formulas work with lists and maps, including small inline functions:
 
 ```
-group.members.all { it.health > 5 }
+club.members.all { it.health > 5 }
 quest.stages.count
 ```
 
@@ -146,10 +146,10 @@ quest.stages.count
 Functions are values. A function can take functions as parameters and return them, and creators can write lambdas anywhere a function is expected. This is needed for most real use.
 
 ```
-group.members.filter { it.isVeteran }
+club.members.filter { it.isVeteran }
 ```
 
-**Receiver sugar** applies here: `isVeteran(it)` is written `it.isVeteran`, and inside `sumOf { book.reward }` the call `book.reward(it)` is written `book.reward`, because the lambda's parameter fills the first parameter.
+**Receiver sugar** applies here: `isVeteran(it)` is written `it.isVeteran`, because the dot fills the first parameter.
 
 ### Borrow the best syntax
 
@@ -163,7 +163,7 @@ A **definition** is a static entry with a name, a type, and a value, shared by e
 Definition "is_veteran"   type: (protagonist: Player) -> Boolean
   value: protagonist.playtime > 100.hours
 
-amount = group.members.filter { it.is_veteran }.sumOf { book.reward }
+amount = club.members.filter { it.is_veteran }.sumOf { book.reward(it) }
 ```
 
 Book variables have the same shape, but **each instance fills them in** (see [content-model.md](content-model.md)). Use a definition for logic that is the same everywhere, a book variable for what differs per instance.
@@ -206,9 +206,9 @@ when (let loc = blacksmith.location) {
 Formulas read **Kotlin-like**:
 
 ```
-protagonist.health < 5 && dragon_quest.stage(protagonist.group) >= 3
+protagonist.health < 5 && dragon_quest.stage(protagonist) >= 3
 
-group.members.all { it.health > 5 }
+club.members.all { it.health > 5 }
 
 when (protagonist.level) {
   in 0..9   -> "Novice"
@@ -222,7 +222,7 @@ protagonist.title ?: "Stranger"
 **Multi line formulas with local names** are allowed; the last expression is the result of the field. `when` works as an expression and replaces long if else chains:
 
 ```
-let scales = dragon_quest.scales_found(protagonist.group)
+let scales = dragon_quest.scales_found(protagonist)
 let needed = 5 - scales
 if (needed <= 0) "Go to the dragon!" else "Find $needed more scales."
 ```

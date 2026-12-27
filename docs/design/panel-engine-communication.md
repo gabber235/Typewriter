@@ -78,7 +78,7 @@ The vision covers little of this topic directly. Requirements it does state:
 - View and edit a protagonist's stored data, also offline, as if the protagonist wrote it, through the realm's transactional checks (data-storage.md:7-16,62,104-108,138).
 - The panel can start interactions as an outside world start (interactions.md:27,164).
 - Development realms play content; production realms have no visible or editable entries (realm-modes.md:10-11).
-- Live formula values for a specific protagonist; where a stored value came from; live updates on group changes (panel.md:16,38; formulas.md:310,337; data-storage.md:33,106).
+- Live formula values for a specific protagonist; where a stored value came from; live updates when what a player points to changes (panel.md:16,38; formulas.md:310,337; data-storage.md:33,106).
 - Diagnostics before a step starts (hold clashes) and publication blocked on errors (interactions.md:110; publication.md:24).
 - Protagonists keep playing during a cloud outage (topology.md:46). Slightly stale reads across engines are acceptable (data-storage.md:112).
 - An AI assistant and MCP access later (ai.md:12-13,30-31).
