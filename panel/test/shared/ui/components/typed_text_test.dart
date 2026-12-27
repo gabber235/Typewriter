@@ -1,0 +1,43 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
+
+void main() {
+  testWidgets("a screen reader hears the whole text while it is typed", (
+    tester,
+  ) async {
+    await tester.mountComponent(const Center(child: TypedText("Connecting")));
+    await tester.pump(const Duration(milliseconds: 60));
+
+    expect(find.bySemanticsLabel("Connecting"), findsOne);
+    expect(tester.getSize(find.byType(TypedText)).width, greaterThan(20));
+  });
+
+  testWidgets("the letters have their place before they are typed", (
+    tester,
+  ) async {
+    await tester.mountComponent(const Center(child: TypedText("Connecting")));
+    final before = tester.getRect(find.byType(TypedText));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.getRect(find.byType(TypedText)), before);
+  });
+
+  testWidgets("a wave runs through the text once it is typed", (tester) async {
+    await tester.mountComponent(const Center(child: TypedText("Connecting")));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 30));
+
+    expect(tester.hasRunningAnimations, isTrue);
+  });
+
+  testWidgets("the text stands still with reduced motion", (tester) async {
+    tester.reduceMotion();
+    await tester.mountComponent(const Center(child: TypedText("Connecting")));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+}

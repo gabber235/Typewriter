@@ -235,6 +235,13 @@ class PaletteContent extends StatelessWidget {
   Widget build(BuildContext context) => HookBuilder(
     builder: (context) {
       useListenable(session);
+      // Nobody can use it while it folds away, so it stays as it was.
+      final steps = session.steps;
+      final shown = useRef<(List<PaletteStep<dynamic>>, Widget)?>(null);
+      if (shown.value case (final before, final last)
+          when !session.isOpen && listEquals(before, steps)) {
+        return last;
+      }
       final filters = session.filters;
       final asked = session.choices;
       final waiting =
@@ -246,7 +253,7 @@ class PaletteContent extends StatelessWidget {
       // What was there stays until there is something to choose from.
       final held = waiting && !overdue;
       final choices = held ? null : asked;
-      return Column(
+      final content = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -298,6 +305,8 @@ class PaletteContent extends StatelessWidget {
           const SizedBox(height: 6),
         ],
       );
+      shown.value = (steps, content);
+      return content;
     },
   );
 

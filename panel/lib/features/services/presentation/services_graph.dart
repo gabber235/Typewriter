@@ -300,30 +300,44 @@ class ServicesSample extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    primary: false,
-    physics: const NeverScrollableScrollPhysics(),
-    padding: EdgeInsets.all(context.spacing.space6),
-    child: Wrap(
-      alignment: WrapAlignment.center,
-      spacing: servicesGraphCellSize,
-      runSpacing: servicesGraphCellSize,
-      children: [
-        for (final (badge, title, status) in _services)
-          _ServiceCard(
-            item: _ServiceGraphItem(
-              selectableId: ServiceIdentifier(skir.recordId("service:sample")),
-              title: title,
-              badge: badge,
-              status: status,
-              tone: StatusTone.active,
-              color: standaloneServiceColor,
-              icon: Icons.cloud_outlined,
-              available: true,
-            ),
-          ),
-      ],
-    ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, place) {
+      const cell = (_nodeWidth + 1) * servicesGraphCellSize;
+      final cards =
+          (place.maxWidth / cell).ceil() * (place.maxHeight / cell).ceil();
+      return SingleChildScrollView(
+        primary: false,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.all(context.spacing.space6),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: servicesGraphCellSize,
+          runSpacing: servicesGraphCellSize,
+          children: [
+            for (var i = 0; i < cards; i++)
+              if (_services[i % _services.length] case (
+                final badge,
+                final title,
+                final status,
+              ))
+                _ServiceCard(
+                  item: _ServiceGraphItem(
+                    selectableId: ServiceIdentifier(
+                      skir.recordId("service:sample"),
+                    ),
+                    title: title,
+                    badge: badge,
+                    status: status,
+                    tone: StatusTone.active,
+                    color: standaloneServiceColor,
+                    icon: Icons.cloud_outlined,
+                    available: true,
+                  ),
+                ),
+          ],
+        ),
+      );
+    },
   );
 }
 

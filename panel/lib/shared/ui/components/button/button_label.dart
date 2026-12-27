@@ -91,12 +91,11 @@ class ButtonLabel extends HookWidget {
 
     final wave = useButtonWave(active: rippling);
     Widget letter(int index, String character) {
-      final since = wave.beat - rippleAfter - index * 0.07;
-      final height = since < 0 ? 0.0 : max(0.0, sin(2 * pi * since));
+      final (:lift, :opacity) = wave.letter(index, after: rippleAfter);
       return Transform.translate(
-        offset: Offset(0, -3.5 * height * wave.force),
+        offset: Offset(0, -3.5 * lift),
         child: Opacity(
-          opacity: 1 - 0.4 * (1 - height) * wave.force,
+          opacity: opacity,
           child: Text(character, style: style),
         ),
       );

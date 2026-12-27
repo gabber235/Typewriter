@@ -37,7 +37,7 @@ class ErrorScreen extends StatelessWidget {
         final roomy = StandIn.isRoomy(place);
         return StandIn(
           title: title,
-          figure: const TypewriterCharacter(doing: TypewriterAct.failed),
+          act: TypewriterAct.failed,
           text: text ?? (roomy ? null : details) ?? _advice,
           more: roomy && details != null ? _Details(details) : null,
           behind: behind,

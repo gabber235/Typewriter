@@ -38,33 +38,48 @@ class JoinRequestsTab extends HookConsumerWidget {
 }
 
 /// Made up join requests, for the shapes of [Shimmer] and [Ghost].
-class JoinRequestsSample extends HookWidget {
+class JoinRequestsSample extends StatelessWidget {
   const JoinRequestsSample({super.key});
 
-  static List<skir.OrganizationJoinRequest> _requests() {
+  @override
+  Widget build(BuildContext context) => SampleSliver(
+    rowHeight: 72,
+    builder: (context, rows) => _SampleRequests(rows: rows),
+  );
+}
+
+class _SampleRequests extends HookWidget {
+  const _SampleRequests({required this.rows});
+
+  final int rows;
+
+  static const _names = [
+    "Eleanor Whitfield",
+    "Tom Reyes",
+    "Priya Raman",
+    "Lucas van Dijk",
+    "Mia Chen",
+    "Oliver Santos",
+  ];
+
+  static List<skir.OrganizationJoinRequest> _requests(int rows) {
     final now = clock.now().toUtc();
     return [
-      for (final (index, name) in const [
-        "Eleanor Whitfield",
-        "Tom Reyes",
-        "Priya Raman",
-        "Lucas van Dijk",
-        "Mia Chen",
-        "Oliver Santos",
-      ].indexed)
-        skir.OrganizationJoinRequest(
-          requestId: skir.recordId("join_request:sample_$index"),
-          userId: skir.recordId("user:sample_$index"),
-          userName: name,
-          userEmail: "${name.replaceAll(" ", ".")}@example.com".toLowerCase(),
-          userAvatarUrl: null,
-          requestedAt: now,
-          expiresAt: now.add(const Duration(days: 6)),
-        ),
+      for (var index = 0; index < rows; index++)
+        if (_names[index % _names.length] case final name)
+          skir.OrganizationJoinRequest(
+            requestId: skir.recordId("join_request:sample_$index"),
+            userId: skir.recordId("user:sample_$index"),
+            userName: name,
+            userEmail: "${name.replaceAll(" ", ".")}@example.com".toLowerCase(),
+            userAvatarUrl: null,
+            requestedAt: now,
+            expiresAt: now.add(const Duration(days: 6)),
+          ),
     ];
   }
 
   @override
   Widget build(BuildContext context) =>
-      SampleSliver(sliver: JoinRequestsList(requests: useMemoized(_requests)));
+      JoinRequestsList(requests: useMemoized(() => _requests(rows), [rows]));
 }

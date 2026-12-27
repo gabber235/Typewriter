@@ -20,7 +20,7 @@ class Shimmer extends HookWidget {
   final String label;
   final Widget child;
 
-  /// Whether it gets fainter towards its end, for a list of which nobody knows
+  /// Whether it gets fainter towards the end of its place, for a list of which nobody knows
   /// yet how long it is.
   final bool fades;
 
@@ -225,6 +225,9 @@ final class _BoneLook {
 
   late final motion = Listenable.merge([light, pointer]);
 
+  /// The part of their strength that shapes lose down to the end of the place.
+  static const _faded = 0.6;
+
   static const _ground = 0.045;
   static const _rest = 0.1;
   static const _lit = 0.36;
@@ -235,9 +238,6 @@ final class _BoneLook {
     final bones = collectBones(root, surface: surface);
     if (bones.isEmpty) return;
     final shader = light?.over(region, ink, rest: _rest, lit: _lit);
-    final end = fades
-        ? min(region.bottom, bones.map((bone) => bone.shape.bottom).reduce(max))
-        : region.bottom;
     final lit = Rect.fromCircle(center: pointer.at, radius: _reach);
     final near = pointer.strength == 0 ? null : _nearLight();
     canvas
@@ -249,9 +249,9 @@ final class _BoneLook {
           presence *
           (fades
               ? 1 -
-                    0.9 *
+                    _faded *
                         clampDouble(
-                          (shape.center.dy - region.top) / (end - region.top),
+                          (shape.center.dy - region.top) / region.height,
                           0,
                           1,
                         )
@@ -383,17 +383,36 @@ class _RenderBones extends RenderProxyBox {
   }
 }
 
-/// A made up [sliver] for a [Shimmer] or [Ghost], from the top and as much of
-/// it as fits.
+/// A made up list for a [Shimmer] or [Ghost], with as many rows as the place
+/// has room for.
 class SampleSliver extends StatelessWidget {
-  const SampleSliver({required this.sliver, super.key});
+  const SampleSliver({
+    required this.rowHeight,
+    required this.builder,
+    super.key,
+  });
 
-  final Widget sliver;
+  /// About how high a row is, rather too low than too high.
+  final double rowHeight;
+
+  /// Builds the sliver with this many rows.
+  final Widget Function(BuildContext context, int rows) builder;
+
+  static const _most = 40;
 
   @override
-  Widget build(BuildContext context) => CustomScrollView(
-    primary: false,
-    physics: const NeverScrollableScrollPhysics(),
-    slivers: [SliverStaggerScope(sliver: sliver)],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, place) => CustomScrollView(
+      primary: false,
+      physics: const NeverScrollableScrollPhysics(),
+      slivers: [
+        SliverStaggerScope(
+          sliver: builder(
+            context,
+            min(_most, (place.maxHeight / rowHeight).ceil()),
+          ),
+        ),
+      ],
+    ),
   );
 }

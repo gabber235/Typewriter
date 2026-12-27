@@ -19,6 +19,10 @@ class RowTransition extends StatelessWidget {
   /// How long a row takes to go.
   static const departure = Duration(milliseconds: 260);
 
+  /// How long a row takes to its new place. It is almost there after half of
+  /// it, and settles in the rest.
+  static const move = Duration(milliseconds: 760);
+
   final Widget child;
   final Animation<double> animation;
 

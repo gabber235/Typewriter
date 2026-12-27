@@ -203,7 +203,13 @@ class _AnimatedListHookState<T, S extends State<StatefulWidget>, R>
     };
     final order = [for (final identity in next.identities) ?places[identity]];
     if (!order.isSorted((a, b) => a.compareTo(b))) {
-      hook.reorder(state, order, hook.insertDuration);
+      hook.reorder(
+        state,
+        order,
+        hook.insertDuration == Duration.zero
+            ? Duration.zero
+            : RowTransition.move,
+      );
     }
 
     for (final (index, identity) in next.identities.indexed) {

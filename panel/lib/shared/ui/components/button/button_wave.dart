@@ -18,6 +18,14 @@ final class ButtonWave {
   double get force => _force.value;
 
   bool get rests => force == 0;
+
+  /// How letter [index] of a text stands in the wave, which reaches the first
+  /// letter [after] some beats.
+  ({double lift, double opacity}) letter(int index, {double after = 0}) {
+    final since = beat - after - index * 0.07;
+    final height = since < 0 ? 0.0 : max(0.0, sin(2 * pi * since));
+    return (lift: height * force, opacity: 1 - 0.4 * (1 - height) * force);
+  }
 }
 
 /// A wave that runs while [active], and never with reduced motion.

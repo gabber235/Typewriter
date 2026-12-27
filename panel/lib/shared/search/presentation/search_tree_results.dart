@@ -284,15 +284,13 @@ RowGlide? _useRowGlide(List<String> keys, {required bool active}) {
   final context = useContext();
   final still = MediaQuery.disableAnimationsOf(context);
   final vsync = useSingleTickerProvider();
-  final glide = useMemoized(
-    () => RowGlide(vsync: SteadyTickers(vsync), curve: Curves.easeOutCubic),
-  );
+  final glide = useMemoized(() => RowGlide(vsync: SteadyTickers(vsync)));
   useEffect(() => glide.dispose, [glide]);
   final shown = Object.hashAll(keys);
   final previous = usePrevious(shown);
   useMemoized(() {
     if (previous == null || !active) return;
-    glide.start(still ? Duration.zero : const Duration(milliseconds: 300));
+    glide.start(still ? Duration.zero : const Duration(milliseconds: 420));
   }, [shown]);
   return active ? glide : null;
 }

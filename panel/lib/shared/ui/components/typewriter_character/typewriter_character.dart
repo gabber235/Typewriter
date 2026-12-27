@@ -25,6 +25,12 @@ class TypewriterCharacter extends ConsumerWidget {
   /// The width of the drawing compared to its height.
   static const _aspectRatio = 700 / 640;
 
+  /// How large it gets [within] a place, and no higher than [most].
+  static Size within(Size place, {double most = double.infinity}) {
+    final height = min(most, min(place.height, place.width / _aspectRatio));
+    return Size(height * _aspectRatio, height);
+  }
+
   static const _appears = Duration(milliseconds: 240);
 
   @override

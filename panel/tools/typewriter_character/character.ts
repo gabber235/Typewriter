@@ -119,15 +119,17 @@ window.td = 1; sheet.tt = 1;
     x += w + 13; before += w;
   });
 });
-const POP: Key[] = [[0, 0, 'hold'], ...settle(0, 30, 0, 100, 40, 2)];
-const badge = layer('badge', page, {
-  at: [0, -52], rest: { scale: [0, 0] }, scale: { success: [...both(POP, (v) => [v, v]), [160, [100, 100], 'in'], [172, [0, 0], 'hold']] }, turn: { success: [[30, -28, 'over'], [48, -5]] },
-}, shape(ellipse(86), fill(lin(-43, 43, [0, '#2FE0BE'], [1, '#00A08C']))));
+// drawn on the page in the ink of the typed lines, as with a thick pen
+const done = layer('done', page, {
+  at: [2, -46], scale: { success: [[0, [100, 100], 'hold'], [160, [100, 100], 'in'], [172, [0, 0], 'hold']] },
+});
 const tick = (name: string, [x, y]: [number, number], [dx, dy]: [number, number], start: number, end: number) =>
-  layer(name, badge, {
-    at: [x, y], rest: { turn: (Math.atan2(dy, dx) * 180) / Math.PI }, scale: { success: [[0, [0, 100], 'hold'], [start, [0, 100], 'out'], [end, [100, 100], 'hold']] },
-  }, shape(line([[0, 0], [Math.hypot(dx, dy), 0]]), stroke('#FFFFFF', 9)));
-tick('tick down', [-18, 2], [13, 13], 40, 45); tick('tick up', [-5, 15], [24, -28], 45, 56);
+  layer(name, done, {
+    at: [x, y], rest: { turn: (Math.atan2(dy, dx) * 180) / Math.PI, fade: 0 },
+    fade: { success: [[0, 0, 'hold'], [start, 100, 'hold']] },
+    scale: { success: [[0, [0, 100], 'hold'], [start, [0, 100], 'out'], [end, [100, 100], 'hold']] },
+  }, shape(line([[0, 0], [Math.hypot(dx, dy), 0]]), stroke('#0A84E0', 15)));
+tick('tick down', [-36, 2], [25, 26], 32, 40); tick('tick up', [-11, 28], [50, -58], 40, 54);
 layer('lever', car, {
   at: [-170, -266],
   turn: { typing: pull, success: [[8, 0, 'out'], [16, -20, 'over'], [30, 40], [44, 6], [58, 34], [72, 0]], fail: [[0, 0, 'out'], [8, 28], [44, -32]], sad: -32, poke: [[4, 0, 'out'], [16, 24], [32, -6], [46, 0]] },

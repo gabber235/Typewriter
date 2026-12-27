@@ -75,7 +75,11 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
 
   void _replaceSession(PaletteSession? next) {
     final previous = _session;
-    setState(() => _session = next);
+    setState(() {
+      _session = next;
+      _resultsBuilt = null;
+      _queryBuilt = null;
+    });
     // Its widgets leave with the next frame.
     if (previous != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
@@ -198,15 +202,6 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
     final rest = theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface;
     final open = context.colors.surfaceContainer;
     final radius = context.shapes.mediumBorderRadius;
-    Widget surface(Color color, Widget child) => Material(
-      type: MaterialType.transparency,
-      child: Surface(
-        color: color,
-        foreground: context.colors.contentPrimary,
-        secondaryForeground: context.colors.contentSecondary,
-        child: child,
-      ),
-    );
     final session = _session;
     // A click on the bar's own controls leaves the focus in its field.
     return TextFieldTapRegion(
@@ -237,7 +232,10 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                     NoticesBelow(
                       child: SizedBox(
                         height: _height,
-                        child: surface(rest, _stripOf(context)),
+                        child: _BarSurface(
+                          color: rest,
+                          child: _stripOf(context),
+                        ),
                       ),
                     ),
                     if (session != null && _unfolded)
@@ -250,23 +248,7 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                         ),
                         child: _inert(
                           when: !_open,
-                          child: MediaQuery(
-                            data: MediaQuery.of(context).copyWith(size: shell),
-                            child: surface(
-                              open,
-                              PaletteScope(
-                                session: session,
-                                child: PaletteKeys(
-                                  key: _content,
-                                  session: session,
-                                  child: PaletteContent(
-                                    session: session,
-                                    windowHeight: shell.height,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                          child: _results(session, shell),
                         ),
                       ),
                   ],
@@ -277,6 +259,61 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
         ),
       ),
     );
+  }
+
+  /// The results and the query keep the widget they have for as long as nothing
+  /// about it changes, so opening and closing do not build them again.
+  ((PaletteSession, Size), Widget)? _resultsBuilt;
+  ((PaletteSession, double), Widget)? _queryBuilt;
+
+  Widget _results(PaletteSession session, Size shell) {
+    final about = (session, shell);
+    if (_resultsBuilt case (final last, final built) when last == about) {
+      return built;
+    }
+    final results = Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(size: shell),
+        child: _BarSurface(
+          color: context.colors.surfaceContainer,
+          child: PaletteScope(
+            session: session,
+            child: PaletteKeys(
+              key: _content,
+              session: session,
+              child: PaletteContent(
+                session: session,
+                windowHeight: shell.height,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    _resultsBuilt = (about, results);
+    return results;
+  }
+
+  Widget _queryOf(PaletteSession session, double width) {
+    final about = (session, width);
+    if (_queryBuilt case (final last, final built) when last == about) {
+      return built;
+    }
+    final query = PaletteKeys(
+      session: session,
+      child: PaletteQueryBox(
+        session: session,
+        // At its full width, cut off while the box still grows.
+        child: OverflowBox(
+          alignment: Alignment.centerLeft,
+          minWidth: width,
+          maxWidth: width,
+          child: PaletteQueryBar(session: session),
+        ),
+      ),
+    );
+    _queryBuilt = (about, query);
+    return query;
   }
 
   Widget _inert({required bool when, required Widget child}) => ExcludeFocus(
@@ -333,26 +370,30 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                 rect: Rect.lerp(_origin, full, _fold.opening.value)!,
                 child: box!,
               ),
-              child: _inert(
-                when: !_open,
-                child: PaletteKeys(
-                  session: session,
-                  child: PaletteQueryBox(
-                    session: session,
-                    // At its full width, cut off while the box still grows.
-                    child: OverflowBox(
-                      alignment: Alignment.centerLeft,
-                      minWidth: full.width,
-                      maxWidth: full.width,
-                      child: PaletteQueryBar(session: session),
-                    ),
-                  ),
-                ),
-              ),
+              child: _inert(when: !_open, child: _queryOf(session, full.width)),
             ),
         ],
       );
     },
+  );
+}
+
+/// Tells what stands on the bar which color it stands on.
+class _BarSurface extends StatelessWidget {
+  const _BarSurface({required this.color, required this.child});
+
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: Surface(
+      color: color,
+      foreground: context.colors.contentPrimary,
+      secondaryForeground: context.colors.contentSecondary,
+      child: child,
+    ),
   );
 }
 

@@ -96,67 +96,108 @@ class ResourceSample extends StatelessWidget {
     ("Storm warning", "Sound"),
   ];
 
+  static const _pages = [
+    ("Chapter one", 0),
+    ("The river", 1),
+    ("Old bridge", 1),
+    ("Chapter two", 0),
+    ("Harbor", 1),
+    ("Epilogue", 0),
+  ];
+
+  static const _card = 156.0;
+
+  /// About how high the heading above the cards is, and one page in the list.
+  static const _heading = 100.0;
+  static const _page = 36.0;
+
   @override
-  Widget build(BuildContext context) {
-    final space = context.spacing;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!context.isMobile)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: space.space4),
-            child: const SizedBox(
-              width: 200,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, place) {
+      final space = context.spacing;
+      final list = context.isMobile ? 0.0 : 200.0;
+      final across =
+          (place.maxWidth - list - 2 * space.space4 + space.space6) ~/
+          (_card + space.space6);
+      final down = ((place.maxHeight - _heading) / (_card + space.space6))
+          .ceil();
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (list > 0)
+            SizedBox(
+              width: list,
+              child: _Cut(
+                padding: EdgeInsets.symmetric(vertical: space.space4),
+                child: Column(
+                  children: [
+                    for (var i = 0; i < place.maxHeight / _page; i++)
+                      if (_pages[i % _pages.length] case (
+                        final name,
+                        final depth,
+                      ))
+                        _Link(name, depth: depth),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: _Cut(
+              padding: EdgeInsets.all(space.space4),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: space.space6,
                 children: [
-                  _Link("Chapter one"),
-                  _Link("The river", depth: 1),
-                  _Link("Old bridge", depth: 1),
-                  _Link("Chapter two"),
-                  _Link("Harbor", depth: 1),
-                  _Link("Epilogue"),
+                  const PageHeading(
+                    title: "The river",
+                    subtext: "Everything that happens at the crossing.",
+                  ),
+                  Wrap(
+                    spacing: space.space6,
+                    runSpacing: space.space6,
+                    children: [
+                      for (var i = 0; i < max(1, across) * max(1, down); i++)
+                        if (_cards[i % _cards.length] case (
+                          final title,
+                          final kind,
+                        ))
+                          GridSelectableCard(
+                            title: title,
+                            badgeLabel: kind,
+                            baseColor: context.colors.brand,
+                            isSelected: false,
+                            isFocused: false,
+                            isHovered: false,
+                            header: const Icon(Icons.memory_outlined, size: 30),
+                            width: _card,
+                            height: _card,
+                          ),
+                    ],
+                  ),
                 ],
               ),
             ),
           ),
-        Expanded(
-          child: SingleChildScrollView(
-            primary: false,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.all(space.space4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: space.space6,
-              children: [
-                const PageHeading(
-                  title: "The river",
-                  subtext: "Everything that happens at the crossing.",
-                ),
-                Wrap(
-                  spacing: space.space6,
-                  runSpacing: space.space6,
-                  children: [
-                    for (final (title, kind) in _cards)
-                      GridSelectableCard(
-                        title: title,
-                        badgeLabel: kind,
-                        baseColor: context.colors.brand,
-                        isSelected: false,
-                        isFocused: false,
-                        isHovered: false,
-                        header: const Icon(Icons.memory_outlined, size: 30),
-                        width: 156,
-                        height: 156,
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+        ],
+      );
+    },
+  );
+}
+
+/// Shows as much of [child] as fits.
+class _Cut extends StatelessWidget {
+  const _Cut({required this.padding, required this.child});
+
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    primary: false,
+    physics: const NeverScrollableScrollPhysics(),
+    padding: padding,
+    child: child,
+  );
 }
 
 class _Named extends StatelessWidget {

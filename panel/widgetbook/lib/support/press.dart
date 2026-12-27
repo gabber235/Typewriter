@@ -86,9 +86,9 @@ final class Press {
   final double? _scroll;
   final double? _rest;
 
-  /// The box this presses below [root], or null while it is not on screen.
-  RenderBox? _targetIn(Element root) {
-    RenderBox? found;
+  /// What this presses below [root], or null while it is not on screen.
+  Element? _targetIn(Element root) {
+    Element? found;
     var toSkip = _skipped;
     void visit(Element element) {
       if (found != null) return;
@@ -96,7 +96,7 @@ final class Press {
         final box = element.findRenderObject();
         if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
           if (toSkip == 0) {
-            found = box;
+            found = element;
           } else {
             toSkip--;
           }
@@ -108,6 +108,17 @@ final class Press {
 
     root.debugVisitOnstageChildren(visit);
     return found;
+  }
+
+  /// Whether all that [target] is scrolled past is there already. A list builds
+  /// its rows over a few frames, and the wheel stops at the last one.
+  bool _reachesIn(Element target) {
+    final by = _scroll;
+    if (by == null) return true;
+    final position = Scrollable.maybeOf(target)?.position;
+    return position != null &&
+        position.hasContentDimensions &&
+        position.maxScrollExtent >= by;
   }
 }
 
@@ -166,11 +177,14 @@ class PressedAtStartState extends State<PressedAtStart> {
       _checkNextFrame();
       return;
     }
-    final target = press._targetIn(context as Element);
+    final found = press._targetIn(context as Element);
+    final target = found?.findRenderObject() as RenderBox?;
     final center = target?.localToGlobal(target.size.center(Offset.zero));
     final holdsStill = center != null && center == _lastSeen;
     _lastSeen = center;
-    if (holdsStill && _takesPresses(target!, center)) {
+    if (holdsStill &&
+        press._reachesIn(found!) &&
+        _takesPresses(target!, center)) {
       _waiting.removeAt(0);
       _lastSeen = null;
       if (press._rest case final from?) {

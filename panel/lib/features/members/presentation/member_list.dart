@@ -140,39 +140,43 @@ class MembersTab extends HookConsumerWidget {
 class MembersSample extends HookWidget {
   const MembersSample({super.key});
 
-  static final _members = [
-    for (final (index, (name, roles)) in const [
-      ("Eleanor Whitfield", ["Admin", "Editor"]),
-      ("Tom Reyes", ["Writer"]),
-      ("Priya Raman", ["Editor", "Moderator"]),
-      ("Lucas van Dijk", ["Writer"]),
-      ("Mia Chen", ["Guest"]),
-      ("Oliver Santos", ["Writer", "Moderator"]),
-      ("Hana Sato", ["Guest"]),
-      ("Benjamin Clarke", ["Editor"]),
-    ].indexed)
-      skir.OrganizationMember(
-        userId: skir.recordId("user:sample_$index"),
-        name: name,
-        email: "${name.replaceAll(" ", ".")}@example.com".toLowerCase(),
-        avatarUrl: null,
-        roles: [for (final role in roles) sampleRole(role)],
-        joinedAt: DateTime.utc(2026),
-      ),
+  static const _people = [
+    ("Eleanor Whitfield", ["Admin", "Editor"]),
+    ("Tom Reyes", ["Writer"]),
+    ("Priya Raman", ["Editor", "Moderator"]),
+    ("Lucas van Dijk", ["Writer"]),
+    ("Mia Chen", ["Guest"]),
+    ("Oliver Santos", ["Writer", "Moderator"]),
+    ("Hana Sato", ["Guest"]),
+    ("Benjamin Clarke", ["Editor"]),
+  ];
+
+  static List<skir.OrganizationMember> _members(int rows) => [
+    for (var index = 0; index < rows; index++)
+      if (_people[index % _people.length] case (final name, final roles))
+        skir.OrganizationMember(
+          userId: skir.recordId("user:sample_$index"),
+          name: name,
+          email: "${name.replaceAll(" ", ".")}@example.com".toLowerCase(),
+          avatarUrl: null,
+          roles: [for (final role in roles) sampleRole(role)],
+          joinedAt: DateTime.utc(2026),
+        ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final selectedIds = useState<Set<skir.RecordId>>({});
     return SampleSliver(
-      sliver: context.isDesktop
+      rowHeight: 56,
+      builder: (context, rows) => context.isDesktop
           ? MembersTable(
-              members: _members,
+              members: _members(rows),
               selectedIds: selectedIds,
               onRemoveSelection: () {},
             )
           : MembersTabletList(
-              members: _members,
+              members: _members(rows),
               selectedIds: selectedIds,
               onRemoveSelection: () {},
             ),

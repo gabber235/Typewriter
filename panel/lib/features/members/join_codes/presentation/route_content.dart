@@ -191,43 +191,47 @@ class JoinCodesTab extends HookConsumerWidget {
 class JoinCodesSample extends HookWidget {
   const JoinCodesSample({super.key});
 
-  static List<skir.JoinCode> _codes() {
-    final now = clock.now().toUtc();
-    return [
-      for (final (index, (code, hours)) in const [
-        ("KQ7P2MXWVN", 20),
-        ("H3RT9BZC", null),
-        ("W8LNDG4JYEKQ", 3),
-        ("P5XVM2SA", 90),
-        ("C9QKHTRW7B", null),
-        ("J4ZNYPLD", 46),
-      ].indexed)
+  static const _made = [
+    ("KQ7P2MXWVN", 20),
+    ("H3RT9BZC", null),
+    ("W8LNDG4JYEKQ", 3),
+    ("P5XVM2SA", 90),
+    ("C9QKHTRW7B", null),
+    ("J4ZNYPLD", 46),
+  ];
+
+  static List<skir.JoinCode> _codes(DateTime now, int rows) => [
+    for (var index = 0; index < rows; index++)
+      if (_made[index % _made.length] case (final code, final hours))
         skir.JoinCode(
-          code: skir.recordId("join_code:$code"),
+          code: skir.recordId("join_code:$code$index"),
           createdAt: now,
           expiresAt: hours == null ? null : now.add(Duration(hours: hours)),
           singleUse: index.isEven,
           autoAccept: skir.JoinCode_AutoAccept(roleIds: const []),
         ),
-    ];
-  }
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final codes = useMemoized(_codes);
+    final now = useMemoized(() => clock.now().toUtc());
     final selectedCodes = useState<Set<skir.RecordId>>({});
     return SampleSliver(
-      sliver: context.isDesktop
-          ? JoinCodesTable(
-              codes: codes,
-              selectedCodes: selectedCodes,
-              onRevokeSelection: () {},
-            )
-          : JoinCodesCardList(
-              codes: codes,
-              selectedCodes: selectedCodes,
-              onRevokeSelection: () {},
-            ),
+      rowHeight: 56,
+      builder: (context, rows) {
+        final codes = _codes(now, rows);
+        return context.isDesktop
+            ? JoinCodesTable(
+                codes: codes,
+                selectedCodes: selectedCodes,
+                onRevokeSelection: () {},
+              )
+            : JoinCodesCardList(
+                codes: codes,
+                selectedCodes: selectedCodes,
+                onRevokeSelection: () {},
+              );
+      },
     );
   }
 }

@@ -14,6 +14,7 @@ void main() {
   testWidgets("choosing an organization on the index page opens it", (
     tester,
   ) async {
+    tester.reduceMotion();
     final panel = await tester.pumpStory(indexPageUseCase);
 
     await tester.tap(find.text("Acme"));
@@ -65,6 +66,7 @@ void main() {
   testWidgets("a malformed registration token never reaches the backend", (
     tester,
   ) async {
+    tester.reduceMotion();
     final panel = await tester.pumpStory(
       servicesPageUseCase,
       knobs: {"Services": "No services"},
@@ -82,6 +84,7 @@ void main() {
   });
 
   testWidgets("a valid registration token binds a new service", (tester) async {
+    tester.reduceMotion();
     final panel = await tester.pumpStory(
       servicesPageUseCase,
       knobs: {"Services": "No services"},
