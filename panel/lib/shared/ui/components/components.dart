@@ -69,4 +69,5 @@ export "steady_tickers.dart";
 export "surface.dart";
 export "surface_container.dart";
 export "tooltip.dart";
+export "typewriter_character/typewriter_character.dart";
 export "vertical_clipper.dart";

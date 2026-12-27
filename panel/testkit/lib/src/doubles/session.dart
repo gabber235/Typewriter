@@ -51,6 +51,10 @@ final class FakeSession {
   /// The identity provider's end session flow.
   final providerLogout = FakeProviderLogout();
 
+  /// What the identity provider does with somebody who wants to sign in; null
+  /// when a test does not expect that.
+  Future<void> Function()? onSignIn;
+
   /// How many more times the identity provider fails to start, the way an
   /// unreachable provider does.
   int identityProviderFailures = 0;
@@ -109,6 +113,7 @@ final class _FakeAuth extends Auth {
 
   @override
   Future<void> signIn() async {
+    if (_session.onSignIn case final onSignIn?) return onSignIn();
     throw StateError(
       "Signing in runs through the identity provider; start the world "
       "with signedIn(user) instead",

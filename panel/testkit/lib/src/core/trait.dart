@@ -28,6 +28,9 @@ final class Slot {
   /// The theme mode the user chose.
   static const appearance = Slot("appearance");
 
+  /// Whether the typewriter character moves about.
+  static const character = Slot("character");
+
   final String name;
 
   @override

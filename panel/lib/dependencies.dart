@@ -81,6 +81,7 @@ export "package:jovial_svg/jovial_svg.dart";
 export "package:json_annotation/json_annotation.dart";
 export "package:json_path/json_path.dart";
 export "package:localstorage/localstorage.dart";
+export "package:lottie/lottie.dart" hide Marker;
 export "package:material_color_utilities/material_color_utilities.dart"
     hide Direction;
 // Hidden because the panel has its own buttons, fields and choices.
