@@ -1,7 +1,10 @@
 package com.typewritermc.authoring
 
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.requireValid
 import com.typewritermc.types.toSkir
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -112,6 +115,46 @@ class BoundPath<Value> internal constructor(
     override fun hashCode(): Int = 31 * location.hashCode() + expected.hashCode()
 
     override fun toString(): String = "${location.resource.value}.${location.path.text}"
+}
+
+/**
+ * Every field this value names as a place for a value, in the order they are written. It reads the portable form alone,
+ * so whoever holds the value finds the same fields without its Kotlin classes. An address that is none throws
+ * [IllegalArgumentException].
+ */
+fun DataValue.boundPaths(): List<BoundPath<*>> =
+    when (this) {
+        is DataValue.NamedWrapper -> {
+            if (value.actualType.definition == StandardTypes.BoundPath.id) listOf(boundPath()) else value.payload.boundPaths()
+        }
+
+        is DataValue.RecordWrapper -> {
+            value.fields.flatMap { it.value.boundPaths() }
+        }
+
+        is DataValue.ListValueWrapper -> {
+            value.items.flatMap { it.value.boundPaths() }
+        }
+
+        is DataValue.SetValueWrapper -> {
+            value.items.flatMap { it.value.boundPaths() }
+        }
+
+        is DataValue.MapValueWrapper -> {
+            value.rows.flatMap { it.key.boundPaths() + it.value.boundPaths() }
+        }
+
+        else -> {
+            emptyList()
+        }
+    }
+
+/** The address this value of a BoundPath type holds, or an [IllegalArgumentException] when it names no field. */
+fun DataValue.NamedWrapper.boundPath(): BoundPath<*> {
+    val at = requireNotNull(value.payload as? DataValue.ValueLocationWrapper) { "A bound path holds no location." }.value
+    require(at.path.segments.isNotEmpty()) { "A bound path names a field, never a whole resource." }
+    val expected = requireNotNull(value.actualType.arguments.singleOrNull()) { "A bound path takes one type." }
+    return BoundPath<Any?>(at.requireValid(), expected)
 }
 
 class BoundCollectionPath internal constructor(

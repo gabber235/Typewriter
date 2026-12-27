@@ -7,6 +7,7 @@ import {
   CatalogChanged,
 } from "editor/v1/authoring.skir";
 import { PresentationRole } from "editor/v1/catalog.skir";
+import { ServerAnswer } from "editor/v1/checking.skir";
 import { ExpressionNode } from "editor/v1/expression.skir";
 import {
   OperationInvocation,
@@ -92,17 +93,27 @@ struct ProjectedCollection(84090008) {
   filter: CollectionFilter? = 1;
 }
 
+/// The values of the code type `type` that the realm's game servers report, such as every world. A value appears once,
+/// however many servers have it. `only` keeps exactly those values, beside the search: without it nothing is left out, and
+/// an empty list finds nothing. The Realm refuses more than 200. Unlike the other sources these rows are no resources, so
+/// the read answers with reported rows and refuses `among`.
+struct ReportedCollection(84090009) {
+  type: TypeDefinitionId = 0;
+  only: [DataValue]? = 1;
+}
+
 /// Which rows a read chooses from.
-enum CollectionReadSource(84090009) {
+enum CollectionReadSource(84090010) {
   resources: ResourceCollection = 1;
   link_targets: LinkTargetCollection = 2;
   operation_candidates: OperationCandidateCollection = 3;
   projected: ProjectedCollection = 4;
+  reported: ReportedCollection = 5;
 }
 
 /// The rows to answer by their position in the order, from the first row at 0. The Realm refuses
 /// a limit outside 1 to 200.
-struct CollectionReadRange(84090010) {
+struct CollectionReadRange(84090011) {
   from: int32 = 0;
   limit: int32 = 1;
 }
@@ -110,16 +121,42 @@ struct CollectionReadRange(84090010) {
 /// Identifies one row within its source. A caller shows an authored row from the working
 /// observation it sent, so a row repeats no authored content. resource names the resource behind a
 /// row whose collection declares its own key; without it, the key is that resource's ID.
-struct CollectionReadRow(84090011) {
+struct CollectionReadRow(84090012) {
   key: DataValue = 0;
   resource: ResourceId? = 1;
 }
 
 /// The rows of the asked range in order, and how many rows the read has over all ranges. Another
 /// range of the same read continues this one as long as it sends the same context.
-struct CollectionReadRows(84090012) {
+struct CollectionReadRows(84090013) {
   rows: [CollectionReadRow] = 0;
   total: int32 = 1;
+}
+
+/// What one game server says about a reported value. `connected` tells whether that server is online, since its last report
+/// outlives its connection. `detail` writes out the facts of the server for a creator, and is absent when the server has
+/// none or the type gives no text for them.
+struct ReportedOnServer(84090014) {
+  answer: ServerAnswer = 0;
+  connected: bool = 1;
+  detail: string? = 2;
+}
+
+/// One value that servers report. `label` is how a creator writes `key`. `servers` holds every game server of the realm.
+/// With a `refusal`, which says why, a creator cannot choose the value.
+struct ReportedRow(84090015) {
+  key: DataValue = 0;
+  label: string = 1;
+  servers: [ReportedOnServer] = 2;
+  refusal: string? = 3;
+}
+
+/// Like CollectionReadRows, for a reported source. `guidance` tells a creator why values can be absent, such as a server
+/// that never reported.
+struct ReportedRows(84090016) {
+  rows: [ReportedRow] = 0;
+  total: int32 = 1;
+  guidance: string? = 2;
 }
 
 /// Without search text the rows follow the order of the source, otherwise how well they match.
@@ -139,9 +176,10 @@ method ReadCollection(
   }
 ): enum {
   rows: CollectionReadRows = 1;
-  stale_observation_error: StaleAuthoringObservation = 2;
-  catalog_changed_error: CatalogChanged = 3;
-  invalid_error: AuthoringInvalid = 4;
-  permission_denied_error: AuthoringInvalid = 5;
-  internal_error: InternalError = 6;
+  reported: ReportedRows = 2;
+  stale_observation_error: StaleAuthoringObservation = 3;
+  catalog_changed_error: CatalogChanged = 4;
+  invalid_error: AuthoringInvalid = 5;
+  permission_denied_error: AuthoringInvalid = 6;
+  internal_error: InternalError = 7;
 } = 940901;

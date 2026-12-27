@@ -8,6 +8,7 @@ import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.Patch
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.height
+import com.typewritermc.authoring.of
 import com.typewritermc.authoring.patch
 import com.typewritermc.authoring.root
 import com.typewritermc.authoring.width
@@ -42,6 +43,7 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.SaidDefinition
 import com.typewritermc.engine.values.testing.TestClock
 import com.typewritermc.engine.values.testing.book
+import com.typewritermc.engine.values.testing.computedPart
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
@@ -56,6 +58,8 @@ import com.typewritermc.events.RecordScope
 import com.typewritermc.events.configuration
 import com.typewritermc.events.readAt
 import com.typewritermc.formula.DefinitionScope
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.formula.values.OwnerChain
@@ -72,6 +76,8 @@ import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -121,6 +127,33 @@ val EngineEvaluationTest by testSuite {
         val scope = configuredRealm(style, style.patch { value(Var.Value(GraphPlacement(x = 11))) })
         val root = scope.recordRoot
         root.reader.read(root, ValuePath.root.field("value").field("x")) shouldBe 11
+    }
+
+    test("a published value with computed parts is read whole and by part, and fails at the part that fails") {
+        val style = DefinitionDefinition.of(GraphPlacementDefinition)
+        val value = ValuePath.root.field("value")
+
+        fun placed(width: String) =
+            configuredRealm(
+                style,
+                style.patch { value(Var.Value(GraphPlacement(y = 2))) },
+                mapOf(
+                    COMPUTED_PLACEMENT.field("x") to computedPart(int, "2 + 3"),
+                    COMPUTED_PLACEMENT.field("width") to computedPart(int, width),
+                ),
+            ).recordRoot
+
+        val root = placed(width = "4")
+        root.reader.read(root, value) shouldBe GraphPlacement(x = 5, y = 2, width = 4)
+        root.reader.read(root, value.field("x")) shouldBe 5
+
+        val broken = placed(width = "1 / 0")
+        for (read in listOf(value, value.field("width"))) {
+            val failure = shouldThrow<FormulaReadException> { broken.reader.read(broken, read) }
+            failure.reason shouldBe FormulaFailure.DivisionByZero
+            failure.message shouldContain "${ValueLocation.of(ResourceId("base"), COMPUTED_PLACEMENT.field("width"))}"
+        }
+        broken.reader.read(broken, value.field("x")) shouldBe 5
     }
 
     test("a rejected configuration replacement leaves the event runtime on the previous publication") {
@@ -258,6 +291,9 @@ val EngineEvaluationTest by testSuite {
 
         values.candidate<EventEntry<Said>>("greeting", hello).condition() shouldBe true
         values.candidate<EventEntry<Said>>("greeting", bye).condition() shouldBe false
+        val step = hello.withInput("event", Said(alex, "bye"))
+        values.candidate<EventEntry<Said>>("greeting", step).condition() shouldBe false
+        values.candidate<EventEntry<Said>>("greeting", step.forNextStep()).condition() shouldBe true
     }
 
     test("an entry's formula reads the protagonist it runs for") {
@@ -311,6 +347,29 @@ val EngineEvaluationTest by testSuite {
         opened.condition() shouldBe true
     }
 
+    test("an entry reads a place inside what a formula of its publication gives, as one stored plainly") {
+        val x =
+            ValuePath.root
+                .field("value")
+                .field("value")
+                .field("x")
+        val placement = GraphPlacementDefinition.id.use()
+
+        fun spot(value: Var<*, DefinitionScope>) = definition("spot", placement, value)
+
+        fun computed(formula: Formula) = spot(Var.Computed<GraphPlacement, DefinitionScope>(formula))
+        val source = definition("source", placement, Var.Value(GraphPlacement(x = 7)))
+        val engine = EngineValues().publish(FormulaPublication(source, computed(formula("source", "source"))))
+
+        engine.candidate<Definition<GraphPlacement>>("spot", hello).readAt<Int>(x) shouldBe 7
+        engine.publish(FormulaPublication(spot(Var.Value(GraphPlacement(x = 9)))))
+        engine.candidate<Definition<GraphPlacement>>("spot", hello).readAt<Int>(x) shouldBe 9
+        engine.publish(FormulaPublication(computed(formula("missing"))))
+        shouldThrow<FormulaReadException> {
+            engine.candidate<Definition<GraphPlacement>>("spot", hello).readAt<Int>(x)
+        }.message shouldContain "`missing` is unknown"
+    }
+
     test("a formula with a problem fails its read with the problem") {
         val values =
             EngineValues().publish(
@@ -322,9 +381,17 @@ val EngineEvaluationTest by testSuite {
     }
 }
 
+/** Where a configured Definition of a placement holds that placement. */
+private val COMPUTED_PLACEMENT: ValuePath =
+    ValuePath.root
+        .field("values")
+        .field("value")
+        .field("value")
+
 private fun <T> configuredRealm(
     style: ConcreteRecord<T>,
     patch: Patch<T>,
+    parts: Map<ValuePath, DataValue> = emptyMap(),
 ): RecordScope<T> {
     val global = realmConfiguration(style)
     val catalog = FixtureCatalog(uses = mapOf("global" to global))
@@ -335,6 +402,7 @@ private fun <T> configuredRealm(
                 "base",
                 ConfigurationSetDefinition.of(style).typeUse,
                 ConfigurationSet(Ref(ResourceId("settings")), "base", ConfigurationScope.Realm, patch),
+                parts = parts,
             ),
             catalog = catalog,
         )

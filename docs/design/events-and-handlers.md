@@ -66,11 +66,13 @@ interface Sink<E : Event> {
 The Paper engine's `PaperEvents` turns most Paper events into a source with only the conversion left to write:
 
 ```kotlin
-class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak, Unit> by
-    paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) { BlockBreak(player.protagonist, block.type.key.asString()) }
+class BlockBreakSource(paper: PaperEvents, stacks: PaperStacks) : Source<BlockBreak, Unit> by
+    paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) {
+        BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player))
+    }
 ```
 
-- `source` listens, decides, and cancels the Paper event on deny. It defaults to `ignoreCancelled = true`. The conversion returns `null` when the event does not apply. A deny on an event Paper cannot cancel logs a warning once.
+- `source` listens, decides, and cancels the Paper event on deny. It skips an event Paper already cancelled, unless `ignoreCancelled = false` leaves that to the conversion, as clicks need because Paper calls every click in the air cancelled. The conversion returns `null` when the event does not apply. A deny on an event Paper cannot cancel logs a warning once, unless the source says with `deny = { ... }` how that event is refused, as `ChangeWorld` does for a respawn.
 - `origin` comes from the event's subject: a Minecraft session id is the UUID, so the protagonist gives the session.
 - A `change` verdict is applied with `apply = { damage = it.event.damage }`, read from `outcome.event`.
 - `PaperEvents.listen` is the fallback for unusual cases, such as a cause that is not the subject.
@@ -513,26 +515,21 @@ A player breaks diamond ore with an iron pickaxe. The break is cancelled, and a 
 
 ```kotlin
 @TypewriterType(id = BLOCK_BREAK_TYPE_ID)
-@TypewriterDisplay(name = "On block break", icon = "mingcute:pickax-fill", color = Color.Hex.YELLOW)
+@TypewriterDisplay(
+    name = "On block break",
+    description = "A player breaks a block.",
+    icon = "mingcute:pickax-fill",
+    color = Color.Hex.YELLOW,
+)
 data class BlockBreak(
     val player: Protagonist,
-    val blockType: BlockType,
+    val block: BlockState,
     val location: BlockLocation,
-    val mainHand: Item,
-    val offHand: Item,
+    val hands: Hands?,
 ) : CancelableEvent
-
-class BlockBreakSource(paper: PaperEvents) : Source<BlockBreak> by
-    paper.source<BlockBreakEvent, BlockBreak> {
-        BlockBreak(
-            player.protagonist,
-            block.type.fromPlatform(),
-            block.location.fromPlatform(),
-            player.inventory.itemInMainHand.fromPlatform(),
-            player.inventory.itemInOffHand.fromPlatform(),
-        )
-    }
 ```
+
+`block` holds the type and the properties, such as `lit`. `hands` is null when Typewriter cannot fully read an item in one of them. The source is the one under [`PaperEvents`](#writing-a-source) above.
 
 **The entries, in core.** `E` is the resource's type argument, the same way a `Definition<T>` holds its `T`.
 
@@ -573,10 +570,10 @@ fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
 }
 ```
 
-**What the creator writes.** Completion after `event.` lists the event's fields; after `minecraft.block.` it uses the [picker's search](domains.md).
+**What the creator writes.** Completion after `event.` lists the event's fields.
 
 ```
-event.blockType == minecraft.block.diamond_ore and event.mainHand.is_like(iron_pickaxe)
+event.block.type == minecraft.block.diamond_ore and event.hands?.main?.stack?.type == minecraft.item.iron_pickaxe
 ```
 
 **The next entry reads the event.** The event itself is the chain record, which replaces the 14 legacy `ContextKeys` enums.
@@ -599,6 +596,17 @@ suspend fun Triggered<SimpleMessageActionEntry>.send(chat: HasChat) {
     complete()
 }
 ```
+
+### Creating one in the panel
+
+The palette, the New Element question and the reference picker offer one choice per event an entry can be about. "On block break" takes its name, icon and color from the event, and its description starts with the entry, since both `EventEntry` and `CancelableEventEntry` can be about it. Searching for either name finds it.
+
+The panel reads this from the catalog and names no event type. A type with one open parameter that has a bound gets a choice for each concrete type within that bound. Two kinds of events are left out:
+
+- **Without a description.** The events a panel button sends, such as `UsePosition`, are events too. An event meant for creators therefore says what it is with `@TypewriterDisplay(description = ...)`.
+- **With a type argument of their own**, such as `Tick<S>`. Those have their own entries.
+
+A type whose parameters have no bound, such as `Definition<T>`, still shows as unavailable in the palette, because any type fits.
 
 ### Own entries stay
 
@@ -647,11 +655,11 @@ Of the 30 legacy events, 24 use the shared entry. `PlayerDamaged`, `PlayerKillPl
 | 21 Entities | `LeashEntity`, `PlayerHitEntity`, `PlayerKillEntity`, `PlayerKillPlayer`, `PlayerProjectileHitBlock`, `PlayerProjectileHitEntity` | |
 | 22 Regions, rules | `PlayerDeath` | |
 
-`PlayerMove` holds the player, `from`, and `to`. A condition covers what legacy needed fields for:
+`PlayerMove` holds the player, `from`, `to`, and `ground`, the block right under their feet at `to`. Only looking around is no move. A location knows no block types in a formula, so `ground` is a field. A condition covers what legacy needed fields for. The distance to a place in another world is null:
 
 ```
-event.to.block.below.type == minecraft.block.gold_block          // stand on a block
-event.to.distance(spot) < 5 and event.from.distance(spot) >= 5   // walked near a place
+event.ground?.type == minecraft.block.gold_block                                   // stand on a block
+(event.to.distance(spot) ?: 99.0) < 5 and (event.from.distance(spot) ?: 99.0) >= 5   // walked near a place
 ```
 
 `SwitchServer` takes a `ServerName`, an open id, so an unknown name is a warning. Nothing reports server names until assets, so until then it warns that there are no reports yet.
@@ -660,7 +668,6 @@ event.to.distance(spot) < 5 and event.from.distance(spot) >= 5   // walked near 
 
 - **Generic handlers** run: KSP builds the plan of `fun <E : CancelableEvent> E.rule` with the bound as its event, and the engine reads each published entry's type argument from its compiled resource (`CompiledResourceGraph.typeArguments`), so a `Candidate<CancelableEventEntry<E>>` finds only the entries about the occurring event and a source is served only while such an entry is published (`EventEntriesTest`, `SourceKeysTest`).
 - **Generic context** runs: `EventContext<E>` inside a `Var` evaluates with the occurring event as `event` and the chain's protagonist as `protagonist` (`EngineEvaluationTest`).
-- **Palette.** "On block break" must appear as its own choice when creating an entry. `resource_creation.dart` does not mention type arguments.
 - **Cost.** Both hand items convert on every event while the source is open. Not measured; `Interact` is the frequent one.
 - **Not built yet.** Mirrors and stored data (layers 6 and 8).
 

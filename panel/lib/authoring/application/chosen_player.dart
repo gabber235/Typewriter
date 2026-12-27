@@ -103,13 +103,15 @@ skir.PrincipalId? rememberedTarget(Ref ref, AuthoringScope scope) {
 /// A tab starts with the player the user last chose anywhere. From then on, or
 /// once the user chooses here, only this tab changes its choice, so what the
 /// user does in another tab never moves the target under their pointer.
-@Riverpod(keepAlive: true)
+@riverpod
 class ChosenPlayer extends _$ChosenPlayer {
   ProviderSubscription<skir.PrincipalId?>? _remembered;
   var _saved = Future<void>.value();
 
   @override
   PlayerChoice? build(AuthoringScope scope) {
+    // Keep this tab’s choice when its selector is temporarily off screen.
+    ref.keepAlive();
     ref
       // Another user has another choice.
       ..watch(userIdProvider.select((user) => user.value))

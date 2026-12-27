@@ -1,5 +1,8 @@
 package com.typewritermc.formula
 
+import com.typewritermc.discovery.ReportedAnswer
+import com.typewritermc.discovery.ReportedKey
+import com.typewritermc.identity.Engine
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
@@ -33,14 +36,16 @@ class FormulaFunction(
     val invoke: FormulaCall.(arguments: List<Any?>) -> Any?,
 ) {
     val live: LiveRead? get() = reads.live
+    val reported: Boolean get() = reads.reported
     val readsTime: Boolean get() = EvaluationInput.Time in reads.inputs
     val rolls: Boolean get() = EvaluationInput.Random in reads.inputs
 
-    /** For a live reader, the same read with null for no value: what `.orNull` after it calls. */
+    /** For a read that can have no value, live or of a server's report, the same with null for none: what `.orNull` after it calls. */
     val orNull: FormulaFunction? by lazy {
-        if (live == null) return@lazy null
+        if (live == null && !reported) return@lazy null
         val nullable = signature.copy(result = signature.result as? TypeTemplate.NullableWrapper ?: signature.result.nullable())
-        FormulaFunction(name, typeParameters, nullable, defaulted, FunctionReads(LiveRead(), reads.inputs)) { arguments ->
+        val reading = FunctionReads(live?.let { LiveRead() }, reads.inputs, reported, orNull = true)
+        FormulaFunction(name, typeParameters, nullable, defaulted, reading) { arguments ->
             try {
                 invoke(arguments)
             } catch (failure: FormulaFailureException) {
@@ -58,6 +63,12 @@ class FunctionReads(
     val live: LiveRead? = null,
     /** What it takes from the evaluation itself, so it can answer otherwise at another moment or on another roll. */
     val inputs: Set<EvaluationInput> = emptySet(),
+    /** Whether it reads what a server last reported, which changes with each report and exists only where stored data does. */
+    val reported: Boolean = false,
+    /** Whether it answers null where there is no value to read, as what `.orNull` calls does. */
+    val orNull: Boolean = false,
+    /** Whether it only asks if a server has a value, so a formula that calls it on one does not need that value there. */
+    val presence: Boolean = false,
 )
 
 /** How a function reads a live value. [all] reads the values of everyone at once: what `.all` after its name calls. */
@@ -101,6 +112,16 @@ interface FormulaCall : EvaluationValues {
 
     /** Every value of the live type [declaration] there is, each with its keys. A host without live values fails the call. */
     fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
+
+    /**
+     * What [engine] last reported about [value], which is one of the key type of [about], or null when it never reported or
+     * cannot tell which values it has. A host without stored data fails the call.
+     */
+    fun fact(
+        about: ReportedKey,
+        value: Any,
+        engine: Engine,
+    ): ReportedAnswer? = error("What servers report is read where stored data is.")
 
     /** The time of the evaluation making this call, in whole milliseconds. Fails with [FormulaFailure.NoTime] where there is none. */
     val now: Instant
@@ -146,7 +167,12 @@ sealed interface FormulaFailure {
         val at: ValueLocation,
     ) : FormulaFailure
 
-    /** A live value the formula relies on does not exist now, for the reason [because] gives. */
+    /** The key or element at [at] turned out equal to another one of the map or set that holds it. */
+    data class Duplicate(
+        val at: ValueLocation,
+    ) : FormulaFailure
+
+    /** A live value or a server's report the formula relies on does not exist now, for the reason [because] gives. */
     data class NoValue(
         val because: Because,
     ) : FormulaFailure

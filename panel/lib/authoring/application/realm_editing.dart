@@ -199,6 +199,18 @@ final class RealmEditing implements Listenable {
 
   void acceptConfirmed(AuthoringDocument observation) =>
       workspace.acceptConfirmed(observation);
+
+  /// Saves the edits that save on their own without waiting for their delay,
+  /// and tells whether all of them are saved. Drafts the user applies stay.
+  Future<bool> saveAutomatic() async {
+    Iterable<EditGroup<AuthoringDocument>> waiting() => state.groups.values
+        .where((group) => group.policy == EditorCommitPolicy.autosaveChanges);
+    for (final group in waiting().toList()) {
+      if (!group.phase.blocked) await workspace.save(group.id);
+    }
+    return waiting().isEmpty;
+  }
+
   bool disposeEmptyGroup(EditGroupId id) => workspace.disposeEmptyGroup(id);
   bool hasWorkFor(skir.ResourceId resource) => workspace.hasWorkFor(resource);
   Future<void> refreshConfirmed() => workspace.refreshConfirmed();

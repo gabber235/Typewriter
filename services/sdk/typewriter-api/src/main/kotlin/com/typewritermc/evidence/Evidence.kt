@@ -65,6 +65,8 @@ enum class EvidenceStep {
     /** A stored write of the rule was handed in. Its decision follows. */
     Submitted,
     Committed,
+
+    /** A stored write of the rule was refused, or with a reason, an entry was and the chain left it through its refusal. */
     Refused,
 
     /** It was sent to other engines. */
@@ -149,6 +151,12 @@ object EvidenceReasons {
 
     /** A follow up of a verdict ran, not a rule of its own. */
     const val FOLLOW_UP: String = "follow_up"
+
+    /** The entry refused its own action, so it made no changes. */
+    const val ACTION_REFUSED: String = "action_refused"
+
+    /** The changes of the entry were refused, after its action was done. */
+    const val CHANGES_REFUSED: String = "changes_refused"
 }
 
 /** Whose evidence: a player's own, or what is about no player, which needs a permission of its own. */

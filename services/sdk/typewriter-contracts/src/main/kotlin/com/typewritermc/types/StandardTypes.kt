@@ -7,12 +7,13 @@ import skirout.editor.v1.type_catalog.IntegerWidth
 import skirout.editor.v1.type_catalog.ParameterKey
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeParameter
 
 /**
- * Builtin definitions every catalog contains: the collections, and the Int range `a..b` makes.
+ * Builtin definitions every catalog contains: the collections, the Int range `a..b` makes, and the address of a saved field.
  *
  * Each builtin is an object owning its id, the same shape as a generated `XDefinition`, so generated code
  * references `StandardTypes.List.id` like any other definition owner.
@@ -38,6 +39,13 @@ object StandardTypes {
     /** Kotlin's `IntRange`: every Int from [first] to [last], both included; empty when last is smaller. */
     object IntRange {
         val id: TypeDefinitionId = TypeDefinitionId.qualified("typewriter", "IntRange")
+    }
+
+    /**
+     * The SDK's `BoundPath<T>`: the address of one saved field that takes a T. It says where, and permits nothing.
+     */
+    object BoundPath {
+        val id: TypeDefinitionId = TypeDefinitionId.qualified("typewriter", "BoundPath")
     }
 
     val list: TypeDefinitionId get() = List.id
@@ -84,6 +92,12 @@ object StandardTypes {
                         fields = listOf("first", "last").map(::intRangeBound),
                         form = RecordForm.CONCRETE,
                     ),
+                parents = emptyList(),
+            ),
+            TypeDefinition(
+                id = BoundPath.id,
+                parameters = listOf(parameter(BoundPath.id, 0, "T")),
+                representation = RepresentationTemplate.createScalar(kind = ScalarKind.VALUE_LOCATION),
                 parents = emptyList(),
             ),
         )

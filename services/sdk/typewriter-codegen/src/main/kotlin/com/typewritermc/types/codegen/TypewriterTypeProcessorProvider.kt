@@ -60,6 +60,7 @@ import com.typewritermc.events.codegen.EventShapeEmitter
 import com.typewritermc.events.codegen.HandlerPlanProcessor
 import com.typewritermc.formula.codegen.DynamicProviderProcessor
 import com.typewritermc.formula.codegen.FormulaProviderProcessor
+import com.typewritermc.formula.codegen.ProducedOutputsProcessor
 import com.typewritermc.live.codegen.LiveProcessor
 import com.typewritermc.presentation.codegen.CollectionProjectionProviderProcessor
 import com.typewritermc.stored.codegen.StoredProcessor
@@ -174,7 +175,8 @@ private class TypewriterTypeProcessor(
 ) : SymbolProcessor {
     override val apiFeatures = KSApiFeatures(enableBackingFields = false, enableContextParameters = true)
 
-    private val output = GeneratedOutput(codeGenerator, logger, options[SOURCE_PART_OPTION].orEmpty())
+    private val output =
+        GeneratedOutput(codeGenerator, logger, options[SOURCE_PART_OPTION].orEmpty(), options[ARTIFACT_OPTION].orEmpty())
     private val owners = DefinitionOwners(logger, ::isEmittedHere)
     private val generatedTypes = mutableSetOf<String>()
     private val processedTypeRoots = mutableSetOf<String>()
@@ -190,6 +192,7 @@ private class TypewriterTypeProcessor(
             type.qualifiedName?.asString().let { it in explicitlyImportedTypes || it in generatedTypes }
         }
     private val dynamicProviders = DynamicProviderProcessor(output, logger)
+    private val producedOutputs = ProducedOutputsProcessor(output, logger, apiFeatures)
     private val engineParts = EnginePartProviderProcessor(output, logger)
     private val stored = StoredProcessor(output, logger, apiFeatures, engineParts)
     private val live = LiveProcessor(output, owners, logger, engineParts, options[SOURCE_PART_OPTION].orEmpty())
@@ -262,6 +265,7 @@ private class TypewriterTypeProcessor(
         }
         deferred += formulaProviders.process(resolver)
         deferred += dynamicProviders.process(resolver)
+        deferred += producedOutputs.process(resolver)
         deferred += stored.process(resolver)
         deferred += handlerPlans.process(resolver)
         resolver

@@ -73,9 +73,18 @@ struct LambdaExpression(84150009) {
   body: ExpressionNode = 1;
 }
 
+/// Names the saved place an input is bound to, as the framework's BoundPath of `type`, for an event
+/// that fills the field. It never reads the value there, so an empty field has a place too and naming
+/// one is no authored read. It is missing for an input that is not bound to a field of a resource.
+/// `type` is what the place takes: the type of the field, or the value type of a Var field.
+struct BoundPathExpression(84150010) {
+  input: ExpressionInput = 0;
+  type: TypeTemplate = 1;
+}
+
 /// Closed expression language. Hosts evaluate the structural forms themselves; every other
 /// operation is a call to the declared operation catalog.
-enum ExpressionNode(84150010) {
+enum ExpressionNode(84150011) {
   literal: DataValue = 1;
   input: ExpressionInput = 2;
   local: ExpressionLocal = 3;
@@ -86,11 +95,12 @@ enum ExpressionNode(84150010) {
   or_else: FallbackExpression = 8;
   call: CallExpression = 9;
   lambda: LambdaExpression = 10;
+  bound_path: BoundPathExpression = 11;
 }
 
 /// Structural expression results retain nominal catalog identities only where they are meaningful.
 /// Null is a value; unavailable input is represented separately by ExpressionType.may_be_missing.
-enum ExpressionValueType(84150011) {
+enum ExpressionValueType(84150012) {
   nominal: TypeUse = 1;
   list: ExpressionType = 2;
   map: ExpressionMappingType = 3;
@@ -99,40 +109,40 @@ enum ExpressionValueType(84150011) {
   null_value = 6;
 }
 
-struct ExpressionMappingType(84150012) {
+struct ExpressionMappingType(84150013) {
   key: ExpressionType = 0;
   value: ExpressionType = 1;
 }
 
-struct ExpressionType(84150013) {
+struct ExpressionType(84150014) {
   value: ExpressionValueType = 0;
   may_be_missing: bool = 1;
 }
 
 /// Limits one evaluation by executed steps and inspected collection items.
 /// Exhaustion is an evaluation failure, not a successful partial expression result.
-struct EvaluationBudget(84150014) {
+struct EvaluationBudget(84150015) {
   max_steps: int64 = 0;
   max_collection_items: int64 = 1;
 }
 
-struct ExpressionBinding(84150015) {
+struct ExpressionBinding(84150016) {
   id: ExpressionBindingId = 0;
   location: ValueLocation = 1;
 }
 
-struct ExpressionBindings(84150016) {
+struct ExpressionBindings(84150017) {
   values: [ExpressionBinding] = 0;
 }
 
 /// Identity of a declared failure from the operation catalog, for example "regex_limit".
-struct FailureId(84150017) {
+struct FailureId(84150018) {
   value: string = 0;
 }
 
 /// A failed evaluation: the declared failure, a message, and the observed inputs plus located
 /// frame values as context.
-struct EvaluationDiagnostic(84150018) {
+struct EvaluationDiagnostic(84150019) {
   failure: FailureId = 0;
   message: string = 1;
   locations: [ValueLocation] = 2;

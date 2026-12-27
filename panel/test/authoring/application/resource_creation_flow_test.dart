@@ -371,4 +371,43 @@ void main() {
       expect(fixture.authoredLinks(saved), hasLength(1));
     },
   );
+
+  testWidgets("a new element is created about the event the creator picks", (
+    tester,
+  ) async {
+    final fixture = ResourceCreationFixture(events: true);
+    final element = fixture.request("Element");
+    final panel = await tester.pumpPanel(adaServing(fixture.document()));
+
+    final creation = await panel.create(element);
+    // Two entries can be about a block break, and the row names which it is.
+    await panel.queryBar.type("Cancelable entry");
+    await panel.search.result("On block break").tap();
+
+    expect(creation.error, isNull);
+    expect(creation.created?.resourceId, element.id);
+    final saved = await panel.savedAfter();
+    expect(
+      saved.resource(element.id)!.configuration,
+      fixture.eventRequest("Cancelable entry", "On block break").configuration,
+    );
+    expect(saved.relations.parents[element.id], [fixture.store]);
+  });
+
+  testWidgets("an entry without its event asks which one it is about", (
+    tester,
+  ) async {
+    final fixture = ResourceCreationFixture(events: true);
+    final entry = fixture.request("Event entry");
+    final panel = await tester.pumpPanel(adaServing(fixture.document()));
+
+    final creation = await panel.create(entry);
+    await panel.search.result("On join").tap();
+
+    expect(creation.error, isNull);
+    expect(
+      (await panel.savedAfter()).resource(entry.id)!.configuration,
+      fixture.eventRequest("Event entry", "On join").configuration,
+    );
+  });
 }

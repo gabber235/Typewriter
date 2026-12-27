@@ -4,7 +4,9 @@ export "action_shortcuts.dart";
 export "adaptive_single_activator.dart";
 export "command_list.dart";
 export "commands.dart";
+export "custom_keys.dart";
 export "key_bindings.dart";
+export "key_change.dart";
 export "key_chord.dart";
 export "shortcut.dart";
 

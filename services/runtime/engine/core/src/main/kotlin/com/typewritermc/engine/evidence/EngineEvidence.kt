@@ -92,6 +92,10 @@ class EngineEvidence(
     internal fun nextId(action: Boolean = false): OccurrenceId =
         OccurrenceId(if (action) OccurrenceSource.RealmHost else service, activation.id, "local-${raised.incrementAndGet()}")
 
+    /** Whether this run of the engine raised [id]. Of an id, only its source is proven, so another service never passes for it. */
+    internal fun raisedHere(id: OccurrenceId): Boolean =
+        id.run == activation.id && (id.source == service || id.source == OccurrenceSource.RealmHost)
+
     internal fun occurrence(
         id: OccurrenceId,
         about: Identity?,

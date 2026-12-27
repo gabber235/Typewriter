@@ -41,7 +41,7 @@ extension NamedTypes on CheckedEditorCatalog {
     skir.TypeSelection configuration,
   ) => {
     for (final definition in nominalDefinitions(configuration))
-      definition: typeSelectionName(beginSelection(definition)),
+      definition: typeDefinitionName(definition),
   };
 }
 

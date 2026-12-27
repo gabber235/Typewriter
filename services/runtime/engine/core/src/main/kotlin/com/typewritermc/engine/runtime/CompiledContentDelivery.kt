@@ -31,6 +31,8 @@ import skirout.editor.v1.compiled_content.PublishedContent
 import skirout.editor.v1.compiled_content.QueryPublishedContentRequest
 import skirout.editor.v1.compiled_content.QueryPublishedContentResponse
 import skirout.editor.v1.type_catalog.PublicationId
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -67,17 +69,20 @@ sealed interface EngineContentDeliveryHealth {
  * Change events are conflated hints to refetch the current descriptor, never commands to apply event payloads.
  * The worker also fetches after session replacement and every thirty seconds, verifies referenced blobs,
  * and awaits application before fetching again. Ordinary fetch or application failures retry after one second;
- * stopping cancels and joins the worker before returning.
+ * stopping cancels and joins the worker before returning. A publication the engine cannot load or apply is logged once
+ * for each reason, since every retry fails the same way until the content or the engine changes.
  */
 class MessagingEngineContentDelivery(
     private val host: HostedRuntimeHost,
     private val realmId: String,
     private val scope: CoroutineScope,
+    private val log: Logger = Logger.getLogger(MessagingEngineContentDelivery::class.java.name),
 ) : EngineContentDelivery {
     private val source = BlobCompiledArtifactSource(host.sharedArtifacts)
     private val mutableHealth = MutableStateFlow<EngineContentDeliveryHealth>(EngineContentDeliveryHealth.Idle)
     override val health: StateFlow<EngineContentDeliveryHealth> = mutableHealth
     private var worker: Job? = null
+    private var refused: Pair<PublicationId, String?>? = null
 
     override fun start(apply: suspend (LoadedPublishedContent) -> Unit) {
         check(worker == null) { "Compiled content delivery is already active" }
@@ -136,10 +141,7 @@ class MessagingEngineContentDelivery(
             while (currentCoroutineContext().isActive) {
                 mutableHealth.value = EngineContentDeliveryHealth.Watching
                 val content = fetchPublishedContent(session.communicator, address)
-                if (content != null) {
-                    apply(source.load(content))
-                    mutableHealth.value = EngineContentDeliveryHealth.Active(content.publication)
-                }
+                if (content != null) applyPublication(content, apply)
                 // Waits for an inbound hint, with a wall clock fallback; no player's work waits on it.
                 @Suppress("ForbiddenMethodCall/engineWaits")
                 withTimeoutOrNull(30.seconds) { hints.receive() }
@@ -164,6 +166,31 @@ class MessagingEngineContentDelivery(
                 hints.close()
             }
         }
+    }
+
+    private suspend fun applyPublication(
+        content: PublishedContent,
+        apply: suspend (LoadedPublishedContent) -> Unit,
+    ) {
+        try {
+            apply(source.load(content))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            reportRefusal(content.publication, failure)
+            throw failure
+        }
+        mutableHealth.value = EngineContentDeliveryHealth.Active(content.publication)
+    }
+
+    private fun reportRefusal(
+        publication: PublicationId,
+        failure: Exception,
+    ) {
+        val refusal = publication to failure.message
+        if (refusal == refused) return
+        refused = refusal
+        log.log(Level.WARNING, "Could not apply published content ${publication.value}: ${failure.message}", failure)
     }
 }
 

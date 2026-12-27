@@ -11,8 +11,39 @@ void main() {
     path: editorRootPath.field("title"),
   );
 
-  /// A saved title with a button that copies the name of the chosen player.
-  AuthoredDraft titled() => AuthoredDraft.titled(
+  /// Copies the name the panel shows for the chosen player.
+  final copyName = skir.EditorAction.wrapLocal(
+    skir.LocalEditorAction.createSetValue(
+      target: title,
+      value: skir.ExpressionNode.createInput(
+        binding: playerName,
+        path: editorRootPath,
+      ),
+    ),
+  );
+
+  /// Asks the server of the chosen player for their name.
+  final askName = skir.EditorAction.createEmit(
+    event: skir.TypeDefinitionId(
+      typeId: skir.TypeId.createQualified(namespace: "test", name: "NameAsked"),
+      revision: 1,
+    ),
+    fields: [
+      skir.EmitFieldValue(
+        name: "into",
+        value: skir.ExpressionNode.createBoundPath(
+          input: skir.ExpressionInput(
+            binding: title.bindingId,
+            path: title.path,
+          ),
+          type: skir.TypeTemplate.wrapScalar(skir.ScalarKind.text),
+        ),
+      ),
+    ],
+  );
+
+  /// A saved title with a button that runs [action].
+  AuthoredDraft titled({skir.EditorAction? action}) => AuthoredDraft.titled(
     contextInputs: [
       skir.PresentationContextInput(
         binding: skir.BindingDeclaration(
@@ -39,15 +70,8 @@ void main() {
                   label: textLiteral("Use player name"),
                   icon: null,
                   appearance: null,
-                  action: skir.EditorAction.wrapLocal(
-                    skir.LocalEditorAction.createSetValue(
-                      target: title,
-                      value: skir.ExpressionNode.createInput(
-                        binding: playerName,
-                        path: editorRootPath,
-                      ),
-                    ),
-                  ),
+                  action: action ?? copyName,
+                  secondary: const [],
                 ),
               ),
             ),
@@ -235,5 +259,93 @@ void main() {
     binding.workspace.resolveConflict(review, AuthoringConflictChoice.useSaved);
     await panel.settle();
     expect(titleOf(binding.document, fixture), "Remote");
+  });
+
+  group("a name the server gives", () {
+    late AuthoredDraft fixture;
+    late PanelDriver panel;
+    late RealmEditingBinding binding;
+    late FakeRealm realm;
+    final said = <String>[];
+
+    /// Opens the title for Ada while Steve is chosen; [answer] is what the
+    /// server and the panel engine make of each ask.
+    Future<void> openFor(
+      WidgetTester tester,
+      FutureOr<skir.FieldEditOutcome> Function(skir.EmitEventRequest_Edit edit)
+      answer,
+    ) async {
+      said.clear();
+      fixture = titled(action: askName);
+      panel = await tester.pumpPanel([
+        ...fixture.served,
+        playersOnline(const ["Steve"]),
+      ]);
+      realm = panel.world.requireRealm;
+      panel.world.requireEngines.answerEdit = answer;
+      binding = await panel.editDraft(fixture, onStatus: said.add);
+      await chooseSteve(panel);
+    }
+
+    skir.FieldEditOutcome saveSteve(skir.EmitEventRequest_Edit edit) {
+      final into = edit.ask.event.destination!;
+      return skir.FieldEditOutcome.createCommitted(
+        commit: realm.fill(into, skir.DataValue.wrapStringValue("Steve")),
+        at: into,
+      );
+    }
+
+    testWidgets("fills the field and can be taken back", (tester) async {
+      await openFor(tester, saveSteve);
+
+      await panel.activateWithKeyboard(find.text("Use player name"));
+      await panel.settle();
+      expect(titleOf(binding.document, fixture), "Steve");
+      expect(find.textContaining("Filled title of "), findsOneWidget);
+
+      await panel.undoLastFill();
+      expect(titleOf(binding.document, fixture), "Original");
+      expect(realm.undone, hasLength(1));
+    });
+
+    testWidgets("comes from the player chosen at the click", (tester) async {
+      final asked = <skir.EmitEventRequest_Edit>[];
+      final answer = Completer<void>();
+      await openFor(tester, (edit) async {
+        asked.add(edit);
+        await answer.future;
+        return saveSteve(edit);
+      });
+      final scope = realm.scope;
+      final steve = panel.container.read(chosenTargetProvider(scope))!.session;
+
+      await panel.activateWithKeyboard(find.text("Use player name"));
+      panel.container.read(chosenPlayerProvider(scope).notifier).choose(null);
+      await tester.pump();
+      answer.complete();
+      await panel.settle();
+
+      expect(asked.single.target, skir.EventTarget.wrapSelected(steve));
+      expect(titleOf(realm.document, fixture), "Steve");
+    });
+
+    testWidgets("that cannot be had leaves the field and tells why", (
+      tester,
+    ) async {
+      await openFor(
+        tester,
+        (_) => skir.FieldEditOutcome.createUnavailable(
+          code: "left",
+          message: "The player left",
+        ),
+      );
+
+      await panel.activateWithKeyboard(find.text("Use player name"));
+      await panel.settle();
+
+      expect(said.join(), contains("The player left"));
+      expect(titleOf(binding.document, fixture), "Original");
+      expect(find.byType(SnackBarAction), findsNothing);
+    });
   });
 }

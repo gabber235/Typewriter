@@ -128,6 +128,7 @@ class EngineGraph(
             val changed = LinkedHashSet<InputKey<EngineState, *>>()
             changed += AppliedContent
             changed += ContentTypes
+            changed += ChainsPublished
             val earlier = before.records
             val later = next.records
             before.stays.forget((earlier.keys - later.keys).mapTo(linkedSetOf()) { ResourceIdentity<Resource>(it.toResourceId()) })

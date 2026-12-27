@@ -6,6 +6,8 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
+import com.typewritermc.discovery.LiteralNames
+import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.events.CalendarSubscriberDefinition
 import com.typewritermc.events.CalendarSubscriberFields
 import com.typewritermc.events.DeadlineSubscriberDefinition
@@ -13,10 +15,13 @@ import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
 import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.isDeclared
+import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.VariableBinding
 import com.typewritermc.formula.eval.applyChanges
@@ -24,8 +29,10 @@ import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.formula.graph.TrackedGraph
 import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.FormulaAbove
 import com.typewritermc.formula.values.FormulaRun
 import com.typewritermc.formula.values.FormulaSite
+import com.typewritermc.formula.values.FormulasIn
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.NamedAs
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
@@ -34,7 +41,10 @@ import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.evaluated
 import com.typewritermc.formula.values.isVar
 import com.typewritermc.formula.values.orThrowDependency
+import com.typewritermc.formula.values.readable
+import com.typewritermc.formula.values.slots
 import com.typewritermc.formula.values.storedAt
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.stored.Changes
@@ -42,6 +52,7 @@ import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
+import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.Settable
 import com.typewritermc.stored.StoredInputs
 import com.typewritermc.stored.StoredWrite
@@ -61,6 +72,7 @@ import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
@@ -87,6 +99,9 @@ class ExecutionValues(
     val now: Instant? = null,
     /** What the fields read here roll from. */
     private val rolls: FormulaRun = FormulaRun.Once,
+    /** What chains carry through this publication; without it, no formula reads the output of an entry. */
+    private val outputs: PublishedOutputs? = null,
+    override val literals: LiteralNames = LiteralNames.NONE,
 ) : ValueSource,
     ValueReads {
     override val catalog: CheckedCatalog = PublishedCatalog(catalog)
@@ -101,6 +116,18 @@ class ExecutionValues(
         val native = tx.read(Settable<Any>(place) { place.keys }) ?: return null
         val type = checkNotNull(reads.read(NamedAs(at.resource)))
         return binding(type).toValueAny(native, environment(reads))
+    }
+
+    /** A transaction reads the report as it stands for this attempt, so what it decided on is checked with the rest. */
+    @OptIn(GeneratedSdkApi::class)
+    override fun facts(
+        about: ReportedKey,
+        engine: Engine,
+        reads: QueryReads<ValueSource>,
+    ): Map<Any, Any>? {
+        val tx = transaction ?: return super.facts(about, engine, reads)
+        val place = about.place(engine)
+        return tx.read(Settable<ServerReport>(place) { place.keys })?.let(about::facts)
     }
 
     private val graph = TrackedGraph<ValueSource>(this)
@@ -124,6 +151,13 @@ class ExecutionValues(
         at: ValueLocation,
         name: String,
     ) = emptyList<ResourceId>()
+
+    override fun outputs(
+        entry: ResourceId,
+        changes: Boolean,
+    ) = outputs?.readable(entry, changes).orEmpty()
+
+    override fun outputNames(entry: ResourceId) = outputs?.names(entry).orEmpty()
 
     override fun exportOf(resource: ResourceId) = exports[resource]
 
@@ -215,89 +249,127 @@ class ExecutionValues(
         rolls: FormulaRun = FormulaRun.Once,
         rows: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
         tx: GuardedTransaction? = null,
-    ) = ExecutionValues(records, exports, catalog, bindings, functions, typeNames, typeExtensions, rows, tx, owners, now, rolls)
+    ) = ExecutionValues(
+        records,
+        exports,
+        catalog,
+        bindings,
+        functions,
+        typeNames,
+        typeExtensions,
+        rows,
+        tx,
+        owners,
+        now,
+        rolls,
+        outputs,
+        literals,
+    )
 
     fun read(
         at: ValueLocation,
         inputs: Map<String, Any?> = emptyMap(),
-    ): Any? =
-        read { reads ->
-            val (declared, stored) = record(at.resource)?.storedAt(at.resource, at.path, catalog) ?: return@read null
-            if (stored.missing()) return@read null
-            val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
-            val checked = site?.let { reads.read(CheckFormula(it.at)) }
-            if (site?.changes == true) {
-                check(checked != null && checked.problems.isEmpty()) { "Invalid changes at $at" }
-                val given = site.expected.context.filter { it.name in inputs }
-                val missing = checked.reads.context - given.mapTo(mutableSetOf()) { it.name }
-                require(missing.isEmpty()) { "Missing runtime context ${missing.joinToString()}" }
-                return@read captureChanges(at, given, ::binding) { slot, _ -> inputs[slot.name] }
-            }
-            val environment = environment(reads)
-            val context = context(at, site, checked, inputs, environment)
-            when (val result = with(reads) { evaluated(at, context, time, rolls) }) {
-                is Evaluation.Value -> {
-                    val held = if (declared.isVar()) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
-                    binding(held).fromValueAny(environment.force(result.value), environment)
-                }
+    ): Any? = read { reads -> answered(reads, at, inputs)?.value }
 
-                is Evaluation.Failed -> {
-                    error("Failed to read $at: ${result.reason}")
-                }
+    /** What a read gave and the type it has, which a value saved as evidence needs. */
+    private class Answered(
+        val type: TypeUse,
+        val value: Any?,
+    )
 
-                Evaluation.NotEvaluated -> {
-                    error("Unavailable value at $at: ${checked?.problems}")
-                }
-            }
-        }
-
-    /** The [inputs] the formula of [site] reads, as evaluation values. */
-    private fun context(
+    /**
+     * What the value at [at] reads as, or null when there is no such place. A place inside what a formula gives is read
+     * out of that formula's value.
+     */
+    private fun answered(
+        reads: QueryReads<ValueSource>,
         at: ValueLocation,
-        site: FormulaSite?,
-        checked: CheckedFormula?,
         inputs: Map<String, Any?>,
-        environment: SourceEvaluationEnvironment,
-    ): Map<String, Any?> =
-        site
-            ?.expected
-            ?.context
-            .orEmpty()
-            .filter {
-                it.name in checked?.reads?.context.orEmpty() ||
-                    (it.name == "protagonist" && it.name in inputs)
-            }.associate { slot ->
-                check(slot.name in inputs) { "Missing runtime context ${slot.name} at $at" }
-                slot.name to binding(slot.type).toValueAny(inputs[slot.name], environment)
+    ): Answered? {
+        val above = reads.read(FormulaAbove(at))
+        if (above != null) return partOf(reads, above.holder, above.declared.held(), above.rest, inputs)
+        val (declared, stored) = record(at.resource)?.storedAt(at.resource, at.path, catalog) ?: return null
+        val type = declared.held()
+        return if (stored.missing()) Answered(type, null) else partOf(reads, at, type, emptyList(), inputs)
+    }
+
+    /** The part at [path] of the value of [type] at [at]. */
+    private fun partOf(
+        reads: QueryReads<ValueSource>,
+        at: ValueLocation,
+        type: TypeUse,
+        path: List<PathSegment>,
+        inputs: Map<String, Any?>,
+    ): Answered? {
+        val sites = reads.read(FormulasIn(at))
+        val site = sites.firstOrNull { it.holder == at }
+        val checked = site?.let { reads.read(CheckFormula(it.at)) }
+        if (site?.changes == true) {
+            check(checked != null && checked.problems.isEmpty()) { "Invalid changes at $at" }
+            return Answered(type, captured(at, site, checked, inputs))
+        }
+        val context = context(reads, at, contextTypes(reads, sites, inputs.keys), inputs)
+        val environment = environment(reads, context)
+        val part =
+            when (val whole = with(reads) { evaluated(at, context, time, rolls) }) {
+                is Evaluation.Value -> environment.part(type, whole.value, path, at)
+                is Evaluation.Failed -> whole
+                Evaluation.NotEvaluated -> Evaluation.NotEvaluated
             }
+        return when (part) {
+            is Evaluation.Value -> part.value?.let { Answered(it.type, binding(it.type).fromValueAny(it.value, environment)) }
+            is Evaluation.Failed -> error("Failed to read ${part.at}: ${part.reason}")
+            Evaluation.NotEvaluated -> error("Unavailable value at $at: ${checked?.problems}")
+        }
+    }
+
+    /** What a Var of this type gives, or this type when it is no Var. */
+    private fun TypeUse.held(): TypeUse = if (isVar()) (this as TypeUse.NamedWrapper).value.arguments.first() else this
+
+    private fun captured(
+        at: ValueLocation,
+        site: FormulaSite,
+        checked: CheckedFormula,
+        inputs: Map<String, Any?>,
+    ): Changes {
+        val slots = site.expected.context + checked.reads.undeclaredSlots
+        val given = slots.filter { it.name in inputs || it.mayBeAbsent }
+        val missing = checked.reads.context - given.mapTo(mutableSetOf()) { it.name }
+        require(missing.isEmpty()) { "Missing runtime context ${missing.joinToString()}" }
+        return captureChanges(at, given, ::binding) { slot, _ -> inputs[slot.name] }
+    }
+
+    /** The [inputs] the formulas read at [at] need, of the types [slots] says, as evaluation values. */
+    private fun context(
+        reads: QueryReads<ValueSource>,
+        at: ValueLocation,
+        slots: Map<String, TypeUse>,
+        inputs: Map<String, Any?>,
+    ): Map<String, Any?> {
+        val environment = environment(reads)
+        return slots.mapValues { (name, type) ->
+            val slot = FunctionParameterUse(name = name, type = type)
+            check(name in inputs || slot.mayBeAbsent) { "Missing runtime context $name at $at" }
+            with(reads) { slot.readable(binding(type).toValueAny(inputs[name], environment), at, environment) }
+        }
+    }
 
     fun observe(
         at: ValueLocation,
         inputs: Map<String, Any?> = emptyMap(),
     ): ObservedField {
-        val value = read(at, inputs)
-        val declared = record(at.resource)?.storedAt(at.resource, at.path, catalog)?.first
-        val type = if (declared?.isVar() == true) (declared as TypeUse.NamedWrapper).value.arguments.first() else declared
+        val given = read { reads -> answered(reads, at, inputs) }
         val answer =
-            type?.let {
-                PortableValue(
-                    actualType = it,
-                    payload =
-                        if (value ==
-                            null
-                        ) {
-                            DataValue.NULL
-                        } else {
-                            binding(it).encode(value)
-                        },
-                )
+            given?.let {
+                val payload = if (it.value == null) DataValue.NULL else binding(it.type).encode(it.value)
+                PortableValue(actualType = it.type, payload = payload)
             }
         val context =
             contextTypes(at, inputs.keys).mapValues { (name, type) ->
                 val input = inputs[name]
                 PortableValue(actualType = type, payload = if (input == null) DataValue.NULL else binding(type).encode(input))
             }
-        return ObservedField(value, ExecutionFieldEvidence(at, context, answer))
+        return ObservedField(given?.value, ExecutionFieldEvidence(at, context, answer))
     }
 
     /** New required context or a changed context schema needs the enclosing rule's current inputs. */
@@ -319,16 +391,18 @@ class ExecutionValues(
         supplied: Set<String>,
     ): Map<String, TypeUse> =
         read { reads ->
-            val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.holder == at }
-            val checked = site?.let { reads.read(CheckFormula(it.at)) }
-            site
-                ?.expected
-                ?.context
-                .orEmpty()
-                .filter {
-                    it.name in checked?.reads?.context.orEmpty() || (it.name == "protagonist" && it.name in supplied)
-                }.associate { it.name to it.type }
+            val holder = reads.read(FormulaAbove(at))?.holder ?: at
+            contextTypes(reads, reads.read(FormulasIn(holder)), supplied)
         }
+
+    /** What the formulas of [sites] read of where they run, given the names [supplied] there. */
+    private fun contextTypes(
+        reads: QueryReads<ValueSource>,
+        sites: List<FormulaSite>,
+        supplied: Set<String>,
+    ): Map<String, TypeUse> =
+        with(reads) { sites.slots { slot, used -> slot.name in used || (slot.name == "protagonist" && slot.name in supplied) } }
+            .associate { it.name to it.type }
 
     fun has(at: ValueLocation): Boolean =
         record(at.resource)?.storedAt(at.resource, at.path, catalog)?.second?.let { !it.missing() } ==
@@ -356,16 +430,22 @@ class ExecutionValues(
                 ?: error("Changes field is unavailable")
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
         val environment = SourceEvaluationEnvironment(reads)
+        val undeclared = checked.formula.reads.undeclaredSlots
+        val slots = site.expected.context + undeclared
+        undeclared.forEach {
+            require(it.name in operation.inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
+        }
         val locals =
-            site.expected.context.filter { it.name in operation.inputs }.associate { slot ->
-                val input = operation.inputs.getValue(slot.name)
+            slots.filter { it.name in operation.inputs || it.mayBeAbsent }.associate { slot ->
+                val input = operation.inputs[slot.name] ?: return@associate slot.name to null
                 val saved = PortableValue.serializer.fromJsonCode(input)
-                require(saved.actualType == slot.type) { "Changed captured input type ${slot.name}" }
+                require(slot.takes(saved.actualType)) { "Changed captured input type ${slot.name}" }
                 val checkedType = (catalog.resolve(slot.type) as Resolution.Ready).value
                 val complete = checkedType.complete(saved.payload) as? CompletenessResult.Complete
                 requireNotNull(complete) { "Invalid captured input ${slot.name}" }
                 val binding = binding(slot.type)
-                slot.name to binding.toValueAny(binding.decode(complete.value), environment)
+                val given = binding.toValueAny(binding.decode(complete.value), environment)
+                slot.name to with(reads) { slot.readable(given, site.at, environment) }
             }
         // A named export can itself name a variable. Its memoized answer is valid only until the next assignment.
         val view = within(tx)
@@ -498,6 +578,15 @@ private fun variableOwner(value: Any?): Owner =
         is Set<*> -> Owner.Group(value.mapTo(linkedSetOf()) { it as Identity })
         else -> error("A variable key must be an identity or set of identities")
     }
+
+/**
+ * Whether a value captured as a [saved] type can be read through this slot. A publication made in between can have changed
+ * how sure a chain is to bring an output along, and then the value itself says whether it still fits.
+ */
+private fun FunctionParameterUse.takes(saved: TypeUse): Boolean =
+    if (isDeclared) saved == type else saved.withoutNull() == type.withoutNull()
+
+private fun TypeUse.withoutNull(): TypeUse = (this as? TypeUse.NullableWrapper)?.value?.value ?: this
 
 private fun DataValue.missing() = this == DataValue.NULL || this == DataValue.UNFILLED
 

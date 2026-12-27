@@ -26,6 +26,7 @@ void main() {
           ),
           appearance: null,
           icon: null,
+          secondary: const [],
         ),
       );
       final fixture = authoredListInput(
@@ -2461,8 +2462,11 @@ void main() {
         await tester.tap(find.text("Choose a type"));
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text("Iconify").last);
-      await tester.pumpAndSettle();
+      // One form leaves nothing to choose, so asking for it is enough.
+      if (count > 1) {
+        await tester.tap(find.text("Iconify").last);
+        await tester.pumpAndSettle();
+      }
 
       expect(request?.recordSelection, selectionOfUse(_iconifyType));
       expect(
@@ -2707,6 +2711,7 @@ final _actionNode = presentationNode(
               ),
               appearance: null,
               icon: null,
+              secondary: const [],
             ),
           ),
         ),

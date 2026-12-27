@@ -187,15 +187,15 @@ fn in_turn(
 
 /// A game run's turn under the heavy lock, its results folder cleared of the last run's: where its
 /// run file goes and the folder of its logs.
-struct Turn {
+pub(super) struct Turn {
     lock: HeavyLock,
-    file: PathBuf,
-    logs: PathBuf,
+    pub(super) file: PathBuf,
+    pub(super) logs: PathBuf,
 }
 
 /// Takes the heavy lock at `lock` for `holder`, clears the last run's results in `evidence` and
 /// lays out this run's: a new folder for its logs.
-fn begin_turn(lock: &Path, holder: &str, evidence: &Path) -> Result<Turn> {
+pub(super) fn begin_turn(lock: &Path, holder: &str, evidence: &Path) -> Result<Turn> {
     // The folders of the last runs' logs outlive the clear; `next_run_folder` keeps the newest.
     let held = take_turn(lock, holder, evidence, &[results::LOGS])?;
     fs::create_dir_all(evidence)?;
@@ -372,7 +372,7 @@ pub(crate) fn judge(
     Ok(())
 }
 
-fn now_millis() -> i64 {
+pub(super) fn now_millis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| {

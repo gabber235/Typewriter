@@ -1,6 +1,9 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.SubmissionKey
+import com.typewritermc.authoring.boundPaths
+import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.edit.AuthoringMutationPlan
 import com.typewritermc.authoring.edit.conflicts
 import com.typewritermc.authoring.edit.expectations
@@ -8,6 +11,7 @@ import com.typewritermc.authoring.edit.factKey
 import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.text
+import com.typewritermc.events.EventDefinition
 import com.typewritermc.failures.findExceptional
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.loader.api.EngineCoverage
@@ -16,10 +20,12 @@ import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.AuthoringViewDelta
 import com.typewritermc.realm.authoring.AuthoringViewStore
 import com.typewritermc.realm.authoring.GraphOperation
+import com.typewritermc.realm.authoring.ServerKnowledge
 import com.typewritermc.realm.authoring.counting
 import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.formula.CommitRepairs
+import com.typewritermc.realm.formula.EditedFormulas
 import com.typewritermc.realm.formula.commitRepairs
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.EventProjection
@@ -27,7 +33,10 @@ import com.typewritermc.services.libs.telemetry.LogSeverity
 import com.typewritermc.services.libs.telemetry.MainSpanScope
 import com.typewritermc.services.libs.telemetry.ServiceTelemetry
 import com.typewritermc.services.libs.telemetry.mainSpan
+import com.typewritermc.types.catalog.CheckedCatalog
+import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.unknownVariant
+import com.typewritermc.types.use
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -41,6 +50,8 @@ import skirout.editor.v1.authoring.AuthoringCommitId
 import skirout.editor.v1.authoring.AuthoringInvalid
 import skirout.editor.v1.authoring.AuthoringReceipt
 import skirout.editor.v1.authoring.AuthoringScope
+import skirout.editor.v1.authoring.CommitFieldEditRequest
+import skirout.editor.v1.authoring.CommitFieldEditResponse
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
@@ -51,6 +62,8 @@ import skirout.editor.v1.authoring.UndoObstacle
 import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.checking.FindingSet
 import skirout.editor.v1.diagnostic.ValueProblem
+import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
@@ -120,6 +133,12 @@ internal class RealmAuthoringOwner(
             if (views.read { it.coverage } != coverage) views.install(views.prepare(AuthoringViewDelta(coverage = coverage)))
         }
 
+    /** Installs a view that knows [servers] when the current view knows something else, as [cover] does. */
+    suspend fun know(servers: ServerKnowledge) =
+        admission.withLock {
+            if (views.read { it.servers } != servers) views.install(views.prepare(AuthoringViewDelta(servers = servers)))
+        }
+
     override suspend fun commit(
         edit: PreparedEdit,
         attempt: EditAttempt,
@@ -130,6 +149,19 @@ internal class RealmAuthoringOwner(
             is Submitted.Reused -> CommitPreparedEditResponse.InvalidErrorWrapper(submitted.problem)
             Submitted.Forbidden -> CommitPreparedEditResponse.FORBIDDEN_ERROR
             Submitted.Unknown -> CommitPreparedEditResponse.UNKNOWN_SUBMISSION_ERROR
+        }
+
+    override suspend fun commitField(
+        request: CommitFieldEditRequest,
+        attempt: EditAttempt,
+        standing: FieldEditStanding,
+    ): CommitFieldEditResponse =
+        when (val submitted = submit(attempt) { current -> admitField(current, request, standing) }) {
+            is Submitted.Committed -> CommitFieldEditResponse.CommittedWrapper(submitted.receipt.commit)
+            is Submitted.Refused -> submitted.response
+            is Submitted.Reused -> CommitFieldEditResponse.InvalidErrorWrapper(submitted.problem)
+            Submitted.Forbidden -> error("A filled field names nobody but its user.")
+            Submitted.Unknown -> CommitFieldEditResponse.UNKNOWN_SUBMISSION_ERROR
         }
 
     override suspend fun undo(
@@ -221,22 +253,83 @@ internal class RealmAuthoringOwner(
             state = views.counting(GraphOperation.COMMIT_REPLY) { work -> saved.savedState(findings, scope, window, work) },
         )
 
+    /**
+     * Makes the edit [request] asks for and checks it as any other. What the user looked at is compared first: a field that
+     * is gone or became another type is a conflict with that, and only a refusal when they never saw it.
+     */
+    private fun admitField(
+        current: AuthoringView,
+        request: CommitFieldEditRequest,
+        standing: FieldEditStanding,
+    ): Admission<CommitFieldEditResponse> {
+        when (standing) {
+            FieldEditStanding.Allowed -> {}
+
+            is FieldEditStanding.Forbidden -> {
+                return Admission.Refused(CommitFieldEditResponse.ForbiddenErrorWrapper(standing.problem))
+            }
+
+            FieldEditStanding.Unverified -> {
+                return Admission.Refused(CommitFieldEditResponse.UNVERIFIED_ERROR)
+            }
+        }
+        val basis = request.ask.basis
+        stale(current, basis.catalog, basis.expectations)?.let { return Admission.Refused(it.forField()) }
+        if (!current.catalog.checked.isEvent(request.ask.event)) {
+            return Admission.Refused(
+                CommitFieldEditResponse.InvalidErrorWrapper(invalidRequest("invalid_event", "The realm knows no such event.")),
+            )
+        }
+        val into =
+            request.ask.event
+                .boundPaths()
+                .single()
+        val stored =
+            current.filled(into.location, into.expected, request.value)
+                ?: return Admission.Refused(
+                    CommitFieldEditResponse.RejectedErrorWrapper(
+                        listOf(ValueProblem(location = into.location, code = "field_type_changed")),
+                    ),
+                )
+        val edit =
+            PreparedEdit(
+                catalog = basis.catalog,
+                expectations = basis.expectations,
+                intents = listOf(EditIntent.createSetValue(at = into.location, value = stored)),
+            )
+        return when (val admitted = admit(current, edit)) {
+            is Admission.Refused -> Admission.Refused(admitted.response.forField())
+            is Admission.Accepted -> admitted
+        }
+    }
+
+    /** Why an edit made from [catalog] and [expectations] is outdated on [current], or null when all of it still holds. */
+    private fun stale(
+        current: AuthoringView,
+        catalog: CatalogGeneration,
+        expectations: List<EditExpectation>,
+    ): CommitPreparedEditResponse? {
+        if (catalog != current.catalog.generation) {
+            return CommitPreparedEditResponse.CatalogChangedErrorWrapper(current.catalog.generation)
+        }
+        val conflicts = current.facts.conflicts(expectations)
+        return if (conflicts.isEmpty()) null else CommitPreparedEditResponse.ConflictErrorWrapper(conflicts)
+    }
+
     /** Checks [edit] on [current]. The first plan decides whether it is accepted, whatever binding names does later. */
     private fun admit(
         current: AuthoringView,
         edit: PreparedEdit,
     ): Admission<CommitPreparedEditResponse> {
-        if (edit.catalog != current.catalog.generation) {
-            return Admission.Refused(CommitPreparedEditResponse.CatalogChangedErrorWrapper(current.catalog.generation))
-        }
+        stale(current, edit.catalog, edit.expectations)?.let { return Admission.Refused(it) }
         val values = current.facts
-        val conflicts = values.conflicts(edit.expectations)
-        if (conflicts.isNotEmpty()) return Admission.Refused(CommitPreparedEditResponse.ConflictErrorWrapper(conflicts))
-        val (plan, candidate) =
-            when (val proposed = current.propose(edit, GraphOperation.COMMIT_JUDGE)) {
-                is Proposal.Refused -> return Admission.Refused(CommitPreparedEditResponse.RejectedErrorWrapper(proposed.problems))
-                is Proposal.Accepted -> proposed.plan to proposed.view
+        val proposed =
+            when (val proposal = current.propose(edit, GraphOperation.COMMIT_JUDGE)) {
+                is Proposal.Refused -> return Admission.Refused(CommitPreparedEditResponse.RejectedErrorWrapper(proposal.problems))
+                is Proposal.Accepted -> proposal
             }
+        val plan = proposed.plan
+        val candidate = proposed.view
         val required =
             values.requiredExpectations(
                 edit,
@@ -252,7 +345,8 @@ internal class RealmAuthoringOwner(
                 ),
             )
         }
-        return Admission.Accepted(plan, candidate, undoes = null, edited = plan.resources.keys) { repairs ->
+        val edited = EditedFormulas(plan.resources.keys, proposed.stated)
+        return Admission.Accepted(plan, candidate, undoes = null, edited = edited) { repairs ->
             current.propose(edit, GraphOperation.COMMIT_JUDGE, repairs)
         }
     }
@@ -296,7 +390,7 @@ internal class RealmAuthoringOwner(
             }
 
             is Proposal.Accepted -> {
-                Admission.Accepted(proposed.plan, proposed.view, undoes = commit, edited = emptySet()) { repairs ->
+                Admission.Accepted(proposed.plan, proposed.view, undoes = commit, edited = EditedFormulas(emptySet())) { repairs ->
                     current.propose(reversed, GraphOperation.COMMIT_JUDGE, repairs)
                 }
             }
@@ -421,7 +515,7 @@ internal class RealmAuthoringOwner(
             val plan: AuthoringMutationPlan,
             val view: AuthoringView,
             val undoes: AuthoringCommitId?,
-            val edited: Set<ResourceId>,
+            val edited: EditedFormulas,
             val with: (List<EditIntent>) -> Proposal,
         ) : Admission<Nothing>
     }
@@ -444,6 +538,22 @@ internal class RealmAuthoringOwner(
 
         data object Unknown : Submitted<Nothing>
     }
+}
+
+/** What refused the edit of a filled field, as the field's caller hears it. Success and unknown attempts are told apart before. */
+private fun CommitPreparedEditResponse.forField(): CommitFieldEditResponse =
+    when (this) {
+        is CommitPreparedEditResponse.ConflictErrorWrapper -> CommitFieldEditResponse.ConflictErrorWrapper(value)
+        is CommitPreparedEditResponse.RejectedErrorWrapper -> CommitFieldEditResponse.RejectedErrorWrapper(value)
+        is CommitPreparedEditResponse.CatalogChangedErrorWrapper -> CommitFieldEditResponse.CatalogChangedErrorWrapper(value)
+        else -> unknownVariant(this)
+    }
+
+/** Whether [value] is a whole event of a type this catalog declares, whatever its sender said about it. */
+private fun CheckedCatalog.isEvent(value: DataValue): Boolean {
+    val type = (value as? DataValue.NamedWrapper)?.value?.actualType?.use ?: return false
+    if (!isReadableAs(type, EventDefinition.id.use())) return false
+    return (resolve(type) as? Resolution.Ready)?.value?.complete(value) is CompletenessResult.Complete
 }
 
 /** The transport proves who a user is, so only a service, which acts for people, may name others in an edit. */

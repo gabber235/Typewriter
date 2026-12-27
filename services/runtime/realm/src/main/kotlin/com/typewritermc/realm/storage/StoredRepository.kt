@@ -11,6 +11,10 @@ import com.typewritermc.stored.Refused
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,6 +30,9 @@ import java.util.UUID
 
 private const val DEMAND_BATCH = 128
 private const val KEPT_REFUSALS = 10_000
+
+/** The engines the realm admitted because the topology attached them. */
+private const val ATTACHED_ENGINES = "attached-engines"
 
 /** What ends with its owner, beside the values themselves. */
 private val OWNED_TABLES =
@@ -138,8 +145,18 @@ internal class StoredRepository(
         MutableSharedFlow<StoredOutcome>(extraBufferCapacity = 1_024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val outcomes: Flow<StoredOutcome> = mutableOutcomes
 
+    /** How often the rows of each declaration changed since this realm started. */
+    private val revisions = MutableStateFlow<Map<String, Long>>(emptyMap())
+
+    /** Signals at once, and again after each change of a row of one of [declarations]. Changes close together can be one. */
+    fun changes(declarations: Set<String>): Flow<Unit> =
+        revisions
+            .map { revisions -> declarations.map { revisions[it] } }
+            .distinctUntilChanged()
+            .map { }
+
     fun view(
-        publication: String,
+        publication: String?,
         owners: Map<String, String>,
         proposed: Map<StoredAddress, JsonElement?> = emptyMap(),
     ) = StoredView(this, publication, owners.toMap(), proposed.toMap())
@@ -263,6 +280,29 @@ internal class StoredRepository(
         owner: String,
         parents: Set<String> = emptySet(),
     ): String = database.inTransaction { it.admit(owner, parents) }.also { mutableUpdates.tryEmit(Unit) }
+
+    /**
+     * Admits every engine in [attached], and ends each engine an earlier call admitted that is not in it any more,
+     * together with everything stored for it. What it admitted is durable, so an engine that left while this realm was
+     * down ends too. An engine this never admitted is left alone.
+     */
+    fun admitEngines(attached: Set<String>) {
+        val before =
+            database.inPreviewTransaction { it.record("stored_state", ATTACHED_ENGINES).string("value") }?.let {
+                Json.parseToJsonElement(it).jsonArray.mapTo(linkedSetOf()) { owner -> owner.jsonPrimitive.content }
+            }
+        // The record changes last, so a stop in between ends the rest at the next start.
+        (before.orEmpty() - attached).forEach { purge(it, forget = true) }
+        database.inTransaction { transaction ->
+            attached.forEach { transaction.admit(it) }
+            transaction.put(
+                "stored_state",
+                ATTACHED_ENGINES,
+                mapOf("value" to JsonArray(attached.sorted().map(::JsonPrimitive)).toString()),
+            )
+        }
+        mutableUpdates.tryEmit(Unit)
+    }
 
     fun admitSession(
         owner: String,
@@ -1280,6 +1320,8 @@ internal class StoredRepository(
                     record("stored_owner", owner).string("lifetime")?.let { owner to it }
                 }.toMap()
         val sequence = nextChange()
+        // Whoever this wakes reads through a transaction of its own, which waits until this one is over.
+        revisions.update { it + rows.changes.keys.associate { row -> row.declaration to (it[row.declaration] ?: 0L) + 1 } }
         put(
             "stored_invalidation",
             sequence.toString(),

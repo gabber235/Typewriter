@@ -54,6 +54,9 @@ private val generics: Map<String, Pair<TypeDefinitionId, Int>> =
         "Ref" to (ContentReferences.Source.Definition.id to 1),
     )
 
+/** Every type a formula names whatever the catalog holds. */
+internal val writtenTypes: Set<String> get() = scalars.keys + generics.keys
+
 /** A scalar named by its Kotlin name. */
 internal fun builtinType(name: String): TypeUse? = scalars[name]
 
@@ -95,6 +98,7 @@ private fun Checker.lowerNamed(
     val arguments = node.arguments.map { lower(it, scope) }
     if (node.name.size > 1) return lowerQualified(node, arguments)
     val name = node.name.single()
+    caret?.reach(name) { CaretPlace.Type(cases) }
     caseNamed(name.text, cases)?.let { case ->
         answer(name, NameMeaning.Case, emptyList())
         return case
@@ -111,7 +115,9 @@ private fun Checker.lowerQualified(
     node: NamedType,
     arguments: List<TypeUse>,
 ): TypeUse {
-    val type = catalogType(node.name.dropLast(1).map { it.text }, node.name.last().text, node.span) ?: ERROR
+    val qualifier = node.name.dropLast(1).map { it.text }
+    caret?.reach(node.name.last()) { CaretPlace.QualifiedType(qualifier) }
+    val type = catalogType(qualifier, node.name.last().text, node.span) ?: ERROR
     return applyArguments(node, type, arguments)
 }
 

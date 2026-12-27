@@ -3,6 +3,7 @@ package com.typewritermc.formula.testing
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.discovery.LiteralName
 import com.typewritermc.formula.CoreFormulas
 import com.typewritermc.formula.Deferred
 import com.typewritermc.formula.FormulaFailure
@@ -214,6 +215,7 @@ private val typeNames: Map<String, TypeDefinitionId> =
         "Measure" to MeasureDefinition.id,
         "Smith" to SmithDefinition.id,
         "Signal" to SignalDefinition.id,
+        "Notice" to NoticeDefinition.id,
         "Date" to DateDefinition.id,
         "DayOfWeek" to DayOfWeekDefinition.id,
         "TimeZone" to TimeZoneDefinition.id,
@@ -224,6 +226,10 @@ internal val evaluationTypeNames: Map<String, List<CatalogType>> =
     typeNames.mapValues { (_, id) -> listOf(CatalogType(id.use(), EVALUATION_EXTENSION)) }
 
 private val prizeDefinition: TypeDefinitionId = (prizeUse as TypeUse.NamedWrapper).value.definition
+
+/** The coins formulas of this world write out, such as `mint.coins.five`. */
+private val writtenCoins =
+    LiteralName("mint", "coins", CoinsDefinition.id) { written -> mapOf("five" to Coins(5), "six" to Coins(6)).getValue(written) }
 
 /** The world formulas are checked and run in: [resources] in scope, and each deferred value standing for its answer in [deferred]. */
 class EvaluationWorld(
@@ -261,6 +267,11 @@ class EvaluationWorld(
             override fun typeValue(target: ResourceId): TypeUse? = resources.firstOrNull { it.id == target }?.typeValue
 
             override fun isMissing(id: TypeDefinitionId): Boolean = false
+
+            override fun literal(
+                domain: String,
+                name: String,
+            ): LiteralName? = writtenCoins.takeIf { it.domain == domain && it.name == name }
         }
 
     val evaluating: EvaluationEnvironment =

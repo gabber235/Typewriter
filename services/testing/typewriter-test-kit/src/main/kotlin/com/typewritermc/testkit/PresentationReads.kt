@@ -52,10 +52,13 @@ fun PresentationNode.resourcesElement(): ResourcesElement =
         (it.element as? PresentationElement.ResourcesWrapper)?.value
     }
 
-/** The action of every button in this layout, in tree order. */
+/** The action of every button in this layout, in tree order, each followed by its secondary actions. */
 fun PresentationNode.actions(): List<EditorAction> =
-    allNodes().mapNotNull {
-        (it.element as? PresentationElement.ButtonWrapper)?.value?.action
+    allNodes().flatMap { node ->
+        (node.element as? PresentationElement.ButtonWrapper)
+            ?.value
+            ?.let { button -> listOf(button.action) + button.secondary.map { it.action } }
+            .orEmpty()
     }
 
 /** The fields of the presented resource's appearance that this node's text, icon and background color read. */

@@ -79,9 +79,19 @@ pub enum TransientFact {
 
 /// Requests a fresh read after commit, which may include changes from intervening transactions.
 pub enum ProjectionRefresh {
-    Services { organization: String },
-    Topology { organization: String },
-    ServiceBinding { service: RecordId },
+    Services {
+        organization: String,
+    },
+    Topology {
+        organization: String,
+    },
+    ServiceBinding {
+        service: RecordId,
+    },
+    /// What the host of `service` should run, with the engines attached to its Realm.
+    DesiredExecution {
+        service: RecordId,
+    },
 }
 
 pub enum PublicationEffect {

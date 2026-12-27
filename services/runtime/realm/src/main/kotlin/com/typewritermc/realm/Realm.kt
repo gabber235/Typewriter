@@ -6,6 +6,7 @@ import com.typewritermc.discovery.RuntimeCleanupOwner
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
 import com.typewritermc.failures.rethrowExceptional
+import com.typewritermc.identity.Identity
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.HostedRuntimeHost
 import com.typewritermc.protocol.transport.RealmRouteScope
@@ -16,8 +17,10 @@ import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.catalog.RealmCatalogStore
 import com.typewritermc.realm.checking.RealmCheckRuntime
 import com.typewritermc.realm.checking.checkingServices
+import com.typewritermc.realm.edit.FieldEditAuthority
 import com.typewritermc.realm.edit.RealmAuthoringOwner
 import com.typewritermc.realm.edit.RealmStructureProvisioning
+import com.typewritermc.realm.edit.ServerKnowledgeFollower
 import com.typewritermc.realm.edit.SurrealAuthoringStorage
 import com.typewritermc.realm.operation.PreparationCoordinator
 import com.typewritermc.realm.operation.PreparationEvaluator
@@ -38,9 +41,12 @@ import com.typewritermc.realm.routes.RealmCatalogInvalidationProcess
 import com.typewritermc.realm.routes.RealmRouteFactory
 import com.typewritermc.realm.routes.RetainedRealmEditorCatalogSource
 import com.typewritermc.realm.routes.StoredRoutes
+import com.typewritermc.realm.session.EngineAdmissions
+import com.typewritermc.realm.session.EngineOwners
 import com.typewritermc.realm.session.RealmBuckets
 import com.typewritermc.realm.session.SessionAdmissions
 import com.typewritermc.realm.storage.RealmDatabaseProvider
+import com.typewritermc.realm.storage.Retries
 import com.typewritermc.realm.storage.StoredRepository
 import com.typewritermc.realm.storage.StoredRuleRuntime
 import com.typewritermc.realm.storage.execute
@@ -118,11 +124,17 @@ internal class Realm(
     private var serviceMonitor: Job? = null
     private var buckets: Job? = null
     private var coverageFollower: Job? = null
+    private var engineFollower: Job? = null
+    private var serverFollower: Job? = null
     private var storedRuntime: StoredRuleRuntime? = null
     private var storedWorkers: List<Job> = emptyList()
 
+    /** Starts the realm [realmId], which the service [hostService] runs. */
     context(main: MainSpanScope)
-    suspend fun start(realmId: String) {
+    suspend fun start(
+        realmId: String,
+        hostService: String,
+    ) {
         check(database == null) { "Realm is already started" }
         val connected = childSpan("realm.database.initialize") { databaseProvider.connect() }
         try {
@@ -193,17 +205,29 @@ internal class Realm(
             val storedRules = catalogs.captureCurrent().use { StoredRuleRuntime(stored, it, published = execution::load) }
             storedRuntime = storedRules
             storedWorkers = maintainStored(stored, storedRules)
+            val ownerOf = { identity: Identity ->
+                catalogs.captureCurrent().use { lease -> StoredCodec(lease.checked, lease.nativeBindings).encode(identity).ownerKey() }
+            }
+            val engineOwners = EngineOwners({ host.attachedEngines.value }, ownerOf)
             routeFactory =
                 RealmRouteFactory(
                     stored = { address, communicator ->
-                        StoredRoutes(stored, address, communicator, scope) { call, run ->
+                        StoredRoutes(stored, address, communicator, scope, engineOwners, host.sharedArtifacts) { call, run, reporter ->
                             catalogs.captureCurrent().use { lease ->
-                                val values = execution.load(publication, lease)
-                                execute(StoredCodec(values.catalog, values.bindings), call, run, execution = values)
+                                // An engine reports what its server has before anything is published.
+                                val values = selected?.let { execution.load(it, lease) }
+                                val codec =
+                                    if (values == null) {
+                                        StoredCodec(lease.checked, lease.nativeBindings)
+                                    } else {
+                                        StoredCodec(values.catalog, values.bindings)
+                                    }
+                                execute(codec, call, run, execution = values, reporter = reporter)
                             }
                         }
                     },
                     authoring = authoring,
+                    fieldEdits = { communicator -> FieldEditAuthority(hostService, { host.attachedEngines.value }, communicator) },
                     views = viewStore,
                     checks = checkRuntime,
                     compiledContent = compiledContent,
@@ -212,16 +236,18 @@ internal class Realm(
                     editorCatalog = RetainedRealmEditorCatalogSource(catalogs),
                     preparation = preparation,
                     presentationSearch = CapabilityRealmPresentationSearchSource(scope, catalogs, viewStore),
-                    capabilityInvocations = RealmCapabilityInvocationSource(catalogs),
+                    capabilityInvocations = RealmCapabilityInvocationSource(catalogs, viewStore),
                     editorUpdates = editorUpdates,
                 )
             // Which entry types no engine runs comes from the deployment, and the view holds it under admission.
             coverageFollower = scope.launch { host.engineCoverage.collect { authoring.cover(it) } }
-            val admissions =
-                SessionAdmissions(stored) { player ->
-                    catalogs.captureCurrent().use { lease -> StoredCodec(lease.checked, lease.nativeBindings).encode(player).ownerKey() }
-                }
-            val creation = RealmBuckets(realmId, telemetry, retryPolicy, admissions)
+            val retries = Retries(telemetry, retryPolicy)
+            val engineAdmissions = EngineAdmissions(stored, retries, ownerOf)
+            engineFollower = scope.launch(Dispatchers.IO) { engineAdmissions.follow(host.attachedEngines) }
+            val knowledge = ServerKnowledgeFollower(host.gameServers, stored, viewStore, authoring, retries)
+            serverFollower = scope.launch(Dispatchers.IO) { knowledge.follow() }
+            val admissions = SessionAdmissions(stored, ownerOf)
+            val creation = RealmBuckets(realmId, retries, admissions)
             buckets = scope.launch { host.messaging.collectLatest { session -> session?.let { creation.ensure(it) } } }
             val routesReady = CompletableDeferred<Unit>()
             serviceMonitor =
@@ -298,6 +324,10 @@ internal class Realm(
             buckets = null
             attempt { coverageFollower?.cancelAndJoin() }
             coverageFollower = null
+            attempt { engineFollower?.cancelAndJoin() }
+            engineFollower = null
+            attempt { serverFollower?.cancelAndJoin() }
+            serverFollower = null
             attempt { catalogInvalidations.stop() }
             attempt {
                 lifecycle.withLock {

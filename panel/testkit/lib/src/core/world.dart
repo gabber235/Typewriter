@@ -126,6 +126,7 @@ final class World {
         if (_builder.organizationDoubles) ...organizations.overrides,
         appearance.override,
         ?_builder.animations?.override,
+        deviceStorageProvider.overrideWithValue(deviceStorage),
         ...?realm?.overrides,
         ..._builder.overrides,
       ],
@@ -212,6 +213,9 @@ final class World {
 
   /// The stored theme preference.
   final FakeAppearance appearance;
+
+  /// What the panel keeps on this device, such as the keys the user chose.
+  final deviceStorage = FakeLocalStorage();
 
   /// The Realm a trait seeded, or null.
   final FakeRealm? realm;

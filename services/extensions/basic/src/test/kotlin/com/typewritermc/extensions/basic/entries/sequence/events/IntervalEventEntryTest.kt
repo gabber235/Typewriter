@@ -30,7 +30,11 @@ import io.kotest.matchers.shouldBe
 /** An interval entry starts its links for every player this engine holds whom its book applies to, at each of its ticks. */
 val IntervalEventEntryTest by testSuite {
     val basic =
-        FixtureCatalog(listOf(TickSubscriptionDefinition, IntervalEventEntryDefinition), listOf(IntervalEventEntryNativeBindingFactory))
+        FixtureCatalog(
+            listOf(TickSubscriptionDefinition, IntervalEventEntryDefinition),
+            listOf(IntervalEventEntryNativeBindingFactory),
+            dynamics = listOf(IntervalChains),
+        )
     val alex = protagonist("alex")
     val sam = protagonist("sam")
     val never = Var.Value<Boolean, EventContext<Said>>(false)

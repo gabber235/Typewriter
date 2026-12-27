@@ -105,6 +105,9 @@ final class PortableSearchInput extends HookWidget {
           collectionHost: host is PortableProjectedRowsHost
               ? host as PortableProjectedRowsHost
               : null,
+          reportedHost: host is PortableReportedRowsHost
+              ? host as PortableReportedRowsHost
+              : null,
           material: searchScope.material,
           subject: searchScope.materialSubject,
         );
@@ -737,12 +740,7 @@ final class _PortableSearchSurface extends HookConsumerWidget {
                     return MissingSearchResultRendererRow(result: row.result);
                   }
                   final current = scope.read(control.control.binding);
-                  final selectedValue = switch (payload) {
-                    PortableMappedSearchPayload(:final selectedValue) =>
-                      selectedValue,
-                    PortableCustomSearchPayload(:final selectedValue) =>
-                      selectedValue,
-                  };
+                  final selectedValue = payload.selectedValue;
                   final selected =
                       control.selectionMode == skir.SearchSelectionMode.multiple
                       ? current?.authoredItems?.any(
@@ -787,6 +785,18 @@ final class _PortableSearchSurface extends HookConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    PortableReportedSearchPayload(row: final reported) =>
+                      ReportedValueRow(
+                        reported: reported,
+                        row: row.copyWith(
+                          selected: selected,
+                          onTap:
+                              controller.isBusy ||
+                                  (reported.refusal != null && !selected)
+                              ? null
+                              : () => controller.activate(row.result),
+                        ),
+                      ),
                   };
                   return _PortableSearchResult(
                     highlighted: row.focused,

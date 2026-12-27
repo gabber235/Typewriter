@@ -132,14 +132,17 @@ val RealmLifecycleTest by testSuite {
             "editor.authoring.type.preview",
             "editor.authoring.type.commit",
             "editor.collection.read",
+            "editor.formula.complete",
+            "editor.formula.display",
+            "editor.formula.explain",
             "editor.authoring.compiled.query",
             "editor.authoring.compiled.status.query",
             "editor.authoring.publish",
             "editor.authoring.publication.query",
             "editor.authoring.publication.watch",
-            "stored.commit",
-            "stored.follow",
-            "stored.purge",
+            "stored.commit.service.*",
+            "stored.follow.service.*",
+            "stored.purge.service.*",
         ).map { "service.to.realm.organization.organization.realm.$it" }.toSet()
 
     test("catalog activation completes before Realm routes are exposed") {

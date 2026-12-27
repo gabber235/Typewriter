@@ -3,7 +3,7 @@ part of "portable_search_compiler.dart";
 /// Shows the rows of a published collection as results of [provider], each
 /// identified by the key its collection declares.
 final class _PortableProjectedSearchSource
-    extends _PortableFoundSearchSource<PortableProjectedRows> {
+    extends _PortableFoundSearchSource<skir.ResourceId, PortableProjectedRows> {
   _PortableProjectedSearchSource({
     required PortableProjectedRows rows,
     required this.provider,

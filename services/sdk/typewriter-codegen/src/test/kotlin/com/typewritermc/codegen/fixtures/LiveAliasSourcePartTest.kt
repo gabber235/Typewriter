@@ -7,7 +7,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 
-/** A Realm loads only the common part of an extension, so a mirror declared in another part would be unknown to formulas. */
+/** Only the common part of an extension is on every Realm, so formulas could miss a mirror declared in another part. */
 @OptIn(ExperimentalCompilerApi::class)
 val LiveAliasSourcePartTest by testSuite {
     val source =
@@ -44,7 +44,7 @@ val LiveAliasSourcePartTest by testSuite {
                     ReportedError(
                         "Places.kt",
                         10,
-                        "Formulas know a Mirror by its alias, and they never see the enginePaper source part. " +
+                        "Formulas know a Mirror by its alias, and a Realm can be without the enginePaper source part. " +
                             "Move PlayerPlace to the common source part.",
                     ),
                 )

@@ -6,12 +6,17 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
+import "formula_switch.stories.dart";
+
 @widgetbook.UseCase(
   name: "Lists and maps",
   type: PortablePresentationRenderer,
   path: "Inspector/Fields",
 )
 Widget collectionPresentationUseCase(BuildContext context) {
+  if (context.knobs.boolean(label: "Formula switch")) {
+    return formulaSwitchUseCase(context);
+  }
   final example = context.knobs.object.dropdown(
     label: "Example",
     options: CollectionEditorExample.values,

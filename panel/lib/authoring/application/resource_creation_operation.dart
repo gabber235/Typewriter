@@ -44,7 +44,9 @@ final class _ResourceCreationOperation {
     if (base.resource(request.id) != null || _nodes.containsKey(request.id)) {
       throw StateError("The resource identity is already in use");
     }
-    if (catalog.isAbstractRecordSelection(request.configuration)) {
+    if (catalog.isAbstractRecordSelection(request.configuration) ||
+        request.configuration.arguments.isEmpty &&
+            !catalog.isFullyChosen(request.configuration)) {
       final chosen = await _chooseConcreteType(request.configuration);
       _checkCurrent();
       if (chosen == null) throw const _CreationCancelled();
@@ -480,8 +482,9 @@ final class _ResourceCreationOperation {
     PortableLinkPlan plan,
   ) sync* {
     final source = view.resource(plan.source.source)!;
-    for (final type in catalog.creatableTypes) {
-      final configuration = catalog.beginSelection(type);
+    final choices = catalog.creatableTypes.expand(catalog.creationChoices);
+    for (final choice in choices) {
+      final configuration = choice.configuration;
       final chosen = catalog.isFullyChosen(configuration);
       final fit = catalog.fits(configuration, plan.targetMatch);
       // A pending type stays a candidate while a creator's choices could
@@ -500,16 +503,18 @@ final class _ResourceCreationOperation {
               _ => false,
             },
           );
-      final label = catalog.typeSelectionName(configuration);
       yield ReferencePickerCandidate(
         id: "create:$configuration",
         value: ReferenceChoice.createResource(
-          ResourceCreationTemplate(type: type, configuration: configuration),
+          ResourceCreationTemplate(
+            type: configuration.definition,
+            configuration: configuration,
+          ),
         ),
-        label: "Create $label",
-        description: catalog.selectionDisplay(configuration)?.description ?? "",
-        searchText: "create $label",
-        display: catalog.selectionDisplay(configuration),
+        label: "Create ${choice.label}",
+        description: choice.display?.description ?? "",
+        searchText: "create ${choice.label} ${choice.kind}",
+        display: choice.display,
         disabledReason: !chosen
             ? "This type requires concrete type arguments"
             : compatible

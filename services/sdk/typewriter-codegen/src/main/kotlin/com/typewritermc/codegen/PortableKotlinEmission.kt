@@ -285,16 +285,21 @@ internal fun NamedTypeTemplate.completeUseCode(): CodeBlock = namedUseCode(defin
 
 internal fun ScalarKind.kotlinCode(): CodeBlock =
     when (this) {
-        ScalarKind.UNIT -> CodeBlock.of("%T", ScalarKind.UNIT::class)
-        ScalarKind.BOOLEAN -> CodeBlock.of("%T", ScalarKind.BOOLEAN::class)
-        ScalarKind.TEXT -> CodeBlock.of("%T", ScalarKind.TEXT::class)
-        ScalarKind.BYTES -> CodeBlock.of("%T", ScalarKind.BYTES::class)
-        ScalarKind.DECIMAL -> CodeBlock.of("%T", ScalarKind.DECIMAL::class)
-        ScalarKind.TIMESTAMP -> CodeBlock.of("%T", ScalarKind.TIMESTAMP::class)
-        ScalarKind.DURATION -> CodeBlock.of("%T", ScalarKind.DURATION::class)
-        ScalarKind.TYPE -> CodeBlock.of("%T", ScalarKind.TYPE::class)
+        ScalarKind.UNIT,
+        ScalarKind.BOOLEAN,
+        ScalarKind.TEXT,
+        ScalarKind.BYTES,
+        ScalarKind.DECIMAL,
+        ScalarKind.TIMESTAMP,
+        ScalarKind.DURATION,
+        ScalarKind.TYPE,
+        ScalarKind.VALUE_LOCATION,
+        -> CodeBlock.of("%T", this::class)
+
         is ScalarKind.IntegerWrapper -> CodeBlock.of("%T.createInteger(width·=·%L)", ScalarKind::class, value.width.kotlinCode())
+
         is ScalarKind.FloatWrapper -> CodeBlock.of("%T.createFloat(width·=·%L)", ScalarKind::class, value.width.kotlinCode())
+
         else -> unknownVariant(this)
     }
 

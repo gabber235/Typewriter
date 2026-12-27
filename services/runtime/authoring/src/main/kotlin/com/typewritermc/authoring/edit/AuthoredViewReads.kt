@@ -13,6 +13,7 @@ import com.typewritermc.authoring.ReadContext
 import com.typewritermc.authoring.StructuralStep
 import com.typewritermc.authoring.append
 import com.typewritermc.authoring.complete
+import com.typewritermc.authoring.computedParts
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.links
@@ -24,6 +25,7 @@ import com.typewritermc.authoring.open
 import com.typewritermc.authoring.payload
 import com.typewritermc.authoring.resourceIds
 import com.typewritermc.authoring.root
+import com.typewritermc.authoring.typedAt
 import com.typewritermc.checking.DraftType
 import com.typewritermc.checking.InputIdentity
 import com.typewritermc.checking.InspectionCompletion
@@ -35,6 +37,7 @@ import com.typewritermc.configuration.name
 import com.typewritermc.expression.operations.HostFailure
 import com.typewritermc.failures.rethrowExceptional
 import com.typewritermc.formula.values.ValueShape
+import com.typewritermc.formula.values.computedAbove
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
@@ -176,6 +179,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                     listOf(path.location),
                 ).cast()
         if (!typeCatalog.open(Position(path.expected, located.value, path.location)).readable) {
+            computedParts(path.location)?.let { return it }
             return failed(
                 HostFailure.UnreadableValue,
                 "The authored value is not readable as the requested type.",
@@ -196,6 +200,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                 }
 
                 is CompletenessResult.Invalid -> {
+                    computedParts(path.location)?.let { return it }
                     return failed(
                         HostFailure.InvalidRepresentation,
                         "The authored representation does not match the requested type${result.problems.codes()}.",
@@ -281,6 +286,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                             listOf(path.location),
                         )
                 if (!typeCatalog.open(Position(path.expected, located.value, path.location)).readable) {
+                    computedParts(path.location)?.let { return it }
                     return failed(
                         HostFailure.UnreadableBinding,
                         "The authored value is not readable as the requested draft type.",
@@ -310,6 +316,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                 val value = located.value
                 if (value == DataValue.UNFILLED || value == DataValue.NULL) return unavailable(path.location)
                 if (!typeCatalog.open(Position(path.expected, value, path.location)).readable) {
+                    computedParts(path.location)?.let { return it }
                     return failed(
                         HostFailure.UnreadableValue,
                         "The authored value is not readable as the requested type.",
@@ -347,6 +354,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                     }
 
                     else -> {
+                        if (computedParts(path.location) != null) return emptyList()
                         failed(HostFailure.ExpectedCollection, "The authored value is not a collection.", listOf(path.location))
                         emptyList()
                     }
@@ -437,6 +445,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
         if (located.value == DataValue.UNFILLED) return unavailable(path.location)
         val position = Position(path.expected, located.value, path.location)
         if (!typeCatalog.open(position).readable) {
+            computedParts(path.location)?.let { return it }
             return failed(HostFailure.UnreadableValue, "The authored value is not readable as the requested type.", listOf(path.location))
         }
         val checked = resolve(position.actual, path.location) ?: return Availability.Failed(failures.last())
@@ -450,6 +459,7 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
             }
 
             is CompletenessResult.Invalid -> {
+                computedParts(path.location)?.let { return it }
                 val locations = result.problems.map { path.location.append(it.location.path) }
                 failed(
                     HostFailure.InvalidValue,
@@ -458,6 +468,15 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
                 )
             }
         }
+    }
+
+    /**
+     * What a read at [location] answers when a formula gives the value there or a part of it: it has none while it is
+     * authored, which is no fault of the value. Null when no formula does.
+     */
+    private fun computedParts(location: ValueLocation): Availability<Nothing>? {
+        val position = view.resources[location.resource]?.typedAt(location.resource, location.path, typeCatalog) ?: return null
+        return typeCatalog.computedParts(position).takeIf { it.isNotEmpty() }?.let { unavailable(it) }
     }
 
     fun authoredValue(location: ValueLocation): Availability<DataValue> {
@@ -699,7 +718,9 @@ abstract class AuthoredViewReads<V : AuthoringBaseline<V>>(
             }
 
             is LocatedPortableValue.Missing -> {
-                LocatedValue.Missing(location.copy(path = result.traversed))
+                // A place inside what a formula gives has no value while it is authored, and the formula is why.
+                val above = record.computedAbove(location.resource, location.path, typeCatalog)
+                LocatedValue.Missing(above?.holder ?: location.copy(path = result.traversed))
             }
 
             is LocatedPortableValue.Invalid -> {

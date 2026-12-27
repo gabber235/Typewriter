@@ -22,11 +22,18 @@ void main() {
 
   test("no two commands that work at the same moment start with one key", () {
     const bindings = KeyBindings();
+    // Two keys that can both not be changed are shared on purpose, such as
+    // Page Up for scrolling and for a big step in a slider.
     final clashes = [
       for (final command in allCommands)
-        for (final chord in bindings.chordsOf(command))
-          for (final other in bindings.clashesOf(command, chord))
-            "${command.id} and ${other.id} share $chord",
+        for (final chord in bindings.editableChordsOf(command))
+          for (final other in allCommands)
+            if (command.worksAlongside(other) &&
+                [
+                  ...bindings.editableChordsOf(other),
+                  ...bindings.fixedChordsOf(other),
+                ].any(chord.overlaps))
+              "${command.id} and ${other.id} share $chord",
     ];
     expect(clashes, isEmpty);
   });

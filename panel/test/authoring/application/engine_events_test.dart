@@ -164,6 +164,47 @@ void main() {
     expect(absent, const EngineEventResult.notHandled());
   });
 
+  test("an ask for a value keeps its bytes while its answer is out", () {
+    final ask = skir.FieldEditAsk(
+      key: "ask-1",
+      basis: skir.FieldEditBasis.defaultInstance,
+      event: event,
+    );
+    final edits = <skir.EmitEventRequest_Edit>[];
+    final answers = <Object>[
+      skir.EmitEventResponse.wrapRefusedError(skir.EmitRefusal.gatewayChanged),
+      timeout,
+      skir.EmitEventResponse.wrapEdited(skir.FieldEditOutcome.uncertain),
+    ];
+    EngineEventResult? result;
+    var opened = 0;
+    fakeAsync((async) {
+      final events = EngineEvents(
+        tab: "tab-1",
+        request: (request) async {
+          if (request case skir.EmitEventRequest_editWrapper(:final value)) {
+            edits.add(value);
+            final answer = answers.removeAt(0);
+            if (answer is skir.EmitEventResponse) return answer;
+            throw answer as Exception;
+          }
+          return skir.EmitEventResponse.createOpened(
+            gateway: "run-${++opened}",
+            now: clock.now().toUtc(),
+          );
+        },
+      );
+      unawaited(events.edit(ask).then((value) => result = value));
+      async.elapse(const Duration(minutes: 2));
+      events.dispose();
+    });
+
+    expect(result, EngineEventResult.edited(skir.FieldEditOutcome.uncertain));
+    expect(edits.map((edit) => edit.gateway), ["run-1", "run-2", "run-2"]);
+    expect(edits.map((edit) => edit.ask).toSet(), {ask});
+    expect(edits[1], edits[2]);
+  });
+
   group("whether an event can be sent", () {
     const checking = ActionAvailability.checking();
     const available = ActionAvailability.available();

@@ -12,7 +12,10 @@ paperPluginYaml {
     version = project.version.toString()
 
     main = "com.typewritermc.loader.paper.TypewriterLoaderPlugin"
-    apiVersion = "26.3"
+    // An older server refuses the plugin, and a newer one runs it.
+    apiVersion =
+        libs.versions.oldest.minecraft
+            .get()
 
     foliaSupported = false
 

@@ -12,7 +12,9 @@ final class Press {
     : name = label,
       _skipped = 0,
       _typed = null,
+      _key = null,
       _scroll = null,
+      _rest = null,
       _matches = ((widget) => switch (widget) {
         Text(:final data) => data == label,
         Tooltip(:final message) => message == label,
@@ -27,7 +29,20 @@ final class Press {
       right = false,
       _skipped = 0,
       _typed = text,
+      _key = null,
       _scroll = null,
+      _rest = null,
+      _matches = ((_) => false);
+
+  /// Presses [key] on the keyboard.
+  Press.key(LogicalKeyboardKey key)
+    : name = "the ${key.keyLabel} key",
+      right = false,
+      _skipped = 0,
+      _typed = null,
+      _key = key,
+      _scroll = null,
+      _rest = null,
       _matches = ((_) => false);
 
   Press._(
@@ -36,11 +51,17 @@ final class Press {
     this._skipped, {
     this.right = false,
     this._scroll,
-  }) : _typed = null;
+    this._rest,
+  }) : _typed = null,
+       _key = null;
 
   /// Turns the mouse wheel over the first [T] on screen, [by] down.
   static Press scrolling<T extends Widget>(double by) =>
       Press._("$T", (widget) => widget is T, 0, scroll: by);
+
+  /// Rests the mouse on the first [T] on screen, [from] its left edge.
+  static Press resting<T extends Widget>({required double from}) =>
+      Press._("$T", (widget) => widget is T, 0, rest: from);
 
   /// Presses the first [T] on screen.
   static Press first<T extends Widget>({bool right = false}) =>
@@ -61,7 +82,9 @@ final class Press {
   final bool Function(Widget widget) _matches;
   final int _skipped;
   final String? _typed;
+  final LogicalKeyboardKey? _key;
   final double? _scroll;
+  final double? _rest;
 
   /// The box this presses below [root], or null while it is not on screen.
   RenderBox? _targetIn(Element root) {
@@ -138,6 +161,11 @@ class PressedAtStartState extends State<PressedAtStart> {
       _checkNextFrame();
       return;
     }
+    if (press._key case final key?) {
+      if (_pressKey(key)) _waiting.removeAt(0);
+      _checkNextFrame();
+      return;
+    }
     final target = press._targetIn(context as Element);
     final center = target?.localToGlobal(target.size.center(Offset.zero));
     final holdsStill = center != null && center == _lastSeen;
@@ -145,7 +173,9 @@ class PressedAtStartState extends State<PressedAtStart> {
     if (holdsStill && _takesPresses(target!, center)) {
       _waiting.removeAt(0);
       _lastSeen = null;
-      if (press._scroll case final by?) {
+      if (press._rest case final from?) {
+        _hover(target.localToGlobal(Offset(from, target.size.height / 2)));
+      } else if (press._scroll case final by?) {
         _scroll(center, by);
       } else {
         _click(center, press.right ? kSecondaryButton : kPrimaryButton);
@@ -169,6 +199,25 @@ class PressedAtStartState extends State<PressedAtStart> {
     return true;
   }
 
+  /// Gives [key] to whatever has the keyboard, or returns false while nothing
+  /// waits for a key.
+  bool _pressKey(LogicalKeyboardKey key) {
+    final event = KeyDownEvent(
+      logicalKey: key,
+      physicalKey: PhysicalKeyboardKey.f24,
+      timeStamp: Duration.zero,
+    );
+    for (
+      var node = FocusManager.instance.primaryFocus;
+      node != null;
+      node = node.parent
+    ) {
+      final result = node.onKeyEvent?.call(node, event);
+      if (result == KeyEventResult.handled) return true;
+    }
+    return false;
+  }
+
   bool _takesPresses(RenderBox target, Offset position) {
     final hit = HitTestResult();
     WidgetsBinding.instance.hitTestInView(
@@ -185,6 +234,14 @@ class PressedAtStartState extends State<PressedAtStart> {
       return false;
     });
   }
+
+  void _hover(Offset position) => GestureBinding.instance.handlePointerEvent(
+    PointerHoverEvent(
+      viewId: View.of(context).viewId,
+      device: _device,
+      position: position,
+    ),
+  );
 
   void _scroll(Offset position, double by) =>
       GestureBinding.instance.handlePointerEvent(

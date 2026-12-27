@@ -383,7 +383,8 @@ where
 
 /// Expects what the binder causes for the game Paper's service `key` in `organization`: its host
 /// hears it was bound, its watchers hear of the bind and of its new name, its host's advertisement
-/// and configuration, and the host hears its desired execution.
+/// and configuration, and the host hears its desired execution. The host `realm` of the Realm hears
+/// that the engine is attached.
 pub fn expect_game_engine<F>(
     context: &component_test::TestContext<F>,
     organization: &crate::Organization,
@@ -423,9 +424,11 @@ pub fn expect_game_engine<F>(
                 if change.host.host_id == configured)
         },
     )?;
-    context.expect_publish(
-        to_service(key, "execution.watch"),
-        |_: &WatchHostExecutionResponse| true,
-    )?;
+    for host in [key, "realm"] {
+        context.expect_publish(
+            to_service(host, "execution.watch"),
+            |_: &WatchHostExecutionResponse| true,
+        )?;
+    }
     Ok(())
 }

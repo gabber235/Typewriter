@@ -35,6 +35,10 @@ import com.typewritermc.extensions.basic.entries.sequence.events.intervalEventEn
 import com.typewritermc.extensions.basic.entries.sequence.events.name
 import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.BlockBreakDefinition
+import com.typewritermc.extensions.basic.events.BlockPlace
+import com.typewritermc.extensions.basic.events.BlockPlaceDefinition
+import com.typewritermc.extensions.basic.events.InteractBlock
+import com.typewritermc.extensions.basic.events.InteractBlockDefinition
 import com.typewritermc.extensions.basic.events.PlayerChat
 import com.typewritermc.extensions.basic.events.PlayerChatDefinition
 import com.typewritermc.extensions.basic.events.PlayerJoin
@@ -121,7 +125,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                         elements.cancelableEventEntry<BlockBreak>("guard", BlockBreakDefinition.id.use()) {
                             name("guard")
                             triggers = setOf(kept)
-                            condition(Var.Computed(Formula("event.material == \"minecraft:hay_block\"")))
+                            condition(Var.Computed(Formula("event.block.type == minecraft.block.hay_block")))
                             cancel(Var.Value(true))
                         }
                     }
@@ -275,6 +279,58 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
     }
 
     requirement(
+        "GAME-E6",
+        "denying a click on a block also stops the off hand, which places its block on any other click",
+        content =
+            listOf(
+                content("e6-off-hand") {
+                    pages.sequencePage("clicks") {
+                        val kept =
+                            elements.simpleMessageActionEntry("kept") {
+                                name("kept")
+                                triggers = emptySet()
+                                message(Var.Value("Nothing goes here"))
+                            }
+                        val placed =
+                            elements.simpleMessageActionEntry("placed") {
+                                name("placed")
+                                triggers = emptySet()
+                                message(Var.Value("The off hand placed it"))
+                            }
+                        elements.cancelableEventEntry<InteractBlock>("guard", InteractBlockDefinition.id.use()) {
+                            name("guard")
+                            triggers = setOf(kept)
+                            condition(Var.Computed(Formula("event.type == RightClick and event.block.type == minecraft.block.hay_block")))
+                            cancel(Var.Value(true))
+                        }
+                        elements.cancelableEventEntry<BlockPlace>("noticed", BlockPlaceDefinition.id.use()) {
+                            name("noticed")
+                            triggers = setOf(placed)
+                            condition(Var.Computed(Formula("event.hand == Off and event.item?.stack?.type == minecraft.item.stone")))
+                            cancel(Var.Value(false))
+                        }
+                    }
+                },
+            ),
+    ) {
+        probe.fill(BlockPos(-2, 99, -2), BlockPos(2, 99, 8), "stone")
+        probe.teleport(player, Position(0.5, 100.0, 0.5))
+        probe.gameMode(player, GameMode.SURVIVAL)
+        probe.give(player, slot = 40, item = "stone")
+        player.aimAt(probe.block(BlockPos(0, 101, 2), "hay_block"))
+
+        player.click(Button.RIGHT)
+        eventually(5.seconds) {
+            player sees chat("Nothing goes here")
+            player.never sees chat("The off hand placed it")
+        }
+
+        player.aimAt(probe.block(BlockPos(0, 101, 2), "bricks"))
+        player.click(Button.RIGHT)
+        eventually(5.seconds) { player sees chat("The off hand placed it") }
+    }
+
+    requirement(
         "GAME-S1",
         "two block breaks add one coin each before the linked message reads the balance",
         content =
@@ -301,7 +357,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                             }
                         elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
                             name("mine")
-                            condition(Var.Computed(Formula("event.material == \"minecraft:hay_block\"")))
+                            condition(Var.Computed(Formula("event.block.type == minecraft.block.hay_block")))
                             cancel(Var.Value(false))
                             changes(Var.Computed(boundFormula("coins += 1", names)))
                             triggers = setOf(balance)

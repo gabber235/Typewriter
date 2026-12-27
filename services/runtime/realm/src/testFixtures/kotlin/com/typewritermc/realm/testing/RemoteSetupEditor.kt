@@ -2,6 +2,8 @@ package com.typewritermc.realm.testing
 
 import com.typewritermc.authoring.SubmissionKey
 import com.typewritermc.authoring.edit.AuthoringPlanRejected
+import com.typewritermc.authoring.edit.requiredExpectations
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.discovery.GeneratedProviderArtifact
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.authoringStateQuery
@@ -15,10 +17,14 @@ import skirout.editor.v1.authoring.AuthoringScope
 import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.authoring.CommitPreparedEditRequest
 import skirout.editor.v1.authoring.CommitPreparedEditResponse
+import skirout.editor.v1.authoring.EditIntent
+import skirout.editor.v1.authoring.FieldEditBasis
 import skirout.editor.v1.authoring.PreparedEdit
 import skirout.editor.v1.authoring.QueryAuthoringStateRequest
 import skirout.editor.v1.authoring.QueryAuthoringStateResponse
 import skirout.editor.v1.type_catalog.CatalogGeneration
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ValueLocation
 
 /** Calls the routes of a running Realm as an organization member does. */
 interface RealmWire {
@@ -77,6 +83,31 @@ class RemoteSetupEditor(
                 submission = submissionOf(submission, checkNotNull(window) { "A commit needs an edit planned on a state." }),
             ),
         )
+
+    /** The value the Realm holds at [at] now. */
+    suspend fun saved(at: ValueLocation): DataValue? =
+        currentState()
+            .resources
+            .firstOrNull { it.id == at.resource }
+            ?.content
+            ?.valueAt(at.path)
+
+    /** Every saved fact an edit of the value at [at] relies on now, as the panel keeps it when its user clicks. */
+    suspend fun basisOf(at: ValueLocation): FieldEditBasis {
+        val state = currentState()
+        val resources = state.resources.associate { it.id to it.content }
+        val write = EditIntent.createSetValue(at = at, value = DataValue.NULL)
+        val edit = PreparedEdit(catalog = state.generation, expectations = emptyList(), intents = listOf(write))
+        return viewStore(activated(state.generation).lease.retain(), resources).use { store ->
+            store.capture().use { lease ->
+                FieldEditBasis(
+                    catalog = state.generation,
+                    window = state.window,
+                    expectations = lease.root.facts.requiredExpectations(edit),
+                )
+            }
+        }
+    }
 
     override fun close() {
         active?.close()

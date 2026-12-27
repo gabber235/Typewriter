@@ -7,7 +7,7 @@
 use otel_wasi::ResultWithSlug;
 use wasmcloud_utils::{
     database::{RecordId, organization::OrganizationRecord, read_query},
-    publication::{ProjectionRefresh, ProjectionRefresher},
+    publication::{ProjectionRefresh, ProjectionRefresher, PublicationEffect},
     skir::base::service::v1::{
         organization::OrganizationServicesChanged, registration::ServiceBoundNotification,
         topology::OrganizationTopologyChanged,
@@ -41,8 +41,22 @@ impl ProjectionRefresher for ServiceProjectionRefresher {
                 .await
             }
             ProjectionRefresh::ServiceBinding { service } => refresh_binding(service).await,
+            ProjectionRefresh::DesiredExecution { service } => {
+                crate::host_execution::publish_desired(&service).await
+            }
         }
     }
+}
+
+/// Tells the hosts of `realm_services` which engines are attached to their Realms now. The service
+/// `changed` learns its own assignment from its next session instead.
+pub fn realm_engines(realm_services: Vec<RecordId>, changed: &str) -> Vec<PublicationEffect> {
+    let changed = RecordId::new("service", changed);
+    realm_services
+        .into_iter()
+        .filter(|service| *service != changed)
+        .map(|service| PublicationEffect::Refresh(ProjectionRefresh::DesiredExecution { service }))
+        .collect()
 }
 
 async fn refresh_binding(service: RecordId) -> Result<(), otel_wasi::Error> {

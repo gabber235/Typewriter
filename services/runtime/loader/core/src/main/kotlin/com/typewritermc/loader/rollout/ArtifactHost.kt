@@ -7,6 +7,7 @@ import com.typewritermc.loader.EnabledPlugin
 import com.typewritermc.loader.HostPlugins
 import com.typewritermc.loader.LoaderService
 import com.typewritermc.loader.api.EngineCoverage
+import com.typewritermc.loader.api.GameServer
 import com.typewritermc.loader.api.HOST_API_VERSION
 import com.typewritermc.loader.api.HostedMessagingSession
 import com.typewritermc.loader.api.RuntimePlacement
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,15 +89,45 @@ data class ArtifactHostAssignment(
             RuntimePlacement.PANEL_ENGINE -> "panel.${realmId.value}"
             RuntimePlacement.PRIMARY_ENGINE -> engineInstance
         }
+
+    /**
+     * Every engine attached to the Realm this host runs, with the service that runs it: those [listed] by the topology
+     * and those of this host, [service], such as its panel engine. It is null when another host runs the Realm, and
+     * while nothing is known about it.
+     */
+    fun attachedEngines(
+        service: ServiceId,
+        listed: RealmEngines?,
+    ): Map<String, String>? {
+        if (RuntimePlacement.REALM !in roles || listed == null || listed.realmId != realmId) return null
+        return listed.engines.mapValues { it.value.service } + roles.mapNotNull(::engineIdOf).associateWith { service.value }
+    }
+
+    /**
+     * The game servers of the Realm this host runs, by the engine each runs: those [listed] by the topology and this
+     * host's own when nothing lists it. [present] is the services whose hosts answer, or null while nobody was asked, and
+     * then no server counts as gone. It is null when another host runs the Realm, and while nothing is known about it.
+     */
+    fun gameServers(
+        listed: RealmEngines?,
+        present: Set<ServiceId>?,
+    ): Map<String, GameServer>? {
+        if (RuntimePlacement.REALM !in roles || listed == null || listed.realmId != realmId) return null
+        val own = roles.filter { it == RuntimePlacement.PRIMARY_ENGINE }.mapNotNull(::engineIdOf)
+        return own.associateWith { GameServer("this server", connected = true) } +
+            listed.engines.mapValues { (_, engine) ->
+                GameServer(engine.name, present == null || ServiceId(engine.service) in present)
+            }
+    }
 }
 
 /**
- * Streams desired execution revisions, including explicit removal assignments.
+ * Streams the topology of this host, including explicit removal assignments.
  *
  * The artifact host owns applying changes and releasing prior assignment resources.
  */
 fun interface ArtifactHostAssignmentSource {
-    fun assignments(): Flow<DesiredHostExecution>
+    fun assignments(): Flow<HostTopology>
 }
 
 /**
@@ -135,6 +167,9 @@ class ArtifactHost(
     private val execution =
         HostExecutionOwner { assignment -> AssignmentRuntime(assignment) }
     private val desiredExecution = MutableStateFlow<DesiredHostExecution?>(null)
+
+    /** Kept apart from the execution, since an engine on another host must not restart anything here. */
+    private val realmEngines = MutableStateFlow<RealmEngines?>(null)
     private val executionReporter = BackendHostExecutionReporter()
     private var reconciliationJob: Job? = null
     private val pendingAuthorizationReleases = linkedSetOf<Long>()
@@ -172,7 +207,10 @@ class ArtifactHost(
             }
         assignmentJob =
             scope.launch(CoroutineName("assignments")) {
-                assignments.assignments().collect { desiredExecution.value = it }
+                assignments.assignments().collect {
+                    realmEngines.value = it.engines
+                    desiredExecution.value = it.execution
+                }
             }
         reconciliationJob =
             scope.launch(CoroutineName("reconciliation")) {
@@ -290,9 +328,34 @@ class ArtifactHost(
         /** What the engines of this Realm run, as this host's rollout last found it; only a Realm host learns it. */
         private val engineCoverage = MutableStateFlow(EngineCoverage.UNKNOWN)
 
+        private val attachedEngines = MutableStateFlow(assignment.attachedEngines(serviceId, realmEngines.value))
+        private val engineFollower =
+            scope.launch(CoroutineName("attached engines")) {
+                // What is known stays while the topology says nothing about this Realm any more.
+                realmEngines.collect { listed -> assignment.attachedEngines(serviceId, listed)?.let { attachedEngines.value = it } }
+            }
+
+        /** The services whose hosts the rollout last found present; only a Realm host learns it. */
+        private val presentServices = MutableStateFlow<Set<ServiceId>?>(null)
+        private val gameServers = MutableStateFlow(assignment.gameServers(realmEngines.value, presentServices.value))
+        private val serverFollower =
+            scope.launch(CoroutineName("game servers")) {
+                realmEngines
+                    .combine(presentServices, assignment::gameServers)
+                    .collect { servers -> servers?.let { gameServers.value = it } }
+            }
+
         /** The host as each staged runtime sees it, each taking its own session from the current connection. */
         private val runtimeHosts =
-            SessionRuntimeHosts(work, sharedArtifacts, service.openTelemetry, publicationRetention, engineCoverage.asStateFlow())
+            SessionRuntimeHosts(
+                work,
+                sharedArtifacts,
+                service.openTelemetry,
+                publicationRetention,
+                engineCoverage.asStateFlow(),
+                attachedEngines.asStateFlow(),
+                gameServers.asStateFlow(),
+            )
 
         // The host's own reads of shared artifacts, to stage, serve and maintain them, count as its own work.
         private val ownSharedArtifacts = sharedArtifacts(work.inFlight, runtimeHosts.connection)
@@ -387,6 +450,7 @@ class ArtifactHost(
                 state,
                 telemetry = telemetry,
                 coverage = engineCoverage,
+                present = presentServices,
             ).run()
         }
 
@@ -418,6 +482,8 @@ class ArtifactHost(
 
         override suspend fun close() {
             maintenance?.cancelAndJoin()
+            engineFollower.cancelAndJoin()
+            serverFollower.cancelAndJoin()
             coordinator?.cancelAndJoin()
             coordinator = null
             router?.stop()?.requireSuccess("stop")

@@ -49,7 +49,7 @@ val DatabaseProviderTest by testSuite {
         error.message shouldBe "RocksDB is not available in the configured SurrealDB Java SDK"
     }
 
-    test("versioned embedded engine matches the configured version") {
+    test("embedded memory engine matches the configured version") {
         Surreal().use { database ->
             database.connect(DatabaseEndpoint.Embedded.Memory().connectionString)
             database.version() shouldBe SURREALDB_EMBEDDED_VERSION

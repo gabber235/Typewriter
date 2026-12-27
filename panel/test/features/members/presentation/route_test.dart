@@ -27,6 +27,24 @@ void main() {
     expect(find.text("Grace"), findsOneWidget);
   });
 
+  testWidgets("the roles of a member can be chosen from the list", (
+    tester,
+  ) async {
+    await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      membership(members: [member]),
+    ], at: membersPage());
+    final roles = find.descendant(
+      of: find.byType(RoleMultiselectDropdown),
+      matching: find.byType(EditableText),
+    );
+
+    await tester.tap(roles.first);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<EditableText>(roles.first).focusNode.hasFocus, isTrue);
+  });
+
   for (final (name, size) in [
     ("narrow", const Size(400, 900)),
     ("wide", desktopWindow),

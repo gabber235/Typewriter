@@ -15,7 +15,11 @@ data class ExpressionChild(
  */
 fun ExpressionNode.children(): List<ExpressionChild> =
     when (this) {
-        is ExpressionNode.LiteralWrapper, is ExpressionNode.InputWrapper, is ExpressionNode.LocalWrapper -> {
+        is ExpressionNode.LiteralWrapper,
+        is ExpressionNode.InputWrapper,
+        is ExpressionNode.LocalWrapper,
+        is ExpressionNode.BoundPathWrapper,
+        -> {
             emptyList()
         }
 

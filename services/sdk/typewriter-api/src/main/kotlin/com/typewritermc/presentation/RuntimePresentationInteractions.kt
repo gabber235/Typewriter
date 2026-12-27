@@ -6,6 +6,7 @@ import com.typewritermc.expression.literal
 import skirout.editor.v1.presentation.ButtonVariant
 import skirout.editor.v1.presentation.PresentationElement
 import skirout.editor.v1.presentation.PresentationNode
+import skirout.editor.v1.presentation.SecondaryAction
 
 internal class RuntimePresentationInteractions(
     private val state: PresentationBuildState,
@@ -26,13 +27,16 @@ internal class RuntimePresentationInteractions(
                 .partial()
                 .toMutable()
         var icon: PresentationNode? = null
-        RuntimeButtonScope(
-            RuntimeActionAppearance(state, RuntimeTextEntryAppearance(state, visual), draft),
-            RuntimeGlyphContent(state) {
-                icon =
-                    (it as? skirout.editor.v1.presentation.InputAdornment.ContentWrapper)?.value
-            },
-        ).configure()
+        val scope =
+            RuntimeButtonScope(
+                state,
+                RuntimeActionAppearance(state, RuntimeTextEntryAppearance(state, visual), draft),
+                RuntimeGlyphContent(state) {
+                    icon =
+                        (it as? skirout.editor.v1.presentation.InputAdornment.ContentWrapper)?.value
+                },
+            )
+        scope.configure()
         draft.appearance = visual.toFrozen()
         target +=
             state.node(
@@ -41,6 +45,7 @@ internal class RuntimePresentationInteractions(
                     action = wireAction,
                     appearance = draft.toFrozen(),
                     icon = icon,
+                    secondary = scope.secondary.toList(),
                 ),
             )
     }
@@ -158,11 +163,30 @@ internal class RuntimeActionAppearance(
 }
 
 internal class RuntimeButtonScope(
+    private val state: PresentationBuildState,
     appearance: ActionAppearanceScope,
     glyph: GlyphContentScope,
 ) : ButtonScope,
     ActionAppearanceScope by appearance,
-    GlyphContentScope by glyph
+    GlyphContentScope by glyph {
+    val secondary = mutableListOf<SecondaryAction>()
+
+    override fun secondary(
+        id: String,
+        icon: Expr<String, Handled>,
+        label: Expr<String, Handled>,
+        action: PresentationAction,
+    ) {
+        require(id.isNotBlank() && secondary.none { it.actionId == id }) { "Secondary action identifiers must be nonempty and unique." }
+        secondary +=
+            SecondaryAction(
+                actionId = id,
+                icon = state.lower(icon, TEXT_SLOT),
+                label = state.lower(label, TEXT_SLOT),
+                action = state.action(action),
+            )
+    }
+}
 
 internal class RuntimeIconButtonScope(
     appearance: ActionAppearanceScope,

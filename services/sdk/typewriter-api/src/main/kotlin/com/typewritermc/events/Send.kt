@@ -3,6 +3,9 @@ package com.typewritermc.events
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.Session
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
 import kotlin.coroutines.coroutineContext
 import kotlin.reflect.KClass
 
@@ -29,6 +32,18 @@ data class Recipient(
 /** How one recipient handled an event. */
 sealed interface Delivered {
     data object Done : Delivered
+
+    /** A rule gave [value], of type [expected], for the field [at]. Nothing is saved yet. */
+    data class Filled(
+        val at: ValueLocation,
+        val expected: TypeUse,
+        val value: DataValue,
+    ) : Delivered
+
+    /** A rule ran and had no value for the field it was asked to fill. */
+    data class Unavailable(
+        val reason: EventReason,
+    ) : Delivered
 
     /** A verdict denied the event. */
     data class Denied(
@@ -91,6 +106,9 @@ suspend fun send(
  * An event a panel user may ask for. Exposing an event grants nothing: [permits] decides for each request, when the panel
  * engine takes it and again on the engine that runs it right before its rules do, so access revoked in between stops it.
  * An event without one, or whose check fails, is refused. A check that cannot tell must return false.
+ *
+ * The panel engine builds this part also when only game engines have rules for the event, as long as the source part it
+ * is in needs no engine or plugin of its own. Its constructor may therefore only ask for what every engine has.
  */
 interface ExposedEvent<E : Event> : EnginePart {
     val event: KClass<E>

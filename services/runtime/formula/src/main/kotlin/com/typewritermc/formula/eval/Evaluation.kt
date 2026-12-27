@@ -1,9 +1,12 @@
 package com.typewritermc.formula.eval
 
+import com.typewritermc.discovery.ReportedAnswer
+import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaLimits
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedExpression
+import com.typewritermc.identity.Engine
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
@@ -99,6 +102,16 @@ interface EvaluationEnvironment : EvaluationValues {
 
     /** Every value of the live type [declaration] there is. */
     fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
+
+    /**
+     * What the last report of [engine] says of the Kotlin [value] [about] is about, or null when it never reported or cannot
+     * tell which values it has.
+     */
+    fun fact(
+        about: ReportedKey,
+        value: Any,
+        engine: Engine,
+    ): ReportedAnswer? = error("What servers report is read where stored data is.")
 
     /** The native binding of an applied type. */
     fun binding(type: TypeUse): NativeBinding<*>

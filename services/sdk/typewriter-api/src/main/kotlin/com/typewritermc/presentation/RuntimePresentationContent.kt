@@ -1,7 +1,9 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.capability.RealmComputationCapabilityRef
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.Handled
+import com.typewritermc.expression.MissingPolicy
 import com.typewritermc.expression.literal
 import com.typewritermc.types.Icon
 import com.typewritermc.types.IconDefinition
@@ -220,6 +222,20 @@ internal class RuntimePresentationContent(
                     style = overallStyle?.wire(state),
                     paragraph = overallParagraph,
                     sizing = overallSizing?.wire(state),
+                ),
+            )
+    }
+
+    override fun <Payload : Any> computedText(
+        computation: RealmComputationCapabilityRef<Payload, StyledText>,
+        payload: Expr<Payload, MissingPolicy>,
+    ) {
+        state.capability(computation.id)
+        target +=
+            state.node(
+                PresentationElement.createComputedText(
+                    capability = computation.id,
+                    payload = state.lowerInferred(payload, "text to compute").first,
                 ),
             )
     }

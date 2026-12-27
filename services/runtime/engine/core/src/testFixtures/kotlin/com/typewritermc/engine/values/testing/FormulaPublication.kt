@@ -2,9 +2,15 @@ package com.typewritermc.engine.values.testing
 
 import com.typewritermc.authoring.AppliedNativeArguments
 import com.typewritermc.authoring.DefaultInitializationRuntime
+import com.typewritermc.authoring.FieldPath
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.authoring.ValueReplacement
+import com.typewritermc.authoring.field
 import com.typewritermc.authoring.fieldMap
+import com.typewritermc.authoring.item
+import com.typewritermc.authoring.replace
+import com.typewritermc.authoring.root
 import com.typewritermc.discovery.CatalogAssembly
 import com.typewritermc.discovery.CatalogAssemblyContext
 import com.typewritermc.discovery.CatalogContributions
@@ -16,16 +22,20 @@ import com.typewritermc.discovery.GeneratedProviderLoader
 import com.typewritermc.discovery.GeneratedRulesProvider
 import com.typewritermc.discovery.GeneratedTypeProvider
 import com.typewritermc.discovery.OwnedConfiguration
+import com.typewritermc.discovery.OwnedDynamic
 import com.typewritermc.discovery.OwnedNativeBinding
 import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
 import com.typewritermc.engine.RESOURCE_GRAPH_FORMAT_REVISION
 import com.typewritermc.engine.Root
+import com.typewritermc.engine.audiences.AudienceTriggers
+import com.typewritermc.engine.audiences.TriggerAudienceEntry
 import com.typewritermc.engine.events.CancelableEventEntry
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.CompiledContent
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.EventEntryDefinition
+import com.typewritermc.engine.events.PublishedChains
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.DefinitionFields
@@ -34,6 +44,7 @@ import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.engine.pages.VariableFields
+import com.typewritermc.engine.runtime.AdmittedPublication
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.runtime.EXECUTION_CATALOG_KINDS
 import com.typewritermc.engine.values.EngineFormulas
@@ -45,11 +56,14 @@ import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventDefinition
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
+import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.FormulaReferenceDefinition
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.VarComputedDefinition
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.identity.Protagonist
@@ -58,6 +72,7 @@ import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.Book
 import com.typewritermc.library.BookContext
 import com.typewritermc.library.BookDefinition
+import com.typewritermc.types.FORMULA_USE
 import com.typewritermc.types.GeneratedNativeField
 import com.typewritermc.types.GeneratedRecordNativeBinding
 import com.typewritermc.types.NativeBinding
@@ -65,13 +80,21 @@ import com.typewritermc.types.NativeBindingFactory
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.DerivedFailure
 import com.typewritermc.types.catalog.DerivedTarget
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.contentTypesOf
 import com.typewritermc.types.declared
+import com.typewritermc.types.functionUse
 import com.typewritermc.types.integerScalar
+import com.typewritermc.types.listValue
+import com.typewritermc.types.named
+import com.typewritermc.types.namedUse
+import com.typewritermc.types.qualified
+import com.typewritermc.types.record
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
@@ -80,6 +103,7 @@ import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.compiled_content.CompilationContext
 import skirout.editor.v1.compiled_content.CompiledEdge
+import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.compiled_content.CompiledResource
 import skirout.editor.v1.compiled_content.CompiledResourceKey
@@ -90,10 +114,13 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.IntegerWidth
+import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NativeBindingId
+import skirout.editor.v1.type_catalog.PublicationId
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
+import skirout.editor.v1.type_catalog.RuleOrigin
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinition
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -229,14 +256,39 @@ val instant: TypeUse = ScalarKind.TIMESTAMP.use
 
 /**
  * One resource of a publication: its id, its actual type, its Kotlin value, and the path inside it a formula naming it
- * reads ([export]), as the realm compiles the resource's exports; none gives a reference.
+ * reads ([export]), as the realm compiles the resource's exports; none gives a reference. [parts] are stored values the
+ * author put in the place of what [value] holds at their paths, such as a formula no Kotlin value could hold there.
  */
 data class PublishedResource(
     val id: String,
     val type: TypeUse,
     val value: Any,
     val export: ValuePath? = null,
+    val parts: Map<ValuePath, DataValue> = emptyMap(),
 )
+
+/** The stored formula [source] in the place of a part of [type] of a Definition's plain value. */
+fun computedPart(
+    type: TypeUse,
+    source: String,
+): DataValue =
+    DataValue.named(
+        VarComputedDefinition.id.namedUse(listOf(type, functionUse(result = type))),
+        DataValue.record(
+            "formula" to
+                DataValue.named(
+                    FORMULA_USE,
+                    DataValue.record(
+                        "source" to DataValue.StringValueWrapper(source),
+                        "references" to
+                            DataValue.named(
+                                StandardTypes.list.namedUse(listOf(FormulaReferenceDefinition.id.use())),
+                                DataValue.listValue(emptyList()),
+                            ),
+                    ),
+                ),
+        ),
+    )
 
 /**
  * A formula whose [names] each reference the resource of that id, at its first occurrence in [source], as the realm
@@ -255,6 +307,19 @@ fun formula(
         },
     )
 
+/** This formula with [name], at its first occurrence, bound to what the entry [producer] gives a chain as [output]. */
+fun Formula.reading(
+    name: String,
+    producer: String,
+    output: String,
+): Formula {
+    val start = source.indexOf(name)
+    require(start >= 0) { "$name does not occur in $source." }
+    val reference =
+        FormulaReference(TextSpan(start, start + name.length), Ref<ContentReferences.Source, Resource>(ResourceId(producer)), output)
+    return copy(references = references + reference)
+}
+
 /** A `Definition<T>` named [id] on a static page, holding [value]; [type] is `T`. Naming it reads its value. */
 fun definition(
     id: String,
@@ -268,6 +333,21 @@ fun definition(
         Definition(Ref(ResourceId("page")), GraphPlacement(), id, value as Var<Any?, DefinitionScope>),
         export = DefinitionFields.value.path,
     )
+
+/** The published link from [source] to [target] that [source] stores in its [field], as the realm compiles it. */
+fun chainEdge(
+    source: String,
+    field: FieldPath,
+    target: String,
+): CompiledEdge {
+    fun key(id: String) = CompiledResourceKey(source = ResourceId(id).toSkir(), context = CompilationContext.Root)
+    val at = field.path.item(ItemId(value = target))
+    return CompiledEdge(
+        source = key(source),
+        target = key(target),
+        origin = CompiledEdgeOrigin.createRelation(relation = SequenceTriggers.contract.id, firstLocation = at, secondLocation = null),
+    )
+}
 
 /** Links to the entries [ids], as a triggerable entry stores them. */
 fun links(ids: List<String>): Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = ids.mapTo(linkedSetOf()) { Ref(ResourceId(it)) }
@@ -351,7 +431,8 @@ val fixtureFormulas: EngineFormulas by lazy { FixtureCatalog.CORE.formulas }
 /**
  * The catalog a [FormulaPublication] compiles over: the core artifact and engine core as a deployment loads them, the
  * fixture event, and an extension's generated [types] with their [bindings] and formula [functions], such as the entries
- * a test of that extension publishes.
+ * a test of that extension publishes. Engine core counts as the artifact of [types] and of [dynamics], so the dynamics may
+ * say what those types mean.
  */
 class FixtureCatalog(
     types: List<GeneratedTypeProvider> = emptyList(),
@@ -359,14 +440,18 @@ class FixtureCatalog(
     uses: Map<String, com.typewritermc.configurations.ConfigurationSlot> = emptyMap(),
     rules: List<GeneratedRulesProvider> = emptyList(),
     functions: List<FormulaFunction> = emptyList(),
+    dynamics: List<DynamicProvider> = emptyList(),
 ) {
-    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses, rules) }
+    internal val assembly: CatalogAssembly by lazy { fixtureAssembly(types, bindings, uses, rules, dynamics) }
 
     /** The formula functions and code type names of this catalog, as an engine deployment collects them. */
     val formulas: EngineFormulas by lazy {
         val shared = EngineFormulas.of(assembly)
-        EngineFormulas((shared.functions.values.flatten() + functions).groupBy(FormulaFunction::name), shared.typeNames)
+        EngineFormulas((shared.functions.values.flatten() + functions).groupBy(FormulaFunction::name), shared.typeNames, shared.literals)
     }
+
+    /** The checked types of this catalog, such as to build a presentation over them. */
+    val checked: CheckedCatalog get() = assembly.checked
 
     /** The fields a creator starts from when adding a resource of [selection], before it holds or links to anything. */
     fun startingFields(selection: TypeSelection): Map<String, DataValue> {
@@ -388,7 +473,10 @@ class FixtureCatalog(
     }
 }
 
-/** [resources] published together, as an engine admits them: one compiled graph over [catalog]. */
+/**
+ * [resources] published together, as an engine admits them: one compiled graph over [catalog]. The links to sequence entries
+ * that resources store are published with them, beside [edges].
+ */
 class FormulaPublication(
     vararg resources: PublishedResource,
     edges: List<CompiledEdge> = emptyList(),
@@ -400,19 +488,26 @@ class FormulaPublication(
     fun content(
         formulas: EngineFormulas = catalog.formulas,
         publication: String? = null,
-    ): CompiledContent =
-        CompiledContent(
+    ): CompiledContent {
+        val chains = PublishedChains(graph, catalog.assembly.dynamics.chains, catalog.assembly.checked, catalog.assembly.bindings)
+        return CompiledContent(
             graph,
             PublishedValues(
-                graph.values,
-                catalog.assembly.checked,
-                catalog.assembly.bindings,
+                AdmittedPublication(
+                    PublicationId(value = publication ?: "fixture"),
+                    graph,
+                    catalog.assembly.checked,
+                    catalog.assembly.bindings,
+                    emptyList(),
+                ),
                 formulas,
-                emptyList(),
                 catalog.assembly.configurationUses,
+                chains.available,
             ),
+            chains,
             publication,
         )
+    }
 }
 
 private fun CatalogAssembly.assemble(
@@ -420,19 +515,54 @@ private fun CatalogAssembly.assemble(
     edges: List<CompiledEdge>,
 ): CompiledResourceGraph {
     val compiled = resources.map { it.compiled(this) }
+    val steps = resources.filter { it.value is SequenceEntry }.mapTo(hashSetOf()) { ResourceId(it.id).toSkir() }
+    val stored = resources.zip(compiled).flatMap { (resource, record) -> record.chainEdges(resource, steps) }
     val facts =
         RuntimeCompilationFacts(
             formatRevision = RESOURCE_GRAPH_FORMAT_REVISION,
             root = compiled.first().key,
             resources = compiled,
-            edges = edges,
+            edges = (edges + stored).distinct(),
             types = emptyList(),
             relations = emptyList(),
         )
     return CompiledResourceGraph.assemble(listOf(facts), relations, checked, bindings)
 }
 
-private fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResource {
+/** The links this record of [resource] stores in its fields to any of [steps], as the realm compiles them. */
+private fun CompiledResource.chainEdges(
+    resource: PublishedResource,
+    steps: Set<skirout.kernel.v1.resource_id.ResourceId>,
+): List<CompiledEdge> {
+    val relation = if (resource.value is TriggerAudienceEntry) AudienceTriggers.contract.id else SequenceTriggers.contract.id
+    return (value.payload as? DataValue.RecordWrapper)?.value?.fields.orEmpty().flatMap { field ->
+        field.value.linked().filter { it in steps }.distinct().map { target ->
+            CompiledEdge(
+                source = key,
+                target = CompiledResourceKey(source = target, context = key.context),
+                origin =
+                    CompiledEdgeOrigin.createRelation(
+                        relation = relation,
+                        firstLocation = ValuePath.root.field(field.name).item(ItemId(value = target.value)),
+                        secondLocation = null,
+                    ),
+            )
+        }
+    }
+}
+
+/** Every resource this value links to. What a formula names is no link a chain follows, so formulas are left out. */
+private fun DataValue.linked(): List<skirout.kernel.v1.resource_id.ResourceId> =
+    when (this) {
+        is DataValue.LinkWrapper -> listOf(value.target.resource)
+        is DataValue.NamedWrapper -> if (value.actualType.definition == FORMULA_USE.definition) emptyList() else value.payload.linked()
+        is DataValue.RecordWrapper -> value.fields.flatMap { it.value.linked() }
+        is DataValue.ListValueWrapper -> value.items.flatMap { it.value.linked() }
+        is DataValue.SetValueWrapper -> value.items.flatMap { it.value.linked() }
+        else -> emptyList()
+    }
+
+internal fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResource {
     val checked =
         when (val resolved = assembly.checked.resolve(type)) {
             is Resolution.Ready -> resolved.value
@@ -441,7 +571,11 @@ private fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledResou
     val binding = assembly.bindings.bind(checked)
 
     @Suppress("UNCHECKED_CAST")
-    val encoded = (binding as NativeBinding<Any>).encode(value) as DataValue.NamedWrapper
+    val native = (binding as NativeBinding<Any>).encode(value)
+    val encoded =
+        parts.entries.fold(native) { stored, (path, part) ->
+            (stored.replace(path, part) as ValueReplacement.Replaced).value
+        } as DataValue.NamedWrapper
     val named = checkNotNull((type as? TypeUse.NamedWrapper)?.value) { "$id needs a named type." }
     return CompiledResource(
         key = CompiledResourceKey(source = ResourceId(id).toSkir(), context = CompilationContext.Root),
@@ -469,9 +603,11 @@ private fun fixtureAssembly(
     bindings: List<NativeBindingFactory>,
     uses: Map<String, com.typewritermc.configurations.ConfigurationSlot>,
     rules: List<GeneratedRulesProvider>,
+    dynamics: List<DynamicProvider>,
 ): CatalogAssembly {
     val loaded = coreContributions(EXECUTION_CATALOG_KINDS)
     val origin = loaded.declarations.first().origin
+    val engineCore = loaded.declarations.first { it.definition.id == EventEntryDefinition.id }.origin
     return loaded
         .copy(
             configurations = loaded.configurations + rules.map { OwnedConfiguration(origin, it.target, it) },
@@ -484,12 +620,18 @@ private fun fixtureAssembly(
                 loaded.declarations +
                     OwnedTypeDeclaration(origin, SaidDefinition.definition, nativeClass = Said::class, name = "Said") +
                     OwnedTypeDeclaration(origin, AnnouncedDefinition.definition, nativeClass = Announced::class, name = "Announced") +
-                    types.map { OwnedTypeDeclaration(origin, it.definition, it.display, it.nativeClass, it.searchKey, it.name) } +
-                    types.flatMap { type -> type.cases.map { OwnedTypeDeclaration(origin, it) } },
+                    types.map { OwnedTypeDeclaration(engineCore, it.definition, it.display, it.nativeClass, it.searchKey, it.name) } +
+                    types.flatMap { type -> type.cases.map { OwnedTypeDeclaration(engineCore, it) } },
             nativeBindings =
                 loaded.nativeBindings + OwnedNativeBinding(origin, SaidNativeBindingFactory) +
                     OwnedNativeBinding(origin, AnnouncedNativeBindingFactory) +
-                    bindings.map { OwnedNativeBinding(origin, it) },
+                    bindings.map { OwnedNativeBinding(engineCore, it) },
+            dynamics =
+                loaded.dynamics +
+                    dynamics.mapIndexed { index, provider ->
+                        val rule = RuleOrigin(owner = TypeDefinitionId.qualified("test-dynamic", "provider-$index"), ordinal = 0)
+                        OwnedDynamic(engineCore, rule, provider)
+                    },
         ).assemble(CatalogAssemblyContext(CatalogGeneration(value = "engine formula test")))
 }
 

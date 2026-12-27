@@ -26,16 +26,36 @@ import java.util.jar.JarFile
 /**
  * One immutable artifact in a deployment. Keep its bytes fixed while in use and create a fresh
  * descriptor for a replacement, even when it occupies the same path.
+ *
+ * Without [ownEngineParts], the engine parts the artifact itself declares are left out and their classes never load,
+ * while those of the capabilities and engine core it bundles stay. A host that only reads an engine's catalog asks for
+ * that, since the engine's own parts need its platform.
+ *
+ * The deployment runs the accepted source parts in [runningSourceParts], or all of them when it is null. It only reads
+ * the others: what they declare comes apart as [LoadedGeneratedProviders.described], and nothing they would run, such as
+ * a registrar, is loaded.
  */
 data class GeneratedProviderArtifact(
     val artifact: ArtifactId,
     val path: Path,
     val source: ContributionSourceId = ContributionSourceId(artifact.value),
     val acceptedSourceParts: Set<String>? = null,
+    val ownEngineParts: Boolean = true,
+    val runningSourceParts: Set<String>? = null,
 ) {
+    internal fun runs(entry: GeneratedProviderIndexEntry): Boolean = runningSourceParts == null || entry.sourcePart in runningSourceParts
+
+    internal fun accepts(entry: GeneratedProviderIndexEntry): Boolean =
+        (acceptedSourceParts == null || entry.sourcePart in acceptedSourceParts) &&
+            (runs(entry) || entry.kind !in RUN_ONLY_KINDS) &&
+            (ownEngineParts || entry.kind != GeneratedProviderKind.EnginePart || entry.artifact != artifact.value)
+
     // A catalog can be activated many times from the same artifacts. Never cache by path.
     internal val fingerprint by lazy { ExecutionFingerprint().artifact(this) }
 }
+
+/** What serves only a host that runs the source part. */
+private val RUN_ONLY_KINDS = setOf(GeneratedProviderKind.Registrar, GeneratedProviderKind.Capability)
 
 private class ExecutionFingerprint {
     private val digest = MessageDigest.getInstance("SHA-256")
@@ -70,6 +90,9 @@ private class ExecutionFingerprint {
         text(artifact.source.value)
         text(artifact.acceptedSourceParts?.size?.toString() ?: "all")
         artifact.acceptedSourceParts?.sorted()?.forEach(::text)
+        text(artifact.ownEngineParts.toString())
+        text(artifact.runningSourceParts?.size?.toString() ?: "all")
+        artifact.runningSourceParts?.sorted()?.forEach(::text)
         if (Files.isDirectory(artifact.path)) {
             Files.walk(artifact.path).use { paths ->
                 val files = paths.filter { Files.isRegularFile(it) }.sorted().toList()
@@ -131,6 +154,14 @@ data class LoadedGeneratedProviders(
     val collectionProjections: List<OwnedCollectionProjection>,
     /** The engine parts an engine builds, from the source parts it accepted. */
     val engineParts: List<EnginePartProvider>,
+    /** What the source parts this deployment only reads declare. None of it is in the lists above. */
+    val described: DescribedProviders = DescribedProviders(),
+)
+
+/** What source parts another engine runs declare. A host builds only those [engineParts] that say what the others are. */
+data class DescribedProviders(
+    val contributions: CatalogContributions = CatalogContributions(emptyList()),
+    val engineParts: List<EnginePartProvider> = emptyList(),
 )
 
 /**
@@ -263,10 +294,8 @@ class GeneratedProviderLoader {
             artifacts
                 .flatMap { artifact ->
                     readIndex(artifact)
-                        .filter { entry ->
-                            entry.kind in acceptedKinds &&
-                                (artifact.acceptedSourceParts == null || entry.sourcePart in artifact.acceptedSourceParts)
-                        }.map { entry -> IndexedProvider(artifact, entry) }
+                        .filter { entry -> entry.kind in acceptedKinds && artifact.accepts(entry) }
+                        .map { entry -> IndexedProvider(artifact, entry) }
                 }
         val canonical = canonicalProviders(indexed)
         val classLoader =
@@ -299,10 +328,10 @@ class GeneratedProviderLoader {
                                     failure,
                                 )
                             }
-                        LoadedProvider(entry, origin(artifact, entry), instance)
+                        LoadedProvider(entry, origin(artifact, entry), instance, artifact.runs(entry))
                     }.sortedWith(compareBy({ it.origin.artifact.value }, { it.entry.sourcePart }, { it.entry.providerClass }))
             GeneratedProviderDeployment(
-                with(owners) { assemble(loaded, domain) },
+                with(owners) { assembleApart(loaded, domain) },
                 facts,
                 executionFingerprint(artifacts, facts, domain, acceptedKinds),
                 classLoader,
@@ -541,6 +570,17 @@ class GeneratedProviderLoader {
         )
     }
 
+    /** Keeps what the deployment only reads apart from what it runs. */
+    context(owners: DeploymentRuntimeOwners)
+    private fun assembleApart(
+        loaded: List<LoadedProvider>,
+        domain: DiscoveryDomainId,
+    ): LoadedGeneratedProviders {
+        val (running, read) = loaded.partition(LoadedProvider::runs)
+        val described = assemble(read, domain)
+        return assemble(running, domain).copy(described = DescribedProviders(described.contributions, described.engineParts))
+    }
+
     context(owners: DeploymentRuntimeOwners)
     private fun assemble(
         loaded: List<LoadedProvider>,
@@ -722,6 +762,7 @@ private data class LoadedProvider(
     val entry: GeneratedProviderIndexEntry,
     val origin: ProviderOrigin,
     val instance: Any,
+    val runs: Boolean,
 ) {
     inline fun <reified T : Any> require(): T =
         requireNotNull(instance as? T) {

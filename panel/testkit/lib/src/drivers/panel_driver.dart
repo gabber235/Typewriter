@@ -18,6 +18,9 @@ final class PanelDriver extends ComponentDriver {
   /// The doubles and container the panel runs against.
   final World world;
 
+  /// Accepts the visible Undo offer for the most recent field fill.
+  Future<void> undoLastFill() => tapOn(find.text("Undo").hitTestable());
+
   /// The provider container of the panel.
   ///
   /// For state the panel shows no other way yet, such as which resources are

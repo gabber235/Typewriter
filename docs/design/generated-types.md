@@ -1,5 +1,7 @@
 # Generated types
 
+> See the [node 10 design](node-10.md) for the current proposal. Keep the measurements as historical evidence. Recheck current schemas and reject lossy mappings.
+
 Minecraft has more than 100 item components and more than 150 entity types. Typewriter owns its data, so each needs a typed record and a mapping at the bridge. A KSP processor writes them from a game schema, with automatic corrections and with hand written types taking priority. Decided 2026-11-05 in the layer 10 rough design.
 
 The output is ordinary typed Kotlin. The schema is only an input: nothing serialized or raw reaches our data.

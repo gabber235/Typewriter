@@ -15,6 +15,7 @@ import skirout.editor.v1.diagnostic.DeclarationDiagnostic
 import skirout.editor.v1.expression.CallExpression
 import skirout.editor.v1.expression.ExpressionNode
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.ValuePath
 import java.math.BigDecimal
 
@@ -270,6 +271,18 @@ private fun ExpressionNode.computedFrom(value: ExpressionNode): Boolean =
             is ExpressionNode.CallWrapper -> this.value.arguments.any { it.computedFrom(value) }
             else -> false
         }
+
+/** What a rule that skips null asks of the value of [binding] when there is one, or null for any other rule. */
+internal fun ExpressionNode.whenPresent(binding: ExpressionBindingId): ExpressionNode? {
+    val rule = (this as? ExpressionNode.OrWrapper)?.value ?: return null
+    val tested =
+        rule.left
+            .call(PortableOperationCatalog.VALUE_IS_NULL)
+            ?.arguments
+            ?.singleOrNull() as? ExpressionNode.InputWrapper ?: return null
+    val input = tested.value
+    return rule.right.takeIf { input.binding == binding && input.path.segments.isEmpty() }
+}
 
 private fun ExpressionNode.call(operation: PortableOperation): CallExpression? =
     (this as? ExpressionNode.CallWrapper)?.value?.takeIf { it.operation == operation.id }

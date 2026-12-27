@@ -2,14 +2,20 @@ package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.VarValueDefinition
+import com.typewritermc.formula.check.CaretPoint
 import com.typewritermc.formula.check.CheckedBinding
 import com.typewritermc.formula.check.CheckedFormula
+import com.typewritermc.formula.check.FormulaCompletion
+import com.typewritermc.formula.check.FormulaNames
+import com.typewritermc.formula.check.FormulaReads
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.check
 import com.typewritermc.formula.check.checkChanges
+import com.typewritermc.formula.check.completions
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
@@ -27,6 +33,7 @@ import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Instant
 
@@ -69,6 +76,40 @@ data class FormulasOf(
     }
 }
 
+/**
+ * The formula stored at [at] itself, or null when none is. A reader of one formula reads it here, so changing another
+ * formula of the same resource leaves that reader alone.
+ */
+data class FormulaAt(
+    val at: ValueLocation,
+    val defaultsOf: NamedTypeUse? = null,
+) : Query<ValueSource, FormulaSite?> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): FormulaSite? = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.at == at }
+}
+
+/** The formulas a read of the value at [at] can run, as [readAt] picks them, apart from every other of its resource. */
+data class FormulasIn(
+    val at: ValueLocation,
+    val defaultsOf: NamedTypeUse? = null,
+) : Query<ValueSource, List<FormulaSite>> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): List<FormulaSite> = reads.read(FormulasOf(at.resource, defaultsOf)).readAt(at)
+}
+
+/** The formula that gives what [at] lies inside, as [computedAbove] finds it. */
+data class FormulaAbove(
+    val at: ValueLocation,
+) : Query<ValueSource, ComputedAbove?> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): ComputedAbove? {
+        // Nothing lies above a field of the resource itself, so reading one follows no other field.
+        if (at.path.segments.size < 2) return null
+        val values = valuesOf(reads)
+        return values.record(at.resource)?.computedAbove(at.resource, at.path, values.catalog)
+    }
+}
+
 /** The checked formula at [at], or null when no formula is stored there or it is not checked. */
 data class CheckFormula(
     val at: ValueLocation,
@@ -76,7 +117,7 @@ data class CheckFormula(
 ) : Query<ValueSource, CheckedFormula?> {
     context(reads: QueryReads<ValueSource>)
     override fun compute(): CheckedFormula? {
-        val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.at == at } ?: return null
+        val site = reads.read(FormulaAt(at, defaultsOf)) ?: return null
         if (site.computedAtFunction) return null
         return site.checked(at.takeIf { defaultsOf == null })
     }
@@ -91,19 +132,33 @@ fun FormulaSite.checked(
     place: ValueLocation?,
     formula: StoredFormula = this.formula,
 ): CheckedFormula =
-    with(SourceFormulaEnvironment(place, reads)) {
+    with(SourceFormulaEnvironment(place, reads, changes = changes)) {
         if (changes) {
-            val values = valuesOf(reads)
-            val writable =
-                formula.references
-                    .mapNotNull { it.target }
-                    .filter { values.writable(it.toSkir()) }
-                    .toSet()
-            formula.checkChanges(writable, expected.context).formula
+            formula.checkChanges(formula.writable(), expected.context).formula
         } else {
             formula.check(expected)
         }
     }
+
+/** What can be written at [point] of [formula], which holds its source, where this position is. Names resolve from [place]. */
+context(reads: QueryReads<ValueSource>)
+fun FormulaSite.completions(
+    place: ValueLocation,
+    formula: StoredFormula,
+    point: CaretPoint,
+    names: FormulaNames,
+): List<FormulaCompletion> =
+    context(SourceFormulaEnvironment(place, reads, changes = changes), names) {
+        val writable = if (changes) formula.writable() else null
+        formula.completions(point, expected.context, expected.parameters, expected.result, writable)
+    }
+
+/** The variables this formula names, which changes can write. */
+context(reads: QueryReads<ValueSource>)
+private fun StoredFormula.writable(): Set<com.typewritermc.types.ResourceId> {
+    val values = valuesOf(reads)
+    return references.mapNotNull { it.target }.filter { values.writable(it.toSkir()) }.toSet()
+}
 
 /**
  * The value at [at] with the [context] values its formula reads, keyed by both, after a formula's memo key
@@ -132,13 +187,13 @@ data class Evaluate(
 
     context(reads: QueryReads<ValueSource>)
     private fun evaluate(): Evaluation<Any?> {
-        val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at } ?: return Evaluation.Value(stored())
+        val site = reads.read(FormulasIn(at, defaultsOf)).firstOrNull { it.holder == at } ?: return Evaluation.Value(stored())
         if (site.computedAtFunction || site.changes) return Evaluation.NotEvaluated
         val checked = reads.read(CheckFormula(site.at, defaultsOf)) ?: return Evaluation.NotEvaluated
         if (checked.problems.isNotEmpty()) return Evaluation.NotEvaluated
         if (!valuesOf(reads).canAnswer(checked.reads)) return Evaluation.NotEvaluated
         // Each read must have an input. An unused slot does not require the capability on this host.
-        val slots = site.expected.context
+        val slots = site.expected.context + checked.reads.undeclaredSlots
         if (checked.reads.context.any { it !in context }) return Evaluation.NotEvaluated
         val locals = slots.filter { it.name in context }.associate { it.name to context[it.name] }
         if (site.body) {
@@ -149,22 +204,27 @@ data class Evaluate(
         return with(SourceEvaluationEnvironment(reads, locals, now?.let { { it } }, at, rolls)) { checked.tree.evaluate(locals, at) }
     }
 
-    /** The plain value stored at [at], through the walk. A plain Var gives its value, which keeps T in its value field. */
+    /**
+     * The plain value stored at [at], through the walk. A plain Var gives its value, which keeps T in its value field. A
+     * part a formula gives stays deferred, so a change of it reruns only who reads that part.
+     */
     context(reads: QueryReads<ValueSource>)
     private fun stored(): Any? {
         val values = valuesOf(reads)
         val catalog = values.catalog
         val record = values.input(at.resource, defaultsOf) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
-        val (type, value) = record.storedAt(at.resource, at.path, catalog) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
+        val position = record.positionAt(at.resource, at.path, catalog) ?: throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
+        val value = position.value
         if (value == DataValue.UNFILLED) throw FailedEvaluation(FormulaFailure.Unfilled(at))
         val plain = (value as? DataValue.NamedWrapper)?.value?.takeIf { it.actualType.definition == VarValueDefinition.id }
         if (plain == null) {
-            if (type.isVar()) throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
-            return value.toFormulaValue(type, at, catalog)
+            if (position.declared.isVar()) throw FailedEvaluation(FormulaFailure.Dependency(at.resource))
+            return position.toFormulaValue(catalog, defaultsOf)
         }
-        val held = plain.actualType.arguments.first()
+        // The declared type has every alias replaced, while the stored one may name a Var or a function through one.
+        val held = catalog.expand(plain.actualType.arguments.first())
         val inner = (plain.payload as? DataValue.RecordWrapper)?.field("value") ?: DataValue.UNFILLED
-        return inner.toFormulaValue(held, at.field("value"), catalog)
+        return position.below(held, inner, at.field("value")).toFormulaValue(catalog, defaultsOf)
     }
 
     /** Sorted, so the value is equal whichever member a pass entered first, and readers keep early cutoff. */
@@ -198,10 +258,10 @@ data class ConfigurationRequirements(
         while (true) {
             val source = reads.read(cursor)
             if (source == null) {
-                cursor.fallback()?.let { inputs.includeFormula(it.at, it.owner) }
+                cursor.fallback()?.let { inputs.includeFormulas(it.at, it.owner) }
                 return ConfigurationDependencies(inputs, null)
             }
-            if (!inputs.includeFormula(source.at, null)) return ConfigurationDependencies(inputs, source)
+            if (!inputs.includeFormulas(source.at, null, source.projection)) return ConfigurationDependencies(inputs, source)
             cursor = source.inherited
         }
     }
@@ -212,21 +272,28 @@ data class ConfigurationRequirements(
         return reads.read(ConfigurationDefault(style, ValueLocation(resource = sources.section, path = field)))
     }
 
-    /** Return whether the formula needs the next contribution. */
+    /** Return whether the formula of the contribution needs the next one. One inside its plain value never does. */
     context(reads: QueryReads<ValueSource>)
-    private fun MutableSet<FunctionParameterUse>.includeFormula(
+    private fun MutableSet<FunctionParameterUse>.includeFormulas(
         at: ValueLocation,
         defaultsOf: NamedTypeUse?,
+        projection: ValuePath = ValuePath.root,
     ): Boolean {
-        val site = reads.read(FormulasOf(at.resource, defaultsOf)).firstOrNull { it.holder == at } ?: return false
-        val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: return false
-        for (slot in site.expected.context) {
-            if (site.inherits && slot.name == "inherited") continue
-            if (slot.name in used.context || (used.stored && slot.name == "protagonist")) add(slot)
+        var inherits = false
+        for (site in reads.read(FormulasIn(at, defaultsOf)).readAt(at, projection)) {
+            val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: continue
+            for (slot in site.expected.context) {
+                if (site.inherits && slot.name == "inherited") continue
+                if (used.needs(slot)) add(slot)
+            }
+            addAll(used.engines)
+            if (site.inherits && "inherited" in used.context) inherits = true
         }
-        return site.inherits && "inherited" in used.context
+        return inherits
     }
 }
+
+private fun FormulaReads.needs(slot: FunctionParameterUse): Boolean = slot.name in context || (stored && slot.name == "protagonist")
 
 data class ConfigurationDependencies(
     val inputs: Set<FunctionParameterUse>,
@@ -253,7 +320,7 @@ data class EvaluateConfiguration(
 
     context(reads: QueryReads<ValueSource>)
     private fun supplied(source: ConfigurationContribution): Evaluation<Any?> {
-        val site = reads.read(FormulasOf(source.at.resource)).firstOrNull { it.holder == source.at }
+        val site = reads.read(FormulasIn(source.at)).firstOrNull { it.holder == source.at }
         val suppliedContext =
             if (site?.inherits == true) {
                 val tail = DeferredQuery(source.at, EvaluateConfiguration(source.inherited, context))
@@ -263,7 +330,8 @@ data class EvaluateConfiguration(
             }
         val result = evaluated(source.at, suppliedContext, time, run)
         if (result !is Evaluation.Value || source.projection.segments.isEmpty()) return result
-        val environment = SourceEvaluationEnvironment(reads, context, time, run = run)
+        // A part that fails is named where it sits, not as a failure of the contribution around it.
+        val environment = SourceEvaluationEnvironment(reads, context, time, run = run).naming()
         return try {
             var value = result.value
             for (segment in source.projection.segments) {

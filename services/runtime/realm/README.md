@@ -20,7 +20,9 @@ REALM_DB_DATABASE=realm
 REALM_DB_AUTHENTICATION=none
 ```
 
-Embedded databases always enable versioned storage. Set `REALM_DB_RETENTION` to bound retained history.
+SurrealKV keeps version history. Set `REALM_DB_RETENTION` to bound it. The in-memory engine rejects retention settings
+because it has no version history. The embedded SDK 3.x requires a fresh storage directory and cannot open directories
+written by SDK 2.x.
 The embedded engine may be `memory`, `surrealkv`, or `rocksdb`. The pinned Java SDK currently lacks RocksDB
 support, so selecting it produces an explicit startup error.
 

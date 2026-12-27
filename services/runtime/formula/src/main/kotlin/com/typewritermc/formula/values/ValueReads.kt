@@ -1,14 +1,21 @@
 package com.typewritermc.formula.values
 
 import com.typewritermc.authoring.Availability
+import com.typewritermc.discovery.LiteralNames
+import com.typewritermc.discovery.ReportedKey
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.check.FormulaReads
+import com.typewritermc.formula.graph.Query
+import com.typewritermc.formula.graph.QueryReads
+import com.typewritermc.identity.Engine
 import com.typewritermc.live.Live
 import com.typewritermc.live.LiveAnswer
 import com.typewritermc.live.LiveKey
 import com.typewritermc.stored.Place
+import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -33,11 +40,21 @@ interface ValueReads {
     val hasLiveValues: Boolean get() = false
 
     /** Whether this source has the values that only exist at runtime and that a formula reading [needed] asks for. */
-    fun canAnswer(needed: FormulaReads): Boolean = (!needed.stored || hasStoredValues) && (!needed.live || hasLiveValues)
+    fun canAnswer(needed: FormulaReads): Boolean =
+        (!(needed.stored || needed.reported) || hasStoredValues) && (!needed.live || hasLiveValues)
 
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
 
     fun <T : Live> liveAll(declaration: String): List<T> = error("Live values are read on an engine.")
+
+    /** What chains can bring along to the formulas of [entry], to those of its own [changes] or to any other. */
+    fun outputs(
+        entry: ResourceId,
+        changes: Boolean,
+    ): List<FormulaOutput> = emptyList()
+
+    /** The name of every output [entry] declares, wherever chains take it. */
+    fun outputNames(entry: ResourceId): Set<String> = emptySet()
 
     /** What naming [resource] reads, as its hooks export it, or null when it exports nothing and naming it gives a reference. */
     fun exportOf(resource: ResourceId): CompiledExport?
@@ -52,11 +69,21 @@ interface ValueReads {
     fun storedValue(
         place: Place,
         at: ValueLocation,
-        reads: com.typewritermc.formula.graph.QueryReads<ValueSource>,
+        reads: QueryReads<ValueSource>,
     ): Any? =
         storedRow(StoredCodec(catalog, bindings).wire(place))?.toFormulaValue(checkNotNull(reads.read(NamedAs(at.resource))), at, catalog)
 
     fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? = error("Stored values require a runtime view")
+
+    /**
+     * What the last report of [engine] says of each value [about] is about, or null when it never reported or cannot tell
+     * which it has.
+     */
+    fun facts(
+        about: ReportedKey,
+        engine: Engine,
+        reads: QueryReads<ValueSource>,
+    ): Map<Any, Any>? = reads.read(FactsOn(about, engine))
 
     /** The reader's catalog: the code catalog with the types the source's records declare. */
     val catalog: CheckedCatalog
@@ -66,6 +93,9 @@ interface ValueReads {
 
     /** The provider functions formulas call, by source name. */
     val functions: Map<String, List<FormulaFunction>>
+
+    /** The values formulas write out by name. */
+    val literals: LiteralNames get() = LiteralNames.NONE
 
     /** The code types formulas name by their source name, each with its extension. */
     val typeNames: Map<String, List<CatalogType>>
@@ -93,6 +123,20 @@ interface ValueReads {
 
     /** Where the value [resource] exports sits, or null when it exports none and naming it gives a reference. */
     fun export(resource: ResourceId): ValueLocation? = exportOf(resource)?.path?.let { ValueLocation(resource = resource, path = it) }
+}
+
+/** What the stored report of [engine] says of each value, so its readers rerun only when that report changes. */
+private data class FactsOn(
+    val about: ReportedKey,
+    val engine: Engine,
+) : Query<ValueSource, Map<Any, Any>?> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): Map<Any, Any>? {
+        val values = valuesOf(reads)
+        val codec = StoredCodec(values.catalog, values.bindings)
+        val stored = values.storedRow(codec.wire(about.place(engine))) ?: return null
+        return about.facts(codec.record(stored) as ServerReport)
+    }
 }
 
 /** The path inside its resource that naming it reads, or null for a kind of export this version does not know. */

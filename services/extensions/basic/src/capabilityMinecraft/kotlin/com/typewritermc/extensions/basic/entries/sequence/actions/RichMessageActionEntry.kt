@@ -1,0 +1,82 @@
+package com.typewritermc.extensions.basic.entries.sequence.actions
+
+import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.configuration.initialize
+import com.typewritermc.discovery.Authoring
+import com.typewritermc.engine.events.Triggerable
+import com.typewritermc.engine.events.complete
+import com.typewritermc.engine.minecraft.player.HasRichChat
+import com.typewritermc.engine.minecraft.text.RichText
+import com.typewritermc.engine.minecraft.text.previewRichTextCapability
+import com.typewritermc.engine.pages.SequenceEntry
+import com.typewritermc.engine.pages.SequencePage
+import com.typewritermc.engine.pages.SequenceTriggers
+import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.Rule
+import com.typewritermc.events.Triggered
+import com.typewritermc.expression.literal
+import com.typewritermc.expression.orElse
+import com.typewritermc.extensions.basic.events.ShowRichMessageAction
+import com.typewritermc.formula.Var
+import com.typewritermc.library.PageElements
+import com.typewritermc.presentation.EditorContext
+import com.typewritermc.presentation.PresentationInsets
+import com.typewritermc.presentation.Spacing
+import com.typewritermc.presentation.emit
+import com.typewritermc.presentation.plainValue
+import com.typewritermc.presentation.resourceHeading
+import com.typewritermc.stored.Changes
+import com.typewritermc.types.Color
+import com.typewritermc.types.Ref
+import com.typewritermc.types.TypewriterDisplay
+import com.typewritermc.types.TypewriterType
+
+/** Sends [message] to the player with its colours, clicks and hovers. */
+@TypewriterType(id = "85cd2c73df434a6485c4022f9e9e7c27")
+@TypewriterDisplay(
+    name = "Rich Message Action",
+    description = "Sends the player a message with colours, clicks and hovers.",
+    icon = "flowbite:message-dots-solid",
+    color = Color.Hex.RED,
+)
+class RichMessageActionEntry(
+    override val page: Ref<PageElements.Element, SequencePage>,
+    override val name: String,
+    override val placement: GraphPlacement,
+    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>>,
+    val message: Var<RichText, InteractionContext> = Var.Value(RichText("")),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+) : Triggerable
+
+@Rule
+suspend fun Triggered<RichMessageActionEntry>.send(chat: HasRichChat) {
+    chat.send(message())
+    complete()
+}
+
+object RichMessageActionEntryInspector : Authoring {
+    /** What a creator starts from when adding a rich message. */
+    val message = RichMessageActionEntryDefinition.rules { message { initialize { RichText("") } } }
+
+    val richMessageActionEntryView =
+        RichMessageActionEntryDefinition.presentation {
+            resourceHeading(
+                title = expressions.name.orElse(literal("Unnamed action")),
+                color = literal(RichMessageActionEntryDefinition.display.color),
+            )
+            val text = message.input.plainValue()
+            // Only a plain message has one look. What a formula gives can differ for each player.
+            showIf({ text.isPlain }) {
+                val player = context.read(EditorContext.targetProtagonist)
+                val gap = Spacing(8.0)
+                padding(PresentationInsets(Spacing.NONE, gap, Spacing.NONE, gap)) {
+                    column(spacing = gap) {
+                        computedText(previewRichTextCapability, text.value)
+                        button(literal("Show to player"), emit(ShowRichMessageAction(player = player, text = text.value)))
+                    }
+                }
+            }
+            remainingFields()
+        }
+}

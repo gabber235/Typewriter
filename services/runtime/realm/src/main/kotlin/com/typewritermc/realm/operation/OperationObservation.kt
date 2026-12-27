@@ -33,10 +33,17 @@ internal inline fun <T> AuthoringViewStore.observe(
     expectedCatalog: CatalogGeneration,
     working: WorkingObservation,
     body: (AuthoringView) -> T,
+): T = observeOver(expectedCatalog, working) { _, view -> body(view) }
+
+/** Runs [body] as [observe] does, also given the saved view that the caller's edits overlay. */
+internal inline fun <T> AuthoringViewStore.observeOver(
+    expectedCatalog: CatalogGeneration,
+    working: WorkingObservation,
+    body: (saved: AuthoringView, view: AuthoringView) -> T,
 ): T =
     capture().use { lease ->
         if (lease.root.catalog.generation != expectedCatalog) throw OperationCatalogChanged(lease.root.catalog.generation)
-        body(lease.operationObservation(working))
+        body(lease.root, lease.operationObservation(working))
     }
 
 /** Materializes the caller's [working] baseline while the saved view's catalog remains leased. */

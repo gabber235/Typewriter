@@ -1,6 +1,18 @@
 part of "../portable_presentation_renderer.dart";
 
 extension _PortableScopeActions on PortablePresentationScope {
+  /// What [editorAction] runs as now. Two controls that would send the same
+  /// event share one operation.
+  PortableOperationKey operationKeyOf(skir.EditorAction editorAction) {
+    final event = switch (editorAction) {
+      skir.EditorAction_emitWrapper(:final value) => value.read(evaluate),
+      _ => null,
+    };
+    return event is PortableEventReady
+        ? PortableOperationKey.emit(event.event)
+        : PortableOperationKey.execute(sourceAction(editorAction));
+  }
+
   Future<void> executeAction(
     skir.EditorAction editorAction, {
     VoidCallback? onApplied,
@@ -8,16 +20,13 @@ extension _PortableScopeActions on PortablePresentationScope {
     final target = host;
     if (!canExecuteActionFor(editorAction) || target == null) return;
     final context = invocation;
-    final event = switch (editorAction) {
-      skir.EditorAction_emitWrapper(:final value) => value.read(evaluate),
-      _ => null,
-    };
-    final key = event is PortableEventReady
-        ? PortableOperationKey.emit(event.event)
-        : PortableOperationKey.execute(sourceAction(editorAction));
+    final key = operationKeyOf(editorAction);
     // A second press while the same event is on its way asks for the same
     // thing, so it waits for the first instead of acting twice.
-    if (event != null && operations.isPending(key)) return;
+    if (editorAction is skir.EditorAction_emitWrapper &&
+        operations.isPending(key)) {
+      return;
+    }
     await operations.run(
       key: key,
       onApplied: onApplied,
@@ -145,6 +154,22 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
           : null,
     ),
     action: button.action,
+  );
+
+  Widget _renderSecondaryAction(
+    skir.SecondaryAction secondary,
+    PortablePresentationScope childScope,
+  ) => KeyedSubtree(
+    key: ValueKey(secondary.actionId),
+    child: _renderIconButton(
+      skir.IconButtonElement(
+        icon: secondary.icon,
+        semanticLabel: secondary.label,
+        action: secondary.action,
+        appearance: null,
+      ),
+      childScope,
+    ),
   );
 
   Widget _renderIconButton(

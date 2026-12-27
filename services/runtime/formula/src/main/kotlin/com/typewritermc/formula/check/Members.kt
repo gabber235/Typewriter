@@ -15,6 +15,7 @@ import com.typewritermc.types.memberName
 import com.typewritermc.types.named
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AppliedSchema
+import skirout.editor.v1.type_catalog.FunctionTypeUse
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.ResolvedField
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
@@ -89,7 +90,7 @@ internal fun Checker.fieldType(
 }
 
 /** The definition a reference of [type] names whatever its arguments, or null when [type] is no such reference. */
-private fun Checker.definitionBehind(type: TypeUse): TypeDefinitionId? {
+internal fun Checker.definitionBehind(type: TypeUse): TypeDefinitionId? {
     val link = schema(type)?.representation as? ResolvedRepresentation.LinkWrapper ?: return null
     return (link.value.target as? ResourceMatch.DefinitionWrapper)?.value
 }
@@ -169,6 +170,9 @@ internal fun Checker.everyValue(
     return callFunctions(named.functions.mapNotNull { it.live?.all }, null, CallSite(emptyList(), expected, member.span, scope))
 }
 
+/** Reports that [value], which may be null, is read as if it never is. */
+internal fun Checker.readsNull(value: CheckedExpression) = report(value.span, "formula_nullable_read", "This may be null; use `?.` or `?:`")
+
 /** `target.name` as a value: a field, or a provider function called with the target as its first context slot. */
 internal fun Checker.member(
     target: CheckedExpression,
@@ -178,31 +182,42 @@ internal fun Checker.member(
     scope: Scope,
     span: TextSpan,
 ): CheckedExpression {
+    caret?.reach(name, expected) { CaretPlace.Member(target, safe, scope) }
     if (target.type == ERROR) return Invalid(ERROR, span)
     val reader = (target as? FunctionCall)?.function?.orNull
     if (reader != null && name.text == OR_NULL) return target.copy(function = reader, type = target.type.orNull(), span = span)
     if (target.type.isNullable && !safe) {
-        report(target.span, "formula_nullable_read", "This may be null; use `?.` or `?:`")
+        readsNull(target)
         return Invalid(ERROR, span)
     }
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field
-        val read = FieldRead(target, name.text, safe, type, span)
-        val function = field.function
-        if (function != null &&
-            expected?.nonNull()?.function == null
-        ) {
-            return invoke(read, function, CallSite(emptyList(), expected, span, scope))
-        }
-        return read
+        return readOrCall(FieldRead(target, name.text, safe, type, span), field.function, CallSite(emptyList(), expected, span, scope))
     }
+    engineMember(target, name, scope, span)?.let { return it }
+    return providerMember(target, name, CallSite(emptyList(), expected, span, scope, safe))
+}
+
+/** [read] itself where a function is wanted or it is none, else what calling the [function] it gives with no arguments gives. */
+private fun Checker.readOrCall(
+    read: CheckedExpression,
+    function: FunctionTypeUse?,
+    site: CallSite,
+): CheckedExpression = if (function == null || site.expected?.nonNull()?.function != null) read else invoke(read, function, site)
+
+private fun Checker.providerMember(
+    target: CheckedExpression,
+    name: Name,
+    site: CallSite,
+): CheckedExpression {
+    (target as? ResourceRead)?.let { entry -> outputMember(entry.id, name)?.let { return readOrCall(it, it.type.function, site) } }
     val functions = environment.functions(name.text)
     if (functions.isEmpty()) {
         report(name.span, "formula_unknown_member", "${shown(recordBehind(target.type.nonNull()))} has no member `${name.text}`")
-        return Invalid(ERROR, span)
+        return Invalid(ERROR, site.span)
     }
-    return callFunctions(functions, target, CallSite(emptyList(), expected, span, scope, safe))
+    return callFunctions(functions, target, site)
 }
 
 /** A record of [type] built from [arguments]: by field name, or positionally in field order. */
@@ -213,8 +228,7 @@ internal fun Checker.construct(
     scope: Scope,
 ): CheckedExpression {
     if (type == ERROR) {
-        arguments.filterIsInstance<CallArgument.Written>().forEach { infer(it.value, null, scope) }
-        return Invalid(ERROR, span)
+        return Invalid(ERROR, span, arguments.filterIsInstance<CallArgument.Written>().map { infer(it.value, null, scope) })
     }
     val fields = constructorFields(type, span) ?: return Invalid(ERROR, span)
     val built = mutableMapOf<String, CheckedExpression>()
@@ -238,7 +252,7 @@ internal fun Checker.construct(
         report(span, "formula_missing_argument", "`${field.key}` is missing")
         broken = true
     }
-    return if (broken) Invalid(ERROR, span) else Construct(built, type, span)
+    return if (broken) Invalid(ERROR, span, built.values.toList()) else Construct(built, type, span)
 }
 
 /** The fields a constructor of [type] takes, or null when no value of [type] can be built directly. */

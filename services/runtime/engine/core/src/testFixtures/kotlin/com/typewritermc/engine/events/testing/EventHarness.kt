@@ -86,7 +86,8 @@ import kotlin.time.TestTimeSource
  * ticks. With [stored] it has stored data that never connects. A decision inside a tick waits at most [answerWithin].
  * Its [evidence] stays within [limits], for whoever the parts permit. That and formulas read [clock], which moves only when
  * the test says so.
- * Its evidence names events in the order they happen, so a test rolls the same on every run.
+ * Its evidence names events in the order they happen, so a test rolls the same on every run. A record made while another
+ * chain makes one is dropped, as on a real engine, so a test that needs every record gives one of [workers].
  */
 class EventHarness(
     vararg parts: EnginePart,
@@ -97,8 +98,9 @@ class EventHarness(
     limits: EvidenceLimits = EvidenceLimits(),
     writes: Submissions? = null,
     val clock: TestClock = TestClock(),
+    workers: Int = 4,
 ) : AutoCloseable {
-    val chains = ChainKit(ticked, writes ?: EmptyCoroutineContext)
+    val chains = ChainKit(ticked, writes ?: EmptyCoroutineContext, workers)
     private val holding = TestHolding(held.mapTo(linkedSetOf(), ::sessionOf))
     private val interleaved = InterleavedHolding(holding)
 

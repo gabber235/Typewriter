@@ -1,9 +1,11 @@
 package com.typewritermc.presentation
 
+import com.typewritermc.capability.RealmComputationCapabilityRef
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactory
 import com.typewritermc.expression.Handled
 import com.typewritermc.expression.MayBeMissing
+import com.typewritermc.expression.MissingPolicy
 import com.typewritermc.expression.literal
 import com.typewritermc.types.Icon
 import com.typewritermc.types.Resource
@@ -30,6 +32,15 @@ interface PresentationContent {
     )
 
     fun richText(configure: RichTextScope.() -> Unit)
+
+    /**
+     * Shows the text that [computation] makes of [payload] on the realm, such as a preview of what a player will read,
+     * and asks anew when it changes. Nothing is shown while [payload] is missing.
+     */
+    fun <Payload : Any> computedText(
+        computation: RealmComputationCapabilityRef<Payload, StyledText>,
+        payload: Expr<Payload, MissingPolicy>,
+    )
 
     fun markdown(
         value: Expr<String, Handled>,

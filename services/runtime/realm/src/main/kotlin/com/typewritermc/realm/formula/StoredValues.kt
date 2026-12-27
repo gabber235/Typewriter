@@ -1,10 +1,12 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.authoring.MisfitCause
+import com.typewritermc.authoring.Position
 import com.typewritermc.authoring.ValueVisitor
 import com.typewritermc.authoring.ValueWalk
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.payload
+import com.typewritermc.discovery.ReportedKeys
 import com.typewritermc.discovery.runExtension
 import com.typewritermc.formula.FormulaDefinition
 import com.typewritermc.formula.VarComputedDefinition
@@ -14,6 +16,7 @@ import com.typewritermc.formula.values.FormulaValueVisitor
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.VALUE_REFUSED
+import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.completeTypeOf
 import com.typewritermc.types.catalog.contentOwner
@@ -27,28 +30,43 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * Every complete stored value inside [resource] whose Kotlin type refuses it, such as a time range that ends before it
- * starts: one finding with the type's own words, at the innermost refused value. A value that holds a formula or
- * something not filled in yet has no Kotlin value to ask, and neither does the resource itself.
+ * What the Kotlin types say about the values one resource stores. [refused] has one finding for each value its type
+ * refuses, and [onServers] each value it accepts that game servers say something about.
+ */
+internal class StoredValues(
+    val refused: List<ContentFinding>,
+    val onServers: List<ServerValue>,
+) {
+    companion object {
+        val NONE = StoredValues(emptyList(), emptyList())
+    }
+}
+
+/**
+ * Every complete stored value inside [resource], given to its Kotlin type. One that is refused, such as a time range
+ * that ends before it starts, gives a finding with the type's own words, at the innermost refused value. A value that
+ * holds a formula or something not filled in yet has no Kotlin value to ask, and neither does the resource itself.
  */
 context(reads: RealmReads)
-internal fun refusedValues(resource: ResourceId): List<ContentFinding> {
+internal fun storedValues(resource: ResourceId): StoredValues {
     val authored = tracked()
-    val record = authored.record(resource) ?: return emptyList()
+    val record = authored.record(resource) ?: return StoredValues.NONE
     val catalog = authored.viewCatalog.checked
-    val type = catalog.completeTypeOf(resource, record.configuration) ?: return emptyList()
-    val visitor = RefusalVisitor(SourceEvaluationEnvironment(reads))
+    val type = catalog.completeTypeOf(resource, record.configuration) ?: return StoredValues.NONE
+    val visitor = StoredValueVisitor(SourceEvaluationEnvironment(reads), extensions.reported)
     ValueWalk(catalog, visitor).walkPayload(DataValue.RecordWrapper(record.payload), type, ValueLocation.of(resource))
-    return visitor.refused
+    return StoredValues(visitor.refused, visitor.onServers)
 }
 
 /** Stands for a value with no Kotlin value to ask: unfinished, misfitting, computed or refused itself. */
 private data object Unknown
 
-private class RefusalVisitor(
+private class StoredValueVisitor(
     private val environment: EvaluationEnvironment,
+    private val reported: ReportedKeys,
 ) : ValueVisitor<Any?> {
     val refused = mutableListOf<ContentFinding>()
+    val onServers = mutableListOf<ServerValue>()
 
     override fun problem(
         at: ValueLocation,
@@ -103,9 +121,8 @@ private class RefusalVisitor(
     override fun defers(use: TypeUse): Boolean = use is TypeUse.FunctionWrapper
 
     override fun deferred(
-        value: DataValue,
+        position: Position,
         use: TypeUse,
-        at: ValueLocation,
     ): Any = Unknown
 
     /** [value], or Unknown after its Kotlin type refused it. A type a creator made has no Kotlin type. */
@@ -114,10 +131,12 @@ private class RefusalVisitor(
         value: Any,
         at: ValueLocation,
     ): Any {
-        if (actual.named?.definition?.contentOwner() != null) return value
+        val definition = actual.named?.definition
+        if (definition?.contentOwner() != null) return value
         val binding = environment.binding(actual)
         return runExtension({
-            binding.fromValueAny(value, environment)
+            val native = binding.fromValueAny(value, environment)
+            if (definition != null && native != null && reported.concerns(definition)) onServers += ServerValue(definition, native, at)
             value
         }) { failure ->
             refused += ContentFinding(VALUE_REFUSED, failure.message ?: "This value is not allowed here.", at)

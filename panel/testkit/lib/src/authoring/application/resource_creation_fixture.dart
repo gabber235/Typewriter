@@ -48,9 +48,11 @@ final class ResourceCreationFixture {
   }
 
   /// [derivedBookParameters] gives the Book parameters it derives, which no
-  /// creator chooses; links and endpoints then match every Book.
+  /// creator chooses; links and endpoints then match every Book. [events]
+  /// adds Elements about an event, as the engine declares its event entries.
   ResourceCreationFixture({
     bool abstractReport = false,
+    bool events = false,
     Set<String> derivedBookParameters = const {},
   }) : generation = skir.CatalogGeneration(value: "creation:flow") {
     _record("Book", {
@@ -119,7 +121,73 @@ final class ResourceCreationFixture {
       "BookReport",
       sourceBinding: !abstractReport,
     );
+    if (events) _events();
   }
+
+  /// Two events a creator can pick, of which only the block break can be
+  /// cancelled, and two they cannot: one that describes itself to nobody and
+  /// one that needs a type argument of its own. The Value entry takes any
+  /// type.
+  void _events() {
+    _record("Event", {}, open: true, resource: false);
+    _record(
+      "Cancelable",
+      {},
+      open: true,
+      resource: false,
+      parent: "Event",
+      description: "An event that can be stopped.",
+    );
+    _record(
+      "On join",
+      {},
+      resource: false,
+      parent: "Event",
+      description: "A player joins.",
+    );
+    _record(
+      "On block break",
+      {},
+      resource: false,
+      parent: "Cancelable",
+      ancestors: ["Event"],
+      description: "A player breaks a block.",
+    );
+    _record("Save position", {}, resource: false, parent: "Event");
+    _record(
+      "Timer",
+      {},
+      resource: false,
+      parent: "Event",
+      description: "Some time passed.",
+      argument: (name: "S", bound: null),
+    );
+    _record("Element", {"name": _text}, open: true);
+    for (final (name, bound) in [
+      ("Event entry", "Event"),
+      ("Cancelable entry", "Cancelable"),
+      ("Value entry", null),
+    ]) {
+      _record(
+        name,
+        {"name": _text},
+        resource: false,
+        parent: "Element",
+        argument: (name: "T", bound: bound),
+      );
+    }
+  }
+
+  /// The request for the [entry] about [event].
+  ResourceCreationRequest eventRequest(String entry, String event) =>
+      ResourceCreationRequest(
+        type: _id(entry),
+        configuration: _selection(entry).withChosen(
+          0,
+          skir.TypeUse.createNamed(definition: _id(event), arguments: const []),
+        ),
+      );
+
   static final _libraryGeneration = skir.CatalogGeneration(
     value: "creation:library",
   );
@@ -164,12 +232,16 @@ final class ResourceCreationFixture {
     skir.RepresentationTemplate representation, {
     List<skir.EffectiveFieldTemplate> fields = const [],
     String? parent,
+    List<String> ancestors = const [],
+    String description = "",
+    ({String name, String? bound})? argument,
     Set<String> derived = const {},
   }) {
     if (derived.isNotEmpty) _bound.add(name);
+    final id = _id(name);
     _types.add(
       publishedType(
-        _id(name),
+        id,
         representation: representation,
         parameters: [
           for (final (index, parameter) in derived.indexed)
@@ -179,12 +251,23 @@ final class ResourceCreationFixture {
               bounds: const [],
               derived: true,
             ),
+          if (argument case (:final name, :final bound))
+            skir.TypeParameter(
+              key: skir.ParameterKey(owner: id, index: derived.length),
+              name: name,
+              bounds: [if (bound != null) _named(bound)],
+              derived: false,
+            ),
         ],
         parents: [if (parent != null) _template(parent)],
+        ancestors: [
+          if (parent != null) _template(parent),
+          ...ancestors.map(_template),
+        ],
         fields: fields,
         display: skir.TypeDisplay(
           name: name,
-          description: "",
+          description: description,
           icon: skir.Icon.wrapIconify(""),
           color: skir.Color(argb: 0xff607d8b.toSigned(32)),
         ),
@@ -201,6 +284,9 @@ final class ResourceCreationFixture {
     bool open = false,
     bool resource = true,
     String? parent,
+    List<String> ancestors = const [],
+    String description = "",
+    ({String name, String? bound})? argument,
     Set<String> derived = const {},
   }) {
     _publish(
@@ -227,6 +313,9 @@ final class ResourceCreationFixture {
           ),
       ],
       parent: parent,
+      ancestors: ancestors,
+      description: description,
+      argument: argument,
       derived: derived,
     );
     if (resource) _resources.add(name);

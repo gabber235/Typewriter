@@ -3,9 +3,12 @@ package com.typewritermc.realm.storage
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.ledger
+import com.typewritermc.identity.Engine
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Due
+import com.typewritermc.stored.EvaluatedWrite
 import com.typewritermc.stored.Place
+import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.toSkir
@@ -18,13 +21,17 @@ import java.util.logging.Logger
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 
-/** A typed transaction sees only this attempt's observations. Validation still happens in the repository. */
+/**
+ * A typed transaction sees only this attempt's observations. Validation still happens in the repository. Only [reporter],
+ * the engine proven to have sent [call], may change what is reported for it.
+ */
 internal fun StoredView.execute(
     codec: StoredCodec,
     call: DataValue,
     run: WriteRun,
     execution: ExecutionValues? = null,
     occurrence: Boolean = false,
+    reporter: Engine? = null,
 ) {
     val evaluation =
         codec.ledger(execution, run) { place ->
@@ -32,6 +39,7 @@ internal fun StoredView.execute(
         }
     val result = answered { codec.evaluate(call, evaluation) } ?: return
     result.refusal?.let { require(false, it.message) }
+    requireReporter(result, reporter)
     val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, result.changes) }
     result.changes.forEach { (place, value) ->
         val payload = value?.let { DataValue.serializer.toJson(codec.encodeRow(execution, place, it)) }
@@ -43,6 +51,18 @@ internal fun StoredView.execute(
     }
     subscribed?.bind()
 }
+
+private fun StoredView.requireReporter(
+    result: EvaluatedWrite,
+    reporter: Engine?,
+) {
+    for ((place, value) in result.changes) {
+        val report = value as? ServerReport ?: result.expected[place] as? ServerReport ?: continue
+        require(report.engine == reporter, FOREIGN_REPORT)
+    }
+}
+
+internal const val FOREIGN_REPORT = "Only the server itself can report what it has"
 
 /** The realm ends a [value] with a time when that time passes. Without a value, nothing at [place] waits any longer. */
 private fun StoredView.armDue(

@@ -3,6 +3,7 @@
 library;
 
 export "appbar_item.dart";
+export "command_keys_editor.dart";
 export "custom_appbar.dart";
 export "custom_appbar_layout.dart";
 export "keyboard_shortcuts.dart";

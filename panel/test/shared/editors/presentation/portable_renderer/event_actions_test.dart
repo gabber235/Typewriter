@@ -46,6 +46,7 @@ void main() {
       icon: null,
       appearance: null,
       action: sayHello(),
+      secondary: const [],
     ),
   );
 
@@ -276,4 +277,103 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  final place = valueAt("resource:1", ["title"]);
+
+  /// Asks a server for the title.
+  skir.EditorAction askName() => skir.EditorAction.createEmit(
+    event: event,
+    fields: [
+      skir.EmitFieldValue(
+        name: "into",
+        value: skir.ExpressionNode.wrapLiteral(
+          place.toBoundPath(skir.TypeUse.wrapScalar(skir.ScalarKind.text)),
+        ),
+      ),
+    ],
+  );
+
+  Future<(PanelDriver, List<skir.ValueLocation>, List<skir.DataValue>)> asking(
+    WidgetTester tester, {
+    bool readOnly = false,
+  }) async {
+    final filled = <skir.ValueLocation>[];
+    final sent = <skir.DataValue>[];
+    final node = presentationNode(
+      "ask",
+      skir.PresentationElement.createButton(
+        label: textLiteral("Use name"),
+        icon: null,
+        appearance: null,
+        action: askName(),
+        secondary: [
+          skir.SecondaryAction(
+            actionId: "say",
+            icon: textLiteral("material-symbols:chat"),
+            label: textLiteral("Say hello"),
+            action: sayHello(),
+          ),
+        ],
+      ),
+    );
+    final host = BoundPresentationHost(
+      catalog: CheckedEditorCatalog(compiledSdkControlCatalog),
+      root: () => node,
+      bindings: const [],
+      material: material(node),
+      readOnly: readOnly,
+      budget: skir.EvaluationBudget(maxSteps: 100, maxCollectionItems: 100),
+      capabilities: PortablePresentationCapabilities(
+        emitEvent: (event) async {
+          sent.add(event);
+          return const PortablePresentationWriteResult.applied();
+        },
+        fillField: (event, into) async {
+          filled.add(into);
+          return const PortablePresentationWriteResult.applied();
+        },
+        watchEvent: (_) => Stream.value(const ActionAvailability.available()),
+      ),
+    );
+    addTearDown(host.dispose);
+    final panel = await tester.showComponent(
+      Scaffold(
+        body: PortablePresentationRenderer(
+          host: host,
+          hostContext: HostContext(targetProtagonist: steve),
+        ),
+      ),
+    );
+    await panel.settle();
+    return (panel, filled, sent);
+  }
+
+  testWidgets("an event that names a field fills it, and the action beside it "
+      "runs on its own", (tester) async {
+    final (panel, filled, sent) = await asking(tester);
+
+    await panel.activateWithKeyboard(find.text("Use name"));
+    await panel.settle();
+    expect(filled, [place]);
+    expect(sent, isEmpty);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+    expect(filled, [place]);
+    expect(sent, hasLength(1));
+  });
+
+  testWidgets("a read only editor sends events but fills no field", (
+    tester,
+  ) async {
+    final (panel, filled, sent) = await asking(tester, readOnly: true);
+
+    expect(find.byTooltip("This field cannot be changed here"), findsOneWidget);
+    await tester.tap(find.text("Use name"), warnIfMissed: false);
+    await tester.tap(find.byTooltip("Say hello"));
+    await panel.settle();
+    expect(filled, isEmpty);
+    expect(sent, hasLength(1));
+  });
 }

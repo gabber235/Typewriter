@@ -87,6 +87,20 @@ tasks.register("installGameExtensions") {
     doLast { publishInto(manualArtifactTarget.get(), gameExtensionFiles.map { it.get().asFile }) }
 }
 
+// The test only extension of `cargo xtask e2e oldest-paper`, whose module is in the build only when that suite asks for it.
+if (findProject(":oldest-paper") != null) {
+    tasks.register("installOldestPaperExtension") {
+        val extensionJar = project(":oldest-paper").tasks.named<Jar>("jar")
+        val extensionFile = extensionJar.flatMap(Jar::getArchiveFile)
+
+        group = "typewriter"
+        description = "Publishes the test only extension of the oldest Paper's stack into an artifact inbox."
+        dependsOn(extensionJar)
+        inputs.files(extensionFile)
+        doLast { publishInto(manualArtifactTarget.get(), listOf(extensionFile.get().asFile)) }
+    }
+}
+
 /** Copies each of [sources] into [target], each replacing its earlier copy at once, so a reader never sees half a JAR. */
 fun publishInto(
     target: File,

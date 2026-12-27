@@ -1,7 +1,9 @@
 package com.typewritermc.engine.panel
 
+import com.typewritermc.authoring.boundPaths
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
+import com.typewritermc.engine.authoring.FieldEdits
 import com.typewritermc.engine.delivery.EngineActivation
 import com.typewritermc.engine.delivery.EngineDelivery
 import com.typewritermc.engine.delivery.Joined
@@ -17,11 +19,13 @@ import com.typewritermc.engine.delivery.toWire
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.held
 import com.typewritermc.events.ActionRequest
+import com.typewritermc.events.Delivered
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Origin
 import com.typewritermc.events.SendResult
 import com.typewritermc.events.SendTo
+import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -37,14 +41,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
+import skirout.editor.v1.authoring.FieldEditAsk
 import skirout.editor.v1.event.DestinationOutcome
 import skirout.editor.v1.event.EmitEventRequest
 import skirout.editor.v1.event.EmitEventResponse
 import skirout.editor.v1.event.EmitRefusal
 import skirout.editor.v1.event.EventAvailability
 import skirout.editor.v1.event.EventTarget
+import skirout.editor.v1.event.FieldEditOutcome
 import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
+import java.time.Instant
 import java.util.logging.Level
 import java.util.logging.Logger
 import kotlin.time.Duration.Companion.seconds
@@ -63,6 +70,12 @@ import skirout.kernel.v1.session_id.SessionId as WireSessionId
  * A tab may also ask whether a click would be sent and run now. That passes the same checks and sends nothing, and no
  * click relies on the answer.
  *
+ * An edit is a click whose event names one saved field. The engine that runs the event only gives the value: this
+ * gateway checks that the user may still ask and saves it for them against what they saw. No engine ever gets a right to
+ * write. What this run remembers ends with it, so an edit made for an earlier run is refused as any click is: that run may
+ * have asked a server already. The realm can tell whether a value was saved, never whether a server was asked. So once a
+ * request may have arrived, the panel never binds its ask to another run, and only the user can ask anew.
+ *
  * Built once by the panel engine's wiring: each parameter is one collaborator.
  */
 @Suppress("LongParameterList")
@@ -72,6 +85,7 @@ class EventGateway(
     private val delivery: EngineDelivery,
     private val messaging: StateFlow<HostedMessagingSession?>,
     private val realm: String,
+    private val edits: FieldEdits,
     private val clock: Clock = Clock.systemUTC(),
     limits: OccurrenceLimits = EngineDelivery.INBOX,
 ) : RuntimeRegistrar {
@@ -102,14 +116,15 @@ class EventGateway(
     ): EmitEventResponse =
         when (request) {
             EmitEventRequest.OPEN -> EmitEventResponse.createOpened(gateway = activation.id, now = clock.instant())
-            is EmitEventRequest.EmitWrapper -> emit(user, request.value, turn)
+            is EmitEventRequest.EmitWrapper -> act(user, request.value.toClick(), turn)
+            is EmitEventRequest.EditWrapper -> act(user, request.value.toClick(), turn)
             is EmitEventRequest.CheckWrapper -> EmitEventResponse.CheckedWrapper(check(user, request.value, turn))
             else -> error("Unknown request to the event gateway")
         }
 
-    private suspend fun emit(
+    private suspend fun act(
         user: String,
-        click: EmitEventRequest.Emit,
+        click: Click,
         turn: Lanes.Turn,
     ): EmitEventResponse {
         turn.await()
@@ -162,18 +177,12 @@ class EventGateway(
     /** Sends [click] unless it was sent before or may not be. Only a click that is sent is remembered. */
     private suspend fun take(
         user: String,
-        click: EmitEventRequest.Emit,
+        click: Click,
     ): Taken {
         if (click.gateway != activation.id) return Taken.Refused(EmitRefusal.GATEWAY_CHANGED)
         val id = user to click.occurrence
-        val fingerprint =
-            fingerprintOf(
-                EmitEventRequest.Emit.serializer
-                    .toBytes(click)
-                    .toByteArray(),
-            )
         // Before the checks, as a retry must find its result also when the click would no longer be allowed.
-        clicks.find(id, fingerprint)?.let { return it.taken() }
+        clicks.find(id, click.fingerprint)?.let { return it.taken() }
         if (!click.occurrence.isDeliveryId()) {
             return Taken.Refused(failed("invalid_request", "The request has no valid id."))
         }
@@ -182,9 +191,21 @@ class EventGateway(
                 is Checked.Allowed -> checked.action
                 is Checked.Refused -> return Taken.Refused(checked.refusal)
             }
-        val joined = clicks.join(id, fingerprint, click.deadline)
+        fieldRefusal(click, action)?.let { return it }
+        val joined = clicks.join(id, click.fingerprint, click.deadline)
         if (joined is Joined.First) send(action, click, joined.occurrence)
         return joined.taken()
+    }
+
+    private fun fieldRefusal(
+        click: Click,
+        action: Action,
+    ): Taken.Refused? {
+        val fields = click.event.boundPaths().size
+        if (click.ask == null && fields > 0) return Taken.Refused(NEEDS_EDIT)
+        if (click.ask != null && fields != 1) return Taken.Refused(ONE_FIELD)
+        if (click.ask != null && action.to == SendTo.Every) return Taken.Refused(ONE_SERVER)
+        return null
     }
 
     /** What every click and every question about one must pass here. */
@@ -213,29 +234,69 @@ class EventGateway(
         return Checked.Allowed(Action(event, subject, to, origin))
     }
 
-    private fun failed(
-        code: String,
-        message: String,
-    ): EmitRefusal = EmitRefusal.FailedWrapper(EventReason(code, message).toWire())
-
     /** Sends [action] and gives [occurrence] its result, whatever happens here: a retry waits for it. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     private fun send(
         action: Action,
-        click: EmitEventRequest.Emit,
+        click: Click,
         occurrence: Occurrence<EmitEventResponse>,
     ) {
-        var sent: Deferred<SendResult>? = null
+        var following = false
         try {
-            sent =
+            val sent =
                 delivery.send(action.event, action.subject, action.to, action.origin, click.publication, click.deadline, action = true)
+            if (click.ask == null) {
+                sent.answers(occurrence) { it.toWire() }
+            } else {
+                edits.start(action.subject) { fill(action, click.ask, sent.await()) }.answers(occurrence) { it }
+            }
+            following = true
         } finally {
-            if (sent == null) occurrence.result.complete(INTERNAL_ERROR)
+            if (!following) occurrence.result.complete(INTERNAL_ERROR)
             occurrence.admitted.complete(Unit)
         }
-        sent.invokeOnCompletion { failure ->
-            occurrence.result.complete(if (failure == null) sent.getCompleted().toWire() else INTERNAL_ERROR)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <Sent> Deferred<Sent>.answers(
+        occurrence: Occurrence<EmitEventResponse>,
+        response: (Sent) -> EmitEventResponse,
+    ) = invokeOnCompletion { failure ->
+        occurrence.result.complete(if (failure == null) response(getCompleted()) else INTERNAL_ERROR)
+    }
+
+    /** Saves what the one engine in [result] gave, if it gave a value. Nothing was saved before this. */
+    private suspend fun fill(
+        action: Action,
+        ask: FieldEditAsk,
+        result: SendResult,
+    ): EmitEventResponse {
+        if (result !is SendResult.Answered) return result.toWire()
+        val (from, delivered) = result.outcomes.entries.single()
+        val outcome =
+            when (delivered) {
+                is Delivered.Filled -> save(action, ask, from.engine, delivered)
+                is Delivered.Unavailable -> FieldEditOutcome.UnavailableWrapper(delivered.reason.toWire())
+                is Delivered.Denied -> FieldEditOutcome.DeniedWrapper(delivered.reason.toWire())
+                is Delivered.Failed -> FieldEditOutcome.FailedWrapper(delivered.reason.toWire())
+                Delivered.Done, Delivered.NotHandled -> unfilled("no_value", "Nothing on the server gave a value for the field.")
+                Delivered.Unknown -> unfilled("no_answer", "The server stopped answering. Nothing was saved.")
+            }
+        return EmitEventResponse.EditedWrapper(outcome)
+    }
+
+    /** The value took its time, so the user must still be there and still be allowed to ask for it. */
+    private suspend fun save(
+        action: Action,
+        ask: FieldEditAsk,
+        engine: EngineId,
+        filled: Delivered.Filled,
+    ): FieldEditOutcome {
+        if (action.origin.session !in holding.held ||
+            !delivery.permits(action.event, ActionRequest(action.origin, action.subject))
+        ) {
+            return FieldEditOutcome.DeniedWrapper(EventReason("not_permitted", "The user may not send the event any more.").toWire())
         }
+        return edits.save(action.origin.principal.id, ask, engine, filled)
     }
 
     private fun exposedEvent(value: DataValue): Event? =
@@ -247,6 +308,32 @@ class EventGateway(
             log.log(Level.FINE, "A panel sent an event this engine cannot read.", failure)
             null
         }
+
+    /** One request to act. With an [ask] it is an edit of the field its event names. */
+    private class Click(
+        val gateway: String,
+        val occurrence: String,
+        val tab: WireSessionId,
+        val event: DataValue,
+        val target: EventTarget,
+        val publication: String?,
+        val deadline: Instant,
+        val ask: FieldEditAsk?,
+        /** Of the whole request, so an id stands for one click only. */
+        val fingerprint: String,
+    )
+
+    private fun EmitEventRequest.Emit.toClick(): Click {
+        val bytes = EmitEventRequest.Emit.serializer.toBytes(this)
+        val sent = fingerprintOf(bytes.toByteArray())
+        return Click(gateway, occurrence, tab, event, target, publication, deadline, ask = null, fingerprint = sent)
+    }
+
+    private fun EmitEventRequest.Edit.toClick(): Click {
+        val bytes = EmitEventRequest.Edit.serializer.toBytes(this)
+        val sent = fingerprintOf(bytes.toByteArray())
+        return Click(gateway, ask.key, tab, ask.event, target, publication, deadline, ask, fingerprint = sent)
+    }
 
     /** An event a user may send, and whom it is for. */
     private data class Action(
@@ -292,12 +379,25 @@ class EventGateway(
         /** Leaves most of the room of [PARALLELISM] to clicks. */
         const val CHECKS = 64
         val INTERNAL_ERROR = EmitEventResponse.createInternalError()
+        val ONE_FIELD = failed("invalid_request", "An edit needs an event that names one field.")
+        val NEEDS_EDIT = failed("invalid_request", "An event that names a field is sent as an edit.")
+        val ONE_SERVER = failed("invalid_request", "One server gives the value of an edit.")
 
         /** Below the panel's request timeout, so a slow event answers running rather than nothing. */
         val ANSWER_WITHIN = 5.seconds
         val log: Logger = Logger.getLogger(EventGateway::class.java.name)
     }
 }
+
+private fun failed(
+    code: String,
+    message: String,
+): EmitRefusal = EmitRefusal.FailedWrapper(EventReason(code, message).toWire())
+
+private fun unfilled(
+    code: String,
+    message: String,
+): FieldEditOutcome = FieldEditOutcome.FailedWrapper(EventReason(code, message).toWire())
 
 private fun refused(refusal: EmitRefusal) = EmitEventResponse.RefusedErrorWrapper(refusal)
 

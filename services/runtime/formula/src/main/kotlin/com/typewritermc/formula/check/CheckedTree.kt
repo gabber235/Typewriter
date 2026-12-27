@@ -63,7 +63,8 @@ data class FieldRead(
 
 /**
  * A call of a formula function. [arguments] holds one entry per slot of the signature, context first; null is a
- * defaulted parameter the call left out. With [safe], a null first context argument gives null without the call.
+ * defaulted parameter the call left out. With [safe], a null first context argument gives null without the call. An
+ * [implicit] call is one nobody wrote: it makes a part of a string template of what is written at its span.
  */
 data class FunctionCall(
     val function: FormulaFunction,
@@ -72,6 +73,7 @@ data class FunctionCall(
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
+    val implicit: Boolean = false,
 ) : CheckedExpression {
     override val parts: List<CheckedExpression> get() = arguments.filterNotNull()
 }
@@ -311,10 +313,14 @@ data class MapOf(
     override val parts: List<CheckedExpression> get() = entries.flatMap { (key, value) -> listOf(key, value) }
 }
 
-/** A part that did not check; its problem is in the formula's problems. */
+/**
+ * A part that did not check; its problem is in the formula's problems. What did check inside it is in [checked] and not
+ * in [parts], since nothing may run it or follow what it reads.
+ */
 data class Invalid(
     override val type: TypeUse,
     override val span: TextSpan,
+    val checked: List<CheckedExpression> = emptyList(),
 ) : CheckedExpression {
     override val parts: List<CheckedExpression> get() = emptyList()
 }

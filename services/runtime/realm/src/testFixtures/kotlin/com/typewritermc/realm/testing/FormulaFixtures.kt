@@ -272,6 +272,7 @@ suspend fun RealmFixture.publishToEngine(): EnginePublication =
                 view.catalog.extensions.functions,
                 view.catalog.formulaTypeNames,
                 view.catalog.formulaExtensions,
+                literals = view.catalog.extensions.literals,
             )
         EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports, execution)
     }

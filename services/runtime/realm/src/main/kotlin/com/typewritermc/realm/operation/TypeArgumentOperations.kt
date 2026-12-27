@@ -2,6 +2,7 @@ package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.Opened
 import com.typewritermc.authoring.Position
+import com.typewritermc.authoring.computedParts
 import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.conflicts
 import com.typewritermc.authoring.edit.factKey
@@ -30,6 +31,8 @@ import com.typewritermc.types.endpoint
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
 import com.typewritermc.types.items
+import com.typewritermc.types.named
+import com.typewritermc.types.payload
 import com.typewritermc.types.requireValid
 import com.typewritermc.types.rows
 import com.typewritermc.types.toResourceId
@@ -132,7 +135,10 @@ internal class DefaultTypeArgumentOperations(
                 cleared += location
                 inspected += InputIdentity.Value(location)
             } else {
-                valueRepairs.collect(Position(oldField.type, value, location, depth = 1), newField.type)
+                valueRepairs.collect(
+                    Position(oldField.type, value, location, depth = 1),
+                    Position(newField.type, value, location, depth = 1),
+                )
             }
         }
         (next.value as? ResourceType.Partial)?.schema?.dependentFields.orEmpty().forEach { field ->
@@ -276,15 +282,17 @@ private class TypeChangeRepairs(
     private val inspected: MutableSet<InputIdentity>,
 ) {
     /**
-     * Collects how the value at [position], authored under its old declared type, becomes readable as [next]: a retag
-     * where its definition stays and its shape matches, else a repair that clears it. The old position is opened, and
-     * each position below a retagged value is judged against the type [next]'s shape declares there. Every input the
-     * decision read is added to [inspected].
+     * Collects how the value at [position], authored under its old declared type, becomes readable where [becomes]
+     * declares its new one: a retag where its definition stays and its shape matches, else a repair that clears it. The
+     * old position is opened, and each position below a retagged value is judged against the position the new shape gives
+     * it, so a formula inside a plain Var takes the new context with it. A value that stays readable keeps its type, and
+     * is gone into only for such formulas. Every input the decision read is added to [inspected].
      */
     fun collect(
         position: Position,
-        next: TypeUse,
+        becomes: Position,
     ) {
+        val next = becomes.declared
         val at = position.at
         val value = position.value
         inspected += InputIdentity.Value(at)
@@ -295,10 +303,12 @@ private class TypeChangeRepairs(
         }
 
         val actual = position.actual.nonNullable()
-        if (catalog.isReadableAs(actual, next)) return
+        val fits = catalog.isReadableAs(actual, next)
+        if (fits && !readsOtherContext(position, becomes)) return
 
         val actualNamed = (value as? DataValue.NamedWrapper)?.let { actual as? TypeUse.NamedWrapper }
-        val expectedNamed = (next.nonNullable() as? TypeUse.NamedWrapper)?.let { catalog.heldCase(it, actualNamed) ?: it }
+        val expectedNamed =
+            if (fits) actualNamed else (next.nonNullable() as? TypeUse.NamedWrapper)?.let { catalog.heldCase(it, actualNamed) ?: it }
         if (actualNamed == null || expectedNamed == null || actualNamed.value.definition != expectedNamed.value.definition) {
             repairs += at
             return
@@ -312,7 +322,13 @@ private class TypeChangeRepairs(
             repairs += at
             return
         }
-        retags += EditIntent.createRetag(at = at, type = expectedNamed.value)
+        if (!fits) retags += EditIntent.createRetag(at = at, type = expectedNamed.value)
+        val retagged = becomes.copy(value = DataValue.named(expectedNamed.value, (value as DataValue.NamedWrapper).payload))
+
+        fun below(
+            child: Position,
+            type: TypeUse,
+        ) = collect(child, retagged.below(type, child.value, child.at))
         when {
             opened is Opened.Record && newShape is ResolvedRepresentation.RecordWrapper -> {
                 val oldFields = opened.fields.associateBy { it.key }
@@ -322,7 +338,7 @@ private class TypeChangeRepairs(
                         repairs += at.field(field.key)
                         inspected += InputIdentity.Value(at.field(field.key))
                     } else {
-                        collect(opened.field(previous), field.type)
+                        below(opened.field(previous), field.type)
                     }
                 }
             }
@@ -330,15 +346,15 @@ private class TypeChangeRepairs(
             opened is Opened.Items && newShape is ResolvedRepresentation.SequenceWrapper -> {
                 inspected += InputIdentity.Membership(at)
                 if (opened.stored == CollectionKind.LIST) inspected += InputIdentity.Order(at)
-                opened.items.forEach { item -> collect(opened.item(item), newShape.value.item) }
+                opened.items.forEach { item -> below(opened.item(item), newShape.value.item) }
             }
 
             opened is Opened.Mapping && newShape is ResolvedRepresentation.MappingWrapper -> {
                 inspected += InputIdentity.Membership(at)
                 inspected += InputIdentity.Order(at)
                 opened.rows.forEach { row ->
-                    collect(opened.key(row), newShape.value.key)
-                    collect(opened.value(row), newShape.value.value)
+                    below(opened.key(row), newShape.value.key)
+                    below(opened.value(row), newShape.value.value)
                 }
             }
 
@@ -347,6 +363,12 @@ private class TypeChangeRepairs(
             }
         }
     }
+
+    /** Whether formulas inside the value at [position] read another context where [becomes] stands, which their own types name. */
+    private fun readsOtherContext(
+        position: Position,
+        becomes: Position,
+    ): Boolean = position.enclosing != becomes.enclosing && !position.computed && catalog.computedParts(position).isNotEmpty()
 }
 
 private fun TypeUse.nonNullable(): TypeUse = if (this is TypeUse.NullableWrapper) value.value else this

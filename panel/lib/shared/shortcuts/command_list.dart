@@ -45,6 +45,24 @@ abstract final class GeneralCommands {
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyP, shift: true)]),
     repeats: false,
   );
+  static const undo = ModeCommand(
+    mode: CommandMode.normal,
+    id: "realm_undo",
+    label: "Undo",
+    description: "Take back your last saved change in this realm.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyZ, primary: true)]),
+    repeats: false,
+  );
+  static const redo = ModeCommand(
+    mode: CommandMode.normal,
+    id: "realm_redo",
+    label: "Redo",
+    description: "Apply the change you just took back.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.keyZ, primary: true, shift: true),
+    ]),
+    repeats: false,
+  );
   static const choosePlayer = ModeCommand(
     mode: CommandMode.normal,
     id: "choose_player",
@@ -67,6 +85,8 @@ abstract final class GeneralCommands {
     search,
     showShortcuts,
     realmInbox,
+    undo,
+    redo,
     choosePlayer,
     followPlayer,
   ]);
@@ -107,12 +127,15 @@ abstract final class ItemCommands {
     description:
         "Delete, remove or decline the item. "
         "Hold Shift to skip the question.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.delete, optionalShift: true),
-      KeyChord(LogicalKeyboardKey.backspace, optionalShift: true),
-      KeyChord(LogicalKeyboardKey.keyD, optionalShift: true),
-      KeyChord(LogicalKeyboardKey.keyX, optionalShift: true),
-    ]),
+    keys: EditableKeys(
+      [
+        KeyChord(LogicalKeyboardKey.delete),
+        KeyChord(LogicalKeyboardKey.backspace),
+        KeyChord(LogicalKeyboardKey.keyD),
+        KeyChord(LogicalKeyboardKey.keyX),
+      ],
+      alsoWith: {HeldKey.shift},
+    ),
   );
   static const unlink = ItemCommand(
     id: "unlink",
@@ -145,7 +168,7 @@ abstract final class ItemCommands {
     id: "add_to_selection",
     label: "Add to selection",
     description: "Select this item too and keep the others selected.",
-    place: CommandPlace.page,
+    place: CommandPlace.board,
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.enter, shift: true),
       KeyChord(LogicalKeyboardKey.space, shift: true),
@@ -225,40 +248,30 @@ abstract final class BoardCommands {
     id: "zoom_in",
     label: "Zoom in",
     description: "Look closer.",
-    keys: EditableKeys([
-      KeyChord(
-        LogicalKeyboardKey.equal,
-        optionalShift: true,
-        optionalPrimary: true,
-      ),
-      KeyChord(
-        LogicalKeyboardKey.add,
-        optionalShift: true,
-        optionalPrimary: true,
-      ),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.equal), KeyChord(LogicalKeyboardKey.add)],
+      alsoWith: {HeldKey.shift, HeldKey.primary},
+    ),
     reach: CommandReach.page,
   );
   static const zoomOut = ItemCommand(
     id: "zoom_out",
     label: "Zoom out",
     description: "See more at once.",
-    keys: EditableKeys([
-      KeyChord(
-        LogicalKeyboardKey.minus,
-        optionalShift: true,
-        optionalPrimary: true,
-      ),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.minus)],
+      alsoWith: {HeldKey.shift, HeldKey.primary},
+    ),
     reach: CommandReach.page,
   );
   static const zoomReset = ItemCommand(
     id: "zoom_reset",
     label: "Reset zoom",
     description: "Go back to the normal size and center the view.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.digit0, optionalPrimary: true),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.digit0)],
+      alsoWith: {HeldKey.primary},
+    ),
     reach: CommandReach.page,
   );
 
@@ -413,14 +426,31 @@ abstract final class NavigationCommands {
 
 /// Commands for side panels, lists, search and fields.
 abstract final class FieldCommands {
+  static const suggestFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_completion_ask",
+    label: "Suggest",
+    description: "Show what the formula can use at the caret.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.space, control: true)]),
+    repeats: false,
+  );
+  static const explainFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_explain",
+    label: "Explain",
+    description: "Explain the part of the formula at the caret.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, control: true)]),
+    repeats: false,
+  );
   static const moveEdgeLeft = ItemCommand(
     place: CommandPlace.sidePanel,
     id: "move_edge_left",
     label: "Move edge left",
     description: "Move the edge of the side panel you are in to the left.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.comma, optionalShift: true),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.comma)],
+      alsoWith: {HeldKey.shift},
+    ),
     reach: CommandReach.page,
   );
   static const moveEdgeRight = ItemCommand(
@@ -428,9 +458,10 @@ abstract final class FieldCommands {
     id: "move_edge_right",
     label: "Move edge right",
     description: "Move the edge of the side panel you are in to the right.",
-    keys: EditableKeys([
-      KeyChord(LogicalKeyboardKey.period, optionalShift: true),
-    ]),
+    keys: EditableKeys(
+      [KeyChord(LogicalKeyboardKey.period)],
+      alsoWith: {HeldKey.shift},
+    ),
     reach: CommandReach.page,
   );
   static const normalSize = ItemCommand(
@@ -590,6 +621,8 @@ abstract final class FieldCommands {
   );
 
   static const group = CommandGroup("Side panels, search and fields", [
+    suggestFormula,
+    explainFormula,
     moveEdgeLeft,
     moveEdgeRight,
     normalSize,

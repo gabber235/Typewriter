@@ -90,7 +90,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         "The invoked presentation is unavailable",
       );
     }
-    if (nested.activePresentations.contains(invocation.presentationId)) {
+    if (nested.isPresentedBy(invocation.presentationId)) {
       return const EditorSelection.failed(
         "The invoked presentation is recursive",
       );
@@ -204,16 +204,11 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     final checked = controlScope.catalog;
     if (selection != null && checked != null) {
       final material = element.presentationId == null
-          ? switch (checked.selectPresentation(
-              selection,
-              skir.PresentationRole.inspector,
-            )) {
-              SelectedEditorPresentation(:final material) => material,
-              _ => null,
-            }
+          ? _openTypeMaterial(element.control.binding, controlScope, nested) ??
+                _inspectorMaterial(checked, selection)
           : checked.presentationMaterial(element.presentationId!, selection);
       if (material != null) {
-        if (controlScope.activePresentations.contains(material.provider)) {
+        if (nested.isPresentedBy(material.provider)) {
           if (element.presentationId != null) {
             return const EditorSelection.failed(
               "Presentation delegation is recursive",
@@ -255,6 +250,41 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       fieldAssociation: association,
     );
   }
+
+  /// The presentation of the type with kinds declared at [reference], for a
+  /// value of any of them. It comes before that of the kind itself, because it
+  /// is what offers the other kinds and what works for all of them. It hands
+  /// the value on to its kind, so within it the kind's own presentation is
+  /// next.
+  /// [nested] has the value at [reference] as its configured value.
+  skir.PresentationMaterial? _openTypeMaterial(
+    skir.BindingRef reference,
+    PortablePresentationScope scope,
+    PortablePresentationScope nested,
+  ) {
+    final catalog = scope.catalog;
+    final declared = scope.expectedType(reference).withoutNullableWrappers;
+    if (catalog == null || declared is! skir.TypeUse_namedWrapper) return null;
+    if (!catalog.hasKinds(declared.value.definition)) return null;
+    final material = _inspectorMaterial(
+      catalog,
+      selectionOfUse(declared.value),
+    );
+    return material == null || nested.isPresentedBy(material.provider)
+        ? null
+        : material;
+  }
+
+  skir.PresentationMaterial? _inspectorMaterial(
+    CheckedEditorCatalog catalog,
+    skir.TypeSelection selection,
+  ) => switch (catalog.selectPresentation(
+    selection,
+    skir.PresentationRole.inspector,
+  )) {
+    SelectedEditorPresentation(:final material) => material,
+    _ => null,
+  };
 
   Widget _renderDefaultPresentation(
     skir.DefaultPresentationElement element,

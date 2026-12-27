@@ -2,10 +2,10 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Reads one collection of the Realm in ranges, over the saved state with the
+/// Reads rows the Realm finds in ranges, over the saved state with the
 /// unsaved edits of [editing].
 ///
-/// The Realm decides which resources belong and their order. One read is out
+/// The Realm decides which rows belong and their order. One read is out
 /// at a time: an edit made meanwhile lets the running read finish, drops its
 /// answer and reads again. The rows of the earlier state stay until the new ones
 /// are complete, so rows of two states never mix and none goes away only because
@@ -18,11 +18,11 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// The first range is read for every search, and any other when a list comes near
 /// it. Ranges far from what the list shows are dropped, and read again when it
 /// comes back.
-base class RealmCollectionReader extends ChangeNotifier {
-  RealmCollectionReader({
+abstract base class RealmRowReader<R> extends ChangeNotifier {
+  RealmRowReader({
     required this.editing,
     required this.read,
-    required this._source,
+    required this._idOf,
   }) {
     editing.addListener(_workingChanged);
   }
@@ -35,7 +35,9 @@ base class RealmCollectionReader extends ChangeNotifier {
     skir.ReadCollectionRequest request,
   )
   read;
-  skir.CollectionReadSource _source;
+
+  /// The ID a list knows a row by.
+  final String Function(R row) _idOf;
 
   /// The text to search for; null when nobody waits for an answer.
   String? _text;
@@ -52,24 +54,28 @@ base class RealmCollectionReader extends ChangeNotifier {
 
   /// What a list last showed of the found rows; null until it showed any.
   SearchDemand? _shownTo;
-  _FoundRows? _found;
+  _FoundRows<R>? _found;
   String? _failure;
   var _lostAccess = false;
   OperationWorkspaceCapture? _capture;
   AuthoringDocument? _confirmed;
 
-  /// The rows held of the result, each with its resource ID as row ID.
-  SearchRanges<skir.ResourceId> get ranges =>
-      (_found?.live ?? _nothingRead).shown;
+  late final _nothingRead = LiveSearchRanges<R>(
+    SearchRanges(size: rangeSize, gapId: "realm.collection.gap", idOf: _idOf),
+    namesAtOnce: rangeSize,
+  );
 
-  /// The resources of the held rows in the Realm's order.
-  List<skir.ResourceId> get found {
-    final resources = <skir.ResourceId>[];
-    ranges.nodes((resource) {
-      resources.add(resource);
+  /// The rows held of the result.
+  SearchRanges<R> get ranges => (_found?.live ?? _nothingRead).shown;
+
+  /// The held rows in the Realm's order.
+  List<R> get found {
+    final rows = <R>[];
+    ranges.nodes((row) {
+      rows.add(row);
       return null;
     });
-    return resources;
+    return rows;
   }
 
   /// Whether the held rows are in an earlier order than the Realm gives now.
@@ -83,16 +89,24 @@ base class RealmCollectionReader extends ChangeNotifier {
   /// rows.
   bool get lostAccess => _lostAccess;
 
-  void search(String text) => searchIn(_source, text);
-
-  /// Searches [source] for [text], and keeps reading it until the next search.
-  @protected
-  void searchIn(skir.CollectionReadSource source, String text) {
+  /// Finds the rows that match [text], and keeps reading them until the next
+  /// search; an empty text finds all of them.
+  void search(String text) {
     cancel();
-    _source = source;
     _text = text;
     unawaited(_read());
   }
+
+  /// Asks the Realm for at most [limit] rows from position [from] on that match
+  /// [text] in the state [capture] sees, or only those [among] its rows. Null
+  /// when the Realm refused that state as old.
+  Future<_ReadRows<R>?> _ask(
+    OperationWorkspaceCapture capture,
+    String text, {
+    required int from,
+    required int limit,
+    Iterable<R>? among,
+  });
 
   void cancel() {
     _turn++;
@@ -165,6 +179,7 @@ base class RealmCollectionReader extends ChangeNotifier {
     _failure = null;
     _lostAccess = false;
     var found = _found;
+    final text = _text!;
     OperationWorkspaceCapture? capture;
     var refusals = 0;
     try {
@@ -189,17 +204,12 @@ base class RealmCollectionReader extends ChangeNotifier {
         }
         if (_found?.capture.sees(capture) ?? false) _found = found;
         notifyListeners();
-        final rows = _rowsOf(
-          await read(
-            _request(
-              _source,
-              capture,
-              _text!,
-              next.from,
-              rangeSize,
-              among: next.among,
-            ),
-          ),
+        final rows = await _ask(
+          capture,
+          text,
+          from: next.from,
+          limit: rangeSize,
+          among: next.among,
         );
         if (turn != _turn) return;
         if (rows != null) {
@@ -230,21 +240,9 @@ base class RealmCollectionReader extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Asks once more whether [source] has the row of [resource] in the current
-  /// state. When access is lost the held rows go too.
-  @protected
-  Future<bool> offers(
-    skir.CollectionReadSource source,
-    skir.ResourceId resource,
-  ) => _settled((capture) async {
-    final rows = _rowsOf(
-      await read(_request(source, capture, "", 0, 1, among: [resource])),
-    );
-    return rows == null ? null : rows.total > 0;
-  });
-
   /// What [ask] answers about the current state. It answers null when the
-  /// Realm refused that state as old, and is then asked again.
+  /// Realm refused that state as old, and is then asked again. When access is
+  /// lost the held rows go too.
   Future<T> _settled<T extends Object>(
     Future<T?> Function(OperationWorkspaceCapture capture) ask,
   ) async {
@@ -291,6 +289,77 @@ base class RealmCollectionReader extends ChangeNotifier {
   }
 }
 
+/// Reads one collection of the Realm's resources. The row ID of a resource is its
+/// resource ID.
+base class RealmCollectionReader extends RealmRowReader<skir.ResourceId> {
+  RealmCollectionReader({
+    required super.editing,
+    required super.read,
+    required this._source,
+  }) : super(idOf: _resourceRowId);
+
+  skir.CollectionReadSource _source;
+
+  /// Searches [source] for [text], and keeps reading it until the next search.
+  @protected
+  void searchIn(skir.CollectionReadSource source, String text) {
+    _source = source;
+    super.search(text);
+  }
+
+  @override
+  Future<_ReadRows<skir.ResourceId>?> _ask(
+    OperationWorkspaceCapture capture,
+    String text, {
+    required int from,
+    required int limit,
+    Iterable<skir.ResourceId>? among,
+  }) => _askIn(_source, capture, text, from: from, limit: limit, among: among);
+
+  Future<_ReadRows<skir.ResourceId>?> _askIn(
+    skir.CollectionReadSource source,
+    OperationWorkspaceCapture capture,
+    String text, {
+    required int from,
+    required int limit,
+    Iterable<skir.ResourceId>? among,
+  }) async => _answerOf(
+    await read(
+      _request(source, capture, text, from: from, limit: limit, among: among),
+    ),
+    (response) => switch (response) {
+      skir.ReadCollectionResponse_rowsWrapper(:final value) => _ReadRows([
+        for (final row in value.rows)
+          row.resource ??
+              skir.ResourceId(
+                value:
+                    row.key.authoredString ??
+                    (throw const _ReadRefused("a found row names no resource")),
+              ),
+      ], value.total),
+      _ => null,
+    },
+  );
+
+  /// Asks once more whether [source] has the row of [resource] in the current
+  /// state.
+  @protected
+  Future<bool> offers(
+    skir.CollectionReadSource source,
+    skir.ResourceId resource,
+  ) => _settled((capture) async {
+    final rows = await _askIn(
+      source,
+      capture,
+      "",
+      from: 0,
+      limit: 1,
+      among: [resource],
+    );
+    return rows == null ? null : rows.total > 0;
+  });
+}
+
 /// The targets of one link, read as the collection the Realm makes of them.
 final class RealmLinkTargets extends RealmCollectionReader
     implements PortableLinkTargets {
@@ -313,12 +382,107 @@ final class RealmLinkTargets extends RealmCollectionReader
   Future<bool> stillOffers(skir.ResourceId target) => offers(_source, target);
 }
 
+/// The values of [type] that the Realm's game servers report.
+final class RealmReportedRows extends RealmRowReader<skir.DataValue>
+    implements PortableReportedRows {
+  RealmReportedRows({
+    required super.editing,
+    required super.read,
+    required this.type,
+  }) : super(idOf: canonicalAuthoredValue);
+
+  final skir.TypeDefinitionId type;
+
+  /// What the current search last read about each value it found. The held rows
+  /// are values only, so one that keeps its place still tells the newest facts.
+  final _rows = <skir.DataValue, skir.ReportedRow>{};
+  String? _guidance;
+
+  @override
+  skir.ReportedRow? rowOf(skir.DataValue value) => _rows[value];
+
+  @override
+  String? get guidance => _guidance;
+
+  @override
+  void cancel() {
+    super.cancel();
+    _rows.clear();
+    _guidance = null;
+  }
+
+  @override
+  Future<_ReadRows<skir.DataValue>?> _ask(
+    OperationWorkspaceCapture capture,
+    String text, {
+    required int from,
+    required int limit,
+    Iterable<skir.DataValue>? among,
+  }) async {
+    final turn = _turn;
+    final answer = await _reported(
+      capture,
+      text,
+      from: from,
+      limit: limit,
+      only: among,
+    );
+    if (answer == null) return null;
+    if (turn == _turn) {
+      _guidance = answer.guidance;
+      for (final row in answer.rows) {
+        _rows[row.key] = row;
+      }
+    }
+    return _ReadRows([for (final row in answer.rows) row.key], answer.total);
+  }
+
+  Future<skir.ReportedRows?> _reported(
+    OperationWorkspaceCapture capture,
+    String text, {
+    required int from,
+    required int limit,
+    Iterable<skir.DataValue>? only,
+  }) async => _answerOf(
+    await read(
+      _request(
+        skir.CollectionReadSource.createReported(type: type, only: only),
+        capture,
+        text,
+        from: from,
+        limit: limit,
+        among: null,
+      ),
+    ),
+    (response) => switch (response) {
+      skir.ReadCollectionResponse_reportedWrapper(:final value) => value,
+      _ => null,
+    },
+  );
+
+  @override
+  Future<skir.ReportedRow?> confirm(skir.DataValue value) async {
+    final answer = await _settled(
+      (capture) => _reported(capture, "", from: 0, limit: 1, only: [value]),
+    );
+    return answer.rows.firstOrNull;
+  }
+}
+
+/// One range of rows as the Realm answered it, of [total] rows.
+final class _ReadRows<R> {
+  const _ReadRows(this.rows, this.total);
+
+  final List<R> rows;
+  final int total;
+}
+
 skir.ReadCollectionRequest _request(
   skir.CollectionReadSource source,
   OperationWorkspaceCapture capture,
-  String text,
-  int from,
-  int limit, {
+  String text, {
+  required int from,
+  required int limit,
   required Iterable<skir.ResourceId>? among,
 }) => skir.ReadCollectionRequest(
   generation: capture.document.generation,
@@ -329,22 +493,26 @@ skir.ReadCollectionRequest _request(
   among: among,
 );
 
-/// The answered rows, or null when the Realm refused the sent state as old.
-skir.CollectionReadRows? _rowsOf(skir.ReadCollectionResponse response) =>
-    switch (response) {
-      skir.ReadCollectionResponse_rowsWrapper(:final value) => value,
-      skir.ReadCollectionResponse_staleObservationErrorWrapper() ||
-      skir.ReadCollectionResponse_catalogChangedErrorWrapper() => null,
-      skir.ReadCollectionResponse_invalidErrorWrapper(:final value) =>
-        throw _ReadRefused(value.messages),
-      skir.ReadCollectionResponse_permissionDeniedErrorWrapper(:final value) =>
-        throw _AccessDenied(value.messages),
-      skir.ReadCollectionResponse_internalErrorWrapper() =>
-        throw const _ReadRefused("the Realm could not complete it"),
-      skir.ReadCollectionResponse_unknown() => throw const _ReadRefused(
-        "the Realm returned an unknown answer",
-      ),
-    };
+/// The rows [take] finds in [response], or null when the Realm refused the sent
+/// state as old.
+T? _answerOf<T extends Object>(
+  skir.ReadCollectionResponse response,
+  T? Function(skir.ReadCollectionResponse response) take,
+) => switch (response) {
+  skir.ReadCollectionResponse_staleObservationErrorWrapper() ||
+  skir.ReadCollectionResponse_catalogChangedErrorWrapper() => null,
+  skir.ReadCollectionResponse_invalidErrorWrapper(:final value) =>
+    throw _ReadRefused(value.messages),
+  skir.ReadCollectionResponse_permissionDeniedErrorWrapper(:final value) =>
+    throw _AccessDenied(value.messages),
+  skir.ReadCollectionResponse_internalErrorWrapper() =>
+    throw const _ReadRefused("the Realm could not complete it"),
+  skir.ReadCollectionResponse_rowsWrapper() ||
+  skir.ReadCollectionResponse_reportedWrapper() ||
+  skir.ReadCollectionResponse_unknown() =>
+    take(response) ??
+        (throw const _ReadRefused("the Realm returned an unknown answer")),
+};
 
 /// How often one read may be refused for an older saved state: a refresh
 /// answers the first refusal, so a second means the state keeps changing.
@@ -373,44 +541,25 @@ final class _ChangingState extends _ReadRefused {
   const _ChangingState() : super("saved resources keep changing, try again");
 }
 
-const _nothingRead = LiveSearchRanges<skir.ResourceId>(
-  SearchRanges(
-    size: RealmCollectionReader.rangeSize,
-    gapId: "realm.collection.gap",
-    idOf: _rowId,
-  ),
-  namesAtOnce: RealmCollectionReader.rangeSize,
-);
+String _resourceRowId(skir.ResourceId resource) => resource.value;
 
-String _rowId(skir.ResourceId resource) => resource.value;
-
-/// The rows of a collection as they were read in what [capture] saw.
-final class _FoundRows {
+/// Rows as they were read in what [capture] saw.
+final class _FoundRows<R> {
   const _FoundRows(this.capture, this.live);
 
   final OperationWorkspaceCapture capture;
-  final LiveSearchRanges<skir.ResourceId> live;
+  final LiveSearchRanges<R> live;
 
-  _FoundRows accepted(Set<String> kept) =>
+  _FoundRows<R> accepted(Set<String> kept) =>
       _FoundRows(capture, live.accepted(kept));
 
-  _FoundRows answered(
-    LiveSearchRead<skir.ResourceId> read,
-    skir.CollectionReadRows answer,
-  ) => _FoundRows(
-    capture,
-    live.answered(read, [
-      for (final row in answer.rows)
-        row.resource ??
-            skir.ResourceId(
-              value:
-                  row.key.authoredString ??
-                  (throw const _ReadRefused("a found row names no resource")),
-            ),
-    ], total: answer.total),
-  );
+  _FoundRows<R> answered(LiveSearchRead<R> read, _ReadRows<R> answer) =>
+      _FoundRows(
+        capture,
+        live.answered(read, answer.rows, total: answer.total),
+      );
 
-  _FoundRows settled(Set<int> wanted, SearchDemand? demand) =>
+  _FoundRows<R> settled(Set<int> wanted, SearchDemand? demand) =>
       _FoundRows(capture, live.settled(wanted, demand: demand));
 }
 

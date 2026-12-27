@@ -6,11 +6,14 @@ import { EditExpectation } from "editor/v1/authoring_facts.skir";
 import { Diagnostic } from "editor/v1/diagnostic.skir";
 import {
   CatalogGeneration,
+  DataValue,
   RelationId,
   RuleId,
   TypeDefinitionId,
+  TypeUse,
   ValueLocation,
 } from "editor/v1/type_catalog.skir";
+import { PortableValue } from "editor/v1/typed_value.skir";
 import { ResourceId } from "kernel/v1/resource_id.skir";
 
 /// Evaluation completion, separate from the diagnostics it emitted. finished may still have
@@ -39,9 +42,10 @@ struct CheckTicket(84080004) {
 }
 
 /// One thing a check read. An editor judges a fact against its working values. What a name means
-/// comes from extension hooks, a cycle answer climbs links far from the check, and which engines run
-/// an entry type comes from the realm's deployment, so only a realm judges a scope, a cycle or a
-/// coverage; an editor keeps them as they are.
+/// comes from extension hooks, a cycle or chain answer follows links far from the check, which
+/// engines run an entry type comes from the realm's deployment, and what a server has comes from
+/// its own report, so only a realm judges a scope, a cycle, a coverage, a chain or servers; an
+/// editor keeps them as they are.
 enum CheckEvidence(84080005) {
   fact: EditExpectation = 1;
   /// What `name` means where the formula at `at` looks it up: the resources at the nearest scope
@@ -66,11 +70,57 @@ enum CheckEvidence(84080005) {
     entry_type: TypeDefinitionId = 0;
     unrun: [string] = 1;
   } = 4;
+  /// What chains bring along to the formulas of `entry`, to those of its own changes or to any
+  /// other. One entry stands for every link of the sequence the answer followed.
+  chain: struct {
+    entry: ResourceId = 0;
+    changes: bool = 1;
+    expected: [ChainOutput] = 2;
+  } = 5;
+  /// What each game server of the realm says about `key`, such as whether it has a world. Empty
+  /// when the realm has no servers, and absent while the realm did not read yet what they say.
+  servers: struct {
+    key: PortableValue = 0;
+    expected: [ServerAnswer]? = 1;
+  } = 6;
+}
+
+/// What `producer` gives a chain as `name`. Without `always` some ways to get there do not bring it
+/// along, and it can be null. Its links can also give it under this name with `others` than `type`,
+/// and then no formula can read it.
+struct ChainOutput(84080006) {
+  producer: ResourceId = 0;
+  name: string = 1;
+  type: TypeUse = 2;
+  always: bool = 3;
+  others: [TypeUse] = 4;
+}
+
+/// What the server that runs `engine` says about one value. `name` is what creators call it.
+struct ServerAnswer(84080007) {
+  engine: string = 0;
+  name: string = 1;
+  says: ServerFact = 2;
+}
+
+/// What a server's last report says about a value. A report outlives its server's connection, so a
+/// server that is offline still answers with it.
+enum ServerFact(84080008) {
+  /// The server is connected and never reported, or its report cannot be read any more.
+  unreported = 1;
+  /// The server never reported and is offline.
+  unreported_offline = 2;
+  /// The server reported and does not have the value.
+  missing = 3;
+  /// The server has the value, with these facts about it.
+  facts: DataValue = 4;
+  /// The server reported, and said that it cannot tell which values of this type it has.
+  cannot_tell = 5;
 }
 
 /// Findings with the run and original facts they describe. Status records freshness;
 /// consumers retain the evidence needed to compare them with saved or local working values.
-struct FindingSet(84080006) {
+struct FindingSet(84080009) {
   ticket: CheckTicket = 0;
   evidence: [CheckEvidence] = 1;
   outcome: CheckOutcome = 2;
@@ -78,7 +128,7 @@ struct FindingSet(84080006) {
   status: FindingStatus = 4;
 }
 
-struct CheckResult(84080007) {
+struct CheckResult(84080010) {
   ticket: CheckTicket = 0;
   outcome: CheckOutcome = 1;
   evidence: [CheckEvidence] = 2;

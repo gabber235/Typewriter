@@ -1,7 +1,17 @@
 // Events sent to an engine: one attempt per destination, each protected by the run of the engine it
 // was addressed to. A result says what is known about the attempt, never that an effect was undone.
 
-import { DataValue } from "editor/v1/type_catalog.skir";
+import { ExpectationConflict } from "editor/v1/authoring_facts.skir";
+import {
+  AuthoringCommitId,
+  FieldEditAsk,
+} from "editor/v1/authoring.skir";
+import { ValueProblem } from "editor/v1/diagnostic.skir";
+import {
+  DataValue,
+  TypeUse,
+  ValueLocation,
+} from "editor/v1/type_catalog.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
 import {
@@ -21,25 +31,36 @@ struct EventReason(84130002) {
   message: string;
 }
 
+/// A value a rule gave for the saved field its event names, of the type the event declares for it.
+struct FilledField(84130003) {
+  at: ValueLocation;
+  type: TypeUse;
+  value: DataValue;
+}
+
 /// How one destination handled an occurrence.
-enum EventOutcome(84130003) {
+enum EventOutcome(84130004) {
   done;
   denied: EventReason;
   not_handled;
   failed: EventReason;
   /// The event may have run. Nothing repeats it.
   uncertain;
+  /// Nothing is saved by this. Only the realm's host can save it, for a user who asked with an edit.
+  filled: FilledField;
+  /// A rule ran and could not give the value the event asks for.
+  unavailable: EventReason;
 }
 
 /// A session as its holder claimed it when the destination was chosen.
-struct ClaimedSession(84130004) {
+struct ClaimedSession(84130005) {
   session: Session;
   claim: string;
 }
 
 /// One occurrence for one destination. Every retry repeats it unchanged. The route it comes by tells
 /// who sent it: the broker proves the service on engine_event, and the realm's host on engine_action.
-struct EventDelivery(84130005) {
+struct EventDelivery(84130006) {
   occurrence: string;
   /// The activation that chose the destinations. Occurrence ids are unique within it. The sender's own
   /// word, so an inbox keeps the occurrences of each service apart.
@@ -61,7 +82,7 @@ struct EventDelivery(84130005) {
 
 /// Why an inbox did not look at a delivery. It keeps no record of these, so after a lost answer they
 /// prove nothing about an earlier attempt.
-enum DeliveryRefusal(84130006) {
+enum DeliveryRefusal(84130007) {
   activation_changed;
   /// The occurrence id was used before with other content.
   reused;
@@ -93,7 +114,7 @@ method DeliverEvent(
 } = 941301;
 
 /// Which holders of the event's subject an action is for.
-enum EventTarget(84130007) {
+enum EventTarget(84130008) {
   /// The one holder. With several, the action is refused and names their sessions.
   single;
   every;
@@ -102,14 +123,14 @@ enum EventTarget(84130007) {
   selected: Session;
 }
 
-struct DestinationOutcome(84130008) {
+struct DestinationOutcome(84130009) {
   engine: EngineId;
   sessions: [Session];
   outcome: EventOutcome;
 }
 
 /// Why no destination was tried.
-enum EmitRefusal(84130009) {
+enum EmitRefusal(84130010) {
   /// Another run of the panel engine listens. An earlier send to the old one may have had its effect.
   gateway_changed;
   /// The tab is no open session of the calling user.
@@ -126,11 +147,29 @@ enum EmitRefusal(84130009) {
 }
 
 /// Whether an action would be sent and run now. It promises nothing: sending passes every check again.
-enum EventAvailability(84130010) {
+enum EventAvailability(84130011) {
   available;
   /// Nobody holds the event's subject.
   no_recipient;
   refused: EmitRefusal;
+}
+
+/// What became of the one field an edit was for. Anything but committed and uncertain saved nothing.
+enum FieldEditOutcome(84130012) {
+  committed: struct {
+    commit: AuthoringCommitId;
+    at: ValueLocation;
+  };
+  /// Someone changed what the user looked at. The user asks again from what is saved now.
+  conflict: [ExpectationConflict];
+  /// The field does not take the value.
+  rejected: [ValueProblem];
+  /// The server could not give the value.
+  unavailable: EventReason;
+  denied: EventReason;
+  failed: EventReason;
+  /// The value may have been saved. QueryAuthoringSubmission tells what became of the ask.
+  uncertain;
 }
 
 method EmitEvent(
@@ -154,6 +193,22 @@ method EmitEvent(
       target: EventTarget;
       publication: string?;
     };
+    /// As emit, for an event that names one saved field: the server's value is saved there as an edit of the user. An
+    /// event that names a field is refused by emit, and one that names none or several is refused here. The key of the
+    /// ask is the occurrence. While an answer is missing, only this same request may be sent again, to the same gateway,
+    /// where it joins the first. gateway_changed as the first answer means nothing arrived, so the ask may go to the new
+    /// gateway. Once an attempt may have arrived it never goes to another gateway or gets another deadline, because the
+    /// server could then be asked for a second value: QueryAuthoringSubmission tells what is known, and its not_committed
+    /// does not permit sending the ask again.
+    edit: struct {
+      gateway: string;
+      tab: SessionId;
+      /// Never every: one server gives the value.
+      target: EventTarget;
+      publication: string?;
+      deadline: timestamp;
+      ask: FieldEditAsk;
+    };
   }
 ): enum {
   opened: struct {
@@ -168,4 +223,5 @@ method EmitEvent(
   checked: EventAvailability;
   refused_error: EmitRefusal;
   internal_error: InternalError;
+  edited: FieldEditOutcome;
 } = 941302;

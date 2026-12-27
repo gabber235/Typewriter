@@ -1,5 +1,6 @@
 package com.typewritermc.extensions.basic.paper
 
+import com.typewritermc.engine.paper.PaperEventPolicy
 import com.typewritermc.engine.paper.PaperEvents
 import com.typewritermc.engine.paper.protagonist
 import com.typewritermc.engine.views.FollowAccepted
@@ -19,7 +20,7 @@ class FollowAcceptedSource(
 ) : Source<FollowAccepted, Unit> by paper.playerSource(
         AsyncChatEvent::class,
         FollowAccepted::class,
-        priority = EventPriority.LOWEST,
+        policy = PaperEventPolicy(priority = EventPriority.LOWEST),
         apply = { isCancelled = true },
         convert = { acceptedFollow(text)?.let { FollowAccepted(player.protagonist, it) } },
     )
@@ -29,7 +30,7 @@ class FollowRevokedSource(
 ) : Source<FollowRevoked, Unit> by paper.playerSource(
         AsyncChatEvent::class,
         FollowRevoked::class,
-        priority = EventPriority.LOWEST,
+        policy = PaperEventPolicy(priority = EventPriority.LOWEST),
         apply = { isCancelled = true },
         convert = { if (stopsFollow(text)) FollowRevoked(player.protagonist) else null },
     )

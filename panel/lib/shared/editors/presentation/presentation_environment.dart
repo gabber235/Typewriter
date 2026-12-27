@@ -126,6 +126,7 @@ normalizePresentationBindings({
             entry.key: PortableExpressionBinding(
               value: entry.value.value,
               location: entry.value.location,
+              savedAt: entry.value.savedAt,
               schema: entry.value.schema,
             ),
         }

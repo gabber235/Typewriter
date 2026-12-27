@@ -100,6 +100,157 @@ val ImprintPluginTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
         fixture.run("compileCommonKotlin").output shouldNotContain "Unresolved reference"
     }
 
+    test("extension tests compile and run against what every part declares, without the APIs only a host provides") {
+        val fixture =
+            fixture(
+                "engineCore",
+                "extensionApi",
+                "items",
+                "paper",
+                "commonLibrary",
+                "itemsLibrary",
+                "commonRuntime",
+                "hostApi",
+                "vaultApi",
+                "extension",
+            )
+        listOf("engineCore", "extensionApi", "commonLibrary", "itemsLibrary", "commonRuntime").forEach {
+            fixture.writeBuild(it, javaLibraryBuild())
+        }
+        // No JVM can load these, so a test classpath that asked for one of them would fail to resolve.
+        listOf("hostApi", "vaultApi").forEach {
+            fixture.writeBuild(
+                it,
+                """
+                ${javaLibraryBuild()}
+                listOf("apiElements", "runtimeElements").forEach { name ->
+                    configurations.named(name) { attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 99) }
+                }
+                """.trimIndent(),
+            )
+        }
+        fixture.writeBuild("items", capabilityBuild("typewritermc:items"))
+        fixture.writeBuild(
+            "paper",
+            """
+            plugins { id("com.typewritermc.imprint") }
+            typewriter {
+                engine {
+                    id = "paper"
+                    version = "1.0.0"
+                    hostApi = "^1"
+                }
+            }
+            """.trimIndent(),
+        )
+        fixture.writeRuntimeEntrypoints("paper", "fixture.EngineEntrypoint")
+        listOf(
+            "engineCore" to "CoreType",
+            "extensionApi" to "ApiType",
+            "items" to "ItemType",
+            "paper" to "PaperType",
+            "commonLibrary" to "CommonLibrary",
+            "itemsLibrary" to "ItemsLibrary",
+            "commonRuntime" to "CommonRuntime",
+            "hostApi" to "HostType",
+            "vaultApi" to "Economy",
+        ).forEach { (project, type) ->
+            val packageName = "fixture.${project.lowercase()}"
+            fixture.write("$project/src/main/java/${packageName.replace('.', '/')}/$type.java", javaType(packageName, type))
+        }
+        val declaration =
+            extensionBuild(
+                """
+                val vault = plugin("Vault") { api(project(":vaultApi")) }
+                sourceSet("items") {
+                    capabilities { capability(project(":items"), version = "^1") }
+                }
+                sourceSet("paper") {
+                    engine(project(":paper"), version = "^1")
+                    uses(vault)
+                }
+                """,
+                kotlin = true,
+            )
+        val dependencies =
+            """
+            dependencies {
+                imprintEngineCore(project(":engineCore"))
+                imprintExtensionApi(project(":extensionApi"))
+                "commonImplementation"(project(":commonLibrary"))
+                "commonRuntimeOnly"(project(":commonRuntime"))
+                "itemsImplementation"(project(":itemsLibrary"))
+                "paperCompileOnly"(project(":hostApi"))
+            }
+            configurations.named("paperCompileClasspath") {
+                attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 99)
+            }
+            tasks.register<JavaExec>("runExtensionTest") {
+                classpath = sourceSets.test.get().runtimeClasspath
+                mainClass.set("fixture.ExtensionTest")
+            }
+            """.trimIndent()
+        fixture.writeBuild("extension", "$declaration\n$dependencies")
+        fixture.write(
+            "extension/src/common/kotlin/fixture/Common.kt",
+            """
+            package fixture
+            class Common(
+                val core: fixture.enginecore.CoreType,
+                val api: fixture.extensionapi.ApiType,
+                val library: fixture.commonlibrary.CommonLibrary,
+            )
+            """.trimIndent(),
+        )
+        fixture.write(
+            "extension/src/items/kotlin/fixture/Items.kt",
+            "package fixture\nclass Items(val item: fixture.items.ItemType, val library: fixture.itemslibrary.ItemsLibrary)",
+        )
+        fixture.write(
+            "extension/src/paper/kotlin/fixture/Paper.kt",
+            """
+            package fixture
+            class Paper(val engine: fixture.paper.PaperType)
+            class PaperHook(val host: fixture.hostapi.HostType, val economy: fixture.vaultapi.Economy)
+            """.trimIndent(),
+        )
+        fixture.write(
+            "extension/src/test/java/fixture/ExtensionTest.java",
+            """
+            package fixture;
+            public class ExtensionTest {
+                public static void main(String[] arguments) throws Exception {
+                    new Common(
+                        new fixture.enginecore.CoreType(),
+                        new fixture.extensionapi.ApiType(),
+                        new fixture.commonlibrary.CommonLibrary()
+                    );
+                    new Items(new fixture.items.ItemType(), new fixture.itemslibrary.ItemsLibrary());
+                    new Paper(new fixture.paper.PaperType());
+                    Class.forName("fixture.commonruntime.CommonRuntime");
+                    System.out.println("every part ran");
+                }
+            }
+            """.trimIndent(),
+        )
+
+        fixture.run(":extension:runExtensionTest").output shouldContain "every part ran"
+
+        fixture.run(":extension:jar")
+        fixture
+            .singleJar("extension/build/libs")
+            .entries()
+            .filter { it.endsWith(".class") } shouldContainExactlyInAnyOrder
+            listOf("fixture/Common.class", "fixture/Items.class", "fixture/Paper.class", "fixture/PaperHook.class")
+
+        fixture.write(
+            "extension/src/common/kotlin/fixture/Leak.kt",
+            "package fixture\nclass Leak(val library: fixture.itemslibrary.ItemsLibrary)",
+        )
+        fixture.run(":extension:compileCommonKotlin", expectFailure = true).output shouldContain
+            "Unresolved reference 'itemslibrary'"
+    }
+
     test("Imprint applies Kotlin serialization to artifact compilations") {
         val fixture = fixture()
         fixture.writeBuild(

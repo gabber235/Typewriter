@@ -3,6 +3,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 const _headingFamily = "Lilex";
 const _textFamily = "IBMPlexSans";
 
+/// The weight of bold text inside a paragraph.
+const boldWeight = FontVariation("wght", 700);
+
 TextStyle _style(String family, double size, double height, double weight) =>
     TextStyle(
       fontFamily: family,

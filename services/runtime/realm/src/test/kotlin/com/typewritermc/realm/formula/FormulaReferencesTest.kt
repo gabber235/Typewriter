@@ -46,6 +46,7 @@ import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.referenceTargets
 import com.typewritermc.realm.testing.references
 import com.typewritermc.realm.testing.rename
+import com.typewritermc.realm.testing.restateFormula
 import com.typewritermc.realm.testing.retitle
 import com.typewritermc.realm.testing.sendDefinition
 import com.typewritermc.realm.testing.setFormula
@@ -216,6 +217,22 @@ val FormulaReferencesTest by testSuite {
             commit(rename(demo.bonus, "b"), rename(demo.baseReward, "the starting reward")).shouldBeCommitted()
 
             displayOf(demo.total) shouldBe "`the starting reward` + b(10)"
+        }
+    }
+
+    test("display text reads back as the same formula, whatever the new name needs around it") {
+        withSetup(page, catalog = catalog) { demo ->
+            val sign = commitDefinition("sign", plainType(textUse)) { computedVar(it.use, "\"\$base_reward gold\"") }.created()
+            val choice = commitDefinition("choice", plainType(intUse)) { computedVar(it.use, "if (true) 1 else`odd one`") }.created()
+            val odd = commitDefinition("odd one", plainType(intUse)).created()
+            commit(rename(demo.baseReward, "the bounty"), rename(odd, "odd")).shouldBeCommitted()
+
+            displayOf(sign) shouldBe "\"\${`the bounty`} gold\""
+            displayOf(choice) shouldBe "if (true) 1 else`odd`"
+
+            commit(setFormula(sign, "\"\${`the bounty`} coins\""), setFormula(choice, "if (true) 2 else`odd`")).shouldBeCommitted()
+            references(sign) shouldBe listOf(TextSpan(3, 15) to demo.baseReward)
+            references(choice) shouldBe listOf(TextSpan(16, 21) to odd)
         }
     }
 
@@ -450,6 +467,38 @@ val FormulaReferencesTest by testSuite {
         }
     }
 
+    test("deleting a target never hands its name to another element that already has it") {
+        withSetup(page, catalog = catalog) { demo ->
+            commit(rename(demo.named("other_value"), "base_reward")).shouldBeCommitted()
+            commit(delete(demo.baseReward)).shouldBeCommitted()
+
+            references(demo.total) shouldBe listOf(TextSpan(0, 11) to null, TextSpan(14, 19) to demo.bonus)
+
+            // Neither does a later commit, whether or not it changes the formula, while the creator leaves the name alone.
+            commit(createEntry("unrelated")).shouldBeCommitted()
+            commit(setFormula(demo.total, "base_reward + bonus(11)")).shouldBeCommitted()
+
+            references(demo.total) shouldBe listOf(TextSpan(0, 11) to null, TextSpan(14, 19) to demo.bonus)
+            errorCodesOn(demo.total) shouldBe listOf("formula_deleted_reference")
+
+            commit(setFormula(demo.total, "bonus(11)")).shouldBeCommitted()
+            commit(setFormula(demo.total, "base_reward + bonus(11)")).shouldBeCommitted()
+
+            referenceTargets(demo.total) shouldBe listOf(demo.named("other_value"), demo.bonus)
+        }
+    }
+
+    test("another name of the formula that resolves leaves its deleted name deleted") {
+        withSetup(page, catalog = catalog) { demo ->
+            val sum = commitDefinition("sum", plainType(intUse)) { computedVar(it.use, "base_reward + missing_name") }.created()
+            commit(rename(demo.named("other_value"), "base_reward")).shouldBeCommitted()
+            commit(delete(demo.baseReward)).shouldBeCommitted()
+            val found = commitDefinition("missing_name", plainType(intUse)).created()
+
+            references(sum) shouldBe listOf(TextSpan(0, 11) to null, TextSpan(14, 26) to found)
+        }
+    }
+
     test("a name with two matches gets no link and stays an ambiguity error") {
         withSetup(page, catalog = catalog) { demo ->
             references(demo.named("pair_user")).shouldBeEmpty()
@@ -511,6 +560,121 @@ val FormulaReferencesTest by testSuite {
             commit(setFormula(demo.total, "other_value + bonus(10)")).shouldBeCommitted()
 
             references(demo.total) shouldBe listOf(TextSpan(0, 11) to demo.named("other_value"), TextSpan(14, 19) to demo.bonus)
+        }
+    }
+
+    test("a name left alone keeps its element after a rename, though another element has either name now") {
+        withSetup(page, catalog = catalog) { demo ->
+            commit(rename(demo.baseReward, "starting_reward")).shouldBeCommitted()
+            commitDefinition("base_reward", plainType(intUse)).created()
+            commitDefinition("starting_reward", plainType(intUse)).created()
+
+            commit(setFormula(demo.total, "2 * starting_reward + bonus(20)")).shouldBeCommitted()
+            references(demo.total) shouldBe listOf(TextSpan(4, 19) to demo.baseReward, TextSpan(22, 27) to demo.bonus)
+            storedSource(demo.total) shouldBe "2 * starting_reward + bonus(20)"
+        }
+    }
+
+    test("a name written anew after a rename means the element that has it now") {
+        withSetup(page, catalog = catalog) { demo ->
+            commit(rename(demo.baseReward, "starting_reward")).shouldBeCommitted()
+            val other = commitDefinition("base_reward", plainType(intUse)).created()
+
+            commit(setFormula(demo.total, "starting_reward + base_reward")).shouldBeCommitted()
+            references(demo.total) shouldBe listOf(TextSpan(0, 15) to demo.baseReward, TextSpan(18, 29) to other)
+        }
+    }
+
+    test("text changed by someone who had not seen a rename yet keeps the element its old name stood for") {
+        withSetup(page, catalog = catalog) { demo ->
+            commit(rename(demo.baseReward, "starting_reward")).shouldBeCommitted()
+            commitDefinition("base_reward", plainType(intUse)).created()
+
+            commit(setFormula(demo.total, "base_reward + bonus(11)")).shouldBeCommitted()
+            references(demo.total) shouldBe listOf(TextSpan(0, 11) to demo.baseReward, TextSpan(14, 19) to demo.bonus)
+            displayOf(demo.total) shouldBe "starting_reward + bonus(11)"
+        }
+    }
+
+    test("two elements that read the same each keep their place in the text") {
+        withSetup(page, catalog = catalog) { demo ->
+            val other = demo.named("other_value")
+            val sum = commitDefinition("sum", plainType(intUse)) { computedVar(it.use, "base_reward + other_value") }.created()
+            commit(rename(other, "base_reward")).shouldBeCommitted()
+            displayOf(sum) shouldBe "base_reward + base_reward"
+
+            commit(setFormula(sum, "base_reward * 2 + base_reward")).shouldBeCommitted()
+            references(sum) shouldBe listOf(TextSpan(0, 11) to demo.baseReward, TextSpan(18, 29) to other)
+        }
+    }
+
+    val swapped =
+        setup("references-swapped") {
+            formulaPage {
+                definition("gold", intUse, 1)
+                definition("iron", intUse, 2)
+                formula("sum", intUse, "gold + iron")
+            }
+        }
+
+    test("an edit that states which names it left alone keeps them, also when two elements swapped names") {
+        withSetup(swapped, catalog = catalog) { demo ->
+            val (gold, iron) = demo.named("gold") to demo.named("iron")
+            val sum = demo.named("sum")
+            commit(rename(gold, "iron"), rename(iron, "gold")).shouldBeCommitted()
+            displayOf(sum) shouldBe "iron + gold"
+
+            commit(restateFormula(sum, "iron + gold + gold", listOf(TextSpan(0, 4) to gold, TextSpan(7, 11) to iron))).shouldBeCommitted()
+
+            references(sum) shouldBe listOf(TextSpan(0, 4) to gold, TextSpan(7, 11) to iron, TextSpan(14, 18) to iron)
+            displayOf(sum) shouldBe "iron + gold + gold"
+        }
+    }
+
+    test("an edit that leaves no name alone means what its names mean now, though the text is the stored one") {
+        withSetup(swapped, catalog = catalog) { demo ->
+            val (gold, iron) = demo.named("gold") to demo.named("iron")
+            val sum = demo.named("sum")
+            commit(rename(gold, "iron"), rename(iron, "gold")).shouldBeCommitted()
+
+            commit(restateFormula(sum, "gold + iron", emptyList())).shouldBeCommitted()
+
+            references(sum) shouldBe listOf(TextSpan(0, 4) to iron, TextSpan(7, 11) to gold)
+            displayOf(sum) shouldBe "gold + iron"
+        }
+    }
+
+    test("an edit that states a deleted name keeps it deleted, and one that writes it anew binds it") {
+        withSetup(page, catalog = catalog) { demo ->
+            val other = demo.named("other_value")
+            commit(rename(other, "base_reward")).shouldBeCommitted()
+            commit(delete(demo.baseReward)).shouldBeCommitted()
+
+            commit(restateFormula(demo.total, "base_reward + 1", listOf(TextSpan(0, 11) to null))).shouldBeCommitted()
+            references(demo.total) shouldBe listOf(TextSpan(0, 11) to null)
+
+            commit(restateFormula(demo.total, "base_reward + 1", emptyList())).shouldBeCommitted()
+            references(demo.total) shouldBe listOf(TextSpan(0, 11) to other)
+        }
+    }
+
+    test("an edit cannot state a reference the formula never had, nor one outside its text") {
+        withSetup(page, catalog = catalog) { demo ->
+            val forged = listOf(TextSpan(0, 11) to demo.smith)
+            commit(restateFormula(demo.total, "base_reward + 1", forged)).shouldBeCommitted()
+            references(demo.total) shouldBe listOf(TextSpan(0, 11) to demo.baseReward)
+
+            val outside = listOf(TextSpan(14, 40) to demo.baseReward)
+            commit(restateFormula(demo.total, "base_reward + 2", outside)).shouldBeCommitted()
+            references(demo.total) shouldBe listOf(TextSpan(0, 11) to demo.baseReward)
+        }
+    }
+
+    test("a kept name that a new local of the formula hides is that local") {
+        withSetup(page, catalog = catalog) { demo ->
+            commit(setFormula(demo.total, "let base_reward = 1\nbase_reward + bonus(10)")).shouldBeCommitted()
+
+            referenceTargets(demo.total) shouldBe listOf(demo.bonus)
         }
     }
 

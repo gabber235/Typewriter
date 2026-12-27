@@ -18,6 +18,21 @@ void main() {
     expect(panel.shows("Coin reward"), isFalse);
   });
 
+  testWidgets("choosing a world the servers report binds it", (tester) async {
+    final panel = await tester.pumpStory(
+      authoredSearchInputUseCase,
+      knobs: {"Choices": "Servers"},
+    );
+
+    // The story starts with the search open.
+    expect(panel.shows("Does not exist on Survival."), isTrue);
+    await tester.tapAt(tester.getCenter(find.text("quests:arena")));
+    await tester.runStory();
+
+    expect(panel.shows("quests:arena"), isTrue);
+    expect(panel.shows("minecraft:overworld"), isFalse);
+  });
+
   testWidgets("a search without choices says nothing matches", (tester) async {
     final panel = await tester.pumpStory(
       authoredSearchInputUseCase,

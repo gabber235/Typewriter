@@ -2,10 +2,12 @@
 
 package com.typewritermc.presentation
 
+import com.typewritermc.authoring.BoundPath
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.expression.Expr
 import com.typewritermc.expression.ExpressionFactory
 import com.typewritermc.expression.Handled
+import com.typewritermc.expression.MayBeMissing
 import skirout.editor.v1.catalog.PresentationDescriptor
 import skirout.editor.v1.presentation.PresentationDependencies
 import skirout.editor.v1.presentation.PresentationNode
@@ -46,6 +48,9 @@ interface PresentationBuildScope : Layout {
         scope: kotlin.reflect.KClass<S>,
         nested: Map<NestedPresentationSlot, NestedPresentationScope> = emptyMap(),
     ): PresentedField<V, S>
+
+    /** The place of the presented value itself, which generated scopes of a type that is no resource expose typed. */
+    fun <V> boundPath(): Expr<BoundPath<V>, MayBeMissing>
 
     fun <V, S : Any> field(
         name: String,
