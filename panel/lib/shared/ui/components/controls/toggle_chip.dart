@@ -39,6 +39,7 @@ class ToggleChip extends StatelessWidget {
       strength: ButtonStrength.soft,
       color: selected ? color ?? context.colors.brand : null,
       available: true,
+      on: Surface.colorOf(context),
     );
     const radius = 8.0;
     return MergeSemantics(

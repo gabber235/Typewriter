@@ -5,6 +5,9 @@ import "package:typewriter_testkit/architecture.dart";
 
 /// Widgets that wait for the place they were made for, and which place that is.
 const _comingUp = {
+  "DifferingValues":
+      "text fields in the inspector that edit several things at once",
+  "FieldUnit": "number fields in the inspector whose value has a unit",
   "FocusArea": "the sections of the inspector, which hold fields and lists",
 };
 

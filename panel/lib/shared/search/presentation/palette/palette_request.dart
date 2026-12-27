@@ -29,14 +29,10 @@ final class PaletteRequest<T> {
 final class PaletteFieldStyle {
   const PaletteFieldStyle({
     this.look = const FieldLook(),
-    this.text,
-    this.alignment = TextAlign.start,
     this.defaultIcon = true,
   });
 
   final FieldLook look;
-  final TextStyle? text;
-  final TextAlign alignment;
 
   /// Whether the search icon stands before a query without an icon of its own.
   final bool defaultIcon;

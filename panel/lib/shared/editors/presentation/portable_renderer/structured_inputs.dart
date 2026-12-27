@@ -116,7 +116,7 @@ extension _PortableStructuredInputRendering
                           selected: selectedIndex < 0 ? null : selectedIndex,
                           enabled: enabled,
                           padding: style.padding,
-                          fill: style.look.fill,
+                          fill: style.look.shape.fill,
                           choices: [
                             for (final (index, candidate) in choices.indexed)
                               Choice(

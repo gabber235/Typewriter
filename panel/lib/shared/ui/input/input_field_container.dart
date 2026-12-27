@@ -92,9 +92,7 @@ class InputFieldContainer extends HookConsumerWidget {
     this.readOnly = false,
     this.travels = false,
     this.count,
-    this.actions,
-    this.inputActions,
-    this.surroundingActions,
+    this.keys = const FieldKeys(),
     this.onInputFocus,
     this.onDismiss,
     super.key,
@@ -116,14 +114,7 @@ class InputFieldContainer extends HookConsumerWidget {
   /// How much of the allowed length is used.
   final String? count;
 
-  /// Actions available whenever either surrounding or input has focus.
-  final List<ActionShortcut>? actions;
-
-  /// Actions available when the inner input has primary focus.
-  final List<ActionShortcut>? inputActions;
-
-  /// Actions available when the surrounding container has primary focus.
-  final List<ActionShortcut>? surroundingActions;
+  final FieldKeys keys;
 
   /// Called when the input is focused.
   final VoidCallback? onInputFocus;
@@ -191,8 +182,8 @@ class InputFieldContainer extends HookConsumerWidget {
                 label: "Focus Input",
                 priority: 100,
               ),
-            ...?surroundingActions,
-            ...?actions,
+            ...keys.standing,
+            ...keys.always,
           ],
         ],
         child: Focus(
@@ -237,7 +228,7 @@ class InputFieldContainer extends HookConsumerWidget {
               },
               child: ManagedActionSet(
                 shortcuts: [
-                  if (typing) ...[...?inputActions, ...?actions],
+                  if (typing) ...[...keys.typing, ...keys.always],
                 ],
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -288,8 +279,7 @@ class _FieldFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final quiet = Theme.of(context).textTheme.bodyMedium!
-        .copyWith(color: colors.contentSecondary);
+    final shape = look.shape;
     final wrong = look.error != null;
     final iconColor = wrong
         ? colors.contentDanger
@@ -301,12 +291,7 @@ class _FieldFrame extends StatelessWidget {
         if (look.leading case final leading?)
           Padding(padding: const EdgeInsets.only(left: 11), child: leading),
         Expanded(child: child),
-        if (look.unit case final unit?)
-          Padding(
-            padding: const EdgeInsets.only(right: 11),
-            child: Text(unit, style: quiet),
-          ),
-        if (look.trailing case final trailing?)
+        for (final trailing in look.trailing)
           Padding(
             padding: EdgeInsets.only(right: context.spacing.space1),
             child: trailing,
@@ -320,7 +305,7 @@ class _FieldFrame extends StatelessWidget {
       onTap: enabled ? onEnter : null,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minHeight: look.compact ? 28 : controlHeight,
+          minHeight: shape.compact ? 28 : controlHeight,
         ),
         child: IconTheme.merge(
           data: IconThemeData(size: 18, color: iconColor),
@@ -328,14 +313,15 @@ class _FieldFrame extends StatelessWidget {
         ),
       ),
     );
-    Widget telling(Widget field) => look.differing.isEmpty
-        ? field
-        : DifferingValues(
-            values: look.differing,
-            reached: standing || typing,
-            child: field,
-          );
-    if (look.bare) return telling(body);
+    Widget telling(Widget field) => switch (look.card) {
+      null => field,
+      final card => FieldCard(
+        card: card,
+        reached: standing || typing,
+        child: field,
+      ),
+    };
+    if (shape.bare) return telling(body);
     // A small window is used by touch, where nothing shows a keyboard.
     final keyboard = !context.isMobile;
     return telling(
@@ -349,10 +335,11 @@ class _FieldFrame extends StatelessWidget {
             ? colors.warning
             : null,
         ring: keyboard && (standing || typing) ? colors.focusRing : null,
-        fill: look.fill,
-        side: look.side,
+        fill: shape.fill,
+        side: shape.side,
         borderRadius:
-            look.radius ?? const BorderRadius.all(Radius.circular(Well.radius)),
+            shape.radius ??
+            const BorderRadius.all(Radius.circular(Well.radius)),
         cursor: enabled && !readOnly
             ? SystemMouseCursors.text
             : SystemMouseCursors.basic,

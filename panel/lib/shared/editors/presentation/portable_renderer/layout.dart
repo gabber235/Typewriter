@@ -621,7 +621,7 @@ class _ConfiguredTab extends HookWidget {
                   selected: selected,
                   focusNode: focus,
                   onChanged: onSelected == null ? null : (_) => onSelected!(),
-                  color: style.look.fill,
+                  color: style.look.shape.fill,
                   labelStyle: _nativeAppearanceTextStyle(
                     scope,
                     appearance,

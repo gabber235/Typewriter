@@ -35,9 +35,7 @@ class QueryBar extends HookWidget {
     this.inputFieldController,
     this.look = const FieldLook(hint: "Search"),
     this.trailing,
-    this.style,
-    this.textAlign = TextAlign.start,
-    this.autofocus = EditorTextFieldAutoFocus.none,
+    this.autofocus = false,
     this.onSubmitted,
     this.onDismiss,
     this.onCancel,
@@ -64,9 +62,7 @@ class QueryBar extends HookWidget {
 
   /// Takes the place of the trailing widget of [look].
   final QueryBarTrailingBuilder? trailing;
-  final TextStyle? style;
-  final TextAlign textAlign;
-  final EditorTextFieldAutoFocus autofocus;
+  final bool autofocus;
 
   /// Receives a submission when the suggestions popup is closed.
   ///

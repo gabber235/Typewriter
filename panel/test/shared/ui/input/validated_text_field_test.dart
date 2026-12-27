@@ -113,9 +113,11 @@ void main() {
             child: ValidatedTextField<int>(
               value: 7,
               semanticLabel: "Amount",
-              serialize: (draft) =>
-                  int.tryParse(draft) ??
-                  (throw const FormatException("Enter a whole number")),
+              format: FieldFormat.by(
+                read: (draft) =>
+                    int.tryParse(draft) ??
+                    (throw const FormatException("Enter a whole number")),
+              ),
             ),
           ),
         ),
@@ -139,21 +141,19 @@ void main() {
     tester,
   ) async {
     final panel = await tester.showComponent(
-      SizedBox(
+      const SizedBox(
         width: 400,
-        child: ValidatedTextField<int>(
-          value: 7,
-          name: "amount",
-          serialize: int.parse,
-          explain: (value) => "$value coins",
+        child: ValidatedTextField<Duration>(
+          value: Duration(hours: 36),
+          format: DurationFormat(),
         ),
       ),
     );
-    expect(find.textContaining("coins"), findsNothing);
+    expect(find.text("1 day and 12 hours"), findsNothing);
 
     await tester.tap(find.byType(EditableText));
     await panel.settle();
-    expect(find.text("7 coins"), findsOneWidget);
+    expect(find.text("1 day and 12 hours"), findsOneWidget);
   });
 
   for (final replacement in <int?>[9, null]) {

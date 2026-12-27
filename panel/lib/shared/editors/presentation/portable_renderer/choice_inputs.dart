@@ -232,8 +232,8 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
                 enabled: enabled,
                 semanticLabel: _inputSemanticLabel(context, control, scope),
                 padding: style.padding,
-                fill: style.look.fill,
-                radius: style.look.radius,
+                fill: style.look.shape.fill,
+                radius: style.look.shape.radius,
                 choices: offers,
                 onSelected: choose,
               ),
@@ -293,12 +293,10 @@ extension _PortableChoiceInputRendering on PortablePresentationNodeRenderer {
             statesController: states,
             semanticLabel: _inputSemanticLabel(context, control, scope),
             semanticHint: scope.associationFor(control).description,
-            textStyle: style.valueStyle,
-            textAlign: style.alignment,
             look: style.look.copyWith(
               hint: _entryPlaceholder(content, scope),
               leading: externalLeading ? null : leading,
-              trailing: externalSuffix ? null : suffix,
+              trailing: [if (!externalSuffix) ?suffix],
             ),
             list: DropdownListLook(
               color: popup?.fill == null

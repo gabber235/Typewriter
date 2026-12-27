@@ -70,25 +70,20 @@ class _QueryBarView extends StatelessWidget {
                 child: EditorTextField(
                   inputFieldController: controller.inputFieldController,
                   controller: controller.textController,
-                  style: bar.style,
-                  textAlign: bar.textAlign,
                   autofocus: bar.autofocus,
                   look: _lookWithIssue(context).copyWith(
-                    trailing: bar.trailing?.call(
-                      context,
-                      controller.textController.text.isEmpty ? null : _clear,
-                    ),
+                    trailing: [
+                      ?bar.trailing?.call(
+                        context,
+                        controller.textController.text.isEmpty ? null : _clear,
+                      ),
+                    ],
                   ),
-                  maxLines: null,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.deny(RegExp(r"[\n\r]")),
-                  ],
-                  textFieldActions: [
-                    ...?bar.textFieldActions,
-                    ...controller.shortcuts,
-                  ],
-                  selectAllOnFocus: bar.selectAllOnFocus,
-                  onDismiss: bar.onDismiss,
+                  entry: TextEntry(selectsAll: bar.selectAllOnFocus),
+                  keys: FieldKeys(
+                    typing: [...?bar.textFieldActions, ...controller.shortcuts],
+                  ),
+                  events: FieldEvents(onDismiss: bar.onDismiss),
                   onChanged: controller.onQueryChanged,
                   onSubmitted: controller.onSubmitted,
                 ),

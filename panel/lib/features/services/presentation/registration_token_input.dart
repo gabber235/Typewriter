@@ -19,7 +19,7 @@ class RegistrationTokenInput extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final controller = useTextEditingController();
-    final focusNode = useFocusNode();
+    final field = useInputFieldController();
     final connect = useButtonController();
     final error = useState<String?>(null);
 
@@ -44,7 +44,7 @@ class RegistrationTokenInput extends HookConsumerWidget {
 
     final input = EditorTextField(
       controller: controller,
-      focusNode: focusNode,
+      inputFieldController: field,
       look: FieldLook(
         hint: "Enter registration token",
         leading: const Icon(Icons.key),

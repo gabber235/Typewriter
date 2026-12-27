@@ -47,7 +47,7 @@ final class _Formula {
                 semanticLabel: "Formula",
                 controller: completion?.controller,
                 inputFieldController: completion?.inputFieldController,
-                textFieldActions: completion?.actions,
+                keys: FieldKeys(typing: completion?.actions ?? const []),
                 onChanged: (_) => completion?.typed(),
               ),
             ),

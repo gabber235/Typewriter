@@ -241,25 +241,30 @@ class _TimeNumberField extends HookWidget {
             value: value,
             controller: controller,
             inputFieldController: inputFieldController,
-            name: label.toLowerCase(),
             readOnly: !enabled,
-            selectAllOnFocus: true,
-            deserialize: (value) => value.toString().padLeft(2, "0"),
-            serialize: (draft) {
-              final parsed = int.tryParse(draft);
-              if (parsed == null || parsed < 0 || parsed > maximum) {
-                throw FormatException("Enter a value from 0 to $maximum");
-              }
-              return parsed;
-            },
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(2),
-            ],
-            textAlign: TextAlign.center,
+            format: FieldFormat.by(
+              name: label.toLowerCase(),
+              write: (value) => value.toString().padLeft(2, "0"),
+              read: (draft) {
+                final parsed = int.tryParse(draft);
+                if (parsed == null || parsed < 0 || parsed > maximum) {
+                  throw FormatException("Enter a value from 0 to $maximum");
+                }
+                return parsed;
+              },
+              entry: TextEntry(
+                selectsAll: true,
+                formatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+              ),
+            ),
             onChanged: updateDraft,
-            showDefaultIcon: false,
-            look: const FieldLook(hint: "00"),
+            look: const FieldLook(
+              hint: "00",
+              shape: FieldShape(align: TextAlign.center),
+            ),
           ),
         ),
       ),

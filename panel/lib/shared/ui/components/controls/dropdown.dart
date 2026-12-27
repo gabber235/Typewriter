@@ -36,8 +36,6 @@ class Dropdown<T extends Object> extends StatelessWidget {
     this.look = const FieldLook(),
     this.list = const DropdownListLook(),
     this.searchable,
-    this.textStyle,
-    this.textAlign = TextAlign.start,
     this.onTyped,
     this.focusNode,
     this.controller,
@@ -60,8 +58,6 @@ class Dropdown<T extends Object> extends StatelessWidget {
 
   /// Whether the list has a search. A long list has one by itself.
   final bool? searchable;
-  final TextStyle? textStyle;
-  final TextAlign textAlign;
 
   /// Allows a value that is not in the list and receives what was typed.
   final ValueChanged<String>? onTyped;
@@ -103,7 +99,6 @@ class Dropdown<T extends Object> extends StatelessWidget {
         count: choices.length,
         searchable: searchable ?? (onTyped != null ? true : null),
         searchHint: current?.label ?? look.hint,
-        textStyle: textStyle,
         menu: (search, {required width, required close, required leave}) =>
             ChoiceMenu(
               width: width,
@@ -142,14 +137,15 @@ class Dropdown<T extends Object> extends StatelessWidget {
         face: (input, {aimed}) =>
             input ??
             DefaultTextStyle.merge(
-              textAlign: textAlign,
+              textAlign: look.shape.align,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: current == null
                   ? Theme.of(context).textTheme.bodyMedium!
                         .copyWith(color: context.colors.contentSecondary)
-                        .merge(look.hintStyle)
-                  : Theme.of(context).textTheme.bodyMedium!.merge(textStyle),
+                        .merge(look.shape.hint)
+                  : Theme.of(context).textTheme.bodyMedium!
+                        .merge(look.shape.text),
               child: SizedBox(
                 width: double.infinity,
                 child:
@@ -266,7 +262,7 @@ class MultiDropdown<T extends Object> extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium!
                       .copyWith(color: context.colors.contentSecondary)
-                      .merge(look.hintStyle),
+                      .merge(look.shape.hint),
                 )
           : Wrap(
               spacing: 6,
@@ -425,7 +421,6 @@ class _DropdownField extends HookWidget {
     required this.count,
     this.searchable,
     this.searchHint,
-    this.textStyle,
     this.chips = 0,
     this.onTakeOut,
     this.semanticLabel,
@@ -450,7 +445,6 @@ class _DropdownField extends HookWidget {
   final int count;
   final bool? searchable;
   final String? searchHint;
-  final TextStyle? textStyle;
 
   /// How many chosen chips stand before the search and can be taken out.
   final int chips;
@@ -640,7 +634,8 @@ class _DropdownField extends HookWidget {
         ? colors.contentPrimary
         : colors.contentSecondary;
 
-    final valueStyle = Theme.of(context).textTheme.bodyMedium!.merge(textStyle);
+    final valueStyle = Theme.of(context).textTheme.bodyMedium!
+        .merge(look.shape.text);
     final input = open && writes
         ? TextField(
             key: searchKey,
@@ -670,14 +665,15 @@ class _DropdownField extends HookWidget {
       enabled: enabled,
       mark: wrong ? colors.danger : null,
       ring: focused.value || open ? colors.focusRing : null,
-      fill: look.fill,
-      side: look.side,
+      fill: look.shape.fill,
+      side: look.shape.side,
       borderRadius:
-          look.radius ?? const BorderRadius.all(Radius.circular(Well.radius)),
+          look.shape.radius ??
+          const BorderRadius.all(Radius.circular(Well.radius)),
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minHeight: look.compact ? 28 : controlHeight,
+          minHeight: look.shape.compact ? 28 : controlHeight,
         ),
         child: IconTheme.merge(
           data: IconThemeData(
@@ -695,21 +691,21 @@ class _DropdownField extends HookWidget {
                 child: Padding(
                   padding:
                       padding ??
-                      look.padding ??
+                      look.shape.padding ??
                       EdgeInsets.only(
                         left: look.leading == null ? 11 : 9,
                         right: 6,
-                        top: look.compact
+                        top: look.shape.compact
                             ? context.spacing.space1
                             : context.spacing.space2,
-                        bottom: look.compact
+                        bottom: look.shape.compact
                             ? context.spacing.space1
                             : context.spacing.space2,
                       ),
                   child: face(input, aimed: aimed),
                 ),
               ),
-              ?look.trailing,
+              ...look.trailing,
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 excludeFromSemantics: true,

@@ -23,8 +23,6 @@ class SearchBody extends HookConsumerWidget {
     this.rowRenderers = const {},
     this.surfaceStyle,
     this.queryLook = const FieldLook(),
-    this.queryStyle,
-    this.queryAlignment = TextAlign.start,
     this.queryTrailing,
     this.inputFieldController,
     this.empty,
@@ -43,8 +41,6 @@ class SearchBody extends HookConsumerWidget {
 
   final SearchSurfaceStyle? surfaceStyle;
   final FieldLook queryLook;
-  final TextStyle? queryStyle;
-  final TextAlign queryAlignment;
 
   /// Builds the end of the query field; see [QueryBar.trailing].
   final QueryBarTrailingBuilder? queryTrailing;
@@ -118,9 +114,7 @@ class SearchBody extends HookConsumerWidget {
                       selectors: controller.selectors,
                       completeSelector: controller.completeSelector,
                       validationIssues: controller.validationIssues,
-                      autofocus: EditorTextFieldAutoFocus.textField,
-                      style: queryStyle,
-                      textAlign: queryAlignment,
+                      autofocus: true,
                       look: queryLook.copyWith(hint: searchHint),
                       onSubmitted: (_) => submit(),
                     ),

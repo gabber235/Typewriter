@@ -25,8 +25,6 @@ class DateTimePickerField extends HookConsumerWidget {
     this.popupColor,
     this.popupShape,
     this.look = const FieldLook(),
-    this.style,
-    this.textAlign = TextAlign.start,
     this.selectAllOnFocus,
     this.showDefaultIcon = true,
     this.statesController,
@@ -56,8 +54,6 @@ class DateTimePickerField extends HookConsumerWidget {
     this.popupColor,
     this.popupShape,
     this.look = const FieldLook(),
-    this.style,
-    this.textAlign = TextAlign.start,
     this.selectAllOnFocus,
     this.showDefaultIcon = true,
     this.statesController,
@@ -81,8 +77,6 @@ class DateTimePickerField extends HookConsumerWidget {
   final Color? popupColor;
   final OutlinedBorder? popupShape;
   final FieldLook look;
-  final TextStyle? style;
-  final TextAlign textAlign;
   final bool? selectAllOnFocus;
   final bool showDefaultIcon;
   final WidgetStatesController? statesController;
@@ -234,88 +228,101 @@ class DateTimePickerField extends HookConsumerWidget {
           ),
         ),
         child: ValidatedTextField<DateTime>(
-          // The button that opens the picker already shows the same icon.
-          showDefaultIcon: showDefaultIcon && (readOnly || !showPicker),
           value: currentValue,
           mixed: mixed,
-          name: includeDate && includeTime
-              ? "date and time"
-              : includeDate
-              ? "date"
-              : "time",
-          icon: includeDate
-              ? MaterialSymbols.calendar_month_rounded
-              : MaterialSymbols.schedule_rounded,
           readOnly: !editable,
           enabled: enabled,
-          style: style,
-          textAlign: textAlign,
-          selectAllOnFocus: selectAllOnFocus,
           statesController: statesController,
-          onCommittedDone: onCommittedDone,
           display: display,
-          validator: validator,
-          deserialize: (value) => value.toEditorText(
-            includeDate: includeDate,
-            includeTime: includeTime,
+          format: FieldFormat.by(
+            name: includeDate && includeTime
+                ? "date and time"
+                : includeDate
+                ? "date"
+                : "time",
+            check: validator,
+            write: (value) => value.toEditorText(
+              includeDate: includeDate,
+              includeTime: includeTime,
+            ),
+            read: (draft) => draft.parseEditorDateTime(
+              current: pickerValue,
+              includeDate: includeDate,
+              includeTime: includeTime,
+            ),
+            entry: TextEntry(
+              selectsAll: selectAllOnFocus ?? false,
+              formatters: [
+                FilteringTextInputFormatter.allow(RegExp("[0-9: -]")),
+                LengthLimitingTextInputFormatter(format.length),
+              ],
+            ),
           ),
-          serialize: (draft) => draft.parseEditorDateTime(
-            current: pickerValue,
-            includeDate: includeDate,
-            includeTime: includeTime,
-          ),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp("[0-9: -]")),
-            LengthLimitingTextInputFormatter(format.length),
-          ],
-
           onChanged: onChanged,
           onCleared: onCleared,
-          onInputFocus: onInteractionStart,
-          onInputBlur: onInteractionCommit,
-          surroundingActions: [
-            if (enabled && currentValue != null)
-              ActionShortcut(
-                command: ItemCommands.copy,
-                label: "Copy Value",
-                priority: 1000,
-                onInvoke: (_) => copyValue(),
-              ),
-            if (enabled && showPicker)
-              ActionShortcut(
-                command: FieldCommands.togglePicker,
-                label: open.value ? "Close Picker" : "Open Picker",
-                description: open.value
-                    ? "Close the date and time picker"
-                    : "Open the date and time picker",
-                priority: 1001,
-                onInvoke: (_) => toggle(),
-              ),
-          ],
+          events: FieldEvents(
+            onEnter: onInteractionStart,
+            onLeave: onInteractionCommit,
+            onCommitted: onCommittedDone,
+          ),
+          keys: FieldKeys(
+            standing: [
+              if (enabled && currentValue != null)
+                ActionShortcut(
+                  command: ItemCommands.copy,
+                  label: "Copy Value",
+                  priority: 1000,
+                  onInvoke: (_) => copyValue(),
+                ),
+              if (enabled && showPicker)
+                ActionShortcut(
+                  command: FieldCommands.togglePicker,
+                  label: open.value ? "Close Picker" : "Open Picker",
+                  description: open.value
+                      ? "Close the date and time picker"
+                      : "Open the date and time picker",
+                  priority: 1001,
+                  onInvoke: (_) => toggle(),
+                ),
+            ],
+          ),
           look: look.copyWith(
             hint: mixed ? "Multiple values" : look.hint ?? format,
+            leading:
+                look.leading ??
+                // The button that opens the picker already shows this icon.
+                (showDefaultIcon && (readOnly || !showPicker)
+                    ? Icones(
+                        includeDate
+                            ? MaterialSymbols.calendar_month_rounded
+                            : MaterialSymbols.schedule_rounded,
+                        size: 18,
+                      )
+                    : null),
             help: !mixed && currentValue == null
                 ? "This value is Unfilled"
                 : null,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ?look.trailing,
-                if (!readOnly && showPicker)
-                  Button.icon(
-                    focusNode: pickerFocus,
-                    label: open.value ? "Close picker" : "Open picker",
-                    command: FieldCommands.togglePicker,
-                    size: ButtonSize.small,
-                    icon: Icones(
-                      includeDate
-                          ? MaterialSymbols.calendar_month_rounded
-                          : MaterialSymbols.schedule_rounded,
+            trailing: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ...look.trailing,
+                  if (!readOnly && showPicker)
+                    Button.icon(
+                      focusNode: pickerFocus,
+                      label: open.value ? "Close picker" : "Open picker",
+                      command: FieldCommands.togglePicker,
+                      size: ButtonSize.small,
+                      icon: Icones(
+                        includeDate
+                            ? MaterialSymbols.calendar_month_rounded
+                            : MaterialSymbols.schedule_rounded,
+                      ),
+                      onPressed: enabled ? toggle : null,
                     ),
-                    onPressed: enabled ? toggle : null,
-                  ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

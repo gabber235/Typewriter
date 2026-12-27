@@ -27,8 +27,6 @@ class ColorPickerField extends HookConsumerWidget {
     this.popupColor,
     this.popupShape,
     this.look = const FieldLook(),
-    this.style,
-    this.textAlign = TextAlign.start,
     this.selectAllOnFocus,
     this.showDefaultIcon = true,
     this.statesController,
@@ -60,8 +58,6 @@ class ColorPickerField extends HookConsumerWidget {
     this.popupColor,
     this.popupShape,
     this.look = const FieldLook(),
-    this.style,
-    this.textAlign = TextAlign.start,
     this.selectAllOnFocus,
     this.showDefaultIcon = true,
     this.statesController,
@@ -88,8 +84,6 @@ class ColorPickerField extends HookConsumerWidget {
   final Color? popupColor;
   final OutlinedBorder? popupShape;
   final FieldLook look;
-  final TextStyle? style;
-  final TextAlign textAlign;
   final bool? selectAllOnFocus;
   final bool showDefaultIcon;
   final WidgetStatesController? statesController;
@@ -241,33 +235,34 @@ class ColorPickerField extends HookConsumerWidget {
           ),
         ),
         child: ValidatedTextField<Color>(
-          showDefaultIcon: false,
           value: currentColor,
           mixed: mixed,
-          name: includeAlpha ? "ARGB color" : "RGB color",
           readOnly: !editable,
           enabled: enabled,
           semanticLabel: semanticLabel,
           semanticHint: semanticHint,
-          style: style,
-          textAlign: textAlign,
-          selectAllOnFocus: selectAllOnFocus,
           statesController: statesController,
-          onCommittedDone: onCommittedDone,
           display: display,
-          deserialize: (value) => value.toEditorColorText(
-            format: editingFormat,
-            includeAlpha: includeAlpha,
-          ),
-          serialize: (value) => parseEditorColorText(
-            value,
-            format: editingFormat,
-            includeAlpha: includeAlpha,
+          format: FieldFormat.by(
+            name: includeAlpha ? "ARGB color" : "RGB color",
+            write: (value) => value.toEditorColorText(
+              format: editingFormat,
+              includeAlpha: includeAlpha,
+            ),
+            read: (text) => parseEditorColorText(
+              text,
+              format: editingFormat,
+              includeAlpha: includeAlpha,
+            ),
+            entry: TextEntry(selectsAll: selectAllOnFocus ?? false),
           ),
           onChanged: onChanged,
           onCleared: onCleared,
-          onInputFocus: onInteractionStart,
-          onInputBlur: onInteractionCommit,
+          events: FieldEvents(
+            onEnter: onInteractionStart,
+            onLeave: onInteractionCommit,
+            onCommitted: onCommittedDone,
+          ),
           onDone: (value) {
             if (value.argbValue != currentColor?.argbValue) {
               ref
@@ -275,35 +270,37 @@ class ColorPickerField extends HookConsumerWidget {
                   .recordRecent(value.argbValue);
             }
           },
-          surroundingActions: [
-            if (enabled && showCopyAction && currentColor != null)
-              ActionShortcut(
-                command: ItemCommands.copy,
-                label: "Copy Color",
-                priority: 1000,
-                onInvoke: (_) => copyColor(),
-              ),
-            if (editable && currentColor != null)
-              ActionShortcut(
-                command: FieldCommands.favoriteColor,
-                label: isFavorite ? "Remove Favorite" : "Add Favorite",
-                description: isFavorite
-                    ? "Remove the current color from favorites"
-                    : "Add the current color to favorites",
-                priority: 1001,
-                onInvoke: (_) => toggleFavorite(),
-              ),
-            if (enabled)
-              ActionShortcut(
-                command: FieldCommands.togglePicker,
-                label: open.value ? "Close Picker" : "Open Picker",
-                description: open.value
-                    ? "Close the color picker"
-                    : "Open the color picker",
-                priority: 1002,
-                onInvoke: (_) => toggle(),
-              ),
-          ],
+          keys: FieldKeys(
+            standing: [
+              if (enabled && showCopyAction && currentColor != null)
+                ActionShortcut(
+                  command: ItemCommands.copy,
+                  label: "Copy Color",
+                  priority: 1000,
+                  onInvoke: (_) => copyColor(),
+                ),
+              if (editable && currentColor != null)
+                ActionShortcut(
+                  command: FieldCommands.favoriteColor,
+                  label: isFavorite ? "Remove Favorite" : "Add Favorite",
+                  description: isFavorite
+                      ? "Remove the current color from favorites"
+                      : "Add the current color to favorites",
+                  priority: 1001,
+                  onInvoke: (_) => toggleFavorite(),
+                ),
+              if (enabled)
+                ActionShortcut(
+                  command: FieldCommands.togglePicker,
+                  label: open.value ? "Close Picker" : "Open Picker",
+                  description: open.value
+                      ? "Close the color picker"
+                      : "Open the color picker",
+                  priority: 1002,
+                  onInvoke: (_) => toggle(),
+                ),
+            ],
+          ),
           look: look.copyWith(
             hint: mixed ? "Multiple colors" : look.hint,
             help: !mixed && currentColor == null
@@ -314,30 +311,32 @@ class ColorPickerField extends HookConsumerWidget {
                 : leading.length == 1
                 ? leading.single
                 : Row(mainAxisSize: MainAxisSize.min, children: leading),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ?look.trailing,
-                if (showCopyAction)
+            trailing: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ...look.trailing,
+                  if (showCopyAction)
+                    Button.icon(
+                      label: "Copy color",
+                      command: ItemCommands.copy,
+                      size: ButtonSize.small,
+                      icon: const Icones(MaterialSymbols.content_copy_rounded),
+                      onPressed: enabled ? copyColor : null,
+                    ),
                   Button.icon(
-                    label: "Copy color",
-                    command: ItemCommands.copy,
+                    focusNode: pickerFocus,
+                    label: open.value
+                        ? "Close color picker"
+                        : "Open color picker",
+                    command: FieldCommands.togglePicker,
                     size: ButtonSize.small,
-                    icon: const Icones(MaterialSymbols.content_copy_rounded),
-                    onPressed: enabled ? copyColor : null,
+                    onPressed: enabled ? toggle : null,
+                    icon: const Icones(MaterialSymbols.palette, size: 18),
                   ),
-                Button.icon(
-                  focusNode: pickerFocus,
-                  label: open.value
-                      ? "Close color picker"
-                      : "Open color picker",
-                  command: FieldCommands.togglePicker,
-                  size: ButtonSize.small,
-                  onPressed: enabled ? toggle : null,
-                  icon: const Icones(MaterialSymbols.palette, size: 18),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

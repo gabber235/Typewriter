@@ -119,12 +119,10 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
                   readOnly: scope.readOnly,
                   statesController: states,
                   selectAllOnFocus: input.entry?.selectAllOnFocus,
-                  style: style.valueStyle,
-                  textAlign: style.alignment,
                   look: style.look.copyWith(
                     hint: _entryPlaceholder(input.content, scope),
                     leading: externalLeading ? null : leading,
-                    trailing: externalSuffix ? null : suffix,
+                    trailing: [if (!externalSuffix) ?suffix],
                   ),
                   display: (value) =>
                       _mappedDisplay(
@@ -195,45 +193,20 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
         "Duration bounds must be ordered and its step must be positive",
       );
     }
-    skir.DataValue parse(String text) {
-      if (text.trim().isEmpty) return skir.DataValue.unfilled;
-      final milliseconds = text.portableDurationMilliseconds;
-      if (!milliseconds.isPortableDurationMilliseconds) {
-        throw const FormatException("Duration exceeds the supported range");
-      }
-      return skir.DataValue.createDuration(
-        value: skir.Duration(milliseconds: milliseconds),
-      );
-    }
-
     return _renderEntry(
       control: input.control,
       scope: scope,
-      icon: Bi.stopwatch_fill,
       nativeIcon: Icons.timer,
-      name: "duration",
+      format: _AuthoredDuration(
+        DurationFormat(
+          minimum: minimum == null ? null : Duration(milliseconds: minimum),
+          maximum: maximum == null ? null : Duration(milliseconds: maximum),
+        ),
+      ),
       appearance: input.appearance,
       content: input.content,
       mappings: input.mappings,
       entry: input.entry,
-      encode: (value) => value is skir.DataValue_durationWrapper
-          ? value.value.value.milliseconds.portableDurationText
-          : "",
-      parse: parse,
-      validate: (value) {
-        if (value is! skir.DataValue_durationWrapper) return null;
-        final ms = value.value.value.milliseconds;
-        if (!ms.isPortableDurationMilliseconds) {
-          return "Duration exceeds the supported range";
-        }
-        if (minimum != null && ms < minimum) {
-          return "The duration is below the minimum";
-        }
-        if (maximum != null && ms > maximum) {
-          return "The duration exceeds the maximum";
-        }
-        return null;
-      },
       trailingBuilder: options?.step == null
           ? null
           : (context, mutate) => Row(
@@ -312,4 +285,59 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
     }
     return milliseconds;
   }
+}
+
+/// Writes an authored duration like every other duration of the panel. Nothing
+/// typed leaves it unfilled.
+class _AuthoredDuration extends FieldFormat<skir.DataValue> {
+  const _AuthoredDuration(this.format);
+
+  final DurationFormat format;
+
+  static Duration? _of(skir.DataValue value) =>
+      value is skir.DataValue_durationWrapper
+      ? Duration(milliseconds: value.value.value.milliseconds)
+      : null;
+
+  @override
+  String get name => format.name;
+
+  @override
+  String get hint => format.hint;
+
+  @override
+  bool get steps => true;
+
+  @override
+  String write(skir.DataValue value) => value is skir.DataValue_durationWrapper
+      ? value.value.value.milliseconds.durationText
+      : "";
+
+  @override
+  skir.DataValue read(String text) {
+    if (text.trim().isEmpty) return skir.DataValue.unfilled;
+    final milliseconds = text.durationMilliseconds;
+    if (!milliseconds.isPortableDurationMilliseconds) {
+      throw const FormatException("Duration exceeds the supported range");
+    }
+    return skir.DataValue.createDuration(
+      value: skir.Duration(milliseconds: milliseconds),
+    );
+  }
+
+  @override
+  String? check(skir.DataValue value) => switch (_of(value)) {
+    null => null,
+    final duration => format.check(duration),
+  };
+
+  @override
+  String? explain(skir.DataValue value) => switch (_of(value)) {
+    null => null,
+    final duration => format.explain(duration),
+  };
+
+  @override
+  TextEditingValue? step(TextEditingValue text, int by) =>
+      format.step(text, by);
 }

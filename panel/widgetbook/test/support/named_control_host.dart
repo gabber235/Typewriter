@@ -147,7 +147,7 @@ class _StylePayloadEditor extends StatelessWidget {
         ),
         ValidatedTextField<String>(
           value: title,
-          name: "title",
+          format: FieldFormat.by(name: "title", read: (text) => text),
           onChanged: (next) => payload.setBinding(
             payload.reference,
             skir.DataValue.createNamed(

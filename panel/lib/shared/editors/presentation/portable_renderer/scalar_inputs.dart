@@ -4,17 +4,12 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
   Widget _renderEntry({
     required skir.BoundControl control,
     required PortablePresentationScope scope,
-    required String icon,
     required IconData nativeIcon,
-    required String name,
-    required String Function(skir.DataValue) encode,
-    required skir.DataValue Function(String) parse,
+    required FieldFormat<skir.DataValue> format,
     skir.InputAppearance? appearance,
     skir.InputContent? content,
     skir.ValueMappings? mappings,
     skir.TextEntryInteractionOptions? entry,
-    TextInputType keyboardType = TextInputType.text,
-    String? Function(skir.DataValue)? validate,
     Widget Function(
       BuildContext,
       void Function(skir.DataValue? Function(PortablePresentationScope)),
@@ -22,7 +17,9 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
     trailingBuilder,
   }) {
     final current = scope.read(control.binding)?.authoredPayload;
-    if (current == null) return _diagnostic("The $name binding is unavailable");
+    if (current == null) {
+      return _diagnostic("The ${format.name} binding is unavailable");
+    }
     return _controlFrame(
       control,
       appearance == null ? scope : scope.withAppearance(appearance),
@@ -35,8 +32,8 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
         scope: scope,
         control: control,
         mappings: mappings,
-        parse: parse,
-        validate: validate,
+        parse: format.read,
+        validate: format.check,
         builder: (context, write, complete, mutate) =>
             _PortableControlInteraction(
               scope: scope,
@@ -74,33 +71,25 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                     control,
                     scope,
                     ValidatedTextField<skir.DataValue>(
-                      showDefaultIcon: false,
                       key: ValueKey("${node.nodeId}.input"),
                       value: current == skir.DataValue.unfilled
                           ? null
                           : current,
-                      name: name,
-                      icon: icon,
+                      format: _SelectingFormat(
+                        format,
+                        selectsAll: entry?.selectAllOnFocus,
+                      ),
                       enabled: scope.enabled,
                       readOnly: scope.readOnly,
-                      selectAllOnFocus: entry?.selectAllOnFocus,
                       statesController: states,
-                      keyboardType: keyboardType,
-                      style: style.valueStyle,
-                      textAlign: style.alignment,
                       look: style.look.copyWith(
-                        hint:
-                            _entryPlaceholder(content, scope) ??
-                            "Enter a $name",
+                        hint: _entryPlaceholder(content, scope) ?? format.hint,
                         help: current == skir.DataValue.unfilled
                             ? "This value is Unfilled"
                             : null,
                         leading: externalLeading ? null : leading,
-                        trailing: externalSuffix ? null : suffix,
+                        trailing: [if (!externalSuffix) ?suffix],
                       ),
-                      deserialize: encode,
-                      serialize: parse,
-                      validator: validate,
                       display: (value) =>
                           _mappedDisplay(
                             scope,
@@ -108,15 +97,16 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                             value,
                             reference: control.binding,
                           ) ??
-                          encode(value),
+                          format.write(value),
                       onChanged: write,
-                      onCommittedDone: complete,
-                      showValidationMessage: false,
-                      validationIdentity: diagnostics.identity,
-                      onValidationChanged: (message) {
-                        diagnostics.onValidationChanged(message);
-                        reportInvalid(message);
-                      },
+                      events: FieldEvents(onCommitted: complete),
+                      problems: ProblemReport(
+                        identity: diagnostics.identity,
+                        onChanged: (message) {
+                          diagnostics.onValidationChanged(message);
+                          reportInvalid(message);
+                        },
+                      ),
                     ),
                   ),
                 );
@@ -195,7 +185,9 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                         key: ValueKey("${node.nodeId}.input"),
                         controller: completion?.controller,
                         inputFieldController: completion?.inputFieldController,
-                        textFieldActions: completion?.actions,
+                        keys: FieldKeys(
+                          typing: completion?.actions ?? const [],
+                        ),
                         text: shown,
                         displayText: current == null
                             ? null
@@ -208,66 +200,72 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                         readOnly: scope.readOnly,
                         enabled: scope.enabled,
                         statesController: states,
-                        singleLine: !multiple,
-                        minLines: lines?.minimum ?? (multiple ? 3 : 1),
-                        maxLines: lines?.maximum ?? (multiple ? null : 1),
-                        keyboardType: switch (options.purpose) {
-                          skir.TextPurpose.email => TextInputType.emailAddress,
-                          skir.TextPurpose.url => TextInputType.url,
-                          _ =>
-                            multiple
-                                ? TextInputType.multiline
-                                : TextInputType.text,
-                        },
-                        obscureText:
-                            options.purpose == skir.TextPurpose.password,
-                        textCapitalization: switch (options.capitalization) {
-                          skir.TextCapitalization.words =>
-                            TextCapitalization.words,
-                          skir.TextCapitalization.sentences =>
-                            TextCapitalization.sentences,
-                          skir.TextCapitalization.characters =>
-                            TextCapitalization.characters,
-                          _ => TextCapitalization.none,
-                        },
-                        enableSuggestions:
-                            options.suggestions ??
-                            options.purpose != skir.TextPurpose.password,
-                        maxLength: options.length?.maximumGraphemes,
-                        maxLengthEnforcement: options.length == null
-                            ? null
-                            : options.length!.enforceAfterComposition
-                            ? MaxLengthEnforcement.truncateAfterCompositionEnds
-                            : MaxLengthEnforcement.enforced,
-                        inputFormatters: [
-                          for (final filter in options.characterFilters)
-                            switch (filter) {
-                              skir.CharacterFilter_allowWrapper(:final value) =>
-                                FilteringTextInputFormatter.allow(
-                                  RegExp(value),
+                        entry: TextEntry(
+                          selectsAll: input.entry?.selectAllOnFocus ?? false,
+                          minLines: lines?.minimum ?? (multiple ? 3 : 1),
+                          maxLines: multiple ? lines.maximum : 1,
+                          keyboard: switch (options.purpose) {
+                            skir.TextPurpose.email =>
+                              TextInputType.emailAddress,
+                            skir.TextPurpose.url => TextInputType.url,
+                            _ =>
+                              multiple
+                                  ? TextInputType.multiline
+                                  : TextInputType.text,
+                          },
+                          hidden: options.purpose == skir.TextPurpose.password,
+                          capitalization: switch (options.capitalization) {
+                            skir.TextCapitalization.words =>
+                              TextCapitalization.words,
+                            skir.TextCapitalization.sentences =>
+                              TextCapitalization.sentences,
+                            skir.TextCapitalization.characters =>
+                              TextCapitalization.characters,
+                            _ => TextCapitalization.none,
+                          },
+                          suggestions:
+                              options.suggestions ??
+                              options.purpose != skir.TextPurpose.password,
+                          limit: options.length?.maximumGraphemes,
+                          limitEnforcement: options.length == null
+                              ? null
+                              : options.length!.enforceAfterComposition
+                              ? MaxLengthEnforcement
+                                    .truncateAfterCompositionEnds
+                              : MaxLengthEnforcement.enforced,
+                          formatters: [
+                            for (final filter in options.characterFilters)
+                              switch (filter) {
+                                skir.CharacterFilter_allowWrapper(
+                                  :final value,
+                                ) =>
+                                  FilteringTextInputFormatter.allow(
+                                    RegExp(value),
+                                  ),
+                                skir.CharacterFilter_denyWrapper(
+                                  :final value,
+                                ) =>
+                                  FilteringTextInputFormatter.deny(
+                                    RegExp(value),
+                                  ),
+                                _ => throw const FormatException(
+                                  "The text filter is unavailable",
                                 ),
-                              skir.CharacterFilter_denyWrapper(:final value) =>
-                                FilteringTextInputFormatter.deny(RegExp(value)),
-                              _ => throw const FormatException(
-                                "The text filter is unavailable",
-                              ),
-                            },
-                        ],
-                        style: style.valueStyle,
-                        textAlign: style.alignment,
+                              },
+                          ],
+                        ),
                         look: style.look.copyWith(
                           hint:
                               _entryPlaceholder(input.content, scope) ??
                               "Enter text",
                           leading: outsideLeading ? null : leading,
-                          trailing: outsideSuffix ? null : suffix,
+                          trailing: [if (!outsideSuffix) ?suffix],
                         ),
-                        selectAllOnFocus: input.entry?.selectAllOnFocus,
                         onChanged: (text) {
                           write(skir.DataValue.wrapStringValue(text));
                           completion?.typed();
                         },
-                        onCommittedDone: complete,
+                        events: FieldEvents(onCommitted: complete),
                       ),
                     ),
                   ),
@@ -375,32 +373,35 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
     return _renderEntry(
       control: input.control,
       scope: scope,
-      icon: HeroiconsSolid.hashtag,
       nativeIcon: Icons.numbers,
-      name: "number",
       appearance: input.appearance,
       content: input.content,
       mappings: input.mappings,
       entry: input.entry,
-      encode: (value) =>
-          (portableNumericInputText(current: value, expected: expected) ?? "")
-              .replaceAll(".", symbols?.DECIMAL_SEP ?? "."),
-      parse: parse,
-      keyboardType: const TextInputType.numberWithOptions(
-        signed: true,
-        decimal: true,
+      format: FieldFormat.by(
+        name: "number",
+        write: (value) =>
+            (portableNumericInputText(current: value, expected: expected) ?? "")
+                .replaceAll(".", symbols?.DECIMAL_SEP ?? "."),
+        read: parse,
+        entry: const TextEntry(
+          keyboard: TextInputType.numberWithOptions(
+            signed: true,
+            decimal: true,
+          ),
+        ),
+        check: (value) {
+          if (minimum != null &&
+              (comparePortableNumericValues(value, minimum) ?? 0) < 0) {
+            return "The number is below the minimum";
+          }
+          if (maximum != null &&
+              (comparePortableNumericValues(value, maximum) ?? 0) > 0) {
+            return "The number exceeds the maximum";
+          }
+          return null;
+        },
       ),
-      validate: (value) {
-        if (minimum != null &&
-            (comparePortableNumericValues(value, minimum) ?? 0) < 0) {
-          return "The number is below the minimum";
-        }
-        if (maximum != null &&
-            (comparePortableNumericValues(value, maximum) ?? 0) > 0) {
-          return "The number exceeds the maximum";
-        }
-        return null;
-      },
       trailingBuilder: input.options.steppers == skir.NumericSteppers.inline
           ? (context, mutate) => Row(
               mainAxisSize: MainAxisSize.min,
@@ -508,31 +509,32 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
         _renderEntry(
           control: input.control,
           scope: scope,
-          icon: Ic.round_data_object,
           nativeIcon: Icons.data_object,
-          name: "bytes",
           appearance: input.appearance,
           content: input.content,
           mappings: input.mappings,
           entry: input.entry,
-          encode: encode,
-          parse: (text) {
-            final raw = text.replaceAll(RegExp(r"\s"), "");
-            if (raw.isEmpty) return skir.DataValue.unfilled;
-            try {
-              return skir.DataValue.wrapBytes(
-                isBase64
-                    ? skir.ByteString.fromBase64(raw)
-                    : skir.ByteString.fromBase16(raw),
-              );
-            } on Object {
-              throw FormatException(
-                isBase64
-                    ? "Enter valid Base64 bytes"
-                    : "Enter complete hexadecimal bytes",
-              );
-            }
-          },
+          format: FieldFormat.by(
+            name: "bytes",
+            write: encode,
+            read: (text) {
+              final raw = text.replaceAll(RegExp(r"\s"), "");
+              if (raw.isEmpty) return skir.DataValue.unfilled;
+              try {
+                return skir.DataValue.wrapBytes(
+                  isBase64
+                      ? skir.ByteString.fromBase64(raw)
+                      : skir.ByteString.fromBase16(raw),
+                );
+              } on Object {
+                throw FormatException(
+                  isBase64
+                      ? "Enter valid Base64 bytes"
+                      : "Enter complete hexadecimal bytes",
+                );
+              }
+            },
+          ),
         ),
         if (options?.showCount == true)
           Text(switch (scope.read(input.control.binding)?.authoredPayload) {
@@ -555,4 +557,40 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
       ],
     );
   }
+}
+
+/// [format], selecting the text on the way in where a creator said so.
+class _SelectingFormat extends FieldFormat<skir.DataValue> {
+  const _SelectingFormat(this.format, {required this.selectsAll});
+
+  final FieldFormat<skir.DataValue> format;
+  final bool? selectsAll;
+
+  @override
+  String get name => format.name;
+
+  @override
+  String get hint => format.hint;
+
+  @override
+  TextEntry get entry => format.entry.selecting(selectsAll: selectsAll);
+
+  @override
+  bool get steps => format.steps;
+
+  @override
+  String write(skir.DataValue value) => format.write(value);
+
+  @override
+  skir.DataValue read(String text) => format.read(text);
+
+  @override
+  String? check(skir.DataValue value) => format.check(value);
+
+  @override
+  String? explain(skir.DataValue value) => format.explain(value);
+
+  @override
+  TextEditingValue? step(TextEditingValue text, int by) =>
+      format.step(text, by);
 }

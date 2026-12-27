@@ -587,7 +587,7 @@ void main() {
           "status:active",
           isDark: isDark,
           surface: surface,
-          look: const FieldLook(bare: true),
+          look: const FieldLook(shape: FieldShape(bare: true)),
         );
 
         expect(

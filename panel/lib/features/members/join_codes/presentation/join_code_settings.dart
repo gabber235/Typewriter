@@ -145,12 +145,15 @@ class JoinCodeSettings extends HookConsumerWidget {
                       if (!_isNeverExpires(options.value.expiration)) ...[
                         SizedBox(height: context.spacing.space3),
                         SizedBox(height: context.spacing.space3),
-                        DurationInput(
-                          duration:
+                        DurationField(
+                          semanticLabel: "Expiration period",
+                          suggestions: [1.hours, 1.days, 7.days, 30.days],
+                          format: DurationFormat(minimum: 1.hours),
+                          value:
                               (options.value.expiration
                                       as JoinCodeExpirationDuration)
                                   .duration,
-                          onDurationChanged: updateDuration,
+                          onChanged: updateDuration,
                         ),
                       ],
                       const Divider(height: 24),

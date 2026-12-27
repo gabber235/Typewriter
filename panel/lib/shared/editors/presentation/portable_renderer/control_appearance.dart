@@ -185,21 +185,32 @@ _PortableControlStyle _controlStyle(
   if (!iconSize.isFinite || iconSize <= 0) {
     throw const PresentationValueFailure("Input icon size must be positive");
   }
+  final valueStyle = text(body, (a) => a.valueStyle);
+  final alignment = switch (property((a) => a.alignment)) {
+    final value when value == skir.InputTextAlignment.center =>
+      TextAlign.center,
+    final value when value == skir.InputTextAlignment.end => TextAlign.end,
+    _ => TextAlign.start,
+  };
   return _PortableControlStyle(
     look: FieldLook(
-      compact: density == skir.ControlDensity.compact,
-      padding: padding == null ? null : _presentationInsets(padding),
-      fill: fill,
-      side: borderOrigin == null ? null : border?.borderSide,
-      radius: radiusOrigin != null && border is OutlineInputBorder
-          ? border.borderRadius
-          : null,
-      hintStyle: origin((a) => a.placeholderStyle) == null
-          ? null
-          : text(
-              body.copyWith(color: context.colors.contentSecondary),
-              (a) => a.placeholderStyle,
-            ),
+      shape: FieldShape(
+        text: valueStyle,
+        align: alignment,
+        compact: density == skir.ControlDensity.compact,
+        padding: padding == null ? null : _presentationInsets(padding),
+        fill: fill,
+        side: borderOrigin == null ? null : border?.borderSide,
+        radius: radiusOrigin != null && border is OutlineInputBorder
+            ? border.borderRadius
+            : null,
+        hint: origin((a) => a.placeholderStyle) == null
+            ? null
+            : text(
+                body.copyWith(color: context.colors.contentSecondary),
+                (a) => a.placeholderStyle,
+              ),
+      ),
     ),
     decoration: InputDecoration(
       hintStyle: hint,
@@ -214,18 +225,13 @@ _PortableControlStyle _controlStyle(
       errorBorder: borderOrigin == null ? null : border,
       focusedErrorBorder: borderOrigin == null ? null : border,
     ),
-    valueStyle: text(body, (a) => a.valueStyle),
+    valueStyle: valueStyle,
     labelStyle: text(theme.textTheme.labelLarge ?? body, (a) => a.labelStyle),
     descriptionStyle: text(
       theme.textTheme.bodySmall ?? body,
       (a) => a.descriptionStyle,
     ),
-    alignment: switch (property((a) => a.alignment)) {
-      final value when value == skir.InputTextAlignment.center =>
-        TextAlign.center,
-      final value when value == skir.InputTextAlignment.end => TextAlign.end,
-      _ => TextAlign.start,
-    },
+    alignment: alignment,
     iconColor: color((a) => a.iconColor),
     iconSize: iconSize,
     padding: padding == null ? null : _presentationInsets(padding),

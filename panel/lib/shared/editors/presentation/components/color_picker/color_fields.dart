@@ -94,18 +94,24 @@ class _HexField extends StatelessWidget {
         if (showTitle) ExcludeSemantics(child: SectionTitle(title: title)),
         ValidatedTextField<Color>(
           value: color,
-          name: includeAlpha ? "ARGB color" : "RGB color",
           semanticLabel: title,
-          style: Theme.of(context).textTheme.bodyLarge?.technical,
+          look: FieldLook(
+            shape: FieldShape(
+              text: Theme.of(context).textTheme.bodyLarge?.technical,
+            ),
+          ),
           readOnly: !enabled,
-          deserialize: (value) => value.formatHex(includeAlpha: includeAlpha),
-          serialize: (value) =>
-              parseColorHex(value, includeAlpha: includeAlpha),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp("[0-9A-Fa-fxX#]")),
-            LengthLimitingTextInputFormatter(includeAlpha ? 10 : 8),
-          ],
-          showDefaultIcon: false,
+          format: FieldFormat.by(
+            name: includeAlpha ? "ARGB color" : "RGB color",
+            write: (value) => value.formatHex(includeAlpha: includeAlpha),
+            read: (text) => parseColorHex(text, includeAlpha: includeAlpha),
+            entry: TextEntry(
+              formatters: [
+                FilteringTextInputFormatter.allow(RegExp("[0-9A-Fa-fxX#]")),
+                LengthLimitingTextInputFormatter(includeAlpha ? 10 : 8),
+              ],
+            ),
+          ),
           onChanged: onChanged,
         ),
       ],
@@ -302,18 +308,21 @@ class _ChannelField extends StatelessWidget {
       },
       child: ValidatedTextField<int>(
         value: value,
-        name: label,
         readOnly: !enabled,
-        deserialize: (value) => "$value",
-        serialize: (source) {
-          final parsed = int.tryParse(source);
-          if (parsed == null || parsed < 0 || parsed > maximum) {
-            throw FormatException("Enter a value from 0 to $maximum");
-          }
-          return parsed;
-        },
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        format: FieldFormat.by(
+          name: label,
+          read: (source) {
+            final parsed = int.tryParse(source);
+            if (parsed == null || parsed < 0 || parsed > maximum) {
+              throw FormatException("Enter a value from 0 to $maximum");
+            }
+            return parsed;
+          },
+          entry: TextEntry(
+            keyboard: TextInputType.number,
+            formatters: [FilteringTextInputFormatter.digitsOnly],
+          ),
+        ),
         look: FieldLook(
           leading: Text(
             label,
@@ -324,14 +333,16 @@ class _ChannelField extends StatelessWidget {
               ),
             ),
           ),
-          padding: EdgeInsets.fromLTRB(
-            context.spacing.space1,
-            context.spacing.space2,
-            9,
-            context.spacing.space2,
+          shape: FieldShape(
+            align: TextAlign.right,
+            padding: EdgeInsets.fromLTRB(
+              context.spacing.space1,
+              context.spacing.space2,
+              9,
+              context.spacing.space2,
+            ),
           ),
         ),
-        textAlign: TextAlign.right,
         onChanged: onChanged,
       ),
     ),

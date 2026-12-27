@@ -73,8 +73,8 @@ class ChoiceControl<T extends Object> extends StatelessWidget {
                       onSelected: onSelected,
                       enabled: enabled,
                       semanticLabel: semanticLabel,
-                      fill: look.fill,
-                      radius: look.radius,
+                      fill: look.shape.fill,
+                      radius: look.shape.radius,
                     ),
             ),
     );

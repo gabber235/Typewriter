@@ -120,8 +120,6 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
                   readOnly: scope.readOnly,
                   statesController: states,
                   selectAllOnFocus: input.entry?.selectAllOnFocus,
-                  style: style.valueStyle,
-                  textAlign: style.alignment,
                   look: style.look.copyWith(
                     hint: _entryPlaceholder(input.content, scope),
                     leading: externalLeading
@@ -136,7 +134,7 @@ extension _PortableColorInputRendering on PortablePresentationNodeRenderer {
                                   null
                         ? null
                         : leading,
-                    trailing: externalSuffix ? null : suffix,
+                    trailing: [if (!externalSuffix) ?suffix],
                   ),
                   display: (value) =>
                       _mappedDisplay(

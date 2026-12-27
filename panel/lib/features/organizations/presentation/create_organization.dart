@@ -35,7 +35,7 @@ class _CreateOrganization extends HookConsumerWidget {
             StaggerEntrance(
               child: EditorTextField(
                 controller: nameController,
-                inputFormatters: identifierInputFormatters,
+                entry: TextEntry(formatters: identifierInputFormatters),
                 look: const FieldLook(hint: "Enter organization name"),
                 validator: _validateName,
               ),

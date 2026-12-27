@@ -8,8 +8,10 @@ void main() {
   Widget parsed() => ValidatedTextField<int>(
     semanticLabel: "Delay",
     value: 30,
-    serialize: (text) =>
-        int.tryParse(text) ?? (throw const FormatException(problem)),
+    format: FieldFormat.by(
+      read: (text) =>
+          int.tryParse(text) ?? (throw const FormatException(problem)),
+    ),
     onChanged: (_) {},
   );
   Widget checked() => EditorTextField(

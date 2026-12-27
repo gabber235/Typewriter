@@ -103,7 +103,7 @@ final class _NewConfigurationDialog extends HookWidget {
                     const ExcludeSemantics(child: SectionTitle(title: "Name")),
                     EditorTextField(
                       controller: name,
-                      autofocus: EditorTextFieldAutoFocus.textField,
+                      autofocus: true,
                       enabled: !sending.value,
                       semanticLabel: "Name",
                       onSubmitted: (_) => submit(),

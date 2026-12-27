@@ -90,7 +90,7 @@ void main() {
           EditorTextField(
             controller: line,
             semanticLabel: "Delay",
-            selectAllOnFocus: true,
+            entry: const TextEntry(selectsAll: true),
           ),
           EditorTextField(controller: story, semanticLabel: "Town"),
         ],
@@ -165,12 +165,12 @@ void main() {
       const EditorTextField(
         semanticLabel: "Pause",
         look: FieldLook(
-          differing: [
+          card: DifferingValues([
             (owner: "Fisherman", value: "4"),
             (owner: "Baker", value: "12"),
             (owner: "Guard", value: "12"),
             (owner: "Merchant", value: null),
-          ],
+          ]),
         ),
       ),
     );

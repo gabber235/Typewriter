@@ -1,52 +1,13 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Tells at [child] what each of the selected things holds, while a person
-/// points at the field or is in it.
+/// The card that tells what each of the selected things holds, for a field that
+/// stands for several of them, see [FieldLook.card].
 ///
 /// Changing the field replaces all of these, so they show before that happens.
-class DifferingValues extends HookWidget {
-  const DifferingValues({
-    required this.values,
-    required this.reached,
-    required this.child,
-    super.key,
-  });
+class DifferingValues extends StatelessWidget {
+  const DifferingValues(this.values, {super.key});
 
   /// What every owner holds, or null where it is empty.
-  final List<({String owner, String? value})> values;
-
-  /// Whether the keyboard is at the field.
-  final bool reached;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final hovered = useState(false);
-    final lingers = useState(false);
-    useEffect(() {
-      if (!hovered.value) {
-        lingers.value = false;
-        return null;
-      }
-      final linger = Timer(PointingPortal.delay, () => lingers.value = true);
-      return linger.cancel;
-    }, [hovered.value]);
-    return MouseRegion(
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
-      child: PointingPortal(
-        shown: values.isNotEmpty && (reached || lingers.value),
-        card: _Values(values),
-        child: child,
-      ),
-    );
-  }
-}
-
-/// The different values, each as it would stand in the field, and who has it.
-class _Values extends StatelessWidget {
-  const _Values(this.values);
-
   final List<({String owner, String? value})> values;
 
   /// More different values than this say little about each.

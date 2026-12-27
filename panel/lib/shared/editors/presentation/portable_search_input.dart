@@ -661,19 +661,19 @@ final class _PortableSearchSurface extends HookConsumerWidget {
                       navigate(direction == TraversalDirection.up ? -1 : 1),
                 ),
               ],
-              queryStyle: style.valueStyle,
-              queryAlignment: style.alignment,
               queryLook: style.look.copyWith(
-                bare: true,
-                compact: true,
-                hintStyle: placeholderStyle,
-                padding:
-                    style.padding ??
-                    // The focus ring around the input takes 2 on each side.
-                    EdgeInsets.symmetric(
-                      horizontal: context.spacing.space2,
-                      vertical: _touchTargets ? 10 : 5,
-                    ),
+                shape: style.look.shape.copyWith(
+                  bare: true,
+                  compact: true,
+                  hint: placeholderStyle,
+                  padding:
+                      style.padding ??
+                      // The focus ring around the input takes 2 on each side.
+                      EdgeInsets.symmetric(
+                        horizontal: context.spacing.space2,
+                        vertical: _touchTargets ? 10 : 5,
+                      ),
+                ),
                 leading:
                     leading == null &&
                         control.content?.leading == skir.InputAdornment.none

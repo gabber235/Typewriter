@@ -120,7 +120,7 @@ class PaletteQueryBar extends StatelessWidget {
             key: const ValueKey("query"),
             child: PaletteTraversal._query(_field(context)),
           ),
-          if (style.look.trailing case final suffix?)
+          for (final suffix in style.look.trailing)
             PaletteTraversal._button(suffix),
           _button(
             "Close",
@@ -155,22 +155,24 @@ class PaletteQueryBar extends StatelessWidget {
       controller: session.field,
       inputFieldController: session.queryField,
       semanticLabel: session.hint,
-      style: Theme.of(context).textTheme.bodyMedium
-          ?.copyWith(fontSize: 15)
-          .merge(style.text),
-      textAlign: style.alignment,
       look: FieldLook(
         hint: session.hint,
-        hintStyle: style.look.hintStyle,
-        bare: true,
-        compact: true,
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.space1,
-          vertical: context.spacing.space2,
+        shape: FieldShape(
+          bare: true,
+          compact: true,
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.space1,
+            vertical: context.spacing.space2,
+          ),
+          text: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(fontSize: 15)
+              .merge(style.look.shape.text),
+          hint: style.look.shape.hint,
+          align: style.look.shape.align,
         ),
       ),
-      textFieldActions: _keys(),
-      onEditingComplete: () {},
+      keys: FieldKeys(typing: _keys()),
+      events: FieldEvents(onEditingComplete: () {}),
       onSubmitted: (_) => session.submit(),
     );
   }

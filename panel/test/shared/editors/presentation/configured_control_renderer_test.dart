@@ -325,17 +325,14 @@ void main() {
         ],
       );
       final field = panel.fieldAt(0);
-      expect(
-        field.value,
-        PortableDurationMilliseconds.maximum.portableDurationText,
-      );
+      expect(field.value, PortableDurationMilliseconds.maximum.durationText);
       final invalid =
           "${BigInt.from(PortableDurationMilliseconds.maximum) + BigInt.one}ms";
       await field.type(invalid);
       await panel.press(LogicalKeyboardKey.escape);
       expect(field.value, invalid);
       expect(value, maximum);
-      expect(panel.shows("Duration exceeds the supported range"), isTrue);
+      expect(panel.shows("This is longer than a duration can be"), isTrue);
     },
   );
   testWidgets(

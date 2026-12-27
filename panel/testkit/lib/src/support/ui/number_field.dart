@@ -16,8 +16,11 @@ final class WatchedNumberField {
   /// The field's text controller.
   final controller = TextEditingController();
 
-  /// The field's focus.
-  final focus = FocusNode();
+  /// The field's focus nodes.
+  final inputs = InputFieldController();
+
+  /// The focus of its text.
+  FocusNode get focus => inputs.inputFocusNode;
 
   /// Every value the field reported as changed, in order.
   final edits = <int>[];
@@ -42,7 +45,7 @@ extension ShowNumberField on WidgetTester {
     required ValueChanged<int> onChanged,
     VoidCallback? onCleared,
     TextEditingController? controller,
-    FocusNode? focusNode,
+    InputFieldController? inputs,
     ValueChanged<int>? onDone,
     VoidCallback? onInputBlur,
   }) => showComponent(
@@ -53,15 +56,17 @@ extension ShowNumberField on WidgetTester {
         builder: (context, value, _) => ValidatedTextField<int>(
           value: value,
           controller: controller,
-          focusNode: focusNode,
+          inputFieldController: inputs,
           semanticLabel: "Amount",
-          serialize: (draft) =>
-              int.tryParse(draft) ??
-              (throw const FormatException("Enter a whole number")),
+          format: FieldFormat.by(
+            read: (draft) =>
+                int.tryParse(draft) ??
+                (throw const FormatException("Enter a whole number")),
+          ),
           onChanged: onChanged,
           onCleared: onCleared,
           onDone: onDone,
-          onInputBlur: onInputBlur,
+          events: FieldEvents(onLeave: onInputBlur),
         ),
       ),
     ),
@@ -74,11 +79,11 @@ extension ShowNumberField on WidgetTester {
   ) async {
     final field = WatchedNumberField();
     addTearDown(field.controller.dispose);
-    addTearDown(field.focus.dispose);
+    addTearDown(field.inputs.dispose);
     await showNumberField(
       value: value,
       controller: field.controller,
-      focusNode: field.focus,
+      inputs: field.inputs,
       onChanged: field.edits.add,
       onCleared: () => field.clears++,
       onDone: field.completions.add,

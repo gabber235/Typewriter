@@ -22,83 +22,56 @@ class _Valid<T> extends _State {
   final T value;
 }
 
+/// Tells what is wrong with a field somewhere else than below it.
+class ProblemReport {
+  const ProblemReport({required this.identity, required this.onChanged});
+
+  /// Another one of these starts over, with nothing told yet.
+  final Object? identity;
+  final ValueChanged<String?> onChanged;
+}
+
 /// Edits a value through a text representation while retaining the last
 /// valid value during invalid drafts.
 ///
-/// [deserialize] and [serialize] define the representation boundary. Invalid
-/// input is explained locally, once a [Complaint] allows it, and is not sent to
-/// [onChanged]. Set [mixed] when
-/// selected owners have differing values; a null value without mixed is empty.
-/// The first valid edit of a mixed selection replaces the
+/// [format] says how the value is written and read. Invalid input is explained
+/// locally, once a [Complaint] allows it, and is not sent to [onChanged]. Set
+/// [mixed] when selected owners have differing values; a null value without
+/// mixed is empty. The first valid edit of a mixed selection replaces the
 /// selected values. Supply [onCleared] to allow empty text to remove the value.
 /// Invalid partial input remains local while the bound value stays unchanged.
 /// External bound changes replace the text and reset validation. Echoes of this
 /// field's own valid edits retain the focused buffer and its current spelling.
-class ValidatedTextField<T> extends HookConsumerWidget {
+class ValidatedTextField<T> extends HookWidget {
   const ValidatedTextField({
     required this.value,
-    this.controller,
-    this.focusNode,
-    this.inputFieldController,
-    this.statesController,
-    this.autofocus = EditorTextFieldAutoFocus.none,
-    this.name = "",
-    this.icon = Ic.round_text_fields,
-    this.keyboardType = TextInputType.text,
-    this.inputFormatters = const [],
-    this.keepErrorVisibleWhenUnfocused = true,
-    this.deserialize,
-    this.serialize,
-    this.explain,
+    required this.format,
+    this.mixed = false,
     this.display,
-    this.validator,
     this.onChanged,
     this.onCleared,
     this.onDone,
-    this.onCommittedDone,
-    this.onEditingComplete,
-    this.onSubmitted,
-    this.onInputFocus,
-    this.onInputBlur,
-    this.onDismiss,
-    this.actions,
-    this.textFieldActions,
-    this.surroundingActions,
+    this.controller,
+    this.inputFieldController,
+    this.statesController,
     this.look = const FieldLook(),
-    this.style,
-    this.maxLines = 1,
-    this.textAlign = TextAlign.start,
+    this.keys = const FieldKeys(),
+    this.events = const FieldEvents(),
+    this.problems,
     this.readOnly = false,
     this.enabled = true,
-    this.selectAllOnFocus,
-    this.mixed = false,
-    this.onValidationChanged,
-    this.validationIdentity,
-    this.showValidationMessage = true,
-    this.showDefaultIcon = true,
     this.semanticLabel,
     this.semanticHint,
     super.key,
   }) : assert(!mixed || value == null);
-  final T? value;
-  final TextEditingController? controller;
-  final FocusNode? focusNode;
-  final InputFieldController? inputFieldController;
-  final WidgetStatesController? statesController;
-  final EditorTextFieldAutoFocus autofocus;
-  final String name;
-  final String icon;
-  final TextInputType keyboardType;
-  final List<TextInputFormatter> inputFormatters;
-  final bool keepErrorVisibleWhenUnfocused;
-  final String Function(T)? deserialize;
-  final T Function(String)? serialize;
 
-  /// Says in full what the text stands for while a person types, such as
-  /// "1 day, 12 hours" for "36h".
-  final String Function(T)? explain;
+  final T? value;
+  final FieldFormat<T> format;
+  final bool mixed;
+
+  /// What the field shows while nobody types, where that differs from the text
+  /// to edit.
   final String Function(T)? display;
-  final String? Function(T)? validator;
 
   /// Called when an edited draft parses and validates successfully.
   final ValueChanged<T>? onChanged;
@@ -108,50 +81,21 @@ class ValidatedTextField<T> extends HookConsumerWidget {
   /// to empty, including whitespace, rather than again on submit or blur.
   final VoidCallback? onCleared;
 
-  /// Called when the user is done editing, either by pressing done or losing
-  /// focus.
+  /// Called with a valid value when typing ends.
   final ValueChanged<T>? onDone;
-  final ValueChanged<TextEditingValue>? onCommittedDone;
-
-  /// Called when editing completes to control the next focus transition.
-  /// Prefer [onDone] or [onSubmitted] when only the value needs handling. If
-  /// null, focus moves to the surrounding focus node.
-  final VoidCallback? onEditingComplete;
-
-  /// Called when the user presses done.
-  final ValueChanged<T>? onSubmitted;
-  final VoidCallback? onInputFocus;
-  final VoidCallback? onInputBlur;
-  final VoidCallback? onDismiss;
-
-  /// Actions available while either focus boundary is active.
-  final List<ActionShortcut>? actions;
-
-  /// Actions available while the text field has focus.
-  final List<ActionShortcut>? textFieldActions;
-
-  /// Actions available while the surrounding focus boundary has focus.
-  final List<ActionShortcut>? surroundingActions;
+  final TextEditingController? controller;
+  final InputFieldController? inputFieldController;
+  final WidgetStatesController? statesController;
 
   /// The words, icons and shape around the text.
   final FieldLook look;
-  final TextStyle? style;
-  final int? maxLines;
-  final TextAlign textAlign;
+  final FieldKeys keys;
+  final FieldEvents events;
+
+  /// Takes the problems of the text, which then do not show below the field.
+  final ProblemReport? problems;
   final bool readOnly;
   final bool enabled;
-  final bool? selectAllOnFocus;
-  final bool mixed;
-
-  /// Reports parser validity without admitting invalid drafts to the edit owner.
-  final ValueChanged<String?>? onValidationChanged;
-
-  /// Replaces the reporting lifetime when the surrounding control changes.
-  final Object? validationIdentity;
-
-  /// Shared presentation frames can render the message beside the whole control.
-  final bool showValidationMessage;
-  final bool showDefaultIcon;
 
   /// The name assistive technology reads for the text input itself.
   final String? semanticLabel;
@@ -159,34 +103,34 @@ class ValidatedTextField<T> extends HookConsumerWidget {
   /// What assistive technology reads after [semanticLabel].
   final String? semanticHint;
 
-  _State _parse(String value) {
-    if (_clears(value)) return _initial;
+  _State _parse(String text) {
+    if (_clears(text)) return _initial;
     try {
-      final object = serialize != null ? serialize?.call(value) : value as T;
-      if (object == null) return _Invalid("Invalid $name: $value");
-      final message = validator?.call(object);
-      if (message != null) return _Invalid(message);
-      return _Valid(object);
+      final value = format.read(text);
+      final message = format.check(value);
+      return message == null ? _Valid(value) : _Invalid(message);
     } on FormatException catch (e) {
       final message = e.message.trim();
-      return _Invalid(message.isNotEmpty ? message : "Invalid $name: $value");
+      return _Invalid(
+        message.isNotEmpty ? message : "Invalid ${format.name}: $text",
+      );
     }
   }
 
-  bool _clears(String value) => onCleared != null && value.trim().isEmpty;
+  bool _clears(String text) => onCleared != null && text.trim().isEmpty;
 
-  T? _updateState(String value, ValueNotifier<_State> state) {
-    final parsed = _parse(value);
+  T? _updateState(String text, ValueNotifier<_State> state) {
+    final parsed = _parse(text);
     state.value = parsed;
     if (parsed is _Valid) return parsed.value;
     return null;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final fallbackFocus = useFocusNode();
-    final focus =
-        inputFieldController?.inputFocusNode ?? focusNode ?? fallbackFocus;
+  Widget build(BuildContext context) {
+    final ownController = useInputFieldController();
+    final inputs = inputFieldController ?? ownController;
+    final focus = inputs.inputFocusNode;
     final state = useState<_State>(_initial);
     final complaint = useComplaint();
     final focused = useState(focus.hasFocus);
@@ -200,9 +144,7 @@ class ValidatedTextField<T> extends HookConsumerWidget {
     final observedOwnEcho = useRef(false);
 
     final current = value;
-    final formattedValue = current == null
-        ? null
-        : deserialize?.call(current) ?? current.toString();
+    final formattedValue = current == null ? null : format.write(current);
     if (current != observedValue.value) {
       final acknowledged = ownCandidates.value.indexWhere(
         (candidate) => candidate == current,
@@ -225,95 +167,89 @@ class ValidatedTextField<T> extends HookConsumerWidget {
       return null;
     }, [focus, if (ownEcho) null else formattedValue]);
 
-    final validationMessage = complaint.shown(
-      state.value.cast<_Invalid>()?.message,
-    );
-    final currentReporter = useRef(onValidationChanged)
-      ..value = onValidationChanged;
+    final problem = complaint.shown(state.value.cast<_Invalid>()?.message);
+    final report = useRef(problems)..value = problems;
     useEffect(() {
       var active = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (active && context.mounted) {
-          currentReporter.value?.call(validationMessage);
-        }
+        if (active && context.mounted) report.value?.onChanged(problem);
       });
       return () => active = false;
-    }, [validationMessage, validationIdentity]);
+    }, [problem, problems?.identity]);
 
-    useFocusedChange(focus, ({required hasFocus}) {
-      if (!hasFocus && !keepErrorVisibleWhenUnfocused) state.value = _initial;
-    }, [formattedValue]);
+    final shownText = state.value is _Invalid || current == null
+        ? null
+        : display?.call(current);
+    final ownText = useTextEditingController(text: shownText ?? formattedValue);
+    final text = controller ?? ownText;
+
+    void changed(String draft) {
+      if (_clears(draft)) {
+        state.value = _initial;
+        complaint.typed(wrong: false);
+        onCleared!();
+        return;
+      }
+      final value = _updateState(draft, state);
+      complaint.typed(wrong: state.value is _Invalid);
+      if (value == null) return;
+      ownValue.value = value;
+      hasOwnValue.value = true;
+      ownCandidates.value.add(value);
+      onChanged?.call(value);
+    }
 
     final base = mixed ? look.forMixedValue : look;
-    final shownLook = base.copyWith(
-      leading:
-          base.leading ?? (showDefaultIcon ? Icones(icon, size: 18) : null),
-      hint: base.hint ?? "Enter a $name",
-      help: focused.value && current != null
-          ? explain?.call(current) ?? base.help
-          : base.help,
-      error: showValidationMessage
-          ? validationMessage ?? base.error
-          : base.error,
-    );
-
     return EditorTextField(
-      focusNode: focus,
-      inputFieldController: inputFieldController,
+      inputFieldController: inputs,
       statesController: statesController,
-      autofocus: autofocus,
-      controller: controller,
+      controller: text,
       text: state.value is _Invalid || (focus.hasFocus && ownEcho)
           ? null
           : formattedValue ?? "",
-      displayText: state.value is _Invalid || current == null
-          ? null
-          : display?.call(current),
-      keyboardType: keyboardType,
-      inputFormatters: inputFormatters,
-      look: shownLook,
-      style: style,
-      maxLines: maxLines,
-      textAlign: textAlign,
+      displayText: shownText,
+      entry: format.entry,
+      look: base.copyWith(
+        hint: base.hint ?? format.hint,
+        help: focused.value && current != null
+            ? format.explain(current) ?? base.help
+            : base.help,
+        error: problems == null ? problem ?? base.error : base.error,
+      ),
       readOnly: readOnly,
       enabled: enabled,
-      selectAllOnFocus: selectAllOnFocus,
-      actions: actions,
-      textFieldActions: textFieldActions,
-      surroundingActions: surroundingActions,
-      onChanged: (value) {
-        if (_clears(value)) {
-          state.value = _initial;
-          complaint.typed(wrong: false);
-          onCleared!();
-          return;
-        }
-        final object = _updateState(value, state);
-        complaint.typed(wrong: state.value is _Invalid);
-        if (object != null) {
-          ownValue.value = object;
-          hasOwnValue.value = true;
-          ownCandidates.value.add(object);
-          onChanged?.call(object);
-        }
-      },
-      onDone: (value) {
-        if (keepErrorVisibleWhenUnfocused) {
-          final object = _updateState(value, state);
-          complaint.tell();
-          if (object != null) onDone?.call(object);
-        }
-        onInputBlur?.call();
-      },
-      onEditingComplete: onEditingComplete,
-      onCommittedDone: onCommittedDone,
-      onSubmitted: (value) {
-        final object = _updateState(value, state);
+      keys: FieldKeys(
+        always: keys.always,
+        standing: keys.standing,
+        typing: [
+          if (format.steps && enabled && !readOnly)
+            ActionShortcut.direction(
+              command: FieldCommands.stepNumber,
+              priority: 0,
+              onDirection: (_, direction) {
+                final next = format.step(
+                  text.value,
+                  direction == TraversalDirection.up ? 1 : -1,
+                );
+                if (next == null) return;
+                text.value = next;
+                changed(next.text);
+              },
+            ),
+          ...keys.typing,
+        ],
+      ),
+      events: events,
+      onChanged: changed,
+      onDone: (draft) {
+        final value = _updateState(draft, state);
         complaint.tell();
-        if (object != null) onSubmitted?.call(object);
+        if (value != null) onDone?.call(value);
       },
-      onInputFocus: onInputFocus,
-      onDismiss: onDismiss,
+      onSubmitted: (draft) {
+        _updateState(draft, state);
+        complaint.tell();
+      },
       semanticLabel: semanticLabel,
       semanticHint: semanticHint,
     );

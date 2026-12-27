@@ -44,7 +44,7 @@ Widget formulaCompletionUseCase(BuildContext context) {
               semanticLabel: "Formula",
               controller: completion?.controller,
               inputFieldController: completion?.inputFieldController,
-              textFieldActions: completion?.actions,
+              keys: FieldKeys(typing: completion?.actions ?? const []),
               onChanged: (_) => completion?.typed(),
             ),
           ),

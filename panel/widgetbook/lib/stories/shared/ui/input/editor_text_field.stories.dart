@@ -61,12 +61,14 @@ class _CharacterForm extends HookWidget {
               semanticLabel: "Skin",
               look: FieldLook(
                 hint: "Name of a player with the skin",
-                trailing: Button.icon(
-                  label: "Choose a skin",
-                  icon: const Icon(Icons.checkroom_rounded),
-                  size: ButtonSize.small,
-                  onPressed: () {},
-                ),
+                trailing: [
+                  Button.icon(
+                    label: "Choose a skin",
+                    icon: const Icon(Icons.checkroom_rounded),
+                    size: ButtonSize.small,
+                    onPressed: () {},
+                  ),
+                ],
               ),
             ),
           ]),
@@ -74,7 +76,7 @@ class _CharacterForm extends HookWidget {
             const EditorTextField(
               semanticLabel: "Nickname",
               text: "Fish",
-              maxLength: 16,
+              entry: TextEntry(limit: 16),
               look: FieldLook(help: "Players see this above their head"),
             ),
             const EditorTextField(
@@ -114,13 +116,32 @@ class _CharacterForm extends HookWidget {
               onChanged: (value) => speed.value = value,
             ),
           ]),
+          _Part("A card at the field, with anything in it", [
+            EditorTextField(
+              semanticLabel: "Shop sign",
+              text: "Fresh fish",
+              look: FieldLook(
+                leading: const Icon(Icons.storefront_outlined),
+                card: Builder(
+                  builder: (context) => Padding(
+                    padding: EdgeInsets.all(context.spacing.space3),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: context.spacing.space2,
+                      children: const [
+                        Icon(Icons.visibility_outlined, size: 18),
+                        Text("Players read this above the door"),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
           const _Part("Several lines", [
             EditorTextField(
               semanticLabel: "Greeting",
-              singleLine: false,
-              minLines: 3,
-              maxLines: 6,
-              maxLength: 160,
+              entry: TextEntry(minLines: 3, maxLines: 6, limit: 160),
               text:
                   "You there! Have you seen my lantern?\n"
                   "I lost it near the old pier.",
@@ -168,6 +189,20 @@ class _Part extends StatelessWidget {
   );
 }
 
+/// Whole seconds, up to an hour.
+final _seconds = FieldFormat<int>.by(
+  name: "number of seconds",
+  entry: const TextEntry(keyboard: TextInputType.number, selectsAll: true),
+  read: (text) {
+    final seconds = int.tryParse(text.trim());
+    if (seconds == null || seconds < 0) {
+      throw const FormatException("Enter whole seconds");
+    }
+    return seconds;
+  },
+  check: (value) => value > 3600 ? "Use at most 3600 seconds" : null,
+);
+
 /// A time in whole seconds, up to an hour.
 class _Seconds extends StatelessWidget {
   const _Seconds({
@@ -189,19 +224,12 @@ class _Seconds extends StatelessWidget {
     semanticLabel: label,
     value: value,
     mixed: differing.isNotEmpty,
-    name: label.toLowerCase(),
-    icon: Ic.round_timer,
-    keyboardType: TextInputType.number,
-    selectAllOnFocus: true,
-    look: FieldLook(unit: "seconds", differing: differing),
-    serialize: (text) {
-      final seconds = int.tryParse(text.trim());
-      if (seconds == null || seconds < 0) {
-        throw const FormatException("Enter whole seconds");
-      }
-      return seconds;
-    },
-    validator: (value) => value > 3600 ? "Use at most 3600 seconds" : null,
+    format: _seconds,
+    look: FieldLook(
+      leading: const Icones(Ic.round_timer, size: 18),
+      trailing: const [FieldUnit("seconds")],
+      card: differing.isEmpty ? null : DifferingValues(differing),
+    ),
     onChanged: onChanged,
     onCleared: differing.isNotEmpty ? null : () => onChanged(null),
   );

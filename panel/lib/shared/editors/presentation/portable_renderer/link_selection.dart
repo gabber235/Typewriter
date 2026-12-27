@@ -51,8 +51,6 @@ Future<void> _chooseLink({
           "Search linked resources",
       fieldStyle: PaletteFieldStyle(
         look: style.look,
-        text: style.valueStyle,
-        alignment: style.alignment,
         defaultIcon: control.inputContent?.leading != skir.InputAdornment.none,
       ),
       rowRenderers: {

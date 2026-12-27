@@ -14,7 +14,7 @@ void main() {
           ValidatedTextField<int>(
             value: null,
             mixed: mixed,
-            serialize: int.parse,
+            format: const FieldFormat.by(read: int.parse),
             onChanged: writes.add,
           ),
         ),

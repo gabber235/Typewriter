@@ -33,17 +33,22 @@ final class ButtonPalette {
     required ButtonStrength strength,
     required Color? color,
     required bool available,
+    Color? on,
   }) {
     final colors = context.colors;
     final dark = context.isDarkMode;
     final solid = strength == ButtonStrength.solid;
     final neutral = color == null && !solid;
     final base = color ?? (solid ? colors.brand : colors.contentPrimary);
-    final surface = colors.surface;
+    final surface = on ?? colors.surface;
+    // Something already tinted takes more ink to stand out on.
+    final more = surface == colors.surface ? 0.0 : 0.06;
 
     Color tint(double amount) =>
         Color.alphaBlend(base.withValues(alpha: amount), surface);
-    final soft = tint(neutral ? (dark ? 0.10 : 0.08) : (dark ? 0.20 : 0.14));
+    final soft = tint(
+      neutral ? (dark ? 0.10 : 0.08) + more : (dark ? 0.20 : 0.14),
+    );
     final fill = switch (strength) {
       ButtonStrength.solid => base,
       ButtonStrength.soft => soft,
@@ -52,7 +57,7 @@ final class ButtonPalette {
     // A raised button barely changes, so the light at the pointer stands out.
     final raised = solid
         ? base
-        : tint(neutral ? (dark ? 0.13 : 0.10) : (dark ? 0.24 : 0.17));
+        : tint(neutral ? (dark ? 0.13 : 0.10) + more : (dark ? 0.24 : 0.17));
     final below = solid
         ? Color.lerp(base, Colors.black, 0.45)!
         : neutral

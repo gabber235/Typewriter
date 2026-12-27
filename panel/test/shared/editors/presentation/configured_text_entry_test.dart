@@ -13,7 +13,7 @@ void main() {
         EditorTextField(
           text: "1",
           semanticLabel: amount,
-          onCommittedDone: completions.add,
+          events: FieldEvents(onCommitted: completions.add),
         ),
       );
 
@@ -31,15 +31,16 @@ void main() {
     (tester) async {
       final completions = <TextEditingValue>[];
       final controller = TextEditingController(text: "a");
-      final focus = FocusNode();
+      final field = InputFieldController();
+      final focus = field.inputFocusNode;
       addTearDown(controller.dispose);
-      addTearDown(focus.dispose);
+      addTearDown(field.dispose);
       await tester.showComponent(
         EditorTextField(
           controller: controller,
-          focusNode: focus,
+          inputFieldController: field,
           semanticLabel: amount,
-          onCommittedDone: completions.add,
+          events: FieldEvents(onCommitted: completions.add),
         ),
       );
       focus.requestFocus();
@@ -90,7 +91,7 @@ void main() {
       EditorTextField(
         text: "a",
         semanticLabel: amount,
-        onCommittedDone: completions.add,
+        events: FieldEvents(onCommitted: completions.add),
       ),
     );
 
@@ -110,8 +111,7 @@ void main() {
         builder: (context, setState) => ValidatedTextField<double>(
           value: value,
           semanticLabel: amount,
-          serialize: double.parse,
-          deserialize: (value) => value.toString(),
+          format: const FieldFormat.by(read: double.parse),
           display: (value) => "${value.toStringAsFixed(1)} units",
           onChanged: (next) => setState(() => value = next),
         ),
@@ -141,7 +141,7 @@ void main() {
           return ValidatedTextField<int>(
             value: value,
             semanticLabel: amount,
-            serialize: int.parse,
+            format: const FieldFormat.by(read: int.parse),
             onChanged: (_) {},
           );
         },

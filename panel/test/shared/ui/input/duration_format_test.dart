@@ -8,31 +8,35 @@ void main() {
       "-1h 2min 3s": -3723000,
       "+1000us": 1,
       "0ms": 0,
+      "1h30m": 5400000,
+      "1.5h": 5400000,
+      "1,5 hours": 5400000,
+      "2 Hours and 5 minutes": 7500000,
+      "1h, 2m": 3720000,
+      "2 weeks": 1209600000,
       " 1s ": 1000,
       "-${PortableDurationMilliseconds.maximum}ms":
           -PortableDurationMilliseconds.maximum,
     }.entries) {
-      expect(
-        entry.key.portableDurationMilliseconds,
-        entry.value,
-        reason: entry.key,
-      );
+      expect(entry.key.durationMilliseconds, entry.value, reason: entry.key);
     }
   });
 
-  test("duration text refuses fractions, partial milliseconds, repeated "
-      "units, separators and clock notation", () {
+  test("duration text refuses other words, partial milliseconds, repeated "
+      "units, a bare number and clock notation", () {
     for (final entry in {
-      "1.5s": "Invalid duration format",
+      "soon": "Write it like 1d 12h, 90m or 1.5h",
+      "1h soon": "Write it like 1d 12h, 90m or 1.5h",
+      "30": "Add a unit, such as 30s, 30m or 30h",
+      "1.5ms": "Duration must use whole milliseconds",
       "1us": "Duration must use whole milliseconds",
-      "1m 2min": "Duration unit specified multiple times",
-      "1h, 2m": "Invalid duration format",
-      "01:02:03": "Invalid duration format",
+      "1m 2min": "Write the minutes once",
+      "01:02:03": "Write it like 1d 12h, 90m or 1.5h",
       "${BigInt.from(PortableDurationMilliseconds.maximum) + BigInt.one}ms":
-          "Duration exceeds the supported range",
+          "This is longer than a duration can be",
     }.entries) {
       expect(
-        () => entry.key.portableDurationMilliseconds,
+        () => entry.key.durationMilliseconds,
         throwsA(
           isA<FormatException>().having(
             (error) => error.message,
@@ -55,12 +59,13 @@ void main() {
       -PortableDurationMilliseconds.maximum,
     ]) {
       expect(
-        milliseconds.portableDurationText.portableDurationMilliseconds,
+        milliseconds.durationText.durationMilliseconds,
         milliseconds,
-        reason: milliseconds.portableDurationText,
+        reason: milliseconds.durationText,
       );
     }
-    expect(3723000.portableDurationText, "1h 2m 3s");
-    expect(0.portableDurationText, "0ms");
+    expect(3723000.durationText, "1h 2m 3s");
+    expect(0.durationText, "0s");
+    expect(30.days.inMilliseconds.durationText, "30d");
   });
 }
