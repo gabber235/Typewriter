@@ -1,7 +1,9 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+export "button_card.dart";
 export "button_face.dart";
 export "button_failure.dart";
+export "button_hold.dart";
 export "button_label.dart";
 export "button_palette.dart";
 export "button_wave.dart";
@@ -45,6 +47,9 @@ enum ButtonSize {
 /// its letters, saying [busyLabel] when given. It then says [doneLabel] for a
 /// moment, or shakes and tells beside itself what went wrong. While a dialog
 /// that the action opened covers the button, it waits quietly.
+///
+/// With a [hold] it acts once a person held it for that long, by pointer, by
+/// touch, or by the keys that press it. A short press only says so.
 class Button extends HookWidget {
   const Button({
     required this.label,
@@ -58,6 +63,7 @@ class Button extends HookWidget {
     this.hint,
     this.busyLabel,
     this.doneLabel,
+    this.hold,
     this.command,
     this.selected,
     this.working = false,
@@ -78,6 +84,7 @@ class Button extends HookWidget {
     this.color,
     this.tooltip,
     this.hint,
+    this.hold,
     this.selected,
     this.working = false,
     this.autofocus = false,
@@ -119,6 +126,9 @@ class Button extends HookWidget {
   /// "Copied".
   final String? doneLabel;
 
+  /// Asks a person to hold the button, for what cannot be undone.
+  final ButtonHold? hold;
+
   /// The command that does the same, whose keys the button shows.
   final Command? command;
 
@@ -145,12 +155,11 @@ class Button extends HookWidget {
   /// The room a finger needs around a button.
   static const _finger = 44.0;
 
-  static bool get _touches => switch (defaultTargetPlatform) {
-    TargetPlatform.android ||
-    TargetPlatform.iOS ||
-    TargetPlatform.fuchsia => true,
-    _ => false,
-  };
+  /// A hint that comes sooner would flash as the pointer passes.
+  static const _hintAfter = Duration(milliseconds: 350);
+
+  /// How long a hint stays after a press that was too short.
+  static const _hintShows = Duration(seconds: 2);
 
   /// An action that ends sooner never shows that it was busy.
   static const _busyAfter = Duration(milliseconds: 120);
@@ -187,10 +196,15 @@ class Button extends HookWidget {
     final covered = useState(false);
     final watch = useRef<Timer?>(null);
     final rise = useRef<Timer?>(null);
+    final lingers = useState(false);
+    final gripped = useState(false);
+    final taught = useState(false);
+    final forget = useRef<Timer?>(null);
     useEffect(
       () => () {
         watch.value?.cancel();
         rise.value?.cancel();
+        forget.value?.cancel();
       },
       const [],
     );
@@ -245,12 +259,25 @@ class Button extends HookWidget {
       return over.cancel;
     }, [done.value]);
 
+    final hold = this.hold;
+    final near = available && (hovered.value || focused.value);
+    useEffect(() {
+      if (hold == null || !near) {
+        lingers.value = false;
+        return null;
+      }
+      final linger = Timer(_hintAfter, () => lingers.value = true);
+      return linger.cancel;
+    }, [near, hold == null]);
+
     void pressAt(Offset place) {
       rise.value?.cancel();
       pressedAt.value = place;
       down.value = true;
       drain.value = 0;
-      if (!still) ink.forward(from: 0);
+      // Held ink sweeps along with the time instead.
+      ink.value = 0;
+      if (!still && hold == null) ink.forward();
     }
 
     void release() {
@@ -290,11 +317,61 @@ class Button extends HookWidget {
       }
     }
 
+    // The callbacks only run once the clock exists.
+    late final HoldClock clock;
+
+    void teach() {
+      taught.value = true;
+      forget.value?.cancel();
+      forget.value = Timer(_hintShows, () => taught.value = false);
+    }
+
+    void letGo() {
+      if (down.value) release();
+      if (!clock.gripped) return;
+      clock.letGo();
+      gripped.value = false;
+      teach();
+    }
+
+    clock = useHoldClock(
+      hold,
+      onHeld: () {
+        // The sweep covers the button now, and stays as the ink of the press.
+        ink.value = 1;
+        gripped.value = false;
+        taught.value = false;
+        lingers.value = false;
+        if (usesTouch) unawaited(HapticFeedback.mediumImpact());
+        unawaited(run());
+      },
+      onLetGo: letGo,
+    );
+    useEffect(() {
+      if (!available) letGo();
+      return null;
+    }, [available]);
+
+    void holdAt(Offset place) {
+      if (!idle) return;
+      pressAt(place);
+      clock.grip();
+      gripped.value = true;
+    }
+
     void pressCenter() {
       if (!idle || !context.mounted) return;
-      pressAt((context.size ?? Size.zero).center(Offset.zero));
-      release();
-      unawaited(run());
+      final center = (context.size ?? Size.zero).center(Offset.zero);
+      if (hold == null) {
+        pressAt(center);
+        release();
+        unawaited(run());
+        return;
+      }
+      if (clock.heldByKeys) return;
+      if (!clock.gripKeys()) return teach();
+      pressAt(center);
+      gripped.value = true;
     }
 
     controller?._press = available ? pressCenter : null;
@@ -418,6 +495,7 @@ class Button extends HookWidget {
         ink,
         drain,
         jam,
+        clock.progress,
         pointer,
       ]),
       builder: (context, _) {
@@ -434,10 +512,13 @@ class Button extends HookWidget {
           ink: ink.value,
           drain: drain.value,
           focused: focused.value,
+          held: clock.progress.value,
+          still: still,
+          direction: Directionality.of(context),
         );
         final shake = sin(jam.value * pi * 6) * 6 * (1 - jam.value);
         return Transform.translate(
-          offset: Offset(shake, 0),
+          offset: Offset(shake + (still ? 0 : paint.tremble), 0),
           child: CustomPaint(
             painter: paint.base,
             child: Transform.translate(
@@ -458,11 +539,22 @@ class Button extends HookWidget {
       enabled: available,
       selected: selected,
       label: works ? "$text, in progress" : text,
-      hint: hint,
+      hint: hold == null
+          ? hint
+          : [?hint, ButtonHold.ask(label), hold.outcome].join(". "),
       excludeSemantics: true,
       onTap: available && idle ? run : null,
       child: face,
     );
+    final target = usesTouch
+        ? ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: _finger,
+              minHeight: _finger,
+            ),
+            child: Center(widthFactor: 1, heightFactor: 1, child: spoken),
+          )
+        : spoken;
     final button = FocusableActionDetector(
       enabled: available,
       autofocus: autofocus,
@@ -471,6 +563,9 @@ class Button extends HookWidget {
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
       onShowFocusHighlight: (on) => focused.value = on,
+      onFocusChange: (has) {
+        if (!has && clock.heldByKeys) letGo();
+      },
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
@@ -488,43 +583,55 @@ class Button extends HookWidget {
         },
         onHover: (event) => pointer.value = event.localPosition,
         onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: available && idle
-              ? (details) => pressAt(details.localPosition)
-              : null,
-          onTapUp: available && idle
-              ? (_) {
-                  release();
-                  unawaited(run());
-                }
-              : null,
-          onTapCancel: available ? release : null,
-          excludeFromSemantics: true,
-          child: _touches
-              ? ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: _finger,
-                    minHeight: _finger,
-                  ),
-                  child: Center(widthFactor: 1, heightFactor: 1, child: spoken),
-                )
-              : spoken,
-        ),
+        child: hold == null
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: available && idle
+                    ? (details) => pressAt(details.localPosition)
+                    : null,
+                onTapUp: available && idle
+                    ? (_) {
+                        release();
+                        unawaited(run());
+                      }
+                    : null,
+                onTapCancel: available ? release : null,
+                excludeFromSemantics: true,
+                child: target,
+              )
+            : HoldDetector(
+                onHold: available ? holdAt : null,
+                onLetGo: letGo,
+                child: target,
+              ),
       ),
     );
 
+    final Widget told;
+    if (hold != null && available) {
+      told = HoldHint(
+        hold: hold,
+        label: label,
+        color: color ?? context.colors.brand,
+        progress: clock.progress,
+        shown:
+            idle &&
+            fault.value == null &&
+            !done.value &&
+            (gripped.value || taught.value || lingers.value),
+        child: button,
+      );
+    } else {
+      told = switch (tooltip ?? (iconOnly ? label : null)) {
+        final message? => Tooltip(message: message, child: button),
+        null => button,
+      };
+    }
     return ButtonFailure(
       fault: fault.value,
       reached: hovered.value || focused.value,
       onDismiss: () => fault.value = null,
-      child: Semantics(
-        container: true,
-        child: switch (tooltip ?? (iconOnly ? label : null)) {
-          final message? => Tooltip(message: message, child: button),
-          null => button,
-        },
-      ),
+      child: Semantics(container: true, child: told),
     );
   }
 }

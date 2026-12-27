@@ -45,10 +45,7 @@ class ButtonFailure extends HookWidget {
     final told = useRef("");
     // Returned on being reached, so it leaves with the pointer.
     final recalled = useRef(false);
-    final arrival = useAnimationController(
-      duration: const Duration(milliseconds: 180),
-      reverseDuration: const Duration(milliseconds: 90),
-    );
+    final arrival = useButtonCardArrival();
     final reading = useRef<Timer?>(null);
     final left = useRef(Duration.zero);
     final since = useRef(Stopwatch());
@@ -125,96 +122,26 @@ class ButtonFailure extends HookWidget {
 
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: portal,
-      overlayChildBuilder: (context, layout) {
-        final button = MatrixUtils.transformRect(
-          layout.childPaintTransform,
-          Offset.zero & layout.childSize,
-        );
-        final above = button.top >= _roomAbove;
-        final card = Stack(
-          children: [
-            Positioned(
-              left: button.center.dx - _arrow / 2,
-              top: above
-                  ? button.top - _gap - _arrow / 2 - 1
-                  : button.bottom + _gap - _arrow / 2 + 1,
-              child: Transform.rotate(
-                angle: pi / 4,
-                child: SizedBox.square(
-                  dimension: _arrow,
-                  child: ColoredBox(color: context.colors.surfaceEmphasized),
-                ),
-              ),
+      overlayChildBuilder: (context, layout) => ButtonCard(
+        layout: layout,
+        arrival: arrival,
+        child: TapRegion(
+          onTapOutside: (_) => close(),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => pause(),
+            onExit: (_) => read(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onDismiss,
+              child: _FailureCard(message: told.value),
             ),
-            CustomSingleChildLayout(
-              delegate: _BesideButton(button, above: above),
-              child: TapRegion(
-                onTapOutside: (_) => close(),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  onEnter: (_) => pause(),
-                  onExit: (_) => read(),
-                  child: GestureDetector(
-                    onTap: onDismiss,
-                    child: _FailureCard(message: told.value),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-        return FadeTransition(
-          opacity: arrival,
-          child: ScaleTransition(
-            alignment: Alignment(
-              button.center.dx / layout.overlaySize.width * 2 - 1,
-              button.center.dy / layout.overlaySize.height * 2 - 1,
-            ),
-            scale: Tween<double>(begin: 0.9, end: 1).animate(
-              CurvedAnimation(parent: arrival, curve: Curves.easeOutBack),
-            ),
-            child: card,
           ),
-        );
-      },
+        ),
+      ),
       child: child,
     );
   }
-}
-
-const _gap = 12.0;
-const _arrow = 12.0;
-
-/// With less room than this above the button, the card goes below it.
-const _roomAbove = 120.0;
-const _edge = 12.0;
-
-/// Above the button, or below it without room there; always inside the window.
-final class _BesideButton extends SingleChildLayoutDelegate {
-  const _BesideButton(this.button, {required this.above});
-
-  final Rect button;
-  final bool above;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(maxWidth: min(340, constraints.maxWidth - _edge * 2));
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    return Offset(
-      clampDouble(
-        button.center.dx - childSize.width / 2,
-        _edge,
-        max(_edge, size.width - childSize.width - _edge),
-      ),
-      above ? button.top - _gap - childSize.height : button.bottom + _gap,
-    );
-  }
-
-  @override
-  bool shouldRelayout(_BesideButton old) =>
-      old.button != button || old.above != above;
 }
 
 class _FailureCard extends StatelessWidget {
@@ -228,54 +155,34 @@ class _FailureCard extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceEmphasized,
-            borderRadius: context.shapes.largeBorderRadius,
-            boxShadow: [
-              BoxShadow(
-                color: colors.shadow.withValues(alpha: 0.4),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
+      child: Shine(
+        borderRadius: context.shapes.largeBorderRadius,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            context.spacing.space3,
+            context.spacing.space2,
+            context.spacing.space3,
+            context.spacing.space2,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_rounded, size: 20, color: colors.contentDanger),
+              SizedBox(width: context.spacing.space2),
+              Flexible(
+                child: Text(
+                  message,
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: colors.contentPrimary),
+                ),
+              ),
+              SizedBox(width: context.spacing.space3),
+              Icon(
+                Icons.close_rounded,
+                size: 16,
+                color: colors.contentSecondary,
               ),
             ],
-          ),
-          child: Shine(
-            borderRadius: context.shapes.largeBorderRadius,
-            child: Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                context.spacing.space3,
-                context.spacing.space2,
-                context.spacing.space3,
-                context.spacing.space2,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.error_rounded,
-                    size: 20,
-                    color: colors.contentDanger,
-                  ),
-                  SizedBox(width: context.spacing.space2),
-                  Flexible(
-                    child: Text(
-                      message,
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(color: colors.contentPrimary),
-                    ),
-                  ),
-                  SizedBox(width: context.spacing.space3),
-                  Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: colors.contentSecondary,
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),

@@ -13,13 +13,16 @@ final class ButtonPaint {
     required this.radius,
     required this.hover,
     required this.press,
-    required this.glow,
-    required this.failure,
-    required this.pointer,
-    required this.pressedAt,
-    required this.ink,
-    required this.drain,
     required this.focused,
+    this.glow = 0,
+    this.failure = 0,
+    this.pointer = Offset.zero,
+    this.pressedAt = Offset.zero,
+    this.ink = 0,
+    this.drain = 0,
+    this.held = 0,
+    this.still = false,
+    this.direction = TextDirection.ltr,
   });
 
   final ButtonStrength strength;
@@ -42,13 +45,32 @@ final class ButtonPaint {
   final double drain;
   final bool focused;
 
+  /// How much of the time a person held the button has passed.
+  final double held;
+
+  /// Whether nothing may move, so the held ink fades in where it is.
+  final bool still;
+  final TextDirection direction;
+
+  /// How much of the button the held ink covers. Fast at first, so that holding
+  /// shows at once that something happens.
+  double get swept =>
+      lerpDouble(held, Curves.easeOutCubic.transform(held), 0.35)!;
+
+  /// The button shivers once, just before it lets go.
+  double get tremble {
+    final along = (held - 0.84) / 0.12;
+    if (along <= 0 || along >= 1) return 0;
+    return sin(along * pi * 6) * sin(along * pi) * 2;
+  }
+
   /// How far the button is off its base, from zero to a little over one.
   double get lifted => max(0, hover * (1 - press));
 
   /// How far the button moved down from where it rests.
   double get travel => -4 * lifted;
 
-  double get scale => 1 - 0.03 * press;
+  double get scale => 1 - 0.03 * press - 0.02 * swept;
 
   Color get content => Color.lerp(colors.content, colors.onDanger, failure)!;
 
@@ -73,6 +95,9 @@ final class ButtonPaint {
   /// The button itself.
   CustomPainter get face => _FacePainter(this);
 }
+
+/// How strongly the ink of a press covers the button.
+const _inkStrength = 0.26;
 
 final class _BasePainter extends CustomPainter {
   const _BasePainter(this.paintOf);
@@ -123,6 +148,7 @@ final class _FacePainter extends CustomPainter {
       ),
     );
     _flood(canvas, size);
+    _sweep(canvas, size);
     canvas.restore();
     if (it.focused) {
       canvas.drawRRect(
@@ -135,8 +161,44 @@ final class _FacePainter extends CustomPainter {
     }
   }
 
+  /// Ink that runs through the button from its start while a person holds it.
+  void _sweep(Canvas canvas, Size size) {
+    final swept = paintOf.swept;
+    if (swept <= 0) return;
+    final ink = paintOf.colors.content;
+    if (paintOf.still) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = ink.withValues(alpha: _inkStrength * swept),
+      );
+      return;
+    }
+    // The front bulges like liquid and is flat again when it arrives.
+    final bulge = min(14, size.width / 4) * sin(pi * swept);
+    final front = size.width * swept;
+    final shape = Path()
+      ..lineTo(front - bulge / 2, 0)
+      ..quadraticBezierTo(
+        front + bulge * 1.5,
+        size.height / 2,
+        front - bulge / 2,
+        size.height,
+      )
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.save();
+    if (paintOf.direction == TextDirection.rtl) {
+      canvas
+        ..translate(size.width, 0)
+        ..scale(-1, 1);
+    }
+    canvas
+      ..drawPath(shape, Paint()..color = ink.withValues(alpha: _inkStrength))
+      ..restore();
+  }
+
   void _flood(Canvas canvas, Size size) {
-    final strength = 0.26 * (1 - paintOf.drain);
+    final strength = _inkStrength * (1 - paintOf.drain);
     if (paintOf.ink <= 0 || strength <= 0) return;
     final reach = Offset(size.width, size.height).distance;
     canvas.drawCircle(

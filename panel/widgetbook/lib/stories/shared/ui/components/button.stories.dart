@@ -135,6 +135,143 @@ class _Buttons extends StatelessWidget {
   }
 }
 
+/// Buttons for what cannot be undone. A click only says what holding does.
+@widgetbook.UseCase(
+  name: "Hold to confirm",
+  type: Button,
+  path: "Building blocks/Buttons",
+)
+Widget holdButtonUseCase(BuildContext context) {
+  final fails = context.knobs.boolean(label: "Fails", initialValue: false);
+  final enabled = context.knobs.boolean(label: "Enabled", initialValue: true);
+  Future<void> run() async {
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (fails) {
+      throw const ApiException(
+        code: 500,
+        message: "The server refused the request",
+      );
+    }
+  }
+
+  return Story(
+    const [],
+    at: PanelLocation.component(
+      SizedBox(
+        width: 780,
+        child: _HoldButtons(onPressed: enabled ? run : null),
+      ),
+    ),
+  );
+}
+
+class _HoldButtons extends StatelessWidget {
+  const _HoldButtons({required this.onPressed});
+
+  final Future<void> Function()? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    const removeAda = ButtonHold.heavy("Ada loses access straight away.");
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(context.spacing.space8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.space8,
+        children: [
+          _Group(
+            title: "The more is lost, the longer it takes",
+            children: [
+              for (final (label, busy, done, icon, hold) in [
+                (
+                  "Discard draft",
+                  "Discarding",
+                  "Discarded",
+                  Icons.undo_rounded,
+                  const ButtonHold.light("Your 4 changes are gone."),
+                ),
+                (
+                  "Remove Ada",
+                  "Removing",
+                  "Removed",
+                  Icons.person_remove_rounded,
+                  removeAda,
+                ),
+                (
+                  "Delete realm",
+                  "Deleting",
+                  "Deleted",
+                  Icons.delete_forever_rounded,
+                  const ButtonHold.permanent(
+                    "All 12 books in it are deleted for everyone.",
+                  ),
+                ),
+              ])
+                Button(
+                  label: label,
+                  busyLabel: busy,
+                  doneLabel: done,
+                  icon: Icon(icon),
+                  color: colors.danger,
+                  hold: hold,
+                  onPressed: onPressed,
+                ),
+            ],
+          ),
+          _Group(
+            title: "Every strength, size and color",
+            children: [
+              for (final (strength, size, color) in [
+                (ButtonStrength.solid, ButtonSize.large, colors.danger),
+                (ButtonStrength.solid, ButtonSize.medium, colors.danger),
+                (ButtonStrength.soft, ButtonSize.medium, colors.warning),
+                (ButtonStrength.plain, ButtonSize.medium, colors.danger),
+                (ButtonStrength.soft, ButtonSize.small, null),
+              ])
+                Button(
+                  label: "Decline",
+                  busyLabel: "Declining",
+                  doneLabel: "Declined",
+                  strength: strength,
+                  size: size,
+                  color: color,
+                  hold: const ButtonHold.heavy("Ada has to ask again."),
+                  onPressed: onPressed,
+                ),
+            ],
+          ),
+          _Group(
+            title: "In a row, with only an icon",
+            children: [
+              SizedBox(
+                width: 420,
+                child: Row(
+                  children: [
+                    const Expanded(child: Text("Ada Lovelace")),
+                    Button.icon(
+                      label: "Copy email",
+                      icon: const Icon(Icons.copy_rounded),
+                      onPressed: onPressed,
+                    ),
+                    Button.icon(
+                      label: "Remove Ada",
+                      icon: const Icon(Icons.person_remove_rounded),
+                      color: colors.danger,
+                      hold: removeAda,
+                      onPressed: onPressed,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Group extends StatelessWidget {
   const _Group({required this.title, required this.children});
 
