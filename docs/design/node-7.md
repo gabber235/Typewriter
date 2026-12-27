@@ -101,6 +101,8 @@ across them. Adding a live listener must never alter whether a stored change hap
   editor. Do not assume arbitrary writable paths or generated copy functions exist.
   Check root replacement in Changes and Kotlin, including a transaction which
   reconstructs the same record twice. Defer direct nested assignment syntax.
+  Since 2026-12-27 a [variable with fields](stored-data.md#variables) needs it:
+  `club.bank += 50` writes one field.
 - Reuse the common [ledger](../../services/runtime/formula/src/main/kotlin/com/typewritermc/formula/execution/StoredEvaluation.kt)
   for prediction and realm execution. Preserve ordinary assignment syntax.
   Keep Kotlin raiseTo and lowerTo as SDK conveniences. Formula max and min from 7a
@@ -113,6 +115,8 @@ across them. Adding a live listener must never alter whether a stored change hap
 On a variable, offer an ordered list of requirements, each a condition with an optional
 refusal message, using existing require semantics. Only value, previous, literals,
 pure deterministic providers and pure definitions over those inputs are in scope.
+Since 2026-12-27 the keys and other stored variables join them, see
+[requirements](stored-data.md#requirements).
 Reject hidden mutable or live reads, writes, clock and random transitively at check time.
 Use the same checker for an unsaved edit and publication. Keep transaction-local
 require at its written position for rules like “can afford the price before a rebate”.

@@ -21,6 +21,8 @@ Frames are whole numbers. A frame is 50 ms of wall clock, 20 a second, as legacy
 
 ## End to end
 
+Two players in one scene are shown throughout this record. How they come to share it, and what happens when one leaves, is [open](interactions.md#several-players-in-one-interaction).
+
 Scenario: Ann and Bo accept the smith's quest together. A 12 second scene (240 frames) flies over Riverside, then cuts into the mine, which is another world. Bo is on a slow connection.
 
 ```
@@ -452,7 +454,7 @@ fun Added<Prepared>.notReady(exit: Exits) {
 }
 ```
 
-Layer 17's group rule applies: when Bo leaves, the interaction ends for both. To end it for Bo alone, the scene is fired per member (`ContinueForEachMember`).
+Whether the scene ends for Ann when Bo leaves is [open](interactions.md#several-players-in-one-interaction), like everything about several players in one interaction. A scene for each player, through `ContinueForEachMember`, never has that question.
 
 ### 8. Skip and cues
 
@@ -498,7 +500,7 @@ data class CueTrackEntry(
 
 data class CueKeyframe(
     override val placement: TimelineKeyframePlacement,
-    val fire: List<Ref<CueKeyframeLinks.Fire, Triggerable>> = emptyList(),
+    val triggers: List<Link> = emptyList(),   // a `Link` belongs to an entry today, so its contract must allow a cue
 ) : Keyframe
 
 // A Due is seconds precise (stored-data.md#due), so a cue reads now.
@@ -514,7 +516,7 @@ fun CueTrackEntry.reached(playing: ScenePlaying): List<CueReached> =
 @Rule
 suspend fun Added<CueReached>.fire() {
     when (FireCue(value.step, value.cue).ensure()) {
-        Committed -> value.cue.fire.forEach { it.complete(value.context) }
+        Committed -> value.cue.triggers.follow(value.context)
         is Refused -> Unit
     }
 }

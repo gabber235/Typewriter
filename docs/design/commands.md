@@ -78,7 +78,7 @@ CommandEntry "claim"
 - `LiteralEntry` is the third kind, as `LiteralCommandArgument` is in legacy.
 - `available` is a tracked formula. False hides the command, so it replaces permission checks in content and adds commands that depend on state.
 - `choices` is an optional formula, so suggestions can come from state.
-- `amount.value` is a chain record through `produces { field("value", T) }` ([formula-language.md](formula-language.md)), replacing `WordArgumentContextKeys` and its siblings.
+- `amount.value` is what the argument gives the chain, through `produces { field("value", T) }` ([formula-language.md](formula-language.md)), replacing `WordArgumentContextKeys` and its siblings.
 - A type works as `T` when a `CommandArgument<T>` object exists for it, found by supertype. An extension adds its own the same way. The bound on `T` refuses other types.
 
 ```kotlin

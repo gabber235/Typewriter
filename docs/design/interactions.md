@@ -1,6 +1,6 @@
 # Interactions, holds, and runtime objects
 
-How Typewriter runs things that take time for a protagonist: interactions and their steps, the holds they place on a protagonist's view, local runtime objects, groups, scenes, NPC scope, and preview. Product intent lives in [../vision/interactions.md](../vision/interactions.md); this file says how it works.
+How Typewriter runs things that take time for a protagonist: interactions and their steps, the holds they place on a protagonist's view, local runtime objects, scenes, NPC scope, and preview. Product intent lives in [../vision/interactions.md](../vision/interactions.md); this file says how it works.
 
 Related files: [overview.md](overview.md) (the primitives), [events-and-handlers.md](events-and-handlers.md) (handlers, verdicts, chains, `Triggered`), [stored-data.md](stored-data.md) (`Stored`, keys, `apply()`), [live-data.md](live-data.md) (mirrors, sessions, routing), [formula-language.md](formula-language.md) (`Var<T, C>`, scopes), [glossary.md](glossary.md).
 
@@ -88,9 +88,9 @@ A Hold names its holder with an ordinary `@Key`, the same rule as a `Stored` val
 | `CornerToolHold` | `Session` | One connection |
 | `NpcView` | `Protagonist`, plus `NpcEntry` as a second key | That viewer, one Hold per NPC |
 | Shared world time | `Engine` | That server |
-| `NpcRunning` | `Holder`, picked by content | [Server, group, or protagonist](#npc-scope) |
+| `NpcRunning` | `Holder`, picked by content | [Server or protagonist](#npc-scope) |
 
-A Hold has exactly one holder key, of a type above or a `GroupIdentity`. KSP rejects zero or two. In a group step, a derive's `who: Protagonist` iterates the members, so each member gets a Hold with their own formula values.
+A Hold has exactly one holder key, of a type above. KSP rejects zero or two. When a step is for several players, each needs a Hold with their own formula values; how such a step works is [open](#several-players-in-one-interaction).
 
 ### Hold values are tracked parameters
 
@@ -230,7 +230,7 @@ A display is a node in the audience tree, so it has its own `InAudience`, and a 
 - **Restore order.** Two Holds touching the same game state restore in an unknown order.
 - **The snapshot row's shape.** Its key holds the Hold's type and keys. A key that is an entry ends with the entry, which would delete the row with no restore.
 - **Cost.** Each start of a Hold with a snapshot is one realm write. A value that changes every tick reruns the derive every tick.
-- **`NpcRunning` with `Holder` as its key.** The build cannot check which holder content picks. A group held NPC with members on two servers runs once on each. Layer 21 confirms both.
+- **`NpcRunning` with `Holder` as its key.** The build cannot check which holder content picks. Layer 21 confirms it.
 - **A display with no `criterion`.** `AudienceEntry.inside` must treat that as true, which is a small change to the audience design.
 - **Many small traits.** The engine object implements them all. How an extension adds its own trait for an identity is not designed.
 
@@ -269,7 +269,7 @@ Entries that take time are **steps**: a dialogue, a scene, a delay, a search fol
 Firing into a `StepEntry` starts it. An extension writes no start code, no marker type, and no generation. Each start gets a new unique `Step` id, so a late event finds nothing.
 
 ```kotlin
-interface StepEntry : Triggerable { val rules: StepRules }
+interface StepEntry : ActionEntry { val rules: StepRules }
 
 @TypewriterType(id = "...")
 data class StepRules(
@@ -302,7 +302,7 @@ object StepRulesInspector : StepRulesPresentation {
 @JvmInline value class Step(val id: UUID) : Identity
 @JvmInline value class Interaction(val id: UUID) : Identity
 
-// Protagonist, Session, GroupIdentity, and Engine are holders.
+// Protagonist, Session, and Engine are holders.
 interface Holder : Identity
 
 data class Running<E : StepEntry>(
@@ -354,7 +354,7 @@ How a `Running<E>` parameter resolves:
 | --- | --- |
 | Event with a `Step` field | That step, if its entry is an `E` |
 | Protagonist subject, no `Step` field | One run per step of type `E` they are in |
-| `who: Protagonist` on a `Running` derive | Each member of `subject`, through the group rule |
+| `who: Protagonist` on a `Running` derive | Each player the step is for |
 
 Other steps use the same row:
 
@@ -378,7 +378,7 @@ fun completeStep(step: Step) {
 }
 
 suspend fun Running<*>.complete(
-    links: List<Triggerable> = listOf(entry),
+    links: List<ActionEntry> = listOf(entry),
     context: ChainContext = this.context,
 ) {
     when (CompleteStep(step).ensure()) {
@@ -398,7 +398,7 @@ Variants (Java chat versus a Bedrock form) are picked by the step when it starts
 
 ### Where step handlers run
 
-Handlers for a step that need only stored data run once, on an engine where the event happened ([events-and-handlers.md](events-and-handlers.md#where-a-handler-runs)); handlers that ask for live traits of a member run on that member's engine. There is no home engine and no single writer (decided 2026-11-03): every stored write is a realm transaction ([stored-data.md](stored-data.md#where-values-live-at-runtime)). When two engines end the same step, the generation check drops the second, and only the engine whose end committed fires the next links.
+Handlers for a step that need only stored data run once, on an engine where the event happened ([events-and-handlers.md](events-and-handlers.md#where-a-handler-runs)); handlers that ask for live traits of a player run on that player's engine. There is no home engine and no single writer (decided 2026-11-03): every stored write is a realm transaction ([stored-data.md](stored-data.md#where-values-live-at-runtime)). When two engines end the same step, the generation check drops the second, and only the engine whose end committed fires the next links.
 
 Interactions stay inside one engine kind. Engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a ([live-data.md](live-data.md#routing)).
 
@@ -506,14 +506,6 @@ Rules:
 - A step's chain stays protected until it settles. See the [grace rule](#grace-and-adoption).
 - Server wide events are normal steps; the creator decides per event through the clash field.
 
-### Groups
-
-A group step is all or nothing. It guarantees everyone in the group sees it at the same time, so one person holding out holds it out for everyone.
-
-- **Blockers** are the union over all online members.
-- **`Drop`** drops it whole. **`Queue`** waits until all are free. **`Replace`** ends each blocking interaction, unless one is protected or not lower.
-- **To decide per person**, trigger for individuals with `ContinueForEachMember`.
-
 ### The queue
 
 ```kotlin
@@ -588,7 +580,7 @@ Nothing compiled or ran.
 
 - **Accessor forms.** `running(step).exists()` and `setIfAbsent` on these rows are assumed.
 - **Ending an interaction's rows.** "Its steps end with the identity" needs `interaction` as a key of `Running` and `Queued`, or a listing in the transaction. The plan decides.
-- **Settled across engines.** A group chain on one engine, a Hold on another.
+- **Settled across engines.** A chain on one engine, a Hold on another.
 - **`Held` for `Session` and `Engine` holders.** An `Engine` subject has no `who` to iterate, so only `server: Engine` derives run. First use is layer 18 or 21.
 - **`protected` always watched** while a step runs, and queued priority read at decision time.
 - **A generic stored index by `E`**, and an entry deleted while running (core ends the step with no links).
@@ -636,7 +628,7 @@ Nothing here is built yet. See [Ways out: not proven](#ways-out-not-proven).
 
 ### The rule
 
-`leavable` is the player side counterpart of `protected`: `protected` says whether another interaction may interrupt, `leavable` whether the player may leave ([Steps](#steps)). Core keeps each member's running steps:
+`leavable` is the player side counterpart of `protected`: `protected` says whether another interaction may interrupt, `leavable` whether the player may leave ([Steps](#steps)). Core keeps each player's running steps:
 
 ```kotlin
 // Written by core at tick end, like Held.
@@ -645,23 +637,23 @@ data class InSteps(@Key val who: Protagonist, val steps: Map<Step, InStep>) : Li
 data class InStep(
     val entry: StepEntry,
     val interaction: Interaction,
-    val leavable: Boolean,   // the whole interaction: every running step, every member
+    val leavable: Boolean,   // the whole interaction: every running step
 )
 ```
 
-`leavable` is interaction wide. One member for whom a running step is not leavable blocks leaving for the whole group; otherwise one member leaving ends the interaction for everyone, following the group rule. To decide per person, fire per member (`ContinueForEachMember`).
+`leavable` is interaction wide: one running step that is not leavable blocks leaving. What one player's leaving does to the others in the same interaction is [open](#several-players-in-one-interaction). An interaction for each player, through `ContinueForEachMember`, never has that question.
 
 ### Leaving
 
 ```kotlin
 // The intent, like Confirm. way: the entry whose links fire.
 @TypewriterType(id = "...")
-data class LeaveAsked(val who: Holder, val way: Triggerable, val interactions: Set<Interaction>) : Event
+data class LeaveAsked(val who: Holder, val way: Linking, val interactions: Set<Interaction>) : Event
 
 @Rule
 fun LeaveAsked.leave() {
     val _ = Leave(interactions).attempt()
-    way.complete()   // as in E.fire
+    way.complete()
 }
 
 @Transaction context(tx: Transaction)
@@ -698,7 +690,7 @@ fun RunningAudienceEntry.inside(
 A gesture must block the raw input when leaving is not allowed, so it is a hold with a verdict handler. A way out is an audience child with links:
 
 ```kotlin
-interface WayOut : AudienceEntry, Triggerable
+interface WayOut : AudienceEntry, Linking, Changing   // begins a chain, so no link leads to it
 
 // Written by core at tick end, for members inside the way out's audience.
 // interactions: those of the steps that put the member in the RunningAudience above it,
@@ -777,14 +769,14 @@ Any trigger can end an interaction through one action, so a command, an item, or
 class LeaveEntry(
     /* page, name, placement, triggers, refused, changes */
     val of: Var<Set<Ref<LeaveSteps.Leave, StepEntry>>, PublishScope> = Var.Value(emptySet()),   // empty: any
-) : ActionEntry, Triggerable
+) : ActionEntry
 
 @Rule
 fun Triggered<LeaveEntry>.leave(steps: InSteps, of: Set<Ref<LeaveSteps.Leave, StepEntry>>) {
     val chosen = steps.steps.values.filter { of.isEmpty() || of.points(it.entry) }
     if (chosen.isEmpty()) return
     if (chosen.all { it.leavable }) emit(LeaveAsked(subject, entry, chosen.map { it.interaction }.toSet()))
-    else entry.refused.fire()   // "You cannot leave now."
+    else refuse("You cannot leave now.")   // goes on through its refused links
 }
 ```
 
@@ -792,7 +784,7 @@ fun Triggered<LeaveEntry>.leave(steps: InSteps, of: Set<Ref<LeaveSteps.Leave, St
 
 ### Key and not ready ways out
 
-Layer 18 adds two ways out ([scenes.md](scenes.md)). `KeyWayOutEntry` offers a key whose press emits `LeaveAsked`, through a `KeyOffer` that carries its press ([dialogue.md](dialogue.md#6-the-key)). `NotReadyEntry` leaves for a member whose preparation in a scene ended `Failed` or `TimedOut`; when leaving is blocked, the member plays on.
+Layer 18 adds two ways out ([scenes.md](scenes.md)). `KeyWayOutEntry` offers a key whose press emits `LeaveAsked`, through a `KeyOffer` that carries its press ([dialogue.md](dialogue.md#6-the-key)). `NotReadyEntry` leaves for a player whose preparation in a scene ended `Failed` or `TimedOut`; when leaving is blocked, the player plays on.
 
 ### End to end
 
@@ -826,190 +818,31 @@ CommandEntry "leave" -> LeaveEntry(of = empty)    refused -> cannot_leave_line
 
 ## Contexts
 
-Interaction fields read `group`, `chain`, and `protagonist` through `InteractionContext` and `MemberContext`; see [formula-language.md](formula-language.md#formula-contexts).
+Interaction fields read `chain`, their inputs and what came before through `InteractionContext`, and one player's `protagonist` through `MemberContext`; see [formula-language.md](formula-language.md#formula-contexts).
 
-## Groups
+## Several players in one interaction
 
-### Groupings and Membership
+**Open.** There are no groups (decided 2026-12-27). A party is a [variable](stored-data.md#variables), and its members are the players whose `party` is that party. Being in a party and being in the same dialogue are different things, so a shared interaction needs a design of its own. It is the next topic. Until then this record describes an interaction for one player.
 
-A **grouping** is a way to bucket protagonists by a key: island 42, team red. Decided 2026-11-05 in the layer 11 rough design. There are two kinds of group entry, because there are two ways to land in a group: outside facts decide it, or something assigns you.
+What already works without it:
 
-The entry's picked type argument `K` decides everything (decided 2026-11-05), chosen with the same editor as `Definition<T>`. A plain `K` such as `Team` means one group per player, and a list such as `List<Team>` means several. `K` can be a creator type, such as a union.
-
-```kotlin
-interface GroupEntry<K> : StaticEntry
-
-// Outside facts decide: the formula is checked against K. With a nullable `K` such as `Team?`, null means in no group.
-@TypewriterType(id = FORMULA_GROUP_ENTRY_TYPE_ID)
-class FormulaGroupEntry<K>(/* page, name, placement */ val key: Var<K, MemberContext>) : GroupEntry<K>
-
-// Something assigns you, through the JoinGroup and LeaveGroup actions.
-@TypewriterType(id = MANUAL_GROUP_ENTRY_TYPE_ID)
-class ManualGroupEntry<K>(/* page, name, placement */) : GroupEntry<K>
-
-// K is bound from the group's K (its element type when the group's K is a list).
-class JoinGroupEntry<K>(
-    /* page, name, placement, triggers */
-    val group: Ref<ManualGroupEntry<*>>,
-    val key: Var<K, MemberContext>,
-) : ActionEntry
-
-class LeaveGroupEntry<K>(
-    /* page, name, placement, triggers */
-    val group: Ref<ManualGroupEntry<*>>,
-    val key: Var<K?, MemberContext>,   // null: every group of this entry
-) : ActionEntry
-```
-
-A group identity says what members belong to. Our two entries use `EntryGroup`; the entry is part of the identity, so deleting the entry ends all its groups, and the [owner rule](stored-data.md#owners-and-lifetime) removes their memberships and everything keyed by them. Other group identities are not tied to an entry.
-
-```kotlin
-interface GroupIdentity : Identity
-
-data class EntryGroup<K>(val entry: GroupEntry<*>, val key: K) : GroupIdentity
-
-// ContinueForEveryone. Ends with the interaction.
-data class Snapshot(val interaction: Interaction) : GroupIdentity
-
-// One row per group, so everything that reads a group works the same way.
-data class Membership(@Key val who: Protagonist, @Key val group: GroupIdentity) : Stored
-```
-
-The rows of one kind are found through the existing per key index: `Membership.all(who)` gives a player's groups, and `Membership.all(group)` gives a group's members.
-
-```kotlin
-// ManualGroupEntry: the actions write it. With one, joining moves you.
-// The realm reruns a transaction on a conflict, so two joins at once leave one row.
-@Transaction
-fun join(entry: ManualGroupEntry<*>, who: Protagonist, key: Any) {
-    if (!entry.isMany) memberships(who, entry).forEach { it.clear() }
-    Membership(who, EntryGroup(entry, key)).set()
-}
-
-// FormulaGroupEntry: core compares with what is stored, not with the old formula value,
-// because the formula can differ after a rejoin. keys() makes a Set from a nullable K or a List,
-// so one and many are the same code.
-@Rule
-fun Added<Watched<K>>.sync(group: Candidate<FormulaGroupEntry<K>>, who: Protagonist) =
-    syncMemberships(group.entry, who, value.keys())
-
-@Rule
-fun Changed<Watched<K>>.sync(group: Candidate<FormulaGroupEntry<K>>, who: Protagonist) =
-    syncMemberships(group.entry, who, new.keys())
-
-@Transaction
-fun syncMemberships(entry: GroupEntry<*>, who: Protagonist, keys: Set<Any>) {
-    val stored = memberships(who, entry).map { it.group.key }.toSet()
-    (stored - keys).forEach { Membership(who, EntryGroup(entry, it)).clear() }
-    (keys - stored).forEach { Membership(who, EntryGroup(entry, it)).set() }
-}
-```
-
-A formula never looks at the player to learn one or many. `exports` reads `K`, so the reader's type is known while editing, and the writers and migrations keep the rows valid:
-
-```
-protagonist.party.bank                       // K = String: a Party, with no value when in no group
-protagonist.party.any { it.bank > 5 }        // K = List<String>: a List<Party>
-```
-
-Inside a widened chain `group` is always one group, so `bank += 1` works the same for both.
-
-The key must be stable, or stored data leaks. One ordinary realm check walks the type, with no list of allowed classes. A catalog bound cannot express this: bounds read through parents, and a scalar or a creator union has none.
-
-```kotlin
-fun TypeUse.isStableKey(seen: Set<TypeUse> = emptySet()): Boolean = when (this) {
-    is Scalar -> kind !is FloatScalar
-    is Nullable -> value.isStableKey(seen)
-    is Named -> when {
-        isA(Identity) || isA(DomainValue) -> true
-        isCollection || this in seen -> false
-        else -> fields.all { it.type.isStableKey(seen + this) }   // records, and every union case
-    }
-}
-
-each(GroupEntryDraft) { entry ->
-    if (!entry.element.isStableKey()) report("A group key must be stable", at = entry.typeArgument)
-}
-```
-
-So `String`, an enum, `World`, `Protagonist`, and `union { Guild(name: String), Solo }` pass. `Position` fails because it holds a `Double`, and an item fails because it holds lists. The check runs through the query graph, so editing a union later reports it on the group entry and blocks publishing. The panel's type picker offers everything for now and shows this error.
-
-Changing `K` reuses [migrations](migrations.md#group-entries).
-
-- A group has stored data and derived members. `Island` is the type `islands` exports for its `EntryGroup`, so two group entries with the same key type are still different types. It has `.key` and `.members`.
-- Membership is stored, so it works offline (last known group), member lookup is an index, and the panel shows it. Going offline is `Removed` with `because = Tracking`, which the sync handler ignores, so a formula group keeps the last groups while offline.
-- One for a party where joining another moves you; many for overlapping regions or several guilds. Joining a group you are already in changes nothing.
-- `Ref<ManualGroupEntry<*>>` means `JoinGroup` cannot point at a formula group; the panel only offers manual ones.
-- Party is not a Typewriter concept; creators build parties with a manual group.
-- Each group entry exports its own identity type through `bind` (`islands` gives `Island`). A bind computes a type parameter of its resource's type (node 1b), so a group entry type needs a type parameter for its identity; open for node 11. Formulas name the grouping, `protagonist.island`; there is no ambiguous `protagonist.group`.
-- Anything else about a group, such as an island's name, is a provider or a variable keyed by the group, unless it belongs in the key type.
-
-Every legacy group is one of these:
-
-| Legacy | Now |
+| Wanted | How |
 | --- | --- |
-| `WorldGroupEntry` | Formula group with `K = World`: `protagonist.world` |
-| `PlaceholderGroupEntry` | Formula group: `papi("%team%")` |
-| `BalanceGroupEntry` | Formula group: `if (protagonist.balance > 1000) "rich" else "poor"` |
-| A plugin's group | Formula group over a mirror the plugin's extension supplies |
-| `GlobalGroupEntry` | A variable with no keys, or a formula group with key `"all"` |
-| `PlayerGroupEntry` | No group: a variable keyed by protagonist |
+| Something shared, such as a bank | A field of the party ([stored-data.md](stored-data.md#variables)) |
+| Everybody who fits a formula, such as all players in this world | A formula audience ([live-data.md](live-data.md#audiences)). A shared number is a variable with the world as key |
+| Tell every member something | `ContinueForEachMember` with `club.members`, one chain for each |
+| Each member gets the same dialogue, on their own | The same. Each decides their own clashes |
 
-An extension only supplies a value, with no group code:
+What the next design has to answer:
 
-```kotlin
-data class TeamId(@Key val protagonist: Protagonist, val value: String) : Live
-
-@Rule
-fun Tick<EverySecond>.teamId(player: PaperPlayerState, teams: TeamPlugin): TeamId? =
-    teams.teamOf(player)?.let { TeamId(player.protagonist, it.id) }
-```
-
-A mirror updates at its poll rate. An extension that needs a change at once adds an event writer, as any mirror can.
-
-| Case | What happens |
-| --- | --- |
-| Formula key becomes null | The player leaves. Their handlers stop, and the data stays with the group. |
-| Formula key edited | Online players move at once. Offline ones stay until they return. |
-| Everyone in a group offline | Its data stays, because it is keyed by the group. |
-| Members on two servers | Per member handlers run on each member's own engine. |
-| Reading a group with none | With one, `protagonist.island` has no value; `.orNull` handles it, as with mirrors. With many, the list is empty. |
-| `ContinueForGroup` for a player in two groups | It fires once per group, so both groups run it. |
-| Panel edit of a group value | With one, it goes to the player's group, or last group when offline. With many, the panel must ask which; not designed. |
-| Group entry deleted | All its groups end: memberships and values keyed by them are removed. A variable keyed by its type and a `JoinGroup` pointing at it are errors that block publishing until fixed. |
-| Leaving a group you are not in | Nothing happens. |
-
-Not proven: `dynamic()` is built with `scope` and `exports` only (layer 1), and `bind` comes in its own node 1b before groups ([build-graph.md](build-graph.md)); how a key of any allowed type is written as a stable row key; narrowing a watched formula to one entry is already open for the plan; which engine writes when a key reads a mirror and a player is held by two engines; the cost of one watched formula per online player per formula group.
-
-### Widening
-
-Chains start for one protagonist; widening is explicit and makes one shared interaction, not one copy per member.
-
-```kotlin
-entry.triggers.fire(for = group)   // default: the current subject
-```
-
-| Action entry | Effect | `group` in formulas |
-| --- | --- | --- |
-| `ContinueForGroup(grouping)` | Fires once per distinct group of the members | the grouping's type (`Island`) |
-| `ContinueForEachMember(who: Var<List<Protagonist>, InteractionContext>)` | One copy per listed member, like legacy `GroupTriggerActionEntry`, each deciding its own clashes | none, only `protagonist` |
-| `ContinueForEveryone(who: Var<List<Protagonist>, InteractionContext>)` | Evaluates the list and creates a snapshot group keyed by the new interaction, ending with it | `Snapshot` |
-
-Book narrowing happens inside `fire`; a group is never rewritten, and a member a book does not apply to only loses their view. A condition turning false mid interaction stops the part from that book at once ([book-composition.md](book-composition.md#7-stopping)). Which `group` type a field sees after widening is in [formula-language.md](formula-language.md#group-fields).
-
-### Live members
-
-Members of a group interaction are live: derived from `Membership`, which is a tracked input. A member who leaves the group drops out (their Holds are removed, per member handlers stop for them); a member who joins sees the current step because derives rerun. Snapshot groups stay fixed by design.
-
-### Handlers with a group subject
-
-A widened chain's events have a group subject; how handlers then iterate members is in [events-and-handlers.md](events-and-handlers.md#resolution).
-
-### Party dialogues and leaving
-
-- A dialogue entry has a creator field `advance: Anyone (default) | Everyone | Leader`. `Everyone` counts online members only.
-- A group interaction pauses only when every member is gone. While one member stays, it keeps running; a leaving member's Holds are removed and per member handlers skip them; on rejoin their derives rerun and they see the current step.
-- `onRejoin` applies only after all members left.
+- **Who is in it**, and whether that follows the party while it runs.
+- **Who is `protagonist`** in a text that all of them see, and in the changes of a choice.
+- **Who may go on**: anyone, everyone, or one appointed player. The earlier `advance: Anyone | Everyone | Leader` assumed a leader, which only a variable can name now.
+- **What goes on after it**: one chain, or one for each player.
+- **When one player leaves.** The earlier design said both that the interaction ends for everyone and that it keeps running while one stays.
+- **When one player is busy.** The earlier rule was all or nothing: everyone starts together or nobody does.
+- **When the party itself is dropped** while the interaction runs.
+- **A book that does not apply to one of them** ([book-composition.md](book-composition.md#6-conditions)).
 
 ## Scenes
 
@@ -1028,8 +861,9 @@ NPC scope is who holds the `NpcRunning` Hold:
 | Holder | Scope |
 | --- | --- |
 | server | shared NPC, the same for everyone |
-| group | one NPC per group |
 | protagonist | one NPC per protagonist |
+
+Whether one party can have an NPC of its own is part of the same [open](#several-players-in-one-interaction) question.
 
 The running activity is a `Runtime` created on `Added<NpcRunning>` and never saved, so a restart or server move starts a fresh activity, like legacy. Per viewer display uses keyed Holds (one `NpcView` per NPC). NPC feature details are decided when NPCs are built.
 
@@ -1085,4 +919,5 @@ Writes go through [transaction functions](stored-data.md#transaction-functions).
 
 ## Open
 
+- [Several players in one interaction](#several-players-in-one-interaction).
 - A default way out for every conversation needs a query over the whole library; the name of that scope is open.

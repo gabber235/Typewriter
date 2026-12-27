@@ -364,7 +364,7 @@ Finding a resource by name is `ReadCollection` (`collection.skir`) over the auth
 @TypewriterType(id = "b0000000000000000000000000000101")
 data class TeleportActionEntry(
     val to: Var<Position, MemberContext>,
-    override val triggers: Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = emptySet(),
+    override val triggers: List<Link> = emptyList(),
 ) : ActionEntry
 
 @TypewriterType(id = "b0000000000000000000000000000102")

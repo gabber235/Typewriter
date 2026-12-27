@@ -6,19 +6,20 @@ This file covers identities, stored values and their keys, change operations, tr
 
 ## Identity
 
-An identity is something stored data can be about. Identities are the only types allowed as keys.
+An identity is something stored data can be about, and that can end. A creator makes identities of their own with a [variable that has an `Id` key](#making-one).
 
 | Identity | What it is |
 | --- | --- |
 | `Protagonist` | The engine neutral person: a Minecraft player, also the panel user. Owns stored data. Its id is the account it comes from, `Protagonist(PrincipalId("minecraft", <uuid>))` or `Protagonist(PrincipalId("user", <user id>))`, so an engine knows it at join without asking the realm. |
 | `Step` | One running step of an interaction. |
 | `Interaction` | The running group of steps (see [interactions.md](interactions.md)). |
-| `Holder` | An identity that can run a step or hold a Hold: `Protagonist`, `Session`, `GroupIdentity`, or `Engine`. |
+| `Holder` | An identity that can run a step or hold a Hold: `Protagonist`, `Session`, or `Engine`. Whether several players can share one is [open](interactions.md#several-players-in-one-interaction). |
 | `Session` | One connection of a protagonist (see [live-data.md](live-data.md)). |
 | `Engine` | One engine, by its stable topology engine id; survives restarts and ends when the engine leaves the topology (see [live-data.md](live-data.md#session)). |
 | An entry type (`NpcEntry`) | A published entry: a `Resource` typed field in a runtime value (stored data, holds, live values, events) is that entry's identity, stored as its `ResourceId` plus its instance path, read as the current published version, and ended when the entry is unpublished. Authored fields keep `Ref<Contract.Side, T>`; KSP rejects a `Resource` typed field in an authored type. |
 | `BoundPath<T>` | A place in authored content: an entry plus a path through fields, list items, and map rows, in its portable `value_location` form. Reads the current published value. Only the location is its identity. |
-| `GroupIdentity` | What members belong to. Our group entries use `EntryGroup(entry, key)`, such as `EntryGroup(islands, "42")`, so it ends with the entry. Each group entry exports its own type through `bind` (`islands` gives `Island`). `Snapshot(interaction)` ends with the interaction. |
+| A variable's own type (`Party`, `Expedition`) | One thing a variable with fields holds, by the variable and its keys. It ends when it is [dropped](#drop), or with a thing in its keys. |
+| An extension's own (`Island`) | Something an extension owns, such as an island of another plugin: `data class Island(val id: UUID) : Identity`. Only the extension can end it. |
 | Book instance | One instance of a book, a path on the identity of each [copy](formula-language.md#copies-at-publish). |
 
 `Identity` is a catalog parent type. Every type above has it as a parent, so the catalog, KSP, and realm admission can all ask "is this an identity?" the same way.
@@ -30,7 +31,8 @@ Every identity has a lifetime:
 - A step or interaction ends when it finishes.
 - A session ends when it stays vacant, held by no engine, for longer than the vacancy of its engine kind.
 - An identity defined by an entry ends when that entry is removed by a publication.
-- An identity ends when a declared owner inside it ends, so `EntryGroup(islands, "42")` ends with `islands`.
+- A thing a variable holds ends when it is [dropped](#drop), or when its variable is removed by a publication.
+- An identity ends when a declared owner inside it ends, so an `Expedition` ends with the `Party` in its keys.
 - A `BoundPath` ends when its place is gone, for example when its list item is removed.
 
 Owners such as steps and interactions carry a generation. An event addressed to a step whose generation has finished is dropped, and a stale write from a finished step is dropped by the same check.
@@ -40,7 +42,7 @@ Owners such as steps and interactions carry a generation. An event addressed to 
 Each stored declaration describes these parts.
 
 - `name`: the storage name.
-- `keys`: a record whose fields are the identities the value is about.
+- `keys`: a record whose fields say which one it is.
 - `value`: the record or type of the data itself.
 - `default`: the value a reader sees when nothing is stored.
 
@@ -76,16 +78,24 @@ A persisted record uses the stable type id from `@TypewriterType`.
 | --- | --- |
 | No key | Global: one value for the whole realm. |
 | One key | About one identity (`Skipped` on a `Step`). |
-| Several keys | About several identities, ordered (`Debt(from, to)`). |
+| Several keys | About several things, ordered (`Debt(from, to)`). |
 | `Set<I>` key | Symmetric (`Friendship(pair)`): order free, any size, filled from all event fields of that kind, stored sorted. |
 
-One validation rule runs both in KSP and in realm admission: every field of the keys record is an `Identity` type, or a `Set` of one. A key field of any other type is a build error (KSP) or a realm error (creator variables).
+A key is a name and a type. It is one of:
+
+| Key | Example | When it ends |
+| --- | --- | --- |
+| An identity. In Kotlin also a `Set` of one | `protagonist: Protagonist`, `club: Party` | The value goes with it |
+| `Id` | `id: Id` | Never by itself. Typewriter fills it, see [Making one](#making-one) |
+| Text, a whole number, a world, or a choice from a list the creator made | `name: String`, `world: World` | Never |
+
+A key must stay the same value for ever, so a number with a fraction, a list, an item, or a record that holds one of those is refused. KSP refuses such a Kotlin type at build time, and the realm reports it on a variable. Today KSP accepts identities only, and a variable with any other key has no finding and fails when it is read.
 
 ### Owners and lifetime
 
-The keys are the owners. A stored value is removed automatically when any of its key identities ends. A step's marker disappears with the step; a value keyed by a session disappears when the session ends; a value keyed by an entry disappears when that entry is unpublished. Nothing can leak after a crash, a server move, or a hot publish.
+The identities among the keys are the owners. A stored value is removed automatically when any of them ends. A step's marker disappears with the step; a value keyed by a session disappears when the session ends; a value keyed by an entry disappears when that entry is unpublished. Nothing can leak after a crash, a server move, or a hot publish.
 
-A stored value without keys is global and has no owner. That is the escape hatch for extension code that needs data with no natural lifetime.
+A stored value with no identity among its keys has no owner. Without keys it is global. It stays until something clears or drops it.
 
 Stored values carry no time limit of their own. A value that ends stores its end. Work at a moment uses [durable occurrences](node-7.md#durable-occurrences) or [`Due`](#due).
 
@@ -124,7 +134,7 @@ Formulas read stored values through generated readers. Each `stored()` declarati
 reputation(protagonist, npc): Settable<Int>
 ```
 
-In formula text the keys are implicit, so a dialogue line reads `reputation` and a changes field writes `reputation += 5`. When a key cannot be filled from scope, the realm reports it on the field.
+In formula text a key that is left out is filled by name and type, so a dialogue line reads `reputation` and a changes field writes `reputation += 5`. Giving one is the dot or a call: `alice.reputation(smith)`, `reputation(alice, smith)` ([formula-language.md](formula-language.md#one-way-to-call)). When a key cannot be filled from scope, the realm reports it on the field.
 
 Stored values are indexed per type, so finding every value of a type, or every value for one key, costs about the number of values found.
 
@@ -153,7 +163,7 @@ Stored data changes only through a small native set of operations. The realm's s
 | `clear` | any | Remove the value. |
 | `require(condition, message)` | guard | Checked at commit; when false the whole transaction fails, with the optional message. |
 
-Every operation can target a path inside a value: `stats.kills += 1`, `notes[npc] = "met"`.
+An operation can target a path inside a value: `stats.kills += 1`, `notes[npc] = "met"`. Formulas write only whole values today ([Variables: not built](#variables-not-built)).
 
 There is no general `update { old -> new }`, no bounded add, no list insert or move, and no toggle. `add` being native is what fixes the legacy lost update: two engines adding coins at once both count, where read, compute, write would lose one.
 
@@ -180,7 +190,7 @@ An update field has the type `Var<Changes, C>`. Its syntax (change lines, their 
 entry.complete()
 ```
 
-Most entries use the `Triggerable` shortcut `entry.complete()`, which applies the changes and then fires the triggers, so the next entry sees the changes (see [events-and-handlers.md](events-and-handlers.md)). Extra update fields, such as a dialogue option's changes, are applied the same way: `option.changes().attempt()`.
+An action calls `complete()`, which applies the changes and then follows the links, so the next entry sees the changes (see [events-and-handlers.md](events-and-handlers.md)). Extra update fields, such as a dialogue option's changes, are applied the same way: `option.changes().attempt()`.
 
 The engine predicts and the realm decides (decided 2026-11-04):
 
@@ -221,7 +231,7 @@ when (val paid = Pay(protagonist, 10).ensure()) {
 
 A [requirement](#requirements) on a variable makes every write to that variable guarded, also when the writer has no `require`. The text checker sees this from the variables a field writes. Kotlin code is compiled before a creator adds a requirement, so the engine asks the current publication at each submission (`ExecutionValues.canRefuse`), from the variables the call was given, also when the prediction skipped that branch ([node-7.md](node-7.md#one-variable-one-final-check)).
 
-An entry with links gets `refused` links, which fire when its changes are refused (decided 2026-11-04).
+An entry with links has `refused` links, which the chain follows when its changes are refused (decided 2026-11-04).
 
 An ordinary `attempt()` returns an `Attempt`. It can return `Local` after durable admission. Call `await()` on any attempt to get its decision. Both `ensure()` and a guarded `attempt()` return a `Decision`, either `Committed` or `Refused(message)`. Only the realm can confirm a commit. Kotlin checks for ignored results.
 
@@ -248,7 +258,7 @@ An edit reruns only what read the change, so adding a requirement reaches every 
 
 The panel gets the answers from the realm through a `WatchGuards` subscription per page and reads them as `expressions.changes.guarded`. The `refused` row (under `changes` in the inspector) and port (on the graph node) appear only when the field is guarded. When the guard goes away but `refused` links remain, the row stays with a warning, so no links silently disappear.
 
-With a link on `refused`, the link wins and the next entry can read `refused.message`. With no link, the message goes to the subject.
+With a link on `refused`, the link wins and the next entry can read `refused.message`. With no link stored, the message goes to the entry's own `protagonist`. Without one it is only in the event history. An entry whose refused links are all closed by a condition stays silent.
 
 KSP generates a portable call record for each `@Transaction`. A `WriteContext` parameter generates a `Write`. A `GuardedTransaction` parameter generates a `GuardedWrite`.
 
@@ -266,25 +276,119 @@ The engine counts a pending submission against its subjects through decision rec
 
 ## Variables
 
-A variable is creator declared data on a static page. `Variable<K, T>` carries a name, a value type `T` and a published default. `Unit` makes it global. An identity, a set of identities or a record of named identity roles supplies the key `K`.
+A **Variable** is creator declared data on a static page. It is the one way for a creator to store something, whether that is a player's coins, a party with a bank, or a faction. There is no separate group. Accepted 2026-12-27; what is built is under [Variables: not built](#variables-not-built).
 
-The dynamic provider calls `stored(VariableFields.default)`. The published export retains that address. Naming the variable reads the row for the current keys, falling back to the default on absence. Clearing removes the row. A pending read waits for an answer before choosing a default. Kotlin code can use `variableValue(variable, protagonist)` to address the same row.
+- **Keys** say which one it is: none for one that everyone shares, or the [keys above](#keys).
+- **Holds** says what is in it: **one value** of a type with a default, or **fields**, each with a type and a default. The list of fields may be empty, for a thing that only has to exist.
 
-Examples a creator might declare:
-
-| Name | Keys | Type | Default |
+| Name | Keys | Holds | Written |
 | --- | --- | --- | --- |
-| `coins` | `protagonist: Protagonist` | `Int` | `0` |
-| `mood` | `npc: NpcEntry`, `protagonist: Protagonist` | `Mood` | `Neutral` |
-| `island_bank` | `island: Island` | `Int` | `0` |
+| `world_boss_kills` | none | `Int = 0` | `world_boss_kills += 1` |
+| `coins` | `protagonist: Protagonist` | `Int = 0` | `coins += 5`, `victim.coins += 5` |
+| `mood` | `npc: NpcEntry`, `protagonist: Protagonist` | `Mood = Neutral` | `smith.mood = Happy` |
+| `rank` | `guild: Guild`, `protagonist: Protagonist` | `Rank?` | `guild.rank(alice) = Officer` |
+| `stats` | `protagonist: Protagonist` | fields `kills`, `deaths` | `stats.kills += 1` |
+| `Faction` | `name: String` | field `war_points` | `Faction("Red").war_points += 1` |
+| `Party` | `id: Id` | fields `title`, `leader: Protagonist?`, `bank`, `kills` | `let club = Party(title = "Red")` |
+| `Expedition` | `club: Party`, `id: Id` | field `lives` | `let trip = Expedition(club = club)` |
 
 Variables are for data. Anything computed is a formula function instead: `protagonist.inventory.count(item)` needs no variable.
 
-Storage uses the variable entry id, so a rename preserves the address. A reference supplies its declared key roles from the formula context. Even a global variable requires a runtime view, so authoring checks its type without evaluating its current balance.
+`Variable<K, T>` carries the name, the keys `K`, what it holds `T`, and a published default. The dynamic provider calls `stored(VariableFields.default)`, and the published export retains that address. Reading a variable reads the row for its keys and falls back to the default on absence. Clearing removes the row. A pending read waits for an answer before choosing a default. Kotlin code can use `variableValue(variable, protagonist)` to address the same row. Storage uses the variable entry id, so a rename preserves the address. Even a global variable requires a runtime view, so authoring checks its type without evaluating its current value.
+
+### One value or the thing
+
+**One value gives the value. Fields give the thing.**
+
+```
+let c = alice.coins       // the number 120
+alice.coins += 5          // c is still 120
+
+let club = alice.party
+club.bank += 50           // the bank of that party
+```
+
+- The name of a variable with fields is also a type. That is how a player points to a party: `party`, keyed by `protagonist`, holds a `Party?`.
+- Keys never change. Fields change one at a time: `club.bank = 0`. They are never replaced all at once, so `alice.stats = bob.stats` is an error.
+- A field always needs its dot: `club.bank`, never only `bank`.
+- To remember an old number, keep the number: `let k = alice.stats.kills`.
+- Turning one value into fields changes what the name means, so the editor lists each formula that must change.
+- Two variables cannot be each other's key. A field with the same name as a variable that has the thing as its first key is an error, since `club.bank` could then mean both.
+
+### Making one
+
+With an `Id` among the keys, a call makes a new one. Without it, the same keys are always the same one.
+
+```
+let club = Party(title = "Red", leader = protagonist)
+let trip = Expedition(club = club)
+```
+
+- Typewriter fills the `Id`. The other keys must be given, any field may be given, and the rest gets its default.
+- A call that makes something never fills a key from the chain, so the line shows what is made and for whom.
+- Making is a change, so it stands only in a [`Changes` field](formula-language.md#changes-fields).
+- An `Id` key needs fields. One thing per party needs no `Id`: a variable `base` with the key `club: Party` is `club.base.level`.
+- The `Id` follows from the write's id and its place in the write, so the engine's prediction and the realm's decision make the same one.
+
+### Who is in it
+
+Store it once, at the player, and ask for the other direction. `.all` lists every stored row of a variable, each with its key names and `value`:
+
+```
+party.all.filter { it.value == club }.map { it.protagonist }     // the body of a Definition `members(club: Party)`
+club.members.size
+coins.all.sortedByDescending { it.value }.take(10)
+Party.all.filter { it.bank > 100 }                              // with fields, each row is the thing itself
+```
+
+- A `filter` with `==` on a key or the value fetches only those rows. Any other reads them all, and the editor says so.
+- With an `Id`, a row exists from when it is made until it is dropped. Without one, from its first write until it is emptied or dropped.
+- One party per player follows from the keys: one value cannot be two parties. Several guilds per player is `rank`, with both as keys.
+
+### `drop`
+
+`club.drop()` ends a thing. It is an ordinary function for `Changes`, so `drop(club)` and `alice.party?.drop()` mean what they look like. In the same transaction:
+
+1. **Its fields go.**
+2. **What has it as a key goes**, with its own data, and so on. Also variables of extensions.
+3. **What points to it is emptied.** A value that holds it becomes empty, and a list loses it.
+
+- What can point to a dropped thing must be able to be empty, so it is a `Party?` or a list. The editor asks for this.
+- An emptied value is a change: its requirements are checked, with a `previous` that is empty too, and a variable event on `party` runs for each member. The data that went away starts nothing.
+- With an `Id` the thing is gone for ever. Without one, it starts again with its defaults and can be used on the next line: after `alice.stats.drop()` her kills are 0.
+- It is for variables with fields. For one value, write the value: `coins = 0`. A player or an island is only ended by what owns it, with the same three steps.
+- A bank goes with its party. Pay it out first, or `require(club.bank == 0, "Empty the bank first")`.
+
+### What is dropped leaves the chain
+
+This is about a thing with an `Id`. One without an `Id` never leaves, since it only starts again.
+
+| When | What `club` is afterwards | What a creator sees |
+| --- | --- | --- |
+| Always dropped by this entry | Gone | An error on a link that still uses it: club was dropped in Disband |
+| Maybe dropped, inside an `if` | `Party?` | It may be empty, like any `Party?` |
+| Dropped by somebody else while the chain is on its way | Gone | An entry that needs it does not run. The trace shows which entry was skipped and which dropped it |
+
+A line in the same `Changes` that uses the thing after its drop is an error. When that only shows while running, because two names meant the same party, the whole change is refused. Keep what is still needed with a [`let`](formula-language.md#changes-fields), then drop. An extension's entry says what it takes away, next to what it gives.
+
+### Variables: not built
+
+Built today: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Not built, with the largest first:
+
+- **`Id`, text, number and choice keys**, and a call that makes a new one inside a change.
+- **`drop` inside a change.** The [purge](#purging-a-subject) is a transaction of its own today.
+- **Emptying what points to a thing** needs an index of the things inside each stored value. With very many values it has to be cleaned up in parts and read as empty at once.
+- **Finding a row while the change runs** (`victim.coins`). Today each variable has one row, found before the body.
+- **Writing one field.** Today a change writes the whole value.
+- **`.all` on a variable**, and fetching only the rows a `filter` needs. Today it lists live values only.
+- **Events for every variable**, with its keys by name.
+- **The variable as a type.** It must not look at the fields, so a guild can point to a guild.
+- **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
+- **An editor for keys and fields** in the panel.
 
 ### Reacting to a variable
 
-A `VariableEventEntry` selects a variable and runs its changes on the realm for every change of it, also when no engine watches:
+A `VariableEventEntry` selects a variable and runs its changes on the realm for every change of it, also when no engine watches. It works for every variable and gives its keys, `value` and `previous`. With fields, `value` is the thing itself and `previous` its fields as they were:
 
 ```text
 variable   kills
@@ -294,14 +398,14 @@ triggers   Praise
 ```
 
 - **Nothing is missed.** The write that changes the variable names the entries that follow it, in the same commit. A hundred kills reached for a moment still earns the trophy, from the `value` and `previous` of that change. An entry published later never sees it. One removed before it ran does not run.
-- **What counts as a change.** The row became different. A clear counts, also when it reads the same as the default before it. Writing what the row already holds does not. A reset of the player is not a change, and ends what their earlier changes still had to start.
+- **What counts as a change.** The row became different. A clear counts, also when it reads the same as the default before it. Writing what the row already holds does not. Data that goes away because its player was reset or its thing was dropped is not a change, and ends what earlier changes still had to start. A value that is emptied because what it pointed to was dropped is one, and its `previous` is empty too.
 - **A side without a row** is the default as it read at the change, so a new default published before the event runs changes nothing.
 - **Once.** Its changes commit together with the end of their work, so they are made once whichever realm runs them. Refused changes keep their reason ([node-7.md](node-7.md#durable-occurrences)) and are not tried again.
 - **Other values** are read as they are when it runs, not as they were at the change.
-- **The book** decides for the player when it runs. A shared variable has no player, so its event runs whatever the book says, and the book decides who follows its links.
-- **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. A shared variable starts them for everyone held. They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. A refusal starts the refused links.
+- **The book** decides for the player when it runs. A variable without a player has nobody to ask, so its event runs whatever the book says. With two players among the keys, such as `debt(from, to)`, whose book counts is [open](#open).
+- **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. Without a player among the keys they start once, on the [server the event names](#which-server). They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. A refusal starts the refused links.
 
-A creator is told while writing when an event cannot work: the variable is kept for something other than a player or everyone, everyone shares it but the event uses a player's values, or its changes lead back to the variable they follow.
+A creator is told while writing when an event cannot work: the variable has no player among its keys but the event uses a player's values, or its changes lead back to the variable they follow.
 
 ### Waiting for a moment in a variable
 
@@ -324,7 +428,7 @@ triggers   Finished
 
 **Publishing** an event, another deadline for it, or something else in the content that deadline reads, also through a definition or a reference, looks at every stored value of its variable once. A job whose moment stays the same is kept, and one that already ran does not run again. The review says how many values that is, because those whose moment has passed run at once. An event cannot be deleted or given another variable while it still has jobs to run. Finish or cancel them first.
 
-A creator is told while writing when a deadline reads more than `value`, also through a definition, and when the variable is kept for something the event cannot run for.
+A creator is told while writing when a deadline reads more than `value`, also through a definition.
 
 ### Running on a schedule
 
@@ -341,13 +445,24 @@ triggers   New offer
 - **Late runs once.** When moments passed while the realm was down, it runs for the last of them, and the schedule goes on from there. When a moment comes while the event is still running, it waits. The last one that passed by then runs next.
 - **Once, with one choice.** Its changes commit together with the end of their work. Trying again gives the same random choice, and the next moment another.
 - **A refusal** keeps its reason, and the next moment comes as usual.
-- **The book** has no player to decide for, as with a shared variable. **Links** start for everyone held, as they do for a [variable event](#reacting-to-a-variable).
+- **The book** has no player to decide for. **Links** start once, on the server below, and give no `protagonist`. A message to everyone goes through Continue For Each Member.
 - **Deleting** the event ends its schedule. While it is running, the review asks to wait until that is done.
 
 A schedule is a `Recurrence`, which an extension implements by saying the next moment and the last one that passed. One that fails stands still until the next publication or restart, and holds up nothing else. Basic has two:
 
 - **`FixedInterval`** comes back after the same time, from 1 second up. The first time is one interval after it was published.
 - **`Cron`** has the five fields minute, hour, day of the month, month and day of the week, and a zone that is always chosen. Lists, ranges, steps and English names such as `MON` work, and `SAT-SUN` is the weekend. When both day fields are limited, either is enough, unless one starts with `*`. A local time that the clocks skip is skipped, and one that comes twice runs the first time only. An expression that cannot be read or never comes cannot be published.
+
+### Which server
+
+A calendar moment, and a change of a variable without a player, belongs to no server. So the event has two fields for its links:
+
+| Field | Means |
+| --- | --- |
+| **Server** | The server that runs the links. Empty means any one that is on |
+| **When it is off** | **Skip** the links (the default), or **run them once when it starts**. After several missed moments they still run once |
+
+Its changes always run on the realm, whatever is on. The fields are accepted and not built; today the links start for everyone each engine holds.
 
 ## Requirements
 
@@ -359,9 +474,23 @@ A variable lists requirements on its final value. Each is a condition with an op
 | `value.balance >= -value.creditLimit` | `"Your limit is ${value.creditLimit}"` |
 | `value >= previous` | |
 
-They run once after a transaction's body, on the whole resulting value, for every writer, Kotlin included. The first that does not hold refuses the write with its message, and nothing of the write is kept. An empty variable counts as its default on either side.
+They run once after a transaction's body, when their own variable was written, for every writer, Kotlin included. The first that does not hold refuses the write with its message, and nothing of the write is kept. An empty variable counts as its default on either side.
 
-A condition reads `value`, `previous` and content that never changes by itself. Reading a stored variable, a live value or the clock is a `requirement_reads_more` finding, also when a definition does it. So is a field that can be computed, on a resource known only through a reference, because which formula it runs is not known while writing. A default its own requirements refuse is a `default_refused` finding. The rules for clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
+A condition reads `value`, `previous`, the keys, content that never changes by itself, and other stored variables, all as they are after the whole write:
+
+| On | Condition | Message |
+| --- | --- | --- |
+| `party` | `(value?.members?.size ?: 0) <= 8` | This party is full |
+| `party` | `value == previous or previous?.leader != protagonist` | Pass on the lead first |
+| `Guild` | `not value.follow { it.overlord }.contains(value)` | No guild can end up above itself |
+
+- When two players take the last place at once, one gets it and the other write is refused as a whole.
+- With fields there is one list for all of them: `value` is the thing, `previous` its fields as they were, and it runs when any field is written.
+- It never reads a live value, the clock or chance, since the answer would change while nobody writes. That is a `requirement_reads_more` finding, also when a definition does it. So is a field that can be computed, on a resource known only through a reference, because which formula it runs is not known while writing.
+- Only a write to its own variable checks it. When another variable can break it too, the editor says so and helps add a requirement there.
+- A default its own requirements refuse is a `default_refused` finding. Requirements that read other variables have no value to test at publish.
+
+Reading the keys and other variables is accepted and not built. The rules for clearing and resets are in [node-7.md](node-7.md#one-variable-one-final-check).
 
 There are no variable reactions (decided 2026-12-22). A value that follows from others is a definition. A change that belongs to a write goes in the same `Changes`. A later consequence is an event entry, and a value that ends at a time stores that time.
 
@@ -528,7 +657,7 @@ The stored data checks from the one check list:
 
 | Where | Severity | Check |
 | --- | --- | --- |
-| KSP | build error | A key field that is not an identity or a `Set` of one. |
+| KSP | build error | A key field whose type cannot be a [key](#keys). |
 | KSP | build error | A live parameter on an `Elapsed<D>` handler. |
 | Realm | error | Keys of a stored reader that cannot be filled from scope. |
 | Realm | error | A cycle between derives. |
@@ -539,5 +668,8 @@ Errors block publication; warnings never do.
 
 ## Open
 
-- Variables: the direction is adopted, but details such as the variable editor are still in progress.
+- How the panel edits a variable's keys and fields.
+- Whose book counts for an event about two players, such as a kill or a change of `debt(from, to)`.
+- Whether a requirement can refuse the emptying that a [`drop`](#drop) does, such as `value != null` on `party`. The end of a player bypasses requirements today.
+- Whether a chain goes on for a player who is offline when nothing behind the link needs them live. Today firing links needs the player on an engine, so a chain that pays every member skips those who are offline.
 - Stored reads as query graph inputs (type plus partial key), so a stored commit reruns the realm checks and searches that read it (layer 10, [closed-beta-roadmap.md](closed-beta-roadmap.md)).

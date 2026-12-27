@@ -16,18 +16,18 @@ A migration is needed when content changes and something outside the content mus
 
 | Change | What the migration does |
 | --- | --- |
-| A variable's type or keys change | Converts every stored value with a conversion formula; the default clears the values. A Deadline Event reads the converted value, so its deadline follows (plan in layer 28) |
+| A variable's type changes | Converts every stored value with a conversion formula; the default clears the values. A Deadline Event reads the converted value, so its deadline follows (plan in layer 28) |
 | An instance key is renamed | Moves the instance's stored data to the new key (through the book's migration) |
 | A quest stage is removed | Moves protagonists off the removed stage |
 | A running step is removed | Moves or ends the interactions running it |
-| A group entry's `K` changes | See [Group entries](#group-entries) |
+| A variable's keys change, or one value becomes fields | See [Keys and fields](#keys-and-fields) |
 
 No migration is needed when:
 
 - A variable is renamed. Storage is keyed by entry id, so the data stays.
 - Every stored value still passes `ValueAdmission` for the new shape. Widening `Int` to `Int?` is an example.
 
-Stored values, variables, and `Membership` are explained in [stored-data.md](stored-data.md) and [interactions.md](interactions.md).
+Stored values and variables are explained in [stored-data.md](stored-data.md).
 
 ## The `XMigrations` hook
 
@@ -79,7 +79,7 @@ Example: the `coins` variable changes from `Int` to `String`.
 
 - The default clears the values. The creator replaces it with a formula when the data must survive.
 - The formula is a creator formula, not a v1 portable expression.
-- The same applies to a key change: the formula maps each old value to its new form, and the key record follows the new keys.
+- A key change is different, see [Keys and fields](#keys-and-fields).
 
 ## Checks while editing
 
@@ -108,38 +108,23 @@ All pending migrations run in the publication transaction, together with switchi
 
 Rolling a production realm back to an earlier revision is a realm mode feature, not part of a migration: see [../vision/realm-modes.md](../vision/realm-modes.md).
 
-## Group entries
+## Keys and fields
 
-A group entry's `K` is its type argument, so a change goes through the existing `PreviewTypeArgumentChange` and `PrepareTypeArgumentChange`, and its generated hook asks for what it needs (decided 2026-11-05).
+What a [variable](stored-data.md#variables) holds or is kept for can change after it has data. This is a first sketch: only the row about one value becoming fields was accepted, the others follow from the rules for types and lifetimes and are not designed.
 
-| Change | Formula | Runs |
-| --- | --- | --- |
-| One to many | None. One row already fits | Never |
-| Many to one | `pick`: `old: List<Party>` gives `Party?`, for example `old.first()` | Per player with several rows |
-| A stored key no longer fits the key type | `convert`: `old: String` gives `Int?`, for example `old.toIntOrNull()` | Per group |
+| Change | What happens |
+| --- | --- |
+| A field is added | Nothing to convert. It reads its default |
+| A field is removed, or a field's type changes | The conversion formula, for that field |
+| One value becomes fields, or the other way | The conversion formula, and the editor lists each formula that must change |
+| A key's type changes, or a choice is removed from a key's list | A formula from the old key to the new one. Everything that has the thing as a key, or points to it, moves with it |
+| The variable is deleted | Its things end, as with a [drop](stored-data.md#drop). The review shows how much that takes along |
 
-```kotlin
-fun GroupEntryMigrationScope.migrate() {
-    // Compares stored keys through ValueAdmission, not type names: a creator union
-    // keeps its name when a case is removed, and adding a case needs no conversion.
-    if (keysNotAdmitted(new.element)) {
-        val convert = input("convert", type = new.element.orNull, default = clear)
-        // Moves Membership and every value keyed by this group.
-    }
-    if (old.isMany && !new.isMany) {
-        val pick = input("pick", type = new.group.orNull, default = clear)
-        // Keeps one row for each player who has several.
-    }
-}
-```
+- Two rows that end up with the same keys fail the dry run.
+- A key that becomes empty ends the thing.
+- Moving everything keyed by one thing is new, and renaming a book instance needs it too.
 
-There are two formulas because `island_bank` belongs to a group, not a player: a formula per player cannot say where group `b` went when a player's `["a", "b"]` became `"a"`.
-
-- Moving everything keyed by one identity is new, and renaming a book instance needs it too.
-- Two groups becoming one key fail the dry run when both hold the same variable.
-- `convert` giving null ends the group, so its data goes by the owner rule.
-- Formula groups use the same hook. Online players correct themselves after publish, and offline players on rejoin, so the default clear loses little.
-- Whether a migration formula may read stored values, such as `old.maxBy { it.island_bank }`, is open.
+Which key changes are offered, and what a creator is asked for each, is open.
 
 ## Books
 
@@ -155,7 +140,7 @@ Instance changes run through the book's generated hook (decided 2026-11-05).
 | First `New` embed of a book with root data | The same question as a first instance |
 | Embed switched from `New` to `Existing` or `All` | Its copy ends, as for an instance removed |
 
-Moving uses the same step as [group entries](#group-entries).
+Moving uses the same step as [a changed key](#keys-and-fields).
 
 ## Developer migrator
 
@@ -183,6 +168,8 @@ The importer moves legacy 0.9 content and data into the new model once per host,
 
 ## Open
 
+- Adding or removing a key of a variable that has data: which player's coins become everyone's, and the other way around.
+- Whether a conversion formula may read other stored values.
 - The exact body API of `migrate()`: how it returns `Changes`, and how `input` names a type and a clearing default.
 - How a developer writes the step between two type revisions (the shape of the revision hook for Kotlin types).
 - How the importer detects legacy 0.9 data on a host and asks to import it.

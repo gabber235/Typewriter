@@ -60,7 +60,7 @@ Parameter types also decide where a handler runs: live traits (`HasChat`, `HasIn
 
 ## Identity and Stored
 
-An identity is something data can be about: `Protagonist`, `Interaction`, `Step`, `Session`, a group, any entry `Ref`. A stored value is saved data keyed by identities and removed when any key identity ends, so nothing leaks after a crash, server move, or hot publish.
+An identity is something data can be about: `Protagonist`, `Interaction`, `Step`, `Session`, a party a creator made, any entry `Ref`. A stored value is saved data keyed by identities and removed when any key identity ends, so nothing leaks after a crash, server move, or hot publish.
 
 ```kotlin
 data class Friendship(@Key val pair: Set<Protagonist>, val level: Int) : Stored
@@ -117,15 +117,15 @@ Handlers read a `Var` field of their receiver as a plain parameter with the fiel
 
 ## Chain
 
-Entries are linked by triggers. Links always fire explicitly; nothing follows links automatically. Firing emits an ordinary `Triggered<E>` event per linked entry, queued like `emit`. Context is a typed bag of records that only grows along the chain.
+An entry asks for its inputs, and each link into it fills them in. A link and an entry can each have a condition. The core follows the links and emits an ordinary `Triggered<E>` event per linked entry, queued like `emit`. Context is a typed bag of values that passes along the chain. `protagonist` is one of them, not a given.
 
 ```kotlin
-fun <E : Event> E.fire(entry: Candidate<EventEntry<E>>) {
-    if (entry.condition) entry.complete()
+suspend fun <E : Event> E.start(entry: Candidate<EventEntry<E>>) {
+    if (entry.condition()) entry.fire()
 }
 ```
 
-Entries with the `Triggerable` trait use `entry.complete()`: apply changes, then fire triggers. See [events-and-handlers.md](events-and-handlers.md).
+An action's handler ends with `complete()`: apply the changes, then follow the links. See [events-and-handlers.md](events-and-handlers.md).
 
 ## How they fit together
 
@@ -138,7 +138,7 @@ A typical dialogue, end to end:
 5. A `Confirm` event reaches `fun Confirm.advance(running: Running<SpokenDialogueEntry>)`, which calls `running.complete()`: it ends the step and then runs `entry.complete()`: the option's `Changes` commit in one transaction and the next links fire.
 6. The derive stops returning the hold; once the chain has settled and a short grace passed, `Removed<ChatHold>` restores the chat, unless the next step adopts the same hold.
 
-Interactions, steps, groups, and holds are covered in [interactions.md](interactions.md); chat and input in [dialogue.md](dialogue.md). Changing content that existing data depends on goes through [migrations.md](migrations.md). Every type and term is listed in [glossary.md](glossary.md).
+Interactions, steps, and holds are covered in [interactions.md](interactions.md); chat and input in [dialogue.md](dialogue.md). Changing content that existing data depends on goes through [migrations.md](migrations.md). Every type and term is listed in [glossary.md](glossary.md).
 
 ## Where things run
 

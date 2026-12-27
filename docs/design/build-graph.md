@@ -18,7 +18,7 @@ At `b08687e1b2` on `features/v1`, the [live gameplay and editing foundation](liv
 | Work | First usable slice | What still gates completion |
 | --- | --- | --- |
 | **10A · recommended next** | Define space, text and identifiers. Build player position on the live values from 8. | All start needs have landed. Items, packets and holds can follow independently. |
-| 11 | Start manual groups, membership and group-keyed variables on the merged identity and delivery code. | The world-based demo needs 10A. |
+| 11 · being built | Conditions on links and entries (#688), then inputs, a chain without a player, and Continue For Each Member. After that, variables with keys and fields. | Nothing. Both halves are [designed](closed-beta-roadmap.md). |
 | 13 | Bind book variables, assign instance keys and test link rebinding and inherited settings against #629. | Node 7 supplies requirements and variable events. Thin copies belong to 13. |
 | Panel | Player controls shipped in #671 alongside the engine work. | The redesign P still gates 2, 4p and the remaining 9p work. |
 
@@ -70,7 +70,8 @@ graph LR
   L12 --> C
   C --> L10C
   L10A ==>|finish| L10C
-  L1b --> L11[11 groups]
+  L1b --> L11[11 shared data and addressing]
+  L7 --> L11
   L9a --> L11
   L6 --> L11
   L8 --> L11
@@ -149,7 +150,7 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 10A | [Minecraft values](node-10.md), recursive formulas, spatial library, text, keys, live position, producer outputs and gameplay independent of items | 1, 6, 8, G | engine, realm, codegen | design for review |
 | 10B | Open Item implementations, components, coverage, Paper adapters, version conversion and item-dependent events and actions | G, finish 10A shared values | codegen, engine | design for review |
 | 10C | Typed reports, value collections, validation and guarded server edits | 6, 9b, C, G, finish 10A values and 10B for item actions | realm, engine | design for review |
-| 11 | Groups, variables keyed by a group, `ContinueFor*`, the `GroupTrigger` action (from 4) | 1b, 6, 8, 9a, G; demo 10A (world group) | engine, realm, codegen | roughly designed |
+| 11 | Shared data and addressing: chains with inputs and conditions, then variables with keys, fields, `Id` and `drop` | 1b, 6, 7, 8, 9a, G; demo 10A | engine, realm, codegen, panel | designed, first half building (#688) |
 | 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | built (#629) |
 | C | [Collections](collections.md) give search and pickers stable row keys. The realm filters authored rows with unsaved edits applied. | 6, 12 | realm, contract, codegen, panel | built (#651, authored rows) |
 | 13 | Book variables, `book` scope, thin instance copies, link rebinding and imports. Check inherited settings per instance | 1b, 4, 6, G; finish 7, 12 | realm, engine, codegen | roughly designed |
@@ -158,7 +159,7 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 15 | Holds: lifecycle, grace, adoption, priority, snapshots, input holds, and the displays without the wire (potion, boss bar, title, tab list) | 6, 8, 10A, G; demo 10B (spyglass) | engine, realm, codegen | roughly designed |
 | 15w | Wire displays: sidebar and the action bar block | 14, 15, G | engine | roughly designed |
 | 5 | Commands as holds, content commands, the wrap over other plugins, `/tw fire` | 4, 6, 15, 9a, G | engine, realm, codegen | roughly designed |
-| 16 | Interactions core: steps, `StepRules`, `Running`, `Queued`, clashes, the queue, groups all or nothing, `Holder`, rejoin | 7, 8, 11, 15, G | realm, engine | roughly designed |
+| 16 | Interactions core: steps, `StepRules`, `Running`, `Queued`, clashes, the queue, `Holder`, rejoin. Several players in one interaction is [open](interactions.md#several-players-in-one-interaction) | 7, 8, 11, 15, G | realm, engine | roughly designed |
 | 16d | Chat and dialogue: `ChatHold`, history, the hotbar wheel, key offers, `JumpLock`, the dialogue kinds | 10A, 12, 14, 16, G | engine | roughly designed |
 | 17 | Ways out: `leavable`, `LeaveAsked`, leash, `HasAttributes`, `WayOut`, link fields as queries | 10A, 13, 15, 16, G; demo 5 (`/leave`), 16d (smith dialogue) | engine, realm, codegen | roughly designed |
 | 18a | Scenes without the camera: `Playhead`, waits, `ScenePlaying`, potion, skip, and cue tracks, the layer 18 actions, `PlayerDamaged` | 7, 10A, 15, 16, G | realm, engine | roughly designed |
@@ -216,14 +217,14 @@ These are dependency depths, not batches to launch together. Start a node when i
 | 5 | 18b | — | 23, 26, 27 |
 | 6 | 18c | — | 30 |
 
-The longest remaining gameplay path runs through 10A, 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 7 and 11. Book composition follows 13 into 31a and joins 16 at 31b. The world-group demo for 11, spyglass demo for 15 and command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
+The longest remaining gameplay path runs through 10A, 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 7 and 11. Book composition follows 13 into 31a and joins 16 at 31b. The kill demo for 11, spyglass demo for 15 and command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
 
 ## What the split changed (2026-11-13)
 
 - **Moved:** `bind` from 11 into 1b, because 11, 13, and 31a all use it and it needs only the formula core. `Watched<T>` and formula starts from 7 into 8, because `Watched<T>` is a `Live`. `KnownIds`, search, the domain check, and capture from 10A into 10C, because only they need 9; domain values are pure and engines bind them without `KnownIds` ([domains.md](domains.md#7-the-checker-types-the-formula)). The base of per viewer entities from 18 into 14b, so NPCs (21) do not wait on scenes. The slots source from 14 into 18b, its first user, so 14 needs no items.
 - **Split:** 15 into holds with Paper displays and 15w with the wire displays; 16 into the interactions core and 16d chat and dialogue; 18 into 18a, 18b, and 18c; 31 into composition (31a) and the stop (31b); every layer's panel part into its own `p` node.
 - **Dropped needs:** 9 on 2 (no `Var` or formula editor in engine communication); 12 on 11 and 2 (configurations use no groups; the editor is 12p); 15 on 12 (holds use no configuration); 17 on 14 and 12 (the leash uses Paper's API); 14 on all of 10 (only `RichText` and `Position` from 10A); 5 on 14.
-- **Moved (2026-11-22, node 4 planning):** event delivery between engines from 4 into 9; the stored changes route into 6; book conditions one book deep from 31a into 4; configured events into 4, where `Tick` first uses them (renamed subscribed events on 2026-11-23); the `GroupTrigger` action from 4 into 11, because it needs groups; creating event entries in the panel into a new panel node 4p, because node 4 makes `EventEntry<E>` the only way to author a trigger and the palette cannot fill `E`; formula reads of upstream chain records by name into 10A, the first node whose events carry fields worth reading. 9 split into 9a (delivery between engines, needs only 3 and 4) and 9b (the rest, which needs 6 and 8); 9 is not on the longest chain, so only 9a moves up.
+- **Moved (2026-11-22, node 4 planning):** event delivery between engines from 4 into 9; the stored changes route into 6; book conditions one book deep from 31a into 4; configured events into 4, where `Tick` first uses them (renamed subscribed events on 2026-11-23); the `GroupTrigger` action from 4 into 11, now Continue For Each Member; creating event entries in the panel into a new panel node 4p, because node 4 makes `EventEntry<E>` the only way to author a trigger and the palette cannot fill `E`; formula reads of upstream chain records by name into 10A, the first node whose events carry fields worth reading. 9 split into 9a (delivery between engines, needs only 3 and 4) and 9b (the rest, which needs 6 and 8); 9 is not on the longest chain, so only 9a moves up.
 - **Added needs:** 13 on 1b and 4; 16 on 7 (`now` and `StepContext.elapsed`); 16d on 12 (dialogue configurations) and 14 (`ChatSent` on the wire); 17 on 13 (`PublishScope` link queries) and 10A; 18a on 7 (`WaitDue` is a `Due`); 31a on 1b.
 
 ## Open

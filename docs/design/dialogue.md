@@ -15,10 +15,10 @@ Scenario: the smith asks "What do you need?" with Repair, Buy, and Leave. The pl
 data class Option(
     val text: Var<RichText, MemberContext>,
     val available: Var<Boolean, MemberContext> = Var.Value(true),
-    override val triggers: ...,
-    override val refused: ...,
-    override val changes: Var<Changes, InteractionContext>,
-) : Triggerable
+    val triggers: List<Link>,
+    val refused: List<Link>,   // refusals follow only the entry's own links today
+    val changes: Var<Changes, InteractionContext>,
+)
 
 class OptionDialogueEntry(
     /* page, name, placement, triggers, refused, changes */
@@ -33,7 +33,7 @@ object OptionAuthoring : Authoring {
     val style = OptionDialogueEntryDefinition.configured(OptionDialogueConfigurationDefinition)
 }
 
-data class Chosen(val index: Int)   // chain record this entry produces
+data class Chosen(val index: Int)   // what this entry gives the entries behind it
 
 @TypewriterType(id = "...")
 data class OptionDialogueConfiguration(
@@ -358,7 +358,7 @@ fun Running<OptionDialogueEntry>.noOptions(shown: List<ShownOptions>) =
 | Camera starts during a dialogue | Key moves to Jump or Sneak, hint redraws | `KeysLeft` reruns `offered`; `key` is a parameter of `view` |
 | An option becomes unavailable | Selection back to the first | `among` differs in `indexIn` |
 | Press after the step ended | Nothing | The `Step` finds no `Running`, so the handler is skipped |
-| Two group members press, `advance = Anyone` | First one chooses | The `CompleteStep` guard refuses the second |
+| Two presses at once | First one chooses | The `CompleteStep` guard refuses the second |
 | Two scrolls in one tick | One notch lost | `Selected` is written at tick end |
 | Hold that wrote and blocked nothing ends | Chat redrawn anyway, looks the same | `restore` does not check, on purpose: no tracking |
 | Dialogue with no animation | Redrawn once a second only | `doneAt` is in the past, so no `Animating` |
@@ -406,5 +406,5 @@ Nothing compiled or ran. The key table comes from Paper 26.2 jar classes; specta
 - **`context.with(...)` and a configuration type as a derive parameter.** Both are new forms.
 - **`ProtagonistJoined` as the creator of a `Runtime`.** No precedent, and its close is assumed.
 - **Cost.** Every chat packet turns into `RichText` for the history, and `batches` needs a size estimate from text.
-- **`Everyone` and `Leader`.** The existing `advance` rule is not drawn here; the code above is `Anyone`.
+- **Several players in one dialogue** is [open](interactions.md#several-players-in-one-interaction): who may choose, and who `protagonist` is. The code above is for one player.
 - **Not drawn.** Speaker sound, darkening of `RichText`, Bedrock forms (a candidate to leave out of the alpha).
