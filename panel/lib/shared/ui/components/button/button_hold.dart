@@ -276,7 +276,7 @@ class _HoldWords extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: letters.take(done).string,
-                      style: TextStyle(color: filled),
+                      style: style.copyWith(color: filled),
                     ),
                     TextSpan(text: letters.skip(done).string),
                   ],

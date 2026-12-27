@@ -165,7 +165,7 @@ Widget holdButtonUseCase(BuildContext context) {
   );
 }
 
-class _HoldButtons extends StatelessWidget {
+class _HoldButtons extends HookWidget {
   const _HoldButtons({required this.onPressed});
 
   final Future<void> Function()? onPressed;
@@ -173,6 +173,14 @@ class _HoldButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    // Opens with the hint of a press that was too short.
+    final tapped = useButtonController();
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) tapped.press();
+      });
+      return null;
+    }, const []);
     const removeAda = ButtonHold.heavy("Ada loses access straight away.");
     return SingleChildScrollView(
       padding: EdgeInsets.all(context.spacing.space8),
@@ -215,6 +223,7 @@ class _HoldButtons extends StatelessWidget {
                   icon: Icon(icon),
                   color: colors.danger,
                   hold: hold,
+                  controller: hold == removeAda ? tapped : null,
                   onPressed: onPressed,
                 ),
             ],
