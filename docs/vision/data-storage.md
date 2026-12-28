@@ -27,7 +27,7 @@ Data belongs to an **identity**: anything in Typewriter that is clearly identifi
 | A thing a creator made | A party, a guild, a faction |
 | Entity | An NPC or display entity |
 | Entry | A specific entry |
-| Book instance | One instance of a book |
+| Use of a book | One gate, placed from the book Gate |
 | Items | Possible, but probably not |
 
 One can lead to another: `protagonist.party` is the party of that protagonist. The panel can later show where a value came from (for example, which protagonist changed the bank of a party).
@@ -89,13 +89,13 @@ A stored value declares a **default**, returned before anything was written. The
 dragon_quest.stage(bo)        -> find_scales (declared default)
 ```
 
-### Book instances
+### Uses of a book
 
-Each book instance **duplicates its entries**, so every copy is a separate entry identity. Data tied to an entry is therefore automatically per instance:
+Each use of a [reusable book](content-model.md#reusable-books) **duplicates its entries**, so every copy is a separate entry identity. Data tied to an entry is therefore automatically per use:
 
 ```
-dragon_quest@Riverside.stage(ann)   = forge_sword
-dragon_quest@Hilltop.stage(ann)     = find_scales
+north_gate.open   = true
+south_gate.open   = false
 ```
 
 Publication must keep references between entries correct across these duplicated identities (see [publication.md](publication.md)).

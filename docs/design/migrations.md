@@ -134,23 +134,21 @@ value = old.sumOf { it }
 
 - After any other change, two rows that end up with the same keys fail the dry run.
 - A key that becomes empty ends the thing.
-- Moving everything keyed by one thing is new, and renaming a book instance needs it too.
+- Moving everything keyed by one thing is new.
 
 The rows and formulas of this table are a sketch for layer 28. That key changes go through a migration is settled.
 
 ## Books
 
-Instance changes run through the book's generated hook (decided 2026-11-05).
+What a [use](book-composition.md#a-use) of a book saves is kept by the id of the use and the id of the book, never by a name.
 
 | Change | What happens |
 | --- | --- |
-| Instance added | New copies with no data |
-| Instance removed | Its identities end, so its data goes by the owner rule. The dry run shows how much |
-| Instance renamed | The hook asks which old key became the new one, then moves the data. The default clears, as with other migrations |
-| First instance added to a book with data | The same question: the root copy's data moves to an instance |
-| `New` embed added, removed, or renamed | The same as an instance added, removed, or renamed; its key is the embed's name ([book-composition.md](book-composition.md#3-the-embed)) |
-| First `New` embed of a book with root data | The same question as a first instance |
-| Embed switched from `New` to `Existing` or `All` | Its copy ends, as for an instance removed |
+| Use added or duplicated | New copies with no data |
+| Use removed | What it saved goes. The dry run shows how much |
+| Use renamed, or moved to another page | Nothing. The ids stay |
+| Entries turned into a reusable book | The first use takes over what they saved |
+| The use picks another book | Its copies end, as for a use removed |
 
 Moving uses the same step as [a changed key](#keys-and-fields).
 

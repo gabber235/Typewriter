@@ -1,171 +1,190 @@
-# Book composition
+# Books: imports, and a book you use many times
 
-How books connect: a book that applies only to some protagonists, inlets and outlets that relay links across a book's edge, and a book embedded in another book as an entry. Variables, instances, and copies themselves are in [formula-language.md](formula-language.md#book). Layer 31 rough design, decided 2026-11-06.
+How one book uses another. A book **imports** another one to name what is in it. A book that is built to be repeated, such as a gate, is a **reusable book**, and each place that needs one has a **use** of it: one entry with its own values. Accepted 2026-12-28. It replaces book variables, instances, `EmbedBook` and the relays of the older design, which are not to be built.
 
-Built and in V1: the condition of one book, see [Conditions](#6-conditions). Inlets, outlets, the embed, conditions of a book inside a book, and stopping are designed and not built. See [Not proven](#not-proven).
+Built and in V1: the condition of one book, see [Conditions](#conditions), and that a formula finds only names of its own book. Everything else here is designed and not built. The [order of work](#order-of-work) has four parts.
+
+The need behind it: a small part that is repeated a lot, like a function. Twelve gates, a few entries each, often spread over several pages, with their own place, blocks and state. Both "only details differ" and "this one has something extra" have to be easy.
 
 ## End to end
 
-Scenario: the Village smith asks "Iron or gold?". The answer starts Fetch quest, a book used as a building block, which asks for the item and waits for it. When it completes, the smith thanks the player for the amount handed in. Fetch quest applies only from level 10. Ann is level 12, Bo is level 4.
-
-### 1. The books
+The book **Gate** is reusable. **City** imports it and has twelve gates. Gate 7 also has a guard who speaks when it opens.
 
 ```
-Book: Fetch quest
-  variables:  item: context(chain: Chain) () -> Item     // per run
-              amount: Int = 1                           // at publish
-  condition:  protagonist.level >= 10
-  page:       started (inlet) -> ask_line -> wait_for_item -> completed (outlet)
-                                              wait_for_item -> gave_up (outlet)
-  definition: delivered: context(chain: Chain) () -> Int = wait_for_item.handed.amount
+Book Gate (reusable), imports Economy
+  sequence page   inlet  open_it   leads to open_gate
+                  lever_pulled (event)  ->  open_gate      values: protagonist = event.protagonist, price = 5
+                  open_gate             inputs: protagonist: Protagonist, price: Int
+                                        condition: !open && coins >= price
+                                        changes: open = true, coins -= price
+                                        ->  outlet opened   values: protagonist = protagonist
+                  outlet opened         gives: protagonist: Protagonist
+  manifest page   inlet  who_sees_it   leads to closed_blocks
+  static page     place, lever   Definition, must be filled in per use
+                  blocks         Definition, optional per use, starts as oak_fence
+                  open           Variable without keys, shown to others
 
-Book: Village
-  page:       smith_question -> fetch_iron.started
-              fetch_iron.completed -> reward_line
-              fetch_iron.gave_up -> sorry_line
-  fetch_iron: EmbedBook of Fetch quest, InstanceChoice.New(item = smith_question.chosen.item, amount = 3)
-  reward_line.text = "Thanks for the ${fetch_iron.delivered} iron"
+Book City, imports Gate
+  Gates (manifest page)   north_gate: Use Book Gate   place = (100, 64, 20), lever = (98, 65, 20)
+                          gate_7:     Use Book Gate   place = (40, 70, 12), lever = (38, 71, 12)
+                                                      When opened -> guard_speaks, protagonist = protagonist
+  Story (sequence page)   button_pressed (event) -> gate_7, inlet open_it   values: protagonist = event.protagonist, price = 0
+                          guard_speaks: "Halt! Who goes there?"
 ```
 
-`handed` stands for a record `wait_for_item` produces (`produces(links) { field("handed", Handed) }`).
+1. Ann clicks the button. The link leads to `gate_7` through `open_it`, so to the `open_gate` of gate 7, and fills in its `protagonist` and `price`.
+2. `open_gate` reads the `open` of gate 7 and Ann's `coins`. It makes gate 7 open. The other eleven stay as they are.
+3. Its link into the outlet `opened` gives Ann. What `gate_7` has under When opened starts, so the guard speaks. For `north_gate` nothing is linked there and the chain ends.
 
-A book can be the target of a [configuration set](configurations.md#ownership-and-precedence). The realm owns that set. The condition is a book field:
+## Imports
 
-```kotlin
-data class Book<V : Record>(
-    /* library, title, icon, color, tags, pages, variables, instances, imports */
-    val condition: Var<Boolean, BookContext> = Var.Value(true),
-) : Resource
+A book can use nothing of another book unless it imports that book. This is strict and covers every use: a name in a formula, a link, a type, a key, and any field that selects a resource, with the pickers and the search that offer one. It keeps the check of a book small, tells which books a server needs together, and keeps connections easy to follow.
 
-// formula context of a book condition; book variables arrive through scope like in any entry
-interface BookContext { val protagonist: Protagonist; val engine: Engine }
-```
+- An import names **a book or a tag**. A tag brings in every book that has it, or that has a tag below it. An exclude of a tag works the same way.
+- Books and tags can also be **excluded**. An exclude always wins.
+- Imports **do not pass on**. When Dragon imports Party, and Party imports Guild, Dragon still imports Guild itself to use `club.guild.bank`.
+- Two books **may import each other**, each with an import of its own.
+- A **configuration set** is in no book, so it has its own list, with the same rules.
+- When two imported books bring the same name, the book gives one of the imports a short name.
+- Importing is not using. Importing Economy gives a book the one `coins` there is. Only a [use](#a-use) makes another gate.
+- An ordinary book shows everything it has to the books that import it. A [reusable book](#a-reusable-book) shows only what it chooses.
 
-### 2. Inlets and outlets
+What an import has to give, from [node 11](build-graph.md#node-11) and [overrides](overrides.md#other-books):
 
-An inlet and an outlet are named relay points on a page. Seen from the book they sit in, a link comes into the book through an inlet and leaves it through an outlet. They are not triggerables and have no handler: they take the shape of what they connect, and publish removes them.
+- Variables in full: read, change, follow and override them.
+- A Variable with fields as a type, under whatever short name the import has.
+- The dot form, such as `victim.coins` for a `coins` of an imported book.
+- Entries as keys, such as an NPC of another book.
+- One value for all: importing a book never makes a second `coins`.
+- What a server misses. A server gets only the books it selects, and never another book by itself. When a selected book needs one that the server does not have, that is an error that names both. This also holds for a book that the importer cannot name, such as Guild through Party.
+- Removing an import, or moving an entry to another book, shows everything that breaks.
+- Which books import this one, as a quick question in the editor and on a server.
 
-```kotlin
-// authored only; publish removes both
-data class BookInlet(
-    /* page, name, placement */
-    val through: Set<Ref<RelayThrough.Inlet, Resource>> = emptySet(),
-) : Element
+A player's or operator's own command, such as `/tw fire`, is in no book, so it needs no import.
 
-data class BookOutlet(/* page, name, placement */) : Element   // only linked into
+## A reusable book
 
-@TypewriterRelationFamily(RESOURCE_RELAY_FAMILY_ID)
-interface Relaying
+Reusable is a setting of a book. A reusable book never runs by itself: it runs once for each use.
 
-const val RESOURCE_RELAY_FAMILY_ID = "resource.relay"
+- It chooses which of its [Definitions](formula-language.md#definition) **each use fills in**, and for each whether it **must be filled in** or is **optional**. For an optional one the value of the Definition is the default. For one that must be filled in, the value is only an example to look at while editing, so the place of the first gate never becomes the place of the other eleven by accident.
+- It chooses which Variables and Definitions **others see**. A Variable that is shown can be read, changed, followed and overridden. A Definition can be read.
+- **Everything else is hidden** from other books, also from search. So it can be rebuilt without breaking a use.
 
-@ReferenceContract(RELAY_THROUGH_RELATION_ID)
-interface RelayThroughContract : Relaying {
-    interface Inlet : One<BookInlet>
-    interface Target : Many<Resource>   // any entry, manifest element, or other resource
-}
-```
+Inside, nothing changes. Formulas read `place` and `open` by name, as in any book.
 
-The module declares `@TypewriterTypeImports(Resource::class)`, as the codegen fixture `universal_resource_endpoint.kt` does. A relation in the `resource.relay` family is read through a `relaying` getter next to `ownsResources` and `isAcyclic` (`RelationContract.kt`).
+What differs per use, and where it goes:
 
-**One validity rule:** a link to or from a relay is valid when every link it becomes after rewiring is valid.
-
-- A link into an inlet fits when it would fit every resource the inlet's `through` targets.
-- A link from an outlet fits when every link into the outlet could point there directly.
-- The relation of a rewired link comes from the side that is not a relay.
-- An endpoint in the `resource.relay` family accepts any resource. `Resource` is not readable as a catalog type (KSP drops it as a parent), so this is the predicate's job, not `isReadableAs`.
-
-The rule is one shared predicate, used wherever a link target is checked today: `ResourceValueMapper.judgeLink`, which the graph's `LinkJudgements` runs for every stored link (`source_resource_type_mismatch`, `target_resource_type_mismatch`, `binding_target_type_mismatch`), `RelationReads.accepts`, `RealmGraphFacts.linkCapacityOf`, search, and the panel's `linkTargets`. It records reads of the relay's links, so editing an inlet's `through` rechecks every link coming in.
-
-A link from an inlet to an outlet passes straight through, and rewiring repeats. A loop across books is a publish error.
-
-### 3. The embed
-
-An embed places a book inside another book as one entry. Its fields come from the embedded book through `bind`, live while editing, not at publish ([formula-language.md](formula-language.md#bind)).
-
-```kotlin
-class EmbedBook<V : Record, I : Record, O : Record>(
-    /* page, name, placement */
-    val book: Ref<EmbeddedBook.Embed, Book<V>>,
-    val instance: InstanceChoice<V>,
-    val inlets: I,    // one back link field per inlet of the book: links into the book
-    val outlets: O,   // one link field per outlet of the book: links out of the book
-) : Entry
-
-sealed interface InstanceChoice<V : Record> {
-    data class New<V : Record>(val values: V)                // a new instance; shows every variable
-    data class Existing<V : Record>(val keys: Set<String>)   // one or more listed instances
-    class All<V : Record> : InstanceChoice<V>                // every listed instance
-}
-```
-
-- `V` is the embedded book's own variables type. A bind computes `derived(embed, "V")`, the embed's own id, so sharing the book's type needs a bind that answers an alias of the book's `V`; the catalog already takes an alias (`DerivedTarget.Plain`), the bind builder has no way to give one yet.
-- `I` and `O` are derived from the book's inlets and outlets.
-- An outside link names the inlet through the existing `opposite` path, so both sides are stored, as for any link authored on both sides (`ResourceValueMapper.kt:215-227`):
-
-```kotlin
-smith_question.triggers   = [Link(to = Ref(fetch_iron, opposite = [inlets, started]))]
-fetch_iron.inlets.started = [Ref(smith_question, opposite = [triggers])]
-```
-
-A book's instances are its listed instances plus every `New` embed of it. A book with none of either has exactly one root copy. So a book embedded with `New` never also runs by itself. A `New` embed's path is its name below the embedding copy's path: `["fetch_iron"]`, or `["riverside", "fetch_iron"]` when Village lists `riverside`. A path that two instances share is a publish error.
-
-### 4. Publish
-
-Publish makes the copies ([formula-language.md](formula-language.md#copies-at-publish)) and rewires every link through a relay to the link it stands for. No relay and no embed is compiled.
-
-```
-// authored
-smith_question.triggers  -> fetch_iron.inlets.started     // in Village
-started.through          -> ask_line                      // in Fetch quest
-wait_for_item.triggers   -> completed                     // in Fetch quest
-fetch_iron.outlets.completed -> reward_line               // in Village
-
-// published, relation = triggers in both
-CompiledEdge((smith_question, [])            -> (ask_line,    ["fetch_iron"]))
-CompiledEdge((wait_for_item, ["fetch_iron"]) -> (reward_line, []))
-```
-
-- A rewired edge keeps the non relay side's location and has `second_location = null`, because a relay holds no opposite field.
-- An inlet with two targets turns one authored link into two published links. A `One` field through it is therefore a link error, caught by the validity rule.
-- `Existing` and `All` make no copies: their links fan out to the listed instances' copies.
-- Hydrated links come from these edges, never from the authored `Ref`, which holds only a `ResourceId` ([formula-language.md](formula-language.md#copies-at-publish)).
-
-### 5. Values in and out
-
-**In:** a variable whose type is a function with `chain` in its context is filled per run. The value is written where the embed sits, so `smith_question.chosen` resolves in Village (the short form `chosen` walks back from the embed). The link from `smith_question` carries the chain into `ask_line@fetch_iron`, so `wait_for_item` still finds `chosen` when it calls `book.item`.
-
-```
-// wait_for_item, a field of an entry in a chain, so it can read what the chain brings
-held(book.item) >= book.amount
-```
-
-A formula without `chain` in its context (a manifest element, the book's `condition`) cannot call `book.item`: a type error while editing. Only `New` embeds can pass per run values; listed instances get theirs from the book's own list.
-
-Links carry values (accepted 2026-12-27, built and not merged, see [build-graph.md](build-graph.md)), so there are two ways in, and what the value is for decides which. This is a proposal that adds no new concept, not yet tried on real books:
-
-| The value | Where it is written |
+| What differs | Where |
 | --- | --- |
-| Belongs to this use of the book, such as what the smith wants fetched | A book variable, on a `New` embed. The whole book reads it as `book.item`, also when it comes from the chain. A listed instance has its values in the book's own list |
-| Is asked for by the entry behind the inlet, such as `protagonist` or an `amount` | An input, on the link into the inlet, as on any link |
+| Always the same for one gate | A Definition that the use fills in, with a value or a formula |
+| Per player | The same, with a formula that takes the player |
+| Each time it starts | An input of what is behind an inlet. The link fills it in |
+| What happens next | An outlet |
+| A schedule, an interval, a server | A Definition too. Those fields take no formula in V1 and become a `Var` in `PublishScope` |
 
-An inlet has no inputs of its own to declare. It takes the shape of what it connects, so a link into it shows the inputs of the entry behind it, and the same name and type is filled in.
+A Variable to watch or change cannot be filled in on a use. The Variable Event or Override stays in the book that knows the Variable, and links to an inlet.
 
-- **The link that leads to an entry fills its inputs**, or the link into the inlet in front of it. A link into an outlet fills nothing, because the book cannot know what comes after it. The link out of the embed does, and reads the exports and what else the chain knows. So exactly one link has the values, also when an inlet leads straight to an outlet.
-- **Every condition on the way must hold**: the one on the link into an outlet and the one on the link behind it.
-- **Two targets** show the inputs of both, one field for each name. One name with two types is an error on the inlet.
-- **Two links that bring a different `item` to one embed** make reading it there an error, like any value that only some ways bring. The fix stays outside the book: a Simple Action before the embed with an input `item`, which the embed reads.
-- **A needed input on the entry behind an inlet** is asked from every link into the book, so adding one later breaks those links until they fill it in. Give it a type that may be empty, or a book variable with a default, when others already use the book.
+## A use
 
-**Out:** the book decides what leaves it through a `Definition` with a function type, which is exported by default. An embed exposes its copy's exports like an import of one instance: `fetch_iron.delivered`. The link from `completed` carries the chain to `reward_line`, so the chain still holds `wait_for_item`'s record. If `reward_line` can be reached without passing through the book, reading `fetch_iron.delivered` there is an error, like any value that only some ways bring. An input on `reward_line` fixes it ([events-and-handlers.md](events-and-handlers.md#inputs-and-values)). With `Existing` holding several keys or `All`, the caller picks one like an import: `town_intro.riverside.greeting`.
+`Use Book` is one entry. Its first field picks the book. Its other fields follow from that book through [`bind`](formula-language.md#bind): one for each Definition to fill in, and one for each outlet.
 
-Nothing outside a book names an entry inside it: renaming `wait_for_item` never breaks Village.
+- **It can stand on a page when its book has an inlet or an outlet on that kind of page.** That includes page types of extensions. Never on a static page, since entries there do nothing by themselves.
+- **It has one home page.** Another page where a link touches it shows the same entry, not a copy, and it can be edited there. Moving it to another page that fits keeps its links and what it saved.
+- **It is a value.** The book is also a type, as a Variable with fields [is](stored-data.md#one-value-or-the-thing). `north_gate` is one `Gate`, so it can be an input, a key or a Definition.
 
-### 6. Conditions
+| You want | You write or choose |
+| --- | --- |
+| Know if it is open | `north_gate.open` |
+| Count the open ones | `Gate.all.count { it.open }` |
+| Hold it open for a while | An Override on `Gate.open`, For `gate = north_gate`. Left empty it is for every gate |
+| React to any gate | A Variable Event on `Gate.open`, which gives `gate` |
 
-The event core builds conditions over one book (decided 2026-11-22, built in the live content slice): `Book.condition`, `BookContext` (`protagonist`, `engine`), and applies-to over the element's one book, in `Candidate` and `fire`. A book is a compilation unit, so it publishes as its own shard and an engine reads a published entry's book condition from the publication. A book's condition is the engine graph query `BookApplies(book, protagonist)`, read through the same value read as entry values, and kept for every held protagonist (`HeldBookConditions`). A book with no condition applies to everyone. It fails closed: a condition that fails to evaluate, or a book missing from the publication, applies to nobody. A read with no answer yet is no failure; it fails the query until the input arrives and reruns it. A session subject is asked about its protagonist; an engine subject, or none, gets every entry. Instance paths below stay in 31a.
+- **The type belongs to the book**, never to one use. Tried: when each use worked out a type of its own, a list of two gates had no type.
+- **`Gate.all`** holds the gates of this book and of the books it imports. A gate inside a castle is not among them.
+- **What it saves** belongs to the use, by ids and never by names, so renaming or moving a use loses nothing. Deleting the use ends its data.
 
-An element applies to a protagonist when every book on its instance path applies: `ask_line@["fetch_iron"]` needs both Village's and Fetch quest's conditions. Each copy knows its books, set at publish.
+## Inlets and outlets
+
+Points on a page where the outside connects. They are **not entries**: they have no handler, and nothing runs an inlet. The book owns them, each with the page it is on and its place there, because a page type says itself which entries it holds and an extension writes its own. Deleting the page deletes them.
+
+### An inlet forwards
+
+An inlet has a **name** and one thing it **leads to**. A link into the inlet of a use is a link to that thing in that copy: the same types fit, it asks for the same inputs, and it gives the same errors.
+
+- **The inlet keeps ids of its own for the inputs**, and knows which input of the entry behind it each one stands for. A link from outside stores the ids of the inlet. Rename an input, and nothing happens. Lead the inlet to another action, and inputs with the same name and type take over the values, in every use. This also has to hold for a book that somebody else made and updates, where nobody can edit the links into it. Without ids of its own, those links lose their values.
+- **An input that is left over or missing** gives the same error or warning as on a link to an ordinary action.
+- **It can lead to an inlet of a use** inside the book, so a castle can pass on the `open_it` of its gate. A circle of inlets is an error.
+- **Nothing linked to it** changes nothing. What is behind it works as if the inlet were not there, so without an audience everyone sees the blocks.
+- **An audience linked to it** reaches only what is behind that inlet, not the rest of the gate.
+- **Two links into one inlet** are two links, each with its own condition and values.
+
+A link stores the use and the inlet: `Ref(target = gate_7, inlet = open_it)`. Both count for equality, and both are indexed. Such a link never stores a back link in the shared book.
+
+### An outlet hands over
+
+Behind an outlet every use goes on in its own way, so an outlet is not the mirror of an inlet. It says **what it gives**, and each use gets one field for it.
+
+- **On a sequence page** it gives inputs, which the links into it fill in as for an action. A new outlet starts with `protagonist`. The use gets a list of links, such as When opened, and their formulas read what the outlet gives.
+- **On other pages** the first thing connected to it decides which kind of link it is for. The use gets the field that link has: a list of audiences or what hangs under them, or exactly one region.
+- **Required and empty** blocks publishing, as for any required field.
+- **It stays a step when the game runs**, on a sequence page only. A [random gate](events-and-handlers.md#changes-and-complete) inside the book picks the link to the outlet once, and then everything linked behind it runs. Replacing the outlet by the links behind it would change those odds. It also keeps a refused link in the book, so an outlet without links does not bring back the message for the player.
+
+### Nothing leaks through the border
+
+- Behind an inlet only its inputs are known, never what the caller had. When an inlet and another link inside the book lead to one entry, what only the other link brings may be missing there, as for any [two ways that come together](events-and-handlers.md#inputs-and-values).
+- Behind an outlet only what it gives is known.
+- So whether a book has errors never depends on who uses it.
+
+## A book in a book
+
+A Castle is a reusable book with a use of Gate inside. Three castles are three uses, and each has its own gate, open or closed.
+
+- The fields of the inner use can read what the castle is given: `place = corner + (5, 0, 0)`.
+- Others see only what Castle shows, not its gate.
+- A book cannot use itself, also not through another book. Importing each other stays fine.
+
+## Making one, and changing it
+
+**From a selection.** Select the entries of the first gate, on as many pages as needed, and choose Turn into a reusable book. A preview lists everything that crosses the edge of the selection and what it becomes:
+
+| Crosses the edge | Becomes |
+| --- | --- |
+| A Definition that only the gate reads | Filled in per use. The first gate keeps its values |
+| A Variable that others read as well | Shown. The scoreboard now reads `north_gate.open` |
+| A link that comes in | An inlet |
+| A link that goes out | An outlet |
+| `coins` of Economy | Stays shared. The new book imports Economy |
+
+The entries move to the new book. One use takes their place and keeps what was saved.
+
+**Twelve.** Duplicate the use, or edit all uses in a table. The table is a view of the same entries.
+
+**Changing the book** changes every use. Before a field is removed, or one that must be filled in is added, the editor shows which uses need a look. Renaming is always safe. **View as** shows the book with the values of one use.
+
+**Deleting** a use also removes the links to it. Deleting an inlet leaves the links to it as errors, so they can be repaired.
+
+## Publishing
+
+Each use makes a copy of every resource of its book. A copy is its own entry, so handlers, `Candidate<E>`, links and stored data need no special code.
+
+```
+CompiledResourceKey(source = open_gate, context = ["gate_7"])
+CompiledResourceKey(source = open_gate, context = ["front_castle", "front_gate"])   // a gate in a castle
+```
+
+The path holds the ids of the uses, shown here by name.
+
+- **Copies are thin.** The stored entry is the same for all copies, so it is stored and decoded once. A copy adds its path, what the use fills in, and where its links lead.
+- **Links come from the published edges**, never from the stored `Ref`, which cannot name a copy. A link into an inlet is published as an edge to the entry behind it, with the path of the use added. A link into an outlet leads back out, to the use.
+- **What is saved gets the path as a hidden key**, under the id of the book. `Gate.open` stays one declaration, and deleting a use clears its rows.
+- **A Definition** differs per copy when a use fills it in, or when it reads one that does.
+- **Shared configuration sets** stay shared. A set applies to a copy through the books on its path, and `inherited` resumes below the current contribution. Two uses of one book never share an answer that reads their own values.
+
+## Conditions
+
+The event core builds conditions over one book (decided 2026-11-22, built in the live content slice): `Book.condition`, `BookContext` (`protagonist`, `engine`), and applies-to over the element's one book, in `Candidate` and `fire`. A book is a compilation unit, so it publishes as its own shard and an engine reads a published entry's book condition from the publication. A book's condition is the engine graph query `BookApplies(book, protagonist)`, read through the same value read as entry values, and kept for every held protagonist (`HeldBookConditions`). A book with no condition applies to everyone. It fails closed: a condition that fails to evaluate, or a book missing from the publication, applies to nobody. A read with no answer yet is no failure; it fails the query until the input arrives and reruns it. A session subject is asked about its protagonist; an engine subject, or none, gets every entry. Paths through uses, below, are not built and come with Use Book.
+
+An element applies to a protagonist when every book on its instance path applies: an action of Fetch used by City as `iron_quest` needs the conditions of both City and Fetch. Each copy knows its books, set at publish.
 
 ```kotlin
 fun Element.appliesTo(who: Protagonist): Boolean   // every book on the path, BookContext(who, engine)
@@ -190,7 +209,7 @@ In an interaction that several players [share](interactions.md#several-players-i
 
 Demand: every conditional book's condition is watched for every protagonist this engine holds, from the moment its session is claimed ([live-data.md](live-data.md#demand)). A `Var.Value(true)` condition is no formula and costs nothing.
 
-### 7. Stopping
+## Stopping
 
 When a condition turns false mid interaction, the part from that book stops at once. Interactions are designed again as a whole in their own topic, so do not build from this section or from the parts of the example that wait for a player.
 
@@ -216,58 +235,54 @@ fun stopForBook(row: Running<*>, whole: Boolean) {
 ```
 
 - `start` is filled from `Running.interaction`, the key of `InteractionStart`.
-- `whole`: the book the interaction started in no longer applies, so the whole interaction ends with its identity. Otherwise only the step from the embedded book ends, and its links do not fire.
+- `whole`: the book the interaction started in no longer applies, so the whole interaction ends with its identity. Otherwise only the step from the used book ends, and its links do not fire.
 - When several players share the interaction, the one the book stops applying to leaves it, and the others go on ([interactions.md](interactions.md#several-players-in-one-interaction)). How that is built is part of the new design.
-
-### 8. The whole run
-
-1. Ann clicks the smith. `smith_question` runs and produces `chosen = iron`.
-2. Its link, published as `smith_question -> ask_line@["fetch_iron"]`, fires. Ann is level 12, so `fire` follows it.
-3. `ask_line` asks for 3 iron; `wait_for_item` reads `book.item`, which calls `smith_question.chosen.item` with Ann's chain.
-4. Ann hands in 3 iron. `wait_for_item` produces `handed` and its link `-> reward_line@[]` fires.
-5. `reward_line` says "Thanks for the 3 iron" through `fetch_iron.delivered`.
-
-Bo clicks the smith: `smith_question` runs, but `fire` skips `ask_line@["fetch_iron"]` for him.
-
-## When things go differently
-
-| Case | What happens |
-| --- | --- |
-| Ann's level drops to 9 while she waits for the item | `BookGone(whole = false)`: the Fetch quest step ends, no outlet fires |
-| Ann gives up in the queue | `gave_up` fires and `sorry_line` runs |
-| Town intro lists `riverside` and `hillfort`, condition `protagonist.town == book.town`, embedded with `All` | One link reaches both copies; `fire` follows only Ann's town |
-| Fetch quest gets a listed instance too | Listed instances and `New` embeds coexist; the listed one runs by itself |
-| An inlet links to a trigger and to an audience | Outside trigger links fail the rule (they do not fit the audience); use two inlets |
-| A book embeds itself, directly or through another book | Publish error |
-| A world trigger inside Fetch quest ("every day at 18:00") | Runs in every copy; conditions do not apply to it |
-
-## What this adds and removes
-
-| Adds | Removes |
-| --- | --- |
-| `condition`, `BookContext`, `appliesTo`, `BookGone` | Legacy criteria on books |
-| `BookInlet`, `BookOutlet`, the `resource.relay` family, one validity predicate | A handler and an extra event hop per book crossing |
-| `EmbedBook<V, I, O>`, `InstanceChoice` | A separate catalog type per book, and the catalog invalidation every book edit would cause |
-| Per run variables and exported definitions across embeds | |
 
 ## Not proven
 
-Nothing compiled or ran. Checked against code: KSP accepts a universal endpoint (`universal_resource_endpoint.kt:19`, compile only); the hard link checks run before `accepts` (`ResourceValueMapper.kt:191-213`); `isReadableAs(_, Resource)` is false (`KspTypeGraphConverter.kt:281`); the engine keys by the full `CompiledResourceKey`, so copies never collide (`CompiledResourceGraph.kt:25-39`).
+Tried on the code of node 11 in throwaway experiments, which are removed again:
 
-- **`Book<V>` is not built**; `bind` is built (node 1b), and the `Book` record has no variables yet. Layer 31 waits on 13 ([build-graph.md](build-graph.md)).
-- **The id of `I` and `O`.** A derived type's id is the resource whose type has the parameter and the parameter's name (`TypeDefinitionId.derived(embed, "I")`), so `I` and `O` need no field rule however many relay resources their bind reads; what is unproven is a bind that reads relay resources through `book.contents`, and an alias answer for `V`.
-- **`book.contents<BookOutlet>()` inside `dynamic()`.** Only `ref.resolve()` and field reads are designed as tracked reads; this is a chain of field reads over pages.
-- **`Book<V>` as a reference target** in `Ref<EmbeddedBook.Embed, Book<V>>`.
-- **The back link fields on the embed** belong to whichever relation the outside link uses, so the relay family rule must also cover the embed's `inlets` fields. Whether the panel's link drag writes both sides for a relation it learns from a bind.
-- **A universal endpoint in a realm test.** Only the KSP fixture exists.
-- **Chain through a rewired edge.** Assumed to carry the context like any link, and the values and condition of the authored link.
-- **A `Definition` body with `chain`.** `DefinitionScope` is the definition's surroundings and a function's own context parameters are in scope, but no example uses `chain`.
+- A use takes its fields from another book with the right types, and `north_gate.width` reads, adds up and counts. A typing error and a hidden name are both errors.
+- A link into an inlet asks for the inputs of the action behind it, also through a second inlet. Renaming an input or changing its type inside reaches the link outside. What only the caller knows is unknown inside.
+- After an inlet led to another action, links with ids of the inlet kept their values, and links with ids of the action had an error. The ids were matched by hand.
+- Two copies ran at once. Each kept its own inputs through the outlet and followed its own links, and one pick inside the book ran both links behind the outlet. The copies and their edges were made by hand.
+
+What the last one needed, and is not there yet: following links from published edges (`Triggerable.kt`), stored entries that every copy shares (`ExecutionRecords.kt` keeps only the root ones), and formulas of a copy that are checked by their entry (`PublishedOutputs.kt`).
+
+Not tried:
+
+- **Own state per use.** The declaration of a Variable drops the path today, so all copies would share one `open`. This is the largest piece of engine work.
+- **Inlets and outlets on manifest and extension pages**, and drawing points on a page type that an extension wrote.
+- **Publishing** real copies, and hot publish while they run.
+- **The editor:** showing an entry on another page, the table, and turning a selection into a book.
+- **Size and speed** with many uses. The older estimate for 200 entries in 50 copies is about 20 MB as full copies and about 2 MB thin.
 - **Cost of conditions.** Conditions times online protagonists.
 
 ## Open
 
-- **Two links into one inlet.** `inlets.started` names the entry and the field it is linked from, not the place in that field's list, so two links from one entry into one inlet cannot be told apart. A kill that goes into a book once for the killer and once for the victim needs this, since the two differ only in their values.
-- **A weighted link into an inlet with two targets.** It would become two ways for a random gate, with twice the odds and only one of them picked. Either it stays one way that starts both, or it is a link error like a `One` field.
-- A formula field for `Existing.keys`, so "every town that has a market" follows the list.
-- The panel's embed node with inlet and outlet slots.
-- Repair when an inlet or outlet is renamed or removed while embeds link to it.
+- A use on the timeline of a scene needs a time as well. It waits for [scenes](scenes.md).
+- Something that is made while playing, such as a dungeon for each party, is not covered. Much of it works with a Variable that has the party as its key.
+
+## Order of work
+
+Each part is usable by itself.
+
+| Part | Node | What a creator can do after it |
+| --- | --- | --- |
+| 1. Imports | 13 | Import and exclude books and tags. Without an import nothing connects |
+| 2. Use Book | 31a | Place twelve gates by hand, each with its own values, state, inlets and outlets |
+| 3. Quick to make | 31p | Turn a selection into a book, edit uses in a table, View as, see a use from other pages |
+| 4. All gates at once | 31c | `Gate.all`, and one Override or Variable Event for every gate |
+
+[Stopping](#stopping) is node 31b and waits for the new design of interactions.
+
+### Part 1 in pieces
+
+Agreed 2026-12-28.
+
+1. **The list.** Imports and excludes on a book and on a configuration set, with short names. One place in the realm answers which books a book sees and which books see it, and follows a change of a tag. Everything below asks that place.
+2. **Names.** Formulas and suggestions find what imported books have: names, types and the dot form. The same name twice is an error that offers a short name.
+3. **Links and fields.** A link or a field to a book that is not imported is an error that offers the import. Pickers and search only offer what fits. In V1 they offer every book, which is a mistake. Removing an import or moving an entry shows what breaks, which follows from this check.
+4. **Servers.** A server gets only the books it selects. When one of them needs a book that the server does not have, that is an error, and nothing is added by itself. V1 sends every book to every server, so the error can only appear once a server [selects its books](node-10.md).
+
+Piece 1 comes first. After it, 2 and 3 can be built side by side.

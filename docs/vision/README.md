@@ -76,7 +76,7 @@ Design records use milestones instead ([closed-beta-roadmap.md](../design/closed
 | Entry variable | A stored value tied to an entry, such as a creator's Variable. Its keys say which one it is. Without keys there is one for everyone |
 | Context | Everything a formula can use: the protagonist, the book, `minecraft`, and more. Not one single type |
 | Field type | `Var<T, CONTEXT>`, the one kind of field that can hold a formula. The value type `T` decides what the text may be: with a function type it is always the body of that function |
-| Identity | Anything clearly identifiable that data can belong to (protagonist, party, NPC, book instance) |
+| Identity | Anything clearly identifiable that data can belong to (protagonist, party, NPC, use of a book) |
 | Protagonist | A player (also the panel user) |
 | Development realm | A realm for building and trying content; full editing and history |
 | Production realm | A realm that runs compiled revisions of content; no editing, easy rollback |
@@ -94,7 +94,7 @@ Horizon and maturity list every mark used in the area file, earliest and most se
 | [Realm modes](realm-modes.md) | Development and production realms, revisions, rollback | closed beta | settled, shaped |
 | [Engines](engines.md) | Capabilities, Paper engine, panel engine | closed beta, later, someday | shaped, sketch, wish |
 | [Extensions](extensions.md) | Source parts, realm and engine code, validators, assets | closed beta, later | shaped, sketch |
-| [Content model](content-model.md) | Entries, pages, books, instances, edges | closed beta, later | settled, shaped, sketch |
+| [Content model](content-model.md) | Entries, pages, books, reusable books | closed beta, later | settled, shaped, sketch |
 | [Interactions](interactions.md) | Scope, starts, Minecraft rules, priority, clashes | closed beta, later | shaped, sketch |
 | [Configurations](configurations.md) | Typed, overridable settings that replace snippets | closed beta | shaped |
 | [Data storage](data-storage.md) | Transactional state that replaces facts; identities | closed beta | settled, shaped |
