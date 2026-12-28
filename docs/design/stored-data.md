@@ -167,7 +167,7 @@ Stored data changes through the operations below. Each one reads the value, work
 | `clear` | any | Remove the value. |
 | `require(condition, message)` | guard | Checked at commit; when false the whole transaction fails, with the optional message. |
 
-An operation can target a path inside a value: `stats.kills += 1`, `notes[npc] = "met"`. Formulas write only whole values today ([Variables: not built](#variables-not-built)).
+An operation can target a path inside a value: `stats.kills += 1`, `notes[npc] = "met"`. A formula writes one field of a [variable with fields](#one-value-or-the-thing), or a whole value.
 
 There is no general `update { old -> new }`, no bounded add, no list insert or move, and no toggle. The check on what was read is what fixes the legacy lost update: when two engines add coins at once, the second addition is worked out again, so both count.
 
@@ -309,7 +309,7 @@ A **Variable** is creator declared data on a static page. It is the one way for 
 
 Variables are for data. Anything computed is a formula function instead: `protagonist.inventory.count(item)` needs no variable.
 
-`Variable<K, T>` carries the name, the keys `K`, what it holds `T`, and a published default. The dynamic provider calls `stored(VariableFields.default)`, and the published export retains that address. Reading a variable reads the row for its keys and falls back to the default on absence. Clearing removes the row. A pending read waits for an answer before choosing a default. Kotlin code can use `variableValue(variable, protagonist)` to address the same row. Storage uses the variable entry id, so a rename preserves the address. Even a global variable requires a runtime view, so authoring checks its type without evaluating its current value.
+`Variable<K, T>` carries the name, the keys `K`, what it holds `T`, and a published default. What it holds is `OneValue` or `Fields`, in the field `holds`. The dynamic provider calls `stored(VariableFields.holds)`, and the published export retains that address. Reading a variable reads the row for its keys and falls back to the default on absence. A row with fields keeps only the fields that were written, each by the id of its list item, so a field can be renamed and a new default reaches every field nobody wrote. Clearing removes the row. A pending read waits for an answer before choosing a default. Kotlin code can use `variableValue(variable, protagonist)` to address the same row. Storage uses the variable entry id, so a rename preserves the address. Even a global variable requires a runtime view, so authoring checks its type without evaluating its current value.
 
 ### One value or the thing
 
@@ -409,19 +409,22 @@ A book can use a variable of another book only when it imports that book (decide
 
 ### Variables: not built
 
-What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, also what this list does not name: **fields**, **a `let` that goes on to the links**, **what is dropped leaves the chain**, **`follow`**, and **requirements that read keys and other variables**. The largest parts first:
+What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below, and also what this list does not name: **a `let` that goes on to the links**, **what is dropped leaves the chain**, **`follow`**, and **requirements that read keys and other variables**. The largest parts first:
 
 - **`Id`**, and a call that makes a new one inside a change.
 - **`drop` inside a change.** The [purge](#purging-a-subject) is a transaction of its own today.
 - **Emptying what points to a thing** needs an index of the things inside each stored value. With very many values it has to be cleaned up in parts and read as empty at once.
-- **Writing one field.** Today a change writes the whole value.
 - **`.all` on a variable**, and fetching only the rows a `filter` needs. Today it lists live values only.
 - **Events for every variable**, with its keys by name.
-- **The variable as a type.** It must not look at the fields, so a guild can point to a guild.
+- **A thing as a key**, such as `club: Party`. It is refused until `drop` can end the rows of a thing.
+- **The choice of a variable as a type in the panel.** The type picker offers only types from code, so a creator cannot pick `Party` for the field `party` yet.
 - **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
-- **An editor for fields** in the panel. Keys are a list with a name and a type, as inputs are.
 
-Built and not merged: text, whole number, world and choice keys, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
+Built and not merged:
+
+- **Fields**, their editor in the panel, reading and writing one of them, and requirements that judge them together, as in `value.kills >= previous.kills`.
+- **The variable as a type** in a formula and in what another variable holds. It does not look at the fields, so a guild can point to a guild.
+- **Text, whole number, world and choice keys**, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
 
 ### Reacting to a variable
 
