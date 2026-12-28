@@ -117,10 +117,10 @@ act('coveringEyes', {
       mouths: { move: [[24, [0, 0]], [34, [0, 9]]] }, cheeks: { move: [[24, [0, 0]], [34, [0, 9]]] },
       smile: { scale: [[38, [100, 100]], [43, [0, 0]]] }, oh: { scale: [[43, [0, 0], 'over'], [55, [100, 100]]] } }],
   loop: [tune, masked,
-    { body: { turn: [[0, 0], [beat, -4], [beat * 3, 4], [beat * 5, -4], [beat * 7, 4], [tune, 0]], scale: again(8, beat, [[0, [101.5, 97.5], 'out'], [14, [99, 102]], [beat, [101.5, 97.5]]]) },
-      lever: { turn: again(4, beat * 2, [[0, 0, 'out'], [8, -20], [24, 0], [38, -12], [54, 0]]) },
+    { body: { turn: [[0, 0], [beat, -4], [beat * 3, 4], [beat * 5, -4], [beat * 7, 4], [tune, 0]], scale: again(8, beat, [[0, [101.5, 97.5]], [14, [99, 102]], [beat, [101.5, 97.5]]]) },
+      lever: { turn: again(4, beat * 2, [[0, 0], [12, -20], [28, 0], [42, -12], [56, 0]]) },
       page: { turn: [[0, 0], [beat * 1.4, 2], [beat * 3.4, -2], [beat * 5.4, 2], [beat * 7.4, -2], [tune, 0]] },
-      oh: { scale: again(8, beat, [[0, [100, 100], 'out'], [9, [72, 72]], [22, [100, 100]]]) } },
+      oh: { scale: again(8, beat, [[0, [100, 100]], [12, [72, 72]], [26, [100, 100]]]) } },
     ripple(beat * 2), ripple(beat * 6),
     each(NOTES, (i) => {
       const s = 8 + i * 60, end = s + 104, far = [[96, -190], [150, -150], [122, -232]][i];
