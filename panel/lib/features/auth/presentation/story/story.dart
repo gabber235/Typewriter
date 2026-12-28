@@ -4,6 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "cast/actor.dart";
 part "cast/animals.dart";
+part "cast/campers.dart";
 part "cast/face.dart";
 part "cast/fishers.dart";
 part "cast/meadow.dart";
@@ -21,6 +22,7 @@ part "stage/timing.dart";
 part "stage/words.dart";
 part "stories/ankle_deep.dart";
 part "stories/littlest_gatekeeper.dart";
+part "stories/one_more_block.dart";
 part "stories/the_big_one.dart";
 part "world/blocks.dart";
 part "world/boxes.dart";
