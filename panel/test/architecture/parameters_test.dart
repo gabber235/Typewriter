@@ -34,7 +34,6 @@ const _tooMany = {
   "_CollectionHeaderFocus.collectionWithFocus": 15,
   "QueryBar": 14,
   "ManagedFocusHighlight": 13,
-  "AnimatedTable": 13,
   "PortablePresentationDocument": 13,
   "PortablePresentationDocument._value": 13,
   "PortableSearchEnvironment": 13,

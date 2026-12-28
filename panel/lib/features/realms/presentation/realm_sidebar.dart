@@ -25,6 +25,10 @@ class RealmSidebar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final place = ref.watch(realmSidebarPlaceProvider(scope));
     final navigator = place?.navigator;
+    final failed = ref.watch(
+      workingAuthoringDocumentProvider(scope)
+          .select((document) => document.hasError),
+    );
     return DrillIn(
       page: navigator ?? "sections",
       depth: navigator == null ? 0 : 1,
@@ -33,13 +37,18 @@ class RealmSidebar extends ConsumerWidget {
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (place == null)
-                    _SectionsLoading(scope: scope)
-                  else
-                    RealmSuspensionInline(
-                      suspended: suspended,
-                      child: RealmSectionsNavigator(scope: scope),
-                    ),
+                  StateSwitch(
+                    content: place == null
+                        ? null
+                        : RealmSuspensionInline(
+                            suspended: suspended,
+                            child: RealmSectionsNavigator(scope: scope),
+                          ),
+                    // The page tells why when the realm cannot be read.
+                    cover: place == null && !failed
+                        ? const _SectionsLoading()
+                        : null,
+                  ),
                   below,
                 ],
               )
@@ -71,33 +80,20 @@ class _SidebarPage extends StatelessWidget {
   );
 }
 
-/// The shapes of the sections while the realm loads, or nothing when it cannot
-/// be read. The page tells why.
-class _SectionsLoading extends ConsumerWidget {
-  const _SectionsLoading({required this.scope});
-
-  final AuthoringScope scope;
+/// The shapes of the sections while the realm loads.
+class _SectionsLoading extends StatelessWidget {
+  const _SectionsLoading();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final failed = ref.watch(
-      workingAuthoringDocumentProvider(scope)
-          .select((document) => document.hasError),
-    );
-    if (failed) return const SizedBox.shrink();
-    return const Shimmer(
-      label: "the sections",
-      child: Column(
-        children: [
-          NavigationRowFace(
-            icon: Icones(MaterialSymbols.book),
-            label: "Library",
-          ),
-          NavigationRowFace(icon: Icones(MaterialSymbols.key), label: "Tags"),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const Shimmer(
+    label: "the sections",
+    child: Column(
+      children: [
+        NavigationRowFace(icon: Icones(MaterialSymbols.book), label: "Library"),
+        NavigationRowFace(icon: Icones(MaterialSymbols.key), label: "Tags"),
+      ],
+    ),
+  );
 }
 
 /// What belongs to [resource], below its own name and the way back to its

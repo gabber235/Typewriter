@@ -101,46 +101,4 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets("waits for the last outgoing row before showing empty", (
-    tester,
-  ) async {
-    final table = await tester.showActiveRowTable();
-
-    table.removeItem(
-      0,
-      (context, animation) => const TableRow(children: [Text("Outgoing")]),
-      duration: const Duration(milliseconds: 100),
-    );
-    await tester.pump();
-    expect(find.text("Empty"), findsNothing);
-    expect(find.text("Outgoing"), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 101));
-    expect(find.text("Empty"), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets("keeps one table when data returns during empty transition", (
-    tester,
-  ) async {
-    final table = await tester.showActiveRowTable();
-
-    table.removeItem(
-      0,
-      (context, animation) => const TableRow(children: [Text("Outgoing")]),
-      duration: const Duration(milliseconds: 1),
-    );
-    await tester.pump(const Duration(milliseconds: 2));
-    expect(find.byType(Table), findsOneWidget);
-
-    table.insertItem(0);
-    await tester.pump();
-    expect(find.byType(Table), findsOneWidget);
-    expect(find.text("Empty"), findsNothing);
-    expect(find.text("Active"), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 }

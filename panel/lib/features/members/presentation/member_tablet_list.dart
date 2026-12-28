@@ -29,16 +29,6 @@ class MembersTabletList extends HookConsumerWidget {
           _child(context, item, selectedIds, animation, ignorePointer: true),
     );
 
-    if (members.isEmpty) {
-      return SliverFillRemaining(
-        child: const StandIn(
-          title: "No members yet",
-          text: "Share a join code to invite someone.",
-          behind: MembersSample(),
-        ),
-      );
-    }
-
     final allSelected =
         members.isNotEmpty && selectedIds.value.length == members.length;
     final someSelected =
@@ -56,32 +46,30 @@ class MembersTabletList extends HookConsumerWidget {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: StaggerEntrance(
-            child: GestureDetector(
-              onTap: handleSelectAll,
-              child: Container(
-                padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
-                decoration: BoxDecoration(
-                  color: Surface.colorOf(context),
-                  borderRadius: BorderRadius.vertical(
-                    top: context.shapes.mediumRadius,
+          child: GestureDetector(
+            onTap: handleSelectAll,
+            child: Container(
+              padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
+              decoration: BoxDecoration(
+                color: Surface.colorOf(context),
+                borderRadius: BorderRadius.vertical(
+                  top: context.shapes.mediumRadius,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: allSelected,
+                    mixed: someSelected && !allSelected,
+                    semanticLabel: "Select all",
+                    onChanged: (_) => handleSelectAll(),
                   ),
-                ),
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: allSelected,
-                      mixed: someSelected && !allSelected,
-                      semanticLabel: "Select all",
-                      onChanged: (_) => handleSelectAll(),
-                    ),
-                    Text(
-                      "Select all",
-                      style: Theme.of(context).textTheme.bodyMedium!
-                          .copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
+                  Text(
+                    "Select all",
+                    style: Theme.of(context).textTheme.bodyMedium!
+                        .copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ],
               ),
             ),
           ),
@@ -111,29 +99,27 @@ class MembersTabletList extends HookConsumerWidget {
       ignoring: ignorePointer,
       child: RowTransition(
         animation: animation,
-        child: StaggerEntrance(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: context.spacing.space3),
-            child: MemberTabletCard(
-              key: ValueKey(member.userId),
-              member: member,
-              isSelected: selectedIds.value.contains(member.userId),
-              onSelectionChanged: (selected) {
-                if (selected) {
-                  selectedIds.value = {...selectedIds.value, member.userId};
-                } else {
-                  selectedIds.value = selectedIds.value
-                      .where((id) => id != member.userId)
-                      .toSet();
-                }
-              },
-              onSelectAll: () => selectedIds.value = members
-                  .map((member) => member.userId)
-                  .toSet(),
-              onClearSelection: () => selectedIds.value = {},
-              hasSelection: selectedIds.value.isNotEmpty,
-              onRemoveSelection: onRemoveSelection,
-            ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: context.spacing.space3),
+          child: MemberTabletCard(
+            key: ValueKey(member.userId),
+            member: member,
+            isSelected: selectedIds.value.contains(member.userId),
+            onSelectionChanged: (selected) {
+              if (selected) {
+                selectedIds.value = {...selectedIds.value, member.userId};
+              } else {
+                selectedIds.value = selectedIds.value
+                    .where((id) => id != member.userId)
+                    .toSet();
+              }
+            },
+            onSelectAll: () => selectedIds.value = members
+                .map((member) => member.userId)
+                .toSet(),
+            onClearSelection: () => selectedIds.value = {},
+            hasSelection: selectedIds.value.isNotEmpty,
+            onRemoveSelection: onRemoveSelection,
           ),
         ),
       ),

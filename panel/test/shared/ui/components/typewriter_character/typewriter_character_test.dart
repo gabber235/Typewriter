@@ -28,7 +28,9 @@ void main() {
       settle: false,
     );
     await tester.eventually(() => expect(_drawing, findsOneWidget));
-    await tester.pump(const Duration(seconds: 1));
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     return act;
   }
 
@@ -175,7 +177,7 @@ void main() {
 
 final _drawing = find.descendant(
   of: find.byType(TypewriterCharacter),
-  matching: find.byType(CustomPaint),
+  matching: find.byType(CharacterView),
 );
 
 Future<Uint8List> _look(WidgetTester tester) async {

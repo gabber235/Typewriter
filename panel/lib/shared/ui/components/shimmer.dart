@@ -6,9 +6,12 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// Give it the real widget, filled with made up content. Its shapes then always
 /// match what takes their place, also after someone changes that widget. A light
-/// runs over all of it, and another one stays with the pointer. The first moment shows nothing, since most things load
-/// faster than anyone can look.
-class Shimmer extends HookWidget {
+/// runs over all of it, and another one stays with the pointer.
+///
+/// The first moment shows nothing, since most things load faster than anyone
+/// can look. Where shapes stood already, it goes on with those. A [StateSwitch]
+/// turns it into what loaded.
+class Shimmer extends HookWidget implements WaitingCover {
   const Shimmer({
     required this.label,
     required this.child,
@@ -31,7 +34,10 @@ class Shimmer extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final light = useShimmer();
+    final scope = LayerScope.maybeOf(context);
+    final light = useShimmer(startsAt: () => scope?.shapesBefore ?? 0)
+      ..holds = scope != null && scope.isCover && scope.leaving;
+    scope?.shapesAre(() => light.presence);
     final pointer = usePointerLight();
     return pointer.follow(
       _Bones(
@@ -41,6 +47,7 @@ class Shimmer extends HookWidget {
           light: light,
           pointer: pointer,
           fades: fades,
+          front: LayerScope.coverOf(context)?.front,
           label: "Loading $label",
           direction: Directionality.of(context),
         ),
@@ -60,6 +67,7 @@ class Ghost extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final pointer = usePointerLight();
+    final scope = LayerScope.coverOf(context)?..shapesAre(() => 1);
     return pointer.follow(
       _Bones(
         look: _BoneLook(
@@ -67,6 +75,7 @@ class Ghost extends HookWidget {
           surface: Surface.colorOf(context),
           pointer: pointer,
           fades: true,
+          front: scope?.front,
           direction: Directionality.of(context),
         ),
         child: _Still(child: child),
@@ -100,17 +109,19 @@ class _ShapesOnly extends InheritedWidget {
 /// Follows the light that runs over everything that is busy.
 ///
 /// All of them follow the time of the frame, so they are always equally far.
-ShimmerLight useShimmer({bool active = true}) {
+/// [startsAt] tells how visible it is in its first frame.
+ShimmerLight useShimmer({bool active = true, double Function()? startsAt}) {
   final context = useContext();
   final still = !active || MediaQuery.disableAnimationsOf(context);
   final vsync = useSingleTickerProvider();
-  final light = useMemoized(ShimmerLight._);
+  final light = useMemoized(ShimmerLight._)..startsAt = startsAt;
   useEffect(() => light.dispose, [light]);
   useEffect(() {
     if (still) {
       light._rest();
       return null;
     }
+    light._rests = false;
     final ticker = vsync.createTicker(
       (_) => light._moveTo(SchedulerBinding.instance.currentFrameTimeStamp),
     )..start();
@@ -130,32 +141,57 @@ final class ShimmerLight extends ChangeNotifier {
 
   /// The part of a round in which the light runs. It is away for the rest.
   static const _running = 0.78;
-  static const _quiet = Duration(milliseconds: 120);
+  static const _quiet = Duration(milliseconds: 160);
   static const _arrival = Duration(milliseconds: 260);
 
   /// Which way it runs: to the right and a little down.
   static final _way = Offset.fromDirection(0.32);
 
+  /// How visible it is in its first frame.
+  double Function()? startsAt;
+
+  /// Whether it gets no more visible than it is. What loaded this fast never
+  /// needed it.
+  bool get holds => _held != null;
+  set holds(bool holds) {
+    if (this.holds == holds) return;
+    final reached = presence;
+    _held = holds ? reached : null;
+    if (_now case final now? when !holds) _since = _sinceFor(reached, now);
+  }
+
+  double? _held;
+
+  /// When it must have started to be this visible [now].
+  static Duration _sinceFor(double presence, Duration now) =>
+      presence == 0 ? now : now - _quiet - _arrival * presence;
+
   void _moveTo(Duration time) {
-    _since ??= time;
+    _since ??= _sinceFor(clampDouble(startsAt?.call() ?? 0, 0, 1), time);
     _now = time;
     notifyListeners();
   }
 
   void _rest() {
+    _rests = true;
     _since = null;
     _now = null;
   }
 
+  /// Whether it stands still, so nothing of it comes later.
+  bool _rests = false;
+
   /// How much of what is busy shows already.
-  double get presence => switch ((_since, _now)) {
-    (final since?, final now?) => clampDouble(
-      (now - since - _quiet).inMicroseconds / _arrival.inMicroseconds,
-      0,
-      1,
-    ),
-    _ => 1,
-  };
+  double get presence =>
+      _held ??
+      switch ((_since, _now)) {
+        (final since?, final now?) => clampDouble(
+          (now - since - _quiet).inMicroseconds / _arrival.inMicroseconds,
+          0,
+          1,
+        ),
+        _ => _rests ? 1 : clampDouble(startsAt?.call() ?? 0, 0, 1),
+      };
 
   /// How far the light has to go to cross [region].
   double lengthOf(Rect region) =>
@@ -175,6 +211,18 @@ final class ShimmerLight extends ChangeNotifier {
         _round.inMicroseconds;
     final share = Curves.easeInOutSine.transform(min(1, round / _running));
     return lerpDouble(-reach, length + reach, share)!;
+  }
+
+  /// Where the edge of a front of light begins and ends that is [along] its way
+  /// over [region], from 0 to 1. It takes the way of the light that runs here.
+  static ({Offset from, Offset to}) frontOver(Rect region, double along) {
+    final length = region.width * _way.dx + region.height * _way.dy;
+    final reach = _reachIn(length);
+    final middle = lerpDouble(-reach, length + reach, along)!;
+    return (
+      from: region.topLeft + _way * (middle - reach),
+      to: region.topLeft + _way * (middle + reach),
+    );
   }
 
   /// The light in [ink] over [region]. It is as strong as [rest] wherever the
@@ -208,6 +256,7 @@ final class _BoneLook {
     required this.fades,
     required this.pointer,
     this.light,
+    this.front,
     this.label,
   });
 
@@ -217,13 +266,16 @@ final class _BoneLook {
   final bool fades;
   final PointerLight pointer;
   final ShimmerLight? light;
+
+  /// What brings or takes these shapes. They light up where it passes.
+  final (Animation<double>, LightSide)? front;
   final String? label;
 
   /// How strong the light at the pointer is, and how far it reaches.
   static const _near = 0.42;
   static const _reach = 190.0;
 
-  late final motion = Listenable.merge([light, pointer]);
+  late final motion = Listenable.merge([light, pointer, front?.$1]);
 
   /// The part of their strength that shapes lose down to the end of the place.
   static const _faded = 0.6;
@@ -240,6 +292,7 @@ final class _BoneLook {
     final shader = light?.over(region, ink, rest: _rest, lit: _lit);
     final lit = Rect.fromCircle(center: pointer.at, radius: _reach);
     final near = pointer.strength == 0 ? null : _nearLight();
+    final passing = _passing(region);
     canvas
       ..save()
       ..clipRect(region);
@@ -267,6 +320,14 @@ final class _BoneLook {
         paint.color = ink.withValues(alpha: ink.a * _rest * strength);
       }
       canvas.drawRRect(shape, paint);
+      if (passing != null && !ground) {
+        canvas.drawRRect(
+          shape,
+          Paint()
+            ..shader = passing
+            ..color = ink.withValues(alpha: strength),
+        );
+      }
       if (near == null || !shape.outerRect.overlaps(lit)) continue;
       canvas.drawRRect(
         shape,
@@ -279,6 +340,25 @@ final class _BoneLook {
       );
     }
     canvas.restore();
+  }
+
+  /// The light at the front that passes over [region], or null without one.
+  ui.Shader? _passing(Rect region) {
+    final (presence, side) = front ?? (kAlwaysCompleteAnimation, null);
+    if (side == null || presence.value <= 0 || presence.value >= 1) return null;
+    final (:from, :to) = ShimmerLight.frontOver(
+      region,
+      LightSweep.wayOf(presence.value, side),
+    );
+    return ui.Gradient.linear(
+      from,
+      to + (to - from) * 0.5,
+      [
+        for (final share in const [0.0, 1.0, 0.0])
+          ink.withValues(alpha: ink.a * _near * share),
+      ],
+      const [0, 0.5, 1],
+    );
   }
 
   ui.Shader _nearLight() => ui.Gradient.radial(
@@ -309,11 +389,12 @@ final class _BoneLook {
       other.fades == fades &&
       other.pointer == pointer &&
       other.light == light &&
+      other.front == front &&
       other.label == label;
 
   @override
   int get hashCode =>
-      Object.hash(ink, surface, direction, fades, pointer, light, label);
+      Object.hash(ink, surface, direction, fades, pointer, light, front, label);
 }
 
 class _Bones extends SingleChildRenderObjectWidget {
@@ -406,12 +487,7 @@ class SampleSliver extends StatelessWidget {
       primary: false,
       physics: const NeverScrollableScrollPhysics(),
       slivers: [
-        SliverStaggerScope(
-          sliver: builder(
-            context,
-            min(_most, (place.maxHeight / rowHeight).ceil()),
-          ),
-        ),
+        builder(context, min(_most, (place.maxHeight / rowHeight).ceil())),
       ],
     ),
   );

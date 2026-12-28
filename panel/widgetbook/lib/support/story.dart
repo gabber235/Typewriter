@@ -17,7 +17,13 @@ import "package:widgetbook_workspace/support/story_keyboard.dart";
 /// the preview is smaller, until someone picks a viewport. The stage never reports its routes to the browser,
 /// so Widgetbook keeps its own address.
 class Story extends HookWidget {
-  const Story(this.traits, {this.at, this.presses = const [], super.key});
+  const Story(
+    this.traits, {
+    this.at,
+    this.presses = const [],
+    this.live,
+    super.key,
+  });
 
   /// The sources of the world, such as `signedIn(ada, organization: acme)`.
   final List<Trait> traits;
@@ -28,6 +34,9 @@ class Story extends HookWidget {
   /// What the story presses once the panel shows, so a menu, popup or dialog
   /// starts open. See [StoryKnobs.startsOpen].
   final List<Press> presses;
+
+  /// A knob that changes the world instead of starting a fresh one.
+  final LiveKnob? live;
 
   /// How often the running services of a story report in, well within the time
   /// the panel lets one be silent. A story may stay open for hours.
@@ -40,8 +49,9 @@ class Story extends HookWidget {
     final darkTheme =
         !setsAppearance && Theme.of(context).brightness == Brightness.dark;
     // A new story, knob value or theme starts a new world.
-    final identity =
-        "${widgetbook?.path}?${widgetbook?.queryParams["knobs"]}&dark=$darkTheme";
+    final knobs = FieldCodec.decodeQueryGroup(widgetbook?.queryParams["knobs"])
+      ..remove(live?.label);
+    final identity = "${widgetbook?.path}?$knobs&dark=$darkTheme";
     final world = useMemoized(() {
       final world = World.build([...traits, if (darkTheme) dark]);
       // The panel's router would read and rewrite the browser address, where
@@ -60,6 +70,10 @@ class Story extends HookWidget {
       });
       return reports.cancel;
     }, [world]);
+    useEffect(() {
+      live?.apply(world);
+      return null;
+    }, [world, live?.value]);
     final stage = PressedAtStart(
       key: ValueKey(identity),
       presses: presses,
@@ -82,6 +96,21 @@ class Story extends HookWidget {
       ),
     );
   }
+}
+
+/// The knob named [label], whose [value] the running world of a [Story] takes
+/// over with [apply]. What the panel shows then goes from one to the other the
+/// way it really does.
+final class LiveKnob {
+  const LiveKnob({
+    required this.label,
+    required this.value,
+    required this.apply,
+  });
+
+  final String label;
+  final Object value;
+  final void Function(World world) apply;
 }
 
 /// Knobs that choose the traits of a [Story].

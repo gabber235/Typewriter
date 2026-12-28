@@ -1,16 +1,23 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Keeps the shapes behind [child] away from it. They fade out towards it on
-/// all sides, so the free place has no edge that anyone can see.
+/// all sides, so the free place has no edge that anyone can see. It clears up
+/// as [child] arrives.
 class ClearPatch extends StatelessWidget {
   const ClearPatch({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: _ClearPainter(Surface.colorOf(context)),
-    child: child,
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        child: Arriving(
+          child: CustomPaint(painter: _ClearPainter(Surface.colorOf(context))),
+        ),
+      ),
+      child,
+    ],
   );
 }
 

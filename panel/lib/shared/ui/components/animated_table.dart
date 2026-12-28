@@ -8,7 +8,7 @@ typedef AnimatedTableRowBuilder = TableRow Function(
   Animation<double> animation,
 );
 
-/// Builds the transition applied independently to each cell or empty state.
+/// Builds the transition applied independently to each cell.
 typedef AnimatedTableTransitionBuilder = Widget Function(
   BuildContext context,
   Animation<double> animation,
@@ -105,8 +105,6 @@ class AnimatedTable extends StatefulWidget {
     required this.rowBuilder,
     required this.transitionBuilder,
     this.headerRows = const [],
-    this.emptyBuilder,
-    this.emptyTransitionBuilder,
     this.tableBuilder,
     this.columnWidths,
     this.defaultColumnWidth = const FlexColumnWidth(),
@@ -121,8 +119,6 @@ class AnimatedTable extends StatefulWidget {
   final AnimatedTableRowBuilder rowBuilder;
   final AnimatedTableTransitionBuilder transitionBuilder;
   final List<TableRow> headerRows;
-  final WidgetBuilder? emptyBuilder;
-  final AnimatedTableTransitionBuilder? emptyTransitionBuilder;
   final AnimatedTableBuilder? tableBuilder;
   final Map<int, TableColumnWidth>? columnWidths;
   final TableColumnWidth defaultColumnWidth;
@@ -182,40 +178,8 @@ class AnimatedTableState extends State<AnimatedTable>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isVisuallyEmpty = rows.isEmpty;
-    if (widget.emptyBuilder == null) {
-      return AnimatedSize(
-        duration: const Duration(milliseconds: 300),
-        child: _buildTable(),
-      );
-    }
-    final child = isVisuallyEmpty
-        ? KeyedSubtree(
-            key: const ValueKey("empty"),
-            child: widget.emptyBuilder!(context),
-          )
-        : KeyedSubtree(key: const ValueKey("table"), child: _buildTable());
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 300),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        layoutBuilder: (currentChild, previousChildren) {
-          return Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              if (previousChildren.isNotEmpty) previousChildren.last,
-              ?currentChild,
-            ],
-          );
-        },
-        transitionBuilder: (child, animation) {
-          final transition =
-              widget.emptyTransitionBuilder ?? widget.transitionBuilder;
-          return transition(context, animation, child);
-        },
-        child: child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: const Duration(milliseconds: 300),
+    child: _buildTable(),
+  );
 }

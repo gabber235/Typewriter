@@ -47,23 +47,24 @@ class MembersTable extends HookConsumerWidget {
         selectedIds.value.length < members.length;
 
     return SliverFillRemaining(
-      child: AnimatedTable(
-        key: animated.key,
-        initialItemCount: animated.items.length,
-        columnWidths: const {
-          0: FixedColumnWidth(48),
-          1: IntrinsicColumnWidth(),
-          2: FlexColumnWidth(1),
-          3: FixedColumnWidth(80),
-        },
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        headerRows: [
-          TableRow(
-            decoration: BoxDecoration(color: Surface.colorOf(context)),
-            children: [
-              TableCell(
-                verticalAlignment: TableCellVerticalAlignment.middle,
-                child: StaggerEntrance(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: AnimatedTable(
+          key: animated.key,
+          initialItemCount: animated.items.length,
+          columnWidths: const {
+            0: FixedColumnWidth(48),
+            1: IntrinsicColumnWidth(),
+            2: FlexColumnWidth(1),
+            3: FixedColumnWidth(80),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          headerRows: [
+            TableRow(
+              decoration: BoxDecoration(color: Surface.colorOf(context)),
+              children: [
+                TableCell(
+                  verticalAlignment: TableCellVerticalAlignment.middle,
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: context.spacing.space2,
@@ -85,61 +86,54 @@ class MembersTable extends HookConsumerWidget {
                     ),
                   ),
                 ),
-              ),
-              _headerCell(context, theme, "Member"),
-              _headerCell(context, theme, "Roles"),
-              const TableCell(child: SizedBox.shrink()),
-            ],
-          ),
-        ],
-        emptyBuilder: (context) => const StandIn(
-          title: "No members yet",
-          text: "Share a join code to invite someone.",
-          behind: MembersSample(),
-        ),
-        transitionBuilder: (context, animation, child) {
-          return RowTransition(animation: animation, child: child);
-        },
-        tableBuilder: (context, table) => Surface(
-          color: Surface.colorOf(context),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: context.shapes.mediumBorderRadius,
+                _headerCell(context, theme, "Member"),
+                _headerCell(context, theme, "Roles"),
+                const TableCell(child: SizedBox.shrink()),
+              ],
             ),
-            clipBehavior: Clip.antiAlias,
-            child: table,
+          ],
+          transitionBuilder: (context, animation, child) {
+            return RowTransition(animation: animation, child: child);
+          },
+          tableBuilder: (context, table) => Surface(
+            color: Surface.colorOf(context),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                borderRadius: context.shapes.mediumBorderRadius,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: table,
+            ),
           ),
+          rowBuilder: (context, index, animation) {
+            final member = animated.items[index];
+            return _buildMemberRow(
+              context,
+              ref,
+              member,
+              selectedIds.value.contains(member.userId),
+              focusedMemberId,
+              removing(member.userId),
+              theme,
+            );
+          },
         ),
-        rowBuilder: (context, index, animation) {
-          final member = animated.items[index];
-          return _buildMemberRow(
-            context,
-            ref,
-            member,
-            selectedIds.value.contains(member.userId),
-            focusedMemberId,
-            removing(member.userId),
-            theme,
-          );
-        },
       ),
     );
   }
 
   TableCell _headerCell(BuildContext context, ThemeData theme, String label) {
     return TableCell(
-      child: StaggerEntrance(
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.space2,
-            vertical: context.spacing.space3,
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelMedium!.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.space2,
+          vertical: context.spacing.space3,
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.labelMedium!.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -198,66 +192,24 @@ class MembersTable extends HookConsumerWidget {
       children: [
         TableCell(
           verticalAlignment: TableCellVerticalAlignment.middle,
-          child: StaggerEntrance(
-            child: withShortcuts(
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space2,
-                  vertical: context.spacing.space3,
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  shape: CircleBorder(),
-                  child: InkWell(
-                    customBorder: CircleBorder(),
-                    onTap: toggleSelection,
-                    child: SelectableAvatar(
-                      avatarUrl:
-                          member.avatarUrl?.nullIfEmpty ??
-                          "$userIconUrl&seed=${member.userId}",
-                      isSelected: isSelected,
-                      radius: 16,
-                    ),
-                  ),
-                ),
+          child: withShortcuts(
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.space2,
+                vertical: context.spacing.space3,
               ),
-            ),
-          ),
-        ),
-        TableCell(
-          child: StaggerEntrance(
-            child: withShortcuts(
-              Material(
+              child: Material(
                 color: Colors.transparent,
-                borderRadius: context.shapes.mediumBorderRadius,
+                shape: CircleBorder(),
                 child: InkWell(
-                  borderRadius: context.shapes.mediumBorderRadius,
+                  customBorder: CircleBorder(),
                   onTap: toggleSelection,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.spacing.space2,
-                      vertical: context.spacing.space3,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (member.name != null)
-                          Text(
-                            member.name!,
-                            style: theme.textTheme.labelLarge,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        if (member.email != null)
-                          HiddenText(
-                            member.email!,
-                            what: "email address",
-                            style: theme.textTheme.bodyMedium!.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontSize: 13,
-                            ),
-                          ),
-                      ],
-                    ),
+                  child: SelectableAvatar(
+                    avatarUrl:
+                        member.avatarUrl?.nullIfEmpty ??
+                        "$userIconUrl&seed=${member.userId}",
+                    isSelected: isSelected,
+                    radius: 16,
                   ),
                 ),
               ),
@@ -265,36 +217,70 @@ class MembersTable extends HookConsumerWidget {
           ),
         ),
         TableCell(
-          child: StaggerEntrance(
-            child: withShortcuts(
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space2,
-                  vertical: context.spacing.space2,
-                ),
-                child: RoleMultiselectDropdown(
-                  selectedRoles: member.roles.toList(),
-                  onRolesChanged: (newRoles) {
-                    ref
-                        .executeMembership(
-                          ref.membershipCommands.updateRoles([
-                            member.userId,
-                          ], newRoles),
-                          (response) => response.requireAccepted(),
-                        )
-                        .catchApiExceptionsAndDisplay(context);
-                  },
-                  placeholder: "Select roles",
+          child: withShortcuts(
+            Material(
+              color: Colors.transparent,
+              borderRadius: context.shapes.mediumBorderRadius,
+              child: InkWell(
+                borderRadius: context.shapes.mediumBorderRadius,
+                onTap: toggleSelection,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.space2,
+                    vertical: context.spacing.space3,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (member.name != null)
+                        Text(
+                          member.name!,
+                          style: theme.textTheme.labelLarge,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (member.email != null)
+                        HiddenText(
+                          member.email!,
+                          what: "email address",
+                          style: theme.textTheme.bodyMedium!.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
         TableCell(
-          child: StaggerEntrance(
-            child: withShortcuts(
-              MemberRowActions(member: member, removing: removing),
+          child: withShortcuts(
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.space2,
+                vertical: context.spacing.space2,
+              ),
+              child: RoleMultiselectDropdown(
+                selectedRoles: member.roles.toList(),
+                onRolesChanged: (newRoles) {
+                  ref
+                      .executeMembership(
+                        ref.membershipCommands.updateRoles([
+                          member.userId,
+                        ], newRoles),
+                        (response) => response.requireAccepted(),
+                      )
+                      .catchApiExceptionsAndDisplay(context);
+                },
+                placeholder: "Select roles",
+              ),
             ),
+          ),
+        ),
+        TableCell(
+          child: withShortcuts(
+            MemberRowActions(member: member, removing: removing),
           ),
         ),
       ],

@@ -46,28 +46,28 @@ class EagerInitialization extends HookConsumerWidget {
     return LoadingDelay(
       waiting: waiting,
       builder: (context, {required showScreen}) {
-        if (missing.isEmpty) return child;
-        if (showScreen) {
-          return const _StartupShell(
-            child: LoadingScreen(title: "Authenticating User"),
-          );
-        }
         // A retried failure stays until its reload succeeds or takes long.
-        if (lastFailure.value case final failure?) {
-          return _StartupShell(
-            child: ErrorScreen(
-              details: "$failure",
-              action: Button(
-                label: "Retry",
-                strength: ButtonStrength.solid,
-                busyLabel: "Retrying",
-                working: waiting,
-                onPressed: retry,
-              ),
+        final failure = lastFailure.value;
+        final cover = switch (showScreen) {
+          true => const LoadingScreen(title: "Authenticating User"),
+          false when failure != null => ErrorScreen(
+            details: "$failure",
+            action: Button(
+              label: "Retry",
+              strength: ButtonStrength.solid,
+              busyLabel: "Retrying",
+              working: waiting,
+              onPressed: retry,
             ),
-          );
-        }
-        return const _StartupShell(child: SizedBox.expand());
+          ),
+          false => null,
+        };
+        return StateSwitch(
+          content: missing.isEmpty ? child : null,
+          cover: missing.isEmpty
+              ? null
+              : _StartupShell(child: StateSwitch(content: null, cover: cover)),
+        );
       },
     );
   }
@@ -77,21 +77,25 @@ class EagerInitialization extends HookConsumerWidget {
 ///
 /// Every startup state uses it, the empty canvas of a short wait included, so
 /// moving between them keeps one background.
-class _StartupShell extends ConsumerWidget {
+class _StartupShell extends HookConsumerWidget {
   const _StartupShell({required this.child});
 
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A theme that is built again counts as another one, and the app would
+    // fade towards it.
+    final light = useMemoized(() => buildTheme(Brightness.light));
+    final dark = useMemoized(() => buildTheme(Brightness.dark));
     return MaterialApp(
       title: "Typewriter",
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
+      theme: light,
+      darkTheme: dark,
       themeMode: ref.watch(appearanceProvider),
       builder: (context, child) => Responsive(child: child!),
-      home: Scaffold(body: child),
+      home: Scaffold(body: SizedBox.expand(child: child)),
     );
   }
 }

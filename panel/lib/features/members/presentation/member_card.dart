@@ -176,27 +176,32 @@ class MemberTabletCard extends HookConsumerWidget {
                               ),
                         ),
                         SizedBox(height: context.spacing.space2),
-                        ref
-                            .watch(organizationRolesProvider)
-                            .when(
-                              data: (allRoles) => RoleMultiselectChips(
-                                availableRoles: allRoles,
-                                selectedRoles: member.roles.toList(),
-                                onRolesChanged: (newRoles) {
-                                  ref
-                                      .executeMembership(
-                                        ref.membershipCommands.updateRoles([
-                                          member.userId,
-                                        ], newRoles),
-                                        (response) =>
-                                            response.requireAccepted(),
-                                      )
-                                      .catchApiExceptionsAndDisplay(context);
-                                },
-                              ),
-                              loading: () => const SizedBox.shrink(),
-                              error: (_, _) => const SizedBox.shrink(),
+                        ref.watch(organizationRolesProvider)(
+                          name: "Roles",
+                          shrink: true,
+                          loading: Shimmer(
+                            label: "roles",
+                            child: RoleMultiselectChips(
+                              availableRoles: member.roles.toList(),
+                              selectedRoles: member.roles.toList(),
+                              onRolesChanged: (_) {},
                             ),
+                          ),
+                          builder: (allRoles) => RoleMultiselectChips(
+                            availableRoles: allRoles,
+                            selectedRoles: member.roles.toList(),
+                            onRolesChanged: (newRoles) {
+                              ref
+                                  .executeMembership(
+                                    ref.membershipCommands.updateRoles([
+                                      member.userId,
+                                    ], newRoles),
+                                    (response) => response.requireAccepted(),
+                                  )
+                                  .catchApiExceptionsAndDisplay(context);
+                            },
+                          ),
+                        ),
                         SizedBox(height: context.spacing.space4),
                         SizedBox(
                           width: double.infinity,

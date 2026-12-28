@@ -75,38 +75,6 @@ extension LabeledGeometry on ComponentDriver {
   Offset positionIn(String label, String outer) =>
       boundsOf(label).topLeft - boundsOf(outer).topLeft;
 
-  /// The [LabeledBox] named [label], found even while it is invisible and
-  /// so absent from semantics.
-  Finder box(String label) => this.within(
-    find.byWidgetPredicate(
-      (widget) => widget is LabeledBox && widget.label == label,
-    ),
-  );
-
-  /// How opaque the [LabeledBox] named [label] is drawn: the opacity of the
-  /// nearest fade or opacity around it, or 1 when none is.
-  double opacityOf(String label) {
-    final target = box(label);
-    expect(target, findsOneWidget);
-    for (final type in [
-      SliverFadeTransition,
-      SliverOpacity,
-      FadeTransition,
-      Opacity,
-    ]) {
-      final around = find.ancestor(of: target, matching: find.byType(type));
-      if (around.evaluate().isEmpty) continue;
-      return switch (tester.widget(around.first)) {
-        SliverFadeTransition(:final opacity) => opacity.value,
-        SliverOpacity(:final opacity) => opacity,
-        FadeTransition(:final opacity) => opacity.value,
-        Opacity(:final opacity) => opacity,
-        _ => 1,
-      };
-    }
-    return 1;
-  }
-
   /// Whether this component reads [part] to assistive technology inside any
   /// label; a button, for one, merges its icon and text into one label.
   bool says(String part) => this

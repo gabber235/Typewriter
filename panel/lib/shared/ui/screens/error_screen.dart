@@ -6,7 +6,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// [details] is what the machine says about it. It helps whoever fixes it and
 /// nobody else, so it stands apart and can be copied. A small place shows its
 /// first lines instead of the advice.
-class ErrorScreen extends StatelessWidget {
+class ErrorScreen extends StatelessWidget implements ArrivesInParts {
   const ErrorScreen({
     this.title = defaultTitle,
     this.text,

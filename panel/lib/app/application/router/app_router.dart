@@ -264,6 +264,14 @@ class AppRouter extends NavigationRouter {
   }
 
   @override
+  RouteType get defaultRouteType => RouteType.custom(
+    duration: PageArrival.takes,
+    reverseDuration: PageArrival.takes,
+    transitionsBuilder: (context, arriving, leaving, page) =>
+        PageArrival(arriving: arriving, leaving: leaving, child: page),
+  );
+
+  @override
   List<AutoRoute> get routes => [
     AutoRoute(
       page: AuthRoute.page,

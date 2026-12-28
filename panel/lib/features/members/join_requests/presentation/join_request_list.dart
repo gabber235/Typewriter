@@ -64,16 +64,6 @@ class JoinRequestsList extends HookConsumerWidget {
       ),
     );
 
-    if (requests.isEmpty) {
-      return SliverFillRemaining(
-        child: const StandIn(
-          title: "No join requests",
-          text: "Whoever asks to join shows up here.",
-          behind: JoinRequestsSample(),
-        ),
-      );
-    }
-
     final allSelected =
         requests.isNotEmpty && selectedIds.value.length == requests.length;
     final someSelected =
@@ -88,88 +78,84 @@ class JoinRequestsList extends HookConsumerWidget {
       }
     }
 
-    return SliverStaggerScope(
-      sliver: SliverMainAxisGroup(
-        slivers: [
-          SliverFloatingHeader(
-            child: Container(
-              color: Surface.colorOf(context),
-              padding: const EdgeInsetsGeometry.symmetric(vertical: 12),
-              child: Flex(
-                direction: context.responsive(
-                  mobile: Axis.vertical,
-                  tablet: Axis.horizontal,
-                ),
-                spacing: context.spacing.space2,
-                crossAxisAlignment: context.responsive(
-                  mobile: CrossAxisAlignment.start,
-                  tablet: CrossAxisAlignment.center,
-                ),
-                children: [
-                  StaggerEntrance(
-                    child: SizedBox(
-                      height: 52,
-                      child: GestureDetector(
-                        onTap: handleSelectAll,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Checkbox(
-                              value: allSelected,
-                              mixed: someSelected && !allSelected,
-                              semanticLabel: "Select all",
-                              onChanged: (value) => handleSelectAll(),
-                            ),
-                            Text(
-                              "Select all",
-                              style: Theme.of(context).textTheme.labelLarge!
-                                  .copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                            ),
-                          ],
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverFloatingHeader(
+          child: Container(
+            color: Surface.colorOf(context),
+            padding: const EdgeInsetsGeometry.symmetric(vertical: 12),
+            child: Flex(
+              direction: context.responsive(
+                mobile: Axis.vertical,
+                tablet: Axis.horizontal,
+              ),
+              spacing: context.spacing.space2,
+              crossAxisAlignment: context.responsive(
+                mobile: CrossAxisAlignment.start,
+                tablet: CrossAxisAlignment.center,
+              ),
+              children: [
+                SizedBox(
+                  height: 52,
+                  child: GestureDetector(
+                    onTap: handleSelectAll,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Checkbox(
+                          value: allSelected,
+                          mixed: someSelected && !allSelected,
+                          semanticLabel: "Select all",
+                          onChanged: (value) => handleSelectAll(),
                         ),
-                      ),
+                        Text(
+                          "Select all",
+                          style: Theme.of(context).textTheme.labelLarge!
+                              .copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (context.isMobile)
-                    BulkJoinRequestActions(
+                ),
+                if (context.isMobile)
+                  BulkJoinRequestActions(
+                    selectedCount: selectedIds.value.length,
+                    selectedIds: selectedIds.value,
+                    onClearSelection: () => selectedIds.value = {},
+                    declining: declining,
+                    onDecline: declineSelection,
+                  )
+                else
+                  Flexible(
+                    child: BulkJoinRequestActions(
                       selectedCount: selectedIds.value.length,
                       selectedIds: selectedIds.value,
                       onClearSelection: () => selectedIds.value = {},
                       declining: declining,
                       onDecline: declineSelection,
-                    )
-                  else
-                    Flexible(
-                      child: BulkJoinRequestActions(
-                        selectedCount: selectedIds.value.length,
-                        selectedIds: selectedIds.value,
-                        onClearSelection: () => selectedIds.value = {},
-                        declining: declining,
-                        onDecline: declineSelection,
-                      ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
-          SliverAnimatedRows(
-            key: animation.key,
-            initialItemCount: animation.items.length,
-            itemBuilder: (context, index, animation) {
-              final request = requests[index];
-              return _child(
-                context,
-                request,
-                selectedIds,
-                declining.press,
-                animation,
-              );
-            },
-          ),
-        ],
-      ),
+        ),
+        SliverAnimatedRows(
+          key: animation.key,
+          initialItemCount: animation.items.length,
+          itemBuilder: (context, index, animation) {
+            final request = requests[index];
+            return _child(
+              context,
+              request,
+              selectedIds,
+              declining.press,
+              animation,
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -186,28 +172,26 @@ class JoinRequestsList extends HookConsumerWidget {
       excluding: deleting,
       child: RowTransition(
         animation: animation,
-        child: StaggerEntrance(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: context.spacing.space3),
-            child: JoinRequestCard(
-              request: request,
-              isSelected: selectedIds.value.contains(request.requestId),
-              onSelectionChanged: (selected) {
-                if (selected) {
-                  selectedIds.value = {...selectedIds.value, request.requestId};
-                } else {
-                  selectedIds.value = selectedIds.value
-                      .where((id) => id != request.requestId)
-                      .toSet();
-                }
-              },
-              onSelectAll: () => selectedIds.value = requests
-                  .map((request) => request.requestId)
-                  .toSet(),
-              onClearSelection: () => selectedIds.value = {},
-              hasSelection: selectedIds.value.isNotEmpty,
-              onDeclineSelection: onDeclineSelection,
-            ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: context.spacing.space3),
+          child: JoinRequestCard(
+            request: request,
+            isSelected: selectedIds.value.contains(request.requestId),
+            onSelectionChanged: (selected) {
+              if (selected) {
+                selectedIds.value = {...selectedIds.value, request.requestId};
+              } else {
+                selectedIds.value = selectedIds.value
+                    .where((id) => id != request.requestId)
+                    .toSet();
+              }
+            },
+            onSelectAll: () => selectedIds.value = requests
+                .map((request) => request.requestId)
+                .toSet(),
+            onClearSelection: () => selectedIds.value = {},
+            hasSelection: selectedIds.value.isNotEmpty,
+            onDeclineSelection: onDeclineSelection,
           ),
         ),
       ),

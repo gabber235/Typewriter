@@ -185,6 +185,11 @@ void main() {
     panel.world.nats.disconnect();
     await panel.settle();
     expect(panel.shows("Server unavailable"), isTrue);
+    expect(
+      tester.getSize(find.byType(ErrorScreen)),
+      tester.getSize(find.byType(WidgetsApp)),
+      reason: "a failure fills the window",
+    );
 
     panel.world.nats.hold(const NatsConnecting());
     await tester.pump();

@@ -103,42 +103,40 @@ class AnimatedSectionsStory extends HookWidget {
             Expanded(
               child: CustomScrollView(
                 slivers: [
-                  SliverStaggerScope(
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        SliverAnimatedContent(
-                          child: some
-                              ? const SectionTitle(title: "Join requests")
-                              : null,
+                  SliverMainAxisGroup(
+                    slivers: [
+                      SliverAnimatedContent(
+                        child: some
+                            ? const SectionTitle(title: "Join requests")
+                            : null,
+                      ),
+                      SliverAnimatedGap(
+                        extent: some ? context.spacing.space3 : 0,
+                      ),
+                      AnimatedSliverList<int>(
+                        items: items.value,
+                        identity: (item) => item,
+                        itemBuilder: (context, item) => _Request(
+                          name: _names[item % _names.length],
+                          onAnswer: () => items.value = [
+                            for (final other in items.value)
+                              if (other != item) other,
+                          ],
                         ),
-                        SliverAnimatedGap(
-                          extent: some ? context.spacing.space3 : 0,
-                        ),
-                        AnimatedSliverList<int>(
-                          items: items.value,
-                          identity: (item) => item,
-                          itemBuilder: (context, item) => _Request(
-                            name: _names[item % _names.length],
-                            onAnswer: () => items.value = [
-                              for (final other in items.value)
-                                if (other != item) other,
-                            ],
-                          ),
-                        ),
-                        SliverAnimatedContent(
-                          child: some
-                              ? null
-                              : const SizedBox(
-                                  height: 360,
-                                  child: StandIn(
-                                    title: "No join requests",
-                                    text: "Whoever asks to join shows up here.",
-                                    behind: JoinRequestsSample(),
-                                  ),
+                      ),
+                      SliverAnimatedContent(
+                        child: some
+                            ? null
+                            : const SizedBox(
+                                height: 360,
+                                child: StandIn(
+                                  title: "No join requests",
+                                  text: "Whoever asks to join shows up here.",
+                                  behind: JoinRequestsSample(),
                                 ),
-                        ),
-                      ],
-                    ),
+                              ),
+                      ),
+                    ],
                   ),
                 ],
               ),

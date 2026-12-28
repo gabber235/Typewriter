@@ -47,24 +47,25 @@ class JoinCodesTable extends HookConsumerWidget {
 
     return SliverFillRemaining(
       hasScrollBody: false,
-      child: AnimatedTable(
-        key: animated.key,
-        initialItemCount: animated.items.length,
-        columnWidths: const {
-          0: FixedColumnWidth(48),
-          1: FlexColumnWidth(2),
-          2: IntrinsicColumnWidth(),
-          3: IntrinsicColumnWidth(),
-          4: FixedColumnWidth(80),
-        },
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        headerRows: [
-          TableRow(
-            decoration: BoxDecoration(color: Surface.colorOf(context)),
-            children: [
-              TableCell(
-                verticalAlignment: TableCellVerticalAlignment.middle,
-                child: StaggerEntrance(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: AnimatedTable(
+          key: animated.key,
+          initialItemCount: animated.items.length,
+          columnWidths: const {
+            0: FixedColumnWidth(48),
+            1: FlexColumnWidth(2),
+            2: IntrinsicColumnWidth(),
+            3: IntrinsicColumnWidth(),
+            4: FixedColumnWidth(80),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          headerRows: [
+            TableRow(
+              decoration: BoxDecoration(color: Surface.colorOf(context)),
+              children: [
+                TableCell(
+                  verticalAlignment: TableCellVerticalAlignment.middle,
                   child: Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: context.spacing.space2,
@@ -86,61 +87,54 @@ class JoinCodesTable extends HookConsumerWidget {
                     ),
                   ),
                 ),
-              ),
-              _headerCell(context, theme, "Join Code"),
-              _headerCell(context, theme, "Type"),
-              _headerCell(context, theme, "Expires"),
-              const TableCell(child: SizedBox.shrink()),
-            ],
-          ),
-        ],
-        emptyBuilder: (context) => const StandIn(
-          title: "No active join codes",
-          text: "Generate one above and share it with whoever should join.",
-          behind: JoinCodesSample(),
-        ),
-        transitionBuilder: (context, animation, child) =>
-            RowTransition(animation: animation, child: child),
-        tableBuilder: (context, table) => Surface(
-          color: Surface.colorOf(context),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: context.shapes.mediumBorderRadius,
+                _headerCell(context, theme, "Join Code"),
+                _headerCell(context, theme, "Type"),
+                _headerCell(context, theme, "Expires"),
+                const TableCell(child: SizedBox.shrink()),
+              ],
             ),
-            clipBehavior: Clip.antiAlias,
-            child: table,
+          ],
+          transitionBuilder: (context, animation, child) =>
+              RowTransition(animation: animation, child: child),
+          tableBuilder: (context, table) => Surface(
+            color: Surface.colorOf(context),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.transparent,
+                borderRadius: context.shapes.mediumBorderRadius,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: table,
+            ),
           ),
+          rowBuilder: (context, index, animation) {
+            final code = animated.items[index];
+            return _buildCodeRow(
+              context,
+              ref,
+              code,
+              selectedCodes.value.contains(code.code),
+              focusedCodeId,
+              revoking(code.code),
+              theme,
+            );
+          },
         ),
-        rowBuilder: (context, index, animation) {
-          final code = animated.items[index];
-          return _buildCodeRow(
-            context,
-            ref,
-            code,
-            selectedCodes.value.contains(code.code),
-            focusedCodeId,
-            revoking(code.code),
-            theme,
-          );
-        },
       ),
     );
   }
 
   TableCell _headerCell(BuildContext context, ThemeData theme, String label) {
     return TableCell(
-      child: StaggerEntrance(
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.space2,
-            vertical: context.spacing.space3,
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelMedium!.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.space2,
+          vertical: context.spacing.space3,
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.labelMedium!.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ),
@@ -204,95 +198,82 @@ class JoinCodesTable extends HookConsumerWidget {
       children: [
         TableCell(
           verticalAlignment: TableCellVerticalAlignment.middle,
-          child: StaggerEntrance(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.space2,
-                vertical: context.spacing.space3,
-              ),
-              child: withShortcuts(
-                Checkbox(
-                  value: isSelected,
-                  onChanged: (_) => toggleSelection(),
-                ),
-              ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.space2,
+              vertical: context.spacing.space3,
+            ),
+            child: withShortcuts(
+              Checkbox(value: isSelected, onChanged: (_) => toggleSelection()),
             ),
           ),
         ),
         TableCell(
-          child: StaggerEntrance(
-            child: withShortcuts(
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space2,
-                  vertical: context.spacing.space3,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: HiddenText(
-                          code.code.id,
-                          what: "join code",
-                          prefix: joinCodeUrlPrefix,
-                          style: theme.textTheme.bodyMedium!.technical.copyWith(
-                            fontSize: 13,
-                            color: theme.colorScheme.onSurface,
-                          ),
+          child: withShortcuts(
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.spacing.space2,
+                vertical: context.spacing.space3,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: HiddenText(
+                        code.code.id,
+                        what: "join code",
+                        prefix: joinCodeUrlPrefix,
+                        style: theme.textTheme.bodyMedium!.technical.copyWith(
+                          fontSize: 13,
+                          color: theme.colorScheme.onSurface,
                         ),
                       ),
                     ),
-                    SizedBox(width: context.spacing.space2),
-                    Button.icon(
-                      key: copyButton,
-                      label: "Copy Join Code",
-                      command: ItemCommands.copy,
-                      icon: const Icon(Icons.copy),
-                      size: ButtonSize.small,
-                      onPressed: copy,
-                    ),
-                  ],
-                ),
+                  ),
+                  SizedBox(width: context.spacing.space2),
+                  Button.icon(
+                    key: copyButton,
+                    label: "Copy Join Code",
+                    command: ItemCommands.copy,
+                    icon: const Icon(Icons.copy),
+                    size: ButtonSize.small,
+                    onPressed: copy,
+                  ),
+                ],
               ),
             ),
           ),
         ),
         TableCell(
-          child: StaggerEntrance(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.space2,
-                vertical: context.spacing.space3,
-              ),
-              child: JoinCodeTypeBadges(code: code),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.space2,
+              vertical: context.spacing.space3,
+            ),
+            child: JoinCodeTypeBadges(code: code),
+          ),
+        ),
+        TableCell(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.spacing.space2,
+              vertical: context.spacing.space3,
+            ),
+            child: CountdownBadge(
+              start: code.createdAt,
+              end: code.expiresAt,
+              onExpired: () {
+                selectedCodes.value = selectedCodes.value
+                    .where((selected) => selected != code.code)
+                    .toSet();
+              },
             ),
           ),
         ),
         TableCell(
-          child: StaggerEntrance(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.spacing.space2,
-                vertical: context.spacing.space3,
-              ),
-              child: CountdownBadge(
-                start: code.createdAt,
-                end: code.expiresAt,
-                onExpired: () {
-                  selectedCodes.value = selectedCodes.value
-                      .where((selected) => selected != code.code)
-                      .toSet();
-                },
-              ),
-            ),
-          ),
-        ),
-        TableCell(
-          child: StaggerEntrance(
-            child: withShortcuts(
-              JoinCodeRowActions(code: code, revoking: revoking),
-            ),
+          child: withShortcuts(
+            JoinCodeRowActions(code: code, revoking: revoking),
           ),
         ),
       ],

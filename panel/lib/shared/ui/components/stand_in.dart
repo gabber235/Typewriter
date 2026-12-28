@@ -9,7 +9,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// [behind] draws the shapes of the content around it, so an empty list still
 /// looks like the list it will become, and nothing jumps when loading ends with
 /// nothing.
-class StandIn extends StatelessWidget {
+///
+/// Its parts come up one after the other. In a [StateSwitch] the typewriter of
+/// what stood here before stays, and only does something else.
+class StandIn extends StatelessWidget implements ArrivesInParts {
   const StandIn({
     required this.title,
     this.act = TypewriterAct.idle,
@@ -56,7 +59,9 @@ class StandIn extends StatelessWidget {
           fit: behind == null ? StackFit.loose : StackFit.expand,
           children: [
             if (behind case final behind?)
-              Positioned.fill(child: Ghost(child: behind)),
+              Positioned.fill(
+                child: CoverShapes(child: Ghost(child: behind)),
+              ),
             Center(
               heightFactor: 1,
               child: SingleChildScrollView(
@@ -135,31 +140,40 @@ class _Message extends StatelessWidget {
               child: TypewriterCharacter(doing: act),
             ),
           ],
-          Text(title, textAlign: TextAlign.center, style: titleStyle),
+          Arriving(
+            order: 1,
+            child: Text(title, textAlign: TextAlign.center, style: titleStyle),
+          ),
           if (text != null) ...[
             if (!compact) SizedBox(height: spacing.space2),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              maxLines: compact ? 3 : null,
-              overflow: compact ? TextOverflow.ellipsis : null,
-              style: textStyle?.copyWith(
-                color: Surface.secondaryForegroundOf(context),
+            Arriving(
+              order: 2,
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                maxLines: compact ? 3 : null,
+                overflow: compact ? TextOverflow.ellipsis : null,
+                style: textStyle?.copyWith(
+                  color: Surface.secondaryForegroundOf(context),
+                ),
               ),
             ),
           ],
           if (more != null) ...[
             SizedBox(height: compact ? spacing.space2 : spacing.space5),
-            more,
+            Arriving(order: 3, child: more),
           ],
           if (actions.isNotEmpty) ...[
             SizedBox(height: compact ? spacing.space2 : spacing.space6),
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: compact ? spacing.space1 : spacing.space2,
-              runSpacing: spacing.space1,
-              children: actions,
+            Arriving(
+              order: 4,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: compact ? spacing.space1 : spacing.space2,
+                runSpacing: spacing.space1,
+                children: actions,
+              ),
             ),
           ],
         ],

@@ -113,10 +113,10 @@ final class FakeNats {
       kind: NatsFailureKind.unavailable,
       message: "The test took the server away",
     ),
-  }) => _move(NatsFailed(failure));
+  }) => move(NatsFailed(failure));
 
   /// Gives the connection back.
-  void reconnect() => _move(const NatsConnected());
+  void reconnect() => move(const NatsConnected());
 
   /// Starts every later connection in [state], as a real one starts
   /// connecting; the current connection keeps its state.
@@ -126,13 +126,14 @@ final class FakeNats {
   /// [disconnect] and [reconnect] ask for afterwards, so the screen it shows
   /// stays for inspection.
   void hold(NatsConnectionState state) {
-    _move(state);
+    move(state);
     _held = true;
   }
 
   var _held = false;
 
-  void _move(NatsConnectionState state) {
+  /// Brings the current and every later connection in [state].
+  void move(NatsConnectionState state) {
     if (_held) return;
     _state = state;
     for (final client in _connections) {

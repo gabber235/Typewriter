@@ -1,6 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 export "character_play.dart";
+export "character_stage.dart";
 
 part "typewriter_character.g.dart";
 
@@ -15,12 +16,24 @@ Future<LottieComposition> characterFile(Ref ref) async =>
 /// The typewriter that lives in the panel. It shows what [doing] says, looks at
 /// the pointer and hops when it is pressed.
 ///
+/// There is one typewriter in a place. When what shows it makes room for
+/// something that shows it as well, it goes over to its place there and does
+/// what is asked of it now.
+///
 /// It is as large as fits the box it gets, and keeps its place there while it
 /// loads. A screen reader skips it, so what it shows must also be told in words.
 class TypewriterCharacter extends ConsumerWidget {
-  const TypewriterCharacter({this.doing = TypewriterAct.idle, super.key});
+  const TypewriterCharacter({
+    this.doing = TypewriterAct.idle,
+    this.comesFrom = const Offset(0, 0.14),
+    super.key,
+  });
 
   final TypewriterAct doing;
+
+  /// Where it comes from and goes back to when there is no other one, in shares
+  /// of its own size.
+  final Offset comesFrom;
 
   /// The width of the drawing compared to its height.
   static const _aspectRatio = 700 / 640;
@@ -31,31 +44,37 @@ class TypewriterCharacter extends ConsumerWidget {
     return Size(height * _aspectRatio, height);
   }
 
-  static const _appears = Duration(milliseconds: 240);
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final file = ref.watch(characterFileProvider).value;
     return ExcludeSemantics(
       child: AspectRatio(
         aspectRatio: _aspectRatio,
-        child: AnimatedOpacity(
-          opacity: file == null ? 0 : 1,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : _appears,
-          child: file == null ? null : _Performer(file: file, doing: doing),
-        ),
+        child: file == null
+            ? null
+            : _Performer(
+                file: file,
+                doing: doing,
+                comesFrom: comesFrom,
+                stage: ref.watch(characterStageProvider),
+              ),
       ),
     );
   }
 }
 
 class _Performer extends HookWidget {
-  const _Performer({required this.file, required this.doing});
+  const _Performer({
+    required this.file,
+    required this.doing,
+    required this.comesFrom,
+    required this.stage,
+  });
 
   final LottieComposition file;
   final TypewriterAct doing;
+  final Offset comesFrom;
+  final CharacterStage stage;
 
   /// Where its eyes are, as a part of its height.
   static const _eyes = 0.58;
@@ -63,38 +82,34 @@ class _Performer extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final play = useMemoized(() => CharacterPlay(file), [file]);
-    useEffect(() => play.dispose, [play]);
-    useEffect(() {
-      play
-        ..still = still
-        ..perform(doing);
-      return null;
-    }, [play, still, doing]);
-
-    final latest = useRef(play)..value = play;
+    final scope = LayerScope.coverOf(context);
+    final leaving = scope?.leaving ?? false;
     final ticks = useSingleTickerProvider();
-    final clock = useMemoized(() {
-      var before = Duration.zero;
-      return ticks.createTicker((now) {
-        // It starts at zero again after it stopped.
-        latest.value.advance(now < before ? now : now - before);
-        before = now;
-      });
-    });
-    useEffect(() => clock.dispose, const []);
+    final part = useMemoized(
+      () =>
+          CharacterPart(stage: stage, play: CharacterPlay(file), vsync: ticks),
+      [file, stage],
+    );
+    useEffect(() => part.dispose, [part]);
+    part.comesFrom = comesFrom;
     useEffect(() {
-      if (still) return null;
-      unawaited(clock.start());
-      return clock.stop;
-    }, [still]);
+      part
+        ..still = still
+        ..act = doing;
+      return null;
+    }, [part, still, doing]);
+    useEffect(() {
+      Rect? place() => scope?.place;
+      leaving ? part.leave(place) : part.arrive(place);
+      return null;
+    }, [part, leaving]);
 
     useEffect(() {
       if (still) return null;
       void follow(PointerEvent event) {
         final box = context.findRenderObject();
         if (box is! RenderBox || !box.hasSize) return;
-        play.lookingAt = switch (event) {
+        part.play?.lookingAt = switch (event) {
           PointerRemovedEvent() ||
           PointerCancelEvent() ||
           PointerUpEvent(kind: PointerDeviceKind.touch) => Offset.zero,
@@ -110,19 +125,13 @@ class _Performer extends HookWidget {
       final pointers = GestureBinding.instance.pointerRouter
         ..addGlobalRoute(follow);
       return () => pointers.removeGlobalRoute(follow);
-    }, [play, still]);
+    }, [part, still]);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
-      onTap: play.press,
-      child: RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          isComplex: true,
-          painter: _CharacterPainter(play),
-        ),
-      ),
+      onTap: () => part.play?.press(),
+      child: RepaintBoundary(child: CharacterView(part)),
     );
   }
 
@@ -131,16 +140,4 @@ class _Performer extends HookWidget {
     final far = pointer / (size.shortestSide / 2);
     return far / sqrt(1 + far.distanceSquared);
   }
-}
-
-class _CharacterPainter extends CustomPainter {
-  _CharacterPainter(this.play) : super(repaint: play);
-
-  final CharacterPlay play;
-
-  @override
-  void paint(Canvas canvas, Size size) => play.draw(canvas, size);
-
-  @override
-  bool shouldRepaint(_CharacterPainter oldDelegate) => oldDelegate.play != play;
 }

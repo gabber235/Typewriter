@@ -14,13 +14,11 @@ void main() {
           valueListenable: items,
           builder: (context, items, _) => CustomScrollView(
             slivers: [
-              SliverStaggerScope(
-                sliver: AnimatedSliverList<String>(
-                  items: items,
-                  identity: (item) => item,
-                  itemBuilder: (_, item) =>
-                      SizedBox(height: 50, child: Text(item)),
-                ),
+              AnimatedSliverList<String>(
+                items: items,
+                identity: (item) => item,
+                itemBuilder: (_, item) =>
+                    SizedBox(height: 50, child: Text(item)),
               ),
             ],
           ),

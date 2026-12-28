@@ -24,43 +24,32 @@ class _CreateOrganization extends HookConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            StaggerEntrance(
-              child: Text(
-                "Create organization",
-                style: theme.textTheme.headlineMedium,
-              ),
+            Text("Create organization", style: theme.textTheme.headlineMedium),
+            SizedBox(height: context.spacing.space6),
+            const SectionTitle(title: "Name"),
+            EditorTextField(
+              controller: nameController,
+              entry: TextEntry(formatters: identifierInputFormatters),
+              look: const FieldLook(hint: "Enter organization name"),
+              validator: _validateName,
             ),
             SizedBox(height: context.spacing.space6),
-            const StaggerEntrance(child: SectionTitle(title: "Name")),
-            StaggerEntrance(
-              child: EditorTextField(
-                controller: nameController,
-                entry: TextEntry(formatters: identifierInputFormatters),
-                look: const FieldLook(hint: "Enter organization name"),
-                validator: _validateName,
-              ),
-            ),
-            SizedBox(height: context.spacing.space6),
-            StaggerEntrance(
-              child: _OrganizationIconPicker(
-                iconUrl: iconUrl,
-                onRandomize: () => randomSeed.value = _generateSeed(),
-              ),
+            _OrganizationIconPicker(
+              iconUrl: iconUrl,
+              onRandomize: () => randomSeed.value = _generateSeed(),
             ),
             SizedBox(height: context.spacing.space8),
-            StaggerEntrance(
-              child: SizedBox(
-                width: double.infinity,
-                child: Button(
-                  label: "Create",
-                  strength: ButtonStrength.solid,
-                  busyLabel: "Creating",
-                  onPressed: () => _createOrganization(
-                    ref: ref,
-                    formKey: formKey,
-                    nameController: nameController,
-                    seed: randomSeed.value,
-                  ),
+            SizedBox(
+              width: double.infinity,
+              child: Button(
+                label: "Create",
+                strength: ButtonStrength.solid,
+                busyLabel: "Creating",
+                onPressed: () => _createOrganization(
+                  ref: ref,
+                  formKey: formKey,
+                  nameController: nameController,
+                  seed: randomSeed.value,
                 ),
               ),
             ),

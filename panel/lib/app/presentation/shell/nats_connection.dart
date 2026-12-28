@@ -43,21 +43,14 @@ class RequiredNatsConnection extends HookConsumerWidget {
         // in.
         if (!signedIn) return child;
         final cover = showScreen ? const LoadingScreen() : failure.value;
-        final covered = cover != null;
-        final blocked = waiting || covered;
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: Offstage(
-                offstage: covered,
-                child: _BlockableInput(
-                  blocked: blocked,
-                  child: TickerMode(enabled: !covered, child: child),
-                ),
-              ),
+        return SizedBox.expand(
+          child: StateSwitch(
+            content: _BlockableInput(
+              blocked: waiting || cover != null,
+              child: child,
             ),
-            if (cover != null) Positioned.fill(child: cover),
-          ],
+            cover: cover,
+          ),
         );
       },
     );
@@ -174,7 +167,8 @@ class _BlockableInputState extends State<_BlockableInput> {
 }
 
 /// Converts a classified NATS failure into a safe user action.
-final class _ConnectionFailure extends StatelessWidget {
+final class _ConnectionFailure extends StatelessWidget
+    implements ArrivesInParts {
   const _ConnectionFailure(this.failure);
 
   final NatsClientException failure;
@@ -210,7 +204,8 @@ final class _ConnectionFailure extends StatelessWidget {
 }
 
 /// Presents recovery when the NATS client has closed without a retryable error.
-final class _ConnectionClosed extends StatelessWidget {
+final class _ConnectionClosed extends StatelessWidget
+    implements ArrivesInParts {
   const _ConnectionClosed();
 
   @override

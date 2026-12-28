@@ -14,25 +14,17 @@ class JoinRequestsTab extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final requestsAsync = ref.watch(visibleOrganizationJoinRequestsProvider);
 
-    return requestsAsync(
+    return requestsAsync.sliver(
       name: "Join Requests",
-      shrink: true,
+      sample: const JoinRequestsSample(),
+      empty: (requests) => requests.isEmpty
+          ? const StandIn(
+              title: "No join requests",
+              text: "Whoever asks to join shows up here.",
+              behind: JoinRequestsSample(),
+            )
+          : null,
       builder: (requests) => JoinRequestsList(requests: requests),
-      loading: const SliverFillRemaining(
-        child: Shimmer(
-          label: "join requests",
-          fades: true,
-          child: JoinRequestsSample(),
-        ),
-      ),
-      error: (title, details) => SliverFillRemaining(
-        hasScrollBody: false,
-        child: ErrorScreen(
-          title: title,
-          details: details,
-          behind: const JoinRequestsSample(),
-        ),
-      ),
     );
   }
 }

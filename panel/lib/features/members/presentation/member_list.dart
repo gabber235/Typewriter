@@ -18,6 +18,7 @@ class MembersTab extends HookConsumerWidget {
     final membersAsync = ref.watch(organizationMembersProvider);
     final selectedIds = useState<Set<skir.RecordId>>({});
     final liveMembers = useRef<List<skir.OrganizationMember>>([]);
+    liveMembers.value = membersAsync.value ?? liveMembers.value;
     final removing = useButtonController();
 
     useEffect(() {
@@ -97,39 +98,27 @@ class MembersTab extends HookConsumerWidget {
             ],
           ),
         ),
-        membersAsync(
+        membersAsync.sliver(
           name: "Members",
-          builder: (members) {
-            liveMembers.value = members;
-            return SliverStaggerScope(
-              sliver: context.isDesktop
-                  ? MembersTable(
-                      members: members,
-                      selectedIds: selectedIds,
-                      onRemoveSelection: removing.press,
-                    )
-                  : MembersTabletList(
-                      members: members,
-                      selectedIds: selectedIds,
-                      onRemoveSelection: removing.press,
-                    ),
-            );
-          },
-          loading: const SliverFillRemaining(
-            child: Shimmer(
-              label: "members",
-              fades: true,
-              child: MembersSample(),
-            ),
-          ),
-          error: (title, details) => SliverFillRemaining(
-            hasScrollBody: false,
-            child: ErrorScreen(
-              title: title,
-              details: details,
-              behind: const MembersSample(),
-            ),
-          ),
+          sample: const MembersSample(),
+          empty: (members) => members.isEmpty
+              ? const StandIn(
+                  title: "No members yet",
+                  text: "Share a join code to invite someone.",
+                  behind: MembersSample(),
+                )
+              : null,
+          builder: (members) => context.isDesktop
+              ? MembersTable(
+                  members: members,
+                  selectedIds: selectedIds,
+                  onRemoveSelection: removing.press,
+                )
+              : MembersTabletList(
+                  members: members,
+                  selectedIds: selectedIds,
+                  onRemoveSelection: removing.press,
+                ),
         ),
       ],
     );

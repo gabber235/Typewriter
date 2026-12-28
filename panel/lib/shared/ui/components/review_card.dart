@@ -50,9 +50,7 @@ class ReviewCard extends StatelessWidget {
                 padding: EdgeInsets.symmetric(
                   horizontal: context.spacing.space2,
                 ),
-                sliver: SliverStaggerScope(
-                  sliver: SliverMainAxisGroup(slivers: slivers),
-                ),
+                sliver: SliverMainAxisGroup(slivers: slivers),
               ),
             ],
           ),

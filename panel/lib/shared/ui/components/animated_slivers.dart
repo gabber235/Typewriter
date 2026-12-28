@@ -65,10 +65,7 @@ class AnimatedSliverList<T> extends HookWidget {
       );
       return reduced
           ? child
-          : RowTransition(
-              animation: animation,
-              child: StaggerEntrance(child: child),
-            );
+          : RowTransition(animation: animation, child: child);
     }
 
     final collection = useSliverAnimatedList(

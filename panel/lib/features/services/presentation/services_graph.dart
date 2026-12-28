@@ -28,10 +28,13 @@ class ServicesGraph extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final projection = _project(context, ref);
     if (projection.nodes.isEmpty) {
-      return const StandIn(
-        title: "No services connected",
-        text: "Start a Typewriter service and enter its registration token above.",
-        behind: ServicesSample(),
+      return const StateSwitch(
+        content: null,
+        cover: StandIn(
+          title: "No services connected",
+          text: "Start a Typewriter service and enter its registration token above.",
+          behind: ServicesSample(),
+        ),
       );
     }
     final data = const ServicesPackedLayout().layout(
@@ -39,7 +42,7 @@ class ServicesGraph extends ConsumerWidget {
       nodes: projection.nodes,
       connections: projection.connections,
     );
-    return Graph(data: data);
+    return StateSwitch(content: Graph(data: data), cover: null);
   }
 
   /// Builds a render projection without mutating either provider owned model.

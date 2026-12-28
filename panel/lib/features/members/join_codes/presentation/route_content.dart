@@ -18,6 +18,7 @@ class JoinCodesTab extends HookConsumerWidget {
     final selectedCodes = useState<Set<skir.RecordId>>({});
     final joinCodeOptions = useState(const JoinCodeOptions());
     final liveCodes = useRef<List<skir.JoinCode>>([]);
+    liveCodes.value = codesAsync.value ?? liveCodes.value;
 
     final revoking = useButtonController();
 
@@ -93,14 +94,15 @@ class JoinCodesTab extends HookConsumerWidget {
                     copyButtonText: "Copy Join Code",
                   ),
                   SizedBox(height: context.spacing.space2),
-                  rolesAsync.when(
-                    data: (roles) => JoinCodeSettings(
+                  rolesAsync(
+                    name: "Options",
+                    builder: (roles) => JoinCodeSettings(
                       initialOptions: joinCodeOptions.value,
                       availableRoles: roles,
                       onOptionsChanged: (options) =>
                           joinCodeOptions.value = options,
                     ),
-                    loading: () => Shimmer(
+                    loading: Shimmer(
                       label: "options",
                       child: JoinCodeSettings(
                         initialOptions: joinCodeOptions.value,
@@ -108,7 +110,7 @@ class JoinCodesTab extends HookConsumerWidget {
                         onOptionsChanged: (_) {},
                       ),
                     ),
-                    error: (error, stack) => const Admonition.danger(
+                    error: (_, _) => const Admonition.danger(
                       child: Text("The advanced options did not load"),
                     ),
                   ),
@@ -148,39 +150,27 @@ class JoinCodesTab extends HookConsumerWidget {
             ],
           ),
         ),
-        codesAsync(
+        codesAsync.sliver(
           name: "Join Codes",
-          builder: (codes) {
-            liveCodes.value = codes;
-            return SliverStaggerScope(
-              sliver: context.isDesktop
-                  ? JoinCodesTable(
-                      codes: codes,
-                      selectedCodes: selectedCodes,
-                      onRevokeSelection: revoking.press,
-                    )
-                  : JoinCodesCardList(
-                      codes: codes,
-                      selectedCodes: selectedCodes,
-                      onRevokeSelection: revoking.press,
-                    ),
-            );
-          },
-          loading: const SliverFillRemaining(
-            child: Shimmer(
-              label: "join codes",
-              fades: true,
-              child: JoinCodesSample(),
-            ),
-          ),
-          error: (title, details) => SliverFillRemaining(
-            hasScrollBody: false,
-            child: ErrorScreen(
-              title: title,
-              details: details,
-              behind: const JoinCodesSample(),
-            ),
-          ),
+          sample: const JoinCodesSample(),
+          empty: (codes) => codes.isEmpty
+              ? const StandIn(
+                  title: "No active join codes",
+                  text: "Generate one above and share it with whoever should join.",
+                  behind: JoinCodesSample(),
+                )
+              : null,
+          builder: (codes) => context.isDesktop
+              ? JoinCodesTable(
+                  codes: codes,
+                  selectedCodes: selectedCodes,
+                  onRevokeSelection: revoking.press,
+                )
+              : JoinCodesCardList(
+                  codes: codes,
+                  selectedCodes: selectedCodes,
+                  onRevokeSelection: revoking.press,
+                ),
         ),
       ],
     );

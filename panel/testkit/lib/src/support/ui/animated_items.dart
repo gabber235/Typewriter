@@ -204,15 +204,14 @@ extension ShowAnimatedItems on WidgetTester {
 
 /// Showing a bare animated table in the panel.
 extension ShowActiveRowTable on WidgetTester {
-  /// Shows an [AnimatedTable] of one row reading "Active" that reads
-  /// "Empty" once it has no rows, and returns its state.
+  /// Shows an [AnimatedTable] of one row reading "Active", and
+  /// returns its state.
   Future<AnimatedTableState> showActiveRowTable() async {
     final key = GlobalKey<AnimatedTableState>();
     await showComponent(
       AnimatedTable(
         key: key,
         initialItemCount: 1,
-        emptyBuilder: (context) => const Text("Empty"),
         rowBuilder: (context, index, animation) =>
             const TableRow(children: [Text("Active")]),
         transitionBuilder: fadeIn,

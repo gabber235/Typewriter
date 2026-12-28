@@ -29,17 +29,6 @@ class JoinCodesCardList extends HookConsumerWidget {
           _child(context, code, animation, deleting: true),
     );
 
-    if (codes.isEmpty) {
-      return const SliverFillRemaining(
-        hasScrollBody: false,
-        child: StandIn(
-          title: "No active join codes",
-          text: "Generate one above and share it with whoever should join.",
-          behind: JoinCodesSample(),
-        ),
-      );
-    }
-
     final allSelected = selectedCodes.value.length == codes.length;
     final someSelected = selectedCodes.value.isNotEmpty && !allSelected;
 
@@ -55,24 +44,22 @@ class JoinCodesCardList extends HookConsumerWidget {
           child: Container(
             color: Surface.colorOf(context),
             padding: EdgeInsets.symmetric(vertical: context.spacing.space2),
-            child: StaggerEntrance(
-              child: GestureDetector(
-                onTap: handleSelectAll,
-                child: Row(
-                  children: [
-                    Checkbox(
-                      value: allSelected,
-                      mixed: someSelected && !allSelected,
-                      semanticLabel: "Select all",
-                      onChanged: (_) => handleSelectAll(),
-                    ),
-                    Text(
-                      "Select all",
-                      style: Theme.of(context).textTheme.bodyMedium!
-                          .copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
+            child: GestureDetector(
+              onTap: handleSelectAll,
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: allSelected,
+                    mixed: someSelected && !allSelected,
+                    semanticLabel: "Select all",
+                    onChanged: (_) => handleSelectAll(),
+                  ),
+                  Text(
+                    "Select all",
+                    style: Theme.of(context).textTheme.bodyMedium!
+                        .copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ],
               ),
             ),
           ),
@@ -97,25 +84,23 @@ class JoinCodesCardList extends HookConsumerWidget {
     excluding: deleting,
     child: RowTransition(
       animation: animation,
-      child: StaggerEntrance(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: context.spacing.space2),
-          child: JoinCodeCard(
-            code: code,
-            isSelected: selectedCodes.value.contains(code.code),
-            onSelectionChanged: (selected) {
-              selectedCodes.value = selected
-                  ? {...selectedCodes.value, code.code}
-                  : selectedCodes.value
-                        .where((item) => item != code.code)
-                        .toSet();
-            },
-            onSelectAll: () =>
-                selectedCodes.value = codes.map((code) => code.code).toSet(),
-            onClearSelection: () => selectedCodes.value = {},
-            hasSelection: selectedCodes.value.isNotEmpty,
-            onRevokeSelection: onRevokeSelection,
-          ),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: context.spacing.space2),
+        child: JoinCodeCard(
+          code: code,
+          isSelected: selectedCodes.value.contains(code.code),
+          onSelectionChanged: (selected) {
+            selectedCodes.value = selected
+                ? {...selectedCodes.value, code.code}
+                : selectedCodes.value
+                      .where((item) => item != code.code)
+                      .toSet();
+          },
+          onSelectAll: () =>
+              selectedCodes.value = codes.map((code) => code.code).toSet(),
+          onClearSelection: () => selectedCodes.value = {},
+          hasSelection: selectedCodes.value.isNotEmpty,
+          onRevokeSelection: onRevokeSelection,
         ),
       ),
     ),

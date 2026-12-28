@@ -12,13 +12,13 @@ class RealmHomePage extends ConsumerWidget {
     final scope = ref.watch(selectedAuthoringScopeProvider);
     if (scope == null) return const SizedBox.shrink();
     final section = ref.watch(routedResourceProvider(scope));
-    if (section == null) {
-      return _SurfaceState(
-        scope: scope,
-        missing: "This realm has no sections yet",
-      );
-    }
-    return ResourceSurface(scope: scope, resource: section);
+    return _SurfaceState(
+      scope: scope,
+      missing: "This realm has no sections yet",
+      surface: section == null
+          ? null
+          : ResourceSurface(scope: scope, resource: section),
+    );
   }
 }
 
@@ -102,12 +102,18 @@ class ResourceSurface extends HookConsumerWidget {
         );
       });
     }
-    if (layout == null) {
-      return _SurfaceState(
-        scope: scope,
-        missing: "This resource is no longer available",
-      );
-    }
+    return _SurfaceState(
+      scope: scope,
+      missing: "This resource is no longer available",
+      surface: layout == null ? null : _surface(context, ref, layout),
+    );
+  }
+
+  Widget _surface(
+    BuildContext context,
+    WidgetRef ref,
+    ResourceSurfaceLayout layout,
+  ) {
     final workspace = layout == ResourceSurfaceLayout.workspace;
     final editing = ref.watch(realmEditingProvider(scope));
     final commands = ref.watch(authoredResourceCommandsProvider(scope));
@@ -197,29 +203,39 @@ class ResourceSurface extends HookConsumerWidget {
   }
 }
 
-/// Explains why no surface shows: the document is loading, failed, or lacks
-/// the resource.
+/// Shows [surface], or without one why there is none: the document is loading,
+/// failed, or lacks the resource.
 class _SurfaceState extends ConsumerWidget {
-  const _SurfaceState({required this.scope, required this.missing});
+  const _SurfaceState({
+    required this.scope,
+    required this.missing,
+    required this.surface,
+  });
 
   final AuthoringScope scope;
   final String missing;
+  final Widget? surface;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return switch (ref.watch(workingAuthoringDocumentProvider(scope))) {
-      AsyncValue(:final error?) => ErrorScreen(
-        title: "This Realm cannot be edited right now",
-        details: "$error",
-        behind: const ResourceSample(),
-      ),
-      AsyncValue(hasValue: false) => const Shimmer(
-        label: "this Realm",
-        child: ResourceSample(),
-      ),
-      _ => StandIn(title: missing, behind: const ResourceSample()),
-    };
-  }
+  Widget build(BuildContext context, WidgetRef ref) => StateSwitch(
+    content: surface,
+    cover: surface == null
+        ? _reason(ref.watch(workingAuthoringDocumentProvider(scope)))
+        : null,
+  );
+
+  Widget _reason(AsyncValue<Object?> document) => switch (document) {
+    AsyncValue(:final error?) => ErrorScreen(
+      title: "This Realm cannot be edited right now",
+      details: "$error",
+      behind: const ResourceSample(),
+    ),
+    AsyncValue(hasValue: false) => const Shimmer(
+      label: "this Realm",
+      child: ResourceSample(),
+    ),
+    _ => StandIn(title: missing, behind: const ResourceSample()),
+  };
 }
 
 /// The routed resource's name, icon and accent from its appearance, the

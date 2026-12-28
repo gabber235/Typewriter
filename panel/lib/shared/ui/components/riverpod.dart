@@ -11,32 +11,84 @@ class StateException implements Exception {
 }
 
 extension AsyncValueExtension<T> on AsyncValue<T> {
-  /// Renders data, loading, and error states using the panel's standard widgets.
+  /// Shows this in one place, which carries each state into the next, see
+  /// [StateSwitch].
   ///
   /// [loading] has the shape of what [builder] makes of the data, see
-  /// [Shimmer]. An [error] builder replaces how a failure shows. With
+  /// [Shimmer]. [empty] makes what stands there instead, or null when there is
+  /// something to show. An [error] builder replaces how a failure shows. With
   /// [shrink] that failure takes no more room than its words need.
   Widget call({
     required String name,
     required Widget Function(T value) builder,
     required Widget loading,
+    Widget? Function(T value)? empty,
     bool shrink = false,
     bool skipLoadingOnReload = true,
     Widget Function(String title, String details)? error,
   }) {
-    return when(
+    final (:content, :cover) = _shown(
+      name: name,
+      builder: builder,
+      loading: loading,
+      empty: empty,
       skipLoadingOnReload: skipLoadingOnReload,
-      data: (value) => HookBuilder(builder: (context) => builder(value)),
-      loading: () => loading,
-      error: (e, stackTrace) {
-        final title = "${name.formatted} did not load";
-        final details = e.toString();
-        if (error != null) return error(title, details);
-        if (shrink) return Admonition.danger(child: Text(title));
-        return ErrorScreen(title: title, details: details);
+      error: switch (error) {
+        final error? => error,
+        null when shrink => (title, _) => Admonition.danger(child: Text(title)),
+        null => (title, details) => ErrorScreen(title: title, details: details),
       },
     );
+    return StateSwitch(content: content, cover: cover);
   }
+
+  /// Shows this between slivers. [builder] makes a sliver.
+  ///
+  /// [sample] is the real thing filled with made up content. Its shapes stand
+  /// there while it loads and behind a failure. See [call] for the rest.
+  Widget sliver({
+    required String name,
+    required Widget Function(T value) builder,
+    required Widget sample,
+    Widget? Function(T value)? empty,
+  }) {
+    final (:content, :cover) = _shown(
+      name: name,
+      builder: builder,
+      loading: Shimmer(
+        label: name.formatted.toLowerCase(),
+        fades: true,
+        child: sample,
+      ),
+      empty: empty,
+      error: (title, details) =>
+          ErrorScreen(title: title, details: details, behind: sample),
+    );
+    return SliverStateSwitch(content: content, cover: cover);
+  }
+
+  ({Widget? content, Widget? cover}) _shown({
+    required String name,
+    required Widget Function(T value) builder,
+    required Widget loading,
+    required Widget? Function(T value)? empty,
+    required Widget Function(String title, String details) error,
+    bool skipLoadingOnReload = true,
+  }) => when(
+    skipLoadingOnReload: skipLoadingOnReload,
+    data: (value) => switch (empty?.call(value)) {
+      final empty? => (content: null, cover: empty),
+      null => (
+        content: HookBuilder(builder: (context) => builder(value)),
+        cover: null,
+      ),
+    },
+    loading: () => (content: null, cover: loading),
+    error: (e, _) => (
+      content: null,
+      cover: error("${name.formatted} did not load", e.toString()),
+    ),
+  );
 
   /// Compares two states, using [matcher] when both states contain data.
   ///
