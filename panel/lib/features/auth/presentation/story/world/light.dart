@@ -1,104 +1,132 @@
 part of "../story.dart";
 
-/// The light in the mine: a lantern on the floor, what shines out of the gate,
-/// the emerald in its door, and a little that is everywhere.
-class MineLight {
-  const MineLight({
-    this.lantern = 1,
-    this.gate = 0,
-    this.open = 0,
-    this.emerald = 0,
-    this.air = 1,
-    this.fill = 1,
-    this.onFigures = false,
+/// An opening in the wall at zero, which only lets the light behind it through.
+class Doorway {
+  const Doorway({required this.half});
+
+  /// Half of how wide it is.
+  final double half;
+}
+
+/// A light at one place. It gets weaker with every block away from it, as the
+/// light of a block does.
+class Lamp {
+  const Lamp({
+    required this.at,
+    required this.color,
+    required this.reach,
+    this.behind,
   });
 
-  static const lanternAt = Spot(x: -3.1, y: 0.42, z: 3.5);
-  static const gateAt = Spot(x: 0.0, y: 2.1, z: -3.2);
-  static const emeraldAt = Spot(x: 0.0, y: 2.1, z: 0.7);
+  final Spot at;
+  final Color color;
 
-  static const lanternLamp = Lamp(
-    at: Spot(x: -3.1, y: 0.9, z: 3.5),
-    color: StoryColors.lantern,
-    reach: 3.7,
-  );
-  static const gateLamp = Lamp(at: gateAt, color: StoryColors.gate, reach: 5.2);
-  static const emeraldLamp = Lamp(
-    at: emeraldAt,
-    color: StoryColors.emerald,
-    reach: 2.3,
-  );
+  /// How many blocks away nothing of it is left.
+  final double reach;
 
-  /// Half of how wide the way through the gate is, and where it ends.
-  static const gateHalf = 2.0;
+  /// The opening it shines through.
+  final Doorway? behind;
 
-  final double lantern;
-  final double gate;
+  /// How much of it gets to a side there that looks along the normal.
+  double falls(double x, double y, double z, double nx, double ny, double nz) {
+    final dx = at.x - x;
+    final dy = at.y - y;
+    final dz = at.z - z;
+    final far = sqrt(dx * dx + dy * dy + dz * dz);
+    final level = 1 - far / reach;
+    if (level <= 0) return 0;
+    final facing = (dx * nx + dy * ny + dz * nz) / (far + 0.0001);
+    // A side turned away gets less of it, but never nothing.
+    final turned = 0.45 + 0.55 * max(0, (facing + 0.25) / 1.25);
+    return level / (2.6 - 1.6 * level) * turned;
+  }
 
-  /// How high the door is up. No light comes through below that.
-  final double open;
-  final double emerald;
+  /// How much of it comes past the sides of its opening, and how high it goes
+  /// through there. In front of the opening it is everywhere.
+  ({double share, double height}) through(double x, double y, double z) {
+    final behind = this.behind;
+    if (behind == null || z <= 0) return (share: 1, height: -9);
+    final t = z / (z - at.z);
+    final across = x + (at.x - x) * t;
+    return (
+      share: ((behind.half + 0.25 - across.abs()) / 0.7).clamp(0, 1),
+      height: y + (at.y - y) * t,
+    );
+  }
+}
+
+/// How strong every light of a set is at one moment.
+class Light {
+  const Light({
+    required this.lamps,
+    required this.strengths,
+    this.air = 1,
+    this.open = 0,
+    this.fill = 1,
+  });
+
+  final List<Lamp> lamps;
+
+  /// How strong each of the [lamps] is.
+  final List<double> strengths;
+
+  /// The light that is everywhere.
   final double air;
 
-  /// How much stronger the light of the air is on figures. A camera that is
-  /// close to somebody brings some light of its own.
+  /// How high the door of an opening is up. No light comes through below that.
+  final double open;
+
+  /// How much stronger the [air] is on who plays. A camera close to somebody
+  /// brings some light of its own.
   final double fill;
 
-  /// Figures get a whiter light than the rock, so they keep their own colors
-  /// and stand out from it.
-  final bool onFigures;
+  /// The light of the air, a bit colder than that of a flame.
+  static const _red = 0.37;
+  static const _green = 0.385;
+  static const _blue = 0.42;
 
-  MineLight get forFigures => MineLight(
-    lantern: lantern,
-    gate: gate,
+  Light get onPlayers => Light(
+    lamps: lamps,
+    strengths: strengths,
+    air: air * fill * 1.25,
     open: open,
-    emerald: emerald,
-    air: air * fill,
-    onFigures: true,
   );
 
   /// The same light, of which only a [share] gets somewhere.
-  MineLight dimmed(double share) => MineLight(
-    lantern: lantern * share,
-    gate: gate * share,
-    open: open,
-    emerald: emerald * share,
+  Light dimmed(double share) => Light(
+    lamps: lamps,
+    strengths: [for (final strength in strengths) strength * share],
     air: air * share,
+    open: open,
     fill: fill,
   );
 
-  /// The light everywhere, which has no place and is stronger from the front.
-  static double airOn(double nx, double ny, double nz) =>
-      0.23 + 0.08 * max(0, ny) + 0.15 * max(0, nz * 0.8 + nx * 0.45);
+  /// How light each side of a block is: the top the most, then the sides along
+  /// the wall, then those out of it, and below it is the darkest. This is what
+  /// lets a block read as a block.
+  static double sideOn(double nx, double ny, double nz) =>
+      nx * nx * 0.62 + nz * nz * 0.82 + ny * ny * (ny > 0 ? 1 : 0.5);
 
-  /// How much of the light behind the gate gets past its sides, and how high
-  /// it goes through the gate. Behind the wall it is everywhere.
-  static ({double share, double height}) through(double x, double y, double z) {
-    if (z <= 0) return (share: 1, height: -9);
-    final t = z / (z - gateAt.z);
-    final across = x + (gateAt.x - x) * t;
-    return (
-      share: ((gateHalf + 0.25 - across.abs()) / 0.7).clamp(0, 1),
-      height: y + (gateAt.y - y) * t,
-    );
-  }
-
-  /// How much of it an open door lets through at that [height].
+  /// How much an open door lets through at that [height].
   double under(double height) => ((open - height + 0.3) / 0.8).clamp(0, 1);
 
-  double red(double air, double lantern, double gate, double emerald) =>
-      this.air * air * (onFigures ? 1.75 : 0.9) +
-      this.lantern * lantern * 1.55 +
-      this.gate * gate * (onFigures ? 0.62 : 0.14) +
-      this.emerald * emerald * 0.2;
-  double green(double air, double lantern, double gate, double emerald) =>
-      this.air * air * (onFigures ? 1.6 : 0.72) +
-      this.lantern * lantern * 0.94 +
-      this.gate * gate * (onFigures ? 1.02 : 1.15) +
-      this.emerald * emerald * 1.1;
-  double blue(double air, double lantern, double gate, double emerald) =>
-      this.air * air * (onFigures ? 1.95 : 1.36) +
-      this.lantern * lantern * 0.42 +
-      this.gate * gate * 1.02 +
-      this.emerald * emerald * 0.55;
+  /// The color of the light where [got] of each lamp comes, and [air] of the
+  /// rest.
+  void mix(double air, double Function(int lamp) got, Float64List to) {
+    var red = this.air * air * _red;
+    var green = this.air * air * _green;
+    var blue = this.air * air * _blue;
+    for (var i = 0; i < lamps.length; i++) {
+      final much = got(i) * strengths[i];
+      if (much <= 0) continue;
+      final color = lamps[i].color;
+      red += much * color.r;
+      green += much * color.g;
+      blue += much * color.b;
+    }
+    to
+      ..[0] = red
+      ..[1] = green
+      ..[2] = blue;
+  }
 }

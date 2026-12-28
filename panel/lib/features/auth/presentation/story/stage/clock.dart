@@ -1,0 +1,108 @@
+part of "../story.dart";
+
+/// The stories there are, in the order Widgetbook shows them.
+const storyTales = <Tale>[LittlestGatekeeper()];
+
+/// The one clock of the stage. The world, the words and the editor all ask it
+/// which story it is and how far it is.
+///
+/// It begins with any of its [tales], and after each goes on with another one.
+class StoryClock extends ChangeNotifier {
+  StoryClock({
+    this.tales = storyTales,
+    Tale? tale,
+    this._at = 0,
+    this._chosen = 0,
+    Random? random,
+  }) : _random = random ?? Random() {
+    _tale = tale ?? tales[_random.nextInt(tales.length)];
+  }
+
+  final List<Tale> tales;
+  final Random _random;
+  late Tale _tale;
+  Tale? _before;
+  double _at;
+  double _life = 0;
+  int _chosen;
+  bool _rests = false;
+
+  /// Lets the story wait for an answer, while somebody points at one.
+  bool lingers = false;
+
+  /// Changes only when something else shows in the words or the editor.
+  late final moment = ValueNotifier(_momentNow());
+
+  /// The story that is told now.
+  Tale get tale => _tale;
+
+  /// The one that went before, whose curtain opens over this one.
+  Tale? get before => _before;
+
+  /// How many seconds into the story it is.
+  double get at => _at;
+
+  /// The time that never stops, for what goes on all the time.
+  double get life => _life;
+
+  /// The answer that is given, or that it gives by itself.
+  int get chosen => _chosen;
+
+  Take get take => Take(at: _at, life: _life, chosen: _chosen);
+
+  void advance(Duration time) {
+    final seconds = time.inMicroseconds / Duration.microsecondsPerSecond;
+    _life += seconds;
+    if (!(lingers && moment.value.asks)) _at += seconds;
+    if (_at >= _tale.ends) {
+      _at -= _tale.ends;
+      _next();
+    }
+    _show();
+  }
+
+  void _next() {
+    _before = _tale;
+    final others = [
+      for (final tale in tales)
+        if (tale != _tale) tale,
+    ];
+    if (others.isNotEmpty) _tale = others[_random.nextInt(others.length)];
+    final answers = _tale.question?.answers.length ?? 1;
+    // Somebody who sees a story again without answering sees its other end.
+    _chosen = (_chosen + 1) % answers;
+  }
+
+  /// Answers for the player, as long as the story asks.
+  void choose(int answer) {
+    if (!moment.value.asks) return;
+    _chosen = answer;
+    if (!_rests) _at = _tale.question!.until;
+    lingers = false;
+    _show();
+  }
+
+  /// Stands still at the moment that tells the most: how it ended. An answer
+  /// goes to its own ending.
+  void rest() {
+    _rests = true;
+    _at = _tale.rests;
+    _show();
+  }
+
+  StoryMoment _momentNow() => StoryMoment.of(_tale, _at, chosen: _chosen);
+
+  void _show() {
+    final now = _momentNow();
+    moment.value = _rests && _tale.question != null
+        ? now.copyWith(asks: true)
+        : now;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    moment.dispose();
+    super.dispose();
+  }
+}

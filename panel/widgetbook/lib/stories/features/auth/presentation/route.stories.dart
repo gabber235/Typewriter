@@ -13,25 +13,8 @@ enum _Comes {
   final String label;
 }
 
-enum _Tells {
-  beginning("The beginning", null),
-  boo("Boo", StoryMoments.boo),
-  answers("The answers", StoryMoments.answers),
-  escape("The escape", StoryMoments.escape),
-  quest("Quest done", StoryMoments.quest),
-  gate("The gate", StoryMoments.gate),
-  chicken("The chicken", StoryMoments.chicken),
-  title("The title", StoryMoments.title),
-  charge("The charge", StoryMoments.charge);
-
-  const _Tells(this.label, this.moment);
-
-  final String label;
-  final StoryMoments? moment;
-}
-
-/// The page everyone who is signed out lands on. The story in it tells what
-/// Typewriter does; press an answer in the game to choose it yourself. Press
+/// The page everyone who is signed out lands on. Stories in it tell what
+/// Typewriter does, one after the other; press an answer in the game to choose it yourself. Press
 /// Sign in to see it wait for the browser, and fail when the knob says so.
 @widgetbook.UseCase(
   name: "Sign in page",
@@ -45,23 +28,35 @@ Widget authPageUseCase(BuildContext context) {
     initialOption: _Comes.arriving,
     labelBuilder: (comes) => comes.label,
   );
-  final tells = context.knobs.object.dropdown(
+  final tale = context.knobs.object.dropdown(
+    label: "The story",
+    options: storyTales,
+    initialOption: storyTales.first,
+    labelBuilder: (tale) => tale.name,
+  );
+  final moment = context.knobs.object.dropdown(
     label: "The story is at",
-    options: _Tells.values,
-    initialOption: _Tells.beginning,
-    labelBuilder: (tells) => tells.label,
+    options: tale.moments.keys.toList(),
+    initialOption: tale.moments.keys.first,
+    labelBuilder: (moment) => moment,
   );
-  final answer = context.knobs.object.segmented(
-    label: "The player answers",
-    options: storyAnswers,
-    initialOption: storyAnswers.first,
-    labelBuilder: (answer) => answer,
-  );
+  final answers = tale.question?.answers ?? const <String>[];
+  final answer = answers.isEmpty
+      ? null
+      : context.knobs.object.segmented(
+          label: "The player answers",
+          options: answers,
+          initialOption: answers.first,
+          labelBuilder: (answer) => answer,
+        );
   final fails = context.knobs.boolean(label: "Signing in fails");
   return Story([
     _SignsIn(signedOut: comes == _Comes.signedOut, fails: fails),
-    if (tells.moment case final moment?)
-      _StoryIsAt(moment, answer: storyAnswers.indexOf(answer)),
+    _StoryIsAt(
+      tale,
+      moment: moment,
+      answer: answer == null ? 0 : answers.indexOf(answer),
+    ),
   ], at: const PanelLocation.route(AuthRoute()));
 }
 
@@ -99,11 +94,13 @@ final class _JustLeft extends SignedOutHere {
   bool build() => true;
 }
 
-/// The story goes on from one of its moments, so nobody has to wait for it.
+/// A story goes on from one of its moments, so nobody has to wait for it. After
+/// it come the others, as on the real page.
 final class _StoryIsAt extends Trait {
-  const _StoryIsAt(this.moment, {required this.answer});
+  const _StoryIsAt(this.tale, {required this.moment, required this.answer});
 
-  final StoryMoments moment;
+  final Tale tale;
+  final String moment;
 
   /// Which of the answers was given, once there is one.
   final int answer;
@@ -112,12 +109,17 @@ final class _StoryIsAt extends Trait {
   Slot get slot => const Slot("story of the sign in page");
 
   @override
-  String get description => "the story is at the ${moment.name}";
+  String get description => "$tale is at: $moment";
 
   @override
   void applyTo(WorldBuilder world) => world.overrides.add(
     storyClockProvider.overrideWith((ref) {
-      final clock = StoryClock(at: moment.at, chosen: answer);
+      final clock = StoryClock(
+        tale: tale,
+        // Another story can have been chosen since.
+        at: tale.moments[moment] ?? 0,
+        chosen: answer,
+      );
       ref.onDispose(clock.dispose);
       return clock;
     }),

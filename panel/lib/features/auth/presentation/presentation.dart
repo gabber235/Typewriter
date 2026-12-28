@@ -5,17 +5,19 @@
 library;
 
 export "route.dart";
-// The world of the story has everyday names, such as Box and Player, which stay
+// The world of the stories has everyday names, such as Box and Line, which stay
 // inside of it.
 export "story/story.dart"
     show
-        Beats,
-        StoryCard,
+        CardBuilder,
+        From,
+        Line,
+        Question,
         StoryClock,
         StoryMoment,
-        StoryMoments,
         StoryStage,
-        storyAnswers,
-        storyAt,
+        Tale,
+        Task,
         storyClockProvider,
-        storyPixelsProvider;
+        storyPixelsProvider,
+        storyTales;

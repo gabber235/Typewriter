@@ -2,16 +2,18 @@ import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
+final tale = storyTales.first;
+
 void main() {
   const place = Rect.fromLTWH(20, 20, 760, 560);
 
   Future<PanelDriver> show(
     WidgetTester tester, {
-    StoryMoments at = StoryMoments.opening,
+    String at = "The beginning",
     bool shown = true,
   }) async {
     final panel = await tester.pumpPanel(
-      const [livelyCharacter],
+      const [livelyCharacter, _TellsTheGatekeeper()],
       at: PanelLocation.component(
         TickerMode(
           enabled: shown,
@@ -35,7 +37,7 @@ void main() {
     });
     panel.container
         .read(storyClockProvider)
-        .advance(Duration(microseconds: (at.at * 1e6).round()));
+        .advance(Duration(microseconds: (tale.moments[at]! * 1e6).round()));
     return panel;
   }
 
@@ -47,10 +49,10 @@ void main() {
   }
 
   Finder answering(int answer) =>
-      find.widgetWithText(Pressable, storyAnswers[answer]);
+      find.widgetWithText(Pressable, tale.question!.answers[answer]);
 
   testWidgets("an answer of the person is what happens", (tester) async {
-    final panel = await show(tester, at: StoryMoments.answers);
+    final panel = await show(tester, at: "The answers");
     await run(tester, const Duration(seconds: 1));
     await tester.tap(answering(1));
     await run(tester, const Duration(seconds: 1));
@@ -59,7 +61,7 @@ void main() {
   });
 
   testWidgets("it waits for somebody who points at an answer", (tester) async {
-    final panel = await show(tester, at: StoryMoments.answers);
+    final panel = await show(tester, at: "The answers");
     await run(tester, const Duration(seconds: 1));
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
@@ -85,12 +87,32 @@ void main() {
     final panel = await show(tester);
     await panel.settle();
     final clock = panel.container.read(storyClockProvider);
-    expect(clock.at, StoryMoments.title.at);
+    expect(clock.at, tale.rests);
     for (final index in [0, 1]) {
       await tester.tap(answering(index));
       await panel.settle();
-      expect((clock.at, clock.chosen), (StoryMoments.title.at, index));
+      expect((clock.at, clock.chosen), (tale.rests, index));
     }
     expect(tester.binding.transientCallbackCount, 0);
   });
+}
+
+/// The first story from its beginning, instead of any of them.
+final class _TellsTheGatekeeper extends Trait {
+  const _TellsTheGatekeeper();
+
+  @override
+  Slot get slot => const Slot("story of the sign in page");
+
+  @override
+  String get description => "the story of the gatekeeper";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    storyClockProvider.overrideWith((ref) {
+      final clock = StoryClock(tale: tale);
+      ref.onDispose(clock.dispose);
+      return clock;
+    }),
+  );
 }

@@ -34,31 +34,14 @@ Spot mixed(Spot from, Spot to, double t) => Spot(
   z: from.z + (to.z - from.z) * t,
 );
 
-/// A light in the world. It gets weaker with every step away from it.
-class Lamp {
-  const Lamp({required this.at, required this.color, required this.reach});
-
-  final Spot at;
-  final Color color;
-
-  /// How far away it is half as strong.
-  final double reach;
-
-  double falls(double x, double y, double z, double nx, double ny, double nz) {
-    final dx = at.x - x;
-    final dy = at.y - y;
-    final dz = at.z - z;
-    final far = dx * dx + dy * dy + dz * dz;
-    final facing = (dx * nx + dy * ny + dz * nz) / sqrt(far + 0.0001);
-    // Light also goes a bit around a corner, as it does in air with dust.
-    final around = (facing + 0.32) / 1.32;
-    return around <= 0 ? 0 : around / (1 + far / (reach * reach));
-  }
-}
-
 /// Turns the world into triangles as seen through a [Shot].
 class Lens {
-  Lens(this.shot, {required Size size, required this.middle}) {
+  Lens(
+    this.shot, {
+    required Size size,
+    required this.middle,
+    this.picture = Rect.largest,
+  }) {
     var fx = shot.look.x - shot.eye.x;
     var fy = shot.look.y - shot.eye.y;
     var fz = shot.look.z - shot.eye.z;
@@ -89,6 +72,9 @@ class Lens {
   static const near = 0.12;
 
   final Shot shot;
+
+  /// All of what is drawn. Nothing outside of it is seen.
+  final Rect picture;
 
   /// Where on the picture it looks.
   final Offset middle;
@@ -123,11 +109,27 @@ class Lens {
   double sizeAt(Spot spot) => zoom / max(near, away(spot.x, spot.y, spot.z));
 
   bool sees(Spot spot) => away(spot.x, spot.y, spot.z) > near;
+
+  /// Whether something [round] around that point can be on the [picture].
+  bool shows(double x, double y, double z, double round) {
+    final far = away(x, y, z) + round;
+    if (far <= near) return false;
+    final across = right(x, y, z) * zoom;
+    final above = up(x, y, z) * zoom;
+    final room = round * zoom;
+    return across + room > (picture.left - middle.dx) * far &&
+        across - room < (picture.right - middle.dx) * far &&
+        above + room > (middle.dy - picture.bottom) * far &&
+        above - room < (middle.dy - picture.top) * far;
+  }
 }
 
 /// Collects triangles with pixels and light, and draws them at once.
 class Triangles {
   static const _most = 60000;
+
+  /// How often a side is halved at most.
+  static const _splits = 10;
 
   var _places = Float32List(2 * 8192);
   var _pixels = Float32List(2 * 8192);
@@ -181,7 +183,7 @@ class Triangles {
   }
 
   /// Adds the side between the four corners that were set.
-  void side(Lens lens, {int splits = 3}) => _side(lens, _quad, splits);
+  void side(Lens lens, {int splits = _splits}) => _side(lens, _quad, splits);
 
   void _side(Lens lens, Float64List quad, int splits) {
     if (_points > _most) return;
@@ -194,7 +196,7 @@ class Triangles {
     if (furthest <= Lens.near) return;
     // The pixels of a side that goes away from the camera would bend, so such
     // a side goes in smaller ones.
-    if (splits > 0 && furthest > max(nearest, Lens.near) * 1.4) {
+    if (splits > 0 && _bend(quad, nearest, furthest) * lens.zoom > 2) {
       _split(lens, quad, splits - 1);
       return;
     }
@@ -220,36 +222,41 @@ class Triangles {
     _corners[_ends++] = first + (3 + skip) % 4;
   }
 
-  void _split(Lens lens, Float64List quad, int splits) {
-    final grid = Float64List(9 * _parts);
-    for (var part = 0; part < _parts; part++) {
-      final a = quad[part];
-      final b = quad[_parts + part];
-      final c = quad[2 * _parts + part];
-      final d = quad[3 * _parts + part];
-      grid[part] = a;
-      grid[_parts + part] = (a + b) / 2;
-      grid[2 * _parts + part] = b;
-      grid[3 * _parts + part] = (a + d) / 2;
-      grid[4 * _parts + part] = (a + b + c + d) / 4;
-      grid[5 * _parts + part] = (b + c) / 2;
-      grid[6 * _parts + part] = d;
-      grid[7 * _parts + part] = (d + c) / 2;
-      grid[8 * _parts + part] = c;
+  /// How far off the middle of a side would be, for each step away from it.
+  static double _bend(Float64List quad, double nearest, double furthest) {
+    double along(int from, int to) {
+      final dx = quad[to * _parts] - quad[from * _parts];
+      final dy = quad[to * _parts + 1] - quad[from * _parts + 1];
+      return sqrt(dx * dx + dy * dy);
     }
-    for (final start in const [0, 1, 3, 4]) {
-      final piece = Float64List(4 * _parts);
-      for (final (to, from) in [
-        start,
-        start + 1,
-        start + 4,
-        start + 3,
-      ].indexed) {
+
+    final near = max(nearest, Lens.near);
+    final long = max(along(0, 2), along(1, 3)) + (furthest - near) * 0.5;
+    return long / near * (furthest - near) / (2 * (furthest + near));
+  }
+
+  // The halves that are still to be drawn, one for each split that is left.
+  final _halves = [for (var i = 0; i < _splits; i++) Float64List(4 * _parts)];
+
+  /// Halves a side across the way in which it goes away the most.
+  void _split(Lens lens, Float64List quad, int splits) {
+    double goes(int a, int b, int c, int d) =>
+        (quad[a * _parts + 2] - quad[b * _parts + 2]).abs() +
+        (quad[c * _parts + 2] - quad[d * _parts + 2]).abs();
+    // The corners go around, so each half keeps one edge and moves the other.
+    final across = goes(0, 1, 3, 2) > goes(0, 3, 1, 2);
+    final pairs = across ? const [(0, 1), (3, 2)] : const [(0, 3), (1, 2)];
+    final half = _halves[splits];
+    for (final first in const [true, false]) {
+      half.setAll(0, quad);
+      for (final (from, to) in pairs) {
+        final moves = (first ? to : from) * _parts;
         for (var part = 0; part < _parts; part++) {
-          piece[to * _parts + part] = grid[from * _parts + part];
+          half[moves + part] =
+              (quad[from * _parts + part] + quad[to * _parts + part]) / 2;
         }
       }
-      _side(lens, piece, splits);
+      _side(lens, half, splits);
     }
   }
 

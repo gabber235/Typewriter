@@ -1,33 +1,10 @@
-part of "story.dart";
+part of "../story.dart";
 
-/// When everything in the story happens, in seconds. The world, the words and
-/// the editor all read it here, so they always tell the same at one moment.
-abstract final class Beats {
-  static const strike = 0.62;
-  static const shadow = 0.95;
-  static const recoil = 1.3;
-  static const pipComes = 2.1;
-  static const boo = 3.7;
-  static const whisper = 5.0;
-  static const asks = 6.7;
-  static const chosen = 11.7;
-  static const scare = 12.7;
-  static const escape = 12.95;
-  static const ticks = 15.3;
-  static const glows = 18.2;
-  static const opens = 18.9;
-  static const cutscene = 20.5;
-
-  /// The gate opens a little first, and all the way in the cutscene.
-  static const rises = 21.3;
-  static const chicken = 23.4;
-  static const flaps = 24.5;
-  static const mounts = 25.25;
-  static const title = 27.0;
-  static const charge = 29.7;
-  static const feathers = 31.1;
-  static const ends = 32.0;
-}
+const _soft = Curves.easeInOutCubic;
+const _out = Curves.easeOutCubic;
+const _in = Curves.easeInCubic;
+const _over = Curves.easeOutBack;
+const _even = Curves.linear;
 
 /// How far a move that lasts [from] one moment [to] another is at [at].
 double during(
@@ -64,4 +41,20 @@ double shake(double at, double since, {double speed = 34, double lasts = 0.5}) {
   if (time < 0 || time > lasts) return 0;
   final left = 1 - time / lasts;
   return sin(time * speed) * left * left;
+}
+
+double _mix(double from, double to, double t) => from + (to - from) * t;
+
+/// One moment of a story.
+class Take {
+  const Take({required this.at, required this.life, required this.chosen});
+
+  /// How many seconds into the story it is.
+  final double at;
+
+  /// The time that never stops, for what goes on all the time.
+  final double life;
+
+  /// Which answer was given, or will be if nobody gives one.
+  final int chosen;
 }

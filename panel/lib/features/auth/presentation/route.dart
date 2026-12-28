@@ -93,12 +93,7 @@ class AuthPage extends HookConsumerWidget {
                 StoryStage(
                   doing: doing.value,
                   words: AxisDirection.left,
-                  world: Rect.fromLTRB(
-                    edge + left * 0.82,
-                    0,
-                    page.right,
-                    page.bottom,
-                  ),
+                  world: Rect.fromLTRB(edge + left, 0, page.right, page.bottom),
                   place: Rect.fromLTRB(
                     edge + left + edge / 2,
                     page.height * 0.05,

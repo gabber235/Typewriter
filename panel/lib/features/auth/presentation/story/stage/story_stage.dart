@@ -1,4 +1,4 @@
-part of "story.dart";
+part of "../story.dart";
 
 /// The typewriter builds a small story in the editor next to it, and it happens
 /// in a Minecraft world behind them. It shows what Typewriter does, over and
@@ -76,7 +76,7 @@ class StoryStage extends HookConsumerWidget {
           ExcludeSemantics(
             child: _WorldWords(clock: clock, stage: plan.stage),
           ),
-          _Answers(clock: clock, stage: plan.stage, resting: still),
+          _Answers(clock: clock, stage: plan.stage),
         ],
         if (plan.card case final card? when ready)
           Positioned.fromRect(

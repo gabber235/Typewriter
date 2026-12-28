@@ -6,7 +6,7 @@ class Pixels {
 
   static Future<Pixels> painted() async {
     final sheet = _PixelSheet();
-    _paintRock(sheet);
+    _paintBlocks(sheet);
     _paintThings(sheet);
     _paintCast(sheet);
     final done = Completer<ui.Image>();
@@ -34,10 +34,13 @@ class Pixels {
 
   Rect operator [](String name) => _places[name]!;
 
+  /// The drawing with that name, if there is one.
+  Rect? maybe(String name) => _places[name];
+
   /// A box that looks the same on every side.
   Skin all(String name) => Skin(this[name]);
 
-  /// A box with a face, and hair or cloth around it.
+  /// A box with a front, and what the sheet has for its other sides.
   Skin of(String name) => Skin(
     this["$name front"],
     back: _places["$name back"],
@@ -46,8 +49,15 @@ class Pixels {
     bottom: _places["$name bottom"],
   );
 
+  /// Draws one of the paintings by itself.
+  void drawOn(Canvas canvas, String name, Rect to) =>
+      canvas.drawImageRect(_image, this[name], to, Paint());
+
   void dispose() => _image.dispose();
 }
+
+/// What a pixel is where nothing is painted.
+const _clear = -1;
 
 /// The sheet while it is painted. It places the paintings in rows.
 class _PixelSheet {
@@ -74,6 +84,7 @@ class _PixelSheet {
     for (var y = 0; y < high; y++) {
       for (var x = 0; x < wide; x++) {
         final value = color(x, y);
+        if (value == _clear) continue;
         final at = ((_y + y) * side + _x + x) * 4;
         bytes[at] = value >> 16 & 0xFF;
         bytes[at + 1] = value >> 8 & 0xFF;
@@ -90,6 +101,18 @@ class _PixelSheet {
     _x += wide;
     _row = max(_row, high);
   }
+
+  /// Paints what is drawn in [rows], with the color of each letter. A dot is
+  /// nothing.
+  void draw(String name, List<String> rows, Map<String, int> colors) => paint(
+    name,
+    rows.first.length,
+    rows.length,
+    (x, y) => switch (rows[y][x]) {
+      "." => _clear,
+      final letter => colors[letter]!,
+    },
+  );
 }
 
 /// The same number between 0 and 1 for the same place, and no pattern. The
@@ -101,15 +124,15 @@ double _dice(int x, int y, int seed) {
   return ((n ^ (n >> 12)) & 0xFFFF) / 0xFFFF;
 }
 
-/// Spots of [size] pixels that go over into each other and fit at the edges of
-/// a tile of 16.
-double _spots(int x, int y, int size, int seed) {
-  final cells = 16 ~/ size;
-  double at(int cx, int cy) => _dice(cx % cells, cy % cells, seed);
-  final cx = x ~/ size;
-  final cy = y ~/ size;
-  final fx = (x % size + 0.5) / size;
-  final fy = (y % size + 0.5) / size;
+/// Spots of [wide] by [high] pixels that go over into each other and fit at the
+/// edges of a tile of 16.
+double _spots(int x, int y, int wide, int high, int seed) {
+  double at(int cx, int cy) =>
+      _dice(cx % (16 ~/ wide), cy % (16 ~/ high), seed);
+  final cx = x ~/ wide;
+  final cy = y ~/ high;
+  final fx = (x % wide + 0.5) / wide;
+  final fy = (y % high + 0.5) / high;
   final top = at(cx, cy) * (1 - fx) + at(cx + 1, cy) * fx;
   final bottom = at(cx, cy + 1) * (1 - fx) + at(cx + 1, cy + 1) * fx;
   return top * (1 - fy) + bottom * fy;
@@ -124,250 +147,414 @@ int _shade(int color, double by) {
 int _pick(List<int> colors, double at) =>
     colors[(at * colors.length).floor().clamp(0, colors.length - 1)];
 
-void _paintRock(_PixelSheet sheet) {
-  const rock = [0x7F749D, 0x897EA6, 0x9389AF, 0x9D93B7, 0xA89FC1];
-  for (var kind = 0; kind < 4; kind++) {
-    sheet.paint("rock $kind", 16, 16, (x, y) {
-      final large = _spots(x, y, 8, kind * 7 + 1);
-      final small = _spots(x, y, 4, kind * 7 + 2);
-      final crack = _spots(x, y, 4, kind * 7 + 4);
-      if ((crack - 0.5).abs() < 0.02) return 0x6A6188;
-      return _pick(
-        rock,
-        large * 0.55 + small * 0.5 + _dice(x, y, kind) * 0.12 - 0.08,
-      );
-    });
+/// Short strokes along the rows, which is what makes stone read as stone: few
+/// tones close to each other, and here and there a darker or lighter stroke.
+double _strokes(int x, int y, int seed) {
+  final row = y * 5 % 16;
+  final part = (x + row) % 16;
+  return _dice(part ~/ (3 + (_dice(y, 0, seed) * 3).floor()), y, seed + 1);
+}
+
+int _stone(int x, int y) {
+  final stroke = _strokes(x, y, 11);
+  if (stroke < 0.1) return 0x717172;
+  if (stroke > 0.9) return 0x8E8E8F;
+  return _spots(x, y, 8, 2, 13) > 0.5 ? 0x848485 : 0x7C7C7D;
+}
+
+int _deepslate(int x, int y) {
+  final stroke = _strokes(x, y, 21);
+  if (stroke < 0.12) return 0x3C3C41;
+  if (stroke > 0.88) return 0x5C5C62;
+  return _spots(x, y, 8, 2, 23) > 0.5 ? 0x505055 : 0x48484D;
+}
+
+/// Hewn stones in two rows, the lower one half a stone further.
+int Function(int x, int y) _bricks(
+  int Function(int x, int y) stone, {
+  required int seam,
+  required double light,
+}) => (x, y) {
+  final inside = y % 8;
+  final along = (x + (y < 8 ? 0 : 8)) % 16;
+  if (inside == 7 || along == 15) return seam;
+  final color = stone(x, y);
+  if (inside == 0 || along == 0) return _shade(color, light);
+  if (inside == 6 || along == 14) return _shade(color, 0.86);
+  return color;
+};
+
+/// Four boards, each with its own joint and a grain along it.
+int Function(int x, int y) _boards(List<int> tones, int seam, int seed) =>
+    (x, y) {
+      final board = y ~/ 4;
+      if (y % 4 == 3) return seam;
+      final joint = const [6, 14, 2, 10][board];
+      if (x == joint) return seam;
+      final grain = _dice(((x - joint) % 16) ~/ 4, y, seed);
+      if (x == (joint + 1) % 16) return tones.last;
+      return _pick(tones, grain);
+    };
+
+void _paintBlocks(_PixelSheet sheet) {
+  void block(String name, int Function(int x, int y) color) =>
+      sheet.paint(name, 16, 16, color);
+
+  const oak = [0xA3834F, 0xAE8D57, 0xB8965E];
+  const spruce = [0x694D2E, 0x745634, 0x7E5F3A];
+  block("stone", _stone);
+  block("deepslate", _deepslate);
+  block("stone bricks", _bricks(_stone, seam: 0x545455, light: 1.16));
+  block("deepslate bricks", _bricks(_deepslate, seam: 0x2B2B2F, light: 1.3));
+  block("smooth deepslate", (x, y) {
+    final edge = min(min(x, y), min(15 - x, 15 - y));
+    if (edge == 0) return x + y < 16 ? 0x68686D : 0x2D2D31;
+    return _spots(x, y, 4, 4, 31) > 0.5 ? 0x4B4B50 : 0x46464B;
+  });
+  block("gravel", (x, y) {
+    // Pebbles of a few pixels, with a dark side below.
+    final here = _spots(x, y, 2, 2, 43);
+    final below = _spots(x, (y + 1) % 16, 2, 2, 43);
+    if (here > 0.62 && below <= 0.62) return 0x5F5A58;
+    if (here > 0.62) {
+      return _dice(x ~/ 2, y ~/ 2, 44) > 0.5 ? 0x9A9593 : 0x8C827E;
+    }
+    return here < 0.3 ? 0x6E6866 : 0x7F7977;
+  });
+  block("dirt", (x, y) {
+    final spot = _dice(x, y, 51);
+    if (spot > 0.97) return 0x8A7A6B;
+    if (spot < 0.05) return 0x654730;
+    return _pick(const [
+      0x76533A,
+      0x845E42,
+      0x91694A,
+    ], _spots(x, y, 2, 2, 52) * 1.3 - 0.15);
+  });
+  block("oak planks", _boards(oak, 0x7A6038, 61));
+  block("spruce planks", _boards(spruce, 0x4C371F, 62));
+  int bark(int x, int y) {
+    final line = _dice(x, y ~/ 5 + x % 3, 71);
+    if (line < 0.3) return 0x33230F;
+    return line > 0.75 ? 0x59401F : 0x442F17;
   }
-  const ground = [0x9A8998, 0xA4929F, 0xAD9BA5, 0xB6A4AC];
-  for (var kind = 0; kind < 3; kind++) {
-    sheet.paint("ground $kind", 16, 16, (x, y) {
-      final stones = _spots(x, y, 4, kind * 5 + 40);
-      final edge = _spots(x, y + 1, 4, kind * 5 + 40);
-      if (stones > 0.56 && edge <= 0.56) return 0x8A7A8C;
-      if (stones > 0.56) return 0xBFAEB4;
-      return _pick(
-        ground,
-        _spots(x, y, 8, kind + 60) * 0.6 + _dice(x, y, kind + 9) * 0.4,
-      );
-    });
+
+  block("spruce log", bark);
+  block("spruce log top", (x, y) {
+    final edge = min(min(x, y), min(15 - x, 15 - y));
+    if (edge == 0) return bark(x, y);
+    return edge.isEven ? 0x6B4F2F : 0x7E5F3A;
+  });
+  block("barrel", (x, y) {
+    if (y == 2 || y == 3 || y == 12 || y == 13) {
+      return x % 4 == 1 && (y == 2 || y == 12) ? 0x9A9A9C : 0x68686B;
+    }
+    if (x % 4 == 3) return 0x4C371F;
+    return _pick(spruce, _dice(x, y ~/ 4, 73));
+  });
+  block("barrel top", (x, y) {
+    final edge = min(min(x, y), min(15 - x, 15 - y));
+    if (edge == 0) return 0x4C371F;
+    if (edge == 1) return 0x7E5F3A;
+    if (edge == 2) return 0x3A2916;
+    return y % 4 == 3 ? 0x4C371F : _pick(spruce, _dice(x ~/ 4, y, 74));
+  });
+  // Rough gems in the stone, each with a light and a dark side.
+  const gems = [(3, 3), (10, 2), (6, 7), (12, 9), (3, 12), (9, 13)];
+  block("emerald ore", (x, y) {
+    for (final (gx, gy) in gems) {
+      final dx = x - gx;
+      final dy = y - gy;
+      if (dx.abs() + dy.abs() > 1 + (gx % 2)) continue;
+      if (dx + dy < 0) return 0x9DFABB;
+      return dx + dy == 0 ? 0x2FCF6B : 0x127A3B;
+    }
+    return _stone(x, y);
+  });
+  int emerald(int x, int y) {
+    final edge = min(min(x, y), min(15 - x, 15 - y));
+    if (edge == 0) return x + y < 16 ? 0x7BF2A2 : 0x149447;
+    if (edge == 3) return x + y < 16 ? 0x1FAE57 : 0x9DFABB;
+    if (edge > 3) return x + y == 12 || x + y == 13 ? 0xD5FFE2 : 0x41E57F;
+    return 0x2FCF6B;
   }
-  // Large hewn stones, two to a block, with a light upper edge.
-  for (var kind = 0; kind < 2; kind++) {
-    sheet.paint("brick $kind", 16, 16, (x, y) {
-      final row = y ~/ 8;
-      final shifted = (x + (row == 1 ? 8 : 0) + kind * 8) % 16;
-      final inside = y % 8;
-      if (inside == 7 || shifted == 15) return 0x57506F;
-      if (inside == 0 || shifted == 0) return 0xD9D2E4;
-      if (inside == 6) return 0x8F86A6;
-      final moss = _spots(x, y, 4, kind + 80);
-      if (moss > 0.74) return 0x74A99A;
-      return _pick(const [
-        0xA79EBB,
-        0xB5ACC7,
-        0xC1B9D0,
-      ], _dice(x ~/ 2, y ~/ 2, kind + 70));
-    });
-  }
-  const planks = [0x9A6B4A, 0xAE7B54, 0xBE8A5F];
+
+  block("emerald block", emerald);
   sheet
-    ..paint("planks", 16, 16, (x, y) {
-      if (y % 4 == 3) return 0x6B4636;
-      if ((x + y ~/ 4 * 5) % 16 == 0) return 0x7A5140;
-      return _pick(
-        planks,
-        _dice(x ~/ 4, y ~/ 4, 90) * 0.7 + _dice(x, y, 91) * 0.35,
-      );
-    })
-    ..paint("log", 16, 16, (x, y) {
-      final line = _dice(x, y ~/ 5, 95);
-      if (x == 0 || x == 15) return 0x6B4636;
-      return line > 0.8 ? 0x7A5140 : _pick(planks, _dice(x, y ~/ 7, 96));
-    })
-    ..paint("log end", 16, 16, (x, y) {
-      final ring = max((x - 7.5).abs(), (y - 7.5).abs()).floor();
-      if (ring == 7) return 0x6B4636;
-      return ring.isEven ? 0xD0A070 : 0xB98658;
-    })
-    ..paint("crate", 16, 16, (x, y) {
-      final edge = min(min(x, y), min(15 - x, 15 - y));
-      if (edge < 2) return edge == 0 ? 0x8A5C40 : 0xC99566;
-      if ((x - y).abs() < 2) return 0xC08C5E;
-      if (edge == 2) return 0x5E3D32;
-      return x % 4 == 1 ? 0x7A5140 : 0x9A6B4A;
-    })
-    ..paint("dirt", 16, 16, (x, y) {
-      final spot = _dice(x, y, 101);
-      if (spot > 0.93) return 0xD9A97C;
-      if (spot < 0.08) return 0x6E4636;
-      return _pick(const [
-        0x8C5E45,
-        0x9E6D4E,
-        0xB07C58,
-      ], _spots(x, y, 4, 100) * 0.7 + spot * 0.35);
+    ..paint("emerald blocks", 32, 32, (x, y) => emerald(x % 16, y % 16))
+    // The gate: four by four blocks, with a frame around the emerald.
+    ..paint("door", 64, 64, (x, y) {
+      final edge = min(min(x, y), min(63 - x, 63 - y));
+      if (edge < 2) return edge == 0 ? 0x242428 : 0x6E6E74;
+      final inner = max((x - 31.5).abs(), (y - 31.5).abs());
+      if (inner < 20) return inner > 18 ? 0x75757B : 0x2B2B2F;
+      final block = min(min(x % 16, y % 16), 15 - max(x % 16, y % 16));
+      if (block == 0) return x % 16 + y % 16 < 16 ? 0x606066 : 0x2B2B2F;
+      // A chiseled square in every block.
+      if (block == 4) return x % 16 + y % 16 < 16 ? 0x303035 : 0x68686E;
+      return _deepslate(x % 16, y % 16);
     });
+  // The tracks lie flat, with what is under them between the sleepers.
+  int metal(int from) => from == 0 ? 0xB4B2AE : 0x77746F;
+  int sleeper(int x, int y) => _pick(spruce, _dice(x ~/ 3, y, 75));
+  block("rail", (x, y) {
+    if (x == 2 || x == 3) return metal(x - 2);
+    if (x == 12 || x == 13) return metal(x - 12);
+    return x > 0 && x < 15 && y % 4 < 2 ? sleeper(x, y) : _clear;
+  });
+  block("rail across", (x, y) {
+    if (y == 2 || y == 3) return metal(y - 2);
+    if (y == 12 || y == 13) return metal(y - 12);
+    return y > 0 && y < 15 && x % 4 < 2 ? sleeper(y, x) : _clear;
+  });
+  // A bend from above to the right.
+  block("rail bend", (x, y) {
+    final far = sqrt(pow(15.5 - x, 2) + pow(y + 0.5, 2)).round();
+    if (far == 13 || far == 12) return metal(13 - far);
+    if (far == 3 || far == 2) return metal(3 - far);
+    final turn = atan2(y + 0.5, 15.5 - x) / (pi / 2);
+    return far > 1 && far < 15 && (turn * 4 + 0.25) % 1 < 0.48
+        ? sleeper(x, y)
+        : _clear;
+  });
 }
 
 void _paintThings(_PixelSheet sheet) {
   sheet
     ..paint("white", 4, 4, (_, _) => 0xFFFFFF)
-    ..paint("dark", 4, 4, (_, _) => 0x1D1830)
-    ..paint("door", 64, 64, (x, y) {
-      // Carved stone, with lines that all run to the emerald.
-      final dx = x - 31.5;
-      final dy = y - 29.5;
-      final edge = min(min(x, y), min(63 - x, 63 - y));
-      if (edge < 5) {
-        if (edge == 0 || edge == 4) return 0x4A4465;
-        return edge == 1 ? 0xD3CBE0 : 0xA9A1BE;
-      }
-      if (edge < 7) return 0x5C5578;
-      final ring = max(dx.abs(), dy.abs()) + min(dx.abs(), dy.abs()) * 0.42;
-      if (ring > 15 && ring < 19) return ring < 16.4 ? 0xDDD5E8 : 0xAFA6C4;
-      if (ring >= 19 && ring < 20.4) return 0x4A4465;
-      if (ring <= 15) return 0x5C5578;
-      final ray = (atan2(dy, dx) / pi * 8 + 16) % 2;
-      if ((ray - 1).abs() < 0.12) return 0x4A4465;
-      if (ray > 1.12 && ray < 1.3) return 0xCFC7DD;
-      final chip = _spots(x % 16, y % 16, 4, 110 + x ~/ 16 + y ~/ 16 * 4);
-      return _pick(const [0x857C9F, 0x9188AA, 0x9D94B5, 0xA9A1BE], chip);
-    })
-    ..paint("door side", 8, 8, (x, y) => y > 5 ? 0x4A4465 : 0x857C9F)
-    ..paint("emerald", 16, 16, (x, y) {
-      final edge = min(min(x, y), min(15 - x, 15 - y));
-      if (x + y < 11 && x + y > 7 && edge > 1) return 0xE9FFF1;
-      if (edge < 3) {
-        return y < 3 || x < 3 ? 0x8CF5B4 : 0x12A05A;
-      }
-      return x + y < 15 ? 0x3FE58C : 0x22C873;
-    })
-    ..paint("emerald side", 4, 4, (x, y) => y < 2 ? 0x2FD27D : 0x12A05A)
-    ..paint("iron", 16, 16, (x, y) {
-      if (y < 2) return 0xD8DCEB;
-      if (y == 2 || y == 13) return 0x4E5270;
-      if (x % 5 == 2 && (y == 4 || y == 11)) return 0xDDE1F0;
-      return _pick(const [
-        0x767B9B,
-        0x8388A8,
-        0x9095B4,
-      ], _dice(x ~/ 3, y ~/ 3, 120));
-    })
-    ..paint("iron in", 8, 8, (x, y) => y < 2 ? 0x5A5E7D : 0x3B3D58)
-    ..paint("steel", 4, 8, (x, y) => (x + y).isEven ? 0xC9D6F2 : 0xDFE8FA)
-    ..paint("rail", 8, 4, (x, y) => y == 0 ? 0xF2F4FF : 0xA4A9C6)
-    ..paint("glass", 8, 8, (x, y) {
-      final edge = min(min(x, y), min(7 - x, 7 - y));
-      if (edge == 0) return 0xFFB648;
-      return edge == 1 ? 0xFFD67A : 0xFFF6D6;
+    ..paint("cart", 20, 16, (x, y) {
+      if (y == 0) return 0xA9A9AC;
+      if (y == 9 || x == 0 || x == 19) return 0x4B4B4F;
+      if (y == 1 || x == 1) return 0x8B8B8F;
+      if (y == 8 || x == 18) return 0x606064;
+      return _dice(x ~/ 3, y ~/ 2, 81) > 0.5 ? 0x747478 : 0x6D6D71;
     })
     ..paint(
-      "gold",
-      8,
-      8,
-      (x, y) => y < 2 ? 0xFFFBE2 : (y > 6 ? 0xFFC95A : 0xFFE9A8),
+      "cart top",
+      20,
+      20,
+      (x, y) => _dice(x, y, 82) > 0.8 ? 0x55555A : 0x5E5E63,
     )
-    ..paint("gold side", 4, 4, (x, y) => 0xA8602A)
-    ..paint("feather", 8, 16, (x, y) => (x + y) % 6 == 0 ? 0xEDF1FA : 0xFFFFFF)
-    ..paint("quill", 2, 4, (x, y) => 0xD3DBEC);
+    ..draw(
+      "lantern",
+      const [
+        "oddddo",
+        "dllyyd",
+        "dlwwyd",
+        "dywwyd",
+        "dyyyod",
+        "dooood",
+        "dddddd",
+      ],
+      const {
+        "d": 0x3D4350,
+        "o": 0xD9772B,
+        "y": 0xF7B345,
+        "l": 0xFFD97A,
+        "w": 0xFFF6CF,
+      },
+    )
+    ..paint("lantern top", 6, 6, (x, y) {
+      final edge = min(min(x, y), min(5 - x, 5 - y));
+      return edge == 0 ? 0x4D5463 : 0x3D4350;
+    })
+    ..paint("lamp", 4, 4, (x, y) => x + y < 2 ? 0xFFFFFF : 0xFFF0B0)
+    // A pickaxe as an item is: one flat drawing, a pixel thick.
+    ..draw(
+      "pickaxe",
+      const [
+        "................",
+        ".....aaaaa......",
+        "....abbbbcaa....",
+        ".....aaaabbca...",
+        "........ahcbba..",
+        "........hkhabba.",
+        ".......hkw.abba.",
+        "......hkw...aba.",
+        ".....hkw....aba.",
+        "....hkw.....aba.",
+        "...hkw.......a..",
+        "..hkw...........",
+        ".hkw............",
+        ".kw.............",
+        "................",
+        "................",
+      ],
+      const {
+        "a": 0x55585E,
+        "b": 0xD3D6DA,
+        "c": 0xF4F6F8,
+        "h": 0x9A7443,
+        "k": 0x7A5831,
+        "w": 0x4C3519,
+      },
+    )
+    ..draw(
+      "heart",
+      const [".rr.rr.", "rwrrrrd", "rrrrrrd", ".rrrrd.", "..rrd..", "...d..."],
+      const {"r": 0xE8322E, "w": 0xFFB3AC, "d": 0x9C1A1C},
+    )
+    ..draw(
+      "feather",
+      const [
+        ".....ww.",
+        "....wwwg",
+        "...wwwwg",
+        "..wwwwg.",
+        "..wwgwg.",
+        ".wwgwg..",
+        ".wgwwg..",
+        ".gwwg...",
+        "gwgg....",
+        "g.......",
+      ],
+      const {"w": 0xF7F7F7, "g": 0xD6D6D9},
+    );
 }
 
-/// Cloth or skin of one color, a bit lighter above and with worn pixels.
-int Function(int x, int y) _cloth(int color, int high, int seed, {int? hem}) =>
-    (x, y) {
-      if (hem != null && y == high - 1) return hem;
-      final worn = (_dice(x, y, seed) - 0.5) * 0.09;
-      return _shade(color, 1.05 - 0.16 * y / high + worn);
-    };
+/// Cloth, skin or hair: one color with a few pixels that are a bit darker or
+/// lighter.
+int Function(int x, int y) _cloth(int color, int seed) => (x, y) {
+  final worn = _dice(x, y, seed);
+  return _shade(color, worn < 0.18 ? 0.92 : (worn > 0.86 ? 1.06 : 1));
+};
 
 void _paintCast(_PixelSheet sheet) {
-  void cloth(String name, int color, {int? hem}) =>
-      sheet.paint(name, 8, 8, _cloth(color, 8, name.length * 13, hem: hem));
+  const skin = 0xD9A07A;
+  const hair = 0x5B3724;
+  final skinned = _cloth(skin, 91);
+  final hairy = _cloth(hair, 92);
 
-  // The player: a miner with a yellow helmet and large boots.
-  const skin = 0xF2BE94;
-  const hair = 0x6A3F32;
-  int hairy(int x, int y) => _shade(hair, 0.92 + _dice(x, y ~/ 2, 7) * 0.26);
-  final face = _cloth(skin, 9, 3);
-  sheet
-    ..paint("player front", 10, 9, (x, y) {
-      if (y < 3 || (y == 3 && (x < 2 || x > 6))) return hairy(x, y);
-      if (y < 6 && (x == 0 || x == 9)) return hairy(x, y);
-      if (y == 6 && (x == 1 || x == 8)) return 0xF29A7C;
-      return face(x, y);
-    })
-    ..paint("player side", 9, 9, (x, y) {
-      if (y < 4 || (x < 5 && y < 8)) return hairy(x, y);
-      return face(x, y);
-    })
-    ..paint("player back", 10, 9, hairy)
-    ..paint("player top", 10, 9, hairy)
-    ..paint("player bottom", 4, 4, face);
-  cloth("skin", skin);
-  cloth("shirt", 0xEE5F45);
-  cloth("trousers", 0x47508F);
-  cloth("boots", 0x8A5636, hem: 0x3B2430);
-  cloth("helmet", 0xFFC93C);
-  cloth("helmet rim", 0xE9A21F);
-  sheet.paint("shirt front", 8, 9, (x, y) {
-    // Braces over the shirt.
-    if (x == 1 || x == 6) return y == 5 ? 0xFFD56B : 0x47508F;
-    if (y > 6) return 0x47508F;
-    return _cloth(0xEE5F45, 9, 12)(x, y);
-  });
+  /// A head of eight pixels: what is hair or skin on each of its sides.
+  void head(
+    String name,
+    int Function(int x, int y) skin,
+    int Function(int x, int y) hair, {
+    required bool Function(int x, int y) front,
+    required bool Function(int x, int y) side,
+    bool bald = false,
+  }) => sheet
+    ..paint("$name front", 8, 8, (x, y) => (front(x, y) ? hair : skin)(x, y))
+    ..paint("$name side", 8, 8, (x, y) => (side(x, y) ? hair : skin)(x + 8, y))
+    ..paint("$name back", 8, 8, bald ? skin : hair)
+    ..paint("$name top", 8, 8, bald ? skin : hair)
+    ..paint("$name bottom", 8, 8, skin);
 
-  // Both zombies share their skin.
-  const green = 0x86BF6F;
-  final undead = _cloth(green, 9, 21);
-  int patchy(int x, int y) =>
-      _spots(x, y, 4, 33) > 0.68 ? _shade(green, 0.84) : undead(x, y);
-  for (final part in ["front", "side", "back", "top", "bottom"]) {
-    sheet.paint("pip $part", 10, 9, (x, y) {
-      if (part == "front" && y == 6 && (x == 1 || x == 8)) return 0x9DAE62;
-      return patchy(x + part.length, y);
-    });
-  }
-  const locks = 0x4B3357;
-  int curl(int x, int y) => _shade(locks, 0.9 + _dice(x ~/ 2, y, 41) * 0.4);
+  /// An arm or a leg of four by twelve pixels, in colors from its top down.
+  void limb(String name, List<(int, int Function(int x, int y))> parts) =>
+      sheet.paint(name, 4, 12, (x, y) {
+        for (final (until, color) in parts) {
+          if (y < until) return color(x, y);
+        }
+        return parts.last.$2(x, y);
+      });
+
+  // The player: a miner in an orange shirt with braces, and a yellow helmet.
+  head(
+    "player",
+    skinned,
+    hairy,
+    front: (x, y) => y < 2 || (y == 2 && (x < 2 || x > 5)),
+    // The side goes from the back to the front.
+    side: (x, y) => y < 3 || (x < 4 && y < 6) || (x == 4 && y < 5),
+  );
+  final shirt = _cloth(0xD9622B, 93);
+  final denim = _cloth(0x3F4E7E, 94);
+  final boot = _cloth(0x4A3324, 95);
   sheet
-    ..paint("mum front", 10, 10, (x, y) {
-      if (y < 2 || (y < 4 && (x < 3 || x > 7)) || x == 0 || x == 9) {
-        return curl(x, y);
-      }
-      if (y == 7 && (x == 1 || x == 8)) return 0xC79A7E;
-      return patchy(x, y);
+    ..paint("miner front", 8, 12, (x, y) {
+      if (y > 9) return y == 10 ? 0x3A2718 : denim(x, y);
+      if (x == 1 || x == 6) return y == 6 ? 0xE8C04A : denim(x, y);
+      if (y == 0 && (x == 3 || x == 4)) return skinned(x, y);
+      return shirt(x, y);
+    })
+    ..paint("miner back", 8, 12, (x, y) {
+      if (y > 9) return y == 10 ? 0x3A2718 : denim(x, y);
+      return x == 2 || x == 5 ? denim(x, y) : shirt(x, y);
     })
     ..paint(
-      "mum side",
-      9,
-      10,
-      (x, y) => x > 6 && y > 3 ? patchy(x, y) : curl(x, y),
+      "miner side",
+      4,
+      12,
+      (x, y) => y > 9 ? (y == 10 ? 0x3A2718 : denim(x, y)) : shirt(x, y),
     )
-    ..paint("mum back", 10, 10, curl)
-    ..paint("mum top", 10, 9, curl)
-    ..paint("mum bottom", 4, 4, patchy)
-    ..paint("green", 8, 8, patchy)
-    ..paint("stripes", 8, 8, (x, y) => (y ~/ 2).isEven ? 0xF7EFDF : 0xE0785F)
-    ..paint("apron", 8, 12, (x, y) {
-      if (y == 0) return 0xFFFDF6;
-      if (x == 0 || x == 7 || y == 11) return 0xDCCBE0;
-      if ((y == 7 || y == 8) && x > 1 && x < 6) {
-        return y == 7 ? 0xC3AECB : 0xE8DDEA;
-      }
-      return 0xF6EEF4;
-    });
-  cloth("dress", 0xC2598F, hem: 0x8E3C6D);
-  cloth("shorts", 0x4A63A8);
-  cloth("bag", 0xFFC640);
-  cloth("bag pocket", 0xEE8B3A);
-
-  // The chicken.
+    ..paint("miner top", 8, 4, shirt);
+  limb("miner arm", [(6, shirt), (7, _cloth(0xB24A1D, 96)), (12, skinned)]);
+  limb("miner leg", [(8, denim), (12, boot)]);
+  final yellow = _cloth(0xE9B52C, 97);
   sheet
-    ..paint("chicken", 10, 10, (x, y) {
-      final down = _dice(x ~/ 2, y, 51);
-      return down > 0.8 ? 0xDDE3F1 : (y > 7 ? 0xE6EAF5 : 0xFBFCFF);
+    ..paint("helmet", 10, 10, (x, y) => y == 4 ? 0xB98516 : yellow(x, y))
+    ..paint(
+      "helmet top",
+      10,
+      10,
+      (x, y) => x == 4 || x == 5 ? 0xF6CF5B : yellow(x, y),
+    );
+
+  // Both zombies share their skin.
+  const green = 0x6FA65B;
+  final undead = _cloth(green, 98);
+  int patchy(int x, int y) =>
+      _spots(x, y, 4, 4, 99) > 0.64 ? _shade(green, 0.88) : undead(x, y);
+  head(
+    "pip",
+    undead,
+    undead,
+    front: (_, _) => false,
+    side: (_, _) => false,
+    bald: true,
+  );
+  final locks = _cloth(0x4A3355, 100);
+  head(
+    "mum",
+    undead,
+    locks,
+    front: (x, y) => y < 2 || (y < 6 && (x == 0 || x == 7)),
+    side: (x, y) => y < 2 || x < 5 || (x == 5 && y < 5),
+  );
+  int stripes(int x, int y) =>
+      y % 4 < 2 ? _cloth(0xE4DCCB, 101)(x, y) : _cloth(0xC24B3C, 102)(x, y);
+  final shorts = _cloth(0x3D5A96, 103);
+  final bag = _cloth(0xE0A02F, 104);
+  sheet
+    ..paint("stripes", 4, 6, stripes)
+    ..paint("green", 8, 12, patchy)
+    ..paint("pip arm", 2, 6, (x, y) => (y < 2 ? stripes : patchy)(x, y))
+    ..paint("pip leg", 2, 6, (x, y) => (y < 3 ? shorts : patchy)(x, y))
+    ..paint("bag", 4, 4, (x, y) => y == 1 ? 0x9C6A18 : bag(x, y))
+    ..paint("tuft", 2, 2, _cloth(0xB4571F, 105));
+  final dress = _cloth(0xA84C7C, 106);
+  final apron = _cloth(0xD9D2C6, 107);
+  sheet
+    ..paint("mum body front", 8, 12, (x, y) {
+      // Pearls, and an apron with a pocket.
+      if (y == 0 && x.isOdd) return 0xF4F0E4;
+      if (y < 4 || x == 0 || x == 7) return dress(x, y);
+      if (y == 4) return 0xB9B0A2;
+      return y == 8 && x > 1 && x < 6 ? 0xB9B0A2 : apron(x, y);
     })
-    ..paint("wing", 8, 6, (x, y) => (x + y) % 4 == 3 ? 0xC9D2E8 : 0xEFF2FA);
-  cloth("beak", 0xFFAE34);
-  cloth("wattle", 0xE8463F);
-  cloth("claw", 0xF28C28);
+    ..paint("mum body back", 8, 12, (x, y) => y == 5 ? 0xD9D2C6 : dress(x, y))
+    ..paint("mum body side", 4, 12, (x, y) => y == 5 ? 0xD9D2C6 : dress(x, y))
+    ..paint("mum body top", 8, 4, dress)
+    ..paint("bun", 4, 4, locks);
+  limb("mum arm", [(5, dress), (12, patchy)]);
+  limb("mum leg", [(6, dress), (12, patchy)]);
+
+  // The chicken, which is as ordinary as it can be.
+  final down = _cloth(0xF2F2F2, 108);
+  sheet
+    ..paint("chicken", 8, 8, down)
+    ..paint("wing", 6, 6, (x, y) => y == 3 ? 0xCFCFD4 : down(x, y))
+    ..paint("beak", 4, 2, (x, y) => y == 0 ? 0xE9A93A : 0xC98622)
+    ..paint("wattle", 2, 2, _cloth(0xC42B22, 109))
+    ..paint("claw", 3, 5, _cloth(0xD99A2F, 110))
+    // What faces are made of: a single pixel of each.
+    ..paint("eye white", 4, 4, (_, _) => 0xF2F2F2)
+    ..paint("eye dark", 4, 4, (_, _) => 0x241C1A)
+    ..paint("eye blue", 4, 4, (_, _) => 0x3A5BA8)
+    ..paint("eye pale", 4, 4, (_, _) => 0xF1F3DC)
+    ..paint("brow", 4, 4, (_, _) => 0x3E2517)
+    ..paint("brow green", 4, 4, (_, _) => 0x2C4A26)
+    ..paint("mouth", 4, 4, (_, _) => 0x5A2A22)
+    ..paint("mouth green", 4, 4, (_, _) => 0x233A1F);
 }

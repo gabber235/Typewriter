@@ -104,7 +104,9 @@ class Spot {
 /// The sides of a box, seen by who it faces: its front is towards z.
 enum Side { front, back, left, right, top, bottom }
 
-/// What the sides of a box look like: a place in the picture with all pixels.
+/// What the sides of a box look like: a place in the picture with all pixels. A
+/// side shows as many of them as it is large, from their top left on, so every
+/// pixel in the world has the same size.
 class Skin {
   const Skin(
     this.front, {
@@ -130,6 +132,10 @@ class Skin {
     Side.top => _top ?? front,
     Side.bottom => _bottom ?? _top ?? front,
   };
+
+  /// Whether a side shows its pixels the other way around. What is painted for
+  /// the left goes from the back to the front, and so it does on the right.
+  bool mirrors(Side side) => side == Side.right && _right == null;
 }
 
 /// One box, in sixteenths of a block around the joint that carries it.
@@ -144,6 +150,7 @@ class Box {
     this.skin, {
     this.shines = 0,
     this.stuck = const [],
+    this.item = false,
   });
 
   /// The middle of its bottom.
@@ -158,11 +165,12 @@ class Box {
   /// How much it gives light instead of getting it, up to one.
   double shines;
 
-  /// How far it leans to the side, around its own middle.
-  double tilt = 0;
-
-  /// Thin things on its sides, such as eyes, that are always drawn over it.
+  /// Flat pixels on its sides, such as eyes, that are always drawn over it.
   final List<Box> stuck;
+
+  /// Whether it is a drawing a pixel thick, with holes where nothing is
+  /// painted, as somebody holds an item.
+  final bool item;
 
   bool shown = true;
 }

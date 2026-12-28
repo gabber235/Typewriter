@@ -1,4 +1,4 @@
-part of "story.dart";
+part of "../story.dart";
 
 /// Everything the story draws its world with. It is painted once.
 @riverpod
@@ -40,10 +40,12 @@ class StoryWorld extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final picture = useMemoized(() => WorldPicture(pixels), [pixels]);
+    final easel = useMemoized(() => Easel(pixels), [pixels]);
+    final scenes = useMemoized(() => <Tale, Scene>{}, [pixels]);
+    final page = Surface.colorOf(context);
     return CustomPaint(
       foregroundPainter: _MeltPainter(
-        page: Surface.colorOf(context),
+        page: page,
         stage: stage,
         world: world,
         words: words,
@@ -52,10 +54,12 @@ class StoryWorld extends HookWidget {
         child: CustomPaint(
           size: Size.infinite,
           painter: _WorldPainter(
-            picture: picture,
+            easel: easel,
+            sceneOf: (tale) => scenes[tale] ??= tale.scene(pixels),
             clock: clock,
             stage: stage,
             world: world,
+            page: page,
             sharpness: MediaQuery.devicePixelRatioOf(context),
           ),
         ),
@@ -66,17 +70,21 @@ class StoryWorld extends HookWidget {
 
 class _WorldPainter extends CustomPainter {
   _WorldPainter({
-    required this.picture,
+    required this.easel,
+    required this.sceneOf,
     required this.clock,
     required this.stage,
     required this.world,
+    required this.page,
     required this.sharpness,
   }) : super(repaint: clock);
 
-  final WorldPicture picture;
+  final Easel easel;
+  final Scene Function(Tale tale) sceneOf;
   final StoryClock clock;
   final Rect stage;
   final Rect world;
+  final Color page;
   final double sharpness;
 
   @override
@@ -84,7 +92,8 @@ class _WorldPainter extends CustomPainter {
     if (world.isEmpty) return;
     canvas
       ..save()
-      ..translate(world.left, world.top);
+      ..translate(world.left, world.top)
+      ..clipRect(Offset.zero & world.size);
     if (sharpness >= 1.5) {
       _draw(canvas);
     } else {
@@ -108,27 +117,40 @@ class _WorldPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _draw(Canvas canvas) => picture.draw(
-    canvas,
-    world.size,
-    stage: stage.shift(-world.topLeft),
-    bars: Director.barsAt(clock.at),
-    t: clock.at,
-    life: clock.life,
-    chosen: clock.chosen,
-  );
+  void _draw(Canvas canvas) {
+    final tale = clock.tale;
+    easel.draw(
+      canvas,
+      world.size,
+      stage: stage.shift(-world.topLeft),
+      scene: sceneOf(tale),
+      take: clock.take,
+      page: page,
+    );
+    void curtain(Curtain curtain, double time) {
+      if (time < -curtain.closes || time > curtain.opens) return;
+      curtain.draw(easel, canvas, world.size, time, page: page);
+    }
+
+    curtain(tale.curtain, clock.at - tale.ends);
+    if (clock.before case final before?) curtain(before.curtain, clock.at);
+  }
 
   @override
   bool shouldRepaint(_WorldPainter old) =>
-      old.picture != picture ||
+      old.easel != easel ||
       old.clock != clock ||
       old.stage != stage ||
       old.world != world ||
+      old.page != page ||
       old.sharpness != sharpness;
 }
 
-/// Lets the world go over into the page where the words are, so it has no edge.
-/// On its other sides it goes on past the window.
+/// Lets the world end where the words of the page are: block by block, as a
+/// world that is not loaded any further. Its other sides go on past the window.
+///
+/// A block is there or it is not. Going over into a light page by and by would
+/// leave a grey haze behind the words.
 class _MeltPainter extends CustomPainter {
   const _MeltPainter({
     required this.page,
@@ -142,40 +164,56 @@ class _MeltPainter extends CustomPainter {
   final Rect world;
   final AxisDirection words;
 
-  static const _steps = 10;
-
   @override
   void paint(Canvas canvas, Size size) {
     if (world.isEmpty) return;
     final beside = words == AxisDirection.left;
-    final over = beside
-        ? Rect.fromLTRB(
-            world.left,
-            world.top,
-            stage.left + stage.width * 0.12,
-            world.bottom,
-          )
-        : Rect.fromLTRB(
-            world.left,
-            world.bottom - world.height * 0.24,
-            world.right,
-            world.bottom,
-          );
-    canvas.drawRect(
-      // A little further, for what is drawn past the end of the world.
-      over.inflate(1),
-      Paint()
-        ..shader = LinearGradient(
-          begin: beside ? Alignment.centerLeft : Alignment.bottomCenter,
-          end: beside ? Alignment.centerRight : Alignment.topCenter,
-          colors: [
-            for (var i = 0; i <= _steps; i++)
-              page.withValues(
-                alpha: 1 - Curves.easeInOut.transform(i / _steps),
+    final block = (stage.shortestSide * 0.05).clamp(12.0, 34.0).roundToDouble();
+    // How deep the ragged edge is, and how far the page goes on before it. It
+    // stays clear of the words, which are right next to the stage.
+    final deep = beside ? 3 : 4;
+    final edge = beside
+        ? max(world.left, stage.left - block * 0.4)
+        : world.bottom - world.height * 0.2;
+    final gone = Path()
+      ..addRect(
+        beside
+            ? Rect.fromLTRB(world.left - 1, world.top, edge, world.bottom)
+            : Rect.fromLTRB(
+                world.left,
+                edge + deep * block,
+                world.right,
+                world.bottom + 1,
               ),
-          ],
-          stops: [for (var i = 0; i <= _steps; i++) i / _steps],
-        ).createShader(over),
+      );
+    final along = ((beside ? world.height : world.width) / block).ceil();
+    for (var step = 0; step < deep; step++) {
+      final share = Curves.easeInOut.transform((step + 0.5) / deep);
+      for (var place = 0; place < along; place++) {
+        final dice = _dice(step, place, 5) * 0.7 + _dice(0, place, 6) * 0.3;
+        if ((beside ? dice : 1 - dice) < share == beside) continue;
+        gone.addRect(
+          beside
+              ? Rect.fromLTWH(
+                  edge + step * block,
+                  world.top + place * block,
+                  block,
+                  block,
+                )
+              : Rect.fromLTWH(
+                  world.left + place * block,
+                  edge + step * block,
+                  block,
+                  block,
+                ),
+        );
+      }
+    }
+    canvas.drawPath(
+      gone,
+      Paint()
+        ..color = page
+        ..isAntiAlias = false,
     );
   }
 

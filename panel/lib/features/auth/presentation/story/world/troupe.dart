@@ -27,14 +27,8 @@ class _Solid {
 
   static void _cornersOf(Box box, Place place, Float64List to) {
     for (var i = 0; i < 8; i++) {
-      var dx = (i & 1 == 0 ? -0.5 : 0.5) * box.wide;
-      var dy = (i & 2 == 0 ? 0.0 : 1.0) * box.high;
-      if (box.tilt != 0) {
-        final middle = dy - box.high / 2;
-        final turned = dx * cos(box.tilt) - middle * sin(box.tilt);
-        dy = dx * sin(box.tilt) + middle * cos(box.tilt) + box.high / 2;
-        dx = turned;
-      }
+      final dx = (i & 1 == 0 ? -0.5 : 0.5) * box.wide;
+      final dy = (i & 2 == 0 ? 0.0 : 1.0) * box.high;
       final spot = place(
         (box.x + dx) / 16,
         (box.y + dy) / 16,
@@ -68,8 +62,8 @@ class Troupe {
   void add(Joint figure, [Place place = Place.origin]) =>
       figure.visit(place, (box, place) => _solids.add(_Solid(box, place)));
 
-  void draw(Lens lens, MineLight world, Triangles to) {
-    final light = world.forFigures;
+  void draw(Lens lens, Light world, Triangles to) {
+    final light = world.onPlayers;
     final eye = lens.shot.eye;
     final seen = <_Solid>[];
     for (final solid in _solids) {
@@ -194,7 +188,7 @@ class Troupe {
     return null;
   }
 
-  static void _show(_Solid solid, Lens lens, MineLight light, Triangles to) {
+  static void _show(_Solid solid, Lens lens, Light light, Triangles to) {
     _draw(solid.box, solid.corners, lens, light, to);
     final corners = Float64List(24);
     final host = solid.box;
@@ -229,16 +223,50 @@ class Troupe {
         0;
   }
 
+  static final _color = Float64List(3);
+
+  /// Sets the light on a point that looks along the normal.
+  static void _lit(
+    Light light,
+    double x,
+    double y,
+    double z,
+    double nx,
+    double ny,
+    double nz,
+    double shines,
+  ) {
+    final side = Light.sideOn(nx, ny, nz);
+    light.mix(side, (index) {
+      final lamp = light.lamps[index];
+      final (:share, :height) = lamp.through(x, y, z);
+      if (share <= 0) return 0;
+      return side *
+          share *
+          light.under(height) *
+          lamp.falls(x, y, z, nx, ny, nz);
+    }, _color);
+    if (shines <= 0) return;
+    for (var i = 0; i < 3; i++) {
+      final got = min(1.0, _color[i]);
+      _color[i] = got + (1 - got) * shines;
+    }
+  }
+
   static void _draw(
     Box box,
     Float64List at,
     Lens lens,
-    MineLight light,
+    Light light,
     Triangles to,
   ) {
+    if (box.item) {
+      _drawItem(box, at, lens, light, to);
+      return;
+    }
     final eye = lens.shot.eye;
-    for (var side = 0; side < 6; side++) {
-      final corners = _sides[side];
+    for (final side in Side.values) {
+      final corners = _sides[side.index];
       final o = corners[0] * 3;
       final u = corners[1] * 3;
       final v = corners[3] * 3;
@@ -262,26 +290,73 @@ class Troupe {
       nx /= long;
       ny /= long;
       nz /= long;
-      final pixels = box.skin.on(Side.values[side]);
-      final air = MineLight.airOn(nx, ny, nz);
+      final pixels = box.skin.on(side);
+      final (across, down) = switch (side) {
+        Side.front || Side.back => (box.wide, box.high),
+        Side.left || Side.right => (box.deep, box.high),
+        Side.top || Side.bottom => (box.wide, box.deep),
+      };
+      assert(
+        across <= pixels.width && down <= pixels.height,
+        "A side of $across by $down has only ${pixels.size}",
+      );
+      final mirrors = box.skin.mirrors(side);
+      final start = pixels.left + (mirrors ? across - 0.02 : 0.02);
+      final end = pixels.left + (mirrors ? 0.02 : across - 0.02);
       for (var i = 0; i < 4; i++) {
         final c = corners[i] * 3;
         final x = at[c];
         final y = at[c + 1];
         final z = at[c + 2];
-        final lantern = MineLight.lanternLamp.falls(x, y, z, nx, ny, nz);
-        var gate = 0.0;
-        if (light.gate > 0) {
-          final (:share, :height) = MineLight.through(x, y, z);
-          gate =
-              share *
-              light.under(height) *
-              MineLight.gateLamp.falls(x, y, z, nx, ny, nz);
-        }
-        final emerald = light.emerald <= 0
-            ? 0.0
-            : MineLight.emeraldLamp.falls(x, y, z, nx, ny, nz);
-        double lit(double got) => got + (1 - got) * box.shines;
+        _lit(light, x, y, z, nx, ny, nz, box.shines);
+        to.corner(
+          i,
+          lens.right(x, y, z),
+          lens.up(x, y, z),
+          lens.away(x, y, z),
+          i == 0 || i == 3 ? start : end,
+          i < 2 ? pixels.top + 0.02 : pixels.top + down - 0.02,
+          _color[0],
+          _color[1],
+          _color[2],
+        );
+      }
+      to.side(lens);
+    }
+  }
+
+  /// An item is its drawing a few times behind each other, so it has a side.
+  static void _drawItem(
+    Box box,
+    Float64List at,
+    Lens lens,
+    Light light,
+    Triangles to,
+  ) {
+    const slices = 4;
+    final front = _sides[Side.front.index];
+    final pixels = box.skin.front;
+    // From the slice that is the furthest away to the nearest.
+    final nears = _faces(at, Side.front, lens.shot.eye);
+    final o = front[0] * 3;
+    var nx = at[o] - at[o - 12];
+    var ny = at[o + 1] - at[o - 11];
+    var nz = at[o + 2] - at[o - 10];
+    final long = sqrt(nx * nx + ny * ny + nz * nz) * (nears ? 1 : -1);
+    nx /= long;
+    ny /= long;
+    nz /= long;
+    for (var slice = 0; slice < slices; slice++) {
+      final part = slice / (slices - 1);
+      final along = nears ? part : 1 - part;
+      final edge = slice < slices - 1 ? 0.62 : 1.0;
+      for (var i = 0; i < 4; i++) {
+        // The corner behind one is four before it.
+        final c = front[i] * 3;
+        final x = at[c - 12] + (at[c] - at[c - 12]) * along;
+        final y = at[c - 11] + (at[c + 1] - at[c - 11]) * along;
+        final z = at[c - 10] + (at[c + 2] - at[c - 10]) * along;
+        _lit(light, x, y, z, nx, ny, nz, box.shines);
         to.corner(
           i,
           lens.right(x, y, z),
@@ -289,9 +364,9 @@ class Troupe {
           lens.away(x, y, z),
           i == 0 || i == 3 ? pixels.left + 0.02 : pixels.right - 0.02,
           i < 2 ? pixels.top + 0.02 : pixels.bottom - 0.02,
-          lit(light.red(air, lantern, gate, emerald)),
-          lit(light.green(air, lantern, gate, emerald)),
-          lit(light.blue(air, lantern, gate, emerald)),
+          _color[0] * edge,
+          _color[1] * edge,
+          _color[2] * edge,
         );
       }
       to.side(lens);

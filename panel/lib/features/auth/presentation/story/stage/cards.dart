@@ -1,4 +1,4 @@
-part of "story.dart";
+part of "../story.dart";
 
 /// One piece of the editor, large enough to read: the same entries, options,
 /// formula and timeline a person builds with. It changes at the same moment as
@@ -33,16 +33,8 @@ class _EditorCard extends StatelessWidget {
           ),
         ),
         child: KeyedSubtree(
-          key: ValueKey(moment.card),
-          child: switch (moment.card) {
-            StoryCard.rule => _RuleCard(clock),
-            StoryCard.dialogue => _DialogueCard(clock),
-            StoryCard.options => _OptionsCard(clock),
-            StoryCard.action => _ActionCard(clock),
-            StoryCard.quest => _QuestCard(moment),
-            StoryCard.formula => _FormulaCard(clock),
-            StoryCard.scene => _SceneCard(clock),
-          },
+          key: ValueKey((moment.tale, moment.card)),
+          child: moment.tale.cards[moment.card].value(clock),
         ),
       ),
     ),
@@ -288,9 +280,13 @@ class _PointedAt extends StatelessWidget {
 
 /// A rule of Minecraft that changes: a block that does not break.
 class _RuleCard extends StatelessWidget {
-  const _RuleCard(this.clock);
+  const _RuleCard(this.clock, {required this.title, required this.denies});
 
   final StoryClock clock;
+  final String title;
+
+  /// When it is set to deny.
+  final double denies;
 
   @override
   Widget build(BuildContext context) {
@@ -301,14 +297,14 @@ class _RuleCard extends StatelessWidget {
         at: Offset.lerp(
           const Offset(296, 128),
           const Offset(262, 92),
-          during(at, 0.12, Beats.strike - 0.08),
+          during(at, denies - 0.5, denies - 0.08),
         )!,
-        press: bump(at, Beats.strike - 0.1, Beats.strike + 0.12),
+        press: bump(at, denies - 0.1, denies + 0.12),
       ),
       child: _Entry(
         color: colors.contentWarning,
         icon: Icons.shield_outlined,
-        title: "On Block Break",
+        title: title,
         children: [
           const Spacer(),
           SizedBox(
@@ -316,13 +312,13 @@ class _RuleCard extends StatelessWidget {
             child: AnimatedBuilder(
               animation: clock,
               builder: (context, _) {
-                final denies = during(
+                final moved = during(
                   clock.at,
-                  Beats.strike - 0.06,
-                  Beats.strike + 0.12,
+                  denies - 0.06,
+                  denies + 0.12,
                   Curves.easeOutBack,
                 );
-                final denied = denies > 0.5;
+                final denied = moved > 0.5;
                 return DecoratedBox(
                   decoration: BoxDecoration(
                     color: colors.surface.withValues(alpha: 0.72),
@@ -332,7 +328,7 @@ class _RuleCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       Align(
-                        alignment: Alignment(denies * 2 - 1, 0),
+                        alignment: Alignment(moved * 2 - 1, 0),
                         child: FractionallySizedBox(
                           widthFactor: 0.5,
                           heightFactor: 1,
@@ -378,9 +374,23 @@ class _RuleCard extends StatelessWidget {
 
 /// Who speaks, and what is typed for them.
 class _DialogueCard extends StatelessWidget {
-  const _DialogueCard(this.clock);
+  const _DialogueCard(
+    this.clock, {
+    required this.speaker,
+    required this.portrait,
+    required this.text,
+    required this.said,
+  });
 
   final StoryClock clock;
+  final String speaker;
+
+  /// The drawing of their face.
+  final String portrait;
+  final String text;
+
+  /// When it is said in the world.
+  final double said;
 
   @override
   Widget build(BuildContext context) => _Entry(
@@ -388,13 +398,10 @@ class _DialogueCard extends StatelessWidget {
     icon: Icons.chat_bubble_outline_rounded,
     title: "Dialogue",
     children: [
-      const _Field(
+      _Field(
         child: Row(
           spacing: 9,
-          children: [
-            CustomPaint(size: Size(22, 20), painter: _PipFace()),
-            _FieldText("Pip"),
-          ],
+          children: [PixelDrawing(portrait, size: 22), _FieldText(speaker)],
         ),
       ),
       _Field(
@@ -403,10 +410,10 @@ class _DialogueCard extends StatelessWidget {
           builder: (context, _) {
             // The last letter is there when it is said in the world.
             final letters =
-                pipSays.length -
-                ((Beats.boo - clock.at) / 0.12).ceil().clamp(0, pipSays.length);
+                text.length -
+                ((said - clock.at) / 0.12).ceil().clamp(0, text.length);
             return _Typing(
-              pipSays.substring(0, letters),
+              text.substring(0, letters),
               writes: (clock.life * 2).floor().isEven,
             );
           },
@@ -439,36 +446,13 @@ class _Typing extends StatelessWidget {
   );
 }
 
-/// The face of the speaker, in pixels.
-class _PipFace extends CustomPainter {
-  const _PipFace();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pixel = size.width / 11;
-    void block(double x, double y, double wide, double high, Color color) =>
-        canvas.drawRect(
-          Rect.fromLTWH(x * pixel, y * pixel, wide * pixel, high * pixel),
-          Paint()..color = color,
-        );
-    block(0, 1, 11, 9, StoryColors.pip);
-    block(5, 0, 1.4, 1, StoryColors.pipLock);
-    for (final x in const [1.6, 6.4]) {
-      block(x, 3.4, 3, 3, StoryColors.pipEyes);
-      block(x + 1, 4.2, 1.6, 2, StoryColors.pipDark);
-    }
-    block(4.2, 7.8, 2.6, 0.9, StoryColors.pipDark);
-  }
-
-  @override
-  bool shouldRepaint(_PipFace old) => false;
-}
-
 /// Two answers, each with a line to what follows from it.
 class _OptionsCard extends StatelessWidget {
-  const _OptionsCard(this.clock);
+  const _OptionsCard(this.clock, {required this.title, required this.question});
 
   final StoryClock clock;
+  final String title;
+  final Question question;
 
   @override
   Widget build(BuildContext context) {
@@ -480,16 +464,16 @@ class _OptionsCard extends StatelessWidget {
         _Entry(
           color: color,
           icon: Icons.forum_outlined,
-          title: mumSays,
+          title: title,
           children: [
-            for (final (index, answer) in storyAnswers.indexed)
+            for (final (index, answer) in question.answers.indexed)
               AnimatedBuilder(
                 animation: clock,
                 builder: (context, child) {
                   final comes = during(
                     clock.at,
-                    Beats.asks - 0.75 + index * 0.35,
-                    Beats.asks - 0.45 + index * 0.35,
+                    question.from - 0.75 + index * 0.35,
+                    question.from - 0.45 + index * 0.35,
                     Curves.easeOutCubic,
                   );
                   return Opacity(
@@ -571,36 +555,47 @@ class _Connector extends CustomPainter {
 
 /// What follows from the answer, which opens right before it happens.
 class _ActionCard extends StatelessWidget {
-  const _ActionCard(this.clock);
+  const _ActionCard(
+    this.clock, {
+    required this.icon,
+    required this.title,
+    required this.name,
+    required this.value,
+    required this.runs,
+  });
 
   final StoryClock clock;
+  final IconData icon;
+  final String title;
+
+  /// The one thing that is set on it, and what that is at a moment.
+  final String name;
+  final String Function(double at) value;
+
+  /// When it happens in the world.
+  final double runs;
 
   @override
   Widget build(BuildContext context) {
     final color = context.colors.contentAccent;
-    final builds = clock.chosen == 1;
     return Stack(
       clipBehavior: Clip.none,
       fit: StackFit.expand,
       children: [
         _Entry(
           color: color,
-          icon: builds ? Icons.layers_outlined : Icons.directions_run_rounded,
-          title: builds ? "Dirt tower" : "Minecart escape",
+          icon: icon,
+          title: title,
           children: [
             _Field(
               child: Row(
                 children: [
-                  _FieldText(builds ? "Blocks" : "Vehicle", muted: true),
+                  _FieldText(name, muted: true),
                   const Spacer(),
-                  if (builds)
-                    AnimatedBuilder(
-                      animation: clock,
-                      builder: (context, _) =>
-                          _FieldText("${Director.blocksAt(clock.at)} / 3"),
-                    )
-                  else
-                    const _FieldText("Minecart"),
+                  AnimatedBuilder(
+                    animation: clock,
+                    builder: (context, _) => _FieldText(value(clock.at)),
+                  ),
                 ],
               ),
             ),
@@ -612,12 +607,12 @@ class _ActionCard extends StatelessWidget {
                   AnimatedBuilder(
                     animation: clock,
                     builder: (context, _) {
-                      final runs = clock.at >= Beats.scare;
+                      final running = clock.at >= runs;
                       return Row(
                         spacing: 7,
                         children: [
-                          _Dot(on: runs, color: color),
-                          _FieldText(runs ? "Runs" : "On answer"),
+                          _Dot(on: running, color: color),
+                          _FieldText(running ? "Runs" : "On answer"),
                         ],
                       );
                     },
@@ -659,26 +654,34 @@ class _Dot extends StatelessWidget {
 
 /// What is kept about the player, which the task counts.
 class _QuestCard extends StatelessWidget {
-  const _QuestCard(this.moment);
+  const _QuestCard(this.clock, {required this.title, required this.fact});
 
-  final StoryMoment moment;
+  final StoryClock clock;
+  final String title;
+
+  /// The stored value that it counts.
+  final String fact;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: clock.moment,
+    builder: (context, moment, _) => _build(context, done: moment.done ?? true),
+  );
+
+  Widget _build(BuildContext context, {required bool done}) {
     final color = context.colors.contentSuccess;
-    final scared = moment.scared ?? 0;
     return _Entry(
       color: color,
       icon: Icons.flag_outlined,
-      title: "Scare a miner",
+      title: title,
       children: [
         _Field(
           child: Row(
             children: [
-              const _FieldText("scares(Pip)", muted: true),
+              _FieldText(fact, muted: true),
               const Spacer(),
               _Counts(
-                scared: scared,
+                done: done,
                 style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                   color: context.colors.contentPrimary,
                   height: 1.2,
@@ -699,7 +702,7 @@ class _QuestCard extends StatelessWidget {
                   duration: const Duration(milliseconds: 420),
                   curve: Curves.easeOutBack,
                   alignment: Alignment.centerLeft,
-                  widthFactor: scared.toDouble(),
+                  widthFactor: done ? 1 : 0,
                   child: ColoredBox(color: color),
                 ),
               ),
@@ -713,9 +716,27 @@ class _QuestCard extends StatelessWidget {
 
 /// A formula that starts something as soon as it is true.
 class _FormulaCard extends StatelessWidget {
-  const _FormulaCard(this.clock);
+  const _FormulaCard(
+    this.clock, {
+    required this.title,
+    required this.fact,
+    required this.rest,
+    required this.number,
+    required this.holds,
+    required this.then,
+  });
 
   final StoryClock clock;
+  final String title;
+
+  /// The formula: a fact, what is asked of it, and a number.
+  final String fact;
+  final String rest;
+  final String number;
+
+  /// When it becomes true, and what that starts.
+  final double holds;
+  final String then;
 
   @override
   Widget build(BuildContext context) {
@@ -725,12 +746,12 @@ class _FormulaCard extends StatelessWidget {
     return AnimatedBuilder(
       animation: clock,
       builder: (context, _) {
-        final holds = clock.at >= Beats.glows;
-        final color = holds ? colors.contentSuccess : colors.contentWarning;
+        final isTrue = clock.at >= holds;
+        final color = isTrue ? colors.contentSuccess : colors.contentWarning;
         return _Entry(
           color: color,
           icon: Icons.meeting_room_outlined,
-          title: "Open gate",
+          title: title,
           children: [
             Row(
               spacing: context.spacing.space2,
@@ -741,12 +762,12 @@ class _FormulaCard extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: "scares",
+                            text: fact,
                             style: code.copyWith(color: colors.contentInfo),
                           ),
-                          const TextSpan(text: "(Pip) >= "),
+                          TextSpan(text: rest),
                           TextSpan(
-                            text: "1",
+                            text: number,
                             style: code.copyWith(color: colors.contentAccent),
                           ),
                         ],
@@ -776,10 +797,10 @@ class _FormulaCard extends StatelessWidget {
               spacing: 9,
               children: [
                 const SizedBox(width: 1),
-                _Dot(on: holds, color: color),
+                _Dot(on: isTrue, color: color),
                 _FieldText(
-                  holds ? "True, so the gate opens" : "Waits until it is true",
-                  muted: !holds,
+                  isTrue ? then : "Waits until it is true",
+                  muted: !isTrue,
                 ),
               ],
             ),
@@ -792,60 +813,101 @@ class _FormulaCard extends StatelessWidget {
 
 /// The timeline of the cutscene, which plays along with it.
 class _SceneCard extends StatelessWidget {
-  const _SceneCard(this.clock);
+  const _SceneCard(
+    this.clock, {
+    required this.from,
+    required this.until,
+    required this.keys,
+    this.second,
+  });
 
   final StoryClock clock;
 
-  /// Where a teammate puts the title: they bring it, and let go of it when it
-  /// lands in the world.
-  static const _brings = Beats.mounts + 0.5;
+  /// The part of the story it shows.
+  final double from;
+  final double until;
+
+  /// When the camera is somewhere on purpose.
+  final List<double> keys;
+
+  /// What a teammate puts below the camera.
+  final _Track? second;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final texts = Theme.of(context).textTheme;
-    return _PointedAt(
-      clock: clock,
-      pointer: _Pointer(color: colors.contentAccent, name: "Sam"),
-      along: (at) {
-        final brings = during(at, _brings, Beats.title);
-        final goes = during(at, Beats.title + 0.5, Beats.title + 1.3);
-        return (
-          at: Offset.lerp(
-            Offset.lerp(const Offset(284, 44), const Offset(238, 116), brings),
-            const Offset(284, 44),
-            goes,
-          )!,
-          press: brings > 0 && goes == 0 && at < Beats.title ? 1 : 0,
-        );
-      },
-      child: _Sheet(
-        child: AnimatedBuilder(
-          animation: clock,
-          builder: (context, _) => CustomPaint(
-            size: Size.infinite,
-            painter: _TimelinePainter(
-              at: clock.at,
-              brings: during(clock.at, _brings, Beats.title),
-              lane: colors.surface,
-              tick: colors.contentSecondary,
-              camera: colors.contentInfo,
-              title: colors.contentAccent,
-              playhead: colors.contentDanger,
-              name: texts.labelLarge!.copyWith(color: colors.contentSecondary),
-              text: texts.labelLarge!.copyWith(color: colors.contentPrimary),
-            ),
+    final sheet = _Sheet(
+      child: AnimatedBuilder(
+        animation: clock,
+        builder: (context, _) => CustomPaint(
+          size: Size.infinite,
+          painter: _TimelinePainter(
+            at: clock.at,
+            from: from,
+            until: until,
+            keys: keys,
+            second: second,
+            lane: colors.surface,
+            tick: colors.contentSecondary,
+            camera: colors.contentInfo,
+            title: colors.contentAccent,
+            playhead: colors.contentDanger,
+            name: texts.labelLarge!.copyWith(color: colors.contentSecondary),
+            text: texts.labelLarge!.copyWith(color: colors.contentPrimary),
           ),
         ),
       ),
     );
+    final track = second;
+    if (track == null) {
+      return Center(child: SizedBox(height: 92, child: sheet));
+    }
+    return _PointedAt(
+      clock: clock,
+      pointer: _Pointer(color: colors.contentAccent, name: "Sam"),
+      along: (at) {
+        final _Track(:brings, :lands) = track;
+        final brought = during(at, brings, lands);
+        final goes = during(at, lands + 0.5, lands + 1.3);
+        return (
+          at: Offset.lerp(
+            Offset.lerp(const Offset(284, 44), const Offset(238, 116), brought),
+            const Offset(284, 44),
+            goes,
+          )!,
+          press: brought > 0 && goes == 0 && at < lands ? 1 : 0,
+        );
+      },
+      child: sheet,
+    );
   }
+}
+
+/// A track of a cutscene with one thing on it, which a teammate drags there.
+class _Track {
+  const _Track(
+    this.name, {
+    required this.label,
+    required this.brings,
+    required this.lands,
+  });
+
+  final String name;
+  final String label;
+
+  /// When they take it, and when they let go of it: as it begins in the world.
+  final double brings;
+  final double lands;
 }
 
 class _TimelinePainter extends CustomPainter {
   const _TimelinePainter({
     required this.at,
-    required this.brings,
+    required this.from,
+    required this.until,
+    required this.keys,
+    required this.second,
     required this.lane,
     required this.tick,
     required this.camera,
@@ -856,7 +918,10 @@ class _TimelinePainter extends CustomPainter {
   });
 
   final double at;
-  final double brings;
+  final double from;
+  final double until;
+  final List<double> keys;
+  final _Track? second;
   final Color lane;
   final Color tick;
   final Color camera;
@@ -870,21 +935,18 @@ class _TimelinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     double x(double time) =>
-        _names +
-        (time - Beats.cutscene) /
-            (Beats.ends - Beats.cutscene) *
-            (size.width - _names);
+        _names + (time - from) / (until - from) * (size.width - _names);
     final line = Paint()
       ..color = tick.withValues(alpha: 0.5)
       ..strokeWidth = 1.5;
-    for (var i = 0; i <= 11; i++) {
-      final left = x(Beats.cutscene + i);
+    for (var i = 0; i <= until - from; i++) {
+      final left = x(from + i);
       canvas.drawLine(Offset(left, i.isEven ? 3 : 7), Offset(left, 13), line);
     }
     const high = 40.0;
     const gap = 6.0;
     const top = 19.0;
-    for (final (index, label) in const ["Camera", "Title"].indexed) {
+    for (final (index, track) in ["Camera", ?second?.name].indexed) {
       final y = top + index * (high + gap);
       canvas.drawRRect(
         RRect.fromLTRBR(
@@ -896,7 +958,7 @@ class _TimelinePainter extends CustomPainter {
         ),
         Paint()..color = lane.withValues(alpha: 0.72),
       );
-      _write(canvas, label, name, Offset(0, y + high / 2), _names - 8);
+      _write(canvas, track, name, Offset(0, y + high / 2), _names - 8);
     }
     void segment(Rect place, Color color, {double strength = 1}) {
       final shape = RRect.fromRectAndRadius(
@@ -917,16 +979,8 @@ class _TimelinePainter extends CustomPainter {
         );
     }
 
-    segment(
-      Rect.fromLTRB(x(Beats.cutscene + 0.1), top, size.width, top + high),
-      camera,
-    );
-    for (final time in const [
-      Beats.cutscene + 0.95,
-      Beats.chicken - 0.2,
-      Beats.title,
-      Beats.charge,
-    ]) {
+    segment(Rect.fromLTRB(x(from + 0.1), top, size.width, top + high), camera);
+    for (final time in keys) {
       final near = 1 - ((at - time).abs() / 0.25).clamp(0.0, 1.0);
       canvas
         ..save()
@@ -943,21 +997,23 @@ class _TimelinePainter extends CustomPainter {
         )
         ..restore();
     }
-    if (brings > 0) {
+    if (second case _Track(:final label, brings: final taken, :final lands)
+        when at > taken) {
+      final brings = during(at, taken, lands);
       const y = top + high + gap;
-      final place = Rect.fromLTRB(x(Beats.title), y, size.width, y + high);
+      final place = Rect.fromLTRB(x(lands), y, size.width, y + high);
       final comes = 1 - brings;
       final dragged = place.shift(Offset(comes * 60, comes * 26));
       segment(dragged, title, strength: min(1, brings * 3));
       _write(
         canvas,
-        "Gatekeeper",
+        label,
         text.copyWith(color: text.color!.withValues(alpha: min(1, brings * 3))),
         dragged.centerLeft + const Offset(11, 0),
         dragged.width - 14,
       );
     }
-    final now = x(at.clamp(Beats.cutscene, Beats.ends));
+    final now = x(at.clamp(from, until));
     canvas
       ..drawLine(
         Offset(now, 6),
