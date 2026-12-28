@@ -185,11 +185,13 @@ private class DynamicCollector(
     private val beginnings = linkedSetOf<TypeDefinitionId>()
     private val links = mutableListOf<LinkDeclaration>()
 
-    private val refusals = linkedSetOf<LinkField>()
+    private val afterChanges = linkedSetOf<LinkField>()
+    private val inputs = linkedSetOf<LinkField>()
+    private val needs = linkedSetOf<InputDeclaration>()
     val reported = ReportedRegistrations()
     val literals = mutableListOf<LiteralRegistration>()
 
-    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, refusals)
+    val chains: ChainDeclarations get() = ChainDeclarations(relations, beginnings, links, afterChanges, inputs, needs)
 
     override fun <D> each(
         type: DraftType<D>,
@@ -230,8 +232,20 @@ private class DynamicCollector(
         this.links += LinkDeclaration(links.owner, links.ownField(), said)
     }
 
-    override fun refuses(links: FieldPath) {
-        refusals += LinkField(links.owner, links.ownField())
+    override fun afterChanges(links: FieldPath) {
+        afterChanges += LinkField(links.owner, links.ownField())
+    }
+
+    override fun takes(inputs: FieldPath) {
+        this.inputs += LinkField(inputs.owner, inputs.ownField())
+    }
+
+    override fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    ) {
+        needs += InputDeclaration(definition, name, type)
     }
 
     override fun reported(reported: Reported<*, *, *>) {
@@ -282,7 +296,7 @@ private class DynamicCollector(
 
     private fun FieldPath.ownField(): String {
         val field = path.segments.singleOrNull() as? PathSegment.FieldWrapper
-        return requireNotNull(field) { "Links sit in one of the resource's own fields, and $path is none." }.value.name
+        return requireNotNull(field) { "Links and inputs sit in one of the resource's own fields, and $path is none." }.value.name
     }
 
     private inner class OutputCollector(
@@ -293,13 +307,11 @@ private class DynamicCollector(
         override fun field(
             name: String,
             type: TypeUse,
-            optional: Boolean,
-        ) = add(name, type.toTemplate(), optional)
+        ) = add(name, type.toTemplate())
 
         override fun field(
             name: String,
             type: BindParameter<*>,
-            optional: Boolean,
         ) {
             val parameter =
                 this@DynamicCollector
@@ -308,16 +320,15 @@ private class DynamicCollector(
                     .takeIf { type.key.owner == owner }
                     ?.firstNotNullOfOrNull { declaration -> declaration.definition.parameters.firstOrNull { it.name == type.key.name } }
             requireNotNull(parameter) { "$owner has no type parameter ${type.key.name}, which its output $name needs." }
-            add(name, TypeTemplate.ParameterWrapper(parameter.key), optional)
+            add(name, TypeTemplate.ParameterWrapper(parameter.key))
         }
 
         private fun add(
             name: String,
             type: TypeTemplate,
-            optional: Boolean,
         ) {
             require(outputs.none { it.name == name }) { "The output $name is declared twice for one field of $owner." }
-            outputs += OutputDeclaration(name, type, optional)
+            outputs += OutputDeclaration(name, type)
         }
     }
 }

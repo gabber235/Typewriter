@@ -77,10 +77,28 @@ interface Dynamics {
     )
 
     /**
-     * The links in the field [links] are followed only when the entry was refused, so its own changes never read what
-     * those links alone give. Only the artifact that declares the type may say this.
+     * What the links in the field [links] give is there only after the changes of the entry are decided: they are followed
+     * when those were refused, or an engine follows them once the realm made those. So its own changes never read what those
+     * links alone give. Only the artifact that declares the type may say this.
      */
-    fun refuses(links: FieldPath)
+    fun afterChanges(links: FieldPath)
+
+    /**
+     * The field [inputs], a list of [EntryInput], says what every link into a resource of the type that field belongs to
+     * fills in. The formulas of that resource and of the entries after it read each input by name. Only the artifact that
+     * declares the type may say this.
+     */
+    fun takes(inputs: FieldPath)
+
+    /**
+     * Every link into a resource of [definition] and its subtypes also fills in [name], a [type], whatever its creator
+     * asks for. Codegen says this for the player a handler of an entry asks for.
+     */
+    fun takes(
+        definition: TypeDefinitionId,
+        name: String,
+        type: TypeUse,
+    )
 
     /**
      * Each value of the key type of [reported] in content must be one the game servers have. A server that lacks it
@@ -149,14 +167,13 @@ interface Dynamics {
     )
 }
 
-/** The outputs of one link field. An output is always given, unless it is optional. */
+/** The outputs of one link field. Every link gives them all. One of a nullable type reads as null when a handler left it out. */
 @TypewriterDsl
 interface OutputsBuilder {
     /** An output called [name] of [type]. */
     fun field(
         name: String,
         type: TypeUse,
-        optional: Boolean = false,
     )
 
     /**
@@ -166,7 +183,6 @@ interface OutputsBuilder {
     fun field(
         name: String,
         type: BindParameter<*>,
-        optional: Boolean = false,
     )
 }
 

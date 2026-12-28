@@ -88,6 +88,8 @@ class AuthoredResourcesInteractions extends StatelessWidget {
             ResourceDropHighlight(hover: hover, child: canvas),
       );
     },
+    edgeBuilder: (context, view, edge) =>
+        AuthoredGraphLink(scope: authoringScope, location: edge.link),
     linkFieldBuilder: (context, location, control) {
       final bound = binding;
       // Only the bound resource's own link fields take drops; a reference

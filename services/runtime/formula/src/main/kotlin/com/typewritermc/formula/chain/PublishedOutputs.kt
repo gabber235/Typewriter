@@ -11,15 +11,18 @@ import com.typewritermc.types.named
 import com.typewritermc.types.use
 import skirout.editor.v1.compiled_content.CompiledEdge
 import skirout.editor.v1.compiled_content.CompiledResource
+import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.FieldValue
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * What chains carry through one publication, whose resources have [types] and are linked by [edges]. The engine that runs
+ * What chains carry through one publication, whose resources have [types], hold [fields] and are linked by [edges]. The engine that runs
  * it and the realm that applies its changes both read it, so they check a formula against the same outputs.
  */
 class PublishedOutputs(
     private val types: Map<ResourceIdentity<*>, CheckedType>,
+    private val fields: (ResourceIdentity<*>) -> Collection<FieldValue>,
     edges: Collection<CompiledEdge>,
     declarations: ChainDeclarations,
     catalog: CheckedCatalog,
@@ -29,30 +32,38 @@ class PublishedOutputs(
     private val linked by lazy { links.groupBy({ it.source }, { it.field }).mapValues { (_, fields) -> fields.toSet() } }
     private val arrivals by lazy {
         declared.analyse(types.keys, links) { at ->
-            types[at]?.let { type -> ChainStop(checkNotNull(type.use.named).definition, type) }
+            types[at]?.let { type -> ChainStop(checkNotNull(type.use.named).definition, type, inputs(at)) }
         }
     }
 
-    /** What the conditions and action inputs of [entry] can read, or null when no chain gets there. */
+    /** What the conditions and action inputs of [entry] can read, or null when no chain gets there and it asks for nothing. */
     fun at(entry: ResourceIdentity<*>): AvailableOutputs? = arrivals.at(entry)
 
-    /** What the formulas of [entry] can read, those of its own [changes] or any other. */
+    /** What every link into [entry] fills in. */
+    fun inputs(entry: ResourceIdentity<*>): Set<DeclaredOutput> =
+        types[entry]
+            ?.use
+            ?.named
+            ?.let { declared.inputs(it.definition, fields(entry)) }
+            .orEmpty()
+
+    /** What the formulas at [place] of [entry] can read. */
     fun readable(
         entry: ResourceId,
-        changes: Boolean,
+        place: FormulaPlace,
     ): List<FormulaOutput> {
         val identity = entry.chained
-        val given = if (changes) types[identity]?.let { declared.given(it, linked[identity].orEmpty()) } else null
+        val given = types[identity]?.let { declared.given(it, place, linked[identity].orEmpty()) }
         return at(identity)?.readable(identity, given).orEmpty()
     }
 
-    /** The name of every output [entry] declares, wherever a chain takes it. */
+    /** The name of every output and input [entry] declares, wherever a chain takes it. */
     fun names(entry: ResourceId): Set<String> =
         types[entry.chained]
             ?.use
             ?.named
             ?.let { declared.names(it.definition) }
-            .orEmpty()
+            .orEmpty() + inputs(entry.chained).map { it.name }
 
     companion object {
         /** The outputs of a publication that is read from its compiled [resources]. */
@@ -66,26 +77,38 @@ class PublishedOutputs(
                 resources.mapNotNull { resource ->
                     (catalog.resolve(resource.actualType.use) as? Resolution.Ready)?.let { resource.key.identity to it.value }
                 }
-            return PublishedOutputs(types.toMap(), edges, declarations, catalog)
+            val fields = resources.associate { it.key.identity to it.value.payload.fields() }
+            return PublishedOutputs(types.toMap(), { fields[it].orEmpty() }, edges, declarations, catalog)
         }
     }
 }
 
+private fun DataValue.fields(): Collection<FieldValue> = (this as? DataValue.RecordWrapper)?.value?.fields.orEmpty()
+
 /**
- * What a formula of [entry] can read of these outputs, which chains bring to it. For its changes it can also read what the
- * entry itself has [given], since they are made once its action is done.
+ * What a formula of [entry] can read of these outputs, which chains bring to it, and of what the entry itself has [given]
+ * by then.
  */
 fun AvailableOutputs.readable(
     entry: ResourceIdentity<*>,
-    given: LinkOutputs?,
+    given: Set<DeclaredOutput>?,
 ): List<FormulaOutput> {
     val available = if (given == null) this else producing(entry, given)
     return available.all.entries
         .filter { (produced, _) -> produced.producer.path == entry.path }
-        .groupBy { (produced, _) -> OutputName(produced.producer.resource, produced.output.name) }
+        .groupBy { (produced, _) -> OutputName(produced.producer.resource, produced.output.key) }
         .map { (name, found) ->
+            val output = found.first().key.output
             // Sorted, so that evidence of the same outputs is the same whichever link was followed first.
             val types = found.map { it.key.output.type }.sortedBy { TypeUse.serializer.toJsonCode(it) }
-            FormulaOutput(name, types.first(), found.all { it.value == Presence.Always }, types.drop(1))
-        }.sortedWith(compareBy({ it.name.output }, { it.name.producer.value }))
+            FormulaOutput(
+                name,
+                types.first(),
+                found.all { it.value == Presence.Always },
+                types.drop(1),
+                called = output.name,
+                isInput = output.input != null,
+                isCovered = found.all { available.isCovered(it.key) },
+            )
+        }.sortedWith(compareBy({ it.called }, { it.name.producer.value }))
 }

@@ -3,6 +3,7 @@
 package com.typewritermc.discovery
 
 import com.typewritermc.authoring.GeneratedSdkApi
+import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.presentation.CONFIGURED_VALUE
 import com.typewritermc.presentation.DefaultPresentationRuntime
 import com.typewritermc.presentation.PresentationBuildBinding
@@ -39,6 +40,7 @@ import skirout.editor.v1.presentation.TextContent
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ExpressionBindingId
 import skirout.editor.v1.type_catalog.PresentationId
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.ValuePath
 
 /**
@@ -57,11 +59,29 @@ internal fun reportedPickers(
             .mapNotNullTo(mutableSetOf()) { (it.descriptor.target as? PresentationTarget.NamedWrapper)?.value?.definition }
     return declarations
         .filter { it.definition.id !in edited }
-        .mapNotNull { declared -> reported.choice(declared.definition.id)?.let { picker(it, declared.origin) } }
+        .mapNotNull { declared ->
+            val type = declared.definition.id
+            if (type == EngineDefinition.id) return@mapNotNull picker(ServerChoice.SERVER, declared.origin)
+            reported.choice(type)?.let { picker(ServerChoice(it.type, it.isKey), declared.origin) }
+        }
+}
+
+/** Values of [type] that are chosen from what the servers of a realm say. */
+private class ServerChoice(
+    val type: TypeDefinitionId,
+    /** Whether a value is nothing more than what is chosen, so it has no fields of its own to show. */
+    val isWhole: Boolean,
+    val placeholder: String = "Choose from the servers",
+    val empty: String = "No server lists such a value",
+) {
+    companion object {
+        /** A server itself. */
+        val SERVER = ServerChoice(EngineDefinition.id, isWhole = true, "Choose a server", "This realm has no such server")
+    }
 }
 
 private fun picker(
-    choice: ReportedChoice,
+    choice: ServerChoice,
     origin: ProviderOrigin,
 ): OwnedPresentation =
     OwnedPresentation(
@@ -78,7 +98,7 @@ private fun picker(
             object : PresentationProvider {
                 override fun build(binding: PresentationBuildBinding): PresentationBuildResult {
                     val search = PresentationNode.partial(nodeId = "reported", element = choice.search())
-                    if (choice.isKey) {
+                    if (choice.isWhole) {
                         return PresentationBuildResult(search, PresentationDependencies.partial(types = listOf(choice.type.use())))
                     }
                     val fields = DefaultPresentationRuntime().build(binding) { it.remainingFields() }
@@ -110,7 +130,7 @@ private fun column(vararg nodes: PresentationNode): PresentationElement =
         ),
     )
 
-private fun ReportedChoice.search(): PresentationElement =
+private fun ServerChoice.search(): PresentationElement =
     PresentationElement.SearchInputWrapper(
         SearchControl.partial(
             control = BoundControl.partial(binding = BindingRef(path = ValuePath(segments = emptyList()), bindingId = CONFIGURED_VALUE)),
@@ -119,19 +139,19 @@ private fun ReportedChoice.search(): PresentationElement =
             summaryBinding = BindingDeclaration(id = ExpressionBindingId(value = "search_summary"), type = type.template()),
             maximumExtent = ExpressionNode.LiteralWrapper(DataValue.FloatWrapper(POPUP_EXTENT)),
             provider = SearchProvider.createReported(type = type),
-            placeholder = CHOOSE,
+            placeholder = text(placeholder),
             // The fields below already show a value that has any.
             summary =
                 PresentationNode
                     .partial(
                         nodeId = "reported_summary",
-                        element = PresentationElement.TextWrapper(TextContent.partial(value = CHOOSE)),
-                    ).takeUnless { isKey },
+                        element = PresentationElement.TextWrapper(TextContent.partial(value = text(placeholder))),
+                    ).takeUnless { isWhole },
             popupSide = PopupSide.AUTOMATIC,
-            emptyText = ExpressionNode.LiteralWrapper(DataValue.StringValueWrapper("No server lists such a value")),
+            emptyText = text(empty),
         ),
     )
 
-private val CHOOSE = ExpressionNode.LiteralWrapper(DataValue.StringValueWrapper("Choose from the servers"))
+private fun text(value: String) = ExpressionNode.LiteralWrapper(DataValue.StringValueWrapper(value))
 
 private const val POPUP_EXTENT = 400.0

@@ -13,7 +13,8 @@ import com.typewritermc.types.TypewriterType
  */
 @TypewriterType(id = SESSION_ARRIVED_TYPE_ID)
 data class SessionArrived(
-    val session: Session,
+    @property:EventSubject val session: Session,
+    val protagonist: Protagonist = session.protagonist,
 ) : Event
 
 /**

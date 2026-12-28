@@ -6,15 +6,22 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.named
 import com.typewritermc.types.toUse
+import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.FieldValue
 import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 
-/** What a chain passes: a resource of [definition], with its whole [type] once every type argument is known. */
+/**
+ * What a chain passes: a resource of [definition], with its whole [type] once every type argument is known, and the
+ * [inputs] every link into it fills in.
+ */
 data class ChainStop(
     val definition: TypeDefinitionId,
     val type: CheckedType?,
+    val inputs: Set<DeclaredOutput> = emptySet(),
 )
 
 /**
@@ -33,19 +40,44 @@ class DeclaredChains(
     fun outputs(
         type: CheckedType,
         field: String,
-    ): LinkOutputs {
+    ): Set<DeclaredOutput> = outputs(type) { it == field }
+
+    /**
+     * What the links of a resource of [type] supply, whichever of its [fields] they are in. An output of the type of
+     * nothing is none, as for an event of what everyone shares, which happens for nobody.
+     */
+    fun outputs(
+        type: CheckedType,
+        fields: (String) -> Boolean = { true },
+    ): Set<DeclaredOutput> {
         val applications = listOfNotNull(type.use.named) + type.schema.ancestors
-        val (optional, guaranteed) =
-            applications
-                .distinct()
-                .flatMap { applied ->
-                    declarations.links
-                        .filter { it.definition == applied.definition && it.field == field }
-                        .flatMap { it.outputs }
-                        .map { output -> output to DeclaredOutput(output.name, output.type.appliedIn(applied)) }
-                }.partition { (output, _) -> output.optional }
-        return LinkOutputs(guaranteed.mapTo(linkedSetOf()) { it.second }, optional.mapTo(linkedSetOf()) { it.second })
+        return applications.distinct().flatMapTo(linkedSetOf()) { applied ->
+            declarations.links
+                .filter { it.definition == applied.definition && fields(it.field) }
+                .flatMap { it.outputs }
+                .map { DeclaredOutput(it.name, it.type.appliedIn(applied)) }
+                .filter { it.type != NOTHING }
+        }
     }
+
+    /** The fields of a resource of [definition] that list what every link into it fills in. */
+    fun inputFields(definition: TypeDefinitionId): List<String> =
+        declarations.inputs
+            .filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
+            .map { it.field }
+
+    /** What every link into a resource of [definition] with these [fields] fills in. */
+    fun inputs(
+        definition: TypeDefinitionId,
+        fields: Collection<FieldValue>,
+    ): Set<DeclaredOutput> =
+        inputFields(definition).flatMapTo(needed(definition)) { field -> fields.firstOrNull { it.name == field }?.value.askedInputs() }
+
+    /** The inputs every resource of [definition] has, whatever its creator asks for. */
+    fun needed(definition: TypeDefinitionId): MutableSet<DeclaredOutput> =
+        declarations.needs
+            .filter { it.definition == definition || catalog.isNominalSubtype(definition, it.definition) }
+            .mapTo(linkedSetOf()) { DeclaredOutput(it.name, it.type, input = it.name) }
 
     /** The name of every output some link of a resource of [definition] declares, whether or not a chain follows it. */
     fun names(definition: TypeDefinitionId): Set<String> =
@@ -54,23 +86,33 @@ class DeclaredChains(
             .flatMapTo(linkedSetOf()) { link -> link.outputs.map { it.name } }
 
     /**
+     * What a resource of [type] gave by the time a formula at [place] of it runs, whose links sit in the [linked] fields.
+     * Null when it gave nothing on this visit yet, so what it gave on an earlier one is still there to read.
+     */
+    fun given(
+        type: CheckedType,
+        place: FormulaPlace,
+        linked: Set<String?>,
+    ): Set<DeclaredOutput>? =
+        when (place) {
+            FormulaPlace.Changes -> given(type, linked)
+            is FormulaPlace.Field -> place.name?.let { outputs(type, it) }?.takeIf { it.isNotEmpty() || place.name in linked }
+        }
+
+    /**
      * What a resource of [type] gave once its action was done, whichever of its links it then goes on through: certain when
      * every one of them declares it. A link in one of the [linked] fields that declares nothing leaves nothing certain, since
-     * going on through it alone gives nothing. Its refused links do not count, since a refused action gives its changes
-     * nothing.
+     * going on through it alone gives nothing. Links that give only after the changes do not count.
      */
     fun given(
         type: CheckedType,
         linked: Set<String?>,
-    ): LinkOutputs {
+    ): Set<DeclaredOutput> {
         val definitions = (listOfNotNull(type.use.named) + type.schema.ancestors).mapTo(hashSetOf()) { it.definition }
-        val refused = declarations.refusals.filter { it.definition in definitions }.mapTo(hashSetOf()) { it.field }
+        val after = declarations.afterChanges.filter { it.definition in definitions }.mapTo(hashSetOf()) { it.field }
         val declaring = declarations.links.filter { it.definition in definitions }.map { it.field }
-        val fields = (declaring + linked).toSet().filter { it !in refused }
-        val declared = fields.map { field -> field?.let { outputs(type, it) } ?: LinkOutputs.NONE }
-        val every = declared.flatMapTo(linkedSetOf()) { it.guaranteed + it.optional }
-        val guaranteed = every.filterTo(linkedSetOf()) { output -> declared.all { output in it.guaranteed } }
-        return LinkOutputs(guaranteed, every - guaranteed)
+        val fields = (declaring + linked).toSet().filter { it !in after }
+        return fields.map { field -> field?.let { outputs(type, it) }.orEmpty() }.reduceOrNull(Set<DeclaredOutput>::intersect).orEmpty()
     }
 
     /**
@@ -84,13 +126,19 @@ class DeclaredChains(
     ): ChainOutputs {
         val stops = (entries + links.flatMap { listOf(it.source, it.target) }).distinct().associateWith(stop)
         return ChainOutputs.analyse(
+            entries = stops.keys,
             starts = stops.filterValues { it != null && begins(it.definition) }.keys,
             links = links,
-        ) { source, field -> stops[source]?.type?.let { outputs(it, field) } ?: LinkOutputs.NONE }
+            inputsOf = { stops[it]?.inputs.orEmpty() },
+        ) { source, field -> stops[source]?.type?.let { outputs(it, field) }.orEmpty() }
     }
 
     private fun TypeTemplate.appliedIn(applied: NamedTypeUse): TypeUse =
         checkNotNull(toUse { key -> applied.arguments.getOrNull(key.index).takeIf { key.owner == applied.definition } }) {
             "An output of ${applied.definition} has a type parameter that is not its own."
         }
+
+    private companion object {
+        val NOTHING = ScalarKind.UNIT.use
+    }
 }

@@ -203,8 +203,9 @@ internal class DeadlineEvents(
                 }
                 execution.field(entry, DeadlineSubscriberFields.changes.path, inputs) as? Changes ?: Changes.NONE
             } ?: return
-        view.follow(StoredEvent(entry.value, address.owners.singleOrNull()))
-        view.make(changes, WriteRun(passed.work.key, now), published)
+        val run = WriteRun(passed.work.key, now)
+        view.followed(entry, address.owners.singleOrNull(), run, published)
+        view.make(changes, run, published)
         val next = view.armed(address)?.get(passed.deadline.subscription)
         view.require(
             next == null || next == passed.deadline.at || next > now,

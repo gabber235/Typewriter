@@ -3,6 +3,7 @@ package com.typewritermc.formula
 import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.FORMULA_TYPE_ID
 import com.typewritermc.types.Many
+import com.typewritermc.types.Naming
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
 import com.typewritermc.types.RelationDeletePolicy
@@ -26,7 +27,7 @@ data class TextSpan(
  * references are both links of this one contract. Deleting a target clears the link.
  */
 @ReferenceContract(CONTENT_REFERENCES_RELATION_ID)
-interface ContentReferencesContract {
+interface ContentReferencesContract : Naming {
     interface Source : Many<Resource>
 
     @DeletionPolicy(RelationDeletePolicy.CLEAR)
@@ -36,7 +37,8 @@ interface ContentReferencesContract {
 /**
  * A name in a formula's source at [at] that resolved to [target]. A rename of the target rewrites nothing. With an
  * [output] the name does not mean the target itself but what it gives the chain under that name: the text is the name of
- * the output or of a field of it, and it stays as written whatever the target is called.
+ * the output or of a field of it, and it stays as written whatever the target is called. With a [key] no text says it: the
+ * variable named at the same place takes that key from the [output], as `coins` takes its `protagonist`.
  */
 @Serializable
 @TypewriterType(id = FORMULA_REFERENCE_TYPE_ID)
@@ -44,6 +46,7 @@ data class FormulaReference(
     val at: TextSpan,
     val target: Ref<ContentReferences.Source, Resource>,
     val output: String? = null,
+    val key: String? = null,
 )
 
 /**

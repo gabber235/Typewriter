@@ -135,6 +135,7 @@ val RealmLifecycleTest by testSuite {
             "editor.formula.complete",
             "editor.formula.display",
             "editor.formula.explain",
+            "editor.formula.fix",
             "editor.authoring.compiled.query",
             "editor.authoring.compiled.status.query",
             "editor.authoring.publish",

@@ -145,13 +145,16 @@ class EngineDelivery(
      * Sends [event], which this engine runs itself for the sessions in [ranFor], to every other engine that holds another
      * session of [subject]. Null when this engine has no way to reach another now. It goes to nobody once a connection
      * of the subject that the [lineage] is bound to is gone; an event of a chain without one still reaches the others.
+     * With what a chain is [arriving] with, [event] is its next step, which one engine runs once.
      */
+    @Suppress("LongParameterList") // Each is one independent fact about the one event.
     internal fun forward(
         event: Event,
         subject: Identity,
         lineage: Lineage,
         ranFor: Set<Session>,
         occurrence: OccurrenceEvidence,
+        arriving: Arriving? = null,
     ): Deferred<SendResult>? {
         if (ranFor.isNotEmpty() && messaging.value == null) return null
         val deadline = clock.instant().plus(timings.within.toJavaDuration())
@@ -166,6 +169,7 @@ class EngineDelivery(
                 deadline,
                 ranFor,
                 lineage.claimsOf(subject),
+                arriving,
             ),
         )
     }

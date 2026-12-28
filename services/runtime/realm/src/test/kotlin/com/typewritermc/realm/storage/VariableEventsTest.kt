@@ -18,6 +18,7 @@ import com.typewritermc.engine.pages.variableValue
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -62,6 +63,7 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 private val HUNTER = Protagonist(PrincipalId("minecraft", "hunter"))
+private val CHAMPION = Protagonist(PrincipalId("minecraft", "champion"))
 
 /** The published hunt, and what each of its parts is called there. */
 private class Hunt(
@@ -80,6 +82,7 @@ private class Hunt(
             published.functions,
             published.typeNames,
             published.typeExtensions,
+            outputs = published.outputs,
         )
 }
 
@@ -93,19 +96,22 @@ private class HuntingRealm(
     private var writes = 0L
     private val codec = StoredCodec(hunt.published.catalog, hunt.published.bindings)
     val owner = codec.encode(HUNTER).ownerKey()
+    val champion = codec.encode(CHAMPION).ownerKey()
 
     /** Commits the changes of the event entry [name] for the hunter. */
     suspend fun act(name: String) {
         val values = current()
         val at = ValueLocation(resource = hunt.named(name), path = EventEntryFields.changes.path)
-        commit(values.read(at, mapOf("protagonist" to HUNTER)) as Changes)
+        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(HUNTER)
+        commit(values.read(at, mapOf(event)) as Changes)
     }
 
     suspend fun clear(name: String) = commit(ClearVariable(HUNTER, hunt.named(name).value))
 
     private suspend fun commit(write: Write) {
         val values = current()
-        val view = store.view(checkNotNull(store.publication()), mapOf(owner to checkNotNull(store.lifetime(owner))))
+        val seen = store.follow("engine", emptyList(), emptySet()).sequence
+        val view = store.view(checkNotNull(store.publication()), mapOf(owner to checkNotNull(store.lifetime(owner))), seen = seen)
         val active = StoredCodec(values.catalog, values.bindings)
         view.execute(active, active.encode(write), WriteRun("write:${++writes}", java.time.Instant.EPOCH), values)
         store.commit(StoredSubmission("engine", writes), view.result()) shouldBe StoredCommit.Decided(Committed)
@@ -114,8 +120,13 @@ private class HuntingRealm(
     /** Runs what waits, giving how much there was. */
     suspend fun drain(): Int = withTimeout(10_000) { generateSequence(0) { it + 1 }.first { !runtime.step() } }
 
-    fun held(name: String): Any? =
-        stored(variableValue(ResourceIdentity<Variable<Protagonist, Int>>(hunt.named(name).toResourceId()), HUNTER).place)
+    fun held(
+        name: String,
+        by: Protagonist = HUNTER,
+    ): Any? = stored(variableValue(ResourceIdentity<Variable<Protagonist, Int>>(hunt.named(name).toResourceId()), by).place)
+
+    /** The events whose links wait for a server. */
+    fun waiting() = store.waiting(codec).map { it.event.toSkir() }
 
     fun shared(name: String): Any? =
         stored(variableValue(ResourceIdentity<Variable<Unit, Int>>(hunt.named(name).toResourceId()), Unit).place)
@@ -173,6 +184,17 @@ private suspend fun hunting(
                                     default(Var.Value(0))
                                 }
                             named["everyone"] = everyone.id.toSkir()
+                            named["champion"] =
+                                elements
+                                    .variable<Unit, Protagonist>(
+                                        "champion",
+                                        skirout.editor.v1.type_catalog.ScalarKind.UNIT.use,
+                                        ProtagonistDefinition.id.use(),
+                                    ) {
+                                        this.name("champion")
+                                        default(Var.Value(CHAMPION))
+                                    }.id
+                                    .toSkir()
                             named["rounds"] =
                                 elements
                                     .variable<Unit, Int>("rounds", skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, intUse) {
@@ -190,6 +212,7 @@ private suspend fun hunting(
                                 "cheer" to "everyone += 1",
                                 "hold" to "everyone += 0",
                                 "tire" to "tired += 1",
+                                "praise" to "champion.trophies += champion.kills + 5",
                             )
                         for ((act, source) in acts) {
                             named[act] =
@@ -202,7 +225,7 @@ private suspend fun hunting(
                         }
                         named["hundred"] =
                             elements
-                                .variableEventEntry<Int>("hundred", intUse) {
+                                .variableEventEntry<Protagonist, Int>("hundred", ProtagonistDefinition.id.use(), intUse) {
                                     this.name("hundred")
                                     variable = stored.first
                                     condition(Var.Computed(Formula(rewarded)))
@@ -211,7 +234,7 @@ private suspend fun hunting(
                                 .toSkir()
                         named["round"] =
                             elements
-                                .variableEventEntry<Int>("round", intUse) {
+                                .variableEventEntry<Unit, Int>("round", skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, intUse) {
                                     this.name("round")
                                     variable = stored.second
                                     changes(Var.Computed(Formula("rounds += value - previous")))
@@ -243,6 +266,7 @@ private suspend fun Hunt.onRealm(
                     runtime.install("first")
                     val realm = HuntingRealm(this, store, runtime) { values(store.publication()) }
                     store.admit(realm.owner)
+                    store.admit(realm.champion)
                     realm.drain()
                     realm.body()
                 }
@@ -266,6 +290,31 @@ val VariableEventsTest by testSuite {
                 shared("rounds") shouldBe 100
                 drain()
                 held("trophies") shouldBe 1
+            }
+        }
+    }
+
+    test("a change writes what is kept for a player it reads from a variable, and leaves its own player alone") {
+        hunting("praised") { hunt ->
+            hunt.onRealm {
+                act("praise")
+                held("trophies", CHAMPION) shouldBe 45
+                held("trophies") shouldBe null
+            }
+        }
+    }
+
+    test("the links of a change everyone shares wait for a server, once for each change, and those of a player's change never do") {
+        hunting("shared-links") { hunt ->
+            hunt.onRealm {
+                act("cheer")
+                drain()
+                waiting() shouldBe listOf(hunt.named("round"))
+                // The event of the hunter runs and changes what everyone shares.
+                act("hunt")
+                drain()
+                held("trophies") shouldBe 1
+                waiting() shouldBe List(2) { hunt.named("round") }
             }
         }
     }

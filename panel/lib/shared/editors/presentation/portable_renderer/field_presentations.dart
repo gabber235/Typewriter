@@ -29,9 +29,9 @@ abstract class ResolvedFieldAssociation with _$ResolvedFieldAssociation {
   }
 
   ResolvedFieldAssociation withFallbackLabel(String? fallback) =>
-      label != null || fallback == null
+      label != null || semanticLabel != null || fallback == null
       ? this
-      : copyWith(label: fallback, semanticLabel: semanticLabel ?? fallback);
+      : copyWith(label: fallback, semanticLabel: fallback);
 }
 
 /// A prefix keeps the bindings and material in which it was authored.

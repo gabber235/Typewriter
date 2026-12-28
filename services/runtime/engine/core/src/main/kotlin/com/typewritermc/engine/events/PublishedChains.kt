@@ -4,10 +4,9 @@ import com.typewritermc.authoring.CompletenessResult
 import com.typewritermc.authoring.complete
 import com.typewritermc.discovery.ChainDeclarations
 import com.typewritermc.engine.runtime.CompiledResourceGraph
-import com.typewritermc.events.Supplied
 import com.typewritermc.formula.chain.AvailableOutputs
+import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.DeclaredOutput
-import com.typewritermc.formula.chain.LinkOutputs
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.chain.identity
 import com.typewritermc.identity.ResourceIdentity
@@ -18,8 +17,10 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.named
+import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.typed_value.PortableValue
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -35,20 +36,28 @@ class PublishedChains(
     private val types = graph.types.mapKeys { (key, _) -> key.identity }
 
     /** What chains carry through this publication. */
-    val available = PublishedOutputs(types, graph.edges, declarations, catalog)
-    private val fields = available.links.groupBy({ it.source to it.target }, { it.field })
-    private val outputs = ConcurrentHashMap<Pair<ResourceIdentity<*>, String>, LinkOutputs>()
+    val available =
+        PublishedOutputs(types, {
+            graph.values.records[it.resource.toSkir()]
+                ?.fields
+                .orEmpty()
+        }, graph.edges, declarations, catalog)
+    private val links = available.links.toSet()
+    private val outputs = ConcurrentHashMap<Pair<ResourceIdentity<*>, String>, Set<DeclaredOutput>>()
     private val native = ConcurrentHashMap<TypeUse, NativeBinding<Any?>>()
 
     /** What the conditions and action inputs of [entry] can read, or null when no chain gets there. */
     fun at(entry: ResourceIdentity<*>): AvailableOutputs? = available.at(entry)
 
+    /** What every link into [entry] fills in. */
+    fun inputs(entry: ResourceIdentity<*>): Set<DeclaredOutput> = available.inputs(entry)
+
     /** Fails when [given] is not what the links in [field] of [entry] declare. */
     fun requireGiven(
         entry: ResourceIdentity<*>,
-        field: String,
-        given: Collection<Supplied<*>>,
-    ) = failOn(entry, problem(outputsOf(entry, field), given))
+        field: String?,
+        given: Map<String, Any>,
+    ) = failOn(entry, problem(field?.let { outputsOf(entry, it) }.orEmpty(), given))
 
     /** Fails when [entry] is of a type that says nothing of beginning a chain, since the entries after it then count on more. */
     fun requireBeginning(entry: ResourceIdentity<*>) {
@@ -58,44 +67,45 @@ class PublishedChains(
     }
 
     /**
-     * Fails when [entry] stores no link that chains follow to one of [targets]. What an entry can read follows from its
+     * Fails when [entry] has none of [ways] in the field that way is stored in. What an entry can read follows from its
      * published links, so arriving over any other could miss what a formula there always has. A target this publication
      * does not hold is started by nothing, so it is no problem.
      */
-    fun requireLinked(
+    internal fun requireLinked(
         entry: ResourceIdentity<*>,
-        targets: Collection<ResourceIdentity<*>>,
-    ) = targets.filter { it in types }.forEach { target ->
-        val problem = "goes on to ${target.resource.value}, which none of its published links lead to"
-        failOn(entry, problem.takeUnless { (entry to target) in fields })
-    }
-
-    /**
-     * Fails when [given] is not what the links from [entry] to each of [targets] declare, or when it has no such link. An
-     * entry can link to one target from several fields, and then what one of them declares is enough.
-     */
-    fun requireGiven(
-        entry: ResourceIdentity<*>,
-        targets: Collection<ResourceIdentity<*>>,
-        given: Collection<Supplied<*>>,
-    ) {
-        requireLinked(entry, targets)
-        targets.distinct().forEach { target ->
-            // Without a field only the target stores the link, which then declares nothing.
-            val linking = fields[entry to target].orEmpty().distinct()
-            val problems = linking.map { field -> problem(field?.let { outputsOf(entry, it) } ?: LinkOutputs.NONE, given) }
-            if (problems.isNotEmpty() && problems.none { it == null }) failOn(entry, problems.first())
-        }
+        ways: Collection<Way>,
+    ) = ways.filter { it.to in types }.forEach { way ->
+        val problem = "goes on to ${way.to.resource.value}, which none of its published links lead to"
+        failOn(entry, problem.takeUnless { ChainLink(entry, way.field, way.to) in links })
     }
 
     /** Those of [given] the links in [field] of [entry] declare. */
     fun passedOn(
         entry: ResourceIdentity<*>,
         field: String,
-        given: Collection<Supplied<*>>,
-    ): List<Supplied<*>> {
-        val names = outputsOf(entry, field).let { it.guaranteed + it.optional }.mapTo(hashSetOf()) { it.name }
-        return given.filter { it.output.name in names }
+        given: Map<String, Any>,
+    ): Map<String, Any> {
+        val names = outputsOf(entry, field).mapTo(hashSetOf()) { it.name }
+        return given.filterKeys { it in names }
+    }
+
+    /** [value], which [entry] gave as [name] or which a link filled in for that input of it, as another engine can read it. */
+    fun portable(
+        entry: ResourceIdentity<*>,
+        name: String,
+        value: Any,
+    ): PortableValue {
+        val given = types[entry]?.let { available.declared.outputs(it) }.orEmpty() + inputs(entry)
+        val declared = given.firstOrNull { it.key == name && it.takes(value) }
+        checkNotNull(declared) { "The entry ${entry.resource.value} declares no $name of this type." }
+        return PortableValue(actualType = declared.type, payload = nativeOf(declared.type).encode(value))
+    }
+
+    /** The value another engine made [portable]. One that is not a whole value of its type throws. */
+    fun native(value: PortableValue): Any {
+        val complete = resolved(value.actualType).complete(value.payload) as? CompletenessResult.Complete
+        requireNotNull(complete) { "A value of a chain is not a complete one." }
+        return requireNotNull(nativeOf(value.actualType).decode(complete.value)) { "A value of a chain is empty." }
     }
 
     private fun failOn(
@@ -108,24 +118,23 @@ class PublishedChains(
     private fun outputsOf(
         entry: ResourceIdentity<*>,
         field: String,
-    ): LinkOutputs = outputs.getOrPut(entry to field) { types[entry]?.let { available.declared.outputs(it, field) } ?: LinkOutputs.NONE }
+    ): Set<DeclaredOutput> = outputs.getOrPut(entry to field) { types[entry]?.let { available.declared.outputs(it, field) }.orEmpty() }
 
     private fun problem(
-        expected: LinkOutputs,
-        given: Collection<Supplied<*>>,
+        expected: Set<DeclaredOutput>,
+        given: Map<String, Any>,
     ): String? {
-        val names = given.mapTo(hashSetOf()) { it.output.name }
-        expected.guaranteed.firstOrNull { it.name !in names }?.let { return "does not give ${it.name}, which its links always give" }
-        val known = (expected.guaranteed + expected.optional).associateBy { it.name }
-        given.forEach { supplied ->
-            val output = known[supplied.output.name] ?: return "gives ${supplied.output.name}, which its links do not declare"
-            if (!output.takes(supplied.value)) return "gives ${output.name} a value that is not of its declared type"
+        expected.firstOrNull { it.name !in given && !it.mayBeNull }?.let { return "does not give ${it.name}, which its links always give" }
+        val known = expected.associateBy { it.name }
+        given.forEach { (name, value) ->
+            val output = known[name] ?: return "gives $name, which its links do not declare"
+            if (!output.takes(value)) return "gives ${output.name} a value that is not of its declared type"
         }
         return null
     }
 
     private fun DeclaredOutput.takes(value: Any): Boolean {
-        val binding = native.getOrPut(type) { bindingOf(type) }
+        val binding = nativeOf(type)
         binding.nativeClass?.let { return it.isInstance(value) }
         // Values without a class of their own, such as numbers, text and lists, are told apart by storing them.
         return try {
@@ -139,7 +148,8 @@ class PublishedChains(
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun bindingOf(type: TypeUse): NativeBinding<Any?> = bindings.bind(resolved(type)) as NativeBinding<Any?>
+    private fun nativeOf(type: TypeUse): NativeBinding<Any?> =
+        native.getOrPut(type) { bindings.bind(resolved(type)) as NativeBinding<Any?> }
 
     private fun resolved(type: TypeUse): CheckedType =
         when (val resolved = catalog.resolve(type)) {

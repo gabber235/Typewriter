@@ -1,7 +1,11 @@
+@file:OptIn(GeneratedSdkApi::class)
+
 package com.typewritermc.realm.operation
 
 import com.typewritermc.authoring.DefaultInitializationRuntime
+import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.authoredTypeAt
+import com.typewritermc.authoring.boundCollectionPath
 import com.typewritermc.authoring.edit.CounterpartBinding
 import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.valueAt
@@ -23,15 +27,20 @@ import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PreparedContent
+import skirout.editor.v1.catalog.RelationDeletePolicy
 import skirout.editor.v1.catalog.ValuePreparationRequest
 import skirout.editor.v1.resource_operations.PreparationChoice
 import skirout.editor.v1.resource_operations.PreparationChoiceId
 import skirout.editor.v1.resource_operations.PreparationCounterpartOption
 import skirout.editor.v1.resource_operations.PreparationSourceOption
+import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.LinkTarget
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.ResolvedRepresentation
 import skirout.editor.v1.type_catalog.TypeSelection
 import skirout.editor.v1.type_catalog.TypeUse
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** Prepares ownership transfers and links through the same session used by menus and drops. */
@@ -114,7 +123,10 @@ internal class OperationRelationPreparation(
             .forEach { operation.connect(it) }
     }
 
-    /** Removes every non owning link between each of [subjects] and [target], whichever side holds it. */
+    /**
+     * Removes every non owning link between each of [subjects] and [target], whichever side holds it. A link that goes
+     * with its target when that is deleted takes the item that stores it along here too.
+     */
     context(operation: OperationPreparation)
     suspend fun unlink(
         subjects: List<ResourceId>,
@@ -125,9 +137,28 @@ internal class OperationRelationPreparation(
                 // Disconnecting one side also clears its inverse, which then no longer appears among the links.
                 if (relations.links[occurrence.id] != occurrence) return@forEach
                 relations.observe(occurrence)
-                operation.disconnect(occurrence.id)
+                when (val stored = occurrence.itemThatGoesWithIt()) {
+                    null -> operation.disconnect(occurrence.id)
+                    else -> operation.remove(boundCollectionPath(stored.list), stored.item)
+                }
             }
         }
+    }
+
+    private class StoredItem(
+        val list: ValueLocation,
+        val item: ItemId,
+    )
+
+    /** The innermost item that stores this link, when its relation removes that with the link. */
+    private fun LinkOccurrence.itemThatGoesWithIt(): StoredItem? {
+        val relation = relations.contract(id.endpoint)
+        val opposite = if (relation.first.id == id.endpoint) relation.second else relation.first
+        if (opposite.onDelete != RelationDeletePolicy.REMOVE) return null
+        val segments = id.location.path.segments
+        val at = segments.indexOfLast { it is PathSegment.ItemWrapper }
+        val item = segments.getOrNull(at) as? PathSegment.ItemWrapper ?: return null
+        return StoredItem(id.location.copy(path = ValuePath(segments = segments.take(at))), item.value.id)
     }
 
     internal fun counterpartFor(

@@ -3,27 +3,37 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.Availability
 import com.typewritermc.discovery.LiteralNames
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.realm.authoring.OwnerOf
+import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.RealmValues
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaExtensions
 import com.typewritermc.realm.authoring.formulaTypeNames
-import com.typewritermc.realm.authoring.relations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.definition
+import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+
+/** What the formula layer gives the queries of a realm. */
+internal object FormulaValues : RealmValues {
+    override fun of(reads: RealmReads): ValueReads = RealmValueReads(reads)
+
+    override fun missedAlong(entry: ResourceId): RealmQuery<List<MissedOutput>> = MissedAlong(entry)
+}
 
 /**
  * The realm's answers to the shared value queries, built per query run: records, values and the catalog through the
@@ -63,22 +73,14 @@ internal class RealmValueReads(
 
     override fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ): List<FormulaOutput> = if (isChained(entry)) reads.read(ReadableOutputs(entry, changes)) else emptyList()
+        place: FormulaPlace,
+    ): List<FormulaOutput> {
+        // Any other type keeps chains out of what its formulas depend on.
+        val type = record(entry)?.configuration?.definition ?: return emptyList()
+        return if (with(reads) { isChained(type) }) reads.read(ReadableOutputs(entry, place)) else emptyList()
+    }
 
     override fun outputNames(entry: ResourceId): Set<String> = reads.read(OutputNamesOf(entry))
-
-    /** Whether [resource] is of a type chains pass. Any other keeps chains out of what its formulas depend on. */
-    private fun isChained(resource: ResourceId): Boolean {
-        val type = record(resource)?.configuration?.definition ?: return false
-        return with(reads) {
-            val leading = extensions.chains.relations
-            relations
-                .filter { it.id in leading }
-                .flatMap { listOfNotNull(it.first.resource.definition, it.second.resource.definition) }
-                .any { it == type || catalog.isNominalSubtype(type, it) }
-        }
-    }
 
     override fun exportOf(resource: ResourceId): CompiledExport? = reads.read(DynamicOf(resource)).export
 }

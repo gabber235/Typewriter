@@ -38,13 +38,18 @@ data class LocalRead(
     override val parts: List<CheckedExpression> get() = emptyList()
 }
 
-/** What naming the resource [id] gives. */
+/**
+ * What naming the resource [id] gives. A variable gives what is kept for its [keys], by the name of each key, and takes a
+ * key that is not among them from where the formula runs. With [safe], a null key gives null.
+ */
 data class ResourceRead(
     val id: ResourceId,
     override val type: TypeUse,
     override val span: TextSpan,
+    val keys: Map<String, CheckedExpression> = emptyMap(),
+    val safe: Boolean = false,
 ) : CheckedExpression {
-    override val parts: List<CheckedExpression> get() = emptyList()
+    override val parts: List<CheckedExpression> get() = keys.values.toList()
 }
 
 /**

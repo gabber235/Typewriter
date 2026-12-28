@@ -2,6 +2,7 @@ package com.typewritermc.engine.minecraft.player
 
 import com.typewritermc.engine.minecraft.space.Vec3
 import com.typewritermc.engine.minecraft.space.WorldPoint
+import com.typewritermc.events.OfProtagonist
 import kotlin.time.Duration
 
 // What a handler can do to a live player of any Minecraft engine. Each action checks before it changes anything and
@@ -19,7 +20,7 @@ sealed interface ActionResult {
 }
 
 /** A live player that can be moved. */
-interface CanMove {
+interface CanMove : OfProtagonist {
     /**
      * Moves the player to [to], facing the way it says, or the way they do now when it says none. A place where the game
      * lets nobody stand, such as one below its world, is refused before anything moves.
@@ -35,7 +36,7 @@ interface CanMove {
 }
 
 /** A live player that can be set on fire. */
-interface CanBurn {
+interface CanBurn : OfProtagonist {
     /** Burns the player for [duration] from now, in place of any fire they have. A duration of zero puts it out. */
     suspend fun burn(duration: Duration): ActionResult
 }

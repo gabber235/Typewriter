@@ -5,6 +5,7 @@ export "formula_completion.dart";
 export "formula_display.dart";
 export "formula_edit.dart";
 export "formula_explanation.dart";
+export "formula_fix.dart";
 export "multi_edit_owner.dart";
 export "portable_candidates.dart";
 export "portable_found_resources.dart";

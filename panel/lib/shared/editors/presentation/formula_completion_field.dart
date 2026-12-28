@@ -6,24 +6,29 @@ import "package:typewriter_panel/typewriter_panel.dart";
 const formulaCompletionsSemanticLabel = "Formula completions";
 
 /// Completes the text input below it as a formula, unless [complete] is null,
-/// and lets it say what it means where [explain] does.
+/// and lets it say what it means where [explain] does and offer the fixes that
+/// [fix] finds for what is wrong with it.
 class FormulaCompletionScope extends InheritedWidget {
   const FormulaCompletionScope({
     required this.complete,
     required super.child,
     this.explain,
+    this.fix,
     super.key,
   });
 
   final FormulaCompleter? complete;
   final FormulaExplainer? explain;
+  final FormulaFixer? fix;
 
   static FormulaCompletionScope? _maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FormulaCompletionScope>();
 
   @override
   bool updateShouldNotify(FormulaCompletionScope oldWidget) =>
-      oldWidget.complete != complete || oldWidget.explain != explain;
+      oldWidget.complete != complete ||
+      oldWidget.explain != explain ||
+      oldWidget.fix != fix;
 }
 
 /// What a text field takes on to be completed as a formula.
@@ -55,7 +60,8 @@ final class FormulaCompletionBinding {
 /// then leave the field as they always do.
 ///
 /// Where the scope explains the formula, what is wrong is underlined, and
-/// Control and I or a resting mouse tells what stands at a place.
+/// Control and I or a resting mouse tells what stands at a place. A button below
+/// the field takes away what can be fixed.
 class FormulaCompletionField extends StatelessWidget {
   const FormulaCompletionField({
     required this.text,
@@ -70,29 +76,32 @@ class FormulaCompletionField extends StatelessWidget {
   final Widget Function(FormulaCompletionBinding? completion) builder;
 
   @override
-  Widget build(BuildContext context) => switch (FormulaCompletionScope._maybeOf(
-    context,
-  )) {
-    FormulaCompletionScope(:final complete?, :final explain) => _CompletedField(
-      complete: complete,
-      explain: explain,
-      text: text,
-      builder: builder,
-    ),
-    _ => builder(null),
-  };
+  Widget build(BuildContext context) =>
+      switch (FormulaCompletionScope._maybeOf(context)) {
+        FormulaCompletionScope(:final complete?, :final explain, :final fix) =>
+          _CompletedField(
+            complete: complete,
+            explain: explain,
+            fix: fix,
+            text: text,
+            builder: builder,
+          ),
+        _ => builder(null),
+      };
 }
 
 class _CompletedField extends HookWidget {
   const _CompletedField({
     required this.complete,
     required this.explain,
+    required this.fix,
     required this.text,
     required this.builder,
   });
 
   final FormulaCompleter complete;
   final FormulaExplainer? explain;
+  final FormulaFixer? fix;
   final String text;
   final Widget Function(FormulaCompletionBinding? completion) builder;
 
@@ -150,7 +159,7 @@ class _CompletedField extends HookWidget {
     // One portal shows both. Of two around the same field, assistive technology
     // reaches only what the outer one shows: their semantics merge into one
     // node, which keeps a single link to an overlay.
-    return AnchoredOverlayPortal(
+    final formula = AnchoredOverlayPortal(
       visible: offered.isNotEmpty || explained != null,
       config: AnchoredOverlayConfig(maxHeight: explained == null ? 240 : 160),
       overlayBuilder: (context, _) => explained == null
@@ -173,6 +182,23 @@ class _CompletedField extends HookWidget {
           ),
         ),
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        formula,
+        if ((fix, explanations.fixable) case (final fix?, final explanation?))
+          FormulaFixes(
+            source: controller.text,
+            explanation: explanation,
+            fix: fix,
+            onFixed: () {
+              explanations.refresh();
+              field.inputFocusNode.requestFocus();
+            },
+          ),
+      ],
     );
   }
 }

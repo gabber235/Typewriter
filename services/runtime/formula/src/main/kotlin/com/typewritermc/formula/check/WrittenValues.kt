@@ -193,7 +193,7 @@ private fun logic(
 ) = Logic(operator, left, right, BOOLEAN, TextSpan(left.span.start, right.span.end))
 
 /** The conditions that all hold exactly when this one [holds], so one that cannot be told hides no other. */
-private fun CheckedExpression.split(holds: Boolean): List<CheckedExpression> =
+internal fun CheckedExpression.split(holds: Boolean): List<CheckedExpression> =
     when {
         this is Not -> value.split(!holds)
         this is Logic && operator == (if (holds) BinaryOperator.And else BinaryOperator.Or) -> left.split(holds) + right.split(holds)

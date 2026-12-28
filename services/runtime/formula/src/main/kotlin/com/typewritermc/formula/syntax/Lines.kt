@@ -54,8 +54,7 @@ private fun FormulaParser.parseStatement(): Expression {
         }
     val right = parseExpression()
     val span = spanFrom(target.span.start, right)
-    val value = operation?.let { Binary(it, target, right, span) } ?: right
-    return Assignment(target, value, token == TokenKind.QuestionAssign, span)
+    return Assignment(target, operation, right, token == TokenKind.QuestionAssign, span)
 }
 
 private fun FormulaParser.parseRestOfLine(): Error {

@@ -7,12 +7,11 @@ import com.typewritermc.engine.events.testing.TestSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
-import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.links
-import com.typewritermc.engine.values.testing.saidEntry
-import com.typewritermc.events.EventContext
-import com.typewritermc.formula.Var
+import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
@@ -23,7 +22,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 val DeadlineEventEntryTest by testSuite {
     test("the links of a deadline event start by what the realm made of its changes") {
         val event =
-            DeadlineEventEntry<Int>(
+            DeadlineEventEntry<Protagonist, Int>(
                 page = Ref(ResourceId("sequence")),
                 name = "finished",
                 placement = GraphPlacement(),
@@ -33,14 +32,13 @@ val DeadlineEventEntryTest by testSuite {
             )
         val passed = TestSource(DeadlinePassed::class, DeadlineEventEntry::class)
         val reached = StepsReached()
-        val never = Var.Value<Boolean, EventContext<Said>>(false)
         EventHarness(passed, DeadlinePassedDeadlineEventEntry_startHandler(), reached.handler).use { events ->
             events.publish(
                 FormulaPublication(
                     // The type argument is the one the realm worked out from the variable.
-                    PublishedResource("finished", DeadlineEventEntryDefinition.id.use(listOf(int)), event),
-                    saidEntry("ready", never),
-                    saidEntry("stuck", never),
+                    PublishedResource("finished", DeadlineEventEntryDefinition.id.use(listOf(ProtagonistDefinition.id.use(), int)), event),
+                    stepEntry("ready"),
+                    stepEntry("stuck"),
                 ).content(),
             )
 

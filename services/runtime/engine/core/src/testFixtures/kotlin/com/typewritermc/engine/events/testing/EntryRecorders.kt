@@ -2,6 +2,7 @@ package com.typewritermc.engine.events.testing
 
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.StepEntry
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventContext
@@ -30,20 +31,20 @@ class CandidatesRan<E : Event>(
         }
 }
 
-/** An after handler on every step a chain fired into an [EventEntry], recording each and then running [onStep] on it. */
+/** An after handler on every [StepEntry] a chain reached, recording each and then running [onStep] on it. */
 class StepsReached(
-    private val onStep: suspend (Triggered<EventEntry<*>>) -> Unit = {},
+    private val onStep: suspend (Triggered<StepEntry>) -> Unit = {},
 ) {
     /** The name of each step reached, in order. */
     val names: MutableList<String> = CopyOnWriteArrayList()
 
     /** Each step reached with the subject it ran for, in order. */
-    val runs: MutableList<Pair<String, Identity>> = CopyOnWriteArrayList()
+    val runs: MutableList<Pair<String, Identity?>> = CopyOnWriteArrayList()
 
     val handler =
-        after(TriggeredEvent::class, Param.Triggered(EventEntry::class.ruleType())) { _, values ->
+        after(TriggeredEvent::class, Param.Triggered(StepEntry::class.ruleType())) { _, values ->
             @Suppress("UNCHECKED_CAST")
-            val step = values.single() as Triggered<EventEntry<*>>
+            val step = values.single() as Triggered<StepEntry>
             names += step.event.entry.name
             runs += step.event.entry.name to step.subject
             onStep(step)

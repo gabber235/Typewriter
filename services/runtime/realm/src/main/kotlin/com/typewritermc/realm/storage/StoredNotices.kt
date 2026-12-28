@@ -15,14 +15,13 @@ internal class StoredNotices private constructor(
     constructor(owners: Set<String>, sequence: Long) : this(owners.associateWith { sequence }, mutableListOf())
 
     fun offer(outcome: StoredOutcome) {
-        val present = since.filterValues { it < outcome.change }.keys
-        val told = outcome.event.owner?.let { owner -> present.filter { it == owner } } ?: present
-        if (told.isEmpty()) return
+        val owner = outcome.event.owner
+        if ((since[owner] ?: return) >= outcome.change) return
         waiting +=
             WireOutcome(
                 change = outcome.change,
                 entry = ResourceId(value = outcome.event.entry),
-                owners = told.map(DataValue.serializer::fromJsonCode),
+                owner = DataValue.serializer.fromJsonCode(owner),
                 refused = outcome.refusal,
             )
     }

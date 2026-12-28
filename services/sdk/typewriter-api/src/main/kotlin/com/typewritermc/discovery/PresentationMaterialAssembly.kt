@@ -415,6 +415,10 @@ private fun RepresentationKind.scalarSubjects(): List<TypeTemplate> =
             listOf(ScalarKind.DURATION.template)
         }
 
+        RepresentationKind.TYPE -> {
+            listOf(ScalarKind.TYPE.template)
+        }
+
         else -> {
             emptyList()
         }

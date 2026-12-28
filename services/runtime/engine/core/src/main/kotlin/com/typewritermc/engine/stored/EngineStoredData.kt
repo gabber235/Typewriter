@@ -2,6 +2,7 @@ package com.typewritermc.engine.stored
 
 import com.typewritermc.discovery.RuntimeRegistrar
 import com.typewritermc.discovery.RuntimeScope
+import com.typewritermc.elements.Entry
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.workSubjects
 import com.typewritermc.engine.runtime.storedIO
@@ -10,8 +11,10 @@ import com.typewritermc.engine.values.NotLoaded
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.engine.values.StoredRows
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.loader.api.HostedDeploymentContext
 import com.typewritermc.loader.api.HostedMessagingSession
+import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.loader.api.work.WorkItem
 import com.typewritermc.loader.api.work.WorkSubjects
 import com.typewritermc.protocol.transport.RealmServiceRouteScope
@@ -27,8 +30,10 @@ import com.typewritermc.stored.Settable
 import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Submissions
+import com.typewritermc.stored.WaitingStarts
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.stored.waitingStarts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,6 +55,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -79,9 +85,15 @@ private class StoredTarget(
     ) = advance { graph.followStored(view, queries, install) }
 }
 
-/** Injectable stored access stays stable while each activation owns the durable file and its workers. */
+/**
+ * Injectable stored access stays stable while each activation owns the durable file and its workers.
+ *
+ * The workers run in [scope], the deployment's, until the activation that owns them ended all its other work. So whoever
+ * stores something in an activation is stopped before what it waits for, and never takes that stop for a failure.
+ */
 class EngineStoredData(
     private val context: HostedDeploymentContext,
+    private val scope: CoroutineScope,
     private val holding: Holding,
     private val identities: StoredCodec,
 ) : Submissions,
@@ -93,21 +105,18 @@ class EngineStoredData(
     private var graph: StoredTarget? = null
     private var published: PublishedValues? = null
     private val queries = linkedSetOf<StoredRows>()
+    private val starts = MutableStateFlow<ServerStarts?>(null)
 
     internal fun ownerKey(owner: Identity) = identities.encode(owner)
 
     context(runtime: RuntimeScope)
     override suspend fun register() {
         check(active.value == null) { "Stored data is already active" }
-        val next = withContext(context.host.work.storedIO()) { StoredActivation(context, runtime.coroutineScope, holding, identities) }
-        runtime.own {
-            active.compareAndSet(next, null)
-            try {
-                next.stop()
-            } finally {
-                pending()
+        val next =
+            withContext(context.host.work.storedIO()) {
+                // The activation owns it before anything can cancel this, since its scope does not end the workers.
+                StoredActivation(context, scope, holding, identities).also { started -> runtime.own { end(started) } }
             }
-        }
         val attached =
             synchronized(lock) {
                 active.value = next
@@ -117,6 +126,17 @@ class EngineStoredData(
         next.publish(attached.second)
         next.demandChanged(attached.third, emptySet())
         runtime.coroutineScope.launch { next.values.collect { current.value = it } }
+        // It ends with this activation and looks again at what waits with the next one.
+        runtime.coroutineScope.launch { starts.collectLatest { it?.follow() } }
+    }
+
+    private suspend fun end(activation: StoredActivation) {
+        active.compareAndSet(activation, null)
+        try {
+            activation.stop()
+        } finally {
+            pending()
+        }
     }
 
     fun attach(
@@ -156,6 +176,20 @@ class EngineStoredData(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     internal fun confirmed(places: (PublishedValues) -> Set<Place>) = active.flatMapLatest { it?.confirmed(places) ?: emptyFlow() }
+
+    /** The starts that belong to no server, as the realm confirmed them, once it did and after each change. */
+    private val waiting: Flow<WaitingStarts> =
+        confirmed { setOf(waitingStarts().place) }
+            .mapNotNull { (codec, places, view) ->
+                if (!view.canPredict(StoredDemand(places = places))) return@mapNotNull null
+                view.values[places.single()]?.let { codec.record(it) as WaitingStarts } ?: WaitingStarts.NONE
+            }.distinctUntilChanged()
+
+    /** Takes the starts that belong to no server for this one, or null on an engine that is none, such as the panel's. */
+    internal fun starts(published: (ResourceIdentity<Entry>) -> Entry?): ServerStarts? {
+        if (context.identity.placement != RuntimePlacement.PRIMARY_ENGINE) return null
+        return ServerStarts(holding.engine, waiting, this, context.host.work, published).also { starts.value = it }
+    }
 
     /** What the realm made of changes of variables. Reads already see what each of them wrote. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

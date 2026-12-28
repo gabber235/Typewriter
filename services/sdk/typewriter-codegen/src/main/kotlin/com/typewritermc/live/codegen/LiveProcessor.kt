@@ -364,7 +364,7 @@ private class LiveRecord(
 
     fun signature(conversion: KspSignatureConversion): FunctionTypeTemplate {
         fun slots(from: List<LiveField>) =
-            from.map { FunctionParameterTemplate(name = it.name, type = conversion.positions[keys.indexOf(it)]) }
+            from.map { FunctionParameterTemplate(name = type.formulaName(it), type = conversion.positions[keys.indexOf(it)]) }
         return FunctionTypeTemplate(context = slots(filled), parameters = slots(passed), result = conversion.positions[keys.size])
     }
 

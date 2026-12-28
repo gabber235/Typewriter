@@ -13,6 +13,8 @@ import kotlinx.serialization.json.JsonElement
 internal data class StoredOperation(
     val submission: StoredSubmission,
     val owners: Map<String, String>,
+    /** The last change the engine had seen when it made this. */
+    val seen: Long = 0,
     val evaluate: suspend StoredView.() -> Unit,
 )
 
@@ -84,7 +86,7 @@ internal class StoredWriter(
             request.result.complete(it)
             return null
         }
-        val view = repository.view(publication, operation.owners, proposed)
+        val view = repository.view(publication, operation.owners, proposed, operation.seen)
         try {
             operation.evaluate(view)
             return view.result().takeIf { it.pending.isEmpty() }
@@ -142,9 +144,10 @@ internal class StoredWriter(
         submission: StoredSubmission,
         publication: String?,
         owners: Map<String, String>,
+        seen: Long = 0,
         evaluate: suspend StoredView.() -> Unit,
     ): Decision {
-        val operation = StoredOperation(submission, owners, evaluate)
+        val operation = StoredOperation(submission, owners, seen, evaluate)
         val age = synchronized(waiting) { nextAge++ }
         var attempts = 0
         while (true) {
@@ -154,7 +157,7 @@ internal class StoredWriter(
                 delay(1)
                 continue
             }
-            val view = repository.view(repository.publication() ?: publication, owners)
+            val view = repository.view(repository.publication() ?: publication, owners, seen = seen)
             try {
                 view.evaluate()
             } catch (_: StoredPending) {

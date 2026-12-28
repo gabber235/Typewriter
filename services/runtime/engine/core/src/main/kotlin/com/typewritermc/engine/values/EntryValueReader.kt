@@ -4,6 +4,7 @@ import com.typewritermc.authoring.append
 import com.typewritermc.authoring.of
 import com.typewritermc.engine.events.ChainSeed
 import com.typewritermc.engine.events.EventOrigin
+import com.typewritermc.engine.events.GoingOn
 import com.typewritermc.engine.events.originOf
 import com.typewritermc.engine.events.seed
 import com.typewritermc.events.ConfigurationRoot
@@ -43,6 +44,7 @@ import com.typewritermc.formula.values.slots
 import com.typewritermc.formula.values.storedAt
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.Engine
+import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
@@ -117,21 +119,21 @@ class EntryValueReader(
     ): Any? {
         // Taken before the block, so a retry at a newer revision still reads one time.
         val now = clock.evaluationTime()
+        return reads.run { values, facts -> with(values) { scope.valueAt(path, facts, now, invocation) } }
+    }
+
+    /**
+     * What [read] gives at each of [places], all at one revision, so no change comes between two of them. One that cannot
+     * be read fails alone.
+     */
+    internal suspend fun readTogether(places: List<Pair<RecordRoot, ValuePath>>): List<Result<Any?>> {
+        val now = clock.evaluationTime()
         return reads.run { values, facts ->
-            with(values) {
-                val field =
-                    when (scope) {
-                        is ConfigurationRoot -> scope.field(path, facts)
-                        is Values<*> -> entryField(scope.locationOf(path), scope.resource.resource.value)
-                    } ?: return@run null
-                val entry =
-                    when (scope) {
-                        is Values<*> -> scope
-                        is ConfigurationRoot -> scope.entry
-                    }
-                field.evaluate(facts, { now }, entry.run(), invocation, entry?.resource?.path ?: InstancePath()) { parameter, environment ->
-                    val current = entry ?: throw FormulaReadException("No entry supplies ${parameter.name}.")
-                    current.contextValue(parameter, environment)
+            places.map { (scope, path) ->
+                try {
+                    Result.success(with(values) { scope.valueAt(path, facts, now) })
+                } catch (failure: FormulaReadException) {
+                    Result.failure(failure)
                 }
             }
         }
@@ -154,6 +156,29 @@ class EntryValueReader(
                 else -> emptyList()
             }
         }
+}
+
+context(values: QueryReads<EngineState>)
+private fun RecordRoot.valueAt(
+    path: ValuePath,
+    facts: QueryReads<EngineState>,
+    now: Instant,
+    invocation: Invocation? = null,
+): Any? {
+    val field =
+        when (this) {
+            is ConfigurationRoot -> field(path, facts)
+            is Values<*> -> entryField(locationOf(path), resource.resource.value)
+        } ?: return null
+    val scope =
+        when (this) {
+            is Values<*> -> this
+            is ConfigurationRoot -> entry
+        }
+    return field.evaluate(facts, { now }, scope.run(), invocation, scope?.resource?.path ?: InstancePath()) { parameter, environment ->
+        val current = scope ?: throw FormulaReadException("No entry supplies ${parameter.name}.")
+        current.contextValue(parameter, environment)
+    }
 }
 
 /**
@@ -187,7 +212,7 @@ internal fun askedOf(
         val known =
             when (parameter.name) {
                 PROTAGONIST -> protagonist
-                ENGINE, EngineSlot.Local.slot -> values.read(ThisEngine)
+                EngineSlot.Local.slot -> values.read(ThisEngine)
                 else -> null
             }
         known?.let { bindingOf(parameter.type).toValueAny(it, environment) }
@@ -259,7 +284,7 @@ internal class FieldRead(
         val environment = SourceEvaluationEnvironment(values, time = time, place = at, run = run)
         if (site?.changes == true) {
             val checked = facts.read(CheckFormula(site.at, defaultsOf))
-            val slots = site.expected.context + checked?.reads?.undeclaredSlots.orEmpty()
+            val slots = site.given + checked?.reads?.undeclaredSlots.orEmpty()
             return changes(slots, checked, environment, instance, contextOf)
         }
         // Every part of the value is evaluated in this one context.
@@ -384,7 +409,14 @@ private fun RecordRoot.stored(path: ValuePath): DataValue? =
  * scope is of nothing that happens again.
  */
 private fun Values<*>?.run(): FormulaRun {
-    val id = if (this is Triggered) context.get(ChainSeed::class)?.chain else this?.context?.get(OccurrenceId::class)?.seed
+    val id =
+        if (this is Triggered ||
+            this is GoingOn
+        ) {
+            context.get(ChainSeed::class)?.chain
+        } else {
+            this?.context?.get(OccurrenceId::class)?.seed
+        }
     return id?.let(FormulaRun::Of) ?: FormulaRun.Once
 }
 
@@ -408,8 +440,8 @@ internal fun bindingOf(type: TypeUse) =
 
 /**
  * A named step input takes precedence over a chain record of the same type, even when explicitly null.
- * The protagonist always comes from the subject. An output is what the entry that produced it last gave this chain, so
- * neither an input nor a record of its type ever stands in for it.
+ * Where the place of the formula declares a protagonist, that is the subject. An output is what the entry that
+ * produced it last gave this chain, so neither an input nor a record of its type ever stands in for it.
  */
 context(reads: QueryReads<EngineState>)
 private fun Values<*>.contextValue(
@@ -430,20 +462,27 @@ private fun Values<*>.contextValue(
         return binding.toValueAny(context.inputs.getValue(parameter.name), environment)
     }
     val value =
-        if (parameter.name == PROTAGONIST) {
-            protagonistOfSubject()
-        } else {
-            context.all.firstOrNull { record -> binding.nativeClass?.isInstance(record) == true }
+        when (parameter.name) {
+            PROTAGONIST -> protagonistOfSubject()
+            else -> context.all.firstOrNull { record -> binding.nativeClass?.isInstance(record) == true }
         } ?: throw FormulaReadException("${resource.resource.value} reads ${parameter.name}, which this run does not have.")
     return binding.toValueAny(value, environment)
 }
 
-private fun Values<*>.protagonistOfSubject(): Protagonist? =
-    when (val subject = subject) {
-        is Protagonist -> subject
-        is Session -> subject.protagonist
-        else -> null
-    }
+private fun Values<*>.protagonistOfSubject(): Protagonist? = subject?.protagonist
+
+/** The player this runs for, which an entry that only ever begins for one has. */
+internal fun Values<*>.player(): Protagonist =
+    checkNotNull(protagonistOfSubject()) { "The entry ${resource.resource.value} runs for no player." }
+
+/** The protagonist this is, or whose session it is, or null when it is neither. */
+internal val Identity.protagonist: Protagonist?
+    get() =
+        when (this) {
+            is Protagonist -> this
+            is Session -> protagonist
+            else -> null
+        }
 
 /** The engine [slot] names for this run, or null when it is that of an output the chain did not bring along. */
 context(reads: QueryReads<EngineState>)
@@ -468,11 +507,14 @@ private fun Values<*>.engineOf(slot: EngineSlot): Engine? {
 
 private fun Values<*>.producer(name: OutputName) = ResourceIdentity<Resource>(name.producer, resource.path)
 
-/** What the producer of [name] gave this chain, as the instance of it this entry belongs to; null when it gave nothing. */
-private fun Values<*>.output(name: OutputName): Any? = context.outputs[producer(name)]?.get(name.output)?.value
+/**
+ * What the producer of [name] gave this chain, or what a link into it filled in, as the instance of it this entry belongs
+ * to. Null when there is nothing.
+ */
+private fun Values<*>.output(name: OutputName): Any? {
+    val producer = producer(name)
+    return context.outputs[producer]?.get(name.output) ?: context.filled[producer]?.get(name.output)
+}
 
 /** The context parameter a formula reads the protagonist it runs for through. */
 internal const val PROTAGONIST = "protagonist"
-
-/** The context parameter a formula reads the engine it runs on through. */
-private const val ENGINE = "engine"

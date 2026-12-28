@@ -7,7 +7,6 @@ import com.typewritermc.formula.syntax.Expression
 import com.typewritermc.formula.syntax.Let
 import com.typewritermc.formula.syntax.LetCondition
 import com.typewritermc.formula.syntax.LocalFunction
-import com.typewritermc.formula.syntax.Name
 import com.typewritermc.formula.syntax.NameBinding
 import com.typewritermc.formula.syntax.Shorthand
 import skirout.editor.v1.type_catalog.FunctionParameterUse
@@ -16,27 +15,28 @@ import skirout.editor.v1.type_catalog.TypeUse
 import com.typewritermc.formula.syntax.Block as BlockNode
 import com.typewritermc.formula.syntax.If as IfNode
 import com.typewritermc.formula.syntax.Lambda as LambdaNode
-import com.typewritermc.formula.syntax.TypeTest as TypeTestNode
 
-// What binds names: blocks and their `let`s, local functions, lambdas, `if let`, and narrowing after `is`.
+// What binds names: blocks and their `let`s, local functions, lambdas, and `if let`.
 
 internal fun Checker.ifExpression(
     node: IfNode,
     expected: TypeUse?,
     scope: Scope,
 ): CheckedExpression {
-    val (condition, binding, thenScope) =
+    val (condition, binding, scopes) =
         when (val written = node.condition) {
             is LetCondition -> {
                 val value = infer(written.value, null, scope)
                 val (binding, bound) = bind(written.binding, value.type.nonNull(), scope, origins = originsOf(value, scope))
-                Triple(value, binding, bound)
+                Triple(value, binding, bound to scope)
             }
 
             is Expression -> {
-                Triple(condition(written, scope), null, narrowedBy(written, scope))
+                val asked = condition(written, scope)
+                Triple(asked, null, scope.knowing(knownWhen(asked)) to scope.knowing(knownWhen(asked, holds = false)))
             }
         }
+    val (thenScope, otherwiseScope) = scopes
     val then = infer(node.then, expected, thenScope)
     val written = node.otherwise
     if (written == null && writable != null && then.type == CHANGE_UNIT) {
@@ -46,7 +46,7 @@ internal fun Checker.ifExpression(
         report(node.span, "formula_if_needs_else", "This `if` needs an `else`, since the formula needs a value either way")
         return Invalid(ERROR, node.span)
     }
-    val otherwise = infer(written, expected, scope)
+    val otherwise = infer(written, expected, otherwiseScope)
     if (expected != null) {
         expect(then, expected)
         expect(otherwise, expected)
@@ -57,17 +57,6 @@ internal fun Checker.ifExpression(
             ERROR
         }
     return If(condition, binding, then, otherwise, type, node.span)
-}
-
-/** The scope where [condition] holds: `x is T` narrows a name `x` to `T`. */
-private fun Checker.narrowedBy(
-    condition: Expression,
-    scope: Scope,
-): Scope {
-    if (condition !is TypeTestNode || condition.negated) return scope
-    val subject = condition.value as? Name ?: return scope
-    val type = typeTests[condition] ?: return scope
-    return scope.narrowing(subject.text, type)
 }
 
 internal fun Checker.block(

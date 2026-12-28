@@ -55,6 +55,9 @@ interface FormulaEnvironment {
      */
     fun outputs(): List<FormulaOutput> = emptyList()
 
+    /** What is already known where the formula runs, since the condition it runs behind found it out. */
+    fun known(): Map<ReadPart, TypeUse> = emptyMap()
+
     /** The name of every output [producer] declares, whether or not a chain brings it along to where the formula runs. */
     fun outputNames(producer: ResourceId): Set<String> = emptySet()
 
@@ -72,11 +75,15 @@ data class ReferencedValue(
     val stored: Boolean = false,
 )
 
-/** One problem the checker found, at [span] of the source. */
+/**
+ * One problem the checker found, at [span] of the source. It [needsInput] when it is that only some ways bring a value, which
+ * an input can bring for certain.
+ */
 data class FormulaProblem(
     val span: TextSpan,
     val code: String,
     val message: String,
+    val needsInput: Boolean = false,
 )
 
 /**
@@ -143,7 +150,7 @@ sealed interface NameMeaning {
  * What one name in the source means. [name] is the name as looked up, without the backticks a quoted name is written
  * with. [candidates] are the resources scope offers for a name with no stored target, unbound or emptied, and [outputs]
  * what the entries before it offer for it, which binding reads; both stay empty for a name with a filled reference or a
- * local meaning.
+ * local meaning. With a [key] nobody wrote it: it is what the variable named at [span] takes that key from.
  */
 data class NameAnswer(
     val span: TextSpan,
@@ -151,15 +158,19 @@ data class NameAnswer(
     val meaning: NameMeaning,
     val candidates: List<ResourceId>,
     val outputs: List<OutputName> = emptyList(),
+    val key: String? = null,
 ) {
     /** The reference that binds this name, or null while nothing or more than one thing is offered for it. */
     val binding: StoredReference?
         get() =
-            (candidates.map { StoredReference(span, it) } + outputs.map { StoredReference(span, it.producer, it.output) })
+            (candidates.map { StoredReference(span, it) } + outputs.map { StoredReference(span, it.producer, it.output, key) })
                 .singleOrNull()
 }
 
-/** A checked formula: the tree the interpreter runs, its type, its problems, what it reads and what its names mean. */
+/**
+ * A checked formula: the tree the interpreter runs, its type, its problems, what it reads and what its names mean. What
+ * is given to it is [known] to be of these types once it was a condition and was met.
+ */
 data class CheckedFormula(
     val tree: CheckedExpression,
     /** Null when the formula has an error. */
@@ -167,6 +178,7 @@ data class CheckedFormula(
     val problems: List<FormulaProblem>,
     val reads: FormulaReads,
     val names: List<NameAnswer>,
+    val known: Map<ReadPart, TypeUse> = emptyMap(),
 )
 
 /**

@@ -73,6 +73,37 @@ extension CheckedReferenceDiscovery on CheckedEditorCatalog {
     }
   }
 
+  /// Where a value of [type] stores its one reference: the root when it is a
+  /// reference itself, or a path through the fields of a record. Null when it
+  /// stores none or several.
+  skir.ValuePath? onlyReferenceIn(skir.TypeUse? type) {
+    final paths = _referencesIn(type, editorRootPath, const {}).take(2);
+    return paths.length == 1 ? paths.single : null;
+  }
+
+  Iterable<skir.ValuePath> _referencesIn(
+    skir.TypeUse? type,
+    skir.ValuePath at,
+    Set<skir.NamedTypeUse> within,
+  ) sync* {
+    final use = namedUse(type);
+    if (use == null || within.contains(use)) return;
+    if (_referenceForUse(use) != null) {
+      yield at;
+      return;
+    }
+    if (published(use.definition)?.definition.representation
+        is! skir.RepresentationTemplate_recordWrapper) {
+      return;
+    }
+    for (final field in fields(selectionOfUse(use))) {
+      yield* _referencesIn(field.type, at.field(field.template.key), {
+        ...within,
+        use,
+      });
+    }
+  }
+
   /// Unselected authored forms that could contain the requested counterpart.
   Iterable<skir.ValuePath> unselectedReferenceForms(
     skir.AuthoringRecord record,

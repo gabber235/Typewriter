@@ -39,8 +39,17 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Instant
+
+/** What [variable] is kept for. */
+private fun keyOf(variable: String): TypeUse =
+    when (variable) {
+        "visit" -> SessionDefinition.id.use()
+        "fair" -> ScalarKind.UNIT.use
+        else -> ProtagonistDefinition.id.use()
+    }
 
 /** The problems of an event for each of [events], which gives its variable, its deadline and its changes. */
 private suspend fun problemsOf(
@@ -93,7 +102,7 @@ private suspend fun problemsOf(
                             val (variable, deadline, changes) = event
                             entries[key] =
                                 elements
-                                    .deadlineEventEntry<Instant>(key, moment) {
+                                    .deadlineEventEntry<Any, Instant>(key, keyOf(variable), moment) {
                                         this.name(key)
                                         this.variable = variables.getValue(variable)
                                         deadline(Var.Computed(Formula(deadline)))
@@ -146,15 +155,19 @@ val DeadlineEventFindingsTest by testSuite {
     }
 
     test("a deadline has no player, so what is kept or known for one is refused once") {
-        fun without(message: String) = listOf("formula_context_unfillable" to message)
+        fun without(name: String) =
+            listOf(
+                "formula_context_unfillable" to
+                    "`$name` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.$name`",
+            )
         problemsOf(
             "deadline-player",
             "stored" to Triple("ready", "if (finished > 0) value else null", "finished += 1"),
             "live" to Triple("ready", "if (inAudience(guests)) value else null", "finished += 1"),
         ) shouldBe
             mapOf(
-                "stored" to without("This reference needs a record as `protagonist`, and its context does not provide one"),
-                "live" to without("This needs a record as `protagonist`, and none is in scope"),
+                "stored" to without("finished"),
+                "live" to without("inAudience"),
             )
     }
 

@@ -1,6 +1,7 @@
 library;
 
 export "application/application.dart";
+export "chain_fixture.dart";
 export "document_builder.dart";
 export "document_facts.dart";
 export "formula_fixture.dart";

@@ -4,6 +4,7 @@ import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.testing.ChainRun
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.PublishedResource
+import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.events.AfterHandler
 import com.typewritermc.events.Event
@@ -39,7 +40,7 @@ val RandomGateEntryTest by testSuite {
     val change = Changes("gate", "changes", emptyMap())
 
     fun gate(
-        links: List<Pair<String, Int>>,
+        links: List<WeightedLink>,
         draw: LinkDraw,
         amount: Int,
         changes: Changes = Changes.NONE,
@@ -51,13 +52,16 @@ val RandomGateEntryTest by testSuite {
             Ref(ResourceId("sequence")),
             ChainRun.ACTION,
             GraphPlacement(),
-            links.map { (step, weight) -> WeightedLink(Ref(ResourceId(step)), weight) },
-            draw,
-            Var.Value(amount),
-            Var.Value(changes),
-            links(refused),
+            links = links,
+            draw = draw,
+            amount = Var.Value(amount),
+            changes = Var.Value(changes),
+            refused = links(refused),
         ),
     )
+
+    /** A link to each of these steps with its weight. */
+    fun weighted(vararg links: Pair<String, Int>) = links.map { (step, weight) -> WeightedLink(link(step), weight) }
 
     fun chains(
         gate: PublishedResource,
@@ -67,7 +71,7 @@ val RandomGateEntryTest by testSuite {
 
     test("a distinct draw picks as many links as asked, each once") {
         val steps = arrayOf("a", "b", "c", "d")
-        chains(gate(steps.map { it to 1 }, LinkDraw.Distinct, amount = 2), *steps).use { chains ->
+        chains(gate(steps.map { WeightedLink(link(it)) }, LinkDraw.Distinct, amount = 2), *steps).use { chains ->
             repeat(20) {
                 val reached = chains.run()
 
@@ -78,21 +82,28 @@ val RandomGateEntryTest by testSuite {
         }
     }
 
-    test("a distinct draw picks every link it can once when asked for more, also one it lists twice") {
-        val links = listOf("a" to 1, "b" to 5, "a" to 2, "never" to 0)
+    test("a distinct draw picks every link it can once when asked for more, and two links to one entry are two") {
+        val links = weighted("a" to 1, "b" to 5, "a" to 2, "never" to 0)
         chains(gate(links, LinkDraw.Distinct, amount = 9), "a", "b", "never").use {
-            it.run() shouldContainExactlyInAnyOrder listOf("a", "b")
+            it.run() shouldContainExactlyInAnyOrder listOf("a", "a", "b")
+        }
+    }
+
+    test("a link whose condition is not met is left out before the draw, whatever its weight") {
+        val links = listOf(WeightedLink(link("closed", Var.Value(false)), 1_000_000), WeightedLink(link("open")))
+        for (draw in LinkDraw.entries) {
+            chains(gate(links, draw, amount = 1), "closed", "open").use { it.run() shouldContainExactly listOf("open") }
         }
     }
 
     test("a repeated draw starts a link once for every time it is picked") {
-        chains(gate(listOf("loot" to 1), LinkDraw.Repeated, amount = 3), "loot").use {
+        chains(gate(weighted("loot" to 1), LinkDraw.Repeated, amount = 3), "loot").use {
             it.run() shouldContainExactly listOf("loot", "loot", "loot")
         }
     }
 
     test("a repeated draw never picks a link without weight") {
-        val links = listOf("never" to 0, "common" to 5, "less than never" to -2, "rare" to 1)
+        val links = weighted("never" to 0, "common" to 5, "less than never" to -2, "rare" to 1)
         chains(gate(links, LinkDraw.Repeated, amount = 3), "never", "common", "less than never", "rare").use { chains ->
             repeat(20) {
                 val reached = chains.run()
@@ -107,7 +118,7 @@ val RandomGateEntryTest by testSuite {
     test("a repeated draw asked for more than its limit picks up to the limit, and is paid once") {
         for (amount in listOf(MAX_REPEATED_PICKS, MAX_REPEATED_PICKS + 1, Int.MAX_VALUE)) {
             val stored = Decided(Committed)
-            chains(gate(listOf("loot" to 1), LinkDraw.Repeated, amount, change), "loot", stored = stored).use {
+            chains(gate(weighted("loot" to 1), LinkDraw.Repeated, amount, change), "loot", stored = stored).use {
                 it.run() shouldHaveSize MAX_REPEATED_PICKS
             }
             stored.writes shouldContainExactly listOf(change)
@@ -116,7 +127,7 @@ val RandomGateEntryTest by testSuite {
 
     test("a distinct draw picks all its links, also when they are more than a repeated draw may pick") {
         val steps = List(MAX_REPEATED_PICKS + 1) { "step $it" }
-        chains(gate(steps.map { it to 1 }, LinkDraw.Distinct, amount = steps.size), *steps.toTypedArray()).use {
+        chains(gate(steps.map { WeightedLink(link(it)) }, LinkDraw.Distinct, amount = steps.size), *steps.toTypedArray()).use {
             it.run() shouldContainExactlyInAnyOrder steps
         }
     }
@@ -125,7 +136,7 @@ val RandomGateEntryTest by testSuite {
         for (draw in LinkDraw.entries) {
             for ((weight, amount) in listOf(0 to 2, 1 to 0, 1 to -1)) {
                 val stored = Decided(Committed)
-                chains(gate(listOf("a" to weight), draw, amount, change), "a", stored = stored).use {
+                chains(gate(weighted("a" to weight), draw, amount, change), "a", stored = stored).use {
                     it.run().shouldBeEmpty()
                 }
                 stored.writes shouldContainExactly listOf(change)
@@ -135,7 +146,7 @@ val RandomGateEntryTest by testSuite {
 
     test("a gate whose changes are refused goes on through its refused links alone") {
         for (amount in listOf(2, MAX_REPEATED_PICKS + 1)) {
-            val gate = gate(listOf("a" to 1), LinkDraw.Repeated, amount, change, refused = listOf("too poor"))
+            val gate = gate(weighted("a" to 1), LinkDraw.Repeated, amount, change, refused = listOf("too poor"))
             chains(gate, "a", "too poor", stored = Decided(Refused("Insufficient funds"))).use {
                 it.run() shouldContainExactly listOf("too poor")
             }

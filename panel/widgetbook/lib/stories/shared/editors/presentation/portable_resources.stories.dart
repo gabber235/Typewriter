@@ -276,6 +276,7 @@ _PageFixture _pageFixture() {
     _inspector(cueType, "cue.inspector"),
   ];
   final snapshot = skir.EditorCatalog(
+    chainInputs: skir.ChainInputs.defaultInstance,
     resourceDisplays: [
       for (final type in [entryType, cueType]) nameResourceDisplay(type),
     ],

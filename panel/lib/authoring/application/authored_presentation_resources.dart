@@ -115,11 +115,23 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     final edges = <PortableResourceEdge>[];
     for (final link in authored.links) {
       if (!ids.contains(link.first) || !ids.contains(link.second)) continue;
+      final stored = switch ((link.firstLocation, link.secondLocation)) {
+        (final path?, _) => skir.ValueLocation(
+          resource: link.first,
+          path: path,
+        ),
+        (_, final path?) => skir.ValueLocation(
+          resource: link.second,
+          path: path,
+        ),
+        _ => null,
+      };
+      if (stored == null) continue;
       edges.add(
         PortableResourceEdge(
-          id: _linkOccurrenceKey(link, relations[link.contract]),
           source: link.first,
           target: link.second,
+          link: stored,
         ),
       );
     }

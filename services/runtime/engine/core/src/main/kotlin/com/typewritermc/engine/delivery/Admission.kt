@@ -1,10 +1,12 @@
 package com.typewritermc.engine.delivery
 
+import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.Lineage
 import com.typewritermc.engine.events.stillHolds
 import com.typewritermc.engine.evidence.OccurrenceEvidence
 import com.typewritermc.events.ActionRequest
+import com.typewritermc.events.Context
 import com.typewritermc.events.Delivered
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventReason
@@ -23,6 +25,9 @@ import java.time.Instant
 
 /** What the event runtime gives delivery: the subject of an event, and one run of it on this engine. */
 internal interface EventTarget {
+    /** What this engine applied last, which is what a step of another engine is looked up in. */
+    val published: EngineContent
+
     fun subjectOf(event: Event): Identity?
 
     /** One new occurrence for a send, before choosing its destinations. */
@@ -64,6 +69,8 @@ internal data class Delivery(
     val deadline: Instant,
     /** Every holder of the subject got the event, so what its rules emit about the same subject stays on each. */
     val everywhere: Boolean,
+    /** What the chain brings along when [event] is the next step of one, null for an event by itself. */
+    val brought: Context? = null,
 )
 
 /**

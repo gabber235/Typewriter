@@ -47,6 +47,7 @@ import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.authoring_facts.TraversalDirection
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.EndpointId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -95,8 +96,11 @@ fun interface NameLookup {
  * How the shared value queries read the realm, built per query run on [RealmReads]: records and values as facts of the
  * view, names through the formula scopes, exports through the hooks. The formula layer gives it, as it gives [NameLookup].
  */
-fun interface RealmValues {
+interface RealmValues {
     fun of(reads: RealmReads): ValueReads
+
+    /** The query that says what each link of [entry] does not bring, though an entry further on reads it. */
+    fun missedAlong(entry: ResourceId): RealmQuery<List<MissedOutput>>
 }
 
 private val MissingNameLookup =

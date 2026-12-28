@@ -15,6 +15,7 @@ import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
+import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
@@ -24,6 +25,7 @@ import com.typewritermc.formula.check.isDeclared
 import com.typewritermc.formula.check.mayBeAbsent
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.VariableBinding
+import com.typewritermc.formula.eval.VariableRows
 import com.typewritermc.formula.eval.applyChanges
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.formula.graph.QueryReads
@@ -100,7 +102,7 @@ class ExecutionValues(
     /** What the fields read here roll from. */
     private val rolls: FormulaRun = FormulaRun.Once,
     /** What chains carry through this publication; without it, no formula reads the output of an entry. */
-    private val outputs: PublishedOutputs? = null,
+    val outputs: PublishedOutputs? = null,
     override val literals: LiteralNames = LiteralNames.NONE,
 ) : ValueSource,
     ValueReads {
@@ -154,8 +156,8 @@ class ExecutionValues(
 
     override fun outputs(
         entry: ResourceId,
-        changes: Boolean,
-    ) = outputs?.readable(entry, changes).orEmpty()
+        place: FormulaPlace,
+    ) = outputs?.readable(entry, place).orEmpty()
 
     override fun outputNames(entry: ResourceId) = outputs?.names(entry).orEmpty()
 
@@ -332,7 +334,7 @@ class ExecutionValues(
         checked: CheckedFormula,
         inputs: Map<String, Any?>,
     ): Changes {
-        val slots = site.expected.context + checked.reads.undeclaredSlots
+        val slots = site.given + checked.reads.undeclaredSlots
         val given = slots.filter { it.name in inputs || it.mayBeAbsent }
         val missing = checked.reads.context - given.mapTo(mutableSetOf()) { it.name }
         require(missing.isEmpty()) { "Missing runtime context ${missing.joinToString()}" }
@@ -431,7 +433,7 @@ class ExecutionValues(
         val checked = CheckedChanges(checkNotNull(reads.read(CheckFormula(site.at))))
         val environment = SourceEvaluationEnvironment(reads)
         val undeclared = checked.formula.reads.undeclaredSlots
-        val slots = site.expected.context + undeclared
+        val slots = site.given + undeclared
         undeclared.forEach {
             require(it.name in operation.inputs || it.mayBeAbsent) { "Nothing was captured for ${it.name}" }
         }
@@ -451,18 +453,19 @@ class ExecutionValues(
         val view = within(tx)
         GraphWork.counted(record = {}) { work ->
             var snapshot = view.environment(view.graph.pin(work), locals)
-            val targets =
-                site.formula.references.mapNotNull { it.target }.distinct().filter { writable(it.toSkir()) }.associateWith { id ->
+            val rows =
+                VariableRows { id, keys ->
+                    if (!writable(id.toSkir())) return@VariableRows null
                     val at = checkNotNull(export(id.toSkir()))
-                    val place = variablePlace(id, at.path, locals, environment)
+                    val place = variablePlace(id, at.path, locals + keys, environment)
                     val codec = binding(checkNotNull(reads.read(NamedAs(id.toSkir()))))
                     VariableBinding(
                         Settable(place) { place.keys },
                         toFormula = { codec.toValueAny(it, snapshot) },
                         toNative = { requireNotNull(codec.fromValueAny(snapshot.force(it), snapshot)) },
-                    ) { snapshot.exported(id) }
+                    ) { snapshot.exported(id, keys) }
                 }
-            checked.applyChanges(tx, targets, { snapshot }, locals, site.at) {
+            checked.applyChanges(tx, rows, { snapshot }, locals, site.at) {
                 snapshot = view.environment(TrackedGraph<ValueSource>(view).pin(work), locals)
             }
         }

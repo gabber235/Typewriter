@@ -8,6 +8,7 @@ import com.typewritermc.engine.audiences.name
 import com.typewritermc.engine.audiences.onEnter
 import com.typewritermc.engine.audiences.onExit
 import com.typewritermc.engine.audiences.triggerAudienceEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
@@ -19,6 +20,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
@@ -65,14 +67,13 @@ val AudienceRequirements by testSuite(compartment = { GameCompartment }) {
                             val count =
                                 elements.simpleMessageActionEntry("count") {
                                     name("count")
-                                    triggers = emptySet()
                                     message(Var.Computed(boundFormula("\"In \${entered} out \${left}\"", names)))
                                 }
                             listOf("entered", "left").map { counter ->
                                 elements.simpleActionEntry(counter) {
                                     name(counter)
                                     changes(Var.Computed(boundFormula("$counter += 1", names)))
-                                    triggers = setOf(count)
+                                    triggers(listOf(linkTo(count)))
                                 }
                             }
                         }
@@ -81,8 +82,8 @@ val AudienceRequirements by testSuite(compartment = { GameCompartment }) {
                             elements.triggerAudienceEntry("reaction") {
                                 name("reaction")
                                 children = emptySet()
-                                onEnter = setOf(enter)
-                                onExit = setOf(leave)
+                                onEnter(listOf(linkTo(enter)))
+                                onExit(listOf(linkTo(leave)))
                                 fireOnJoin(false)
                             }
                         elements.formulaAudienceEntry("wounded") {

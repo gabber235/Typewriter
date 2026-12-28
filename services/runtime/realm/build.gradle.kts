@@ -45,6 +45,7 @@ dependencies {
         attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }
     }
     testFixturesApi(libs.kotest.property)
+    testImplementation(testFixtures(project(":engine-core")))
     // A schedule creators use, loaded as an extension artifact, so it needs the JAR as well.
     testImplementation(project(":basic-extension")) {
         attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }

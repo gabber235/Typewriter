@@ -92,6 +92,13 @@ private fun List<Pair<String, KSType>>.keyFor(
 
 private val KSType.required: KSType get() = makeNotNullable()
 
+/** What a formula calls a value of this type that has no name of its own: `protagonist` for a Protagonist. */
+internal fun KSType.spokenName(): String =
+    expanded()
+        .declaration.simpleName
+        .asString()
+        .replaceFirstChar { it.lowercase() }
+
 internal fun KSType.isIdentity(): Boolean =
     !isMarkedNullable && (
         declaration.qualifiedName?.asString() == TypewriterApi.Identity.canonicalName ||

@@ -26,6 +26,30 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
         _ => null,
       };
 
+  FormulaFixer? _formulaFixer(skir.ValueLocation at) =>
+      switch ((edit, prepareInputFixes)) {
+        (final binding?, final prepare?) => (source) async {
+          final fixes = await prepareRealmInputFixes(
+            editing: binding.workspace,
+            prepare: prepare,
+            at: at,
+            source: source,
+          );
+          return [
+            for (final fix in fixes)
+              FormulaFix(
+                label: "Ask for ${fix.name}",
+                detail: binding.document._told(fix, source),
+                apply: () => binding.stagePrepared(
+                  label: "Ask for ${fix.name}",
+                  edit: fix.edit,
+                ) is! EditStageRejected,
+              ),
+          ];
+        },
+        _ => null,
+      };
+
   SavedFormula? _savedFormula(skir.ValueLocation at) {
     final editing = edit?.workspace;
     final display = displayFormula;
@@ -53,4 +77,24 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
     PortablePathValue(:final value) => value,
     _ => null,
   };
+}
+
+extension on AuthoringDocument {
+  /// What [fix] changes for a formula that reads [source], and what is left for
+  /// its creator.
+  String _told(skir.FormulaInputFix fix, String source) {
+    String named(Iterable<skir.ResourceId> resources) =>
+        {for (final id in resources) nameOf(id)}.join(", ");
+    final waiting = fix.waiting.map((link) => link.resource);
+    return [
+      if (fix.asked.isEmpty)
+        "Reads the input ${fix.name}, which is there already."
+      else
+        "Adds the input ${fix.name} to ${named(fix.asked)}.",
+      if (fix.text != source) "The formula then reads ${fix.text}.",
+      if (waiting.isNotEmpty)
+        "Still to fill in on the ${waiting.length == 1 ? "link" : "links"} "
+            "from ${named(waiting)}.",
+    ].join(" ");
+  }
 }

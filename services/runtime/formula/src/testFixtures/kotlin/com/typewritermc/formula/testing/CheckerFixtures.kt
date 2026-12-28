@@ -296,13 +296,14 @@ private fun provider(
     receiver: TypeUse? = null,
     parameters: List<Pair<String, TypeUse>> = emptyList(),
     result: TypeUse,
+    called: String = "this",
 ): FormulaFunction =
     FormulaFunction(
         name = name,
         typeParameters = emptyList(),
         signature =
             FunctionTypeTemplate(
-                context = listOfNotNull(receiver?.let { FunctionParameterTemplate(name = "this", type = it.toTemplate()) }),
+                context = listOfNotNull(receiver?.let { FunctionParameterTemplate(name = called, type = it.toTemplate()) }),
                 parameters = parameters.map { (slot, type) -> FunctionParameterTemplate(name = slot, type = type.toTemplate()) },
                 result = result.toTemplate(),
             ),
@@ -329,7 +330,7 @@ private val boundedProviders: List<FormulaFunction> =
 
 /** A live number of a player, which `pulse.all` reads for everyone. */
 private val pulse: FormulaFunction =
-    provider("pulse", receiver = player, result = int).let { one ->
+    provider("pulse", receiver = player, result = int, called = "protagonist").let { one ->
         fun live(
             signature: FunctionTypeTemplate,
             all: FormulaFunction? = null,
@@ -354,7 +355,9 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
                 provider("heal", receiver = entityId.use(), parameters = listOf("by" to int), result = int),
                 provider("heal", receiver = npc, parameters = listOf("by" to long), result = int),
                 provider("heal", receiver = npc, parameters = listOf("by" to double), result = int),
-                provider("needsPlayer", receiver = player, result = int),
+                provider("needsPlayer", receiver = player, result = int, called = "protagonist"),
+                provider("spot", receiver = npc, result = int, called = "npc"),
+                provider("spot", receiver = player, result = int, called = "protagonist"),
                 pulse,
             ) +
             boundedProviders
@@ -366,6 +369,8 @@ data class WorldResource(
     val naming: TypeUse,
     val typeValue: TypeUse? = null,
     val id: ResourceId = ResourceId(name),
+    /** What it is kept for, when it is a variable. */
+    val keys: Map<String, TypeUse>? = null,
 )
 
 private val typeOfTypes: TypeUse = ScalarKind.TYPE.use
@@ -413,7 +418,7 @@ class CheckerWorld(
     override fun functions(name: String): List<FormulaFunction> = testFunctions[name].orEmpty()
 
     override fun reference(target: ResourceId): ReferencedValue? =
-        present.firstOrNull { it.id == target }?.naming?.let { ReferencedValue(it) }
+        present.firstOrNull { it.id == target }?.let { ReferencedValue(it.naming, it.keys.orEmpty(), stored = it.keys != null) }
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = catalogNames[name].orEmpty()
 
@@ -468,12 +473,17 @@ fun bind(
     expected: TypeUse?,
     world: FormulaEnvironment,
 ): StoredFormula {
-    val unbound = checkBound(StoredFormula(source), expected, world)
-    val references =
-        unbound.names
-            .filter { it.meaning == NameMeaning.Unknown || it.meaning == NameMeaning.Provider || it.meaning == NameMeaning.CatalogType }
-            .mapNotNull { it.binding }
-    return StoredFormula(source, references)
+    var bound = StoredFormula(source)
+    while (true) {
+        val found =
+            checkBound(bound, expected, world)
+                .names
+                .filter { it.meaning == NameMeaning.Unknown || it.meaning == NameMeaning.Provider || it.meaning == NameMeaning.CatalogType }
+                .mapNotNull { it.binding }
+        // What a variable takes its keys from is asked only once its own name is bound.
+        if (found.isEmpty()) return bound
+        bound = bound.copy(references = bound.references + found)
+    }
 }
 
 private fun checkBound(

@@ -1,14 +1,22 @@
 package com.typewritermc.discovery
 
+import com.typewritermc.formula.FilledInputDefinition
+import com.typewritermc.formula.InputValueDefinition
+import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.template
+import skirout.editor.v1.catalog.ChainField
+import skirout.editor.v1.catalog.ChainInput
+import skirout.editor.v1.catalog.ChainInputs
+import skirout.editor.v1.catalog.PublishedType
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
+import skirout.editor.v1.type_catalog.TypeUse
 
 /** An output called [name], whose [type] can hold the type parameters of the type that declares it. */
 data class OutputDeclaration(
     val name: String,
     val type: TypeTemplate,
-    val optional: Boolean,
 )
 
 /** What following a link in [field] gives, for every resource of [definition] and its subtypes. */
@@ -18,26 +26,50 @@ data class LinkDeclaration(
     val outputs: List<OutputDeclaration>,
 )
 
-/** The links in [field] of every resource of [definition] and its subtypes. */
+/** The [field] of every resource of [definition] and its subtypes. */
 data class LinkField(
     val definition: TypeDefinitionId,
     val field: String,
 )
 
+/** An input called [name] of [type] that every resource of [definition] and its subtypes has. */
+data class InputDeclaration(
+    val definition: TypeDefinitionId,
+    val name: String,
+    val type: TypeUse,
+)
+
 /**
  * What the loaded extensions say about chains: the [relations] whose links lead one on, the types whose resources can
- * begin one ([beginnings]), what the [links] of a type give the entries after them, and which links are followed only
- * when the entry was refused ([refusals]).
+ * begin one ([beginnings]), what the [links] of a type give the entries after them, which links follow only once
+ * the changes of the entry are decided ([afterChanges]), which fields list the [inputs] every link into a resource fills in, and which inputs all
+ * resources of a type have because what runs them [needs] those.
  */
 data class ChainDeclarations(
     val relations: Set<RelationId>,
     val beginnings: Set<TypeDefinitionId>,
     val links: List<LinkDeclaration>,
-    val refusals: Set<LinkField> = emptySet(),
+    val afterChanges: Set<LinkField> = emptySet(),
+    val inputs: Set<LinkField> = emptySet(),
+    val needs: Set<InputDeclaration> = emptySet(),
 ) {
     companion object {
         val NONE = ChainDeclarations(emptySet(), emptySet(), emptyList())
     }
+}
+
+/** What an editor needs of these to show what each link into a resource fills in, where [types] are the published ones. */
+internal fun ChainDeclarations.publishedInputs(types: List<PublishedType>): ChainInputs {
+    val filled = StandardTypes.list.template(listOf(FilledInputDefinition.id.template()))
+    return ChainInputs(
+        lists = inputs.map { ChainField(definition = it.definition, field = it.field) },
+        fixed = needs.map { ChainInput(definition = it.definition, name = it.name, type = it.type) },
+        links =
+            types.mapNotNull { type ->
+                type.effectiveFields.firstOrNull { it.type == filled }?.let { ChainField(definition = type.definition.id, field = it.key) }
+            },
+        value = InputValueDefinition.id,
+    )
 }
 
 /** Joins what each provider says about chains, given the types [declared] by any artifact. */
@@ -47,7 +79,9 @@ internal class ChainCollection(
     private val relations = linkedSetOf<RelationId>()
     private val beginnings = mutableListOf<Pair<OwnedDynamic, TypeDefinitionId>>()
     private val links = mutableListOf<Pair<OwnedDynamic, LinkDeclaration>>()
-    private val refusals = mutableListOf<Pair<OwnedDynamic, LinkField>>()
+    private val afterChanges = mutableListOf<Pair<OwnedDynamic, LinkField>>()
+    private val inputs = mutableListOf<Pair<OwnedDynamic, LinkField>>()
+    private val needs = linkedSetOf<InputDeclaration>()
 
     fun add(
         owned: OwnedDynamic,
@@ -56,7 +90,10 @@ internal class ChainCollection(
         relations += said.relations
         said.beginnings.forEach { beginnings += owned to it }
         said.links.forEach { links += owned to it }
-        said.refusals.forEach { refusals += owned to it }
+        said.afterChanges.forEach { afterChanges += owned to it }
+        said.inputs.forEach { inputs += owned to it }
+        // A handler runs an entry of any extension, so what it needs is not only for the artifact of that entry to say.
+        needs += said.needs
     }
 
     /** Everything said, without what is rejected, which is added to [failures]. */
@@ -71,7 +108,9 @@ internal class ChainCollection(
             relations.toSet(),
             beginnings.filter { (owned, definition) -> owned.owns(definition) }.mapTo(linkedSetOf()) { (_, definition) -> definition },
             links.filter { (owned, link) -> owned.owns(link.definition) }.withoutRepeats(failures),
-            refusals.filter { (owned, refusal) -> owned.owns(refusal.definition) }.mapTo(linkedSetOf()) { (_, refusal) -> refusal },
+            afterChanges.filter { (owned, links) -> owned.owns(links.definition) }.mapTo(linkedSetOf()) { (_, refusal) -> refusal },
+            inputs.filter { (owned, input) -> owned.owns(input.definition) }.mapTo(linkedSetOf()) { (_, input) -> input },
+            needs.toSet(),
         )
     }
 

@@ -31,7 +31,7 @@ data class OutputName(
 }
 
 /**
- * An output a formula can read where it runs. One that not [always] comes along reads as null when it did not. Links of one
+ * An output a formula can read where it runs. Reading one that does not [always] come along is a problem. Links of one
  * entry can give it under one name with [others] than [type]. No formula can then read it, since it has no one type.
  */
 data class FormulaOutput(
@@ -39,13 +39,22 @@ data class FormulaOutput(
     val type: TypeUse,
     val always: Boolean,
     val others: List<TypeUse> = emptyList(),
+    /** What a formula writes for it. For the input of an entry this changes with a rename, and [name] does not. */
+    val called: String = name.output,
+    /** Whether it is what a link filled in for its entry, and not what the entry gave. */
+    val isInput: Boolean = false,
+    /** Whether a later input has its name, so that a formula reads it only as a member of its entry. */
+    val isCovered: Boolean = false,
 ) {
     val isConflicting: Boolean get() = others.isNotEmpty()
 
-    val slot: FunctionParameterUse get() = FunctionParameterUse(name = name.slot, type = if (always) type else type.orNull())
+    /** Whether reading it here is no problem. */
+    val isReadable: Boolean get() = always && !isConflicting
+
+    val slot: FunctionParameterUse get() = FunctionParameterUse(name = name.slot, type = type)
 }
 
-/** Whether this slot holds an output that may not have come along, or the engine of one, which then reads as null. */
+/** Whether this slot holds an output that may be empty, or the engine of one, which then reads as null. */
 val FunctionParameterUse.mayBeAbsent: Boolean get() = !isDeclared && type.isNullable
 
 /** Whether the position of the formula declares this slot, unlike that of an output or an engine. */
@@ -53,15 +62,17 @@ val FunctionParameterUse.isDeclared: Boolean get() = OutputName.of(name) == null
 
 /**
  * The outputs [name] can mean where no stored reference says which: those called that, and with [fields] also, when there
- * are none, those with a field called that.
+ * are none, those with a field called that. The fields of an input are read through its name alone, so an input a creator
+ * adds never gives another name a second meaning.
  */
 internal fun Checker.outputsNamed(
     name: String,
     fields: Boolean = false,
 ): List<OutputName> {
-    val called = outputs.filter { it.name.output == name }
+    val open = outputs.filterNot { it.isCovered }
+    val called = open.filter { it.called == name }
     if (called.isNotEmpty() || !fields) return called.map { it.name }
-    return outputs.filter { hasField(it, name) }.map { it.name }
+    return open.filter { !it.isInput && hasField(it, name) }.map { it.name }
 }
 
 private fun Checker.hasField(
@@ -69,13 +80,47 @@ private fun Checker.hasField(
     name: String,
 ): Boolean = !output.isConflicting && schema(recordBehind(normalize(output.type.nonNull())))?.fields.orEmpty().any { it.key == name }
 
+/** The type [name] reads of [output] in [scope], which is called that or has a field that is. */
+internal fun Checker.typeOf(
+    output: OutputName,
+    name: Name,
+    scope: Scope,
+): TypeUse {
+    val given = outputs.first { it.name == output }
+    val part = ReadPart.given(output.slot)
+    val whole = scope.known(part) ?: normalize(given.slot.type)
+    if (given.called == name.text) return whole
+    scope.known(part.copy(fields = listOf(name.text)))?.let { return it }
+    val field = fieldType(whole.nonNull(), name.text, name.span) ?: return ERROR
+    return if (whole.isNullable) field.orNull() else field
+}
+
+/**
+ * The field [name] of the event the entry of this formula is about, which it reads as the entries behind it do. Its fields
+ * are fixed by its type, so nothing has to be remembered. Null where a local hides the event.
+ */
+internal fun Checker.eventField(
+    name: Name,
+    scope: Scope,
+): FieldRead? {
+    val event = scope.find(EVENT_SLOT)?.takeIf { it.isContext } ?: return null
+    val type = event.type?.takeIf { it != ERROR } ?: return null
+    val field = eventFields(type)[name.text] ?: return null
+    trace.context += event.name
+    return FieldRead(LocalRead(event.name, type, name.span), name.text, false, field, name.span)
+}
+
+/** The fields of an event of [type], by name. */
+internal fun Checker.eventFields(type: TypeUse): Map<String, TypeUse> =
+    schema(recordBehind(type))?.fields.orEmpty().associate { it.key to normalize(readType(it.type)) }
+
 /** The output a stored reference binds [name] to, or the field of it when that is what [name] is called after. */
 internal fun Checker.storedOutput(
     name: Name,
     target: OutputName,
-    narrowed: TypeUse?,
+    key: String? = null,
 ): Named {
-    answer(name, NameMeaning.Output(target), emptyList())
+    answer(name, NameMeaning.Output(target), emptyList(), key = key)
     val output = outputs.firstOrNull { it.name == target }
     if (output == null) {
         report(name.span, "formula_output_unavailable", "No chain that gets here brings `${name.text}` along any more")
@@ -86,20 +131,26 @@ internal fun Checker.storedOutput(
         return Named.Nothing
     }
     val whole = readOutput(output, name)
-    if (name.text == target.output) return Named.Value(if (narrowed == null) whole else whole.copy(type = narrowed))
-    return outputField(whole, name)?.let { Named.Value(if (narrowed == null) it else it.copy(type = narrowed)) } ?: Named.Nothing
+    if (output.isInput || name.text == target.output) return Named.Value(whole)
+    return outputField(whole, name)?.let { Named.Value(it) } ?: Named.Nothing
 }
 
 /**
  * What `entry.name` reads when [name] is no field of the entry [producer] itself: its output of that name, or that field
  * of the one output that has it. Null when it gives no such thing anywhere. An output it gives only elsewhere is reported.
+ * An input is remembered as it is by its name alone, so both follow when its creator renames it.
  */
 internal fun Checker.outputMember(
     producer: ResourceId,
     name: Name,
 ): CheckedExpression? {
+    referenceAt[name.span]?.output?.let { stored ->
+        val read = storedOutput(name, OutputName(producer, stored))
+        return (read as? Named.Value)?.node ?: Invalid(ERROR, name.span)
+    }
     val given = outputs.filter { it.name.producer == producer }
-    given.firstOrNull { it.name.output == name.text }?.let { output ->
+    given.firstOrNull { it.called == name.text }?.let { output ->
+        if (output.isInput) answer(name, NameMeaning.Unknown, emptyList(), listOf(output.name))
         if (!output.isConflicting) return readOutput(output, name)
         conflict(output, name)
         return Invalid(ERROR, name.span)
@@ -108,9 +159,9 @@ internal fun Checker.outputMember(
         report(name.span, "formula_output_unavailable", "No chain that gets here brings `${name.text}` of this entry along")
         return Invalid(ERROR, name.span)
     }
-    val having = given.filter { hasField(it, name.text) }
+    val having = given.filter { !it.isInput && hasField(it, name.text) }
     if (having.size > 1) {
-        val forms = having.map { "`${it.name.output}.${name.text}`" }.sorted()
+        val forms = having.map { "`${it.called}.${name.text}`" }.sorted()
         report(name.span, "formula_ambiguous_name", "Several of its outputs have `${name.text}`; write ${forms.joinToString(" or ")}")
         return Invalid(ERROR, name.span)
     }
@@ -122,7 +173,7 @@ private fun Checker.conflict(
     name: Name,
 ) {
     val types = (listOf(output.type) + output.others).joinToString(" and as ") { "`${shown(it)}`" }
-    report(name.span, "formula_output_conflict", "Links of one entry give `${output.name.output}` as $types, so it has no one type")
+    report(name.span, "formula_output_conflict", "Links of one entry give `${output.called}` as $types, so it has no one type")
 }
 
 private fun Checker.readOutput(
@@ -130,6 +181,14 @@ private fun Checker.readOutput(
     name: Name,
 ): LocalRead {
     val slot = output.slot
+    if (!output.always) {
+        report(
+            name.span,
+            "formula_output_sometimes",
+            "Only some ways to get here bring `${output.called}`. Ask for it with an input where those ways come together",
+            needsInput = true,
+        )
+    }
     trace.outputs += output
     trace.context += slot.name
     return LocalRead(slot.name, normalize(slot.type), name.span)

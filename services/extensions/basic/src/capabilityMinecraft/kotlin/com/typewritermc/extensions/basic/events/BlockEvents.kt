@@ -16,7 +16,7 @@ import com.typewritermc.types.TypewriterType
 // What players do to blocks. Every field is what it was when the event happened, so a condition never waits for a value and
 // a later step still reads the block that was broken. `hands`, and any item, is null when Typewriter cannot fully read it.
 
-/** [player] broke [block] at [location] while holding [hands]; denying it keeps the block. */
+/** [protagonist] broke [block] at [location] while holding [hands]; denying it keeps the block. */
 @TypewriterType(id = BLOCK_BREAK_TYPE_ID)
 @TypewriterDisplay(
     name = "On block break",
@@ -25,14 +25,14 @@ import com.typewritermc.types.TypewriterType
     color = Color.Hex.YELLOW,
 )
 data class BlockBreak(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val block: BlockState,
     val location: BlockLocation,
     val hands: Hands?,
 ) : CancelableEvent
 
 /**
- * [player] placed [block] at [location], where [replaced] was, on the block at [against], with the [item] in their [hand].
+ * [protagonist] placed [block] at [location], where [replaced] was, on the block at [against], with the [item] in their [hand].
  * A block of several parts, such as a door, is placed once. Denying it puts [replaced] back.
  */
 @TypewriterType(id = BLOCK_PLACE_TYPE_ID)
@@ -43,7 +43,7 @@ data class BlockBreak(
     color = Color.Hex.YELLOW,
 )
 data class BlockPlace(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val block: BlockState,
     val location: BlockLocation,
     val replaced: BlockState,
@@ -65,7 +65,7 @@ data class ClickedBlock(
 )
 
 /**
- * [player] clicked, in the air or on the block [clicked], or stepped on it, while standing at [position]. One click is one
+ * [protagonist] clicked, in the air or on the block [clicked], or stepped on it, while standing at [position]. One click is one
  * event, whichever hands the game tries it with: [hand] is the first of them, and null for a step. Denying it stops all
  * the click would do, with either hand.
  */
@@ -77,7 +77,7 @@ data class ClickedBlock(
     color = Color.Hex.YELLOW,
 )
 data class Interact(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val type: InteractionType,
     val hand: Hand?,
     val clicked: ClickedBlock?,
@@ -87,7 +87,7 @@ data class Interact(
 ) : CancelableEvent
 
 /**
- * [player] clicked [block] at [location] on its [side], or stepped on it. One click is one event, as for [Interact].
+ * [protagonist] clicked [block] at [location] on its [side], or stepped on it. One click is one event, as for [Interact].
  * Denying it stops all the click would do, with either hand.
  */
 @TypewriterType(id = INTERACT_BLOCK_TYPE_ID)
@@ -98,7 +98,7 @@ data class Interact(
     color = Color.Hex.YELLOW,
 )
 data class InteractBlock(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val type: InteractionType,
     val hand: Hand?,
     val block: BlockState,

@@ -18,7 +18,7 @@ import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.pagedBook
-import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
@@ -309,8 +309,8 @@ private class AudienceEngine(
         engine.runtime.publish(
             FormulaPublication(
                 *resources,
-                saidEntry("entered", Var.Value(false)),
-                saidEntry("left", Var.Value(false)),
+                stepEntry("entered"),
+                stepEntry("left"),
             ).content(vigorFormulas),
         )
 

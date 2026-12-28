@@ -111,7 +111,7 @@ val PreparationCoordinatorTestSuite by testSuite {
             val linked =
                 encoder.record(
                     TypeSelection.of(VariableEventEntryDefinition.id),
-                    VariableEventEntry<Int>(page, "praise", GraphPlacement(), variable),
+                    VariableEventEntry<Protagonist, Int>(page, "praise", GraphPlacement(), variable),
                 )
             val started =
                 listOf("name", "variable").fold((draft.content as PreparedContent.RecordWrapper).value) { record, field ->

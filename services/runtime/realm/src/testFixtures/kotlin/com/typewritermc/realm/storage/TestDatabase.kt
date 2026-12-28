@@ -1,6 +1,11 @@
 package com.typewritermc.realm.storage
 
 import com.surrealdb.Surreal
+import com.typewritermc.stored.StoredCodec
+import com.typewritermc.stored.WaitingStart
+import com.typewritermc.stored.WaitingStarts
+import com.typewritermc.stored.waitingStarts
+import skirout.editor.v1.type_catalog.DataValue
 import java.time.Clock
 import java.time.InstantSource
 import java.time.ZoneOffset
@@ -36,4 +41,10 @@ internal suspend fun storedDatabase(
         if (publication != null) store.publication(publication)
         body(store)
     }
+}
+
+/** The links of events of nobody that wait until a server starts them. */
+internal fun StoredRepository.waiting(codec: StoredCodec): List<WaitingStart> {
+    val row = get(codec.wire(waitingStarts().place).address()) ?: return emptyList()
+    return (codec.record(DataValue.serializer.fromJson(row)) as WaitingStarts).starts
 }

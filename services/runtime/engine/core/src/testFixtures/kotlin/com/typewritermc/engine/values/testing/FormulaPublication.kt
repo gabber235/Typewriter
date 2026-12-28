@@ -2,7 +2,6 @@ package com.typewritermc.engine.values.testing
 
 import com.typewritermc.authoring.AppliedNativeArguments
 import com.typewritermc.authoring.DefaultInitializationRuntime
-import com.typewritermc.authoring.FieldPath
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.ValueReplacement
@@ -28,18 +27,16 @@ import com.typewritermc.discovery.OwnedTypeDeclaration
 import com.typewritermc.discovery.assemble
 import com.typewritermc.engine.RESOURCE_GRAPH_FORMAT_REVISION
 import com.typewritermc.engine.Root
-import com.typewritermc.engine.audiences.AudienceTriggers
-import com.typewritermc.engine.audiences.TriggerAudienceEntry
 import com.typewritermc.engine.events.CancelableEventEntry
 import com.typewritermc.engine.events.CancelableEventEntryDefinition
 import com.typewritermc.engine.events.CompiledContent
 import com.typewritermc.engine.events.EventEntry
 import com.typewritermc.engine.events.EventEntryDefinition
 import com.typewritermc.engine.events.PublishedChains
+import com.typewritermc.engine.events.Triggerable
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.DefinitionFields
-import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.engine.pages.SequencePageDefinition
 import com.typewritermc.engine.pages.SequenceTriggers
@@ -114,7 +111,6 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.IntegerWidth
-import skirout.editor.v1.type_catalog.ItemId
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.PublicationId
@@ -267,13 +263,14 @@ data class PublishedResource(
     val parts: Map<ValuePath, DataValue> = emptyMap(),
 )
 
-/** The stored formula [source] in the place of a part of [type] of a Definition's plain value. */
+/** The stored formula [source] in the place of a part of [type], such as one of a Definition's plain value, which reads [context]. */
 fun computedPart(
     type: TypeUse,
     source: String,
+    context: List<Pair<String, TypeUse>> = emptyList(),
 ): DataValue =
     DataValue.named(
-        VarComputedDefinition.id.namedUse(listOf(type, functionUse(result = type))),
+        VarComputedDefinition.id.namedUse(listOf(type, functionUse(context = context, result = type))),
         DataValue.record(
             "formula" to
                 DataValue.named(
@@ -307,16 +304,20 @@ fun formula(
         },
     )
 
-/** This formula with [name], at its first occurrence, bound to what the entry [producer] gives a chain as [output]. */
+/**
+ * This formula with [name], at its first occurrence, bound to what the entry [producer] gives a chain as [output]. With a
+ * [key], [name] is a variable and that output is what it takes this key from.
+ */
 fun Formula.reading(
     name: String,
     producer: String,
     output: String,
+    key: String? = null,
 ): Formula {
     val start = source.indexOf(name)
     require(start >= 0) { "$name does not occur in $source." }
     val reference =
-        FormulaReference(TextSpan(start, start + name.length), Ref<ContentReferences.Source, Resource>(ResourceId(producer)), output)
+        FormulaReference(TextSpan(start, start + name.length), Ref<ContentReferences.Source, Resource>(ResourceId(producer)), output, key)
     return copy(references = references + reference)
 }
 
@@ -334,38 +335,21 @@ fun definition(
         export = DefinitionFields.value.path,
     )
 
-/** The published link from [source] to [target] that [source] stores in its [field], as the realm compiles it. */
-fun chainEdge(
-    source: String,
-    field: FieldPath,
-    target: String,
-): CompiledEdge {
-    fun key(id: String) = CompiledResourceKey(source = ResourceId(id).toSkir(), context = CompilationContext.Root)
-    val at = field.path.item(ItemId(value = target))
-    return CompiledEdge(
-        source = key(source),
-        target = key(target),
-        origin = CompiledEdgeOrigin.createRelation(relation = SequenceTriggers.contract.id, firstLocation = at, secondLocation = null),
-    )
-}
-
-/** Links to the entries [ids], as a triggerable entry stores them. */
-fun links(ids: List<String>): Set<Ref<SequenceTriggers.Entry, SequenceEntry>> = ids.mapTo(linkedSetOf()) { Ref(ResourceId(it)) }
-
 /**
  * An event entry named [id] about [Said] on the page [page], whose chain starts while [condition] holds and links to
- * [next].
+ * [next], or to [refused] when its changes are refused.
  */
 fun saidEntry(
     id: String,
     condition: Var<Boolean, EventContext<Said>> = Var.Value(true),
     next: List<String> = emptyList(),
     page: String = "sequence",
-): PublishedResource = eventEntry(id, SaidDefinition.id, condition, next, page)
+    refused: List<String> = emptyList(),
+): PublishedResource = eventEntry(id, SaidDefinition.id, condition, next, page, refused)
 
 /**
  * An event entry named [id] about the event type [about] on the page [page], whose chain starts while [condition] holds
- * and links to [next].
+ * and links to [next], or to [refused] when its changes are refused.
  */
 fun <E : Event> eventEntry(
     id: String,
@@ -373,6 +357,7 @@ fun <E : Event> eventEntry(
     condition: Var<Boolean, EventContext<E>> = Var.Value(true),
     next: List<String> = emptyList(),
     page: String = "sequence",
+    refused: List<String> = emptyList(),
 ): PublishedResource =
     PublishedResource(
         id,
@@ -383,15 +368,17 @@ fun <E : Event> eventEntry(
             placement = GraphPlacement(),
             triggers = links(next),
             condition = condition,
+            refused = links(refused),
         ),
     )
 
-/** A cancelable event entry named [id] about [Said], which denies it while [cancel] holds and links to [next]. */
+/** A cancelable event entry named [id] about [Said], which denies it while [cancel] holds and links as [saidEntry] does. */
 fun cancelableSaidEntry(
     id: String,
     condition: Var<Boolean, EventContext<Said>> = Var.Value(true),
     cancel: Var<Boolean, EventContext<Said>> = Var.Value(false),
     next: List<String> = emptyList(),
+    refused: List<String> = emptyList(),
 ): PublishedResource =
     PublishedResource(
         id,
@@ -403,6 +390,7 @@ fun cancelableSaidEntry(
             triggers = links(next),
             condition = condition,
             cancel = cancel,
+            refused = links(refused),
         ),
     )
 
@@ -474,8 +462,8 @@ class FixtureCatalog(
 }
 
 /**
- * [resources] published together, as an engine admits them: one compiled graph over [catalog]. The links to sequence entries
- * that resources store are published with them, beside [edges].
+ * [resources] published together, as an engine admits them: one compiled graph over [catalog]. The links to entries a link
+ * may lead to that resources store are published with them, beside [edges].
  */
 class FormulaPublication(
     vararg resources: PublishedResource,
@@ -515,50 +503,43 @@ private fun CatalogAssembly.assemble(
     edges: List<CompiledEdge>,
 ): CompiledResourceGraph {
     val compiled = resources.map { it.compiled(this) }
-    val steps = resources.filter { it.value is SequenceEntry }.mapTo(hashSetOf()) { ResourceId(it.id).toSkir() }
-    val stored = resources.zip(compiled).flatMap { (resource, record) -> record.chainEdges(resource, steps) }
+    val steps = resources.filter { it.value is Triggerable }.mapTo(hashSetOf()) { ResourceId(it.id).toSkir() }
+    val stored = compiled.flatMap { it.chainEdges(steps) }
     val facts =
         RuntimeCompilationFacts(
             formatRevision = RESOURCE_GRAPH_FORMAT_REVISION,
             root = compiled.first().key,
             resources = compiled,
-            edges = (edges + stored).distinct(),
+            edges = edges + stored,
             types = emptyList(),
             relations = emptyList(),
         )
     return CompiledResourceGraph.assemble(listOf(facts), relations, checked, bindings)
 }
 
-/** The links this record of [resource] stores in its fields to any of [steps], as the realm compiles them. */
-private fun CompiledResource.chainEdges(
-    resource: PublishedResource,
-    steps: Set<skirout.kernel.v1.resource_id.ResourceId>,
-): List<CompiledEdge> {
-    val relation = if (resource.value is TriggerAudienceEntry) AudienceTriggers.contract.id else SequenceTriggers.contract.id
-    return (value.payload as? DataValue.RecordWrapper)?.value?.fields.orEmpty().flatMap { field ->
-        field.value.linked().filter { it in steps }.distinct().map { target ->
-            CompiledEdge(
-                source = key,
-                target = CompiledResourceKey(source = target, context = key.context),
-                origin =
-                    CompiledEdgeOrigin.createRelation(
-                        relation = relation,
-                        firstLocation = ValuePath.root.field(field.name).item(ItemId(value = target.value)),
-                        secondLocation = null,
-                    ),
-            )
-        }
+/** Each link this record stores to one of [steps], at the place it is stored, as the realm compiles them. */
+private fun CompiledResource.chainEdges(steps: Set<skirout.kernel.v1.resource_id.ResourceId>): List<CompiledEdge> =
+    value.payload.linked(ValuePath.root).filter { (_, target) -> target in steps }.map { (at, target) ->
+        CompiledEdge(
+            source = key,
+            target = CompiledResourceKey(source = target, context = key.context),
+            origin =
+                CompiledEdgeOrigin.createRelation(
+                    relation = SequenceTriggers.contract.id,
+                    firstLocation = at,
+                    secondLocation = null,
+                ),
+        )
     }
-}
 
-/** Every resource this value links to. What a formula names is no link a chain follows, so formulas are left out. */
-private fun DataValue.linked(): List<skirout.kernel.v1.resource_id.ResourceId> =
+/** Every resource this value, stored [at] a place, links to. What a formula names is no link a chain follows, so formulas are left out. */
+private fun DataValue.linked(at: ValuePath): List<Pair<ValuePath, skirout.kernel.v1.resource_id.ResourceId>> =
     when (this) {
-        is DataValue.LinkWrapper -> listOf(value.target.resource)
-        is DataValue.NamedWrapper -> if (value.actualType.definition == FORMULA_USE.definition) emptyList() else value.payload.linked()
-        is DataValue.RecordWrapper -> value.fields.flatMap { it.value.linked() }
-        is DataValue.ListValueWrapper -> value.items.flatMap { it.value.linked() }
-        is DataValue.SetValueWrapper -> value.items.flatMap { it.value.linked() }
+        is DataValue.LinkWrapper -> listOf(at to value.target.resource)
+        is DataValue.NamedWrapper -> if (value.actualType.definition == FORMULA_USE.definition) emptyList() else value.payload.linked(at)
+        is DataValue.RecordWrapper -> value.fields.flatMap { it.value.linked(at.field(it.name)) }
+        is DataValue.ListValueWrapper -> value.items.flatMap { it.value.linked(at.item(it.id)) }
+        is DataValue.SetValueWrapper -> value.items.flatMap { it.value.linked(at.item(it.id)) }
         else -> emptyList()
     }
 
@@ -620,11 +601,13 @@ private fun fixtureAssembly(
                 loaded.declarations +
                     OwnedTypeDeclaration(origin, SaidDefinition.definition, nativeClass = Said::class, name = "Said") +
                     OwnedTypeDeclaration(origin, AnnouncedDefinition.definition, nativeClass = Announced::class, name = "Announced") +
+                    OwnedTypeDeclaration(engineCore, StepEntryDefinition.definition, nativeClass = StepEntry::class, name = "StepEntry") +
                     types.map { OwnedTypeDeclaration(engineCore, it.definition, it.display, it.nativeClass, it.searchKey, it.name) } +
                     types.flatMap { type -> type.cases.map { OwnedTypeDeclaration(engineCore, it) } },
             nativeBindings =
                 loaded.nativeBindings + OwnedNativeBinding(origin, SaidNativeBindingFactory) +
                     OwnedNativeBinding(origin, AnnouncedNativeBindingFactory) +
+                    OwnedNativeBinding(engineCore, StepEntryNativeBindingFactory) +
                     bindings.map { OwnedNativeBinding(engineCore, it) },
             dynamics =
                 loaded.dynamics +

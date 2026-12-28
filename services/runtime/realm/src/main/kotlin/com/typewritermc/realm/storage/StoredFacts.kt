@@ -130,11 +130,24 @@ internal data class StoredSubscription(
     val default: JsonElement? = null,
 )
 
-/** The entry this work ran for a change of a variable kept for [owner], or for everyone when null. */
-internal data class StoredEvent(
-    val entry: String,
-    val owner: String?,
-)
+/** The [entry] some work ran, whose links start once its outcome is known. */
+internal sealed interface StoredEvent {
+    val entry: String
+
+    /** The engines that hold [owner] are told. */
+    data class ForPlayer(
+        override val entry: String,
+        val owner: String,
+    ) : StoredEvent
+
+    /** Nobody is there to tell, so the start waits in the row at [waits] until a server takes it. */
+    class ForServer(
+        override val entry: String,
+        val waits: StoredAddress,
+        /** That row once this start is in it, given the row before and why the changes were refused. */
+        val added: (row: JsonElement?, refusal: String?) -> JsonElement,
+    ) : StoredEvent
+}
 
 internal data class StoredProduction(
     val key: String,
@@ -163,6 +176,8 @@ internal class StoredView(
     val selected: String?,
     owners: Map<String, String>,
     private val proposed: Map<StoredAddress, JsonElement?> = emptyMap(),
+    /** The last change whoever made the write had seen. */
+    private val seen: Long = 0,
 ) {
     /** The publication, for work that only a published realm has. */
     val publication: String get() = checkNotNull(selected) { "No active stored publication" }
@@ -177,9 +192,14 @@ internal class StoredView(
     private val submittedOwners = owners.keys.toSet()
     private val owners = owners.toMutableMap()
 
-    /** Reads may discover owners. A queued write must never borrow a later lifetime for its targets. */
+    /**
+     * A queued write must never borrow a later lifetime for its targets. It says the lifetimes it was made for. An owner it
+     * finds only while it runs, as when a value it reads names another one by now, must have been there when it was made.
+     */
     fun requireSubmittedOwners(address: StoredAddress) {
-        require(submittedOwners.containsAll(address.owners), "Missing owner lifetime")
+        val found = address.owners - submittedOwners
+        observeOwners(found)
+        require(found.all { owner -> repository.began(owner)?.let { it <= seen } == true }, "Missing owner lifetime")
     }
 
     fun requireExistingOwners(address: StoredAddress) {
@@ -324,7 +344,7 @@ internal class StoredView(
     @Synchronized
     fun armed(address: StoredAddress): Map<String, Instant?>? = deadlines[address]
 
-    /** The outcome of this work is one players can see. */
+    /** The links of [event] start once this work is done, whatever comes of its changes. */
     @Synchronized
     fun follow(event: StoredEvent) {
         this.event = event

@@ -1,11 +1,12 @@
 package com.typewritermc.engine.evidence
 
+import com.typewritermc.authoring.of
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.delivery.testing.LostReply
 import com.typewritermc.engine.delivery.testing.shared
 import com.typewritermc.engine.events.EngineContent
 import com.typewritermc.engine.events.Event_startHandler
-import com.typewritermc.engine.events.eventOutput
+import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.events.refuse
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.GuardEntry
@@ -14,6 +15,7 @@ import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.Poke
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.after
+import com.typewritermc.engine.events.testing.originOf
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.published
@@ -24,10 +26,11 @@ import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.engine.values.testing.link
 import com.typewritermc.engine.values.testing.pagedBook
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.Candidate
-import com.typewritermc.events.EnginePart
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventReason
 import com.typewritermc.events.Outcome
@@ -70,6 +73,7 @@ import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteContext
 import com.typewritermc.stored.attempt
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.toSkir
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
@@ -83,7 +87,10 @@ import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
+import skirout.editor.v1.compiled_content.CompiledEdgeOrigin
 import skirout.editor.v1.evidence.EvidenceCursor
+import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -135,7 +142,6 @@ val EvidenceTest by testSuite {
     val other = protagonist("other")
     val playerLane = EvidenceLane.Player(player)
     val otherLane = EvidenceLane.Player(other)
-    val never = Var.Value<Boolean, EventContext<Said>>(false)
 
     test("WHY-1 two equal starts run once and name both causes, and inspecting them reads and changes nothing") {
         suspend fun play(inspected: Boolean): Pair<List<Any?>, List<EvidenceRecord>> {
@@ -155,12 +161,12 @@ val EvidenceTest by testSuite {
                 workers = 1,
             ).use { events ->
                 events.publish(
-                    FormulaPublication(saidEntry("on hello", greeting, next = listOf("reward")), saidEntry("reward", never)).content(),
+                    FormulaPublication(saidEntry("on hello", greeting, next = listOf("reward")), stepEntry("reward")).content(),
                 )
                 events.settled()
                 if (inspected) events.page(playerLane)
 
-                val outcomes = List(2) { said.fire(Said(player, "hello")) }
+                val outcomes = List(2) { said.fire(Said(player, "hello"), originOf(player)) }
                 repeat(3) { events.tick() }
 
                 val seen = listOf(outcomes, reached.runs.toList(), inputs.resolved, said.opens, said.changes.toList(), events.revision)
@@ -353,7 +359,7 @@ val EvidenceTest by testSuite {
                     *pagedBook("open", Var.Value(true)),
                     *pagedBook("closed", Var.Value(false)),
                     saidEntry("start", page = "open page", next = listOf("gated", "missing")),
-                    saidEntry("gated", never, page = "closed page"),
+                    stepEntry("gated", page = "closed page"),
                 ).content(),
             )
             events.page(playerLane)
@@ -368,10 +374,69 @@ val EvidenceTest by testSuite {
         }
     }
 
+    test("a way that was closed says whose condition was not met, and which of the links it was") {
+        val said = plainSource(Said::class)
+        EventHarness(said, Event_startHandler(), StepsReached { it.complete() }.handler, Permits(), held = setOf(player)).use { events ->
+            val first =
+                stepEntry(
+                    "first",
+                    triggers =
+                        listOf(
+                            link("reward"),
+                            link("reward", Var.Value(false)),
+                            link("closed"),
+                            link("broken", Var.Computed(formula("nothing"))),
+                        ),
+                )
+            val content =
+                FormulaPublication(
+                    saidEntry("start", next = listOf("first")),
+                    first,
+                    stepEntry("reward"),
+                    stepEntry("closed", condition = Var.Value(false)),
+                    stepEntry("broken"),
+                )
+            events.publish(content.content())
+            events.page(playerLane)
+            said.fire(Said(player, "hello"))
+            repeat(3) { events.tick() }
+
+            val page = events.page(playerLane)
+            val closed =
+                page.records.filter {
+                    it.reason in
+                        setOf(
+                            EvidenceReasons.LINK_CONDITION_NOT_MET,
+                            EvidenceReasons.CONDITION_NOT_MET,
+                        )
+                }
+            closed.map { Triple(it.entry?.value, it.step, it.reason) } shouldBe
+                listOf(
+                    Triple("reward", EvidenceStep.Skipped, EvidenceReasons.LINK_CONDITION_NOT_MET),
+                    Triple("broken", EvidenceStep.Failed, EvidenceReasons.LINK_CONDITION_NOT_MET),
+                    Triple("closed", EvidenceStep.Skipped, EvidenceReasons.CONDITION_NOT_MET),
+                )
+            // Two links lead to the reward, and only the second one was closed.
+            val stored =
+                content.graph.edges
+                    .filter { it.source.source == ResourceId("first").toSkir() }
+                    .map { (it.origin as CompiledEdgeOrigin.RelationWrapper).value.firstLocation }
+            val links =
+                stored.map {
+                    ValueLocation.of(
+                        ResourceId("first").toSkir(),
+                        ValuePath(segments = checkNotNull(it).segments.dropLast(1)),
+                    )
+                }
+            closed.map { it.link } shouldBe listOf(links[1], links[3], null)
+            page.counts.filter { it.reason == EvidenceReasons.LINK_CONDITION_NOT_MET }.map { it.link } shouldBe listOf(links[1], links[3])
+        }
+    }
+
     test("a removed step stays identified in skipped records and counts") {
         val said = plainSource(Said::class)
         EventHarness(said, Event_startHandler(), StepsReached().handler, Permits(), held = setOf(player)).use { events ->
-            events.publish(FormulaPublication(saidEntry("start", next = listOf("removed")), saidEntry("removed", never)).content())
+            events.publish(FormulaPublication(saidEntry("start", next = listOf("removed")), stepEntry("removed")).content())
             events.page(playerLane)
             said.fire(Said(player, "hello"))
             events.tick()
@@ -651,10 +716,9 @@ val EvidenceTest by testSuite {
 
     test("a refused entry is told with how far it was, and never with the text for the player") {
         val said = plainSource(Said::class)
-        val event = eventOutput(Said::class).of(Said(player, "go"))
-        val reached = StepsReached { step -> if (step.event.entry.name == "crossing") step.refuse("player may not cross", event) }
+        val reached = StepsReached { step -> if (step.event.entry.name == "crossing") step.refuse("player may not cross") }
         EventHarness(said, Event_startHandler(), reached.handler, LivePlayers(player), Permits(), held = setOf(player)).use { events ->
-            events.publish(FormulaPublication(saidEntry("start", next = listOf("crossing")), saidEntry("crossing", never)).content())
+            events.publish(FormulaPublication(saidEntry("start", next = listOf("crossing")), stepEntry("crossing")).content())
             events.page(playerLane)
             said.fire(Said(player, "go"))
             repeat(2) { events.tick() }

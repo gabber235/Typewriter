@@ -4,7 +4,9 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.root
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
+import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
+import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.minecraft.item.CustomName
 import com.typewritermc.engine.minecraft.item.InventorySlot
 import com.typewritermc.engine.minecraft.item.ItemComponents
@@ -29,6 +31,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.item
 import com.typewritermc.extensions.basic.entries.sequence.actions.matches
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
+import com.typewritermc.extensions.basic.entries.sequence.actions.refused
 import com.typewritermc.extensions.basic.entries.sequence.actions.removeItemActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.setItemActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
@@ -36,6 +39,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageA
 import com.typewritermc.extensions.basic.entries.sequence.actions.slot
 import com.typewritermc.extensions.basic.entries.sequence.actions.teleportActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.to
+import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
 import com.typewritermc.extensions.basic.events.BlockBreak
 import com.typewritermc.extensions.basic.events.BlockBreakDefinition
 import com.typewritermc.extensions.basic.events.PlayerChat
@@ -117,7 +121,6 @@ val FerryRequirements by testSuite(compartment = { GameCompartment }) {
                         val issue =
                             elements.giveItemActionEntry("issue") {
                                 name("issue")
-                                triggers = emptySet()
                                 // The event is that of `mined`, which links here and so is created later.
                                 item(
                                     Var.Computed(
@@ -128,12 +131,11 @@ val FerryRequirements by testSuite(compartment = { GameCompartment }) {
                         elements.eventEntry<BlockBreak>("mined", BlockBreakDefinition.id.use()) {
                             name("mined")
                             condition(Var.Computed(Formula("event.block.type == minecraft.block.coal_ore")))
-                            triggers = setOf(issue)
+                            triggers(listOf(linkTo(issue)))
                         }
                         val rename =
                             elements.setItemActionEntry("rename") {
                                 name("rename")
-                                triggers = emptySet()
                                 item(
                                     Var.Computed(
                                         Formula(
@@ -146,18 +148,17 @@ val FerryRequirements by testSuite(compartment = { GameCompartment }) {
                         elements.eventEntry<PlayerChat>("named", PlayerChatDefinition.id.use()) {
                             name("named")
                             condition(Var.Computed(Formula("event.message.contains(\"Ann\")")))
-                            triggers = setOf(rename)
+                            triggers(listOf(linkTo(rename)))
                         }
                         val forgery =
                             elements.giveItemActionEntry("forgery") {
                                 name("forgery")
-                                triggers = emptySet()
                                 item(Var.Value(LOOKALIKE))
                             }
                         elements.eventEntry<PlayerChat>("forged", PlayerChatDefinition.id.use()) {
                             name("forged")
                             condition(Var.Computed(Formula("event.message == \"forge\"")))
-                            triggers = setOf(forgery)
+                            triggers(listOf(linkTo(forgery)))
                         }
                     }
                     // The ferry opens once its landing was copied, which publishes the copied place with it.
@@ -166,26 +167,24 @@ val FerryRequirements by testSuite(compartment = { GameCompartment }) {
                             val ashore =
                                 elements.simpleMessageActionEntry("ashore") {
                                     name("ashore")
-                                    triggers = emptySet()
                                     message(Var.Computed(Formula("\"Ashore, facing ${'$'}{rotation.yaw}\"")))
                                 }
                             val crossing =
                                 elements.teleportActionEntry("crossing") {
                                     name("crossing")
-                                    triggers = setOf(ashore)
+                                    triggers(listOf(linkTo(ashore)))
                                     to(Var.Computed(boundFormula("landing.withYaw(-90.0)", mapOf("landing" to pier.id.toSkir()))))
                                 }
                             val turnedAway =
                                 elements.simpleMessageActionEntry("turned-away") {
                                     name("turned_away")
-                                    triggers = emptySet()
                                     message(Var.Value("No ticket, no crossing"))
                                 }
                             val redeem =
                                 elements.removeItemActionEntry("redeem") {
                                     name("redeem")
-                                    triggers = setOf(crossing)
-                                    refused = setOf(turnedAway)
+                                    triggers(listOf(linkTo(crossing)))
+                                    refused(listOf(linkTo(turnedAway)))
                                     matches(
                                         Formula(
                                             "item.stack.type == minecraft.item.paper and " +
@@ -196,7 +195,7 @@ val FerryRequirements by testSuite(compartment = { GameCompartment }) {
                             elements.eventEntry<PlayerChat>("boarded", PlayerChatDefinition.id.use()) {
                                 name("boarded")
                                 condition(Var.Computed(Formula("event.message == \"board\"")))
-                                triggers = setOf(redeem)
+                                triggers(listOf(linkTo(redeem)))
                             }
                         }
                     }
@@ -282,46 +281,43 @@ val FerryRequirements by testSuite(compartment = { GameCompartment }) {
                         val ashore =
                             elements.simpleMessageActionEntry("ashore") {
                                 name("ashore")
-                                triggers = emptySet()
                                 message(Var.Computed(boundFormula("\"Ashore, purse ${'$'}{coins}\"", names)))
                             }
                         val told =
                             elements.simpleMessageActionEntry("told") {
                                 name("told")
-                                triggers = emptySet()
                                 // The reason is that of `crossing`, which leads here and so is created later.
                                 message(Var.Computed(Formula("\"${'$'}{refusal.message} Purse ${'$'}{coins}\"")))
                             }
                         val refund =
                             elements.simpleActionEntry("refund") {
                                 name("refund")
-                                triggers = setOf(told)
+                                triggers(listOf(linkTo(told)))
                                 changes(Var.Computed(boundFormula("coins += 10", names)))
                             }
                         val crossing =
                             elements.teleportActionEntry("crossing") {
                                 name("crossing")
-                                triggers = setOf(ashore)
-                                refused = setOf(refund)
+                                triggers(listOf(linkTo(ashore)))
+                                refused(listOf(linkTo(refund)))
                                 to(Var.Computed(Formula("position.add(x = 8.0)")))
                             }
                         val broke =
                             elements.simpleMessageActionEntry("broke") {
                                 name("broke")
-                                triggers = emptySet()
                                 message(Var.Value("The fare is ten coins"))
                             }
                         val fare =
                             elements.simpleActionEntry("fare") {
                                 name("fare")
-                                triggers = setOf(crossing)
-                                refused = setOf(broke)
+                                triggers(listOf(linkTo(crossing)))
+                                refused(listOf(linkTo(broke)))
                                 changes(Var.Computed(boundFormula("coins -= 10", names)))
                             }
                         elements.eventEntry<PlayerChat>("boarded", PlayerChatDefinition.id.use()) {
                             name("boarded")
                             condition(Var.Computed(Formula("event.message == \"board\"")))
-                            triggers = setOf(fare)
+                            triggers(listOf(linkTo(fare)))
                         }
                     }
                 },

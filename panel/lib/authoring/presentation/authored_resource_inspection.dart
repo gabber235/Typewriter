@@ -18,6 +18,8 @@ final class AuthoredResourceInspection extends StatefulWidget {
     this.commitPolicy = EditorCommitPolicy.autosaveChanges,
     this.openResource,
     this.routedResource,
+    this.part,
+    this.partName,
     super.key,
   });
 
@@ -31,6 +33,13 @@ final class AuthoredResourceInspection extends StatefulWidget {
   /// The resource open in the workspace, marked as routed by resources
   /// layouts.
   final skir.ResourceId? routedResource;
+
+  /// The value inside the resource that is inspected instead of all of it.
+  final skir.ValuePath? part;
+
+  /// What assistive technology reads for [part], for a parent that names it on
+  /// screen itself.
+  final String? partName;
 
   @override
   State<AuthoredResourceInspection> createState() =>
@@ -102,7 +111,7 @@ final class _AuthoredResourceInspectionState
             workspace: widget.workspace,
             group: _binding.editingGroup,
           ),
-        if (configuration != null)
+        if (configuration != null && widget.part == null)
           AuthoredTypeArgumentEditor(
             selection: configuration,
             catalog: _binding.document.catalog,
@@ -162,6 +171,14 @@ final class _AuthoredResourceInspectionState
         else
           editor,
         if (widget.role == skir.PresentationRole.inspector &&
+            widget.part == null)
+          IncomingLinksTable(
+            binding: _binding,
+            commands: widget.commands,
+            openResource: widget.openResource,
+          ),
+        if (widget.role == skir.PresentationRole.inspector &&
+            widget.part == null &&
             configuration != null)
           _InspectorSections(
             key: ObjectKey(_binding),
@@ -201,6 +218,8 @@ final class _AuthoredResourceInspectionState
   }) => AuthoredResourceEditor(
     key: ValueKey(role),
     resource: widget.resource,
+    part: widget.part,
+    partName: widget.partName,
     document: _binding.document,
     edit: _binding,
     role: role,

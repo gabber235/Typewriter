@@ -11,19 +11,23 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.saidEntry
-import com.typewritermc.events.EventContext
-import com.typewritermc.formula.Var
+import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.events.emit
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import skirout.editor.v1.type_catalog.ScalarKind
 
 /** What a player sees of a Variable Event, whose changes the realm already decided. */
 val VariableEventEntryTest by testSuite {
     test("the links of a variable event start by what the realm made of its changes") {
         val event =
-            VariableEventEntry<Int>(
+            VariableEventEntry<Protagonist, Int>(
                 page = Ref(ResourceId("sequence")),
                 name = "hundred",
                 placement = GraphPlacement(),
@@ -33,14 +37,13 @@ val VariableEventEntryTest by testSuite {
             )
         val changed = TestSource(VariableChanged::class, VariableEventEntry::class)
         val reached = StepsReached()
-        val never = Var.Value<Boolean, EventContext<Said>>(false)
         EventHarness(changed, VariableChangedVariableEventEntry_startHandler(), reached.handler).use { events ->
             events.publish(
                 FormulaPublication(
                     // The type argument is the one the realm worked out from the variable.
-                    PublishedResource("hundred", VariableEventEntryDefinition.id.use(listOf(int)), event),
-                    saidEntry("praise", never),
-                    saidEntry("full", never),
+                    PublishedResource("hundred", VariableEventEntryDefinition.id.use(listOf(ProtagonistDefinition.id.use(), int)), event),
+                    stepEntry("praise"),
+                    stepEntry("full"),
                 ).content(),
             )
 
@@ -51,6 +54,42 @@ val VariableEventEntryTest by testSuite {
             }
 
             reached.names shouldContainExactly listOf("praise", "full")
+        }
+    }
+    test("every change of a variable starts its links, also several in one tick, and so does all that follows from them") {
+        for (player in listOf(null, protagonist("alex"))) {
+            val keptFor = if (player == null) ScalarKind.UNIT.use else ProtagonistDefinition.id.use()
+            val event =
+                VariableEventEntry<Any, Int>(
+                    page = Ref(ResourceId("sequence")),
+                    name = "sold",
+                    placement = GraphPlacement(),
+                    variable = Ref(ResourceId("sales")),
+                    triggers = links(listOf("count")),
+                )
+            val changed = TestSource(VariableChanged::class, VariableEventEntry::class)
+            val reached =
+                StepsReached { step ->
+                    if (step.event.entry.name == "announce") emit(Said(protagonist("alex"), "sold"))
+                    step.complete()
+                }
+            val starts = arrayOf(VariableChangedVariableEventEntry_startHandler(), Event_startHandler())
+            EventHarness(changed, *starts, reached.handler).use { events ->
+                events.publish(
+                    FormulaPublication(
+                        PublishedResource("sold", VariableEventEntryDefinition.id.use(listOf(keptFor, int)), event),
+                        stepEntry("count", next = listOf("announce")),
+                        stepEntry("announce"),
+                        saidEntry("heard", next = listOf("cheer")),
+                        stepEntry("cheer"),
+                    ).content(),
+                )
+
+                repeat(3) { changed.fire(VariableChanged(event, player)) }
+                repeat(5) { events.tick() }
+
+                reached.names shouldContainExactlyInAnyOrder listOf("count", "announce", "cheer").flatMap { name -> List(3) { name } }
+            }
         }
     }
 }

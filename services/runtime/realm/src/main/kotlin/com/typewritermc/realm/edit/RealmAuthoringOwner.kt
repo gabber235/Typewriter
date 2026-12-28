@@ -25,7 +25,7 @@ import com.typewritermc.realm.authoring.counting
 import com.typewritermc.realm.authoring.savedState
 import com.typewritermc.realm.catalog.AuthoringCatalogLease
 import com.typewritermc.realm.formula.CommitRepairs
-import com.typewritermc.realm.formula.EditedFormulas
+import com.typewritermc.realm.formula.EditedContent
 import com.typewritermc.realm.formula.commitRepairs
 import com.typewritermc.services.libs.telemetry.ErrorSlug
 import com.typewritermc.services.libs.telemetry.EventProjection
@@ -65,7 +65,6 @@ import skirout.editor.v1.diagnostic.ValueProblem
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
-import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -345,7 +344,7 @@ internal class RealmAuthoringOwner(
                 ),
             )
         }
-        val edited = EditedFormulas(plan.resources.keys, proposed.stated)
+        val edited = EditedContent(plan.resources.keys, proposed.stated, plan.relations.created)
         return Admission.Accepted(plan, candidate, undoes = null, edited = edited) { repairs ->
             current.propose(edit, GraphOperation.COMMIT_JUDGE, repairs)
         }
@@ -390,7 +389,7 @@ internal class RealmAuthoringOwner(
             }
 
             is Proposal.Accepted -> {
-                Admission.Accepted(proposed.plan, proposed.view, undoes = commit, edited = EditedFormulas(emptySet())) { repairs ->
+                Admission.Accepted(proposed.plan, proposed.view, undoes = commit, edited = EditedContent(emptySet())) { repairs ->
                     current.propose(reversed, GraphOperation.COMMIT_JUDGE, repairs)
                 }
             }
@@ -515,7 +514,7 @@ internal class RealmAuthoringOwner(
             val plan: AuthoringMutationPlan,
             val view: AuthoringView,
             val undoes: AuthoringCommitId?,
-            val edited: EditedFormulas,
+            val edited: EditedContent,
             val with: (List<EditIntent>) -> Proposal,
         ) : Admission<Nothing>
     }

@@ -1,9 +1,12 @@
 package com.typewritermc.formula.values
 
+import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
 import com.typewritermc.formula.FormulaFailure
+import com.typewritermc.formula.InputValueDefinition
+import com.typewritermc.formula.LINK_CONDITION
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.VarValueDefinition
 import com.typewritermc.formula.check.CaretPoint
@@ -12,6 +15,7 @@ import com.typewritermc.formula.check.CheckedFormula
 import com.typewritermc.formula.check.FormulaCompletion
 import com.typewritermc.formula.check.FormulaNames
 import com.typewritermc.formula.check.FormulaReads
+import com.typewritermc.formula.check.ReadPart
 import com.typewritermc.formula.check.StoredFormula
 import com.typewritermc.formula.check.check
 import com.typewritermc.formula.check.checkChanges
@@ -32,6 +36,7 @@ import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
@@ -124,6 +129,33 @@ data class CheckFormula(
 }
 
 /**
+ * What is known where the formula at [at] runs. What a link fills in is only worked out once the condition of that link is
+ * met, so it knows what that condition found out.
+ */
+data class KnownAt(
+    val at: ValueLocation,
+) : Query<ValueSource, Map<ReadPart, TypeUse>> {
+    context(reads: QueryReads<ValueSource>)
+    override fun compute(): Map<ReadPart, TypeUse> {
+        val link = valuesOf(reads).linkFilledAt(at) ?: return emptyMap()
+        val condition = reads.read(FormulasIn(link.copy(path = link.path.field(LINK_CONDITION)))).singleOrNull() ?: return emptyMap()
+        return reads.read(CheckFormula(condition.at))?.known.orEmpty()
+    }
+}
+
+/** The link that fills in an input with what [at] is part of, or null when it is part of no such thing. */
+private fun ValueReads.linkFilledAt(at: ValueLocation): ValueLocation? {
+    val segments = at.path.segments
+    return segments.indices.reversed().firstNotNullOfOrNull { index ->
+        // A link lists what it fills in, so an item of that list is two steps below the link.
+        if (index < 2 || segments[index] !is PathSegment.ItemWrapper) return@firstNotNullOfOrNull null
+        val filled = value(at.copy(path = ValuePath(segments = segments.take(index + 1)))) as? Availability.Available
+        val type = (filled?.value as? DataValue.NamedWrapper)?.value?.actualType
+        if (type?.definition == InputValueDefinition.id) at.copy(path = ValuePath(segments = segments.take(index - 1))) else null
+    }
+}
+
+/**
  * Checks [formula], the stored one unless given, the way this position reads it: as changes where it holds changes,
  * and as a value elsewhere. Names resolve from [place].
  */
@@ -132,7 +164,7 @@ fun FormulaSite.checked(
     place: ValueLocation?,
     formula: StoredFormula = this.formula,
 ): CheckedFormula =
-    with(SourceFormulaEnvironment(place, reads, changes = changes)) {
+    with(SourceFormulaEnvironment(place, reads, place = this.place)) {
         if (changes) {
             formula.checkChanges(formula.writable(), expected.context).formula
         } else {
@@ -148,7 +180,7 @@ fun FormulaSite.completions(
     point: CaretPoint,
     names: FormulaNames,
 ): List<FormulaCompletion> =
-    context(SourceFormulaEnvironment(place, reads, changes = changes), names) {
+    context(SourceFormulaEnvironment(place, reads, place = this.place), names) {
         val writable = if (changes) formula.writable() else null
         formula.completions(point, expected.context, expected.parameters, expected.result, writable)
     }
@@ -193,7 +225,7 @@ data class Evaluate(
         if (checked.problems.isNotEmpty()) return Evaluation.NotEvaluated
         if (!valuesOf(reads).canAnswer(checked.reads)) return Evaluation.NotEvaluated
         // Each read must have an input. An unused slot does not require the capability on this host.
-        val slots = site.expected.context + checked.reads.undeclaredSlots
+        val slots = site.given + checked.reads.undeclaredSlots
         if (checked.reads.context.any { it !in context }) return Evaluation.NotEvaluated
         val locals = slots.filter { it.name in context }.associate { it.name to context[it.name] }
         if (site.body) {
@@ -282,7 +314,7 @@ data class ConfigurationRequirements(
         var inherits = false
         for (site in reads.read(FormulasIn(at, defaultsOf)).readAt(at, projection)) {
             val used = reads.read(CheckFormula(site.at, defaultsOf))?.reads ?: continue
-            for (slot in site.expected.context) {
+            for (slot in site.given) {
                 if (site.inherits && slot.name == "inherited") continue
                 if (used.needs(slot)) add(slot)
             }

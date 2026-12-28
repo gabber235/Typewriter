@@ -176,6 +176,10 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
               color: edgeColor,
               sourceSide: sides.$1,
               targetSide: sides.$2,
+              handle: interactions?.edgeBuilder == null
+                  ? null
+                  : (context) =>
+                        interactions!.edgeBuilder!(context, view, edge),
             ),
         ],
       ),

@@ -167,7 +167,7 @@ internal class StoredRoutes(
                 require(lifetimes.size == input.lifetimes.size)
                 var asked: ReadCall? = null
                 val decision =
-                    writer.submit(submission, repository.publication(), lifetimes) {
+                    writer.submit(submission, repository.publication(), lifetimes, input.seen) {
                         // Only a write that is still open reads its call, so a decision outlives the bytes of its report.
                         val write =
                             when (val read = asked ?: calls.read(input.call, reporter).also { asked = it }) {

@@ -110,6 +110,44 @@ Future<skir.FormulaExplanation> explainRealmFormula({
   };
 }
 
+/// Asks the Realm for the inputs that would let the formula at [at] have its
+/// values for certain once it reads [source], over the unsaved edits of
+/// [editing].
+///
+/// The answer is empty where nothing can be fixed, or while the saved state
+/// keeps changing.
+Future<List<skir.FormulaInputFix>> prepareRealmInputFixes({
+  required RealmEditing editing,
+  required Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )
+  prepare,
+  required skir.ValueLocation at,
+  required String source,
+}) async {
+  final response = await _askRealm(
+    editing,
+    (capture) => prepare(
+      skir.PrepareInputFixesRequest(
+        generation: capture.document.generation,
+        context: capture.context,
+        at: at,
+        source: source,
+      ),
+    ),
+    refused: (response) =>
+        response
+            is skir.PrepareInputFixesResponse_staleObservationErrorWrapper ||
+        response is skir.PrepareInputFixesResponse_catalogChangedErrorWrapper,
+  );
+  return switch (response) {
+    null || skir.PrepareInputFixesResponse_invalidErrorWrapper() => const [],
+    skir.PrepareInputFixesResponse_fixesWrapper(:final value) =>
+      value.items.toList(),
+    _ => throw ApiException.internalServerError(),
+  };
+}
+
 /// What [ask] answers about the current draft of [editing], or null when it is
 /// still [refused] after a refresh: a second refusal means the saved state
 /// keeps changing.

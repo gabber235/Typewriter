@@ -16,7 +16,7 @@ import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.instant
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.pagedBook
-import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.evaluationTime
 import com.typewritermc.stored.AddedEventShape
@@ -60,8 +60,6 @@ internal fun onceTrue(
 val WatchedFormulaTest by testSuite {
     val alex = protagonist("alex")
 
-    fun step(id: String) = saidEntry(id, Var.Value(false))
-
     class Watching(
         vigor: Double,
         clock: TestClock = TestClock(),
@@ -98,7 +96,7 @@ val WatchedFormulaTest by testSuite {
 
     test("a formula that becomes true starts its entry once, for each time it does") {
         Watching(vigor = 20.0).use { watching ->
-            watching.publish(onceTrue("weak", "vigor < 10", next = "rest"), step("rest"))
+            watching.publish(onceTrue("weak", "vigor < 10", next = "rest"), stepEntry("rest"))
             for (vigor in listOf(20.0, 5.0, 4.0, 20.0, 3.0)) watching.at(vigor)
 
             watching.reached.runs shouldContainExactly listOf("rest" to alex, "rest" to alex)
@@ -110,8 +108,8 @@ val WatchedFormulaTest by testSuite {
             watching.publish(
                 onceTrue("weak", "vigor < 10", next = "rest"),
                 onceTrue("weaker", "vigor < 5", next = "collapse"),
-                step("rest"),
-                step("collapse"),
+                stepEntry("rest"),
+                stepEntry("collapse"),
             )
             watching.at(20.0)
             watching.at(7.0)
@@ -124,7 +122,7 @@ val WatchedFormulaTest by testSuite {
 
     test("a formula that is true at a join has not become true, and a quit is no change") {
         Watching(vigor = 5.0).use { watching ->
-            watching.publish(onceTrue("weak", "vigor < 10", next = "rest"), step("rest"))
+            watching.publish(onceTrue("weak", "vigor < 10", next = "rest"), stepEntry("rest"))
             watching.at(5.0)
             watching.events.leave(alex)
             watching.at(5.0)
@@ -140,8 +138,8 @@ val WatchedFormulaTest by testSuite {
             watching.publish(
                 onceTrue("strict", "vigor < 10", next = "rest"),
                 onceTrue("lenient", "(vigor.orNull ?: 0.0) < 10", next = "vanish"),
-                step("rest"),
-                step("vanish"),
+                stepEntry("rest"),
+                stepEntry("vanish"),
             )
             watching.at(20.0)
             watching.at(null)
@@ -156,18 +154,18 @@ val WatchedFormulaTest by testSuite {
             watching.publish(
                 *pagedBook("closed", Var.Value(false)),
                 onceTrue("weak", "vigor < 10", next = "rest", page = "closed page"),
-                step("rest"),
+                stepEntry("rest"),
             )
             watching.at(20.0)
             watching.at(5.0)
             watching.reached.names.shouldBeEmpty()
             watching.beats.open shouldBe false
 
-            watching.publish(onceTrue("weak", "vigor < 10", next = "rest"), step("rest"))
+            watching.publish(onceTrue("weak", "vigor < 10", next = "rest"), stepEntry("rest"))
             watching.events.tick()
             watching.beats.open shouldBe true
 
-            watching.publish(step("rest"))
+            watching.publish(stepEntry("rest"))
             watching.events.tick()
             watching.events.afterGrace()
             watching.beats.open shouldBe false
@@ -180,7 +178,7 @@ val WatchedFormulaTest by testSuite {
             watching.publish(
                 definition("opening", instant, Var.Value(clock.evaluationTime() + 2.seconds)),
                 onceTrue("open", "now >= opening", next = "rest", names = arrayOf("opening")),
-                step("rest"),
+                stepEntry("rest"),
             )
             repeat(3) { watching.events.tick() }
             watching.reached.names.shouldBeEmpty()

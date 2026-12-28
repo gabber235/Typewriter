@@ -77,7 +77,7 @@ class PlayerRespawnSource(
         policy = PaperEventPolicy(priority = EventPriority.MONITOR),
         convert = {
             PlayerRespawn(
-                player = player.protagonist,
+                protagonist = player.protagonist,
                 from = player.location.position,
                 to = respawnLocation.position,
                 reason = respawnReason.typed,

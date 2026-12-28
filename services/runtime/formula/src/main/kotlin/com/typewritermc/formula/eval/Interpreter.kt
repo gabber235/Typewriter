@@ -41,6 +41,7 @@ import com.typewritermc.formula.check.ResourceRead
 import com.typewritermc.formula.check.SafeCast
 import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
+import com.typewritermc.formula.check.rowKey
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
 import com.typewritermc.identity.Engine
@@ -113,7 +114,7 @@ private class Interpreter(
             }
 
             is ResourceRead -> {
-                environment.resolve(environment.exported(node.id))
+                resourceRead(node, locals)
             }
 
             is FieldRead -> {
@@ -164,7 +165,9 @@ private class Interpreter(
     ): Any? =
         when (node) {
             is Assign -> {
-                (environment as ChangeEnvironment).assign(node) { evaluate(node.value, locals) }
+                val keys = keysOf(node.target, locals)
+                val within = locals + keys.mapKeys { (key, _) -> rowKey(key) }
+                (environment as ChangeEnvironment).assign(node.target.id, keys, node.onlyIfAbsent) { evaluate(node.value, within) }
             }
 
             is Guard -> {
@@ -277,6 +280,27 @@ private class Interpreter(
         function.parameters.zip(arguments).forEach { (parameter, argument) -> bind(parameter, argument, locals) }
         return evaluate(function.tree, locals)
     }
+
+    private fun resourceRead(
+        node: ResourceRead,
+        locals: Map<String, Any?>,
+    ): Any? {
+        val keys = keysOf(node, locals)
+        if (node.safe && keys.containsValue(null)) return null
+        return environment.resolve(environment.exported(node.id, keys))
+    }
+
+    private fun keysOf(
+        node: ResourceRead,
+        locals: Map<String, Any?>,
+    ): Map<String, Any?> =
+        if (node.keys.isEmpty()) {
+            emptyMap()
+        } else {
+            node.keys.mapValues { (_, key) ->
+                environment.force(evaluate(key, locals))
+            }
+        }
 
     private fun fieldRead(
         node: FieldRead,

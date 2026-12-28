@@ -36,6 +36,7 @@ AuthoredResourceCommands authoredResourceCommands(
     completeFormula: session.completeFormula,
     displayFormula: session.displayFormula,
     explainFormula: session.explainFormula,
+    prepareInputFixes: session.prepareInputFixes,
     reload: () => ref.read(realmEditingProvider(scope)).refreshConfirmed(),
   );
 }
@@ -53,6 +54,7 @@ final class AuthoredResourceCommands {
     required this.completeFormula,
     required this.displayFormula,
     required this.explainFormula,
+    required this.prepareInputFixes,
     required this.reload,
     required this.inspectResource,
     this.resolveResourceOperations = _operationsUnavailable,
@@ -121,6 +123,13 @@ final class AuthoredResourceCommands {
     skir.ExplainFormulaRequest request,
   )
   explainFormula;
+
+  /// Asks for the inputs that would let a formula have its values for certain,
+  /// as the sent working context holds it.
+  final Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )
+  prepareInputFixes;
   final Future<skir.InspectResourceResult> Function(
     skir.InspectResourceRequest request,
   )

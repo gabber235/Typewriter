@@ -20,15 +20,18 @@ import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
-import com.typewritermc.engine.values.testing.chainEdge
+import com.typewritermc.engine.values.testing.StepEntry
+import com.typewritermc.engine.values.testing.StepEntryFields
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
+import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.Candidate
 import com.typewritermc.events.Context
 import com.typewritermc.events.Output
+import com.typewritermc.events.readAt
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.Formula
@@ -67,30 +70,44 @@ val ChainOutputFormulasTest by testSuite {
 
     fun graph() = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))
 
-    /** What the step "reply" answers to [condition] after "start" and "other", which both link to it, gave [context]. */
+    /** What the step "reply" answers to [condition] on the one way there, on which "start" and those of [between] gave [context]. */
     suspend fun answer(
         condition: Formula,
         context: Context,
-        from: List<String> = listOf("start"),
+        between: List<String> = emptyList(),
+        catalog: FixtureCatalog = FixtureCatalog.CORE,
     ): Boolean {
-        val reply = saidEntry("reply", Var.Computed(condition))
-        val edges = from.map { chainEdge(it, EventEntryFields.triggers, "reply") }
+        val reply = stepEntry("reply", condition = Var.Computed(condition))
+        val way = between + "reply"
+        val steps = between.zip(way.drop(1)) { step, next -> stepEntry(step, next = listOf(next)) }
         val graph = graph()
-        graph.publish(FormulaPublication(saidEntry("start"), saidEntry("other"), reply, edges = edges).content())
-
-        @Suppress("UNCHECKED_CAST")
-        val entry = reply.value as EventEntry<Said>
-        return Candidate(ResourceIdentity(ResourceId("reply")), entry, 0, alex, context, graph.reader).condition()
+        val start = saidEntry("start", next = way.take(1))
+        graph.publish(FormulaPublication(start, *steps.toTypedArray(), reply, catalog = catalog).content())
+        return Candidate(ResourceIdentity(ResourceId("reply")), reply.value as StepEntry, 0, alex, context, graph.reader)
+            .readAt(StepEntryFields.condition.path)
     }
 
-    test("a step reads an earlier event after its entry's name and by a field of it, and null when the chain began at the step") {
-        val named = formula("(start.event?.message ?: \"\") == \"hello\"", "start")
-        val short = formula("(message ?: \"\") == \"hello\"").reading("message", producer = "start", output = "event")
+    /** What the event entry "start" answers to [condition] when a chain begins at it with [context]. */
+    suspend fun answerFirst(
+        condition: Formula,
+        context: Context,
+    ): Boolean {
+        val start = saidEntry("start", Var.Computed(condition))
+        val graph = graph()
+        graph.publish(FormulaPublication(start).content())
+
+        @Suppress("UNCHECKED_CAST")
+        val entry = start.value as EventEntry<Said>
+        return Candidate(ResourceIdentity(ResourceId("start")), entry, 0, alex, context, graph.reader).condition()
+    }
+
+    test("a step reads an earlier event after its entry's name and by a field of it") {
+        val named = formula("start.event.message == \"hello\"", "start")
+        val short = formula("message == \"hello\"").reading("message", producer = "start", output = "event")
 
         listOf(named, short).forEach { condition ->
             answer(condition, Context.EMPTY.passed("start", "hello")) shouldBe true
             answer(condition, Context.EMPTY.passed("start", "bye")) shouldBe false
-            answer(condition, Context.EMPTY) shouldBe false
         }
     }
 
@@ -99,28 +116,33 @@ val ChainOutputFormulasTest by testSuite {
         val start = ResourceIdentity<EventEntry<Said>>(ResourceId("start"))
         val here = Context.EMPTY.withInput("event", Said(alex, "now")).passed("start", "earlier")
         val ofEvent = formula("event.engine == engine")
-        val ofOutput = formula("start.event?.engine == engine", "start")
+        val ofOutput = formula("start.event.engine == engine", "start")
 
-        answer(ofEvent, here) shouldBe true
-        answer(ofEvent, here.with(elsewhere)) shouldBe false
+        answerFirst(ofEvent, here) shouldBe true
+        answerFirst(ofEvent, here.with(elsewhere)) shouldBe false
         answer(ofOutput, here.with(elsewhere)) shouldBe true
         answer(ofOutput, here.givenFrom(start, elsewhere)) shouldBe false
-        answer(formula("start.event?.engine == null", "start"), Context.EMPTY) shouldBe true
     }
 
     test("asking the server of an event fails when nothing says which other server sent it") {
         val sent = Context.EMPTY.withInput("event", Said(alex, "now")).with(EventOrigin(null))
 
-        val refused = shouldThrow<FormulaReadException> { answer(formula("event.engine == engine"), sent) }
+        val refused = shouldThrow<FormulaReadException> { answerFirst(formula("event.engine == engine"), sent) }
         refused.message shouldContain "the server its event came from"
-        answer(formula("event.message == \"now\""), sent) shouldBe true
+        answerFirst(formula("event.message == \"now\""), sent) shouldBe true
     }
 
     test("two entries that give the same type each keep their own value") {
-        val condition = formula("(start.event?.message ?: \"\") + (other.event?.message ?: \"\") == \"onetwo\"", "start", "other")
-        val context = Context.EMPTY.passed("other", "two").passed("start", "one")
+        val condition = formula("one.word + two.word == \"onetwo\"", "one", "two")
 
-        answer(condition, context, from = listOf("start", "other")) shouldBe true
+        fun Context.saying(step: String) = producing(ResourceIdentity<StepEntry>(ResourceId(step)), listOf(wordOutput.of(step)))
+        val context =
+            Context.EMPTY
+                .passed("start", "hello")
+                .saying("one")
+                .saying("two")
+
+        answer(condition, context, between = listOf("one", "two"), catalog = FixtureCatalog(dynamics = listOf(Words))) shouldBe true
     }
 
     test("changes read what their own entry just gave, take along only what they read, and are made with it on the realm") {
@@ -136,11 +158,10 @@ val ChainOutputFormulasTest by testSuite {
                 Variable<Unit, String>(Ref(ResourceId("page")), GraphPlacement(), "last", Var.Value("")),
                 export = VariableFields.default.path,
             )
-        val edges = listOf(chainEdge("other", EventEntryFields.triggers, "start"))
-        val publication = FormulaPublication(start.copy(value = entry), saidEntry("other"), last, edges = edges).content()
+        val publication = FormulaPublication(start.copy(value = entry), last).content()
         val graph = graph()
         graph.publish(publication)
-        val context = Context.EMPTY.passed("other", "earlier").passed("start", "hello")
+        val context = Context.EMPTY.passed("start", "hello")
 
         val operation = Candidate(ResourceIdentity(ResourceId("start")), entry, 0, alex, context, graph.reader).changes()
 
@@ -156,39 +177,33 @@ val ChainOutputFormulasTest by testSuite {
         producing(ResourceIdentity<EventEntry<Said>>(ResourceId("start")), listOf(said("hello"), priceOutput.of(body)))
 
     val prices = FixtureCatalog(dynamics = listOf(Prices))
-    val edges = listOf(chainEdge("start", EventEntryFields.triggers, "reply"))
+    val priced = saidEntry("start", next = listOf("reply"))
 
     test("a function an entry gave is run by a later formula, with the arguments given there and the content published then") {
-        val reply = saidEntry("reply", Var.Computed(formula("(start?.price(3) ?: 0) == 35", "start")))
+        val reply = stepEntry("reply", condition = Var.Computed(formula("start.price(3) == 35", "start")))
         val graph = graph()
 
         fun publish(base: Int) =
             graph.publish(
-                FormulaPublication(saidEntry("start"), reply, definition("base", int, Var.Value(base)), edges = edges, catalog = prices)
-                    .content(),
+                FormulaPublication(priced, reply, definition("base", int, Var.Value(base)), catalog = prices).content(),
             )
 
-        @Suppress("UNCHECKED_CAST")
-        val entry = reply.value as EventEntry<Said>
-
-        suspend fun answer(context: Context) =
-            Candidate(ResourceIdentity(ResourceId("reply")), entry, 0, alex, context, graph.reader).condition()
+        suspend fun answer(context: Context): Boolean =
+            Candidate(ResourceIdentity(ResourceId("reply")), reply.value as StepEntry, 0, alex, context, graph.reader)
+                .readAt(StepEntryFields.condition.path)
         val given = Context.EMPTY.pricing(formula("level * 10 + base", "base"))
 
         publish(base = 5)
         answer(given) shouldBe true
         answer(Context.EMPTY.pricing(formula("level * 10"))) shouldBe false
-        answer(Context.EMPTY) shouldBe false
         publish(base = 6)
         answer(given) shouldBe false
         shouldThrow<FormulaReadException> { answer(Context.EMPTY.pricing(formula("level * nothing"))) }.message shouldContain "`nothing`"
     }
 
     test("changes keep a function an entry gave and run it where the realm makes them") {
-        val changes = formula("last = start?.price(3) ?: 0", "last", "start")
-
-        @Suppress("UNCHECKED_CAST")
-        val entry = (saidEntry("reply").value as EventEntry<Said>).copy(changes = Var.Computed(changes))
+        val changes = formula("last = start.price(3)", "last", "start")
+        val reply = stepEntry("reply", changes = Var.Computed(changes))
         val last =
             PublishedResource(
                 "last",
@@ -197,12 +212,12 @@ val ChainOutputFormulasTest by testSuite {
                 export = VariableFields.default.path,
             )
         val publication =
-            FormulaPublication(saidEntry("start"), saidEntry("reply").copy(value = entry), last, edges = edges, catalog = prices).content()
+            FormulaPublication(priced, reply, last, catalog = prices).content()
         val graph = graph()
         graph.publish(publication)
         val context = Context.EMPTY.pricing(formula("level * 10"))
 
-        val operation = Candidate(ResourceIdentity(ResourceId("reply")), entry, 0, alex, context, graph.reader).changes()
+        val operation = Candidate(ResourceIdentity(ResourceId("reply")), reply.value as StepEntry, 0, alex, context, graph.reader).changes()
 
         val values = publication.values
         val codec = StoredCodec(values.catalog, values.bindings)
@@ -214,6 +229,15 @@ val ChainOutputFormulasTest by testSuite {
 
 /** Kotlin gives a function as its stored body, which is how the realm and every engine keep one. */
 private val priceOutput = Output<Formula>("price", typeOf<Formula>())
+
+private val wordOutput = Output<String>("word", typeOf<String>())
+
+/** Has every step give a word on the links it goes on through. */
+private object Words : DynamicProvider {
+    override fun Dynamics.register() {
+        produces(StepEntryFields.triggers) { field("word", ScalarKind.TEXT.use) }
+    }
+}
 
 /** Has every event entry give a price for a level on the links it goes on through. */
 private object Prices : DynamicProvider {

@@ -87,8 +87,8 @@ val RichMessageActionEntryTest by testSuite {
                     Ref<PageElements.Element, SequencePage>(ResourceId("sequence")),
                     ChainRun.ACTION,
                     GraphPlacement(),
-                    links(listOf("next")),
-                    Var.Value(welcome),
+                    triggers = links(listOf("next")),
+                    message = Var.Value(welcome),
                 ),
             )
         ChainRun(action, listOf("next"), catalog, TriggeredRichMessageActionEntry_sendHandler(), ReadingPlayerProvider(player))

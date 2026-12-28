@@ -54,6 +54,9 @@ struct StoredSubmission(84220008) {
   call: SubmittedCall = 4;
   /// What its random choices come from. It is made with the call, so every prediction and every try rolls the same.
   run: string = 5;
+  /// The last change of the realm the engine had seen when it made this. The write may also reach an owner that is not among
+  /// the lifetimes, as long as that owner was there by then.
+  seen: int64 = 6;
 }
 
 enum StoredDecision(84220009) {
@@ -67,13 +70,12 @@ struct StoredRow(84220010) {
   pending: bool = 2;
 }
 
-/// What an entry made of one change of the variable it subscribes to. It is sent once to who is there to see it, and never
-/// again after a reconnect.
+/// What an entry made of one change of the variable it subscribes to, which is kept for one owner. It is sent once when
+/// that owner is there to see it, and never again after a reconnect.
 struct StoredOutcome(84220011) {
   change: int64 = 0;
   entry: ResourceId = 1;
-  /// Who of the requested owners it is for: the owner of the variable, or everyone when it is shared.
-  owners: [DataValue] = 2;
+  owner: DataValue = 2;
   /// Why its changes were refused, or null when they were made.
   refused: string? = 3;
 }
@@ -88,6 +90,8 @@ struct StoredBatch(84220012) {
   lifetimes: [StoredLifetime] = 5;
   /// Every row they wrote is in this batch or an earlier one.
   outcomes: [StoredOutcome] = 6;
+  /// The last change of the realm this covers.
+  seen: int64 = 7;
 }
 
 method CommitStored(

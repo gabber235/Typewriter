@@ -1,6 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Widget bridge for the graph render object and its visible node children.
+/// Widget bridge for the graph render object, its visible nodes and the handles
+/// of its visible edges. Nodes cover handles where they meet.
 ///
 /// Children are culled before construction, but [layout] still contains every
 /// placement so edges can resolve against the complete snapshot.
@@ -11,16 +12,23 @@ class GraphSurface extends MultiChildRenderObjectWidget {
     required this.dotColor,
     required List<GraphPlacedElement> visibleElements,
     required Widget Function(GraphPlacedElement placed) buildChild,
+    List<GraphPlacedEdge> visibleHandles = const [],
     super.key,
   }) : visibleIds = Set.unmodifiable(
          visibleElements.map((placed) => placed.id),
        ),
        super(
          children: [
+           for (final placed in visibleHandles)
+             GraphSurfaceChild(
+               key: ValueKey(placed.edge.id),
+               bounds: placed.handleBounds,
+               child: Builder(builder: placed.edge.handle!),
+             ),
            for (final placed in visibleElements)
              GraphSurfaceChild(
                key: ValueKey(placed.id),
-               placed: placed,
+               bounds: placed.bounds,
                child: buildChild(placed),
              ),
          ],
@@ -57,18 +65,18 @@ class GraphSurface extends MultiChildRenderObjectWidget {
 /// Supplies a child's scene placement to [RenderGraphSurface].
 class GraphSurfaceChild extends ParentDataWidget<GraphSurfaceParentData> {
   const GraphSurfaceChild({
-    required this.placed,
+    required this.bounds,
     required super.child,
     super.key,
   });
 
-  final GraphPlacedElement placed;
+  final Rect bounds;
 
   @override
   void applyParentData(RenderObject renderObject) {
     final parentData = renderObject.parentData! as GraphSurfaceParentData;
-    if (parentData.placed == placed) return;
-    parentData.placed = placed;
+    if (parentData.bounds == bounds) return;
+    parentData.bounds = bounds;
     final parent = renderObject.parent;
     if (parent is RenderObject) parent.markNeedsLayout();
   }
@@ -79,12 +87,13 @@ class GraphSurfaceChild extends ParentDataWidget<GraphSurfaceParentData> {
 
 /// Parent data carrying scene placement from [GraphSurfaceChild] to the render object.
 class GraphSurfaceParentData extends ContainerBoxParentData<RenderBox> {
-  GraphPlacedElement? placed;
+  Rect? bounds;
 }
 
-/// Lays out, paints, and hit tests visible graph nodes and connections.
+/// Lays out, paints, and hit tests visible graph nodes, connections and the
+/// handles on them.
 ///
-/// Node widgets own their content. This render object owns scene coordinates,
+/// Node and handle widgets own their content. This render object owns scene coordinates,
 /// grid dots, edge arrows, and visibility dependent edge painting.
 class RenderGraphSurface extends RenderBox
     with
@@ -155,18 +164,18 @@ class RenderGraphSurface extends RenderBox
     var child = firstChild;
     while (child != null) {
       final parentData = child.parentData! as GraphSurfaceParentData;
-      final placed = parentData.placed;
-      assert(placed != null, "Graph placement must be provided");
+      final bounds = parentData.bounds;
+      assert(bounds != null, "Graph placement must be provided");
       child.layout(
         BoxConstraints(
-          minWidth: graphLayout.data.cellSize,
-          minHeight: graphLayout.data.cellSize,
-          maxWidth: placed!.bounds.width,
-          maxHeight: placed.bounds.height,
+          minWidth: min(graphLayout.data.cellSize, bounds!.width),
+          minHeight: min(graphLayout.data.cellSize, bounds.height),
+          maxWidth: bounds.width,
+          maxHeight: bounds.height,
         ),
       );
 
-      parentData.offset = placed.position;
+      parentData.offset = bounds.topLeft;
       child = parentData.nextSibling;
     }
     size = const Size(1, 1);

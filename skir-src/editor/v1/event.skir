@@ -12,6 +12,7 @@ import {
   TypeUse,
   ValueLocation,
 } from "editor/v1/type_catalog.skir";
+import { PortableValue } from "editor/v1/typed_value.skir";
 import { InternalError } from "kernel/v1/errors.skir";
 import { PrincipalId } from "kernel/v1/principal_id.skir";
 import {
@@ -58,9 +59,45 @@ struct ClaimedSession(84130005) {
   claim: string;
 }
 
+/// A value of a chain, by the name or the input id the chain keeps it under.
+struct ChainValue(84130006) {
+  name: string;
+  value: PortableValue;
+}
+
+/// What a chain keeps of one entry it passed.
+struct EntryValues(84130007) {
+  /// The identity of the entry.
+  entry: DataValue;
+  values: [ChainValue];
+}
+
+/// The next entry of a chain, for a player the engine that runs the chain does not hold. The condition of
+/// the link is met and its values are worked out. Whether the entry runs is for the destination to ask.
+struct ChainStep(84130008) {
+  /// The identity of the entry.
+  entry: DataValue;
+  /// Whom it runs for.
+  subject: DataValue;
+  /// What each entry the chain passed gave.
+  outputs: [EntryValues];
+  /// What the links the chain took filled in, for the entry of the step too.
+  filled: [EntryValues];
+  /// What the chain and this step of it draw their chances from.
+  chain_seed: string;
+  step_seed: string;
+}
+
+/// What a destination runs.
+enum DeliveredContent(84130009) {
+  event: DataValue;
+  /// A step goes to one destination. The next is tried only after one answers not_handled.
+  step: ChainStep;
+}
+
 /// One occurrence for one destination. Every retry repeats it unchanged. The route it comes by tells
 /// who sent it: the broker proves the service on engine_event, and the realm's host on engine_action.
-struct EventDelivery(84130006) {
+struct EventDelivery(84130010) {
   occurrence: string;
   /// The activation that chose the destinations. Occurrence ids are unique within it. The sender's own
   /// word, so an inbox keeps the occurrences of each service apart.
@@ -68,7 +105,7 @@ struct EventDelivery(84130006) {
   /// The session that caused the event. On engine_action it is the tab of the user who asked, checked by
   /// the panel engine. On engine_event the sending engine names it: it is recorded and permits nothing.
   origin: Session?;
-  event: DataValue;
+  content: DeliveredContent;
   /// Every engine the occurrence goes to, fixed when it was sent.
   destinations: [EngineId];
   /// The run of the destination this attempt is for.
@@ -82,7 +119,7 @@ struct EventDelivery(84130006) {
 
 /// Why an inbox did not look at a delivery. It keeps no record of these, so after a lost answer they
 /// prove nothing about an earlier attempt.
-enum DeliveryRefusal(84130007) {
+enum DeliveryRefusal(84130011) {
   activation_changed;
   /// The occurrence id was used before with other content.
   reused;
@@ -114,7 +151,7 @@ method DeliverEvent(
 } = 941301;
 
 /// Which holders of the event's subject an action is for.
-enum EventTarget(84130008) {
+enum EventTarget(84130012) {
   /// The one holder. With several, the action is refused and names their sessions.
   single;
   every;
@@ -123,14 +160,14 @@ enum EventTarget(84130008) {
   selected: Session;
 }
 
-struct DestinationOutcome(84130009) {
+struct DestinationOutcome(84130013) {
   engine: EngineId;
   sessions: [Session];
   outcome: EventOutcome;
 }
 
 /// Why no destination was tried.
-enum EmitRefusal(84130010) {
+enum EmitRefusal(84130014) {
   /// Another run of the panel engine listens. An earlier send to the old one may have had its effect.
   gateway_changed;
   /// The tab is no open session of the calling user.
@@ -147,7 +184,7 @@ enum EmitRefusal(84130010) {
 }
 
 /// Whether an action would be sent and run now. It promises nothing: sending passes every check again.
-enum EventAvailability(84130011) {
+enum EventAvailability(84130015) {
   available;
   /// Nobody holds the event's subject.
   no_recipient;
@@ -155,7 +192,7 @@ enum EventAvailability(84130011) {
 }
 
 /// What became of the one field an edit was for. Anything but committed and uncertain saved nothing.
-enum FieldEditOutcome(84130012) {
+enum FieldEditOutcome(84130016) {
   committed: struct {
     commit: AuthoringCommitId;
     at: ValueLocation;

@@ -65,7 +65,8 @@ data class EventKey<out S : Any>(
 )
 
 /**
- * Where a source hands each occurrence. [decide] runs the verdicts inline, on the caller's thread, merges them into
+ * Where a source hands each occurrence, with the player whose own doing it is as its origin, or null when it is nobody's.
+ * [decide] runs the verdicts inline, on the caller's thread, merges them into
  * one outcome, and calls [apply] with it before returning, so the source can cancel or change what caused it. After
  * handlers and follow ups run later, once the outcome was applied.
  */
@@ -86,8 +87,14 @@ interface SubscribedEvent<S : Any> : Event {
     val subscription: S
 }
 
+/**
+ * A live object of one protagonist, such as their chat or their inventory. An entry whose handler asks for one needs a
+ * player, so every link into it fills in who that is, as the input `protagonist`.
+ */
+interface OfProtagonist
+
 /** A live object that can show a chat line to its protagonist. */
-interface HasChat {
+interface HasChat : OfProtagonist {
     fun send(message: String)
 }
 

@@ -12,7 +12,7 @@ import com.typewritermc.engine.events.ValueParts
 import com.typewritermc.engine.evidence.EngineEvidence
 import com.typewritermc.engine.evidence.EvidenceLimits
 import com.typewritermc.engine.live.ComputedLive
-import com.typewritermc.engine.runtime.testing.deploymentContext
+import com.typewritermc.engine.runtime.testing.wiredDeploymentContext
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.session.SessionValue
@@ -53,7 +53,6 @@ import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
 import com.typewritermc.identity.SessionId
 import com.typewritermc.live.LiveShape
-import com.typewritermc.loader.api.RuntimePlacement
 import com.typewritermc.services.libs.communicator.kv.LeaseClaim
 import com.typewritermc.services.libs.communicator.kv.LeasePrevious
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
@@ -142,7 +141,7 @@ class EventHarness(
             chains.scope,
             DemandGrace(GRACE, time),
             chains.ticks,
-            stored?.let { EngineStoredData(deploymentContext(RuntimePlacement.PRIMARY_ENGINE, null), holding, it) },
+            stored?.let { EngineStoredData(wiredDeploymentContext(), chains.scope, holding, it) },
             answerWithin,
             evidence = evidence,
             clock = clock,
@@ -227,6 +226,9 @@ private val GRACE = 10.seconds
 
 /** The one session the harness gives [protagonist]. */
 fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))
+
+/** The origin of what [protagonist] does in the game. */
+fun originOf(protagonist: Protagonist): Origin = Origin(sessionOf(protagonist), protagonist.principal)
 
 /**
  * The sessions bucket of a harness engine without a broker. Each session it holds was claimed, under an id of its own each

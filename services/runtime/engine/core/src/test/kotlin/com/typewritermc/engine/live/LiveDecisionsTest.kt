@@ -21,15 +21,18 @@ private class FirstDecision(
     val denied: Boolean,
 )
 
+/** The vigor of whoever the event is about. */
+private const val MINE = "vigor(protagonist = event.protagonist)"
+
 /** A decision the platform waits for reads live values, also ones nothing read before. */
 val LiveDecisionsTest by testSuite {
     val alex = protagonist("alex")
 
     listOf(
-        FirstDecision("a first decision knows a value nothing read before", "vigor < 15", 9.0, observed = false, denied = true),
-        FirstDecision("a first decision knows a value that waits for its first tick", "vigor < 15", 9.0, observed = true, denied = true),
-        FirstDecision("a first decision knows a value inside a predicate", "[1].any { vigor < 15 }", 9.0, observed = false, denied = true),
-        FirstDecision("a first decision passes when the value says so", "vigor < 15", 20.0, observed = false, denied = false),
+        FirstDecision("a first decision knows a value nothing read before", "$MINE < 15", 9.0, observed = false, denied = true),
+        FirstDecision("a first decision knows a value that waits for its first tick", "$MINE < 15", 9.0, observed = true, denied = true),
+        FirstDecision("a first decision knows a value inside a predicate", "[1].any { $MINE < 15 }", 9.0, observed = false, denied = true),
+        FirstDecision("a first decision passes when the value says so", "$MINE < 15", 20.0, observed = false, denied = false),
     ).forEach { case ->
         test(case.name) {
             val said = plainSource(Said::class)

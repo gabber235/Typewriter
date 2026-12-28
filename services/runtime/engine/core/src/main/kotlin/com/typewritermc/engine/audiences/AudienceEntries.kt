@@ -1,12 +1,12 @@
 package com.typewritermc.engine.audiences
 
 import com.typewritermc.authoring.GraphPlacement
+import com.typewritermc.engine.events.Link
+import com.typewritermc.engine.pages.ChainEntry
 import com.typewritermc.engine.pages.ManifestEntry
 import com.typewritermc.engine.pages.ManifestPage
-import com.typewritermc.engine.pages.SequenceEntry
-import com.typewritermc.events.InteractionContext
+import com.typewritermc.events.PlayerContext
 import com.typewritermc.formula.Var
-import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
 import com.typewritermc.live.DecidesLive
@@ -19,9 +19,7 @@ import com.typewritermc.types.TypewriterType
 import kotlin.time.Instant
 
 /** What the criterion of an audience reads: the protagonist it is asked about, this engine and who can take a place. */
-interface AudienceContext : InteractionContext {
-    val engine: Engine
-
+interface AudienceContext : PlayerContext {
     /**
      * Who can take a place: at a root everyone in the game its book applies to, by when they came, and below it who is
      * in one of its parents, by when they entered it. A panel user takes no place.
@@ -78,21 +76,15 @@ data class TriggerAudienceEntry(
     override val name: String,
     override val placement: GraphPlacement,
     override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
-    val onEnter: Set<Ref<AudienceTriggers.Audience, SequenceEntry>> = emptySet(),
-    val onExit: Set<Ref<AudienceTriggers.Audience, SequenceEntry>> = emptySet(),
+    val onEnter: List<Link> = emptyList(),
+    val onExit: List<Link> = emptyList(),
     val fireOnJoin: Boolean = true,
-) : AudienceEntry
+) : AudienceEntry,
+    ChainEntry
 
 @ReferenceContract("01b2c4a1-6e10-7c35-9a41-5d0f4be27a03")
 interface AudienceTreeContract : LiveNeeds {
     interface Parent : Many<AudienceEntry>
 
     interface Child : Many<AudienceEntry>
-}
-
-@ReferenceContract("01b2c4a1-6e10-7c35-9a41-5d0f4be27a04")
-interface AudienceTriggersContract {
-    interface Audience : Many<TriggerAudienceEntry>
-
-    interface Trigger : Many<SequenceEntry>
 }

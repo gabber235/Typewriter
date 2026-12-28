@@ -10,7 +10,7 @@ import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterType
 
 /**
- * [player] joined this server: a first join, a rejoin within the vacancy, or a move from another server. The engine
+ * [protagonist] joined this server: a first join, a rejoin within the vacancy, or a move from another server. The engine
  * holds the player's session from the join on, before this is decided, so it reaches the player's handlers.
  */
 @TypewriterType(id = PLAYER_JOIN_TYPE_ID)
@@ -21,10 +21,10 @@ import com.typewritermc.types.TypewriterType
     color = Color.Hex.YELLOW,
 )
 data class PlayerJoin(
-    val player: Protagonist,
+    val protagonist: Protagonist,
 ) : Event
 
-/** [player] sent [message] in chat; denying it keeps the message from being sent. */
+/** [protagonist] sent [message] in chat; denying it keeps the message from being sent. */
 @TypewriterType(id = PLAYER_CHAT_TYPE_ID)
 @TypewriterDisplay(
     name = "On player chat",
@@ -33,7 +33,7 @@ data class PlayerJoin(
     color = Color.Hex.YELLOW,
 )
 data class PlayerChat(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val message: String,
 ) : CancelableEvent
 

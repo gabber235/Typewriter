@@ -13,6 +13,7 @@ import com.typewritermc.formula.testing.function
 import com.typewritermc.formula.testing.int
 import com.typewritermc.formula.testing.item
 import com.typewritermc.formula.testing.npc
+import com.typewritermc.formula.testing.nullable
 import com.typewritermc.formula.testing.player
 import com.typewritermc.formula.testing.refType
 import com.typewritermc.formula.testing.reward
@@ -49,7 +50,7 @@ val FormulaCompletionsTest by testSuite {
     }
 
     val event = output(chat, "event", reward)
-    val refusal = output(crossing, "refusal", item, always = false)
+    val refusal = output(crossing, "refusal", nullable(item))
     val world = passing(event, refusal)
 
     fun offered(
@@ -111,6 +112,18 @@ val FormulaCompletionsTest by testSuite {
         labels("npc.|") shouldNotContain "level"
         labels("npc.dist|(npc)") shouldBe listOf("distanceTo")
         labels("nowhere.|").shouldBeEmpty()
+    }
+
+    test("a member completes to the variables kept for what stands before it") {
+        val coins = WorldResource("coins", int, keys = mapOf("protagonist" to player))
+        val friendship = WorldResource("friendship", int, keys = mapOf("from" to player, "to" to player))
+        val kept = CompletionWorld(CheckerWorld(checkerResources + coins + friendship), emptyList())
+        val running = function(context = listOf("victim" to player), result = int)
+
+        offered("victim.co|", running, kept).single() shouldBe
+            FormulaCompletion("coins", CompletionKind.Value, "Int", "coins", TextSpan(7, 9))
+        labels("victim.fri|", running, kept).shouldBeEmpty()
+        labels("npc.co|", running, kept) shouldNotContain "coins"
     }
 
     test("an output completes by its name, after its entry, and to its fields") {

@@ -165,8 +165,12 @@ class SourceEvaluationEnvironment private constructor(
         return value.toFormulaValue(declared, at, catalog)
     }
 
-    override fun exported(resource: ResourceId): Any? {
+    override fun exported(
+        resource: ResourceId,
+        keys: Map<String, Any?>,
+    ): Any? {
         val at = values.export(resource.toSkir()) ?: return refTo(resource)
+        val context = if (keys.isEmpty()) context else context + keys
         if (values.writable(at.resource)) {
             val place = values.variablePlace(resource, at.path, context, this)
             values.storedValue(place, at, reads)?.let { return it }

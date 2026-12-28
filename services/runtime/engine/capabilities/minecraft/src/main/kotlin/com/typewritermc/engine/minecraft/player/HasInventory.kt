@@ -4,6 +4,7 @@ import com.typewritermc.engine.minecraft.item.FoundItem
 import com.typewritermc.engine.minecraft.item.InventorySlot
 import com.typewritermc.engine.minecraft.item.Item
 import com.typewritermc.engine.minecraft.space.Location
+import com.typewritermc.events.OfProtagonist
 
 /** What taking items from a player came to. */
 sealed interface TakeResult {
@@ -27,7 +28,7 @@ sealed interface TakeResult {
  * asked about and never taken, and when it could have made up the amount, the refusal says that not every item could be
  * recognised instead of that there are too few.
  */
-interface HasInventory {
+interface HasInventory : OfProtagonist {
     /** Gives the player all of [item], on stacks like it first and then in empty slots. */
     suspend fun give(item: Item): ActionResult
 

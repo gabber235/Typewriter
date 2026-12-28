@@ -13,7 +13,7 @@ import com.typewritermc.types.TypewriterType
 // What players do with items. Every field is what it was when the event happened. An item is null when Typewriter cannot
 // fully read it, so such an item never passes for another one.
 
-/** [player] ate or drank the [item] in their [hand]; denying it keeps the item and its effects from them. */
+/** [protagonist] ate or drank the [item] in their [hand]; denying it keeps the item and its effects from them. */
 @TypewriterType(id = CONSUME_ITEM_TYPE_ID)
 @TypewriterDisplay(
     name = "On item consume",
@@ -22,13 +22,13 @@ import com.typewritermc.types.TypewriterType
     color = Color.Hex.YELLOW,
 )
 data class ConsumeItem(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val item: FoundItem?,
     val hand: Hand,
 ) : CancelableEvent
 
 /**
- * [player] took [item] from a crafting grid, as one craft of [recipe] gives it. [amount] is how many items the click makes
+ * [protagonist] took [item] from a crafting grid, as one craft of [recipe] gives it. [amount] is how many items the click makes
  * in all, which is more than one craft for a shift click. Denying it leaves the ingredients in the grid.
  */
 @TypewriterType(id = CRAFT_ITEM_TYPE_ID)
@@ -39,13 +39,13 @@ data class ConsumeItem(
     color = Color.Hex.YELLOW,
 )
 data class CraftItem(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val item: FoundItem?,
     val amount: Int,
     val recipe: Recipe?,
 ) : CancelableEvent
 
-/** [player] dropped [item]; denying it returns the item to them. */
+/** [protagonist] dropped [item]; denying it returns the item to them. */
 @TypewriterType(id = DROP_ITEM_TYPE_ID)
 @TypewriterDisplay(
     name = "On item drop",
@@ -54,11 +54,11 @@ data class CraftItem(
     color = Color.Hex.YELLOW,
 )
 data class DropItem(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val item: FoundItem?,
 ) : CancelableEvent
 
-/** [player] picked up [item], as much of it as they had room for, and [left] stay on the ground; denying it leaves it all there. */
+/** [protagonist] picked up [item], as much of it as they had room for, and [left] stay on the ground; denying it leaves it all there. */
 @TypewriterType(id = PICKUP_ITEM_TYPE_ID)
 @TypewriterDisplay(
     name = "On item pickup",
@@ -67,12 +67,12 @@ data class DropItem(
     color = Color.Hex.YELLOW,
 )
 data class PickupItem(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val item: FoundItem?,
     val left: Int,
 ) : CancelableEvent
 
-/** [player] fished up [caught] with the rod in [hand], while holding [hands]; denying it keeps the catch from them. */
+/** [protagonist] fished up [caught] with the rod in [hand], while holding [hands]; denying it keeps the catch from them. */
 @TypewriterType(id = FISH_TYPE_ID)
 @TypewriterDisplay(
     name = "On fish",
@@ -81,7 +81,7 @@ data class PickupItem(
     color = Color.Hex.YELLOW,
 )
 data class Fish(
-    val player: Protagonist,
+    val protagonist: Protagonist,
     val caught: FoundItem?,
     val hand: Hand?,
     val hands: Hands?,

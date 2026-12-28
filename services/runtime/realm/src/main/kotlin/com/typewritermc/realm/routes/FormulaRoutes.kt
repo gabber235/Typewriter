@@ -6,7 +6,9 @@ import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.generated.formulaComplete
 import com.typewritermc.protocol.transport.generated.formulaDisplay
 import com.typewritermc.protocol.transport.generated.formulaExplain
+import com.typewritermc.protocol.transport.generated.formulaFix
 import com.typewritermc.realm.authoring.AuthoringViewStore
+import com.typewritermc.realm.edit.inputFixes
 import com.typewritermc.realm.formula.completions
 import com.typewritermc.realm.formula.explained
 import com.typewritermc.realm.formula.formulaAt
@@ -27,9 +29,12 @@ import skirout.editor.v1.formula.ExplainFormulaResponse
 import skirout.editor.v1.formula.FormulaCompletion
 import skirout.editor.v1.formula.FormulaCompletionKind
 import skirout.editor.v1.formula.FormulaDisplayName
+import skirout.editor.v1.formula.FormulaInputFix
 import skirout.editor.v1.formula.FormulaTextPart
 import skirout.editor.v1.formula.FormulaTextProblem
 import skirout.editor.v1.formula.FormulaTextSpan
+import skirout.editor.v1.formula.PrepareInputFixesRequest
+import skirout.editor.v1.formula.PrepareInputFixesResponse
 
 /** Answers what a creator reads and can write in a formula, from the caller's working observation. */
 internal class FormulaRoutes(
@@ -41,6 +46,7 @@ internal class FormulaRoutes(
             unary(address.formulaComplete) { call -> complete(call.request) }
             unary(address.formulaDisplay) { call -> display(call.request) }
             unary(address.formulaExplain) { call -> explain(call.request) }
+            unary(address.formulaFix) { call -> fix(call.request) }
         }
 
     private fun complete(request: CompleteFormulaRequest): CompleteFormulaResponse =
@@ -72,12 +78,14 @@ internal class FormulaRoutes(
                     view.read { reads -> with(reads) { request.at.shown(before) } }
                 }
             requireNotNull(shown) { "There is no formula at this place." }
+            // Of an entry that is only shown and the name after it, the last is what the source has there.
             DisplayFormulaResponse.createDisplay(
                 text = shown.text,
                 names =
-                    shown.stored.zip(shown.references) { stored, reference ->
-                        FormulaDisplayName(stored = stored.toSkir(), shown = reference.at.toSkir())
-                    },
+                    shown.stored
+                        .zip(shown.references.map { it.at })
+                        .toMap()
+                        .map { (stored, at) -> FormulaDisplayName(stored = stored.toSkir(), shown = at.toSkir()) },
             )
         } catch (stale: StaleOperationObservation) {
             DisplayFormulaResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
@@ -98,7 +106,10 @@ internal class FormulaRoutes(
                 }
             requireNotNull(explained) { "There is no formula at this place." }
             ExplainFormulaResponse.createExplanation(
-                problems = explained.problems.map { FormulaTextProblem(span = it.span.toSkir(), code = it.code, message = it.message) },
+                problems =
+                    explained.problems.map {
+                        FormulaTextProblem(span = it.span.toSkir(), code = it.code, message = it.message, needsInput = it.needsInput)
+                    },
                 parts = explained.parts.map { (part, from) -> FormulaTextPart(span = part.span.toSkir(), type = part.type, from = from) },
             )
         } catch (stale: StaleOperationObservation) {
@@ -107,6 +118,29 @@ internal class FormulaRoutes(
             ExplainFormulaResponse.createCatalogChangedError(actualGeneration = changed.actual)
         } catch (invalid: IllegalArgumentException) {
             ExplainFormulaResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_explanation")))
+        }
+
+    private fun fix(request: PrepareInputFixesRequest): PrepareInputFixesResponse =
+        try {
+            require(request.source.length <= MAX_SOURCE) { "A formula is fixed up to $MAX_SOURCE characters." }
+            request.at.resource.requireValid()
+            val fixes =
+                views.observeOver(request.generation, request.context.decodeWorkingContext()) { saved, view ->
+                    view.inputFixes(request.at, request.source, saved.formulaAt(request.at))
+                }
+            requireNotNull(fixes) { "There is no formula at this place." }
+            PrepareInputFixesResponse.createFixes(
+                items =
+                    fixes.map {
+                        FormulaInputFix(name = it.name, asked = it.asked, waiting = it.waiting, text = it.text, edit = it.edit)
+                    },
+            )
+        } catch (stale: StaleOperationObservation) {
+            PrepareInputFixesResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
+        } catch (changed: OperationCatalogChanged) {
+            PrepareInputFixesResponse.createCatalogChangedError(actualGeneration = changed.actual)
+        } catch (invalid: IllegalArgumentException) {
+            PrepareInputFixesResponse.createInvalidError(diagnostics = listOf(invalid.diagnostic("invalid_fix")))
         }
 }
 

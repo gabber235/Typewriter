@@ -44,6 +44,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
     required super.child,
     this.groupBuilder,
     this.canvasBuilder,
+    this.edgeBuilder,
     this.linkFieldBuilder,
     this.selectableFor,
     super.key,
@@ -86,6 +87,14 @@ class PortableResourcesInteractionScope extends InheritedWidget {
   )?
   canvasBuilder;
 
+  /// The handle on a link of a graph layout, by which a person selects it.
+  final Widget Function(
+    BuildContext context,
+    PortableResourcesView view,
+    PortableResourceEdge edge,
+  )?
+  edgeBuilder;
+
   /// Wraps a control that edits the links at [location].
   final Widget Function(
     BuildContext context,
@@ -124,6 +133,7 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       layoutBuilder != oldWidget.layoutBuilder ||
       groupBuilder != oldWidget.groupBuilder ||
       canvasBuilder != oldWidget.canvasBuilder ||
+      edgeBuilder != oldWidget.edgeBuilder ||
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
       selectableFor != oldWidget.selectableFor;
 }

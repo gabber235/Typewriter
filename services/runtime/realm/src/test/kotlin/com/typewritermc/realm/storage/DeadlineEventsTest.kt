@@ -20,6 +20,7 @@ import com.typewritermc.events.DeadlineSubscriberFields
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.Var
+import com.typewritermc.formula.check.OutputName
 import com.typewritermc.formula.execution.ExecutionValues
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
@@ -115,6 +116,7 @@ private class Smithy(
             published.functions,
             published.typeNames,
             published.typeExtensions,
+            outputs = published.outputs,
         )
 }
 
@@ -151,7 +153,8 @@ private class ForgingRealm(
     fun attempt(name: String): StoredView {
         val values = published(store.publication())
         val at = ValueLocation(resource = smithy.named.getValue(name), path = EventEntryFields.changes.path)
-        val changes = values.read(at, mapOf("protagonist" to SMITHS_CUSTOMER)) as Changes
+        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(SMITHS_CUSTOMER)
+        val changes = values.read(at, mapOf(event)) as Changes
         val view = store.view(checkNotNull(store.publication()), mapOf(owner to checkNotNull(store.lifetime(owner))))
         val active = StoredCodec(values.catalog, values.bindings)
         view.execute(active, active.encode(changes), WriteRun("write:$name:${writes + 1}", clock.instant()), values)
@@ -180,6 +183,9 @@ private class ForgingRealm(
         stored(
             variableValue(ResourceIdentity<Variable<Protagonist, Any>>(smithy.named.getValue(name).toResourceId()), SMITHS_CUSTOMER).place,
         )
+
+    /** The events whose links wait for a server. */
+    fun waiting() = store.waiting(codec).map { it.event.toSkir() }
 
     fun shared(name: String): Any? =
         stored(variableValue(ResourceIdentity<Variable<Unit, Any>>(smithy.named.getValue(name).toResourceId()), Unit).place)
@@ -228,7 +234,12 @@ private val ACTS =
         "again" to "order = Order(order.start, order.end, Forging)",
         "repair" to "require(order.stage == Forging, \"Nothing is stuck\")\norder = Order(order.start, now + 1.minutes, Forging)",
         "tire" to "tired += 1",
+        "announce" to "fair = now + 10.minutes",
     )
+
+/** What [variable] is kept for. */
+private fun keyOf(variable: String): TypeUse =
+    if (variable in setOf("racks", "fair")) ScalarKind.UNIT.use else ProtagonistDefinition.id.use()
 
 private suspend fun smithy(
     name: String,
@@ -324,12 +335,18 @@ private suspend fun smithy(
                                 default(Var.Value(0))
                                 requirements(listOf(Requirement(Var.Computed(Formula("value <= room")), Var.Value("The racks are full"))))
                             }
+                        variables["fair"] =
+                            elements.variable<Unit, Instant>("fair", ScalarKind.UNIT.use, ScalarKind.TIMESTAMP.use) {
+                                this.name("fair")
+                                default(Var.Value(Instant.fromEpochSeconds(0)))
+                            }
                         variables.forEach { (key, variable) -> named[key] = variable.id.toSkir() }
                     }
                     val held: Map<String, TypeUse> =
                         mapOf(
                             "order" to fieldKey(named.getValue("Order")),
                             "delivery" to fieldKey(named.getValue("Order")),
+                            "fair" to ScalarKind.TIMESTAMP.use,
                         )
                     // The one name from another book, which only a stored reference reaches.
                     val elsewhere = named.filterKeys { it == "tired" }
@@ -346,7 +363,7 @@ private suspend fun smithy(
                         for ((key, event) in events) {
                             named[key] =
                                 elements
-                                    .deadlineEventEntry<Any>(key, held.getValue(event.variable)) {
+                                    .deadlineEventEntry<Any, Any>(key, keyOf(event.variable), held.getValue(event.variable)) {
                                         this.name(key)
                                         variable = variables.getValue(event.variable)
                                         deadline(Var.Computed(Formula(event.deadline)))
@@ -355,7 +372,7 @@ private suspend fun smithy(
                                     .toSkir()
                         }
                         for ((key, event) in follows) {
-                            elements.variableEventEntry<Any>(key, held[event.first] ?: intUse) {
+                            elements.variableEventEntry<Any, Any>(key, keyOf(event.first), held[event.first] ?: intUse) {
                                 this.name(key)
                                 variable = variables.getValue(event.first)
                                 changes(Var.Computed(Formula(event.second)))
@@ -720,10 +737,28 @@ val DeadlineEventsTest by testSuite {
                     val told = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { store.outcomes.first() }
                     after(10.minutes)
                     val outcome = withTimeout(10_000) { told.await() }
-                    outcome.event shouldBe StoredEvent(smithy.named.getValue("finished").value, owner)
+                    outcome.event shouldBe StoredEvent.ForPlayer(smithy.named.getValue("finished").value, owner)
                     outcome.refusal shouldBe null
                     outcome.change shouldBeGreaterThan joined
                 }
+                waiting().shouldBeEmpty()
+            }
+        }
+    }
+
+    test("a deadline everyone shares changes things once, and leaves its links waiting once for a server") {
+        smithy("fair", events = mapOf("opening" to Waiting("fair", "value", "racks += 1"))) { smithy ->
+            smithy.onRealm {
+                act("announce")
+                after(9.minutes)
+                waiting().shouldBeEmpty()
+                time += 1.days
+                restart()
+                after(0.seconds)
+                restart()
+                after(1.minutes)
+                shared("racks") shouldBe 1
+                waiting() shouldBe listOf(smithy.named.getValue("opening"))
             }
         }
     }

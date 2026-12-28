@@ -37,6 +37,7 @@ val com.typewritermc.types.RelationDeletePolicy.catalogPolicy: RelationDeletePol
             com.typewritermc.types.RelationDeletePolicy.RESTRICT -> RelationDeletePolicy.RESTRICT
             com.typewritermc.types.RelationDeletePolicy.CASCADE -> RelationDeletePolicy.CASCADE
             com.typewritermc.types.RelationDeletePolicy.CLEAR -> RelationDeletePolicy.CLEAR
+            com.typewritermc.types.RelationDeletePolicy.REMOVE -> RelationDeletePolicy.REMOVE
         }
 
 /**
@@ -91,6 +92,10 @@ fun EndpointBindingTemplate.requireValid(): EndpointBindingTemplate =
 /** Reports whether this relation belongs to the resource ownership family. */
 val RelationContract.ownsResources: Boolean
     get() = RelationFamilyId(value = RESOURCE_OWNERSHIP_FAMILY_ID) in families
+
+/** Whether an author links resources with this relation: it owns nothing, and it is no name in content. */
+val RelationContract.linksResources: Boolean
+    get() = !ownsResources && RelationFamilyId(value = CONTENT_REFERENCE_FAMILY_ID) !in families
 
 /** Whether following first to second endpoints must never return to the start. */
 val RelationContract.isAcyclic: Boolean

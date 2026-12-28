@@ -1,7 +1,8 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Offers Realm resource operations when every selected item is an authored
-/// resource of one scope, and the [generic] operations otherwise.
+/// resource of one scope, and the [generic] operations otherwise. A single link
+/// of a chain adds what only it offers.
 ///
 /// A selection that mixes authored resources of different scopes offers no
 /// operations. Context menu targets of mixed scopes have no opinion, so the
@@ -20,7 +21,11 @@ final class AuthoringSelectionOperations implements SelectionOperationSource {
     if (selection.isEmpty) return const [];
     final identifiers = [for (final item in selection) item.id];
     if (identifiers.any((id) => id is! AuthoringResourceIdentifier)) {
-      return generic.operationsFor(ref, selection);
+      return [
+        if (identifiers case [final AuthoringLinkIdentifier link])
+          if (_isChainLink(ref, link)) PutOnLinkOperation(link),
+        ...generic.operationsFor(ref, selection),
+      ];
     }
     final resources = identifiers.cast<AuthoringResourceIdentifier>();
     final scope = resources.first.scope;
@@ -49,5 +54,15 @@ final class AuthoringSelectionOperations implements SelectionOperationSource {
       scope,
       resources.map((id) => id.resourceId),
     );
+  }
+
+  bool _isChainLink(WidgetRef ref, AuthoringLinkIdentifier link) {
+    if (!ref.watch(realmEditingProvider(link.scope)).state.available) {
+      return false;
+    }
+    final document = ref
+        .watch(workingAuthoringDocumentProvider(link.scope))
+        .value;
+    return document?.chainRecordOf(link.location) != null;
   }
 }

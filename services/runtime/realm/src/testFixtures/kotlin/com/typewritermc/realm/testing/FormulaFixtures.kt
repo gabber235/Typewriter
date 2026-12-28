@@ -22,6 +22,7 @@ import com.typewritermc.engine.CompilationResult
 import com.typewritermc.engine.LoadedCompiledArtifact
 import com.typewritermc.engine.LoadedPublishedContent
 import com.typewritermc.engine.PUBLISHED_CONTENT_FORMAT_REVISION
+import com.typewritermc.engine.events.PublishedChains
 import com.typewritermc.engine.pages.Definition
 import com.typewritermc.engine.pages.DefinitionDefinition
 import com.typewritermc.engine.pages.DefinitionDraftType
@@ -272,6 +273,8 @@ suspend fun RealmFixture.publishToEngine(): EnginePublication =
                 view.catalog.extensions.functions,
                 view.catalog.formulaTypeNames,
                 view.catalog.formulaExtensions,
+                outputs =
+                    PublishedChains(graph, view.catalog.extensions.chains, view.catalog.checked, view.catalog.nativeBindings).available,
                 literals = view.catalog.extensions.literals,
             )
         EnginePublication(graph.resources.mapKeys { (key, _) -> key.source }, graph.values.exports, execution)

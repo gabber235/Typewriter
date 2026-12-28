@@ -39,6 +39,7 @@ import com.typewritermc.codegen.argument
 import com.typewritermc.codegen.implements
 import com.typewritermc.codegen.isPlatform
 import com.typewritermc.codegen.rawAnnotation
+import com.typewritermc.discovery.GeneratedProviderKind
 import com.typewritermc.imprint.EntryTypeId
 import com.typewritermc.imprint.HandledEntriesMetadata
 import com.typewritermc.imprint.HandledEntriesMetadataCodec
@@ -119,18 +120,7 @@ internal class HandlerPlanProcessor(
         val declared = params(function, site) ?: return
         live.rule(function)
         val triggered = receiver.triggeredEntry()
-        val params =
-            listOfNotNull(
-                triggered?.let {
-                    CodeBlock.of(
-                        "%T.Triggered(%M<%T>())",
-                        Api.Param,
-                        MemberName("kotlin.reflect", "typeOf"),
-                        checkNotNull(receiver.arguments.single().type).resolve().bounded(),
-                    )
-                },
-            ) +
-                declared
+        val params = listOfNotNull(triggered?.let { receiver.triggeredParam() }) + declared
         val plan = planName(function) ?: return
         val kind = site.kind
         val eventType = eventType(receiver, checkNotNull(receiver.boundClass()), site.generic)
@@ -138,7 +128,56 @@ internal class HandlerPlanProcessor(
         if (output.write(GeneratedFile.builder(plan.packageName, plan.simpleName).addType(type).build(), function)) {
             engineParts.provideGenerated(plan, listOf(kind, Api.HandlerPlan, Api.EnginePart), function)
             handledEntries += handledEntryIds(function, site)
+            triggered?.let { declareInputs(plan, it, function) }
         }
+    }
+
+    private fun KSType.triggeredParam(): CodeBlock =
+        CodeBlock.of(
+            "%T.Triggered(%M<%T>())",
+            Api.Param,
+            MemberName("kotlin.reflect", "typeOf"),
+            checkNotNull(arguments.single().type).resolve().bounded(),
+        )
+
+    /** Whether [this] handler of a step runs only for a player: it asks for them, or for something of theirs. */
+    private fun KSFunctionDeclaration.asksForPlayer(): Boolean =
+        (contextParameters.map { it.type } + parameters.map { it.type }).map { it.resolve().expanded() }.any { type ->
+            val asked = (type.declaration as? KSClassDeclaration)?.takeUnless { type.isMarkedNullable }
+            asked != null && (asked.qualifiedName?.asString() == Api.Protagonist.canonicalName || asked.implements(Api.OfProtagonist))
+        }
+
+    /** Says that every link into an [entry] fills in the player its handler [function] runs for, when it runs for one. */
+    private fun declareInputs(
+        plan: ClassName,
+        entry: KSClassDeclaration,
+        function: KSFunctionDeclaration,
+    ) {
+        if (!function.asksForPlayer()) return
+        val provider = ClassName(plan.packageName, "${plan.simpleName}GeneratedDynamicProvider")
+        val type =
+            TypeSpec
+                .classBuilder(provider)
+                .addSuperinterface(Api.GeneratedDynamicProvider)
+                .addFunction(
+                    FunSpec
+                        .builder("register")
+                        .addModifiers(KModifier.OVERRIDE)
+                        .receiver(Api.Dynamics)
+                        .addStatement(
+                            "takes(%T.id, %S, %T.id.%M())",
+                            SdkNames.of(entry).definition,
+                            PROTAGONIST,
+                            Api.ProtagonistDefinition,
+                            MemberName("com.typewritermc.types", "use", isExtension = true),
+                        ).build(),
+                ).build()
+        output.provide(
+            GeneratedFile.builder(provider.packageName, provider.simpleName).addType(type).build(),
+            provider,
+            GeneratedProviderKind.Dynamic,
+            function,
+        )
     }
 
     /** Writes the entries this source part's handlers give behaviour; a part without such handlers writes nothing. */
@@ -1045,6 +1084,9 @@ private const val UNMATCHED = "A handler parameter must be a Candidate, Origin, 
 private const val LIVE_WRITER_EVENT = "A live writer takes an event a source raises."
 
 private val OCCURRENCE_INPUTS = setOf(Api.Candidate, Api.EventOrigin, Api.Outcome).map { it.canonicalName }
+
+/** The input that says which player an entry runs for. */
+private const val PROTAGONIST = "protagonist"
 
 private const val ELAPSED = "com.typewritermc.stored.Elapsed"
 private val storedCall = ClassName("com.typewritermc.stored", "StoredCall")

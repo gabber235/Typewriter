@@ -173,6 +173,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                         lifetimes = listOf(StoredLifetime(owner = owner, token = token)),
                         call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "book"))),
                         run = "book",
+                        seen = 0L,
                     )
                 impostor.commit(SubmissionId(UUID.randomUUID(), 1), StoredSubmission.serializer.toBytes(request).toByteArray()) shouldBe
                     Refused(FOREIGN_ENGINE)
@@ -218,6 +219,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                                 lifetimes = listOf(StoredLifetime(owner = owner, token = fresh)),
                                 call = SubmittedCall.SentWrapper(codec.encode(SelectPlaytestContent(player, "late"))),
                                 run = "late",
+                                seen = 0L,
                             ),
                         ).toByteArray()
                 val id = SubmissionId(UUID.randomUUID(), 1)
@@ -257,7 +259,7 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                 sender.commit(SubmissionId(UUID.randomUUID(), 1), large) shouldBe Refused(REPORT_GONE)
                 content() shouldBe PlaytestContent(player, "kept")
 
-                // What came of an occurrence reaches every engine that holds someone it is about, with its reason.
+                // What came of an occurrence reaches every engine that holds the player it is about, with its reason.
                 val following = listOf(observer, sender).map { CompletableDeferred<Unit>() to it }
                 val told =
                     following.map { (ready, engine) ->
@@ -267,13 +269,13 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
                                 .onEach { if (it.view.ready) ready.complete(Unit) }
                                 .first { it.outcomes.isNotEmpty() }
                                 .outcomes
-                                .map { listOf(it.entry.value, it.owners, it.refused) }
+                                .map { listOf(it.entry.value, it.owner, it.refused) }
                         }
                     }
                 withTimeout(15.seconds) {
                     following.forEach { it.first.await() }
-                    store.refuseOccurrence("event", "The wall is full")
-                    told.awaitAll() shouldBe List(2) { listOf(listOf("event", listOf(owner), "The wall is full")) }
+                    store.refuseOccurrence("event", owner.ownerKey(), fresh, "The wall is full")
+                    told.awaitAll() shouldBe List(2) { listOf(listOf("event", owner, "The wall is full")) }
                 }
             } finally {
                 router.stop()
@@ -287,20 +289,23 @@ val StoredRoutesTest by testSuite(testConfig = TestConfig.testScope(isEnabled = 
     }
 }
 
-/** Something everyone shares changes, and what the entry [entry] would do about it is refused for [reason]. */
+/** Something of [owner] changes in their [lifetime], and what the entry [entry] would do about it is refused for [reason]. */
 private fun StoredRepository.refuseOccurrence(
     entry: String,
+    owner: String,
+    lifetime: String,
     reason: String,
 ) {
-    val source = StoredAddress("shared")
-    val change = view("published", emptyMap())
+    val lifetimes = mapOf(owner to lifetime)
+    val source = StoredAddress("kept", mapOf("owner" to setOf(owner)))
+    val change = view("published", lifetimes)
     change.set(source, JsonPrimitive(1))
     commit(RealmSubmission("other", 2), change.result()) shouldBe StoredCommit.Decided(Committed)
     val event = invalidations(100).last()
-    val occurrence = StoredDependent(entry, emptyMap(), after = mapOf(source to JsonPrimitive(1)))
+    val occurrence = StoredDependent(entry, lifetimes, after = mapOf(source to JsonPrimitive(1)))
     advanceInvalidation(event, dependencyPage(event, 10), listOf(occurrence)) shouldBe true
-    val refused = view("published", emptyMap())
-    refused.follow(StoredEvent(entry, owner = null))
+    val refused = view("published", lifetimes)
+    refused.follow(StoredEvent.ForPlayer(entry, owner))
     refused.require(false, reason)
     complete(work(100).single { it.key == entry }, refused.result()) shouldBe true
 }
