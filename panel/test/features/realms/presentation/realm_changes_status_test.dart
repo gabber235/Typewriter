@@ -35,7 +35,7 @@ void main() {
         .navigate(const RealmRouteTree().realm(panel.world.requireRealm.scope));
     await panel.settle();
 
-    expect(panel.shows("3 problems"), isTrue);
+    expect(_button("3 problems").evaluate().isNotEmpty, isTrue);
   });
 
   testWidgets("the changes button opens the Realm's issues and Escape closes "
@@ -47,9 +47,9 @@ void main() {
     await panel.reportPublication(
       publicationBlockedBy(["Missing title"], resource: "book:first"),
     );
-    expect(panel.shows("1 problem"), isTrue);
+    expect(_button("1 problem").evaluate().isNotEmpty, isTrue);
 
-    await tester.tap(find.text("1 problem"));
+    await tester.tap(_button("1 problem"));
     await panel.settle();
     expect(panel.shows("Missing title"), isTrue);
 
@@ -164,16 +164,16 @@ void main() {
         ], resource: "book:first"),
       );
       await tester.pump(_deadline ~/ 3);
-      expect(panel.shows("1 problem"), isTrue);
-      expect(panel.shows("2 problems"), isFalse);
+      expect(_button("1 problem").evaluate().isNotEmpty, isTrue);
+      expect(_button("2 problems").evaluate().isNotEmpty, isFalse);
 
       await tester.pump(_deadline);
       await panel.settle();
-      expect(panel.shows("3 problems"), isTrue);
-      expect(panel.shows("1 problem"), isFalse);
-      expect(panel.shows("2 problems"), isFalse);
+      expect(_button("3 problems").evaluate().isNotEmpty, isTrue);
+      expect(_button("1 problem").evaluate().isNotEmpty, isFalse);
+      expect(_button("2 problems").evaluate().isNotEmpty, isFalse);
 
-      await tester.tap(find.text("3 problems"));
+      await tester.tap(_button("3 problems"));
       await panel.settle();
       expect(find.textContaining("Missing color"), findsOneWidget);
     });
@@ -189,7 +189,7 @@ void main() {
     await panel.reportPublication(
       publicationBlockedBy(["Missing title"], resource: "book:first"),
     );
-    await tester.tap(find.text("1 problem"));
+    await tester.tap(_button("1 problem"));
     await panel.settle();
 
     panel.world.requireRealm.publication.emit(
@@ -203,11 +203,11 @@ void main() {
 
     expect(find.textContaining("Missing title"), findsOneWidget);
     expect(find.textContaining("Missing icon"), findsOneWidget);
-    expect(panel.shows("1 problem"), isTrue);
+    expect(_button("1 problem").evaluate().isNotEmpty, isTrue);
 
     await tester.pump(_deadline);
     await panel.settle();
-    expect(panel.shows("2 problems"), isTrue);
+    expect(_button("2 problems").evaluate().isNotEmpty, isTrue);
     expect(find.textContaining("Missing icon"), findsOneWidget);
   });
 
@@ -239,3 +239,10 @@ void main() {
     expect(find.byType(StatusButton), findsNothing);
   });
 }
+
+/// The button of the Realm's changes reading [text]; a card of the page may
+/// say the same.
+Finder _button(String text) => find.descendant(
+  of: find.byType(WorkspaceActivityButton),
+  matching: find.text(text),
+);

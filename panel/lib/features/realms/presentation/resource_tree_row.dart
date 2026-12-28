@@ -1,0 +1,800 @@
+part of "resource_tree.dart";
+
+/// What a line tells about the members in it.
+@immutable
+class _OutlineMark {
+  const _OutlineMark({
+    this.problems = 0,
+    this.severe = false,
+    this.unsaved = false,
+  });
+
+  static const none = _OutlineMark();
+
+  final int problems;
+
+  /// Whether one of the problems is an error.
+  final bool severe;
+  final bool unsaved;
+
+  String? get spoken {
+    final told = [
+      if (problems == 1) "1 problem",
+      if (problems > 1) "$problems problems",
+      if (unsaved) "not saved yet",
+    ];
+    return told.isEmpty ? null : told.join(", ");
+  }
+}
+
+/// The problems and unsaved changes of a Realm by resource, so that a line
+/// adds up its members without searching all findings for each.
+class _OutlineMarks {
+  const _OutlineMarks(this._problems, this._editing);
+
+  factory _OutlineMarks.of(WidgetRef ref, AuthoringScope scope) {
+    final problems = <skir.ResourceId, ({int count, bool severe})>{};
+    final issues = ref.watch(resourceIssuesProvider(scope)).value;
+    for (final issue in issues?.findings ?? const <ResourceIssue>[]) {
+      final severe = issue.diagnostic.severity == skir.DiagnosticSeverity.error;
+      for (final id in {for (final at in issue.locations) at.resource}) {
+        final known = problems[id];
+        problems[id] = (
+          count: (known?.count ?? 0) + 1,
+          severe: severe || (known?.severe ?? false),
+        );
+      }
+    }
+    return _OutlineMarks(problems, ref.watch(realmEditingProvider(scope)));
+  }
+
+  final Map<skir.ResourceId, ({int count, bool severe})> _problems;
+  final RealmEditing _editing;
+
+  _OutlineMark of(Iterable<OutlineMember> members) {
+    var problems = 0;
+    var severe = false;
+    var unsaved = false;
+    for (final member in members) {
+      if (_problems[member.id] case final known?) {
+        problems += known.count;
+        severe = severe || known.severe;
+      }
+      unsaved = unsaved || _editing.hasWorkFor(member.id);
+    }
+    return _OutlineMark(problems: problems, severe: severe, unsaved: unsaved);
+  }
+}
+
+/// How a line stands out from the others.
+@immutable
+class _LineLook {
+  const _LineLook({
+    required this.open,
+    required this.routed,
+    required this.selected,
+    required this.cursor,
+    required this.takes,
+    required this.mark,
+  });
+
+  /// Whether the lines in it show.
+  final bool open;
+
+  /// Whether the member is open beside the tree.
+  final bool routed;
+  final bool selected;
+
+  /// Whether the keyboard is here.
+  final bool cursor;
+
+  /// Whether a drag would land in this folder.
+  final bool takes;
+  final _OutlineMark mark;
+}
+
+/// What a person does with a line.
+class _LineActions {
+  const _LineActions({
+    required this.onPressed,
+    required this.onMenu,
+    required this.onCreate,
+    required this.onNamed,
+  });
+
+  final VoidCallback onPressed;
+
+  /// Opens the menu at a global position.
+  final ValueChanged<Offset> onMenu;
+  final VoidCallback? onCreate;
+  final ValueChanged<String> onNamed;
+}
+
+/// What a line takes with it, and what lands in it instead of beside it.
+class _LineDrag {
+  const _LineDrag({
+    required this.scope,
+    required this.folderField,
+    required this.accepts,
+    this.takes,
+  });
+
+  final AuthoringScope scope;
+
+  /// The field that holds the folder of a member.
+  final skir.ValuePath folderField;
+  final bool Function(ResourceDrag drag) accepts;
+  final ResourceDrag? takes;
+}
+
+/// One line of the tree.
+class _OutlineLine extends HookWidget {
+  const _OutlineLine({
+    required this.item,
+    required this.measures,
+    required this.words,
+    required this.look,
+    required this.actions,
+    required this.drag,
+    required this.naming,
+    super.key,
+  });
+
+  final OutlineItem item;
+  final OutlineMeasures measures;
+
+  /// The words of the filter, which stand out in the name.
+  final List<String> words;
+  final _LineLook look;
+  final _LineActions actions;
+  final _LineDrag drag;
+  final bool naming;
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = useState(false);
+    final corners = context.shapes.smallBorderRadius;
+    final folder = item is OutlineFolder;
+    final color = look.routed
+        ? context.colors.contentPrimary
+        : context.colors.contentSecondary;
+    final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
+      color: color,
+      height: 1.2,
+      fontVariations: [.weight(look.routed || folder ? 600 : 450)],
+    );
+    final sign = measures.line >= 40 ? 20.0 : 16.0;
+
+    final content = Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: measures.indent(item.depth),
+        end: context.spacing.space1,
+      ),
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: sign,
+            child: switch (item) {
+              OutlineFolder() => AnimatedRotation(
+                turns: look.open ? 0.25 : 0,
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: sign,
+                  color: context.colors.contentSecondary,
+                ),
+              ),
+              OutlineMember(look: final face) => ResourceIcon(
+                icon: face.icon,
+                color: face.accentColor,
+                size: sign - 2,
+              ),
+            },
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: naming
+                ? _OutlineNameField(
+                    name: item.name,
+                    folder: folder,
+                    style: style,
+                    onDone: actions.onNamed,
+                  )
+                : Text.rich(
+                    _found(context, item.name, words, style),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+          ),
+          if (!naming) ...[
+            _MarkSign(mark: look.mark),
+            if (hovered.value && actions.onCreate != null)
+              _LineButton(
+                label: "New page in ${item.name}",
+                icon: Icons.add_rounded,
+                size: sign,
+                onPressed: (_) => actions.onCreate!(),
+              ),
+            if (hovered.value)
+              _LineButton(
+                label: "More for ${item.name}",
+                icon: Icons.more_horiz_rounded,
+                size: sign,
+                onPressed: actions.onMenu,
+              ),
+          ],
+        ],
+      ),
+    );
+
+    final Widget face = CustomPaint(
+      painter: _GuidesPainter(
+        depth: item.depth,
+        measures: measures,
+        color: context.colors.contentPrimary.withValues(alpha: 0.09),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: look.takes
+              ? context.colors.contentBrand.withValues(alpha: 0.16)
+              : look.selected
+              ? context.colors.contentBrand.withValues(alpha: 0.10)
+              : null,
+          borderRadius: corners,
+        ),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: corners,
+            border: look.cursor
+                ? Border.all(color: context.colors.focusRing, width: 2)
+                : null,
+          ),
+          child: Shine(borderRadius: corners, child: content),
+        ),
+      ),
+    );
+
+    final said = look.mark.spoken;
+    final line = Semantics(
+      container: true,
+      button: true,
+      selected: look.routed || look.selected,
+      expanded: folder ? look.open : null,
+      label: item.name,
+      value: said,
+      onTap: actions.onPressed,
+      excludeSemantics: !naming,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: naming
+              ? null
+              : (details) => isControlClick
+                    ? actions.onMenu(details.globalPosition)
+                    : actions.onPressed(),
+          onSecondaryTapUp: (details) => actions.onMenu(details.globalPosition),
+          child: face,
+        ),
+      ),
+    );
+    final target = ResourceDropTarget.at(
+      scope: drag.scope,
+      destination: switch (item) {
+        OutlineMember(:final id) => DropDestination.resource(id),
+        OutlineFolder(:final path) => DropDestination.regroup(
+          drag.folderField,
+          path,
+        ),
+      },
+      accepts: drag.accepts,
+      builder: (context, hover) =>
+          ResourceDropHighlight(hover: hover, child: line),
+    );
+    return switch (drag.takes) {
+      final takes? => ResourceDragSource(
+        drag: takes,
+        enabled: true,
+        child: target,
+      ),
+      null => target,
+    };
+  }
+}
+
+/// [name] with the [words] of the filter in it standing out.
+TextSpan _found(
+  BuildContext context,
+  String name,
+  List<String> words,
+  TextStyle style,
+) {
+  if (words.isEmpty) return TextSpan(text: name);
+  final lower = name.toLowerCase();
+  final hits = List.filled(name.length, false);
+  // Some letters change length in lower case, and then the places differ.
+  if (lower.length == name.length) {
+    for (final word in words) {
+      for (final match in word.allMatches(lower)) {
+        hits.fillRange(match.start, match.end, true);
+      }
+    }
+  }
+  final spans = <TextSpan>[];
+  for (var start = 0; start < name.length;) {
+    var end = start + 1;
+    while (end < name.length && hits[end] == hits[start]) {
+      end++;
+    }
+    spans.add(
+      TextSpan(
+        text: name.substring(start, end),
+        style: hits[start]
+            ? style.copyWith(
+                color: context.colors.contentBrand,
+                fontVariations: const [.weight(700)],
+              )
+            : null,
+      ),
+    );
+    start = end;
+  }
+  return TextSpan(children: spans);
+}
+
+/// The problems and unsaved changes behind a line, as small as they can be.
+class _MarkSign extends StatelessWidget {
+  const _MarkSign({required this.mark});
+
+  final _OutlineMark mark;
+
+  @override
+  Widget build(BuildContext context) {
+    if (mark.spoken == null) return const SizedBox.shrink();
+    final color = mark.severe
+        ? Theme.of(context).colorScheme.error
+        : context.colors.contentWarning;
+    return Tooltip(
+      message: mark.spoken!,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.space1,
+        children: [
+          const SizedBox(width: 2),
+          if (mark.unsaved)
+            SizedBox.square(
+              dimension: 6,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.colors.contentSecondary,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          if (mark.problems > 0)
+            Text(
+              "${mark.problems}",
+              style: Theme.of(context).textTheme.labelSmall!
+                  .copyWith(color: color, fontVariations: const [.weight(700)]),
+            ),
+          const SizedBox(width: 2),
+        ],
+      ),
+    );
+  }
+}
+
+/// A button on a line, which stands there while the pointer is on the line.
+/// The keyboard reaches the same through the commands of the tree.
+class _LineButton extends StatelessWidget {
+  const _LineButton({
+    required this.label,
+    required this.icon,
+    required this.size,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final double size;
+
+  /// Told the global position below the button.
+  final ValueChanged<Offset> onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    child: ExcludeFocus(
+      child: Pressable(
+        label: label,
+        radius: context.shapes.small,
+        onPressed: () {
+          final box = context.findRenderObject()! as RenderBox;
+          onPressed(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Icon(icon, size: size, color: context.colors.contentSecondary),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Writes a name on the line it belongs to.
+class _OutlineNameField extends HookWidget {
+  const _OutlineNameField({
+    required this.name,
+    required this.folder,
+    required this.style,
+    required this.onDone,
+  });
+
+  final String name;
+  final bool folder;
+  final TextStyle style;
+  final ValueChanged<String> onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = useTextEditingController(text: name);
+    final field = useMemoized(InputFieldController.new);
+    useEffect(() => field.dispose, [field]);
+    // The tree around it has the keyboard, so it does not get it by itself.
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) field.beginInteraction();
+      });
+      return null;
+    }, [field]);
+    final dropped = useRef(false);
+    return EditorTextField(
+      controller: text,
+      inputFieldController: field,
+      semanticLabel: "Name",
+      entry: TextEntry(
+        selectsAll: true,
+        // A dot would start another chapter in this one.
+        formatters: [if (folder) FilteringTextInputFormatter.deny(".")],
+      ),
+      look: FieldLook(
+        shape: FieldShape(
+          bare: true,
+          compact: true,
+          padding: EdgeInsets.zero,
+          text: style,
+        ),
+      ),
+      events: FieldEvents(onDismiss: () => dropped.value = true),
+      onDone: (value) => onDone(dropped.value ? name : value),
+    );
+  }
+}
+
+/// Shows only the lines with what a person types.
+class _OutlineFilter extends StatelessWidget {
+  const _OutlineFilter({
+    required this.query,
+    required this.field,
+    required this.onLeave,
+  });
+
+  final TextEditingController query;
+  final InputFieldController field;
+
+  /// Goes from the field to the first line it left.
+  final VoidCallback onLeave;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: query,
+    builder: (context, _) => EditorTextField(
+      controller: query,
+      inputFieldController: field,
+      semanticLabel: "Find a page",
+      look: FieldLook(
+        hint: "Find a page",
+        leading: const Icon(Icons.search_rounded, size: 16),
+        shape: const FieldShape(compact: true),
+        trailing: [
+          if (query.text.isNotEmpty)
+            Button.icon(
+              label: "Show all pages",
+              icon: const Icon(Icons.close_rounded),
+              size: ButtonSize.small,
+              onPressed: query.clear,
+            ),
+        ],
+      ),
+      keys: FieldKeys(
+        typing: [
+          ActionShortcut.direction(
+            command: SearchCommands.highlightResult,
+            priority: 100,
+            show: false,
+            onDirection: (_, direction) {
+              if (direction == TraversalDirection.down) onLeave();
+            },
+          ),
+        ],
+      ),
+      onSubmitted: (_) => onLeave(),
+    ),
+  );
+}
+
+/// Tells why there are no lines.
+class _OutlineNothing extends StatelessWidget {
+  const _OutlineNothing({required this.query, required this.onClear});
+
+  final String query;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(context.spacing.space3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: context.spacing.space2,
+        children: [
+          Text(
+            query.isEmpty ? "No pages yet" : "No page is called “$query”",
+            style: text.labelLarge,
+          ),
+          Text(
+            query.isEmpty
+                ? "A page holds one part of the story, such as a quest or a "
+                      "conversation. Chapters keep pages together."
+                : "The filter looks at the names of pages and chapters.",
+            style: text.bodySmall!.copyWith(
+              color: context.colors.contentSecondary,
+            ),
+          ),
+          if (query.isNotEmpty)
+            Button(label: "Show all pages", onPressed: onClear),
+        ],
+      ),
+    );
+  }
+}
+
+/// The folders around what is in sight, above the list that scrolls by.
+class _KeptFolders extends StatelessWidget {
+  const _KeptFolders({
+    required this.folders,
+    required this.line,
+    required this.builder,
+  });
+
+  final List<({OutlineFolder folder, double at})> folders;
+  final double line;
+  final Widget Function(OutlineFolder folder) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (folders.isEmpty) return const SizedBox.shrink();
+    final ground = Surface.colorOf(context);
+    return Stack(
+      children: [
+        // The innermost one goes below the others while it is pushed out.
+        for (final (:folder, :at) in folders.reversed)
+          Positioned(
+            key: ValueKey(folder.path),
+            top: at * line,
+            left: 0,
+            right: 0,
+            height: line,
+            child: ColoredBox(color: ground, child: builder(folder)),
+          ),
+        Positioned(
+          top: (folders.last.at + 1) * line,
+          left: 0,
+          right: 0,
+          height: 6,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    context.colors.contentPrimary.withValues(alpha: 0.10),
+                    context.colors.contentPrimary.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The thin lines that lead from a folder down to what is in it.
+class _GuidesPainter extends CustomPainter {
+  const _GuidesPainter({
+    required this.depth,
+    required this.measures,
+    required this.color,
+  });
+
+  final int depth;
+  final OutlineMeasures measures;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    final middle = measures.line >= 40 ? 10.0 : 8.0;
+    for (var level = 0; level < depth; level++) {
+      final x = (measures.indent(level) + middle).floorToDouble() + 0.5;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GuidesPainter old) =>
+      old.depth != depth ||
+      old.color != color ||
+      old.measures.line != measures.line ||
+      old.measures.step != measures.step;
+}
+
+/// The highlight behind the open member, which glides to the next one. It
+/// follows from the number of the line, also when that line is out of sight.
+class _OutlinePainter extends CustomPainter {
+  _OutlinePainter({
+    required this.scroll,
+    required this.glide,
+    required this.from,
+    required this.to,
+    required this.line,
+    required this.color,
+    required this.radius,
+  }) : super(repaint: Listenable.merge([scroll, glide]));
+
+  final ScrollController scroll;
+  final Animation<double> glide;
+  final double? from;
+  final double? to;
+  final double line;
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final to = this.to;
+    if (to == null) return;
+    final from = this.from ?? to;
+    // The side that leads stretches the highlight, the other one follows.
+    final leads = Curves.easeOutQuint.transform(glide.value);
+    final trails = Curves.easeInOutCubic.transform(glide.value);
+    final down = to > from;
+    double at(double progress) => from + (to - from) * progress;
+    final offset = scroll.hasClients ? scroll.offset : 0.0;
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..drawRRect(
+        RRect.fromLTRBR(
+          0,
+          at(down ? trails : leads) * line - offset,
+          size.width,
+          (at(down ? leads : trails) + 1) * line - offset,
+          Radius.circular(radius),
+        ),
+        Paint()..color = color,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_OutlinePainter old) =>
+      old.from != from ||
+      old.to != to ||
+      old.line != line ||
+      old.color != color;
+}
+
+/// The line between two others where a drag would land, starting at the level
+/// it would have.
+class _LandingPainter extends CustomPainter {
+  _LandingPainter({
+    required this.scroll,
+    required this.landing,
+    required this.measures,
+    required this.color,
+  }) : super(repaint: scroll);
+
+  final ScrollController scroll;
+  final OutlineLanding? landing;
+  final OutlineMeasures measures;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gap = landing?.gap;
+    if (gap == null) return;
+    final offset = scroll.hasClients ? scroll.offset : 0.0;
+    final y = (gap * measures.line - offset).clamp(2.0, size.height - 2);
+    final x = measures.indent(landing!.depth) + 4;
+    canvas
+      ..drawCircle(
+        Offset(x, y),
+        3,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      )
+      ..drawLine(
+        Offset(x + 3, y),
+        Offset(size.width - 4, y),
+        Paint()
+          ..color = color
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_LandingPainter old) =>
+      old.landing != landing || old.color != color;
+}
+
+/// Asks at the global position [at] which folder takes in [moving]. Returns
+/// its path, which is empty outside every folder, or null when dismissed.
+Future<String?> showFolderChooser(
+  BuildContext context,
+  Offset at, {
+  required ResourceOutline outline,
+  required List<OutlineItem> moving,
+}) => showMenuAt(
+  context,
+  at,
+  label: "Keep it where it is",
+  builder: (context) => ChoiceMenu(
+    searchHint: "Find a chapter",
+    emptyMessage: "No chapter is called that",
+    sections: [
+      ChoiceMenuSection(
+        entries: [
+          for (final folder in [
+            outline.root,
+            ...outline.lines((_) => true).whereType<OutlineFolder>(),
+          ])
+            if (outline.move(moving, OutlineSpot(folder.path)) != null)
+              ChoiceMenuEntry(
+                label: folder.path.isEmpty
+                    ? "Outside every chapter"
+                    : folder.name,
+                detail: switch (folder.parent) {
+                  final parent? when parent.path.isNotEmpty => Text(
+                    parent.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall!
+                        .copyWith(color: context.colors.contentSecondary),
+                  ),
+                  _ => null,
+                },
+                onSelected: () => Navigator.of(context).pop(folder.path),
+              ),
+        ],
+      ),
+    ],
+  ),
+);

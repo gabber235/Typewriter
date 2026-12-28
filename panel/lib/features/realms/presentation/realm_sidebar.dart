@@ -32,9 +32,9 @@ class RealmSidebar extends ConsumerWidget {
     return DrillIn(
       page: navigator ?? "sections",
       depth: navigator == null ? 0 : 1,
-      child: _SidebarPage(
-        child: navigator == null
-            ? Column(
+      child: navigator == null
+          ? _SidebarPage(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   StateSwitch(
@@ -51,16 +51,16 @@ class RealmSidebar extends ConsumerWidget {
                   ),
                   below,
                 ],
-              )
-            : RealmSuspensionInline(
-                suspended: suspended,
-                child: _ResourcePages(
-                  scope: scope,
-                  resource: navigator,
-                  owner: place?.owner,
-                ),
               ),
-      ),
+            )
+          : RealmSuspensionInline(
+              suspended: suspended,
+              child: _ResourcePages(
+                scope: scope,
+                resource: navigator,
+                owner: place?.owner,
+              ),
+            ),
     );
   }
 }
@@ -112,57 +112,114 @@ class _ResourcePages extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final routed = ref.watch(routedResourceProvider(scope));
+    final shape = ref.watch(outlineShapeProvider(scope, resource));
+    final heading = _ResourceHeader(
+      scope: scope,
+      resource: resource,
+      owner: owner,
+      routed: routed == resource,
+    );
+    if (shape == null) {
+      return _SidebarPage(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.spacing.space1,
+          children: [
+            heading,
+            AuthoredResourceNavigator(
+              key: ValueKey(resource),
+              scope: scope,
+              resource: resource,
+              routedResource: routed,
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      // Room for the focus rings.
+      padding: const EdgeInsets.all(2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.space1,
+        children: [
+          GlidingSelection(child: heading),
+          Expanded(
+            child: ResourceTree(
+              key: ValueKey(resource),
+              scope: scope,
+              shape: shape,
+              routed: routed,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The way back to the owner, the name of [resource] and what makes something
+/// new in it, together on one line.
+class _ResourceHeader extends ConsumerWidget {
+  const _ResourceHeader({
+    required this.scope,
+    required this.resource,
+    required this.owner,
+    required this.routed,
+  });
+
+  final AuthoringScope scope;
+  final skir.ResourceId resource;
+  final skir.ResourceId? owner;
+
+  /// Whether [resource] itself is open, and not something in it.
+  final bool routed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final appearance = ref.watch(resourceAppearanceProvider(scope, resource));
     final creation = ref
         .watch(resourceCreationFieldsProvider(scope, resource))
         .firstOrNull;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
       children: [
         SidebarWayBack(scope: scope, owner: owner),
-        SizedBox(height: context.spacing.space3),
         if (appearance != null)
-          Row(
-            children: [
-              Expanded(
-                child: ResourceDropTarget.at(
-                  scope: scope,
-                  destination: DropDestination.resource(resource),
-                  builder: (context, hover) => ResourceDropHighlight(
-                    hover: hover,
-                    child: NavigationRow(
-                      icon: ResourceIcon(
-                        icon: appearance.icon,
-                        color: appearance.accentColor,
-                      ),
-                      label: appearance.label,
-                      selected: routed == resource,
-                      onPressed: () => ref
-                          .read(realmSurfaceNavigationProvider)
-                          .open(scope, resource),
-                    ),
+          Expanded(
+            child: ResourceDropTarget.at(
+              scope: scope,
+              destination: DropDestination.resource(resource),
+              builder: (context, hover) => ResourceDropHighlight(
+                hover: hover,
+                child: NavigationRow(
+                  icon: ResourceIcon(
+                    icon: appearance.icon,
+                    color: appearance.accentColor,
                   ),
+                  label: appearance.label,
+                  selected: routed,
+                  onPressed: () => ref
+                      .read(realmSurfaceNavigationProvider)
+                      .open(scope, resource),
                 ),
               ),
-              if (creation != null)
-                Button.icon(
-                  label: creation.label,
-                  icon: const Icon(Icons.add_rounded),
-                  onPressed: () => ref.createSelectedResource(
-                    context: context,
-                    type: creation.type,
-                    owner: creation.owner,
-                  ),
-                ),
-            ],
+            ),
+          )
+        else
+          const Spacer(),
+        // The page of the resource has this as its main action, but on a phone
+        // this list covers it.
+        if (creation != null && (!routed || context.isMobile))
+          Button.icon(
+            label: creation.label,
+            icon: const Icon(Icons.add_rounded),
+            size: ButtonSize.small,
+            onPressed: () => ref.createSelectedResource(
+              context: context,
+              type: creation.type,
+              owner: creation.owner,
+            ),
           ),
-        SizedBox(height: context.spacing.space1),
-        AuthoredResourceNavigator(
-          key: ValueKey(resource),
-          scope: scope,
-          resource: resource,
-          routedResource: routed,
-        ),
       ],
     );
   }
@@ -184,9 +241,10 @@ class SidebarWayBack extends ConsumerWidget {
     final label = owner == null
         ? null
         : ref.watch(resourceAppearanceProvider(scope, owner))?.label;
-    final row = NavigationRow(
+    final row = Button.icon(
+      label: "Back to ${label ?? "Home"}",
       icon: const Icon(Icons.arrow_back_rounded),
-      label: label ?? "Home",
+      size: ButtonSize.small,
       onPressed: () => owner == null
           ? context.router.navigate(
               ref

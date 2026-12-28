@@ -23,13 +23,17 @@ void main() {
     ]);
     await panel.openSurface(opening.sceneId);
 
-    // Switch Focus moves by direction: down into the surface and on to the
-    // timeline's header width handle, which lets arrows pass while it is not
-    // resizing; right onto the Sound track's cue, then up to the Camera
-    // track's first cue.
-    await panel.press(LogicalKeyboardKey.arrowDown);
-    await panel.press(LogicalKeyboardKey.arrowDown);
-    await panel.press(LogicalKeyboardKey.arrowRight);
+    // Switch Focus moves by direction: down into the surface, past the way
+    // around above it to the Camera track; right past the track's button and
+    // the timeline's header width handle, which lets arrows pass while it is
+    // not resizing, onto the Sound track's cue; then up to the Camera track's
+    // first cue.
+    for (var step = 0; step < 3; step++) {
+      await panel.press(LogicalKeyboardKey.arrowDown);
+    }
+    for (var step = 0; step < 3; step++) {
+      await panel.press(LogicalKeyboardKey.arrowRight);
+    }
     await panel.press(LogicalKeyboardKey.arrowUp);
 
     expect(panel.focused, "Intro");
