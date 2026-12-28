@@ -35,6 +35,19 @@ internal fun Checker.keysHere(
     return keys
 }
 
+/** The [type] that [scope] holds under the name [key], or null when it holds none. */
+private fun Checker.givenKey(
+    key: Name,
+    type: TypeUse,
+    scope: Scope,
+): LocalRead? {
+    val bound = scope.find(key.text) ?: return null
+    val held = scope.known(ReadPart.given(bound.name)) ?: bound.type
+    if (held == null || !fits(held, type)) return null
+    if (bound.isContext) trace.context += bound.name
+    return LocalRead(bound.name, held, key.span)
+}
+
 /** What is called [key] and is a [type] where [reader], a variable or a function, is named alone. */
 internal fun Checker.keyHere(
     key: Name,
@@ -42,13 +55,7 @@ internal fun Checker.keyHere(
     reader: Name,
     scope: Scope,
 ): CheckedExpression {
-    scope.find(key.text)?.let { bound ->
-        val held = scope.known(ReadPart.given(bound.name)) ?: bound.type
-        if (held != null && fits(held, type)) {
-            if (bound.isContext) trace.context += bound.name
-            return LocalRead(bound.name, held, key.span)
-        }
-    }
+    givenKey(key, type, scope)?.let { return it }
     val stored = keyAt[key.span to key.text]
     if (stored != null) {
         val read = rememberedKey(key, stored)?.let { asKnown(it, scope) } ?: return Invalid(ERROR, key.span)

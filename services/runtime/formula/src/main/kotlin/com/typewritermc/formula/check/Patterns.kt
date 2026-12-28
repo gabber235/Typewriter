@@ -114,12 +114,18 @@ private fun Checker.arm(
             }
         }
     // Of several patterns nobody knows which one matched.
-    (patterns.singleOrNull() as? CheckedPattern.Test)?.let { inner = inner.knowing(knownWhen(it.condition)) }
+    inner = knowing(inner, (patterns.singleOrNull() as? CheckedPattern.Test)?.condition)
     val guard = arm.guard?.let { condition(it, inner) }
-    val body = infer(arm.body, expected, guard?.let { inner.knowing(knownWhen(it)) } ?: inner)
+    val body = infer(arm.body, expected, knowing(inner, guard))
     if (expected != null) expect(body, expected)
     return WhenArm(patterns, guard, body)
 }
+
+/** [scope] where [condition] holds, which is [scope] itself without one. */
+private fun Checker.knowing(
+    scope: Scope,
+    condition: CheckedExpression?,
+): Scope = if (condition == null) scope else scope.knowing(knownWhen(condition))
 
 /** `is Type` or `is Case(a, b)`: the case's fields bind in order, and a named subject reads as that type in its arm. */
 private fun Checker.isPattern(
