@@ -20,7 +20,39 @@ final class RealmOperation {
     this.confirmation,
     this.effect,
     this.disabledBecause,
-  }) : label = label ?? name;
+  }) : label = label ?? name,
+       _published = null,
+       hiddenOn = null;
+
+  /// The operation a Realm published as [definition], with what running it does
+  /// to the document. The catalog that declares it already holds its capability.
+  RealmOperation.published(
+    skir.ResourceOperationDefinition definition, {
+    required this.effect,
+    this.hiddenOn,
+  }) : _published = definition,
+       name = definition.id.declaration,
+       label = definition.presentation.label,
+       group = definition.presentation.group,
+       inspector = switch (definition.presentation.inspector) {
+         skir.OperationInspector_buttonWrapper(
+           value: skir.ButtonVariant.filled,
+         ) =>
+           RealmOperationInspector.filled,
+         skir.OperationInspector_buttonWrapper() =>
+           RealmOperationInspector.outlined,
+         _ => RealmOperationInspector.hidden,
+       },
+       shortcut = definition.presentation.shortcut,
+       confirmation = switch (definition.presentation.confirmation) {
+         final asked? => RealmConfirmation(
+           title: asked.title,
+           message: asked.message,
+           confirm: asked.confirmationLabel,
+         ),
+         null => null,
+       },
+       disabledBecause = null;
 
   /// Duplicates the selected resources; an edit button in the inspector.
   const RealmOperation.duplicate({String? disabledBecause})
@@ -58,6 +90,8 @@ final class RealmOperation {
         disabledBecause: disabledBecause,
       );
 
+  final skir.ResourceOperationDefinition? _published;
+
   /// The declaration name; also names its capability.
   final String name;
   final String label;
@@ -69,6 +103,11 @@ final class RealmOperation {
   effect;
   final String? disabledBecause;
 
+  /// Whether a resource is one the operation is not offered on; null offers it
+  /// on every resource.
+  final bool Function(AuthoringDocument document, skir.ResourceId resource)?
+  hiddenOn;
+
   static void _delete(AuthoringEdit edit, List<skir.ResourceId> targets) {
     for (final target in targets) {
       edit.delete(target);
@@ -77,9 +116,10 @@ final class RealmOperation {
 
   /// The capability that prepares this operation.
   skir.CapabilityId get capability =>
-      skir.CapabilityId(value: "operations:$name");
+      _published?.capability ?? skir.CapabilityId(value: "operations:$name");
 
   skir.ResourceOperationDefinition get definition =>
+      _published ??
       skir.ResourceOperationDefinition(
         id: skir.ResourceOperationId(
           artifact: "typewriter",
@@ -156,6 +196,7 @@ final class FakeRealm {
     required this.name,
     required AuthoringDocument document,
     List<RealmOperation> operations = const [],
+    this.starts = const {},
   }) : _operations = operations,
        _observation = AsyncData(
          _withWindow(_withCapabilities(document, operations)),
@@ -179,6 +220,10 @@ final class FakeRealm {
   final AuthoringScope scope;
   final String name;
   final List<RealmOperation> _operations;
+
+  /// How the Realm starts a record of a type. One without a start begins with
+  /// the catalog default of every field.
+  final RealmStarts starts;
   AsyncValue<AuthoringDocument> _observation;
   final _listeners = <void Function()>[];
   final _saves = <RealmSave>[];
@@ -718,10 +763,10 @@ final class FakeRealm {
         throw StateError("The Realm double changes no type arguments"),
     prepareValue: (request) =>
         answerPrepareValue?.call(request) ??
-        _answer(() => document.prepareValue(request)),
+        _answer(() => document.prepareValue(request, starts: starts)),
     prepareStep: (step) =>
         answerPrepareStep?.call(step) ??
-        _answer(() => document.prepareStep(step)),
+        _answer(() => document.prepareStep(step, starts: starts)),
     invokeCommand: ({required capabilityId, required payload}) async =>
         throw StateError("The Realm double runs no commands"),
     compute:
@@ -776,15 +821,19 @@ final class FakeRealm {
             skir.ResolvedResourceOperations(
               operations: [
                 for (final operation in _operations)
-                  skir.ResolvedResourceOperation(
-                    definition: operation.definition,
-                    availability: switch (operation.disabledBecause) {
-                      null => skir.OperationAvailability.enabled,
-                      final reason => skir.OperationAvailability.wrapDisabled(
-                        reason,
-                      ),
-                    },
-                  ),
+                  if (!request.invocation.targets.any(
+                    (target) =>
+                        operation.hiddenOn?.call(document, target) ?? false,
+                  ))
+                    skir.ResolvedResourceOperation(
+                      definition: operation.definition,
+                      availability: switch (operation.disabledBecause) {
+                        null => skir.OperationAvailability.enabled,
+                        final reason => skir.OperationAvailability.wrapDisabled(
+                          reason,
+                        ),
+                      },
+                    ),
               ],
             ),
           ),
@@ -988,39 +1037,60 @@ AuthoringDocument _withCapabilities(
     ..capabilities = [
       ...document.catalog.snapshot.capabilities,
       for (final operation in operations)
-        skir.CapabilityDefinition.createAuthoring(
-          capabilityId: operation.capability,
-          targets: operation.definition.targets,
-          input: null,
-        ),
+        if (operation._published == null)
+          skir.CapabilityDefinition.createAuthoring(
+            capabilityId: operation.capability,
+            targets: operation.definition.targets,
+            input: null,
+          ),
     ];
   return document.copyWith(catalog: CheckedEditorCatalog(snapshot.toFrozen()));
 }
 
-/// How the Realm double prepares values: from the catalog defaults of the
-/// saved document.
+/// The fields a Realm starts a record of each type with.
+typedef RealmStarts = Map<skir.TypeDefinitionId, List<skir.FieldValue>>;
+
+/// How the Realm double prepares values: from how the Realm starts a type, or
+/// from the catalog defaults of the saved document.
 extension RealmPreparation on AuthoringDocument {
+  /// The fields a record of [selection] starts with, where [supplied] wins.
+  List<skir.FieldValue> _startingFields(
+    skir.TypeSelection selection,
+    RealmStarts starts, [
+    Iterable<skir.FieldValue> supplied = const [],
+  ]) {
+    final known = {
+      for (final field
+          in starts[selection.definition] ?? const <skir.FieldValue>[])
+        field.name: field.value,
+      for (final field in supplied) field.name: field.value,
+    };
+    return [
+      for (final field in catalog.fields(selection))
+        skir.FieldValue(
+          name: field.template.key,
+          value: known[field.template.key] ?? defaultValue(field.type),
+        ),
+    ];
+  }
+
   /// The value the Realm double prepares for [request]: what the request
-  /// supplies, else every field's catalog default.
-  skir.PreparedValue prepareValue(skir.ValuePreparationRequest request) {
+  /// supplies, else how its type starts.
+  skir.PreparedValue prepareValue(
+    skir.ValuePreparationRequest request, {
+    RealmStarts starts = const {},
+  }) {
     if (catalog.snapshot.generation != request.catalog) {
       throw StateError("The Realm's catalog changed");
     }
-    final defaults = this;
     if (request.target case skir.PreparationTarget_valueWrapper(:final value)) {
       final named = catalog.namedUse(value);
       final prepared = named == null
-          ? defaults.defaultValue(value)
+          ? defaultValue(value)
           : skir.DataValue.createNamed(
               actualType: named,
               payload: skir.DataValue.createRecord(
-                fields: [
-                  for (final field in catalog.fields(selectionOfUse(named)))
-                    skir.FieldValue(
-                      name: field.template.key,
-                      value: defaults.defaultValue(field.type),
-                    ),
-                ],
+                fields: _startingFields(selectionOfUse(named), starts),
               ),
             );
       return skir.PreparedValue(
@@ -1036,19 +1106,11 @@ extension RealmPreparation on AuthoringDocument {
         skir.AuthoringRecord(
           types: const [],
           configuration: request.recordSelection,
-          fields: [
-            for (final field in catalog.fields(request.recordSelection))
-              skir.FieldValue(
-                name: field.template.key,
-                value:
-                    request.recordSuppliedFields
-                        .firstWhereOrNull(
-                          (value) => value.name == field.template.key,
-                        )
-                        ?.value ??
-                    defaults.defaultValue(field.type),
-              ),
-          ],
+          fields: _startingFields(
+            request.recordSelection,
+            starts,
+            request.recordSuppliedFields,
+          ),
         ),
       ),
       findings: const [],
@@ -1056,11 +1118,14 @@ extension RealmPreparation on AuthoringDocument {
   }
 
   /// The Realm double's answer to one preparation step: the record with
-  /// what the step supplies and catalog defaults, asking for every field
+  /// what the step supplies over how its type starts, asking for every field
   /// still unfilled. Only a resource has the arguments its content computes,
   /// so a record of such a type is refused. Native constructor captures
   /// belong to Realm tests.
-  skir.PrepareValueResult prepareStep(skir.PreparationOperation operation) {
+  skir.PrepareValueResult prepareStep(
+    skir.PreparationOperation operation, {
+    RealmStarts starts = const {},
+  }) {
     final document = this;
     late skir.PreparationTarget target;
     late skir.AuthoringRecord record;
@@ -1079,19 +1144,11 @@ extension RealmPreparation on AuthoringDocument {
         record = skir.AuthoringRecord(
           types: const [],
           configuration: value.recordSelection,
-          fields: [
-            for (final field in document.catalog.fields(value.recordSelection))
-              skir.FieldValue(
-                name: field.template.key,
-                value:
-                    value.recordSuppliedFields
-                        .firstWhereOrNull(
-                          (input) => input.name == field.template.key,
-                        )
-                        ?.value ??
-                    document.defaultValue(field.type),
-              ),
-          ],
+          fields: _startingFields(
+            value.recordSelection,
+            starts,
+            value.recordSuppliedFields,
+          ),
         );
       case skir.PreparationOperation_resumeWrapper(:final value):
         if (value.draft.catalog != document.generation) {
