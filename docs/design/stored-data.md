@@ -399,6 +399,7 @@ A book can use a variable of another book only when it imports that book (decide
 | Selecting it in a field | the variable of a Variable Event or a Deadline Event |
 
 - **The value stays one.** An import gives the use of a variable, never a copy. Every book that imports Economy sees the same coins.
+- **Also behind a dot.** When a `Party` has a field `guild: Guild?` and `Guild` is in a third book, `club.guild.bank` needs an import of that book too.
 - **The examples in this record are about one book**, unless they say otherwise.
 - **How an imported name is written** and what an import brings along belong to [imports](formula-language.md#imports), which is being designed in node 13. In V1 a formula finds only the names of its own book, but a field that selects a variable offers those of every book. That is a mistake, and node 13 brings the check together with the imports.
 
