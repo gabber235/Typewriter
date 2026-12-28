@@ -265,7 +265,7 @@ internal class Checker(
             is Literal -> writtenText(expression, expected, scope) ?: literal(expression.value, expression.span, expected, negative = false)
             is Name -> name(expression, expected, scope)
             is Member -> writtenOut(expression, expected, scope) ?: asKnown(memberRead(expression, expected, scope), scope)
-            is Call -> call(expression, expected, scope)
+            is Call -> asKnown(call(expression, expected, scope), scope)
             is Index -> index(expression, expected, scope)
             is StringTemplate -> template(expression, expected, scope)
             else -> error("Not a value expression: $expression")

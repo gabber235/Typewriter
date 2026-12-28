@@ -30,6 +30,7 @@ val KeyedReadsTest by testSuite {
             WorldResource("rank", string, keys = mapOf("guild" to item, "protagonist" to player)),
             WorldResource("friendship", int, keys = mapOf("from" to player, "to" to player)),
             WorldResource("everyone", int, keys = emptyMap()),
+            WorldResource("title", nullable(string), keys = mapOf("guild" to item, "protagonist" to player)),
         )
     val world = CheckerWorld(checkerResources + kept)
 
@@ -185,6 +186,24 @@ val KeyedReadsTest by testSuite {
         reading("killer?.friendship(bob) ?: 0", "killer" to nullable(player), "bob" to player) shouldAnswer type(int)
         reading("killer.friendship(bob)", "killer" to nullable(player), "bob" to player) shouldAnswer problem("formula_nullable_read")
         reading("coins(killer)", "killer" to nullable(player)) shouldAnswer problem("formula_type_mismatch")
+    }
+
+    test("what a condition finds out about a value holds however its keys are written") {
+        val people = arrayOf("alice" to player, "bob" to player, "guild" to item, "maybe" to nullable(item))
+
+        fun known(
+            condition: String,
+            read: String,
+        ) = reading("if ($condition) $read else \"none\"", *people, result = string)
+
+        val spellings =
+            listOf("title(guild, alice)", "guild.title(alice)", "guild?.title(alice)", "title(protagonist = alice, guild = guild)")
+        for (asked in spellings) {
+            for (read in spellings) known("$asked != null", read) shouldAnswer type(string)
+            known("$asked != null", "guild.title(bob)") shouldAnswer problem("formula_type_mismatch")
+        }
+        known("maybe?.title(alice) != null", "maybe?.title(alice)") shouldAnswer type(string)
+        known("maybe != null && title(maybe, alice) != null", "maybe.title(alice)") shouldAnswer type(string)
     }
 
     test("a function a value already has keeps its meaning beside a new variable of that name, until the formula is edited") {

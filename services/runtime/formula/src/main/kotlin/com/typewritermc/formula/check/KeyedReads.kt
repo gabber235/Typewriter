@@ -115,7 +115,7 @@ internal fun Checker.keyedCall(
     val id = referenceAt[callee.span]?.takeIf { it.output == null }?.target ?: return null
     val value = environment.reference(id)?.takeIf { it.isKeyed } ?: return null
     answer(callee, NameMeaning.Resource(id), emptyList())
-    return asKnown(keyedRead(id, value, null, call), call.scope)
+    return keyedRead(id, value, null, call)
 }
 
 /** Whether a call of [this] gives its keys. A Definition that gives a function is called with the parameters of that one. */
