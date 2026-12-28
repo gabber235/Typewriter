@@ -538,6 +538,13 @@ Instance changes follow [migrations](migrations.md#books): the map key is the in
 
 A book can use nothing of another book unless it imports that book (decided 2026-12-28). This is strict and covers every use: a name in a formula, a link, a type, a key, and any field that selects a resource, with the pickers and the search that offer one. It keeps the check of a book small, tells which books a server needs together, and keeps connections easy to follow. In V1 formulas already stop at their own book. Links and pickers do not, which is a mistake: the list of imports and the check are built together, first in node 13, where this section is being designed again.
 
+Decided 2026-12-28, not built and not in the shape below yet:
+
+- An import names **a book or a tag**. A tag brings in every book that has it. Books and tags can also be **excluded**.
+- Imports **do not pass on**. When Dragon imports Party, and Party imports Guild, Dragon still imports Guild itself to use `club.guild.bank`.
+- Two books **may import each other**, each with an import of its own.
+- A **configuration set** is in no book, so it has its own list of imports.
+
 `imports` brings other books' exports into the book's contents scope. An import is `Import(book, alias: String? = null)`, named by the book title by default. An import exposes everything the other book exports. With several instances the caller picks one like a field:
 
 ```
