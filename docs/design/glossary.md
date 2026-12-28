@@ -260,7 +260,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Engine kind**: the engine artifact an engine runs (the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
 
-**Equal starts**: starts of the same entry, for the same player, with the same values, in one tick. They count once only when that player is actively the one causing them, as with an autoclicker, which `Origin` tells. Everything else always runs: variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. Decided 2026-12-28, being built. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
+**Equal starts**: starts of the same entry, for the same player, with the same values, in one tick. They count once only when they come straight from an event that one player actively caused, as with an autoclicker, which `Origin` tells. Everything else always runs: every later step of a chain, events a rule raises, variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. Decided 2026-12-28, being built. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
 
 **`EnginePart`**: marker for a class or object an extension adds to an engine; KSP finds it by supertype and generates its `EnginePartProvider`, which asks for each constructor parameter by its class. See [events-and-handlers.md](events-and-handlers.md#engine-parts).
 
@@ -768,7 +768,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Threads**: there is no main thread; live access runs on the thread that owns the identity. See [events-and-handlers.md](events-and-handlers.md#threads).
 
-**Tick pipeline**: how chains run: starts queue during a tick, and [equal starts](events-and-handlers.md#tick-pipeline) that a player actively causes count once, one worker runs them at tick end, world changes share one owner visit, and only `require` guards wait for the realm. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
+**Tick pipeline**: how chains run: starts queue during a tick, and [equal starts](events-and-handlers.md#tick-pipeline) straight from an event a player actively causes count once, one worker runs them at tick end, world changes share one owner visit, and only `require` guards wait for the realm. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
 
 **`Tick<S : TickSubscription>`**: subscribed capability event for timed work; it accepts only after handlers. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
 
@@ -784,7 +784,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Triggered<E>`**: the scope a handler on a fired step runs on: the engine builds it from a `TriggeredEvent<E>`, the chain's context and its own entry reader. It is a `Values<E>`, so its handler reads the entry's fields bare. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
-**`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, and the `identity` it runs for, the protagonist its link filled in; the chain's context travels beside it. Two equal ones in one tick count once only when the player actively caused both. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+**`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, and the `identity` it runs for, the protagonist its link filled in; the chain's context travels beside it. Two equal ones in one tick count once only when both come straight from events the same player actively caused. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
 **`Type`**: the value type of a type field; a `TypeUse` stored as `DataValue.type_use`, whose declarations sit on the resource's `types` list. `Var<Type, TypeScope>` holds a type picked or written as text. See [formula-language.md](formula-language.md#type-fields).
 
