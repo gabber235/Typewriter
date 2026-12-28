@@ -138,11 +138,11 @@ class InvitePage extends HookConsumerWidget {
   static const _slow = Duration(milliseconds: 400);
 
   static bool _isIn(WidgetRef ref, skir.Organization organization) =>
-      (ref
+      ref
           .watch(organizationsProvider)
           .value
           ?.any((it) => it.organizationId == organization.organizationId) ??
-      false);
+      false;
 }
 
 /// What came out of the invite.
