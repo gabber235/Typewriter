@@ -191,9 +191,9 @@ final _lampGoesOut = scene(
     track(
       "Keeper",
       cues: [
-        cue("Climbs the stairs", from: 60, to: 180),
-        cue("Finds the lamp cold", from: 200, to: 270),
-        cue("Calls for help", from: 285, to: 330),
+        cue("Climbs the stairs", kind: "personCue", from: 60, to: 180),
+        cue("Finds the lamp cold", kind: "personCue", from: 200, to: 270),
+        cue("Calls for help", kind: "personCue", from: 285, to: 330),
       ],
     ),
     track(
@@ -215,8 +215,8 @@ final _lampGoesOut = scene(
     track(
       "Subtitles",
       cues: [
-        cue("It was lit an hour ago", from: 205, to: 250),
-        cue("Who was here?", from: 255, to: 300),
+        cue("It was lit an hour ago", kind: "wordsCue", from: 205, to: 250),
+        cue("Who was here?", kind: "wordsCue", from: 255, to: 300),
       ],
     ),
   ],

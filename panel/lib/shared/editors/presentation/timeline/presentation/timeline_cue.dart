@@ -104,32 +104,38 @@ class TimelineCue extends HookConsumerWidget {
     final inside = segment && free >= min(whole, _shortest);
     final behind = data.placed.roomAfter - _between - _before;
     final outside = !inside && behind >= min(whole, _shortest);
+    // A hair of ground keeps two that follow each other apart.
     final surface = segment
-        ? TimelineSegmentSurface(
-            data: data,
-            fillColor: Color.alphaBlend(
-              accent.withValues(alpha: data.isPreview || strong ? 0.36 : 0.24),
-              colors.surfaceRaised,
+        ? Padding(
+            padding: EdgeInsets.only(right: width > 8 ? 2 : 0),
+            child: TimelineSegmentSurface(
+              data: data,
+              fillColor: Color.alphaBlend(
+                accent.withValues(
+                  alpha: data.isPreview || strong ? 0.36 : 0.24,
+                ),
+                colors.surfaceRaised,
+              ),
+              outlineColor: outlineColor,
+              outlineWidth: outlineWidth,
+              child: inside
+                  ? Padding(
+                      padding: EdgeInsets.only(
+                        left: shown + _before,
+                        right: _before,
+                      ),
+                      child: Row(
+                        spacing: _between,
+                        children: [
+                          icon,
+                          Expanded(child: words),
+                        ],
+                      ),
+                    )
+                  : width >= _icon + 4
+                  ? Center(child: icon)
+                  : const SizedBox.shrink(),
             ),
-            outlineColor: outlineColor,
-            outlineWidth: outlineWidth,
-            child: inside
-                ? Padding(
-                    padding: EdgeInsets.only(
-                      left: shown + _before,
-                      right: _before,
-                    ),
-                    child: Row(
-                      spacing: _between,
-                      children: [
-                        icon,
-                        Expanded(child: words),
-                      ],
-                    ),
-                  )
-                : width >= _icon + 4
-                ? Center(child: icon)
-                : const SizedBox.shrink(),
           )
         : TimelineKeyframeSurface(
             data: data,
@@ -141,27 +147,35 @@ class TimelineCue extends HookConsumerWidget {
     // The cue reads as its name alone whatever its surface draws inside;
     // the plane gives every element its own node, so the name merges into
     // the cue's focus node when it is selectable.
+    final readable = inside ? free >= whole : outside && behind >= whole;
+    final cue = ExcludeSemantics(
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.expand,
+        children: [
+          surface,
+          if (outside)
+            Positioned(
+              left: width + (segment ? _between : 0),
+              top: 0,
+              bottom: 0,
+              width: min(whole, behind),
+              child: IgnorePointer(
+                child: Align(alignment: Alignment.centerLeft, child: words),
+              ),
+            ),
+        ],
+      ),
+    );
     return Semantics(
       label: appearance.name,
-      child: ExcludeSemantics(
-        child: Stack(
-          clipBehavior: Clip.none,
-          fit: StackFit.expand,
-          children: [
-            surface,
-            if (outside)
-              Positioned(
-                left: width + (segment ? _between : 0),
-                top: 0,
-                bottom: 0,
-                width: min(whole, behind),
-                child: IgnorePointer(
-                  child: Align(alignment: Alignment.centerLeft, child: words),
-                ),
-              ),
-          ],
-        ),
-      ),
+      child: readable || data.isPreview
+          ? cue
+          : Tooltip(
+              message: appearance.name,
+              excludeFromSemantics: true,
+              child: cue,
+            ),
     );
   }
 }

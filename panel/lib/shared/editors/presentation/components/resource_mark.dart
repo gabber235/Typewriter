@@ -4,7 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The icon of a resource on a tile in its accent.
 ///
-/// The form of the tile tells the part it plays: round is where something
+/// The form of the tile tells the part it plays: round is where a chain
 /// begins, on its point is where one of several ways is chosen, and all others
 /// are square. So kinds with one accent still differ at a glance.
 class ResourceMark extends StatelessWidget {

@@ -423,7 +423,7 @@ CheckedEditorCatalog libraryCatalog({
   };
   const sectionKinds = {"library", "taxonomy", "scene"};
   const cuePlacements = {"segment", "keyframe"};
-  const cueKinds = {"viewCue", "lightCue", "soundCue"};
+  const cueKinds = {"viewCue", "personCue", "wordsCue", "lightCue", "soundCue"};
   // Resource types publish a search key, as the Kotlin catalog does.
   const resourceKinds = {
     "realm",
@@ -924,6 +924,18 @@ final _sectionDisplays = {
     description: "Where the player looks from",
     icon: skir.Icon.wrapIconify("material-symbols:videocam"),
     color: skir.Color(argb: 0xFF5E7CE2),
+  ),
+  "personCue": skir.TypeDisplay(
+    name: "Person",
+    description: "What somebody in the scene does",
+    icon: skir.Icon.wrapIconify("material-symbols:directions-walk"),
+    color: skir.Color(argb: 0xFFB8557A),
+  ),
+  "wordsCue": skir.TypeDisplay(
+    name: "Words",
+    description: "What the player reads",
+    icon: skir.Icon.wrapIconify("material-symbols:subtitles"),
+    color: skir.Color(argb: 0xFF7B5FC7),
   ),
   "lightCue": skir.TypeDisplay(
     name: "Light",

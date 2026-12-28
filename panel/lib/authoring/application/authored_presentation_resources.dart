@@ -304,30 +304,31 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
       outlets[member.resourceProjection.configuration] ??= authored
           .linkOutletsOf(member.resource);
     }
-    final targets = {
-      for (final of in outlets.values)
-        for (final outlet in of) outlet.target,
-    };
-    final flows = {
-      for (final MapEntry(key: type, value: ways) in outlets.entries)
-        type: switch (ways) {
-          _ when ways.any((way) => way.within != null) => ResourceFlow.chooses,
-          _ when ways.where((way) => !isWayOut(way.name)).length > 1 =>
-            ResourceFlow.chooses,
-          _
-              when ways.isNotEmpty &&
-                  !targets.any(
-                    (target) =>
-                        authored.catalog.fits(type, target) == ResourceFit.yes,
-                  ) =>
-            ResourceFlow.begins,
-          _ => ResourceFlow.goesOn,
-        },
-    };
+    // An event can follow on another entry like any other, so only the lines of
+    // the page tell where something begins.
+    final ids = {for (final member in members) member.resource};
+    final lines = [
+      for (final link in authored.links)
+        if (ids.contains(link.first) && ids.contains(link.second)) link,
+    ];
+    final leaves = {for (final line in lines) line.first};
+    final follows = {for (final line in lines) line.second};
+    ResourceFlow flowOf(PortableResourceMember member) {
+      final ways = outlets[member.resourceProjection.configuration]!;
+      if (ways.any((way) => way.within != null) ||
+          ways.where((way) => !isWayOut(way.name)).length > 1) {
+        return ResourceFlow.chooses;
+      }
+      return leaves.contains(member.resource) &&
+              !follows.contains(member.resource)
+          ? ResourceFlow.begins
+          : ResourceFlow.goesOn;
+    }
+
     return [
       for (final member in members)
         member.copyWith(
-          flow: flows[member.resourceProjection.configuration]!,
+          flow: flowOf(member),
           exits: switch (outlets[member.resourceProjection.configuration]!) {
             final ways when ways.length > 1 => [
               for (final way in ways) way.name,

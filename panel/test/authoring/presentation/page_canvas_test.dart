@@ -132,6 +132,18 @@ void main() {
     expect(place().y, lessThan(before.y));
   });
 
+  testWidgets("the form of a card tells where a chain begins and where it "
+      "chooses", (tester) async {
+    await openPage(tester);
+    ResourceFlow flowOf(String name) => tester
+        .widgetList<ResourceNode>(find.byType(ResourceNode))
+        .firstWhere((it) => it.appearance.label == name)
+        .flow;
+    expect(flowOf("steps_ashore"), ResourceFlow.begins);
+    expect(flowOf("welcome"), ResourceFlow.goesOn);
+    expect(flowOf("weather"), ResourceFlow.chooses);
+  });
+
   testWidgets("a page without entries says how it begins", (tester) async {
     final edit = AuthoringEdit.fromDocument(ExampleRealm.document);
     for (final entry

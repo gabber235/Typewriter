@@ -187,11 +187,9 @@ abstract class PortableGraphPlacement with _$PortableGraphPlacement {
   }) = _PortableGraphPlacement;
 }
 
-/// One resource laid out by a resources element: the target of one link of the
-/// bound field, with the link value the layout binds while ordering members.
 /// The part a resource has in what happens on its graph.
 enum ResourceFlow {
-  /// Nothing leads to it: what happens in the game begins it.
+  /// A chain leaves from it and nothing on the graph leads to it.
   begins,
   goesOn,
 
@@ -199,6 +197,8 @@ enum ResourceFlow {
   chooses,
 }
 
+/// One resource laid out by a resources element: the target of one link of the
+/// bound field, with the link value the layout binds while ordering members.
 @freezed
 abstract class PortableResourceMember with _$PortableResourceMember {
   const factory PortableResourceMember({

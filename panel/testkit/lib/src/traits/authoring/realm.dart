@@ -53,7 +53,8 @@ Track track(String name, {List<Cue> cues = const []}) => Track(
 );
 
 /// A cue named [name] spanning the frames [from] to [to], identified by its
-/// snake cased name. Its [kind] can also be "viewCue", "lightCue" or "soundCue".
+/// snake cased name. Its [kind] can also be "viewCue", "personCue", "wordsCue",
+/// "lightCue" or "soundCue".
 Cue cue(
   String name, {
   required int from,
