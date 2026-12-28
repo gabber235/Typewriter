@@ -113,48 +113,29 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side = context.responsive(mobile: 16.0, tablet: 24.0, desktop: 32.0);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        PageHeading(
-          title: "Services",
-          subtext: servicesSummary,
-          padding: EdgeInsets.fromLTRB(side, side, side, 0),
-        ),
-        Padding(
-          // The marks begin where the text above them does.
-          padding: EdgeInsets.fromLTRB(
-            side - context.spacing.space1,
-            context.spacing.space2,
-            side,
-            context.spacing.space2,
+    final side = PageHeading.inset(context);
+    return PageHeading(
+      title: "Services",
+      subtext: servicesSummary,
+      padding: EdgeInsets.fromLTRB(side, side, side, context.spacing.space6),
+      trailing: AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        child: switch ((services, topology)) {
+          (final services?, final topology?) => _Troubled(
+            finder: finder,
+            services: services,
+            topology: topology,
           ),
-          child: SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: context.spacing.space1,
-              children: [
-                const ServicesLegend(),
-                // Its place stays, so the page does not move when it comes.
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 28),
-                  child: switch ((services, topology)) {
-                    (final services?, final topology?) => _Troubled(
-                      finder: finder,
-                      services: services,
-                      topology: topology,
-                    ),
-                    _ => const SizedBox.shrink(),
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+          _ => null,
+        },
+      ),
+      // The marks begin where the text above them does.
+      below: Transform.translate(
+        offset: Offset(-context.spacing.space1, 0),
+        child: const ServicesLegend(),
+      ),
     );
   }
 }

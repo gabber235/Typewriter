@@ -88,7 +88,7 @@ class ConnectServerGuide extends HookWidget {
                   _pageLink("Modrinth", AppConfig.downloads),
                   const TextSpan(
                     text:
-                        ", and put the .jar file in your server's plugins "
+                        ", and put the jar file in your server's plugins "
                         "folder. The ",
                   ),
                   _pageLink("installation guide", _installation),

@@ -3,10 +3,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// How a service or runtime is doing, in words and as a tone.
 @immutable
 final class ServiceHealth {
-  const ServiceHealth(this.label, this.tone);
+  const ServiceHealth(this.label, this.tone, {this.repeats = false});
 
   final String label;
   final StatusTone tone;
+
+  /// Whether the card it is on tells the same already, such as that its host is
+  /// offline or failed as well.
+  final bool repeats;
 
   bool get needsAttention =>
       tone == StatusTone.warning || tone == StatusTone.error;
@@ -50,6 +54,33 @@ class ServiceKindMark extends StatelessWidget {
   }
 }
 
+/// The sign of a [ServiceKind] without a surface, for a card that has many.
+class ServiceKindGlyph extends StatelessWidget {
+  const ServiceKindGlyph(
+    this.kind, {
+    required this.size,
+    this.quiet = false,
+    super.key,
+  });
+
+  final ServiceKind kind;
+  final double size;
+  final bool quiet;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = quiet ? context.colors.offline : kind.color;
+    return Bone(
+      radius: size * 0.3,
+      child: Icon(
+        kind.icon,
+        size: size,
+        color: color.readableOn(Surface.colorOf(context), contrast: 3),
+      ),
+    );
+  }
+}
+
 /// One service on its own: its name first, then what it is and how it does.
 ///
 /// Leaves its lower part free for the [ServicePart]s that stand on it.
@@ -70,47 +101,49 @@ class ServiceCard extends StatelessWidget {
   static const headHeight = 66.0;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: SizedBox(
-      height: headHeight,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: context.spacing.space3),
-        child: Row(
-          spacing: 10,
-          children: [
-            ServiceKindMark(kind, quiet: health.tone.quiet),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.theme.textTheme.titleSmall,
-                  ),
-                  _WithStatus(
-                    health: health,
-                    child: Text(
+  Widget build(BuildContext context) {
+    final texts = context.theme.textTheme;
+    final secondary = Surface.secondaryForegroundOf(context);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SizedBox(
+        height: headHeight,
+        child: Padding(
+          padding: EdgeInsets.only(left: context.spacing.space4, right: 14),
+          child: Row(
+            spacing: context.spacing.space3,
+            children: [
+              ServiceKindGlyph(kind, size: 20, quiet: health.tone.quiet),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: texts.titleSmall?.copyWith(
+                        color: health.tone.quiet ? secondary : null,
+                      ),
+                    ),
+                    Text(
                       description,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: context.theme.textTheme.bodySmall?.copyWith(
-                        color: Surface.secondaryForegroundOf(context),
-                      ),
+                      style: texts.bodySmall?.copyWith(color: secondary),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              ServiceStatus(health),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// What runs on a host, in a row of the card of that host.
@@ -128,45 +161,90 @@ class ServicePart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(left: 9, right: context.spacing.space1),
+    // Its sign and its name stand below those of the card.
+    padding: const EdgeInsets.only(left: 10, right: 6),
     child: Row(
-      spacing: 9,
+      spacing: 14,
       children: [
-        ServiceKindMark(kind, size: 22, quiet: health.tone.quiet),
+        ServiceKindGlyph(kind, size: 16, quiet: health.tone.quiet),
         Expanded(
-          child: _WithStatus(
-            health: health,
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.theme.textTheme.labelMedium,
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.theme.textTheme.labelMedium?.copyWith(
+              color: health.needsAttention
+                  ? null
+                  : Surface.secondaryForegroundOf(context),
             ),
           ),
+        ),
+        ServiceStatus(
+          health,
+          told: !health.repeats && health.tone != StatusTone.active,
         ),
       ],
     ),
   );
 }
 
-/// Every status of a card begins at the same place, so they read as a column.
-class _WithStatus extends StatelessWidget {
-  const _WithStatus({required this.health, required this.child});
+/// How something does at the end of its row, with the marks below each other.
+/// What runs well is only a small dot, so the rest is what a person reads.
+class ServiceStatus extends StatelessWidget {
+  const ServiceStatus(this.health, {this.told = true, super.key});
 
   final ServiceHealth health;
-  final Widget child;
+
+  /// Whether it says anything. One dot is enough for a card on which all is
+  /// well.
+  final bool told;
 
   @override
-  Widget build(BuildContext context) => Row(
-    spacing: context.spacing.space2,
-    children: [
-      Expanded(child: child),
-      SizedBox(
-        width: 106,
-        child: StatusIndicator(tone: health.tone, label: health.label),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final well = health.tone == StatusTone.active;
+    final color = health.tone.color(context);
+    Duration time(int milliseconds) => MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : Duration(milliseconds: milliseconds);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        AnimatedSwitcher(
+          duration: time(220),
+          child: well || !told
+              ? const SizedBox.shrink()
+              : Text(
+                  health.label,
+                  key: ValueKey(health.label),
+                  maxLines: 1,
+                  style: context.theme.textTheme.labelSmall?.copyWith(
+                    color: health.needsAttention
+                        ? color.readableOn(
+                            Surface.colorOf(context),
+                            contrast: 4.7,
+                          )
+                        : Surface.secondaryForegroundOf(context),
+                  ),
+                ),
+        ),
+        AnimatedOpacity(
+          opacity: told ? 1 : 0,
+          // Its ripple is seen when it comes back.
+          duration: time(900),
+          curve: Curves.easeInQuad,
+          child: AnimatedScale(
+            scale: well ? 0.72 : 1,
+            duration: time(220),
+            child: StatusMark(
+              tone: health.tone,
+              color: well ? color.withValues(alpha: 0.6) : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// The surface of a [ServiceCard] or a [ServicePart], which a person can
@@ -183,6 +261,7 @@ class ServiceSurface extends StatelessWidget {
     super.key,
   });
 
+  /// What it lies on, or its own color while it is [lifted].
   final Color color;
   final double radius;
   final StatusTone? tone;
@@ -198,8 +277,8 @@ class ServiceSurface extends StatelessWidget {
     final colors = context.colors;
     final corners = BorderRadius.circular(radius);
     final alarm = switch (tone) {
-      StatusTone.warning => colors.warning.withValues(alpha: 0.13),
-      StatusTone.error => colors.danger.withValues(alpha: 0.16),
+      StatusTone.warning => colors.warning.withValues(alpha: 0.1),
+      StatusTone.error => colors.danger.withValues(alpha: 0.13),
       _ => null,
     };
     final fill = selected
@@ -212,7 +291,10 @@ class ServiceSurface extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 220),
       decoration: BoxDecoration(
-        color: fill,
+        // Without a reason of its own it shows the card below it.
+        color: lifted || selected || alarm != null
+            ? fill
+            : fill.withValues(alpha: 0),
         borderRadius: corners,
         boxShadow: [
           if (lifted)

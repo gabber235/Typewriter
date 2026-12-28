@@ -6,13 +6,15 @@ import "package:typewriter_testkit/testing.dart";
 
 const _unbindSubject = "cloud.to.user.ada.organization.acme.services.unbind";
 
-final _paper = service(
+// Made for each test: a service counts as connected for two minutes after it
+// was last seen, and a slow run of this file takes longer than that.
+skir.Service get _paper => service(
   "paper_eu",
   organization: acme.organizationId,
   createdAt: DateTime.utc(2026, 8, 20),
 );
 
-final _discord = service(
+skir.Service get _discord => service(
   "discord",
   name: "discord_bridge",
   role: skir.ServiceRole.createCustom(name: "discord", version: "1.0.0"),
@@ -87,6 +89,63 @@ void main() {
 
     expect(find.textContaining("attention"), findsNothing);
     expect(panel.container.read(selectionProvider), isEmpty);
+  });
+
+  testWidgets("what runs well says nothing", (tester) async {
+    await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+
+    for (final word in ["Online", "Running", "Connected"]) {
+      expect(find.text(word), findsNothing);
+    }
+  });
+
+  testWidgets("a card tells once what it has in common with what runs on it", (
+    tester,
+  ) async {
+    final failed = childRuntimeState(status: skir.ChildRuntimeStatus.failed);
+    final realm = realmInstance("main", host: "both", state: failed);
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(
+        services: [
+          for (final name in ["both", "engine"])
+            service(name, organization: acme.organizationId),
+        ],
+        topology: topologySnapshot(
+          hosts: [
+            paperHost(
+              "both",
+              state: hostRuntimeState(status: skir.HostRuntimeStatus.failed),
+            ),
+            paperHost("engine"),
+          ],
+          realms: [realm],
+          engines: [
+            engineInstance(
+              "engine",
+              realm: realm,
+              host: "engine",
+              state: failed,
+            ),
+          ],
+        ),
+      ),
+    ]);
+
+    expect(
+      find.descendant(of: find.byType(Graph), matching: find.text("Failed")),
+      findsNWidgets(2),
+    );
+    expect(panel.services.statusOf("Realm", "Main"), "Failed");
+    await tester.tap(find.text("2 need attention"));
+    await panel.settle();
+    expect(
+      panel.container.read(selectionProvider).single,
+      isA<ServiceHostIdentifier>(),
+    );
   });
 
   testWidgets("every press goes to the next thing that needs attention, also "

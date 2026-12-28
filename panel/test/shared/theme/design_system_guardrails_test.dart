@@ -32,6 +32,11 @@ final exemptions = <Exemption>[
     "colors of a drawing that is the same in both themes",
   ),
   Exemption(
+    "lib/features/services/presentation/services_picture.dart",
+    RegExp(r"Color\(0x"),
+    "colors of a drawing that is the same in both themes",
+  ),
+  Exemption(
     "lib/shared/editors/presentation/components/color_picker/color_picker_surface.dart",
     RegExp(r"Color\(0x"),
     "intrinsic color spectrum",

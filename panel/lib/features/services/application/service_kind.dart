@@ -28,20 +28,28 @@ enum ServiceKind {
     other => customServiceRoleColor,
   };
 
-  /// Tells somebody who never heard the word what it is and what it does.
-  String get explanation => switch (this) {
-    host =>
-      "A server of yours that has Typewriter. It can run a realm, an engine "
-          "or both. All of that updates by itself, only the Typewriter .jar "
-          "on the server does not.",
-    realm =>
-      "Keeps your content and what your players did, on your own hardware. "
-          "It keeps all of its engines the same.",
-    engine =>
-      "Plays the content you publish for your players. It gets that from one "
-          "realm.",
+  /// What it is, in one line.
+  String get meaning => switch (this) {
+    host => "The machine or server program that realms and engines run on.",
+    realm => "Keeps your books, and sends what you publish to its engines.",
+    engine => "The part your players are on, such as a Paper server.",
     other =>
-      "A program that connects to your organization and runs no realm or "
-          "engine, such as a bot.",
+      "A program that connects to your organization, such as a "
+          "Discord bot.",
   };
+
+  /// One thing worth knowing about it.
+  String get detail => switch (this) {
+    host =>
+      "It keeps them up to date by itself. Only the Typewriter jar is "
+          "yours to update.",
+    realm => "It also remembers what your players did, on your own hardware.",
+    engine => "It plays what you publish, and gets that from one realm.",
+    other =>
+      "Or an MCP server, which lets an AI assistant work with your "
+          "organization.",
+  };
+
+  /// Tells somebody who never heard the word what it is and what it does.
+  String get explanation => "$meaning $detail";
 }

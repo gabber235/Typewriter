@@ -103,7 +103,9 @@ class ServicesGraph extends HookConsumerWidget {
       WidgetBuilder builder, {
       int priority = 0,
       bool takesFocus = true,
+      Color? color,
     }) => GraphElement(
+      color: color,
       id: GraphIdentifier(id),
       x: rect.x,
       y: rect.y,
@@ -140,6 +142,7 @@ class ServicesGraph extends HookConsumerWidget {
                     face: faces.of(card.id),
                     onOpen: _opens(context, ref, card.id, faces),
                   ),
+                  color: _onMap(context, faces.of(card.id)),
                 ),
                 for (final part in card.parts)
                   element(
@@ -151,6 +154,7 @@ class ServicesGraph extends HookConsumerWidget {
                       onOpen: _opens(context, ref, part, faces),
                     ),
                     priority: 1,
+                    color: _onMap(context, faces.of(part)),
                   ),
               ],
             ],
@@ -173,6 +177,20 @@ class ServicesGraph extends HookConsumerWidget {
       cover: null,
     );
   }
+
+  /// Its own color, unless somebody should look at it.
+  Color _onMap(BuildContext context, ServiceFace face) =>
+      switch (face.health.tone) {
+        StatusTone.warning => context.colors.warning,
+        StatusTone.error => context.colors.danger,
+        final tone => switch (face.kind) {
+          ServiceKind.host => context.colors.contentSecondary.withValues(
+            alpha: 0.35,
+          ),
+          _ when tone.quiet => context.colors.offline,
+          final kind => kind.color,
+        },
+      };
 
   /// A realm that is there opens with a double tap.
   VoidCallback? _opens(
@@ -245,12 +263,22 @@ final class ServiceFaces {
 
   ServiceFace of(SelectableIdentifier id) {
     final there = connected(id);
-    ServiceHealth child(skir.ChildRuntimeStatus status) => there
-        ? ServiceHealth(
-            childRuntimeStatusLabel(status),
-            topologyChildRuntimeStatusTone(status),
-          )
-        : const ServiceHealth("Host offline", StatusTone.offline);
+    ServiceHealth child(skir.RecordId host, skir.ChildRuntimeStatus status) {
+      final label = there ? childRuntimeStatusLabel(status) : "Host offline";
+      final tone = there
+          ? topologyChildRuntimeStatusTone(status)
+          : StatusTone.offline;
+      // A runtime whose host is gone has a card of its own.
+      final above = _hosts.containsKey(host)
+          ? of(ServiceHostIdentifier(host)).health
+          : null;
+      return ServiceHealth(
+        label,
+        tone,
+        repeats: above != null && (!there || above.label == label),
+      );
+    }
+
     switch (id) {
       case ServiceHostIdentifier(:final hostId):
         final host = _hosts[hostId]!;
@@ -274,7 +302,7 @@ final class ServiceFaces {
           kind: ServiceKind.realm,
           name: realm.ownerHost.name.formatted,
           description: "Realm",
-          health: child(realm.state.status),
+          health: child(realm.ownerHost.id, realm.state.status),
         );
       case EngineInstanceIdentifier(:final engineId):
         final engine = _engines[engineId]!;
@@ -282,7 +310,7 @@ final class ServiceFaces {
           kind: ServiceKind.engine,
           name: engine.target.displayName,
           description: "Engine",
-          health: child(engine.state.status),
+          health: child(engine.ownerHost.id, engine.state.status),
         );
       case ServiceIdentifier(:final serviceId):
         final service = _services[serviceId]!;
@@ -306,7 +334,9 @@ final class ServiceFaces {
     for (final group in overview.groups)
       for (final card in group.cards)
         if (card.parts.firstWhereOrNull(
-              (part) => of(part).health.needsAttention,
+              (part) => switch (of(part).health) {
+                final health => health.needsAttention && !health.repeats,
+              },
             )
             case final part?)
           part
@@ -381,9 +411,9 @@ class _PartNode extends HookWidget {
       child: Padding(
         padding: roomIn(context),
         child: ServiceSurface(
-          color: context.colors.surfaceEmphasized,
+          color: context.colors.surfaceRaised,
           radius: 8,
-          tone: face.health.tone,
+          tone: face.health.repeats ? null : face.health.tone,
           selected: isSelected,
           focused: isFocused,
           child: SizedBox.expand(child: _part(face)),
@@ -481,7 +511,7 @@ class ServicesSample extends StatelessWidget {
                     child: Padding(
                       padding: _PartNode.roomIn(context),
                       child: ServiceSurface(
-                        color: context.colors.surfaceEmphasized,
+                        color: context.colors.surfaceRaised,
                         radius: 8,
                         child: const ServicePart(
                           kind: ServiceKind.engine,

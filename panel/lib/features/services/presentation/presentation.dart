@@ -5,3 +5,4 @@ export "services_graph.dart";
 export "services_groups.dart";
 export "services_layout.dart";
 export "services_legend.dart";
+export "services_picture.dart";

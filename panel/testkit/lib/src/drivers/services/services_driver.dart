@@ -53,7 +53,7 @@ final class _CardDriver extends SelectableDriver {
   @override
   Finder get items => find.descendant(
     of: labeled(label),
-    matching: find.byType(ServiceKindMark),
+    matching: find.byType(ServiceKindGlyph),
   );
 }
 
