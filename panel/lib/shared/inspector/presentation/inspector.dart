@@ -360,9 +360,15 @@ class _InspectorContent extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // TODO: Add shimmer when loading.
     final session = ref.watch(inspectionSessionProvider);
+    final keyboard = useFocusNode(
+      debugLabel: "Inspector content",
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
+    useKeyboardAfterLoss(ref, keyboard);
 
     final selection = ref.watch(selectionProvider);
-    return ChosenArrival(
+    final content = ChosenArrival(
       chosen: selection,
       child: PresentationEnvironment(
         host: HostContext(selectionCount: selection.length)
@@ -392,6 +398,7 @@ class _InspectorContent extends HookConsumerWidget {
         ),
       ),
     );
+    return Focus(focusNode: keyboard, includeSemantics: false, child: content);
   }
 }
 

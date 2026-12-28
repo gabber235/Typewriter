@@ -273,7 +273,7 @@ class Graph extends HookConsumerWidget {
               goal.value = id;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!context.mounted || goal.value != id) return;
-                SelectableScope.focus(id.id, root: graphFocus);
+                SelectableScope.focusWithin(graphFocus, id.id);
                 goal.value = null;
               });
               WidgetsBinding.instance.ensureVisualUpdate();

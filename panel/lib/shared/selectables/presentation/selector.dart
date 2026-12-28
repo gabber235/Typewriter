@@ -27,7 +27,7 @@ class SelectableScope extends HookWidget {
   }
 
   /// Gives the keyboard to the item called [id] below [root], if it is built.
-  static bool focus(String id, {required FocusNode root}) {
+  static bool focusWithin(FocusNode root, String id) {
     final scope = root.descendants
         .whereType<_SelectableFocusNode>()
         .firstWhereOrNull((node) => node.id.id == id);
@@ -36,6 +36,92 @@ class SelectableScope extends HookWidget {
     );
     item?.requestFocus();
     return item != null;
+  }
+
+  /// Where the item [id] is on the screen, or null while it is not built.
+  static Rect? placeOf(SelectableIdentifier id) =>
+      _all.firstWhereOrNull((node) => node.id == id)?.rect;
+
+  /// Moves the keyboard to the item [id] and brings it into view, or returns
+  /// false while it is not built.
+  static bool focus(SelectableIdentifier id) {
+    final target = _all
+        .where((node) => node.id == id)
+        .map((node) => node.target)
+        .nonNulls
+        .firstOrNull;
+    if (target == null) return false;
+    target.requestFocus();
+    _bringIntoView(target, ScrollPositionAlignmentPolicy.explicit);
+    return true;
+  }
+
+  /// Moves the keyboard to what stands nearest to [place], and of two equally
+  /// near to the one after it. It passes over [except] and what is in [outside].
+  static void focusNearest(
+    Rect place, {
+    Iterable<SelectableIdentifier> except = const [],
+    FocusNode? outside,
+  }) {
+    int away(Rect other) {
+      final across = max(
+        0,
+        max(other.left - place.right, place.left - other.right),
+      );
+      final along = max(
+        0,
+        max(other.top - place.bottom, place.top - other.bottom),
+      );
+      return (across * across + along * along).round();
+    }
+
+    final near =
+        [
+          for (final node in _all)
+            if (!except.contains(node.id) &&
+                (outside == null || !node.ancestors.contains(outside)))
+              if (node.target case final target?)
+                (
+                  target: target,
+                  away: away(node.rect),
+                  before:
+                      node.rect.top < place.top ||
+                      node.rect.top == place.top && node.rect.left < place.left,
+                ),
+        ].sortedByCompare(
+          (it) => (it.away, it.before ? 1 : 0),
+          (a, b) => a.$1 == b.$1 ? a.$2 - b.$2 : a.$1 - b.$1,
+        );
+    final target = near.firstOrNull?.target;
+    if (target == null) return;
+    target.requestFocus();
+    _bringIntoView(target, ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+    _bringIntoView(target, ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+  }
+
+  static Iterable<_SelectableFocusNode> get _all => FocusManager
+      .instance
+      .rootScope
+      .descendants
+      .whereType<_SelectableFocusNode>()
+      .where((node) => node.context != null);
+
+  static void _bringIntoView(
+    FocusNode target,
+    ScrollPositionAlignmentPolicy policy,
+  ) {
+    final context = target.context!;
+    unawaited(
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        alignmentPolicy: policy,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+    );
   }
 
   @override
@@ -57,6 +143,11 @@ final class _SelectableFocusNode extends FocusNode {
     : super(canRequestFocus: false, skipTraversal: true);
 
   SelectableIdentifier id;
+
+  /// What takes the keyboard in it, or null while nothing may, such as in a row
+  /// that leaves.
+  FocusNode? get target =>
+      descendants.firstWhereOrNull((node) => node.canRequestFocus);
 }
 
 /// Combines selection gestures, focus handling, context actions, and item UI.

@@ -2,7 +2,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 enum PopupPresentation { closed, preview, focused }
 
-enum PopupCloseReason { dismissed, navigated, scopeChanged }
+enum PopupCloseReason {
+  dismissed,
+  navigated,
+  scopeChanged,
+
+  /// Another popup opened and has the keyboard now.
+  replaced,
+}
 
 /// Controls one popup surface. Preview preserves the editor's keyboard focus.
 class AnchoredPopupController extends ChangeNotifier {
@@ -35,7 +42,8 @@ class AnchoredPopupController extends ChangeNotifier {
 /// Hover opens a preview. It adds no modal barrier or route history and
 /// cannot receive keyboard focus. Click or controller activation promotes the
 /// existing content to focused presentation, retaining its scroll and fields.
-/// Dismissal restores valid prior focus. Navigation and scope changes do not.
+/// Dismissal restores valid prior focus. Navigation, scope changes and another
+/// popup in its place do not.
 class AnchoredPopup extends StatefulWidget {
   const AnchoredPopup({
     required this.builder,
@@ -144,11 +152,11 @@ class _AnchoredPopupState extends State<AnchoredPopup>
       return;
     }
     _presentation = next;
-    _closeOtherPreviews();
+    final inherited = _closeOthers();
     if (next == PopupPresentation.focused && !widget.takesFocus) {
       _side.above = null;
     } else if (next == PopupPresentation.focused) {
-      _previousFocus = FocusManager.instance.primaryFocus;
+      _previousFocus = inherited ?? FocusManager.instance.primaryFocus;
       final route = ModalRoute.of(context);
       if (route != null) {
         _history = LocalHistoryEntry(
@@ -193,20 +201,38 @@ class _AnchoredPopupState extends State<AnchoredPopup>
 
   /// A preview leaves a moment after the pointer did. Another popup does not
   /// wait for that, or the two would lie over each other.
-  void _closeOtherPreviews() {
+  ///
+  /// A popup that takes the keyboard also closes the one that has it, which a
+  /// press outside of its own page does not reach. Both would hold on to the
+  /// keyboard and take it from each other in every frame. Returns where that
+  /// one would have given the keyboard back to.
+  FocusNode? _closeOthers() {
     final around = <_AnchoredPopupState>{this};
     var next = context.findAncestorStateOfType<_AnchoredPopupState>();
     while (next != null) {
       around.add(next);
       next = next.context.findAncestorStateOfType<_AnchoredPopupState>();
     }
+    FocusNode? inherited;
     for (final popup in _open.difference(around)) {
       if (popup._presentation == PopupPresentation.preview) {
         popup._controller.close();
+      } else if (_holdsKeyboard && popup._holdsKeyboard && !popup._isCovered) {
+        inherited = popup._previousFocus;
+        popup._controller.close(reason: PopupCloseReason.replaced);
       }
     }
     _open.add(this);
+    return inherited;
   }
+
+  bool get _holdsKeyboard =>
+      widget.takesFocus && _presentation == PopupPresentation.focused;
+
+  /// Whether something lies over this popup, such as a dialog it opened. It
+  /// waits below that.
+  bool get _isCovered =>
+      PopupFocusHold.routesHolding(context).any((route) => !route.isCurrent);
 
   void _retire() {
     _open.remove(this);
