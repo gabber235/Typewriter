@@ -208,19 +208,31 @@ class MemberFace extends ConsumerWidget {
   }
 }
 
-class InviteLinkFace extends StatelessWidget {
-  const InviteLinkFace(this.link, {required this.roles, super.key});
+class InviteLinkFace extends ConsumerWidget {
+  const InviteLinkFace(
+    this.link, {
+    required this.roles,
+    required this.members,
+    super.key,
+  });
 
   final skir.JoinCode link;
   final List<skir.OrganizationRole> roles;
 
+  /// Whoever made it is one of them, unless they left.
+  final List<skir.OrganizationMember> members;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final given = link.rolesIn(roles);
+    final you = ref.watch(userIdProvider).value;
     return PeopleRowFace(
       picture: InviteTicket.of(link, given),
       title: link.purpose,
-      below: TimeAgo(link.createdAt, prefix: "${link.reuse}, made "),
+      below: _KeptEnd(
+        start: "Made by ${link.makerAmong(members, you: you)},",
+        end: " ${link.usage}",
+      ),
       details: link.asksFirst
           ? const FactTag(
               mark: Icon(InviteIcons.asksFirst),
@@ -230,4 +242,29 @@ class InviteLinkFace extends StatelessWidget {
       trailing: CountdownBadge(start: link.createdAt, end: link.expiresAt),
     );
   }
+}
+
+/// One line of which [end] stays whole when a long [start] has to be cut.
+class _KeptEnd extends StatelessWidget {
+  const _KeptEnd({required this.start, required this.end});
+
+  final String start;
+  final String end;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: LayoutBuilder(
+      builder: (context, place) => Row(
+        children: [
+          Flexible(
+            child: Text(start, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: place.maxWidth),
+            child: Text(end, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    ),
+  );
 }

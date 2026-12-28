@@ -111,6 +111,9 @@ List<skir.OrganizationMember> storyMembers(Generator generator, int count) {
 
 /// [count] join codes: one expiring single use code, one that never expires
 /// and accepts as Editor, then codes [generator] makes up.
+///
+/// The first is from Ada, then come the second of [storyMembers], someone who
+/// left, and a deleted account.
 List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
   final now = clock.now();
   return [
@@ -130,11 +133,7 @@ List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
                 ? null
                 : now.add(Duration(hours: generator.integer(168, min: 1))),
         },
-        singleUse: switch (index) {
-          0 => true,
-          1 => false,
-          _ => generator.chance(0.6),
-        },
+        singleUse: index % 4 == 0,
         autoAccept: skir.JoinCode_AutoAccept(
           roleIds: switch (index) {
             0 => const [],
@@ -145,6 +144,14 @@ List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
             ],
           },
         ),
+        createdBy: switch (index % 4) {
+          0 => skir.recordId("user:${ada.id}"),
+          1 => skir.recordId("user:long_name"),
+          2 => skir.recordId("user:left"),
+          _ => null,
+        },
+        // One that works once is gone after its use.
+        uses: const [0, 12, 1, 3][index % 4],
       ),
   ];
 }

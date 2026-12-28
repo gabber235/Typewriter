@@ -328,6 +328,7 @@ class InviteLinkInspection extends ConsumerWidget {
     final roles = link.rolesIn(
       ref.watch(organizationRolesProvider).value ?? const [],
     );
+    final members = ref.watch(visibleOrganizationMembersProvider).value;
     return _Body(
       children: [
         InspectionTitle(
@@ -343,6 +344,12 @@ class InviteLinkInspection extends ConsumerWidget {
         Facts({
           if (roles.isNotEmpty) "As": RoleNames(roles),
           "Works": Text(link.singleUse ? "Once" : "Every time"),
+          "Used": Text(switch (link.uses) {
+            0 => "Not yet",
+            1 => "Once",
+            final uses => "$uses times",
+          }),
+          if (members != null) "Made by": _Maker(link: link, members: members),
           "Made": TimeAgo(link.createdAt),
           "Time left": CountdownBadge(
             start: link.createdAt,
@@ -352,6 +359,34 @@ class InviteLinkInspection extends ConsumerWidget {
             "Until": Text(end.toLocal().spokenMoment),
           "Code": HiddenText(link.code.id, what: "join code"),
         }),
+      ],
+    );
+  }
+}
+
+class _Maker extends ConsumerWidget {
+  const _Maker({required this.link, required this.members});
+
+  final skir.JoinCode link;
+  final List<skir.OrganizationMember> members;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final you = ref.watch(userIdProvider).value;
+    final name = link.makerAmong(members, you: you);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space2,
+      children: [
+        if (link.makerIn(members) case final maker?)
+          PersonPicture(maker.picture, size: 20),
+        Flexible(
+          child: Text(
+            "${name.characters.first.toUpperCase()}${name.characters.skip(1)}",
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       ],
     );
   }

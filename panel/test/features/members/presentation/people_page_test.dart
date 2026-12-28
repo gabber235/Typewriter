@@ -438,6 +438,98 @@ void main() {
       expect(panel.shows("Link copied"), isTrue);
     });
 
+    testWidgets("tells who made it and how often it was used", (tester) async {
+      final left = skir.recordId("user:left");
+      await open(
+        tester,
+        members: [
+          member("Ada"),
+          member("Grace"),
+          member("", id: "quiet"),
+        ],
+        links: [
+          joinCode("one", createdBy: skir.recordId("user:ada")),
+          joinCode(
+            "two",
+            singleUse: false,
+            createdBy: skir.recordId("user:grace"),
+            uses: 12,
+          ),
+          joinCode("three", singleUse: false, createdBy: left, uses: 1),
+          joinCode("four"),
+          joinCode("five", createdBy: skir.recordId("user:quiet")),
+        ],
+      );
+      final words = tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byType(InviteLinkFace),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((text) => text.data ?? "")
+          .toList();
+
+      expect(
+        [
+          for (final (index, word) in words.indexed)
+            if (word.startsWith("Made by")) "$word${words[index + 1]}",
+        ],
+        [
+          "Made by you, not used yet",
+          "Made by Grace, used 12 times",
+          "Made by someone who left, used once",
+          "Made by a deleted account, not used yet",
+          "Made by someone without a name, not used yet",
+        ],
+      );
+    });
+
+    testWidgets("keeps its number in sight behind a long name", (tester) async {
+      final maker = member("Maximiliana Theodora Wilhelmina von Habsburg " * 3);
+      await open(
+        tester,
+        members: [maker],
+        links: [joinCode("one", createdBy: maker.userId, uses: 12)],
+      );
+
+      final line = tester.renderObject<RenderParagraph>(row(" used 12 times"));
+      expect(line.didExceedMaxLines, isFalse);
+    });
+
+    testWidgets("shows a new use while the page is open", (tester) async {
+      final grace = member("Grace");
+      final link = joinCode("one", singleUse: false, createdBy: grace.userId);
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        membershipBackend(roles: _roles, members: [grace], joinCodes: [link]),
+      ], at: peoplePage());
+      await panel.tapOn(row("Lets anyone ask to join"));
+      expect(panel.shows("Not yet"), isTrue);
+
+      panel.world.nats.announceJoinCodes(
+        acme.organizationId,
+        skir.OrganizationJoinCodesChanged(
+          sequence: 2,
+          changes: [
+            skir.OrganizationJoinCodesChange.wrapUpdate(
+              joinCode(
+                "one",
+                singleUse: false,
+                createdBy: grace.userId,
+                uses: 2,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      await panel.eventually(() {
+        expect(row(" used 2 times"), findsOneWidget);
+        expect(panel.shows("2 times"), isTrue);
+      });
+    });
+
     testWidgets("is gone while it is revoked and comes back when that is "
         "refused", (tester) async {
       final link = joinCode("abc123");

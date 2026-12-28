@@ -35,7 +35,11 @@ class PeopleList extends StatelessWidget {
         identity: (link) => link.code,
         itemBuilder: (_, link) => PeopleRow(
           id: InviteLinkIdentifier(link.code),
-          child: InviteLinkFace(link, roles: people.roles),
+          child: InviteLinkFace(
+            link,
+            roles: people.roles,
+            members: people.members,
+          ),
         ),
       ),
     ],

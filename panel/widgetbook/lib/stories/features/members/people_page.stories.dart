@@ -64,7 +64,7 @@ Widget peoplePageUseCase(BuildContext context) {
     "Large" => 60,
     _ => 6,
   });
-  final links = storyJoinCodes(generator, size == "Just begun" ? 0 : 3);
+  final links = storyJoinCodes(generator, size == "Just begun" ? 0 : 4);
   final loaded = page == "Loaded";
   List<PeopleIdentifier> peopleOf(_Selected selected) => switch (selected) {
     _Selected.nothing || _Selected.inviting => const [],

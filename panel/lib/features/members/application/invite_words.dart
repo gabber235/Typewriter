@@ -1,5 +1,6 @@
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
 
 /// An invite link told by what it does, since its code says nothing.
 extension InviteWords on skir.JoinCode {
@@ -13,8 +14,27 @@ extension InviteWords on skir.JoinCode {
     (false, false) => "Lets anyone in",
   };
 
-  /// When it stops working by itself, besides its time.
-  String get reuse => singleUse ? "Works once" : "Works every time";
+  /// How often it brought someone, such as "used 12 times".
+  String get usage => switch (uses) {
+    0 => "not used yet",
+    1 => "used once",
+    _ => "used $uses times",
+  };
+
+  /// Whoever made it, as long as they are one of [members].
+  skir.OrganizationMember? makerIn(Iterable<skir.OrganizationMember> members) =>
+      members.firstWhereOrNull((member) => member.userId == createdBy);
+
+  /// Who made it, such as "Grace". [you] is the id of whoever reads it.
+  String makerAmong(
+    Iterable<skir.OrganizationMember> members, {
+    required String? you,
+  }) => switch (makerIn(members)) {
+    _ when createdBy == null => "a deleted account",
+    null => "someone who left",
+    final maker when maker.userId.id == you => "you",
+    final maker => maker.name?.nullIfEmpty ?? "someone without a name",
+  };
 
   /// What it means for the organization that someone opens it.
   String get consequence => asksFirst
