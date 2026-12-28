@@ -80,8 +80,8 @@ abstract final class ExampleRealm {
   /// The resources of [content] by name, see [ExampleContent.named].
   static List<(String, skir.ResourceId)> get named => content.named;
 
-  /// How the Realm starts a record of each type that needs no choice of type
-  /// arguments first.
+  /// How the Realm starts a record of each type without type arguments, and of
+  /// the others with the arguments [content] chose.
   static final RealmStarts starts = {
     for (final draft in skir.Serializers.iterable(
       skir.PreparationDraft.serializer,
@@ -90,7 +90,7 @@ abstract final class ExampleRealm {
         skir.PreparationTarget_recordWrapper(value: final type),
         skir.PreparedContent_recordWrapper(value: final record),
       ))
-        type.definition: record.fields.toList(),
+        type: record.fields.toList(),
   };
 
   /// What the Realm answered to a panel at work in [document].

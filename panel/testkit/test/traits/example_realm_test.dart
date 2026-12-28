@@ -82,36 +82,37 @@ void main() {
     );
   });
 
-  test("a new resource starts as the Realm starts its type", () async {
-    final double = testWorld([
-      signedIn(ada, organization: acme),
-      exampleRealm(),
-    ]).requireRealm;
-    final document = double.document;
-    final book = document.entries.values
-        .map((entry) => entry.content.configuration)
-        .firstWhere(
-          (type) =>
-              document.catalog.typeDefinitionName(type.definition) == "Book",
-        );
+  for (final name in ["Book", "Variable"]) {
+    test("a new $name starts as the Realm starts its type", () async {
+      final double = testWorld([
+        signedIn(ada, organization: acme),
+        exampleRealm(),
+      ]).requireRealm;
+      final document = double.document;
+      final type = document.entries.values
+          .map((entry) => entry.content.configuration)
+          .firstWhere(
+            (it) => document.catalog.typeDefinitionName(it.definition) == name,
+          );
 
-    final answer = await double.commands.prepareValue(
-      skir.ValuePreparationRequest(
-        catalog: document.generation,
-        target: skir.PreparationTarget.wrapRecord(book),
-        suppliedValue: null,
-      ),
-    );
+      final answer = await double.commands.prepareValue(
+        skir.ValuePreparationRequest(
+          catalog: document.generation,
+          target: skir.PreparationTarget.wrapRecord(type),
+          suppliedValue: null,
+        ),
+      );
 
-    final record = answer.content as skir.PreparedContent_recordWrapper;
-    expect(
-      {for (final field in record.value.fields) field.name: field.value},
-      {
-        for (final field in ExampleRealm.starts[book.definition]!)
-          field.name: field.value,
-      },
-    );
-  });
+      final record = answer.content as skir.PreparedContent_recordWrapper;
+      expect(
+        {for (final field in record.value.fields) field.name: field.value},
+        {
+          for (final field in ExampleRealm.starts[type]!)
+            field.name: field.value,
+        },
+      );
+    });
+  }
 
   test("resources can be dropped where the Realm lets them be dropped", () {
     final document = ExampleRealm.document;

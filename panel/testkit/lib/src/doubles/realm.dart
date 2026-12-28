@@ -1209,8 +1209,9 @@ AuthoringDocument _withCapabilities(
   return document.copyWith(catalog: CheckedEditorCatalog(snapshot.toFrozen()));
 }
 
-/// The fields a Realm starts a record of each type with.
-typedef RealmStarts = Map<skir.TypeDefinitionId, List<skir.FieldValue>>;
+/// The fields a Realm starts a record of each type with, by the type and its
+/// arguments.
+typedef RealmStarts = Map<skir.TypeSelection, List<skir.FieldValue>>;
 
 /// How the Realm double prepares values: from how the Realm starts a type, or
 /// from the catalog defaults of the saved document.
@@ -1222,8 +1223,7 @@ extension RealmPreparation on AuthoringDocument {
     Iterable<skir.FieldValue> supplied = const [],
   ]) {
     final known = {
-      for (final field
-          in starts[selection.definition] ?? const <skir.FieldValue>[])
+      for (final field in starts[selection] ?? const <skir.FieldValue>[])
         field.name: field.value,
       for (final field in supplied) field.name: field.value,
     };

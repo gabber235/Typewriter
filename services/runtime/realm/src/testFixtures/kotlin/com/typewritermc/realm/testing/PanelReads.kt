@@ -34,38 +34,45 @@ suspend fun RealmFixture.panelState(): AuthoringState {
 }
 
 /**
- * How this Realm starts a new record of each published type a creator can make without choosing type arguments: its
- * starting fields, and the inputs it still asks for.
+ * How this Realm starts a new record of each published type a creator can make: its starting fields, and the inputs it
+ * still asks for. A type with arguments starts once for each choice of them the saved resources made.
  */
 suspend fun RealmFixture.panelStarts(): List<PreparationDraft> {
-    val catalog = panelCatalog()
-    val preparation = preparations(INITIALIZING)
-    return catalog.types
-        .map { it.definition }
-        .filter { type ->
-            val shape = type.representation as? RepresentationTemplate.RecordWrapper
-            shape?.value?.form == RecordForm.CONCRETE && type.parameters.isEmpty() && viewCatalog.isReady(type.id)
-        }.map { type ->
-            val target = PreparationTarget.RecordWrapper(TypeSelection.of(type.id))
-            val start = ValuePreparationRequest(catalog = catalog.generation, target = target, suppliedValue = null)
-            when (val prepared = preparation.step(PreparationOperation.StartWrapper(start))) {
-                is PrepareValueResult.ReadyWrapper -> {
-                    PreparationDraft(
-                        catalog = catalog.generation,
-                        target = target,
-                        content = prepared.value.content,
-                        requiredInputs = emptyList(),
-                        findings = prepared.value.findings,
-                    )
-                }
+    val types = panelCatalog().types.map { it.definition }
+    val plain =
+        types
+            .filter { type ->
+                val shape = type.representation as? RepresentationTemplate.RecordWrapper
+                shape?.value?.form == RecordForm.CONCRETE && type.parameters.isEmpty() && viewCatalog.isReady(type.id)
+            }.map { TypeSelection.of(it.id) }
+    val chosen = types.filter { type -> type.parameters.isNotEmpty() && type.parameters.none { it.derived } }.map { it.id }.toSet()
+    val applied =
+        resources.values
+            .map { it.configuration }
+            .filter { it.definition in chosen }
+            .distinct()
+    return (plain + applied).map { start(PreparationTarget.RecordWrapper(it)) }
+}
 
-                is PrepareValueResult.NeedsInputWrapper -> {
-                    prepared.value
-                }
-
-                else -> {
-                    error("The Realm cannot start a ${type.id}: $prepared")
-                }
-            }
+private suspend fun RealmFixture.start(target: PreparationTarget): PreparationDraft {
+    val request = ValuePreparationRequest(catalog = generation, target = target, suppliedValue = null)
+    return when (val prepared = preparations(INITIALIZING).step(PreparationOperation.StartWrapper(request))) {
+        is PrepareValueResult.ReadyWrapper -> {
+            PreparationDraft(
+                catalog = generation,
+                target = target,
+                content = prepared.value.content,
+                requiredInputs = emptyList(),
+                findings = prepared.value.findings,
+            )
         }
+
+        is PrepareValueResult.NeedsInputWrapper -> {
+            prepared.value
+        }
+
+        else -> {
+            error("The Realm cannot start $target: $prepared")
+        }
+    }
 }
