@@ -85,9 +85,15 @@ private class StoredTarget(
     ) = advance { graph.followStored(view, queries, install) }
 }
 
-/** Injectable stored access stays stable while each activation owns the durable file and its workers. */
+/**
+ * Injectable stored access stays stable while each activation owns the durable file and its workers.
+ *
+ * The workers run in [scope], the deployment's, until the activation that owns them ended all its other work. So whoever
+ * stores something in an activation is stopped before what it waits for, and never takes that stop for a failure.
+ */
 class EngineStoredData(
     private val context: HostedDeploymentContext,
+    private val scope: CoroutineScope,
     private val holding: Holding,
     private val identities: StoredCodec,
 ) : Submissions,
@@ -106,15 +112,11 @@ class EngineStoredData(
     context(runtime: RuntimeScope)
     override suspend fun register() {
         check(active.value == null) { "Stored data is already active" }
-        val next = withContext(context.host.work.storedIO()) { StoredActivation(context, runtime.coroutineScope, holding, identities) }
-        runtime.own {
-            active.compareAndSet(next, null)
-            try {
-                next.stop()
-            } finally {
-                pending()
+        val next =
+            withContext(context.host.work.storedIO()) {
+                // The activation owns it before anything can cancel this, since its scope does not end the workers.
+                StoredActivation(context, scope, holding, identities).also { started -> runtime.own { end(started) } }
             }
-        }
         val attached =
             synchronized(lock) {
                 active.value = next
@@ -124,8 +126,17 @@ class EngineStoredData(
         next.publish(attached.second)
         next.demandChanged(attached.third, emptySet())
         runtime.coroutineScope.launch { next.values.collect { current.value = it } }
-        // It ends with this activation, before that stops sending, and looks again at what waits with the next one.
+        // It ends with this activation and looks again at what waits with the next one.
         runtime.coroutineScope.launch { starts.collectLatest { it?.follow() } }
+    }
+
+    private suspend fun end(activation: StoredActivation) {
+        active.compareAndSet(activation, null)
+        try {
+            activation.stop()
+        } finally {
+            pending()
+        }
     }
 
     fun attach(

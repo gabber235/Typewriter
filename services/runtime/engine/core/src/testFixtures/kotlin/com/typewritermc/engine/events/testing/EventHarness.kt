@@ -141,7 +141,7 @@ class EventHarness(
             chains.scope,
             DemandGrace(GRACE, time),
             chains.ticks,
-            stored?.let { EngineStoredData(wiredDeploymentContext(), holding, it) },
+            stored?.let { EngineStoredData(wiredDeploymentContext(), chains.scope, holding, it) },
             answerWithin,
             evidence = evidence,
             clock = clock,

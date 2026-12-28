@@ -40,6 +40,7 @@ import com.typewritermc.services.libs.filetransfer.blob.InMemoryBlobEndpoint
 import com.typewritermc.services.libs.telemetry.testing.TelemetryTestHarness
 import com.typewritermc.stored.BeginEngineRun
 import com.typewritermc.stored.Committed
+import com.typewritermc.stored.Decision
 import com.typewritermc.stored.EndStarts
 import com.typewritermc.stored.EngineRun
 import com.typewritermc.stored.Local
@@ -61,13 +62,17 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.PublicationId
@@ -159,7 +164,7 @@ val EngineRestartTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
             ) { codec, connection, state, empty ->
                 val deployment = CoroutineScope(coroutineContext + Job())
                 val started = CompletableDeferred<Unit>()
-                val stored = EngineStoredData(engineDeployment(connection, SERVICE, state), NobodyHeld, codec)
+                val stored = EngineStoredData(engineDeployment(connection, SERVICE, state), deployment, NobodyHeld, codec)
                 stored.running(event.copy(whenOff = WhenServerOff.RunOnce), deployment) { started.complete(Unit) }
                 stored.publish(empty)
 
@@ -171,6 +176,31 @@ val EngineRestartTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
                 answer.complete(Unit)
                 withTimeout(15.seconds) { started.await() }
                 again.scope.close()
+                deployment.cancel()
+            }
+        }
+    }
+
+    test("a server that stops goes on storing until all its work ended, so no work of it fails on the stop") {
+        val reached = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        onBroker(broker().url) {
+            unpublishedRealm(hold = { encode(BeginEngineRun(server, "first", null)) }, reached, answer) { codec, connection, state, _ ->
+                val deployment = CoroutineScope(coroutineContext + Job())
+                val engine = Activation.start(deployment, connection, state, codec)
+                val decision = CompletableDeferred<Decision>()
+                // It ends after the stop reached everything else, which work that can be cancelled does only now and then.
+                engine.scope.coroutineScope.launch {
+                    withContext(NonCancellable) { decision.complete(engine.begin("first", after = null)) }
+                }
+                withTimeout(15.seconds) { reached.await() }
+
+                val stopping = launch(start = CoroutineStart.UNDISPATCHED) { engine.scope.close() }
+                answer.complete(Unit)
+                withTimeout(15.seconds) { stopping.join() }
+
+                deployment.isActive shouldBe true
+                decision.await() shouldBe Committed
                 deployment.cancel()
             }
         }
@@ -210,7 +240,7 @@ private class Activation(
             connection: AuthoringConnection,
             state: Path,
             codec: StoredCodec,
-        ) = start(parent, EngineStoredData(engineDeployment(connection, SERVICE, state), NobodyHeld, codec), codec)
+        ) = start(parent, EngineStoredData(engineDeployment(connection, SERVICE, state), parent, NobodyHeld, codec), codec)
 
         suspend fun start(
             parent: CoroutineScope,
