@@ -46,4 +46,39 @@ void main() {
       [("note", null), (null, chain.inputId("amount"))],
     );
   });
+
+  test("an entry lists each link into it with what that fills in, and no link "
+      "that leads elsewhere", () {
+    final into = ChainFixture(
+      {
+        "Smith": const [
+          ChainLink("Pay", values: {"amount": "100"}),
+          ChainLink("Farewell"),
+          ChainLink("Pay", condition: "late"),
+        ],
+        "Guard": const [ChainLink("Pay")],
+        "Pay": const [ChainLink("Farewell")],
+        "Farewell": const [],
+      },
+      inputs: {
+        "Pay": {"amount": rewardAmountType},
+      },
+    );
+
+    expect(
+      [
+        for (final link in into.document.linksInto(into.entry("Pay")))
+          (
+            into.document.originOf(link.link),
+            link.record,
+            link.inputs.single.item,
+          ),
+      ],
+      [
+        ("Guard", into.recordOf("Guard", 0), null),
+        ("Smith, 1 of 2", into.recordOf("Smith", 0), into.inputId("amount")),
+        ("Smith, 2 of 2, with a condition", into.recordOf("Smith", 2), null),
+      ],
+    );
+  });
 }

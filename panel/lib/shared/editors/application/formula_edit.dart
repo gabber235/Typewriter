@@ -70,6 +70,20 @@ skir.DataValue? restatedFormula(
   );
 }
 
+/// [formula] with [text] in it as if a creator just wrote it: which things its
+/// names mean is still open.
+skir.DataValue unboundFormula(skir.DataValue formula, String text) =>
+    formula._with({
+      if (formula.authoredField("source") case final source?)
+        "source": source.withAuthoredPayload(
+          skir.DataValue.wrapStringValue(text),
+        ),
+      if (formula.authoredField("references") case final references?)
+        "references": references.withAuthoredPayload(
+          skir.DataValue.createListValue(items: const []),
+        ),
+    });
+
 skir.FormulaTextSpan? _shownAt(
   skir.FormulaTextSpan? stored,
   skir.FormulaDisplay? display,

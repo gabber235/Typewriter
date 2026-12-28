@@ -19,6 +19,7 @@ final class AuthoredResourceInspection extends StatefulWidget {
     this.openResource,
     this.routedResource,
     this.part,
+    this.partName,
     super.key,
   });
 
@@ -35,6 +36,10 @@ final class AuthoredResourceInspection extends StatefulWidget {
 
   /// The value inside the resource that is inspected instead of all of it.
   final skir.ValuePath? part;
+
+  /// What assistive technology reads for [part], for a parent that names it on
+  /// screen itself.
+  final String? partName;
 
   @override
   State<AuthoredResourceInspection> createState() =>
@@ -166,6 +171,13 @@ final class _AuthoredResourceInspectionState
         else
           editor,
         if (widget.role == skir.PresentationRole.inspector &&
+            widget.part == null)
+          IncomingLinksTable(
+            binding: _binding,
+            commands: widget.commands,
+            openResource: widget.openResource,
+          ),
+        if (widget.role == skir.PresentationRole.inspector &&
             widget.part == null &&
             configuration != null)
           _InspectorSections(
@@ -207,6 +219,7 @@ final class _AuthoredResourceInspectionState
     key: ValueKey(role),
     resource: widget.resource,
     part: widget.part,
+    partName: widget.partName,
     document: _binding.document,
     edit: _binding,
     role: role,

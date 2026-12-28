@@ -114,6 +114,24 @@ final class FormulaExplanations extends ChangeNotifier {
     return FormulaExplanationText._at(place.at, answer.source, answer.means);
   }
 
+  /// Whether something is wrong that a [FormulaFix] may take away.
+  bool get fixable => switch (_answer) {
+    (:final source, :final means) =>
+      source == text.text &&
+          means.problems.any((it) => fixableFormulaProblems.contains(it.code)),
+    null => false,
+  };
+
+  /// Asks again after the formula came to mean something else, which its text
+  /// need not show.
+  void refresh() {
+    _answer = null;
+    _asked = null;
+    text._mark(text.text, const []);
+    _ask(after: Duration.zero);
+    notifyListeners();
+  }
+
   /// Explains what stands at the caret, and at every place it moves to.
   void explainCaret() {
     final selection = text.selection;

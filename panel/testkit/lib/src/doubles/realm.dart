@@ -290,6 +290,12 @@ final class FakeRealm {
   )?
   answerExplainFormula;
 
+  /// Answers which inputs would fix a formula; by default none.
+  Future<skir.PrepareInputFixesResponse> Function(
+    skir.PrepareInputFixesRequest request,
+  )?
+  answerPrepareInputFixes;
+
   final _collectionReads = <skir.ReadCollectionRequest>[];
 
   /// Every collection read the Realm received, in the order it received them.
@@ -734,6 +740,11 @@ final class FakeRealm {
           () => skir.ExplainFormulaResponse.wrapExplanation(
             skir.FormulaExplanation.defaultInstance,
           ),
+        ),
+    prepareInputFixes: (request) =>
+        answerPrepareInputFixes?.call(request) ??
+        _answer(
+          () => skir.PrepareInputFixesResponse.createFixes(items: const []),
         ),
     watchSearch: (request) =>
         answerWatchSearch?.call(request) ??

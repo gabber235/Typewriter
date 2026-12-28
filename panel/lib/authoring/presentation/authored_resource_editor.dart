@@ -14,6 +14,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     required this.budget,
     this.edit,
     this.part,
+    this.partName,
     this.openResource,
     this.routedResource,
     this.prepareValue,
@@ -31,6 +32,10 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
 
   /// The value inside [resource] this editor is for, or null for all of it.
   final skir.ValuePath? part;
+
+  /// What assistive technology reads for [part], where nothing on screen in
+  /// this editor names it.
+  final String? partName;
   final AuthoringDocument document;
   final RealmEditingBinding? edit;
   final skir.PresentationRole role;
@@ -189,6 +194,11 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     ) => ref
         .read(authoredResourceCommandsProvider(scope!))
         .explainFormula(request);
+    Future<skir.PrepareInputFixesResponse> prepareInputFixes(
+      skir.PrepareInputFixesRequest request,
+    ) => ref
+        .read(authoredResourceCommandsProvider(scope!))
+        .prepareInputFixes(request);
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
           ? AuthoredPresentationHost(
@@ -197,7 +207,10 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               edit: edit,
               material: switch (part) {
                 null => selected.material,
-                final part => selected.material.withLayoutOf(part),
+                final part => selected.material.withLayoutOf(
+                  part,
+                  name: partName,
+                ),
               },
               role: selected.resolvedRole,
               budget: budget,
@@ -209,6 +222,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               completeFormula: scope == null ? null : completeFormula,
               displayFormula: scope == null ? null : displayFormula,
               explainFormula: scope == null ? null : explainFormula,
+              prepareInputFixes: scope == null ? null : prepareInputFixes,
               issues: issues,
             )
           : null,
@@ -216,6 +230,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
         resource,
         edit,
         part,
+        partName,
         switch (selected) {
           SelectedEditorPresentation(:final material) => material,
           _ => null,
@@ -239,6 +254,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       completeFormula: scope == null ? null : completeFormula,
       displayFormula: scope == null ? null : displayFormula,
       explainFormula: scope == null ? null : explainFormula,
+      prepareInputFixes: scope == null ? null : prepareInputFixes,
     );
     if (record == null) {
       return _diagnostic(context, "The authored resource is absent");
@@ -344,8 +360,11 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
 
 extension on skir.PresentationMaterial {
   /// This material with the default editor of the value at [part] as its whole
-  /// layout.
-  skir.PresentationMaterial withLayoutOf(skir.ValuePath part) =>
+  /// layout, which assistive technology reads as [name].
+  skir.PresentationMaterial withLayoutOf(
+    skir.ValuePath part, {
+    required String? name,
+  }) =>
       (toMutable()
             ..layout = skir.PresentationNode(
               nodeId: "part",
@@ -359,7 +378,7 @@ extension on skir.PresentationMaterial {
                   label: null,
                   description: null,
                   prefix: null,
-                  semanticLabel: null,
+                  semanticLabel: name?.portableExpression,
                 ),
                 presentationId: null,
               ),

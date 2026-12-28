@@ -347,6 +347,10 @@ class AuthoringSession extends _$AuthoringSession {
     skir.ExplainFormulaRequest request,
   ) => _repository.explainFormula(request);
 
+  Future<skir.PrepareInputFixesResponse> prepareInputFixes(
+    skir.PrepareInputFixesRequest request,
+  ) => _repository.prepareInputFixes(request);
+
   Future<skir.CommandResult> invokeCommand({
     required skir.CapabilityId capabilityId,
     required skir.DataValue payload,

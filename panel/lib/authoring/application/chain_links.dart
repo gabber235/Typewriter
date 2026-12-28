@@ -40,15 +40,38 @@ abstract class StoredLink with _$StoredLink {
 
 extension StoredLinks on AuthoringDocument {
   /// The link stored at [location], or null when none is any more.
-  StoredLink? storedLink(skir.ValueLocation location) {
-    final stored = {
-      for (final link in links) ...{
-        if (link.firstLocation case final path?)
-          skir.ValueLocation(resource: link.first, path: path): link.second,
-        if (link.secondLocation case final path?)
-          skir.ValueLocation(resource: link.second, path: path): link.first,
-      },
-    };
+  StoredLink? storedLink(skir.ValueLocation location) =>
+      _storedLink(location, _targetsOf(links));
+
+  /// Every link that leads to [target], by the name of where it starts.
+  List<StoredLink> storedLinksTo(skir.ResourceId target) {
+    final stored = _targetsOf(
+      links.where((link) => link.first == target || link.second == target),
+    );
+    return [
+      for (final entry in stored.entries)
+        if (entry.value == target) _storedLink(entry.key, stored)!,
+    ].sortedBy((link) => nameOf(link.source));
+  }
+
+  /// What each of [links] leads to, by where it is stored.
+  static Map<skir.ValueLocation, skir.ResourceId> _targetsOf(
+    Iterable<skir.LinkProjection> links,
+  ) => {
+    for (final link in links) ...{
+      if (link.firstLocation case final path?)
+        skir.ValueLocation(resource: link.first, path: path): link.second,
+      if (link.secondLocation case final path?)
+        skir.ValueLocation(resource: link.second, path: path): link.first,
+    },
+  };
+
+  /// The link at [location], where [stored] has every link between the same two
+  /// resources.
+  StoredLink? _storedLink(
+    skir.ValueLocation location,
+    Map<skir.ValueLocation, skir.ResourceId> stored,
+  ) {
     final target = stored[location];
     if (target == null) return null;
     final beside = [
@@ -65,23 +88,33 @@ extension StoredLinks on AuthoringDocument {
     );
   }
 
-  /// Whether the link at [location] is of a chain and its condition is anything
-  /// but always met.
-  bool _hasCondition(skir.ValueLocation location) {
+  /// Where the record of a chain is that holds the link at [location], or null
+  /// when that link is not of a chain.
+  skir.ValueLocation? chainRecordOf(skir.ValueLocation location) {
     final segments = location.path.segments;
-    if (segments.isEmpty) return false;
+    if (segments.isEmpty) return null;
     final holder = skir.ValueLocation(
       resource: location.resource,
       path: skir.ValuePath(segments: segments.take(segments.length - 1)),
     );
-    final link = switch (read(holder)) {
-      PortablePathValue(:final value) => value,
-      PortablePathUnavailable() => null,
+    return switch (read(holder)) {
+      PortablePathValue(:final value)
+          when value.authoredActualType?.definition == chainLinkDefinition =>
+        holder,
+      _ => null,
     };
-    if (link?.authoredActualType?.definition != chainLinkDefinition) {
-      return false;
-    }
-    final condition = link!.authoredField("condition");
+  }
+
+  /// Whether the link at [location] is of a chain and its condition is anything
+  /// but always met.
+  bool _hasCondition(skir.ValueLocation location) {
+    final condition = switch (chainRecordOf(location)) {
+      final record? => switch (read(record)) {
+        PortablePathValue(:final value) => value.authoredField("condition"),
+        PortablePathUnavailable() => null,
+      },
+      null => null,
+    };
     if (condition == null) return false;
     return condition.authoredActualType?.definition != skir.varValueCase ||
         condition.authoredField("value")?.authoredPayload !=
@@ -131,17 +164,23 @@ abstract class AuthoringLinkIdentifier extends SelectableIdentifier
 extension StoredLinkLabel on AuthoringDocument {
   /// What a person reads for [link], which differs between links that connect
   /// the same two resources.
-  String labelOf(StoredLink link) {
-    String nameOf(skir.ResourceId id) => switch (resource(id)) {
-      final record? => catalog.appearanceOf(record).label,
-      null => id.value,
-    };
-    return [
-      "Link from ${nameOf(link.source)} to ${nameOf(link.target)}",
-      if (link.count > 1) "${link.index + 1} of ${link.count}",
-      if (link.conditional) "with a condition",
-    ].join(", ");
-  }
+  String labelOf(StoredLink link) =>
+      _told(link, "Link from ${nameOf(link.source)} to ${nameOf(link.target)}");
+
+  /// What a person reads for [link] where it is clear what it leads to.
+  String originOf(StoredLink link) => _told(link, nameOf(link.source));
+
+  String _told(StoredLink link, String name) => [
+    name,
+    if (link.count > 1) "${link.index + 1} of ${link.count}",
+    if (link.conditional) "with a condition",
+  ].join(", ");
+
+  /// What a person reads for the resource [id].
+  String nameOf(skir.ResourceId id) => switch (resource(id)) {
+    final record? => catalog.appearanceOf(record).label,
+    null => id.value,
+  };
 }
 
 /// One link of a resource, inspected and deleted as the whole record that

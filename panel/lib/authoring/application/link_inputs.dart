@@ -51,7 +51,39 @@ abstract class LinkInput with _$LinkInput {
   }) = _LinkInput;
 }
 
+/// A link into an entry, with what it fills in there.
+@freezed
+abstract class IncomingLink with _$IncomingLink {
+  const factory IncomingLink({
+    required StoredLink link,
+
+    /// Where the link is stored whole.
+    required skir.ValueLocation record,
+    required List<LinkInput> inputs,
+  }) = _IncomingLink;
+
+  const IncomingLink._();
+
+  /// Where the link stores its value [item].
+  skir.ValueLocation valueAt(skir.ItemId item) => skir.ValueLocation(
+    resource: record.resource,
+    path: skir.ValuePath(
+      segments: [
+        ...record.linkValues.path.segments,
+        skir.PathSegment.createItem(id: item),
+      ],
+    ),
+  );
+}
+
 extension LinkInputs on AuthoringDocument {
+  /// The links of chains into [entry] and what each fills in.
+  List<IncomingLink> linksInto(skir.ResourceId entry) => [
+    for (final link in storedLinksTo(entry))
+      if (chainRecordOf(link.location) case final record?)
+        IncomingLink(link: link, record: record, inputs: linkInputsAt(record)),
+  ];
+
   /// What every link into [entry] fills in, in the order of the entry.
   List<EntryInput> inputsOf(skir.ResourceId entry) => [
     for (final field in resource(entry)?.fields ?? const <skir.FieldValue>[])
@@ -144,6 +176,92 @@ extension LinkInputEdits on RealmEditingBinding {
         );
       },
     );
+  }
+
+  /// Gives each link in [open], which fills in nothing for [input] yet, the
+  /// value [from] is.
+  ///
+  /// A formula goes along as the text its creator reads now. Its names bind anew
+  /// on each link, since what a chain brings differs from link to link.
+  Future<EditStageResult> fillDown(
+    skir.ValueLocation from,
+    EntryInput input, {
+    required List<IncomingLink> open,
+    required Future<skir.DisplayFormulaResponse> Function(
+      skir.DisplayFormulaRequest request,
+    )
+    display,
+  }) => prepare(
+    label: "Fill down ${input.name}",
+    from: document,
+    apply: (edit) async {
+      edit.observeExpressionReads([from]);
+      final value = await _copyOf(from, edit, display);
+      for (final link in open) {
+        final values = link.record.linkValues;
+        final last = switch (edit.expect(values)) {
+          PortablePathValue(:final value) =>
+            value.authoredItems?.lastOrNull?.id,
+          PortablePathUnavailable() => null,
+        };
+        final filled = edit.insert(
+          values,
+          last,
+          skir.ListItem(
+            id: skir.ItemId(value: input.key),
+            value: value,
+          ),
+        );
+        if (filled case PortablePathUnavailable(:final message)) {
+          throw EditPreparationFailure(message);
+        }
+      }
+    },
+  );
+
+  /// What the link value at [from] is on another link.
+  Future<skir.DataValue> _copyOf(
+    skir.ValueLocation from,
+    AuthoringEdit edit,
+    Future<skir.DisplayFormulaResponse> Function(
+      skir.DisplayFormulaRequest request,
+    )
+    display,
+  ) async {
+    final value = switch (edit.read(from)) {
+      PortablePathValue(:final value) => value,
+      PortablePathUnavailable(:final message) => throw EditPreparationFailure(
+        message,
+      ),
+    };
+    final path = editorRootPath.field("value").field("formula");
+    final formula = switch (value.readAt(path)) {
+      PortablePathValue(:final value)
+          when value.authoredActualType?.definition ==
+              skir.formulaUse.definition =>
+        value,
+      _ => null,
+    };
+    if (formula == null) return value;
+    final shown = await displayRealmFormula(
+      editing: workspace,
+      display: display,
+      at: skir.ValueLocation(
+        resource: from.resource,
+        path: skir.ValuePath(
+          segments: [...from.path.segments, ...path.segments],
+        ),
+      ),
+    );
+    if (shown == null) {
+      throw const EditPreparationFailure("The realm changed. Fill down again.");
+    }
+    return switch (value.replaceAt(path, unboundFormula(formula, shown.text))) {
+      PortablePathValue(:final value) => value,
+      PortablePathUnavailable(:final message) => throw EditPreparationFailure(
+        message,
+      ),
+    };
   }
 
   /// Takes the value [item] holds from the link stored at [link].
