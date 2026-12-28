@@ -131,8 +131,11 @@ final class Cue {
     required this.name,
     required this.startFrame,
     this.endFrame,
+    this.kind = "cue",
   });
 
+  /// The type of the library that it is one of.
+  final String kind;
   final skir.ResourceId cueId;
   final String name;
   final int startFrame;

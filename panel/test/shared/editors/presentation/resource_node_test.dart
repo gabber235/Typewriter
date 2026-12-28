@@ -10,6 +10,9 @@ void main() {
     String name, {
     double text = 1,
     List<String> problems = const [],
+    Map<String, double> exits = const {},
+    double height = 50,
+    String icon = "material-symbols:category",
   }) => tester.pumpPanel(
     const [],
     at: PanelLocation.component(
@@ -19,16 +22,17 @@ void main() {
               .copyWith(textScaler: TextScaler.linear(text)),
           child: SizedBox(
             width: 200,
-            height: 50,
+            height: height,
             child: ResourceNode(
               appearance: skir.ResourceAppearance(
                 label: name,
                 accent: const Color(0xff607d8b).toSkirColor(),
-                icon: skir.Icon.wrapIconify("material-symbols:category"),
+                icon: skir.Icon.wrapIconify(icon),
               ),
               kind: "Message",
-              fact: "Welcome ashore",
+              fact: "You carry 25 coins",
               problems: problems,
+              exits: exits,
             ),
           ),
         ),
@@ -37,9 +41,9 @@ void main() {
   );
 
   testWidgets("a card says what the entry does under its name", (tester) async {
-    final panel = await show(tester, "welcome");
-    expect(panel.shows("welcome"), isTrue);
-    expect(panel.shows("Welcome ashore"), isTrue);
+    final panel = await show(tester, "the_quay");
+    expect(panel.shows("The quay"), isTrue);
+    expect(panel.shows("You carry 25 coins"), isTrue);
   });
 
   testWidgets("enlarged text never leaves the card", (tester) async {
@@ -62,5 +66,35 @@ void main() {
   testWidgets("a card tells what is wrong with its entry", (tester) async {
     await show(tester, "welcome", problems: ["The message is empty"]);
     expect(find.byTooltip("The message is empty"), findsOne);
+  });
+
+  testWidgets("the first letter of its kind stands in for an icon that cannot "
+      "load", (tester) async {
+    final panel = await show(tester, "welcome", icon: "missing:icon");
+    await tester.pumpAndSettle();
+    expect(panel.shows("M"), isTrue);
+    expect(find.byIcon(Icons.broken_image), findsNothing);
+  });
+
+  testWidgets("a card with room for them names its exits", (tester) async {
+    const exits = {"next": 0.5, "refused": 0.82};
+    final low = await show(tester, "welcome", exits: exits);
+    expect(low.shows("refused"), isFalse);
+  });
+
+  testWidgets("a high card names its exits where their lines leave", (
+    tester,
+  ) async {
+    await show(
+      tester,
+      "welcome",
+      exits: const {"next": 0.5, "refused": 0.82},
+      height: 100,
+    );
+    final card = tester.getRect(find.byType(ResourceNode));
+    expect(
+      tester.getCenter(find.text("refused")).dy,
+      closeTo(card.top + 82, 3),
+    );
   });
 }

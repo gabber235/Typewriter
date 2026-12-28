@@ -1,3 +1,5 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 import "package:typewriter_testkit/src/shared/selectables/test_selectable.dart";
@@ -53,7 +55,12 @@ class CueTimeline extends StatelessWidget {
   TimelineElementBuilder _cue(String label) =>
       (_, data) => TimelineCue(
         data: data,
-        label: label,
+        appearance: skir.ResourceAppearance(
+          label: label,
+          accent: skir.Color(argb: 0xff2196f3),
+          icon: skir.Icon.wrapIconify("material-symbols:movie"),
+        ),
+        kind: "Cue",
         selectableId: selectable ? TestSelectableIdentifier(id: label) : null,
         onOpen: selectable ? null : () => opened.add(label),
       );

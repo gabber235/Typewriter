@@ -110,7 +110,9 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         final compared = left.$2.$1.compareTo(right.$2.$1);
         return compared != 0 ? compared : left.$1.compareTo(right.$1);
       });
-    final memberList = [for (final (_, (_, member)) in ordered) member];
+    final memberList = _withFlow([
+      for (final (_, (_, member)) in ordered) member,
+    ]);
     final ids = memberList.map((member) => member.resource).toSet();
     final edges = <PortableResourceEdge>[];
     for (final link in authored.links) {
@@ -294,6 +296,48 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       };
 
+  /// Tells each of [members] apart by how the others can lead to it.
+  List<PortableResourceMember> _withFlow(List<PortableResourceMember> members) {
+    if (members.every((member) => member.graph == null)) return members;
+    final outlets = <skir.TypeSelection, List<LinkOutletField>>{};
+    for (final member in members) {
+      outlets[member.resourceProjection.configuration] ??= authored
+          .linkOutletsOf(member.resource);
+    }
+    final targets = {
+      for (final of in outlets.values)
+        for (final outlet in of) outlet.target,
+    };
+    final flows = {
+      for (final MapEntry(key: type, value: ways) in outlets.entries)
+        type: switch (ways) {
+          _ when ways.any((way) => way.within != null) => ResourceFlow.chooses,
+          _ when ways.where((way) => !isWayOut(way.name)).length > 1 =>
+            ResourceFlow.chooses,
+          _
+              when ways.isNotEmpty &&
+                  !targets.any(
+                    (target) =>
+                        authored.catalog.fits(type, target) == ResourceFit.yes,
+                  ) =>
+            ResourceFlow.begins,
+          _ => ResourceFlow.goesOn,
+        },
+    };
+    return [
+      for (final member in members)
+        member.copyWith(
+          flow: flows[member.resourceProjection.configuration]!,
+          exits: switch (outlets[member.resourceProjection.configuration]!) {
+            final ways when ways.length > 1 => [
+              for (final way in ways) way.name,
+            ],
+            _ => const [],
+          },
+        ),
+    ];
+  }
+
   PortableTimelineCueProjection? _timelineCue(
     skir.ResourceId resource,
     Set<skir.ResourceId> direct,
@@ -312,7 +356,10 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     }
     return PortableTimelineCueProjection(
       resource: resource,
-      label: authored.catalog.appearanceOf(record).label,
+      appearance: authored.catalog.appearanceOf(record),
+      kind: resourceKind(
+        authored.catalog.typeSelectionName(record.configuration),
+      ),
       placement: placement,
       children: children,
     );

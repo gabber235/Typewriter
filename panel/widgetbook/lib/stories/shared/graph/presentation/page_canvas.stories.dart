@@ -135,7 +135,7 @@ PageRun _runUntil(int now) {
   final way = [
     (": steps_ashore", "Steve joined at 21:04"),
     (": welcome", "Welcome ashore. You carry 25 coins."),
-    (": weather", "Went to storm_warning, 1 in 4"),
+    (": weather", "Went to Storm warning, 1 in 4"),
     (": storm_warning", "Black clouds gather behind the lighthouse."),
     (": ask_about_the_light", "Ask the keeper why the light went out."),
   ];
@@ -183,9 +183,9 @@ final _lampGoesOut = scene(
     track(
       "Camera",
       cues: [
-        cue("Over the water", from: 0, to: 90),
-        cue("Up the stairs", from: 91, to: 190),
-        cue("The empty lamp room", from: 210, to: 320),
+        cue("Over the water", kind: "viewCue", from: 0, to: 90),
+        cue("Up the stairs", kind: "viewCue", from: 91, to: 190),
+        cue("The empty lamp room", kind: "viewCue", from: 210, to: 320),
       ],
     ),
     track(
@@ -199,9 +199,17 @@ final _lampGoesOut = scene(
     track(
       "Sound",
       cues: [
-        cue("Waves", from: 0, to: 330),
-        cue("Door slams", from: 176, to: 192),
-        moment("The bell", at: 272),
+        cue("Waves", kind: "soundCue", from: 0, to: 330),
+        cue("Door slams", kind: "soundCue", from: 176, to: 192),
+        moment("The bell", at: 272, kind: "soundCue"),
+      ],
+    ),
+    track(
+      "Light",
+      cues: [
+        cue("Lamp glows", kind: "lightCue", from: 0, to: 120),
+        cue("Flicker", kind: "lightCue", from: 121, to: 131),
+        moment("Lamp goes out", at: 140, kind: "lightCue"),
       ],
     ),
     track(

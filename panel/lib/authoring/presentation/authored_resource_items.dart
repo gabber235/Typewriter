@@ -49,7 +49,7 @@ class AuthoredResourcesInteractions extends StatelessWidget {
           AuthoredNavigatorItem(
             identifier: identifier,
             resources: resources,
-            label: member.appearance.label,
+            label: member.appearance.name,
             child: content,
           ),
         PortableResourcesLayoutKind.grid => AuthoredResourceItem(

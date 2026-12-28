@@ -146,6 +146,12 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     // Its members hang on lines, so all of it comes up as one.
     final selectableFor = interactions?.selectableFor;
     final words = _outletWords(projection.edges);
+    final tall = {
+      for (final member in members)
+        if (member.exits.isNotEmpty &&
+            (member.graph?.height ?? 1) * cellSize >= ResourceNode.roomy)
+          member.resource,
+    };
     return Rises(
       child: Builder(
         builder: (context) {
@@ -180,7 +186,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                     height: member.graph?.height ?? 1,
                     color: member.appearance.accentColor,
                     sketch: GraphSketch(
-                      label: member.appearance.label,
+                      label: member.appearance.name,
                       ground: ResourceNode.groundOf(context),
                       accent: member.appearance.accentColor,
                     ),
@@ -205,6 +211,8 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                     sourceAt: _outletPlace(edge, projection.edges),
                     label: switch (edge.share) {
                       final share? => "${(share * 100).round()}%",
+                      // A card with room for it names its exits itself.
+                      null when tall.contains(edge.source) => null,
                       null => words[edge.outlet],
                     },
                   ),
@@ -274,13 +282,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     for (final member in view.members) {
       final cues = <TimelineElement>[];
       for (final cue in projection.timeline[member.resource] ?? const []) {
-        final rendered = _timelineElement(
-          context,
-          cue,
-          childScope,
-          null,
-          member.appearance.accentColor,
-        );
+        final rendered = _timelineElement(context, cue, childScope, null);
         if (rendered != null) cues.add(rendered);
       }
       tracks.add(
@@ -370,7 +372,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
               ),
             ],
             builder: (context, controller, _) => Button.icon(
-              label: "More for ${member.appearance.label}",
+              label: "More for ${member.appearance.name}",
               icon: const Icon(Icons.more_horiz_rounded),
               selected: controller.isOpen,
               onPressed: ContextMenuRegion.onPress(controller),
@@ -538,6 +540,11 @@ Widget _resourceNode(
     appearance: member.appearance,
     kind: resourceKind(parent.catalog?.typeSelectionName(type) ?? ""),
     fact: resourceFact(projected.value),
+    flow: member.flow,
+    exits: {
+      for (final exit in member.exits)
+        outletWords(exit): outletPlace(exit, among: member.exits),
+    },
     problems: [for (final problem in projected.diagnostics) problem.message],
   );
 }
@@ -613,7 +620,7 @@ class _DefaultResourceItem extends HookWidget {
     void activate() => open?.call(member.resource);
     return Semantics(
       button: open != null,
-      label: member.appearance.label,
+      label: member.appearance.name,
       child: FocusableActionDetector(
         enabled: open != null,
         mouseCursor: open == null
@@ -1096,17 +1103,18 @@ TimelineElement? _timelineElement(
   PortableTimelineCueProjection cue,
   PortablePresentationScope scope,
   TimelineIdentifier? parent,
-  Color color,
 ) {
   final id = TimelineIdentifier(cue.resource.value);
   final openResource = scope.openResource;
   final open = openResource == null ? null : () => openResource(cue.resource);
+  final color = cue.appearance.accentColor;
   final selectable = PortableResourcesInteractionScope.maybeOf(context)
       ?.selectableFor
       ?.call(cue.resource);
   Widget build(BuildContext _, TimelineElementBuildData data) => TimelineCue(
     data: data,
-    label: cue.label,
+    appearance: cue.appearance,
+    kind: cue.kind,
     selectableId: selectable,
     onOpen: open,
   );
@@ -1127,8 +1135,8 @@ TimelineElement? _timelineElement(
         color: color,
         children: [
           for (final child in cue.children)
-            if (_timelineElement(context, child, scope, id, color)
-                case final value? when value.endFrame <= endFrame - startFrame)
+            if (_timelineElement(context, child, scope, id) case final value?
+                when value.endFrame <= endFrame - startFrame)
               value,
         ],
         builder: build,

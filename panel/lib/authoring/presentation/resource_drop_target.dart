@@ -646,7 +646,7 @@ class ResourceDragSource extends HookConsumerWidget {
                           ),
                         );
                         return ResourceDragFeedback(
-                          label: appearance?.label ?? "Resource",
+                          label: appearance?.name ?? "Resource",
                           icon: appearance?.icon,
                           accent: appearance?.accentColor,
                           count: drag.subjects.length,

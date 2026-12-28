@@ -189,6 +189,16 @@ abstract class PortableGraphPlacement with _$PortableGraphPlacement {
 
 /// One resource laid out by a resources element: the target of one link of the
 /// bound field, with the link value the layout binds while ordering members.
+/// The part a resource has in what happens on its graph.
+enum ResourceFlow {
+  /// Nothing leads to it: what happens in the game begins it.
+  begins,
+  goesOn,
+
+  /// It leads on in one of several ways.
+  chooses,
+}
+
 @freezed
 abstract class PortableResourceMember with _$PortableResourceMember {
   const factory PortableResourceMember({
@@ -197,6 +207,10 @@ abstract class PortableResourceMember with _$PortableResourceMember {
     required skir.DataValue link,
     required PortableResourceProjection resourceProjection,
     PortableGraphPlacement? graph,
+    @Default(ResourceFlow.goesOn) ResourceFlow flow,
+
+    /// The fields through which it leads on, when it has more than one.
+    @Default(<String>[]) List<String> exits,
   }) = _PortableResourceMember;
 
   const PortableResourceMember._();
@@ -236,19 +250,22 @@ abstract class PortableTimelineCueProjection
     with _$PortableTimelineCueProjection {
   factory PortableTimelineCueProjection({
     required skir.ResourceId resource,
-    required String label,
+    required skir.ResourceAppearance appearance,
+    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) => PortableTimelineCueProjection._value(
     resource: resource,
-    label: label,
+    appearance: appearance,
+    kind: kind,
     placement: placement,
     children: List.unmodifiable(children),
   );
 
   const factory PortableTimelineCueProjection._value({
     required skir.ResourceId resource,
-    required String label,
+    required skir.ResourceAppearance appearance,
+    required String kind,
     required PortableTimelinePlacement placement,
     required List<PortableTimelineCueProjection> children,
   }) = _PortableTimelineCueProjection;

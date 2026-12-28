@@ -200,7 +200,7 @@ AuthoringDocument realmDocument({
         "scene": backReference(scene.sceneId, _sceneTracks),
       });
       for (final cue in track.cues) {
-        record(cue.cueId, "cue", {
+        record(cue.cueId, cue.kind, {
           "name": skir.DataValue.wrapStringValue(cue.name),
           "placement": switch (cue.endFrame) {
             final end? => TimelineSegmentPlacement(
@@ -423,6 +423,7 @@ CheckedEditorCatalog libraryCatalog({
   };
   const sectionKinds = {"library", "taxonomy", "scene"};
   const cuePlacements = {"segment", "keyframe"};
+  const cueKinds = {"viewCue", "lightCue", "soundCue"};
   // Resource types publish a search key, as the Kotlin catalog does.
   const resourceKinds = {
     "realm",
@@ -495,6 +496,21 @@ CheckedEditorCatalog libraryCatalog({
         ),
       ),
   ];
+  for (final name in cueKinds) {
+    types.add(
+      _published(
+        name,
+        skir.RepresentationTemplate.createRecord(
+          form: skir.RecordForm.concrete,
+          fields: const [],
+        ),
+        fields: fields["cue"]!,
+        fieldsOf: "cue",
+        ancestors: const ["cue"],
+        display: _sectionDisplays[name],
+      ),
+    );
+  }
   final relations = <skir.RelationContract>[];
   final bindings = <skir.EndpointBindingTemplate>[];
   for (final spec in _libraryRelations) {
@@ -902,6 +918,24 @@ final _sectionDisplays = {
     description: "Every tag of the realm",
     icon: skir.Icon.wrapIconify("material-symbols:label"),
     color: skir.Color(argb: 0xFF795548),
+  ),
+  "viewCue": skir.TypeDisplay(
+    name: "View",
+    description: "Where the player looks from",
+    icon: skir.Icon.wrapIconify("material-symbols:videocam"),
+    color: skir.Color(argb: 0xFF5E7CE2),
+  ),
+  "lightCue": skir.TypeDisplay(
+    name: "Light",
+    description: "What shines, and how bright",
+    icon: skir.Icon.wrapIconify("material-symbols:lightbulb"),
+    color: skir.Color(argb: 0xFFC98A1B),
+  ),
+  "soundCue": skir.TypeDisplay(
+    name: "Sound",
+    description: "What the player hears",
+    icon: skir.Icon.wrapIconify("material-symbols:volume-up"),
+    color: skir.Color(argb: 0xFF2E9E83),
   ),
 };
 

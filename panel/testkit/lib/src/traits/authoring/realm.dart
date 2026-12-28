@@ -53,8 +53,14 @@ Track track(String name, {List<Cue> cues = const []}) => Track(
 );
 
 /// A cue named [name] spanning the frames [from] to [to], identified by its
-/// snake cased name.
-Cue cue(String name, {required int from, required int to}) => Cue(
+/// snake cased name. Its [kind] can also be "viewCue", "lightCue" or "soundCue".
+Cue cue(
+  String name, {
+  required int from,
+  required int to,
+  String kind = "cue",
+}) => Cue(
+  kind: kind,
   cueId: skir.ResourceId(value: "cue:${name.snakeCase()}"),
   name: name,
   startFrame: from,
@@ -63,7 +69,8 @@ Cue cue(String name, {required int from, required int to}) => Cue(
 
 /// A cue named [name] that happens in the frame [at], identified by its snake
 /// cased name.
-Cue moment(String name, {required int at}) => Cue(
+Cue moment(String name, {required int at, String kind = "cue"}) => Cue(
+  kind: kind,
   cueId: skir.ResourceId(value: "cue:${name.snakeCase()}"),
   name: name,
   startFrame: at,
