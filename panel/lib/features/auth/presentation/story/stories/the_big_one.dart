@@ -382,7 +382,7 @@ class LakeScene extends Scene {
 
   static const _yours = Spot(x: -3.7, y: 0, z: 0.9);
   static const _his = Spot(x: 3.7, y: 0, z: 0.9);
-  static const _float = Spot(x: -0.95, y: _level + 0.06, z: 0.95);
+  static const _float = Spot(x: -0.95, y: _level + 0.06, z: -0.3);
   static const double _toLake = 1.05;
   static const double _throws = _Lake.flies + 0.4;
 
@@ -660,7 +660,7 @@ class LakeScene extends Scene {
       ..y -= 7 * falls * falls
       ..roll = side * tips * 1.5
       ..floor = falls > 0 ? _level : 0
-      ..shown = actor.y + cos(tips * 1.5) * 0.95 > _level;
+      ..shown = t < _Lake.splash + 0.2;
   }
 
   /// How far the other is on the way, in blocks, before the throw.
@@ -702,7 +702,7 @@ class LakeScene extends Scene {
       x: x,
       y: _mix(
         0.95,
-        _level + 0.3,
+        _level + 0.2,
         during(t, over + 0.14, _entersWater, Curves.easeInQuad),
       ),
       z: 0.95,
@@ -764,7 +764,7 @@ class LakeScene extends Scene {
       ..feel(_Lake.tugs, Mood.scared)
       ..pose(_Lake.tugs, _Lake.tugs + 0.15, Pose.cheers, _out)
       ..floor = x.abs() < 3 && flight < 1 ? _level : 0
-      ..shown = t < _Lake.tugs || middle.y > -0.8;
+      ..shown = t < _Lake.splash + 0.2;
   }
 
   /// The middle of who lies on somebody's hands.
@@ -967,15 +967,16 @@ class LakeScene extends Scene {
     const splash = _Lake.splash;
     final beside = Spot(x: side * 1.95, y: _level + 0.01, z: 1.75);
     Spot on(double x, [double z = 0.95]) => Spot(x: x, y: _level + 0.01, z: z);
+    final float = on(_float.x, _float.z);
     for (final (since, at, wide) in [
-      (0.4, on(_float.x), 0.9),
-      (1.12, on(_float.x), 0.8),
-      (1.5, on(_float.x), 1.0),
-      (bites, on(_float.x), 1.5),
+      (0.4, float, 0.9),
+      (1.12, float, 0.8),
+      (1.5, float, 1.0),
+      (bites, float, 1.5),
       // It swims to the reeds.
-      (pulls - 0.02, on(-0.6), 0.6),
-      (pulls + 0.1, on(-0.2), 0.6),
-      (pulls + 0.22, on(0.2), 0.7),
+      (pulls - 0.02, on(-0.6, 0), 0.6),
+      (pulls + 0.1, on(-0.2, 0.3), 0.6),
+      (pulls + 0.22, on(0.2, 0.5), 0.7),
       (_Lake.heaves[1] + 0.7, on(-side * 1.7), 1.8),
       for (final heave in _Lake.heaves.skip(2)) ...[
         (heave + 0.08, on(side * (_hauled(heave) - 3.3)), 1.1),
@@ -993,8 +994,8 @@ class LakeScene extends Scene {
       _rings.addAll(Ring.after(t, since, at, wide: wide));
     }
     for (final (i, (since, at, up)) in [
-      (bites + 0.02, on(_float.x), 2.6),
-      (pulls + 0.1, on(-0.2), 1.8),
+      (bites + 0.02, float, 2.6),
+      (pulls + 0.1, on(-0.2, 0.3), 1.8),
       (_entersWater - 0.05, on(-side * 1.9), 4.6),
       (_Lake.heaves[2] + 0.08, on(-side * 1.2), 2.6),
       (_Lake.heaves[3] + 0.08, on(-side * 0.1), 2.6),
@@ -1232,7 +1233,7 @@ class LakeScene extends Scene {
         wide: 7,
         count: 24,
       )
-      ..players(things);
+      ..players(things, above: _level);
   }
 
   @override
