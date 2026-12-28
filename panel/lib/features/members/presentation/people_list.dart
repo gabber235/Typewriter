@@ -57,7 +57,7 @@ class PeopleSample extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SampleSliver(
-    rowHeight: 58,
+    rowHeight: 62,
     builder: (context, rows) => ReviewSection(
       title: "Members",
       items: [for (var row = 0; row < rows; row++) row],
@@ -69,7 +69,8 @@ class PeopleSample extends StatelessWidget {
           child: PeopleRowFace(
             picture: PersonPicture(PersonLook(name: name, picture: "")),
             title: name,
-            detail: RoleNames([
+            below: const Text("Joined 3 months ago"),
+            details: RoleNames([
               for (final role in roles)
                 skir.OrganizationRole(
                   roleId: skir.recordId("organization_role:$role"),

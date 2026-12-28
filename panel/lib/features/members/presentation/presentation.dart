@@ -1,4 +1,5 @@
 export "invite_people.dart";
+export "invite_ticket.dart";
 export "people_inspection.dart";
 export "people_list.dart";
 export "people_operations.dart";

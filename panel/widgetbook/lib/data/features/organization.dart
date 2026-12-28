@@ -72,7 +72,7 @@ List<skir.OrganizationMember> storyMembers(Generator generator, int count) {
     for (var index = 0; index < count; index++)
       switch (index) {
         0 => skir.OrganizationMember(
-          userId: skir.recordId("user:founder"),
+          userId: skir.recordId("user:${ada.id}"),
           name: "Ada Lovelace",
           email: "ada@typewriter.test",
           avatarUrl: _avatar("founder"),
@@ -119,7 +119,9 @@ List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
         code: skir.recordId(
           "organization_join_code:${index}_${generator.word(length: 12)}",
         ),
-        createdAt: now.subtract(Duration(hours: generator.integer(72, min: 1))),
+        createdAt: now.subtract(
+          Duration(hours: index == 0 ? 3 : generator.integer(400, min: 1)),
+        ),
         expiresAt: switch (index) {
           0 => now.add(const Duration(minutes: 45)),
           1 => null,
@@ -139,7 +141,7 @@ List<skir.JoinCode> storyJoinCodes(Generator generator, int count) {
             1 => [storyRoles[2].roleId],
             _ => [
               for (final role in storyRoles.skip(1))
-                if (generator.chance(0.15)) role.roleId,
+                if (generator.chance(0.4)) role.roleId,
             ],
           },
         ),

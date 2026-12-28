@@ -28,6 +28,9 @@ extension MemberRoles on Iterable<skir.OrganizationMember> {
 }
 
 extension MemberRole on skir.OrganizationMember {
+  /// Whether the organization cannot do without them, as with its founder.
+  bool get alwaysStays => roles.any((role) => !role.assignable);
+
   bool has(skir.OrganizationRole role) =>
       roles.any((it) => it.roleId == role.roleId);
 

@@ -24,7 +24,8 @@ void main() {
 
   testWidgets("inviting in the story adds a link to the page", (tester) async {
     final clipboard = tester.recordClipboard();
-    await tester.pumpStory(invitePeopleUseCase);
+    await tester.pumpStory(peoplePageUseCase);
+    await tester.tapInStory(find.text("Inviting someone"));
     await tester.eventually(
       () => expect(find.text("Copy invite link"), findsOneWidget),
     );

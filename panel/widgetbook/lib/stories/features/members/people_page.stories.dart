@@ -6,11 +6,10 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
 import "package:widgetbook_workspace/stories/features/organizations/organization_page.dart";
-import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
-/// What a person has selected when the story shows.
+/// What a person has selected or opened when the story shows.
 enum _Selected {
   nothing("Nothing"),
   request("Someone who wants to join"),
@@ -20,7 +19,8 @@ enum _Selected {
   members("Several members"),
   link("An invite link"),
   links("Every invite link"),
-  mixed("A request and a member");
+  mixed("A request and a member"),
+  inviting("Inviting someone");
 
   const _Selected(this.label);
 
@@ -31,7 +31,7 @@ enum _Selected {
 ///
 /// The service keeps every change, so letting in, declining, changing roles,
 /// inviting and revoking can be clicked through. The buttons below the page
-/// select on it, the way a person can.
+/// select on it and open the card that invites, the way a person can.
 @widgetbook.UseCase(
   name: "People page",
   type: PeoplePage,
@@ -67,7 +67,7 @@ Widget peoplePageUseCase(BuildContext context) {
   final links = storyJoinCodes(generator, size == "Just begun" ? 0 : 3);
   final loaded = page == "Loaded";
   List<PeopleIdentifier> peopleOf(_Selected selected) => switch (selected) {
-    _Selected.nothing => const [],
+    _Selected.nothing || _Selected.inviting => const [],
     _Selected.request => requests.take(1).map(_request).toList(),
     _Selected.requests => requests.map(_request).toList(),
     _Selected.founder => members.take(1).map(_member).toList(),
@@ -86,7 +86,10 @@ Widget peoplePageUseCase(BuildContext context) {
     final seen = <Set<PeopleIdentifier>>[];
     for (final selected in _Selected.values) {
       final people = peopleOf(selected).toSet();
-      if (seen.any((it) => setEquals(it, people))) continue;
+      if (selected != _Selected.inviting &&
+          seen.any((it) => setEquals(it, people))) {
+        continue;
+      }
       seen.add(people);
       selections.add(selected);
     }
@@ -114,14 +117,27 @@ Widget peoplePageUseCase(BuildContext context) {
         : WorldStates(
             names: [for (final selected in selections) selected.label],
             current: (ref) {
+              final popup = ref.watch(invitePopupProvider)
+                ..addListener(ref.invalidateSelf);
+              ref.onDispose(() => popup.removeListener(ref.invalidateSelf));
+              if (popup.presentation != PopupPresentation.closed) {
+                return selections.indexOf(_Selected.inviting);
+              }
               final now = ref.watch(selectionProvider).toSet();
               return selections.indexWhere(
                 (selected) => setEquals(peopleOf(selected).toSet(), now),
               );
             },
-            go: (world, state) => world.container
-                .read(selectionProvider.notifier)
-                .selectAll(peopleOf(selections[state])),
+            go: (world, state) {
+              final selected = selections[state];
+              final popup = world.container.read(invitePopupProvider);
+              world.container
+                  .read(selectionProvider.notifier)
+                  .selectAll(peopleOf(selected));
+              selected == _Selected.inviting
+                  ? popup.openFocused()
+                  : popup.close();
+            },
           ),
   );
 }
@@ -131,29 +147,3 @@ PeopleIdentifier _request(skir.OrganizationJoinRequest request) =>
 PeopleIdentifier _member(skir.OrganizationMember member) =>
     MemberIdentifier(member.userId);
 PeopleIdentifier _link(skir.JoinCode link) => InviteLinkIdentifier(link.code);
-
-/// The card behind the main button of the People page.
-@widgetbook.UseCase(
-  name: "Invite people",
-  type: InvitePeople,
-  path: "Organization/People",
-)
-Widget invitePeopleUseCase(BuildContext context) {
-  final generator = Generator(1);
-  return Story(
-    presses: context.knobs.startsOpen([Press.first<InvitePeople>()]),
-    [
-      signedIn(ada, organization: acme),
-      membershipService(
-        roles: storyRoles,
-        members: storyMembers(generator, 6),
-        joinCodes: storyJoinCodes(generator, 2),
-        commandFailure: context.knobs.boolean(label: "Making it fails")
-            ? StateError("The membership service is unreachable")
-            : null,
-      ),
-      latency(const Duration(milliseconds: 700)),
-    ],
-    at: PanelLocation.route(organizationPage(const PeopleRoute())),
-  );
-}

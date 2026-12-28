@@ -14,6 +14,14 @@ const peopleOperations = <SelectionOperation>[
   RevokeInviteLinkOperation(),
 ];
 
+/// Whether the card that invites people is open.
+@Riverpod(keepAlive: true)
+Raw<AnchoredPopupController> invitePopup(Ref ref) {
+  final controller = AnchoredPopupController();
+  ref.onDispose(controller.dispose);
+  return controller;
+}
+
 /// Presses the button of one operation in the inspector, for its keys.
 @Riverpod(keepAlive: true)
 Raw<ButtonController> peopleButton(Ref ref, String operation) {
@@ -368,6 +376,14 @@ class RemoveMemberOperation extends TakeAwayOperation<MemberSelectable> {
   String get name => "Remove";
   @override
   String get description => "Take someone out of the organization";
+
+  /// Together with the founder nobody is removed either, or some would go and
+  /// others stay.
+  @override
+  bool canExecuteOn(List<Selectable> selection) =>
+      super.canExecuteOn(selection) &&
+      !selection.cast<MemberSelectable>().any((it) => it.record.alwaysStays);
+
   @override
   IconData get icon => Icons.person_remove_rounded;
   @override

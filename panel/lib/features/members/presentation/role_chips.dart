@@ -2,7 +2,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Every role as a chip to give or take away.
+/// Every role as a chip to give or take away. The keyboard passes over them as
+/// one, and goes in with Enter.
 class RoleChips extends StatelessWidget {
   const RoleChips({
     required this.roles,
@@ -24,10 +25,14 @@ class RoleChips extends StatelessWidget {
   onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: context.spacing.space2,
-    runSpacing: context.spacing.space2,
-    children: [for (final role in roles) _chip(role, held(role), locked(role))],
+  Widget build(BuildContext context) => FocusArea(
+    child: Wrap(
+      spacing: context.spacing.space2,
+      runSpacing: context.spacing.space2,
+      children: [
+        for (final role in roles) _chip(role, held(role), locked(role)),
+      ],
+    ),
   );
 
   Widget _chip(skir.OrganizationRole role, RoleHeld held, String? locked) =>
@@ -70,6 +75,7 @@ class RoleNames extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(
+    alignment: PeopleRowFace.detailsAlignmentOf(context),
     spacing: context.spacing.space1,
     runSpacing: context.spacing.space1,
     children: [for (final role in roles) RoleName(role)],
@@ -83,6 +89,20 @@ class RoleName extends StatelessWidget {
 
   /// Stands there instead of the dot in its color.
   final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => FactTag(
+    mark: icon == null ? ColorDot(role.displayColor) : Icon(icon),
+    label: role.name,
+  );
+}
+
+/// One short fact in a line of the page, with a [mark] to know it by.
+class FactTag extends StatelessWidget {
+  const FactTag({required this.mark, required this.label, super.key});
+
+  final Widget mark;
+  final String label;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -99,13 +119,16 @@ class RoleName extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
-          if (icon case final icon?)
-            Icon(icon, size: 13, color: Surface.secondaryForegroundOf(context))
-          else
-            ColorDot(role.displayColor),
+          IconTheme.merge(
+            data: IconThemeData(
+              size: 13,
+              color: Surface.secondaryForegroundOf(context),
+            ),
+            child: mark,
+          ),
           Flexible(
             child: Text(
-              role.name,
+              label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.theme.textTheme.chipLabel?.copyWith(

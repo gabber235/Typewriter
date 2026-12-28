@@ -287,9 +287,10 @@ class MemberRolesEditor extends ConsumerWidget {
                   RoleName(role, icon: Icons.lock_outline_rounded),
                 Expanded(
                   child: Text(
-                    fixed.length == 1
-                        ? "This role always stays."
-                        : "These roles always stay.",
+                    members.length == 1
+                        ? "The founder cannot be removed."
+                        : "The founder cannot be removed. Leave them out to "
+                              "remove the others.",
                     style: note,
                   ),
                 ),
@@ -317,63 +318,83 @@ class MemberRolesEditor extends ConsumerWidget {
   }
 }
 
-/// The mark of an invite link, as large as the picture of a person.
-class InviteLinkMark extends StatelessWidget {
-  const InviteLinkMark({this.size = 36, super.key});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: CircleAvatar(
-      radius: size / 2,
-      backgroundColor: WellColors.of(context).fill,
-      child: Icon(
-        Icons.link_rounded,
-        size: size / 2,
-        color: Surface.secondaryForegroundOf(context),
-      ),
-    ),
-  );
-}
-
 class InviteLinkInspection extends ConsumerWidget {
   const InviteLinkInspection({required this.link, super.key});
 
   final skir.JoinCode link;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _Body(
-    children: [
-      InspectionTitle(
-        picture: const InviteLinkMark(size: 48),
-        title: link.purpose(
-          ref.watch(organizationRolesProvider).value ?? const [],
-        ),
-        below: Text(
-          link.reuse,
-          style: context.theme.textTheme.bodySmall?.copyWith(
-            color: Surface.secondaryForegroundOf(context),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final roles = link.rolesIn(
+      ref.watch(organizationRolesProvider).value ?? const [],
+    );
+    return _Body(
+      children: [
+        InspectionTitle(
+          picture: InviteTicket.of(link, roles, size: 48),
+          title: link.purpose,
+          below: Text(
+            link.consequence,
+            style: context.theme.textTheme.bodySmall?.copyWith(
+              color: Surface.secondaryForegroundOf(context),
+            ),
           ),
         ),
-      ),
-      Facts({
-        "Code": HiddenText(link.code.id, what: "join code"),
-        "Made": TimeAgo(link.createdAt),
-        "Time left": CountdownBadge(start: link.createdAt, end: link.expiresAt),
-      }),
-    ],
-  );
+        Facts({
+          if (roles.isNotEmpty) "As": RoleNames(roles),
+          "Works": Text(link.singleUse ? "Once" : "Every time"),
+          "Made": TimeAgo(link.createdAt),
+          "Time left": CountdownBadge(
+            start: link.createdAt,
+            end: link.expiresAt,
+          ),
+          if (link.expiresAt case final end?)
+            "Until": Text(end.toLocal().spokenMoment),
+          "Code": HiddenText(link.code.id, what: "join code"),
+        }),
+      ],
+    );
+  }
 }
 
-class SeveralInviteLinksInspection extends StatelessWidget {
+class SeveralInviteLinksInspection extends ConsumerWidget {
   const SeveralInviteLinksInspection({required this.links, super.key});
 
   final List<skir.JoinCode> links;
 
+  static const _most = 5;
+
   @override
-  Widget build(BuildContext context) => InspectionTitle(
-    picture: const InviteLinkMark(size: 48),
-    title: "${links.length} invite links",
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final roles = ref.watch(organizationRolesProvider).value ?? const [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.space3,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.space2,
+          children: [
+            for (final link in links.take(_most))
+              InviteTicket.of(link, link.rolesIn(roles), size: 40),
+          ],
+        ),
+        Semantics(
+          header: true,
+          child: Text(
+            "${links.length} invite links",
+            style: context.theme.textTheme.titleMedium,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+extension SpokenMoment on DateTime {
+  /// Such as "4 January 2027, 14:05".
+  String get spokenMoment {
+    String two(int amount) => amount.toString().padLeft(2, "0");
+    return "${_day(this)}, ${two(hour)}:${two(minute)}";
+  }
 }

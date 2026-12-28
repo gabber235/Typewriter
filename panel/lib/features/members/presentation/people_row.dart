@@ -46,13 +46,14 @@ class PeopleRow extends HookWidget {
   }
 }
 
-/// What stands in a [PeopleRow]. The same parts begin at the same place in
-/// every row, whatever the row is about.
+/// What stands in a [PeopleRow]: who or what it is at the start, and what is
+/// known about it at the end, so that the ends of all rows line up.
 class PeopleRowFace extends StatelessWidget {
   const PeopleRowFace({
     required this.picture,
     required this.title,
-    this.detail,
+    required this.below,
+    this.details,
     this.trailing,
     super.key,
   });
@@ -60,84 +61,112 @@ class PeopleRowFace extends StatelessWidget {
   final Widget picture;
   final String title;
 
-  /// Stands beside the title, or below it where there is little room.
-  final Widget? detail;
+  /// One small line under the title.
+  final Widget below;
+
+  /// Stands at the end, or under the rest where there is no room beside it.
+  final Widget? details;
+
+  /// What counts down stands after [details], in a column of its own.
   final Widget? trailing;
 
-  /// A narrower row takes two lines.
-  static const _oneLine = 560.0;
+  /// A narrower row has no room beside a name.
+  static const _beside = 400.0;
 
-  /// Kept free in every row of one line, so what stands before it lines up
-  /// from row to row. Fits the longest time left.
-  static const _trailingWidth = 104.0;
+  /// Fits the longest time left, so that what stands before it lines up from
+  /// row to row.
+  static const _trailingWidth = 124.0;
+
+  /// Which side the details of the row around [context] line up on.
+  static WrapAlignment detailsAlignmentOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_DetailsSide>()?.alignment ??
+      WrapAlignment.start;
 
   @override
   Widget build(BuildContext context) {
     final space = context.spacing;
-    final name = Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: context.theme.textTheme.titleSmall,
+    final texts = context.theme.textTheme;
+    final small = texts.bodySmall?.copyWith(
+      color: Surface.secondaryForegroundOf(context),
     );
-    final detail = this.detail == null
-        ? null
-        : DefaultTextStyle.merge(
-            style: context.theme.textTheme.bodySmall?.copyWith(
-              color: Surface.secondaryForegroundOf(context),
-            ),
-            child: this.detail!,
-          );
     return LayoutBuilder(
-      builder: (context, place) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: space.space2,
-            vertical: space.space2,
-          ),
-          child: Row(
-            children: [
-              picture,
-              SizedBox(width: space.space3),
-              if (place.maxWidth >= _oneLine) ...[
-                Expanded(flex: 5, child: name),
-                SizedBox(width: space.space4),
-                Expanded(
-                  flex: 6,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: detail,
-                  ),
-                ),
+      builder: (context, place) {
+        final beside = place.maxWidth >= _beside;
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: EdgeInsets.all(space.space2),
+            child: Row(
+              children: [
+                picture,
                 SizedBox(width: space.space3),
-                SizedBox(
-                  width: _trailingWidth,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: trailing,
-                  ),
-                ),
-              ] else ...[
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
-                    spacing: 3,
-                    children: [name, ?detail],
+                    spacing: 2,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: texts.titleSmall,
+                      ),
+                      DefaultTextStyle.merge(style: small, child: below),
+                      if (!beside)
+                        if (details case final details?)
+                          Padding(
+                            padding: EdgeInsets.only(top: space.space1),
+                            child: details,
+                          ),
+                    ],
                   ),
                 ),
-                if (trailing case final trailing?) ...[
-                  SizedBox(width: space.space3),
-                  trailing,
-                ],
+                if (beside)
+                  if (details case final details?) ...[
+                    SizedBox(width: space.space4),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth:
+                            (place.maxWidth -
+                                (trailing == null ? 0 : _trailingWidth)) *
+                            0.55,
+                      ),
+                      child: _DetailsSide(
+                        alignment: WrapAlignment.end,
+                        child: details,
+                      ),
+                    ),
+                  ],
+                if (trailing case final trailing?)
+                  if (beside)
+                    SizedBox(
+                      width: _trailingWidth,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: trailing,
+                      ),
+                    )
+                  else ...[
+                    SizedBox(width: space.space2),
+                    trailing,
+                  ],
               ],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
+}
+
+class _DetailsSide extends InheritedWidget {
+  const _DetailsSide({required this.alignment, required super.child});
+
+  final WrapAlignment alignment;
+
+  @override
+  bool updateShouldNotify(_DetailsSide old) => old.alignment != alignment;
 }
 
 class JoinRequestFace extends StatelessWidget {
@@ -149,7 +178,7 @@ class JoinRequestFace extends StatelessWidget {
   Widget build(BuildContext context) => PeopleRowFace(
     picture: PersonPicture(request.picture),
     title: request.shownName,
-    detail: TimeAgo(request.requestedAt, prefix: "Asked "),
+    below: TimeAgo(request.requestedAt, prefix: "Asked "),
     trailing: CountdownBadge(
       start: request.requestedAt,
       end: request.expiresAt,
@@ -157,17 +186,26 @@ class JoinRequestFace extends StatelessWidget {
   );
 }
 
-class MemberFace extends StatelessWidget {
+class MemberFace extends ConsumerWidget {
   const MemberFace(this.member, {super.key});
 
   final skir.OrganizationMember member;
 
   @override
-  Widget build(BuildContext context) => PeopleRowFace(
-    picture: PersonPicture(member.picture),
-    title: member.shownName,
-    detail: RoleNames(member.roles),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final you = ref.watch(
+      userIdProvider.select((user) => user.value == member.userId.id),
+    );
+    return PeopleRowFace(
+      picture: PersonPicture(member.picture),
+      title: member.shownName,
+      below: TimeAgo(
+        member.joinedAt,
+        prefix: you ? "This is you, joined " : "Joined ",
+      ),
+      details: RoleNames(member.roles),
+    );
+  }
 }
 
 class InviteLinkFace extends StatelessWidget {
@@ -177,10 +215,19 @@ class InviteLinkFace extends StatelessWidget {
   final List<skir.OrganizationRole> roles;
 
   @override
-  Widget build(BuildContext context) => PeopleRowFace(
-    picture: const InviteLinkMark(),
-    title: link.purpose(roles),
-    detail: Text(link.reuse, maxLines: 1, overflow: TextOverflow.ellipsis),
-    trailing: CountdownBadge(start: link.createdAt, end: link.expiresAt),
-  );
+  Widget build(BuildContext context) {
+    final given = link.rolesIn(roles);
+    return PeopleRowFace(
+      picture: InviteTicket.of(link, given),
+      title: link.purpose,
+      below: TimeAgo(link.createdAt, prefix: "${link.reuse}, made "),
+      details: link.asksFirst
+          ? const FactTag(
+              mark: Icon(InviteIcons.asksFirst),
+              label: "You decide",
+            )
+          : RoleNames(given),
+      trailing: CountdownBadge(start: link.createdAt, end: link.expiresAt),
+    );
+  }
 }

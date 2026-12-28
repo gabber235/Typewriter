@@ -85,10 +85,11 @@ void main() {
       );
       expect(row("Grace"), findsOneWidget);
       expect(row("Founder"), findsOneWidget);
-      expect(row("Lets someone in as Admin and Writer"), findsOneWidget);
-      expect(row("Works once"), findsOneWidget);
-      expect(row("Asks first"), findsOneWidget);
-      expect(row("Works more often"), findsOneWidget);
+      expect(row("Lets one person in"), findsOneWidget);
+      expect(row("Admin"), findsOneWidget);
+      expect(row("Writer"), findsNWidgets(2));
+      expect(row("Lets anyone ask to join"), findsOneWidget);
+      expect(row("You decide"), findsOneWidget);
     });
 
     testWidgets("has no heading for what nobody is under", (tester) async {
@@ -248,7 +249,10 @@ void main() {
       await select(panel, ["Ken"]);
 
       expect(find.widgetWithText(ToggleChip, "Founder"), findsNothing);
-      expect(inspector(tester).texts, contains("This role always stays."));
+      expect(
+        inspector(tester).texts,
+        contains("The founder cannot be removed."),
+      );
       await panel.tapOn(find.widgetWithText(ToggleChip, "Admin"));
 
       await panel.eventually(() => expect(row("Admin"), findsOneWidget));
@@ -305,11 +309,127 @@ void main() {
     });
   });
 
+  group("the founder", () {
+    testWidgets("cannot be removed, alone or together with others", (
+      tester,
+    ) async {
+      final panel = await open(
+        tester,
+        members: [
+          member("Ada", roles: [_founder]),
+          member("Ken", roles: [_writer]),
+        ],
+      );
+      final remove = find.widgetWithText(Button, "Remove");
+
+      await select(panel, ["Ken"]);
+      expect(remove, findsOneWidget);
+      await select(panel, ["Ada"]);
+      expect(remove, findsNothing);
+      await select(panel, ["Ken", "Ada"]);
+      expect(find.textContaining("Remove"), findsNothing);
+
+      await tester.holdKey(LogicalKeyboardKey.delete);
+      await panel.settle();
+      expect(row("Ken"), findsOneWidget);
+      expect(
+        inspector(tester).texts,
+        contains(
+          "The founder cannot be removed. Leave them out to remove the "
+          "others.",
+        ),
+      );
+    });
+  });
+
+  group("after something is gone the keyboard", () {
+    Future<void> expectStandsOn(PanelDriver panel, SelectableIdentifier id) =>
+        panel.eventually(() {
+          expect(SelectableScope.primaryFocusedId(), id);
+          expect(panel.container.read(selectionProvider), isEmpty);
+        });
+
+    testWidgets("stands on the next row when that was done in the inspector", (
+      tester,
+    ) async {
+      final panel = await open(
+        tester,
+        members: [member("Ken"), member("Radia"), member("Hedy")],
+      );
+      await select(panel, ["Radia"]);
+      final button = find.widgetWithText(Button, "Remove");
+      Focus.of(
+        tester.element(
+          find.descendant(of: button, matching: find.text("Remove")),
+        ),
+      ).requestFocus();
+      await panel.settle();
+
+      await tester.holdKey(LogicalKeyboardKey.enter);
+
+      await expectStandsOn(panel, MemberIdentifier(member("Hedy").userId));
+    });
+
+    testWidgets("stands on the row before when the last one is gone", (
+      tester,
+    ) async {
+      final panel = await open(
+        tester,
+        members: [member("Ken")],
+        links: [joinCode("one"), joinCode("two", singleUse: false)],
+      );
+      await panel.tapOn(find.byKey(Key(joinCode("two").code.id)));
+
+      await tester.holdKey(LogicalKeyboardKey.delete);
+
+      await expectStandsOn(panel, InviteLinkIdentifier(joinCode("one").code));
+    });
+
+    testWidgets("stands beside them when several are gone", (tester) async {
+      final panel = await open(
+        tester,
+        members: [
+          member("Ken"),
+          member("Radia"),
+          member("Hedy"),
+          member("Linus"),
+        ],
+      );
+      await select(panel, ["Ken", "Radia", "Hedy"]);
+
+      await tester.hold(find.text("Remove (3)"));
+
+      await expectStandsOn(panel, MemberIdentifier(member("Linus").userId));
+    });
+  });
+
+  testWidgets("the roles in the inspector are one stop, with Enter to go in", (
+    tester,
+  ) async {
+    final panel = await open(
+      tester,
+      members: [
+        member("Ken", roles: [_writer]),
+      ],
+    );
+    await select(panel, ["Ken"]);
+    bool inRoles() =>
+        primaryFocus?.context?.findAncestorWidgetOfExactType<ToggleChip>() !=
+        null;
+    Focus.of(tester.element(find.text("Remove").first)).requestFocus();
+    await panel.settle();
+
+    await panel.press(LogicalKeyboardKey.arrowUp);
+    expect(inRoles(), isFalse);
+    await panel.press(LogicalKeyboardKey.enter);
+    expect(inRoles(), isTrue);
+  });
+
   group("an invite link", () {
     testWidgets("is copied whole while its code stays covered", (tester) async {
       final clipboard = tester.recordClipboard();
       final panel = await open(tester, links: [joinCode("abc123")]);
-      await panel.tapOn(row("Asks first"));
+      await panel.tapOn(row("Lets one person ask to join"));
 
       await panel.tapOn(find.widgetWithText(Button, "Copy link"));
 
@@ -330,10 +450,12 @@ void main() {
         "$_scope.join_codes.revoke",
         (_) => reply.future,
       );
-      await panel.tapOn(row("Asks first"));
+      await panel.tapOn(row("Lets one person ask to join"));
 
       await tester.hold(find.widgetWithText(Button, "Revoke"));
-      await panel.eventually(() => expect(row("Asks first"), findsNothing));
+      await panel.eventually(
+        () => expect(row("Lets one person ask to join"), findsNothing),
+      );
 
       reply.complete(
         skir.RevokeOrganizationJoinCodeResponse.serializer.toBytes(
@@ -342,7 +464,9 @@ void main() {
           ),
         ),
       );
-      await panel.eventually(() => expect(row("Asks first"), findsOneWidget));
+      await panel.eventually(
+        () => expect(row("Lets one person ask to join"), findsOneWidget),
+      );
       await panel.settle();
     });
   });
@@ -413,7 +537,7 @@ void main() {
       for (final (name, entries) in [
         ("Grace", ["Let in as Guest", "Decline"]),
         ("Ken", ["Remove"]),
-        ("Asks first", ["Copy link", "Revoke"]),
+        ("Lets one person ask to join", ["Copy link", "Revoke"]),
       ]) {
         await tester.tap(row(name), buttons: kSecondaryMouseButton);
         await panel.settle();

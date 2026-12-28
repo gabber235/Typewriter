@@ -1,3 +1,5 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Everyone in the organization, whoever wants in, and the links that let
@@ -9,11 +11,14 @@ class PeoplePage extends HookConsumerWidget {
   /// Leaves the last row free of the button that floats over the list.
   static const _belowList = 96.0;
 
+  /// The end of a list is only known once it is built.
+  static const _mostScrolls = 8;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final people = ref.watch(peopleProvider);
-    final invite = useMemoized(AnchoredPopupController.new);
-    useEffect(() => invite.dispose, [invite]);
+    final invite = ref.watch(invitePopupProvider);
+    final scroll = useScrollController();
     final space = context.spacing;
 
     void selectAll(WidgetRef ref) {
@@ -23,6 +28,30 @@ class PeoplePage extends HookConsumerWidget {
           SelectableScope.primaryFocusedId() ??
           ref.read(selectionProvider).lastOrNull;
       ref.read(selectionProvider.notifier).selectAll(people.listAround(near));
+    }
+
+    // A person sees what they made: its row has the keyboard and is selected.
+    Future<void> showMade(skir.JoinCode link) async {
+      final id = InviteLinkIdentifier(link.code);
+      // A long list only builds the row once it comes near.
+      for (var tries = 0; tries < _mostScrolls; tries++) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!context.mounted) return;
+        if (SelectableScope.placeOf(id) != null || !scroll.hasClients) break;
+        final end = scroll.position.maxScrollExtent;
+        if (MediaQuery.disableAnimationsOf(context)) {
+          scroll.jumpTo(end);
+        } else {
+          await scroll.animateTo(
+            end,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeInOutCubic,
+          );
+        }
+      }
+      if (!context.mounted) return;
+      ref.read(selectionProvider.notifier).selectAll([id]);
+      SelectableScope.focus(id);
     }
 
     return Pane(
@@ -68,6 +97,7 @@ class PeoplePage extends HookConsumerWidget {
                     ),
                     Expanded(
                       child: CustomScrollView(
+                        controller: scroll,
                         slivers: [
                           SliverPadding(
                             // The text of a row stands below the heading.
@@ -94,7 +124,9 @@ class PeoplePage extends HookConsumerWidget {
               Positioned(
                 right: space.space4,
                 bottom: space.space4,
-                child: Rises(child: InvitePeople(popup: invite)),
+                child: Rises(
+                  child: InvitePeople(popup: invite, onInvited: showMade),
+                ),
               ),
             ],
           ),
