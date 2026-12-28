@@ -202,6 +202,9 @@ const GENERATORS: &[Generator] = &[
             "services/extensions/basic/src/common",
             "services/extensions/basic/src/capabilityMinecraft",
             "services/extensions/basic/src/enginePaper",
+            "services/extensions/conformance/build.gradle.kts",
+            "services/extensions/conformance/src/common",
+            "services/extensions/conformance/src/capabilityMinecraft",
             "services/runtime/*/build.gradle.kts",
             "services/runtime/*/src/main",
             "services/runtime/*/src/testFixtures",
@@ -1020,6 +1023,7 @@ mod tests {
         let modules = writer_modules("example-realm", &["realm", "typewriter-api"]);
         assert!(modules.contains(&"extensions/basic".to_owned()));
         assert!(modules.contains(&"runtime/realm".to_owned()));
+        assert!(modules.contains(&"extensions/conformance".to_owned()));
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         for module in modules {
             let build = format!("services/{module}/build.gradle.kts");

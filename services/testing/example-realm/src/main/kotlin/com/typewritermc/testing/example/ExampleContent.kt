@@ -2,6 +2,13 @@ package com.typewritermc.testing.example
 
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.HierarchyPath
+import com.typewritermc.authoring.patch
+import com.typewritermc.configurations.ConfigurationScope
+import com.typewritermc.configurations.configurationSet
+import com.typewritermc.configurations.configurations
+import com.typewritermc.configurations.name
+import com.typewritermc.configurations.scope
+import com.typewritermc.configurations.values
 import com.typewritermc.engine.events.condition
 import com.typewritermc.engine.events.eventEntry
 import com.typewritermc.engine.events.name
@@ -15,11 +22,14 @@ import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
 import com.typewritermc.engine.pages.variable
+import com.typewritermc.extensions.basic.entries.sequence.actions.MessageStyle
+import com.typewritermc.extensions.basic.entries.sequence.actions.MessageStyleDefinition
 import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedLink
 import com.typewritermc.extensions.basic.entries.sequence.actions.changes
 import com.typewritermc.extensions.basic.entries.sequence.actions.links
 import com.typewritermc.extensions.basic.entries.sequence.actions.message
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
+import com.typewritermc.extensions.basic.entries.sequence.actions.prefix
 import com.typewritermc.extensions.basic.entries.sequence.actions.randomGateEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
@@ -50,9 +60,12 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.IntegerWidth
 
-private val wholeNumber = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use
+internal val wholeNumber = integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use
 
-/** A harbour town a creator is building: its tags, a main story with a wallet and a first quest, and two smaller books. */
+/**
+ * A harbour town a creator is building: its tags, a main story with a wallet and a first quest, two smaller books, and a
+ * workshop with one of everything else a creator can make.
+ */
 val exampleContent: Setup<*> =
     setup("example") {
         val tags =
@@ -205,6 +218,14 @@ val exampleContent: Setup<*> =
                 icon(Icon.Iconify("material-symbols:forest"))
                 color(Color(0xff2e7d32u))
                 this.tags = setOf(world)
+            }
+            books.workshop()
+        }
+        configurations {
+            sets.configurationSet<MessageStyle>("chat", MessageStyleDefinition.id.use()) {
+                name("Harbour chat")
+                scope(ConfigurationScope.Realm)
+                values(MessageStyleDefinition.patch { prefix(Var.Value("[Harbour] ")) })
             }
         }
     }

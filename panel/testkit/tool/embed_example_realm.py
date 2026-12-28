@@ -17,10 +17,15 @@ for name, file_name in [
     ("exampleRealmCatalog", "catalog.bin"),
     ("exampleRealmState", "state.bin"),
     ("exampleRealmLargeState", "large-state.bin"),
+    ("exampleRealmValuesState", "values-state.bin"),
     ("exampleRealmTroubledState", "troubled-state.bin"),
     ("exampleRealmTroubledReview", "troubled-review.bin"),
     ("exampleRealmStarts", "starts.bin"),
     ("exampleRealmAnswers", "answers.json"),
+    ("exampleRealmConformanceCatalog", "conformance-catalog.bin"),
+    ("exampleRealmConformanceState", "conformance-state.bin"),
+    ("exampleRealmConformanceStarts", "conformance-starts.bin"),
+    ("exampleRealmConformanceAnswers", "conformance-answers.json"),
 ]:
     data = base64.b64encode((args.directory / file_name).read_bytes()).decode()
     lines += [f"const {name} =", f'    "{data}";', ""]

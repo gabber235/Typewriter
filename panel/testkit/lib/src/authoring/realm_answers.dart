@@ -27,7 +27,7 @@ final class RealmAnswers {
 
     return RealmAnswers._(
       document,
-      completions: {
+      completions: () => {
         for (final (question, answer) in pairs(
           "CompleteFormula",
           skir.CompleteFormulaRequest.serializer,
@@ -96,8 +96,12 @@ final class RealmAnswers {
 
   /// The content the Realm was asked about.
   final AuthoringDocument _asked;
+
+  /// There are thousands, so they are read when someone first types a formula.
   final Map<(skir.ValueLocation, String), List<skir.FormulaCompletion>>
+  Function()
   _completions;
+  late final _completed = _completions();
   final Map<skir.ValueLocation, skir.DisplayFormulaResponse> _displays;
   final Map<(skir.ValueLocation, String), skir.ExplainFormulaResponse>
   _explanations;
@@ -121,7 +125,7 @@ final class RealmAnswers {
   /// One place of each kind a formula was completed at: the type of its
   /// resource and the fields that lead to it.
   late final Map<(skir.TypeDefinitionId?, String), skir.ValueLocation> _places =
-      {for (final (at, _) in _completions.keys) _placeOf(at, _asked): at};
+      {for (final (at, _) in _completed.keys) _placeOf(at, _asked): at};
 
   static skir.TypeDefinitionId? _typeOf(
     skir.ResourceId resource,
@@ -161,10 +165,10 @@ final class RealmAnswers {
     if (word == null) {
       return skir.CompleteFormulaResponse.createCompletions(items: const []);
     }
-    final place = _completions.containsKey((request.at, ""))
+    final place = _completed.containsKey((request.at, ""))
         ? request.at
         : _places[_placeOf(request.at, document)];
-    final offered = place == null ? null : _completions[(place, word.receiver)];
+    final offered = place == null ? null : _completed[(place, word.receiver)];
     final typed = word.typed.toLowerCase();
     return skir.CompleteFormulaResponse.createCompletions(
       items: [

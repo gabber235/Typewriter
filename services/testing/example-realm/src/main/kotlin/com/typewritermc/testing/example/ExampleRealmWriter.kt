@@ -19,32 +19,51 @@ import skirout.editor.v1.resource_operations.ResolveDropCandidatesRequest
 import skirout.editor.v1.resource_operations.ResolveDropCandidatesResult
 import skirout.editor.v1.resource_operations.ResolveResourceOperationsRequest
 import skirout.editor.v1.resource_operations.ResolveResourceOperationsResult
+import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
 /**
- * Writes the example realm into the directory of the first argument, from the packed artifacts the others name:
- * `catalog.bin` and `state.bin` as the panel receives them, `starts.bin`, how each type starts, and `answers.json`, what
- * the Realm answered to a panel at work in the content. The answers are lists by the name of their method, each holding
- * pairs of an answer and the questions it was given to. The same catalog types
- * the contents of `large-state.bin` and `troubled-state.bin`; `troubled-review.bin` is why the last cannot be published.
+ * Writes the example realm into the directory of the first argument, from the packed artifacts the second names, as a
+ * path of the platform. `catalog.bin` and `state.bin` are as the panel receives them, `starts.bin` is how each type
+ * starts, and `answers.json` what the Realm answered to a panel at work in the content: lists by the name of their
+ * method, each holding pairs of an answer and the questions it was given to.
+ *
+ * The same catalog types the contents of `large-state.bin`, `values-state.bin` and `troubled-state.bin`;
+ * `troubled-review.bin` is why the last cannot be published. The files that start with `conformance` are the same of a
+ * Realm that also has the artifacts of the third argument.
  */
 fun main(args: Array<String>) {
-    val directory = Path.of(args.first()).createDirectories()
-    val artifacts = args.drop(1).map(Path::of)
-    val realm = runBlocking { exampleRealm(artifacts) }
-    val large = runBlocking { exampleState(artifacts, largeContent) }
-    directory.resolve("catalog.bin").writeBytes(EditorCatalog.serializer.toBytes(realm.catalog).toByteArray())
-    directory.resolve("state.bin").writeBytes(AuthoringState.serializer.toBytes(realm.state).toByteArray())
-    val troubled = runBlocking { troubledRealm(artifacts) }
-    directory.resolve("troubled-state.bin").writeBytes(AuthoringState.serializer.toBytes(troubled.state).toByteArray())
-    directory.resolve("troubled-review.bin").writeBytes(PublicationView.serializer.toBytes(troubled.review).toByteArray())
-    directory.resolve("large-state.bin").writeBytes(AuthoringState.serializer.toBytes(large).toByteArray())
-    directory.resolve("starts.bin").writeBytes(Serializers.list(PreparationDraft.serializer).toBytes(realm.starts).toByteArray())
-    directory.resolve("answers.json").writeText(realm.answers.toJson())
+    val directory = Path.of(args[0]).createDirectories()
+    val (artifacts, conformance) = args.drop(1).map { paths -> paths.split(File.pathSeparator).map(Path::of) }
+    val shipped = exampleCatalog(artifacts)
+    runBlocking {
+        directory.write("", exampleRealm(shipped))
+        directory.write("conformance-", exampleRealm(exampleCatalog(artifacts + conformance), conformanceContent))
+        directory.write("large-state.bin", savedContent(shipped, largeContent).state)
+        directory.write("values-state.bin", everyValue(shipped).state)
+        val troubled = troubledRealm(shipped)
+        directory.write("troubled-state.bin", troubled.state)
+        directory.resolve("troubled-review.bin").writeBytes(PublicationView.serializer.toBytes(troubled.review).toByteArray())
+    }
 }
+
+private fun Path.write(
+    prefix: String,
+    realm: ExampleRealm,
+) {
+    resolve("${prefix}catalog.bin").writeBytes(EditorCatalog.serializer.toBytes(realm.saved.catalog).toByteArray())
+    write("${prefix}state.bin", realm.saved.state)
+    resolve("${prefix}starts.bin").writeBytes(Serializers.list(PreparationDraft.serializer).toBytes(realm.starts).toByteArray())
+    resolve("${prefix}answers.json").writeText(realm.answers.toJson())
+}
+
+private fun Path.write(
+    name: String,
+    state: AuthoringState,
+) = resolve(name).writeBytes(AuthoringState.serializer.toBytes(state).toByteArray())
 
 private fun PanelAnswers.toJson(): String =
     listOf(

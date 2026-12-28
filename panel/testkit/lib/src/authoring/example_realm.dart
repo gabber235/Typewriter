@@ -6,15 +6,15 @@ import "package:typewriter_testkit/src/authoring/realm_answers.dart";
 import "package:typewriter_testkit/src/authoring/realm_edits.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
 
-/// Saved content on the definitions of [ExampleRealm].
+/// Saved content on definitions the Kotlin side published.
 final class ExampleContent {
-  ExampleContent._(String state, {String? review})
+  ExampleContent._(String state, CheckedEditorCatalog catalog, {String? review})
     : review = review == null
           ? null
           : skir.PublicationView.serializer.fromBytes(base64Decode(review)),
       document = AuthoringDocument.fromState(
         skir.AuthoringState.serializer.fromBytes(base64Decode(state)),
-        catalog: ExampleRealm.catalog,
+        catalog: catalog,
       );
 
   final AuthoringDocument document;
@@ -53,39 +53,87 @@ final class ExampleContent {
 /// content, written by the Kotlin definitions themselves (see
 /// `services/testing/example-realm`). Change the content there; a definition
 /// that changes in Kotlin shows here after `cargo xtask generate panel`.
+///
+/// Everything here is on the [shipped] definitions but [conformance].
 abstract final class ExampleRealm {
-  /// Everything the engine and its extensions publish.
-  static final CheckedEditorCatalog catalog = CheckedEditorCatalog(
-    skir.EditorCatalog.serializer.fromBytes(base64Decode(exampleRealmCatalog)),
+  /// The engine and the extensions a server gets.
+  static final ExampleDefinitions shipped = ExampleDefinitions._(
+    catalog: exampleRealmCatalog,
+    state: exampleRealmState,
+    starts: exampleRealmStarts,
+    answers: exampleRealmAnswers,
+  );
+
+  /// The [shipped] definitions and those of the conformance extension, whose
+  /// types use what no shipped extension uses yet. Its content holds one of each.
+  static final ExampleDefinitions conformance = ExampleDefinitions._(
+    catalog: exampleRealmConformanceCatalog,
+    state: exampleRealmConformanceState,
+    starts: exampleRealmConformanceStarts,
+    answers: exampleRealmConformanceAnswers,
   );
 
   /// A harbour town someone is building: a little of everything.
-  static final ExampleContent content = ExampleContent._(exampleRealmState);
+  static ExampleContent get content => shipped.content;
 
   /// A server a team has built for years: a book of hundreds of pages in
   /// chapters up to eight deep, with pages of 5, 40 and 300 elements, beside two
   /// dozen smaller books. Read when something first asks for it.
-  static final ExampleContent large = ExampleContent._(exampleRealmLargeState);
+  static final ExampleContent large = ExampleContent._(
+    exampleRealmLargeState,
+    catalog,
+  );
+
+  /// One definition of every type of value a creator can hold, as the Realm
+  /// starts it, on a page for each letter.
+  static final ExampleContent values = ExampleContent._(
+    exampleRealmValuesState,
+    catalog,
+  );
 
   /// Work that cannot be published yet: a page whose formulas are half written
   /// or read what is not there, beside one that is fine.
   static final ExampleContent troubled = ExampleContent._(
     exampleRealmTroubledState,
+    catalog,
     review: exampleRealmTroubledReview,
   );
 
-  /// The saved resources of [content].
+  static CheckedEditorCatalog get catalog => shipped.catalog;
   static AuthoringDocument get document => content.document;
-
-  /// The resources of [content] by name, see [ExampleContent.named].
   static List<(String, skir.ResourceId)> get named => content.named;
+  static RealmStarts get starts => shipped.starts;
+  static RealmAnswers get answers => shipped.answers;
+  static List<RealmOperation> get operations => shipped.operations;
+}
+
+/// What a Realm on one set of extensions publishes, holds and answers.
+final class ExampleDefinitions {
+  ExampleDefinitions._({
+    required String catalog,
+    required this._state,
+    required this._starts,
+    required this._answers,
+  }) : catalog = CheckedEditorCatalog(
+         skir.EditorCatalog.serializer.fromBytes(base64Decode(catalog)),
+       );
+
+  final String _state;
+  final String _starts;
+  final String _answers;
+
+  /// Everything the engine and its extensions publish.
+  final CheckedEditorCatalog catalog;
+
+  /// What is saved in the Realm.
+  late final ExampleContent content = ExampleContent._(_state, catalog);
 
   /// How the Realm starts a record of each type without type arguments, and of
   /// the others with the arguments [content] chose.
-  static final RealmStarts starts = {
+  late final RealmStarts starts = {
     for (final draft in skir.Serializers.iterable(
       skir.PreparationDraft.serializer,
-    ).fromBytes(base64Decode(exampleRealmStarts)))
+    ).fromBytes(base64Decode(_starts)))
       if ((draft.target, draft.content) case (
         skir.PreparationTarget_recordWrapper(value: final type),
         skir.PreparedContent_recordWrapper(value: final record),
@@ -93,14 +141,14 @@ abstract final class ExampleRealm {
         type: record.fields.toList(),
   };
 
-  /// What the Realm answered to a panel at work in [document].
-  static final RealmAnswers answers = RealmAnswers.fromJson(
-    utf8.decode(base64Decode(exampleRealmAnswers)),
-    document,
+  /// What the Realm answered to a panel at work in [content].
+  late final RealmAnswers answers = RealmAnswers.fromJson(
+    utf8.decode(base64Decode(_answers)),
+    content.document,
   );
 
   /// The operations of the catalog, each offered where the Realm offers it.
-  static final List<RealmOperation> operations = [
+  late final List<RealmOperation> operations = [
     for (final definition in catalog.snapshot.resourceOperations)
       switch (definition.id.declaration.split(".").last) {
         "Delete" => _operation(
@@ -147,7 +195,7 @@ abstract final class ExampleRealm {
       },
   ];
 
-  static RealmOperation _operation(
+  RealmOperation _operation(
     skir.ResourceOperationDefinition definition,
     void Function(RealmOperationRun run) effect, {
     Set<skir.ResourceId> Function(

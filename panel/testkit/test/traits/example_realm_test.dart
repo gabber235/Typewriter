@@ -11,9 +11,9 @@ void main() {
     expect(document.entries, isNotEmpty);
     for (final entry in document.entries.values) {
       expect(
-        document.catalog.completeUse(entry.content.configuration),
-        isNotNull,
-        reason: "${entry.id.value} has a type the catalog completes",
+        document.catalog.isFullyChosen(entry.content.configuration),
+        isTrue,
+        reason: "${entry.id.value} has a type the catalog knows",
       );
     }
   });

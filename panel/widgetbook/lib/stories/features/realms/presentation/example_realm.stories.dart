@@ -56,22 +56,61 @@ Widget troubledExampleRealmUseCase(BuildContext context) => _ExampleRealm(
   {for (final (name, resource) in ExampleRealm.troubled.named) name: resource},
 ).story(context);
 
+/// Every type of value a creator can hold, each in a definition that starts it
+/// as the Realm does, on a page for each letter.
+@widgetbook.UseCase(
+  name: "Every kind of value",
+  type: ResourceSurface,
+  path: "Library and pages/Realm",
+)
+Widget everyValueUseCase(BuildContext context) =>
+    _ExampleRealm(ExampleRealm.values, {
+      for (final (name, resource) in ExampleRealm.values.named)
+        if (name.startsWith("Static: ")) name.substring(8): resource,
+    }, home: false).story(context);
+
+/// The types of the conformance extension, which use what no extension a server
+/// gets uses yet, such as cues that hold keyframes.
+@widgetbook.UseCase(
+  name: "Conformance extension",
+  type: ResourceSurface,
+  path: "Library and pages/Realm",
+)
+Widget conformanceExampleRealmUseCase(BuildContext context) =>
+    _ExampleRealm(ExampleRealm.conformance.content, {
+      for (final (name, resource) in ExampleRealm.conformance.content.named)
+        name: resource,
+    }, definitions: ExampleRealm.conformance).story(context);
+
 final class _ExampleRealm {
-  const _ExampleRealm(this.content, this.places);
+  const _ExampleRealm(
+    this.content,
+    this.places, {
+    this.definitions,
+    this.home = true,
+  });
 
   final ExampleContent content;
   final Map<String, skir.ResourceId> places;
+  final ExampleDefinitions? definitions;
+
+  /// Whether the home of the Realm can be opened beside the [places].
+  final bool home;
 
   Widget story(BuildContext context) {
     final shown = context.knobs.object.dropdown(
       label: "Opens",
-      options: ["Realm home", ...places.keys],
+      options: [if (home) "Realm home", ...places.keys],
     );
     final opened = places[shown];
     return Story(
       [
         signedIn(ada, organization: acme),
-        exampleRealm(content: content.document, review: content.review),
+        exampleRealm(
+          content: content.document,
+          review: content.review,
+          definitions: definitions,
+        ),
         if (opened != null)
           selected([
             AuthoringResourceIdentifier.inScope(showcaseScope, opened),

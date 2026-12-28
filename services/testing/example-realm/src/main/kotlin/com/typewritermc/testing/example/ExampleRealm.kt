@@ -16,6 +16,7 @@ import com.typewritermc.realm.testing.panelReview
 import com.typewritermc.realm.testing.panelStarts
 import com.typewritermc.realm.testing.panelState
 import com.typewritermc.realm.testing.realmProviderArtifactsOf
+import com.typewritermc.realm.testing.serve
 import com.typewritermc.setup.Setup
 import skirout.editor.v1.authoring.AuthoringState
 import skirout.editor.v1.catalog.EditorCatalog
@@ -25,29 +26,47 @@ import skirout.editor.v1.publication.PublicationStatus
 import skirout.editor.v1.publication.PublicationView
 import java.nio.file.Path
 
-/** What a Realm holding the example content tells the panel. */
-class ExampleRealm(
+/** Saved content and the catalog that types it, as the panel receives them. */
+class SavedContent(
     val catalog: EditorCatalog,
     val state: AuthoringState,
+)
+
+/** What a Realm holding the example content tells the panel. */
+class ExampleRealm(
+    val saved: SavedContent,
     val starts: List<PreparationDraft>,
     val answers: PanelAnswers,
 )
 
 /**
- * Starts a Realm on the packed [artifacts], writes the [content] into it as an author does, and reads what the
+ * What a Realm on the packed [artifacts] publishes. Reading them takes longer than all the rest, so several Realms on the
+ * same ones are best started from one.
+ */
+fun exampleCatalog(artifacts: List<Path>): RealmCatalog = RealmCatalog(realm = realmProviderArtifactsOf(hosted(artifacts)))
+
+/**
+ * Starts a Realm on [catalog], writes the [content] into it as an author does, and reads what the
  * panel receives. Fails when the Realm refuses the content or finds an error in it, so an example never shows content
  * the definitions no longer allow.
  */
 suspend fun exampleRealm(
-    artifacts: List<Path>,
+    catalog: RealmCatalog,
     content: Setup<*> = exampleContent,
-): ExampleRealm = written(artifacts, content) { ExampleRealm(panelCatalog(), soundState(content), panelStarts(), panelAnswers()) }
+): ExampleRealm = written(catalog, content) { ExampleRealm(soundContent(content), panelStarts(), panelAnswers()) }
 
-/** What the panel receives of [content] once a Realm on the packed [artifacts] saved it, refused as in [exampleRealm]. */
-suspend fun exampleState(
-    artifacts: List<Path>,
+/** What the panel receives of [content] once a Realm on [catalog] saved it, refused as in [exampleRealm]. */
+suspend fun savedContent(
+    catalog: RealmCatalog,
     content: Setup<*>,
-): AuthoringState = written(artifacts, content) { soundState(content) }
+): SavedContent = written(catalog, content) { soundContent(content) }
+
+/** What the panel receives of one of every value, see [writeEveryValue]. A value nobody filled in yet may be a problem. */
+suspend fun everyValue(catalog: RealmCatalog): SavedContent =
+    started(catalog) {
+        writeEveryValue()
+        SavedContent(panelCatalog(), panelState())
+    }
 
 /** Saved content that cannot be published, and the review in which the Realm says why. */
 class TroubledRealm(
@@ -60,26 +79,36 @@ class TroubledRealm(
  * the content from being published, so the example never loses its problems unseen.
  */
 suspend fun troubledRealm(
-    artifacts: List<Path>,
+    catalog: RealmCatalog,
     content: Setup<*> = troubledContent,
 ): TroubledRealm =
-    written(artifacts, content) {
+    written(catalog, content) {
         TroubledRealm(panelState(), panelReview()).also {
             check(it.review.status is PublicationStatus.BlockedWrapper) { "Nothing blocks the troubled content: ${it.review.status}" }
         }
     }
 
 private suspend fun <T> written(
-    artifacts: List<Path>,
+    catalog: RealmCatalog,
     content: Setup<*>,
     read: suspend RealmFixture.() -> T,
 ): T =
-    RealmFixture.core(catalog = RealmCatalog(realm = realmProviderArtifactsOf(hosted(artifacts)))).use { realm ->
-        realm.withSetup(content)
-        realm.read()
+    started(catalog) {
+        withSetup(content)
+        read()
     }
 
-private suspend fun RealmFixture.soundState(content: Setup<*>): AuthoringState {
+/** A Realm without game servers: one that waits for their reports refuses every item and effect until they come in. */
+private suspend fun <T> started(
+    catalog: RealmCatalog,
+    work: suspend RealmFixture.() -> T,
+): T =
+    RealmFixture.core(catalog = catalog).use {
+        it.serve()
+        it.work()
+    }
+
+private suspend fun RealmFixture.soundContent(content: Setup<*>): SavedContent {
     val state = panelState()
     val errors = state.findings.flatMap { it.findings }.filter { it.severity == DiagnosticSeverity.ERROR }
     check(errors.isEmpty()) {
@@ -93,7 +122,7 @@ private suspend fun RealmFixture.soundState(content: Setup<*>): AuthoringState {
             "  $place: ${problem.code}: ${problem.message}"
         }
     }
-    return state
+    return SavedContent(panelCatalog(), state)
 }
 
 private fun hosted(artifacts: List<Path>): HostedArtifactPackage {

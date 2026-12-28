@@ -17,10 +17,13 @@ import skirout.editor.v1.catalog.PreparationDraft
 import skirout.editor.v1.catalog.PreparationOperation
 import skirout.editor.v1.catalog.PreparationTarget
 import skirout.editor.v1.catalog.PrepareValueResult
+import skirout.editor.v1.catalog.PreparedContent
 import skirout.editor.v1.catalog.ValuePreparationRequest
+import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RecordForm
 import skirout.editor.v1.type_catalog.RepresentationTemplate
 import skirout.editor.v1.type_catalog.TypeSelection
+import skirout.editor.v1.type_catalog.TypeUse
 
 /** The catalog the panel fetches from this Realm. Only a Realm on a [RealmCatalog] publishes one. */
 fun RealmFixture.panelCatalog(): EditorCatalog = views.read { (it.catalog.code as RealmCatalogLease).editorCatalog }
@@ -53,6 +56,10 @@ suspend fun RealmFixture.panelStarts(): List<PreparationDraft> {
             .distinct()
     return (plain + applied).map { start(PreparationTarget.RecordWrapper(it)) }
 }
+
+/** What the Realm starts a value of [type] with, unfilled where only a creator can choose. */
+suspend fun RealmFixture.startOf(type: TypeUse): DataValue =
+    (start(PreparationTarget.ValueWrapper(type)).content as PreparedContent.ValueWrapper).value
 
 private suspend fun RealmFixture.start(target: PreparationTarget): PreparationDraft {
     val request = ValuePreparationRequest(catalog = generation, target = target, suppliedValue = null)
