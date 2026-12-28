@@ -110,7 +110,6 @@ class EngineDelivery(
                 deadline,
                 ranFor = emptySet(),
                 within = lineage.claimsOf(subject),
-                causedBy = lineage.causedBy,
             ),
         )
 
@@ -128,7 +127,6 @@ class EngineDelivery(
         within: Duration,
     ): EventAvailability {
         val deadline = clock.instant().plus(within.toJavaDuration())
-        val lineage = Lineage(origin = origin, publication = publication)
         return dispatch.check(
             Sending(
                 event,
@@ -136,10 +134,9 @@ class EngineDelivery(
                 to,
                 origin,
                 publication,
-                target.raised(event, lineage, action = true),
+                target.raised(event, Lineage(origin = origin, publication = publication), action = true),
                 deadline,
                 ranFor = emptySet(),
-                causedBy = lineage.causedBy,
             ),
         )
     }
@@ -172,7 +169,6 @@ class EngineDelivery(
                 deadline,
                 ranFor,
                 lineage.claimsOf(subject),
-                lineage.causedBy,
                 arriving,
             ),
         )

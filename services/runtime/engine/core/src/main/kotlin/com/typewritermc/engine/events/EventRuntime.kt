@@ -97,6 +97,7 @@ import com.typewritermc.formula.graph.RunRefused
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.identity.Session
@@ -162,8 +163,8 @@ class ValueParts(
  * Runs handlers for every occurrence on one engine. A source's occurrence is decided inline: each verdict handler runs
  * once per combination of its resolved parameters, the verdicts merge into one outcome, and the source applies it
  * before [Sink.decide] returns. Its follow ups and after handlers run as one chain of its subject on [chains]; an event
- * they emit through [Emitter] is decided and handled in a chain of its own. A start fired into an entry merges with an
- * equal start still parked when the same player caused the events both chains began with.
+ * they emit through [Emitter] is decided and handled in a chain of its own. The entries an event starts through its own
+ * links start once for equal events in one tick when the same player caused each; whatever follows from them always runs.
  *
  * A shared event of a source here also goes to each engine that observes it, once it was allowed and applied, and a rule
  * on a shared event this engine has no source of runs on what the engine with one sends ([EngineObservation]).
@@ -617,11 +618,11 @@ class EventRuntime(
         val raised = raised(event, lineage)
         val context = occurring(event, raised)
         val nobodyElse = subject == null || subject == lineage.here || subject == lineage.everywhere || subject == holding.engine
-        if (nobodyElse || delivery == null) return start(event, context, repeat = 0, lineage, raised)
+        if (nobodyElse || delivery == null) return start(event, context, lineage, raised)
         // Whom it runs for here is whom the other engines need not run it for, wherever they are by then.
         val here =
             holding.select(checkNotNull(subject), lineage.claimsOf(subject)) ?: return disconnected(event, subject, raised)
-        if (here.isNotEmpty()) queue(event, context, repeat = 0, lineage.about(subject, here).copy(everywhere = subject), raised)
+        if (here.isNotEmpty()) queue(event, context, lineage.about(subject, here).copy(everywhere = subject), raised)
         // A session has one holder, so once it is this engine there is no other to tell.
         if (here.isEmpty() || subject !is Session) forward(event, subject, lineage, here.keys, raised)
     }
@@ -654,33 +655,31 @@ class EventRuntime(
     private fun tellNow(event: Event) {
         val lineage = Lineage(here = subjectOf(event))
         val raised = raised(event, lineage)
-        queue(event, occurring(event, raised), repeat = 0, lineage, raised, now = true)
+        queue(event, occurring(event, raised), lineage, raised, now = true)
     }
 
     /**
      * Queues [event] on this engine only, with the chain's [context] beside it, and drops it when this engine does not
-     * hold its subject. In a chain that [somebody caused][Lineage.causedBy], a start fired into an entry merges into an
-     * equal start they caused that is still parked and whose context carries the same, and rolls as that one does, except
-     * that [repeat], the count of earlier equal starts in the same fire, keeps each repeat a run of its own.
-     * [lineage] is what the chain that starts it hands on.
+     * hold its subject. With a [key] it merges into a start still parked that has the same, for the same connections, and
+     * rolls as that one does. [lineage] is what the chain that starts it hands on.
      */
     private fun start(
         event: Event,
         context: Context,
-        repeat: Int,
         lineage: Lineage,
         raised: OccurrenceEvidence,
+        key: Any? = null,
     ) {
         val subject = subjectOf(event)
         // What a leave starts about its subject runs whatever this engine holds, and nobody connects as an engine.
         if (subject == null || subject == lineage.here || subject == holding.engine) {
-            return queue(event, context, repeat, lineage.about(subject, claims = emptyMap()), raised)
+            return queue(event, context, lineage.about(subject, claims = emptyMap()), raised, key)
         }
         val within = lineage.claimsOf(subject)
         val held = holding.select(subject, within) ?: return disconnected(event, subject, raised)
         val claims = within.ifEmpty { held }
         if (claims.isEmpty()) return unheld(event, subject, raised)
-        queue(event, context, repeat, lineage.about(subject, claims), raised)
+        queue(event, context, lineage.about(subject, claims), raised, key)
     }
 
     /**
@@ -713,12 +712,11 @@ class EventRuntime(
     private fun queue(
         event: Event,
         context: Context,
-        repeat: Int,
         lineage: Lineage,
         raised: OccurrenceEvidence,
+        key: Any? = null,
         now: Boolean = false,
     ) {
-        val key = if (event is TriggeredEvent<*>) Start(event, context, repeat).key(lineage) else null
         val subject = subjectOf(event)
         val run: suspend () -> Unit = execute@{
             if (subject != null && !holding.stillHolds(lineage.claims)) return@execute disconnected(event, subject, raised)
@@ -731,7 +729,8 @@ class EventRuntime(
             wrote(decision.outcome)
             after(handling, decision, lineage)
         }
-        if (now) chains.startNow(subject, nameOf(event), run) else chains.start(subject, nameOf(event), key, evidence = raised, run = run)
+        if (now) return chains.startNow(subject, nameOf(event), run)
+        chains.start(subject, nameOf(event), key?.let { it to lineage.claims }, evidence = raised, run = run)
     }
 
     private fun disconnected(
@@ -799,7 +798,6 @@ class EventRuntime(
                 publication = delivery.publication,
                 everywhere = delivery.subject.takeIf { delivery.everywhere },
                 claims = delivery.claims,
-                causedBy = delivery.causedBy,
             )
         val received = received(delivery)
         received.record(EvidenceStep.Received)
@@ -851,7 +849,7 @@ class EventRuntime(
         val report = Report(checkNotNull(delivery) { "Only a delivered event has a sender to report to." })
         val decision = decideOn(event, handling, report)
         wrote(decision.outcome)
-        after(handling, decision, lineage, report)
+        after(handling, decision, lineage, report = report)
         return report.of(decision.outcome, handling.pin?.replaced == true)
     }
 
@@ -920,7 +918,7 @@ class EventRuntime(
                     observation?.raised(received.id.id, decision.outcome.event, subject, claims, origin, graph.quickly)
                 }
                 if (decision.followUps.isEmpty() && afters.none { it.takes(decision.outcome.event) }) return
-                chains.start(subject, nameOf(event), evidence = received) { after(handling, decision, lineage) }
+                chains.start(subject, nameOf(event), evidence = received) { after(handling, decision, lineage, origin?.principal) }
             }
         }
 
@@ -943,7 +941,8 @@ class EventRuntime(
         chains.start(subject, nameOf(event), evidence = received) {
             if (!holding.stillHolds(claims)) return@start dropped.disconnected(event, subject)
             val context = occurring(event, received, EventOrigin(Engine(source)))
-            after(checkNotNull(handling(event, lineage, received, context)), Decision(Outcome.Allowed(event), emptyList()), lineage)
+            val decision = Decision(Outcome.Allowed(event), emptyList())
+            after(checkNotNull(handling(event, lineage, received, context)), decision, lineage, origin?.principal)
         }
     }
 
@@ -1055,13 +1054,15 @@ class EventRuntime(
         }
     }
 
+    /** What runs after [decision], for an event that [causedBy] caused, or that no source here says somebody caused. */
     private suspend fun after(
         handling: Handling,
         decision: Decision<*>,
         lineage: Lineage,
+        causedBy: PrincipalId? = null,
         report: Report? = null,
     ) = withContext(
-        handling.emitter(lineage) +
+        handling.emitter(lineage, causedBy) +
             (handling.pin ?: EmptyCoroutineContext) + (report ?: EmptyCoroutineContext),
     ) {
         followUps(handling, decision, report)
@@ -1090,17 +1091,24 @@ class EventRuntime(
     }
 
     /** Where what runs for this occurrence emits, as the chain of [lineage]. */
-    private fun Handling.emitter(lineage: Lineage) = ChainEmitter(published, lineage.copy(causes = evidence.asCause()), evidence, reader)
+    private fun Handling.emitter(
+        lineage: Lineage,
+        causedBy: PrincipalId? = null,
+    ) = ChainEmitter(published, lineage.copy(causes = evidence.asCause()), evidence, reader, causedBy)
 
     /**
      * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
      * the publication the chain started with. Everything it starts gets the chain's [lineage].
+     *
+     * [causedBy] caused the event these handlers run for, by what they did. It counts for the starts of that event alone, so
+     * it is no part of the [lineage]: what those starts lead to and what a handler emits is caused by the chain.
      */
     internal inner class ChainEmitter(
         val published: EngineContent,
         private val lineage: Lineage,
         private val evidence: OccurrenceEvidence,
         private val reader: EntryValueReader,
+        private val causedBy: PrincipalId?,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
             val plan =
@@ -1219,9 +1227,9 @@ class EventRuntime(
         /**
          * Starts the entry of each of [arrivals] that [published] holds, that applies to its subject and whose condition is met.
          * One for another player this engine does not hold goes to an engine that does, which asks those two itself.
-         * An entry arrived at several times starts that many times, each rolling for itself. In a chain that
-         * [somebody caused][Lineage.causedBy], a start equal to one from another event they caused in the same tick merges
-         * into it and rolls as that one does, on whichever engine it runs.
+         * An entry arrived at several times starts that many times, each rolling for itself. Right behind an event that a
+         * player caused, a start equal to one of another event they caused in the same tick merges into it and rolls as that
+         * one does, on whichever engine it runs.
          */
         suspend fun start(arrivals: List<Arrival>) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
@@ -1247,10 +1255,12 @@ class EventRuntime(
                     val carried = context.forNextStep().with(seed.into(linked.id, repeat))
                     Start(TriggeredEvent(linked.id, linked.entry, subject), carried, repeat)
                 }
-            thoseThatRun(here.starts()).forEach { start(it.event, it.context, it.repeat, started, raised(it.event, started)) }
+            thoseThatRun(
+                here.starts(),
+            ).forEach { start(it.event, it.context, started, raised(it.event, started), it.key(causedBy, started)) }
             elsewhere.starts().forEach { step ->
                 val raised = raised(step.event, started)
-                chains.start(lineage.here, nameOf(step.event), step.key(started), evidence = raised) {
+                chains.start(lineage.here, nameOf(step.event), step.key(causedBy, started), evidence = raised) {
                     val player = checkNotNull(step.event.identity)
                     forward(step.event, player, started, ranFor = emptySet(), raised, Arriving(step.context, published))
                 }
@@ -1333,9 +1343,14 @@ class EventRuntime(
         val context: Context,
         val repeat: Int,
     ) {
-        /** What two starts for [lineage] in one tick have the same when they are one, or null when each of them runs. */
-        fun key(lineage: Lineage): Any? =
-            lineage.causedBy?.let { listOf(it, event, context.carried, repeat, lineage.publication, lineage.claims) }
+        /**
+         * What two starts in one tick have the same when they are one: the same player [caused][causedBy] the events right
+         * before them, and they are equal, where [repeat] counts the earlier ones of one event. Null when each of them runs.
+         */
+        fun key(
+            causedBy: PrincipalId?,
+            lineage: Lineage,
+        ): Any? = causedBy?.let { listOf(it, event, context.carried, repeat, lineage.publication, lineage.claims) }
     }
 
     /** The condition at [path] of [scope], on the way to [entry] and, when it is one of a [link], of that link. */

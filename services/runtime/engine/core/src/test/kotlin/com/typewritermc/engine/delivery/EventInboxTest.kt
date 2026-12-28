@@ -89,7 +89,6 @@ val EventInboxTest by testSuite(testConfig = TestConfig.testScope(isEnabled = fa
                             claims = emptyList(),
                             publication = null,
                             deadline = clock.instant().plusSeconds(20),
-                            causedBy = null,
                         ),
                     waitMilliseconds = 0,
                 )

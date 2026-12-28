@@ -528,7 +528,7 @@ val TriggerableTest by testSuite {
         }
     }
 
-    test("equal starts in one tick are one only when one player did both, not when it happened to them or two players did it") {
+    test("equal starts of an event are one only when one player caused each, and all that follows from one runs") {
         val said = plainSource(Said::class)
         val reached = StepsReached { it.complete() }
         EventHarness(said, Event_startHandler(), reached.handler, held = setOf(alex, steve, protagonist("sam"))).use { events ->
@@ -538,7 +538,9 @@ val TriggerableTest by testSuite {
             events.publish(
                 FormulaPublication(
                     saidEntry("start", next = listOf("gift")).fillingIn(0, type, "sam()"),
-                    stepEntry("gift", inputs = mapOf("protagonist" to type), next = listOf("thanks")),
+                    stepEntry("gift", inputs = mapOf("protagonist" to type), next = listOf("left", "right")),
+                    stepEntry("left", next = listOf("thanks")),
+                    stepEntry("right", next = listOf("thanks")),
                     stepEntry("thanks"),
                 ).content(EngineFormulas(fixtureFormulas.functions + ("sam" to listOf(sam)), fixtureFormulas.typeNames)),
             )
@@ -552,20 +554,21 @@ val TriggerableTest by testSuite {
             for ((happening, times) in happenings) {
                 reached.names.clear()
                 happening.forEach { (player, origin) -> said.fire(Said(player, "hello"), origin) }
-                repeat(4) { events.tick() }
+                repeat(5) { events.tick() }
 
-                reached.names shouldContainExactlyInAnyOrder listOf("gift", "thanks").flatMap { name -> List(times) { name } }
+                val once = listOf("gift", "left", "right", "thanks", "thanks")
+                reached.names shouldContainExactlyInAnyOrder List(times) { once }.flatten()
             }
         }
     }
 
-    test("equal events a rule raises in one tick start the entries behind them once for each player who caused them") {
+    test("equal events a rule raises each start the entries behind them, also when one player caused what it raises them for") {
         val poked = plainSource(Poke::class)
         val reached = StepsReached { it.complete() }
         val sam = protagonist("sam")
         EventHarness(
             poked,
-            after(Poke::class) { _, _ -> emit(Said(sam, "ouch")) },
+            after(Poke::class) { poke, _ -> repeat(poke.strength) { emit(Said(sam, "ouch")) } },
             Event_startHandler(),
             reached.handler,
             held = setOf(alex, steve, sam),
@@ -578,9 +581,9 @@ val TriggerableTest by testSuite {
                 ).content(),
             )
 
-            for ((players, times) in listOf(listOf(alex, alex) to 1, listOf(alex, steve) to 2)) {
+            for ((pokes, times) in listOf(listOf(Poke(alex, strength = 8)) to 8, listOf(Poke(alex), Poke(alex)) to 2)) {
                 reached.names.clear()
-                players.forEach { poked.fire(Poke(it), originOf(it)) }
+                pokes.forEach { poked.fire(it, originOf(it.protagonist)) }
                 repeat(4) { events.tick() }
 
                 reached.names shouldContainExactlyInAnyOrder listOf("gift", "thanks").flatMap { name -> List(times) { name } }

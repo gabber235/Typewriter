@@ -13,7 +13,7 @@ import com.typewritermc.types.TypewriterType
  * own. It is queued like any emitted event, with the chain's context beside it the way an [Origin] travels beside an
  * event: the context belongs to the chain, which a running step keeps adding to, and the event that started the chain
  * is one of its records, so this event holds only catalog values. Two equal starts with equal context in one tick merge
- * into one chain when the same player caused the events their chains began with, see [Origin].
+ * into one chain when the same player caused the two events whose links they are, see [Origin].
  */
 @TypewriterType(id = TRIGGERED_EVENT_TYPE_ID)
 data class TriggeredEvent<out E : Entry>(

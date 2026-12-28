@@ -19,7 +19,6 @@ import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Identity
-import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Session
 import com.typewritermc.loader.api.work.WorkSource
 import com.typewritermc.stored.StoredCodec
@@ -90,8 +89,6 @@ internal data class Sending(
      * nowhere, so a rule that waited never reaches the connection that replaced it.
      */
     val within: Map<Session, String> = emptyMap(),
-    /** Who caused the event the chain began with, see [Lineage.causedBy]. */
-    val causedBy: PrincipalId?,
     /** What a chain brings along when [event] is its next step, null for an event by itself. A step runs on one engine only. */
     val arriving: Arriving? = null,
 ) {
@@ -272,7 +269,6 @@ internal class EventDispatch(
         publication = publication,
         deadline = deadline,
         everywhere = targets.size > 1,
-        causedBy = causedBy,
         brought = arriving?.context,
     )
 
@@ -426,7 +422,6 @@ internal class EventDispatch(
                     claims = to.claims.map { (session, claim) -> ClaimedSession(session = session.toWire(), claim = claim.id) },
                     publication = sending.publication,
                     deadline = sending.deadline,
-                    causedBy = sending.causedBy?.toWire(),
                 )
             return Prepared.Ready(delivery)
         }
