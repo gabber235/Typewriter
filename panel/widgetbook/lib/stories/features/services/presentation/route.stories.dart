@@ -9,12 +9,12 @@ import "package:widgetbook_workspace/stories/features/members/membership_story.d
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The services page of Acme: the graph of its services, hosts, Realms and
-/// engines, the input that binds a new service and the inspector of what is
+/// engines, the guide that connects a server and the inspector of what is
 /// selected.
 ///
-/// The registration token input refuses an invalid token before it is sent; a
-/// valid one (`ABCDE12345`) adds a service to the graph, slowly or with a
-/// failure. Every service, host, Realm and engine to select is listed by what
+/// Without services the page is the guide, and otherwise "Connect a server"
+/// opens it. Its last step takes any ten letters and numbers, such as
+/// `ABCDE12345`, and adds a service, slowly or with a failure. Every service, host, Realm and engine to select is listed by what
 /// it is and the state it is in.
 @widgetbook.UseCase(
   name: "Services page",

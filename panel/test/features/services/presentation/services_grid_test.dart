@@ -5,7 +5,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 const _unbindSubject = "cloud.to.user.ada.organization.acme.services.unbind";
-const _bindSubject = "cloud.to.user.ada.organization.acme.services.bind";
 
 final _paper = service(
   "paper_eu",
@@ -59,39 +58,6 @@ void main() {
 
     expect(route.rawPathParams["organizationId"], "test");
     expect(route.initialChildren!.single.rawPathParams["realmId"], "adventure");
-  });
-
-  testWidgets("the registration control stacks within a narrow pane", (
-    tester,
-  ) async {
-    final panel = await tester.pumpPanel(
-      [signedIn(ada, organization: acme)],
-      at: const PanelLocation.component(
-        SizedBox(width: 360, child: RegistrationTokenInput()),
-      ),
-    );
-
-    expect(
-      tester.getTopLeft(panel.labeled("Connect").first).dy,
-      greaterThan(panel.field("Enter registration token").rect.top),
-    );
-  });
-
-  testWidgets("a malformed token is refused with a message and never "
-      "sent", (tester) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada, organization: acme),
-      servicesBackend(services: [_paper, _discord], topology: _topology),
-    ]);
-
-    await panel.field("Enter registration token").type("not a token");
-    await panel.tapOn(panel.labeled("Connect").first);
-
-    expect(
-      panel.shows("Token must be 10 uppercase alphanumeric characters"),
-      isTrue,
-    );
-    expect(panel.world.nats.requestsTo(_bindSubject), isEmpty);
   });
 
   testWidgets("the graph shows every custom service and topology resource", (

@@ -6,7 +6,7 @@
 /// No widget in this library owns service or topology state.
 library;
 
-export "registration_token_input.dart";
+export "connect_server_guide.dart";
 export "route.dart";
 export "services_graph.dart";
 export "services_packed_layout.dart";

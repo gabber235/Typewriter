@@ -18,25 +18,44 @@ class ServicesGraph extends ConsumerWidget {
   const ServicesGraph({
     required this.services,
     required this.topology,
+    this.guide,
     super.key,
   });
 
   final List<skir.Service> services;
   final skir.OrganizationTopologySnapshot topology;
 
+  /// Stands in the place of the graph.
+  final Widget? guide;
+
+  /// Whether there is nothing to draw: a host shows only once its topology is
+  /// known.
+  static bool isEmpty(
+    List<skir.Service> services,
+    skir.OrganizationTopologySnapshot topology,
+  ) =>
+      topology.hosts.isEmpty &&
+      topology.realms.isEmpty &&
+      topology.engines.isEmpty &&
+      !services.any((service) => service.isCustom);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final projection = _project(context, ref);
-    if (projection.nodes.isEmpty) {
-      return const StateSwitch(
+    if (guide case final guide?) {
+      return StateSwitch(
         content: null,
-        cover: StandIn(
-          title: "No services connected",
-          text: "Start a Typewriter service and enter its registration token above.",
-          behind: ServicesSample(),
+        cover: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(context.spacing.space5),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: guide,
+            ),
+          ),
         ),
       );
     }
+    final projection = _project(context, ref);
     final data = const ServicesPackedLayout().layout(
       cellSize: servicesGraphCellSize,
       nodes: projection.nodes,
