@@ -2,6 +2,7 @@ library;
 
 export "complaint.dart";
 export "differing_values.dart";
+export "duration_field.dart";
 export "duration_format.dart";
 export "editor_text_field.dart";
 export "field_card.dart";

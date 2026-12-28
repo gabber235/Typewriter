@@ -402,20 +402,16 @@ class _LinkTimeChoice extends StatelessWidget {
                 onChanged(picked == _always ? null : picked),
           ),
         ),
-        ValidatedTextField<Duration>(
+        DurationField(
           value: time,
           format: format,
-          display: format.explain,
           controller: written,
           onChanged: onChanged,
           onCleared: () => onChanged(null),
           semanticLabel: "Any other time",
-          look: FieldLook(
-            leading: const Icon(Icons.timer_outlined),
-            help: time == null
-                ? "Until you revoke it"
-                : "Until ${clock.now().add(time).spokenMoment}",
-          ),
+          help: time == null
+              ? "Until you revoke it"
+              : "Until ${clock.now().add(time).spokenMoment}",
         ),
       ],
     );

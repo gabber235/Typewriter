@@ -189,60 +189,49 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
       entry: input.entry,
       trailingBuilder: options?.step == null
           ? null
-          : (context, mutate) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final direction in [-1, 1])
-                  Button.icon(
-                    label: direction < 0
-                        ? "Decrease duration"
-                        : "Increase duration",
-                    icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-                    onPressed: scope.enabled && !scope.readOnly
-                        ? () => mutate((fresh) {
-                            final value = fresh
-                                .read(input.control.binding)
-                                ?.authoredPayload;
-                            final step = _durationMilliseconds(
-                              fresh,
-                              options!.step,
-                            );
-                            if (value is! skir.DataValue_durationWrapper ||
-                                step == null ||
-                                step <= 0) {
-                              return null;
-                            }
-                            final nextMilliseconds =
-                                BigInt.from(value.value.value.milliseconds) +
-                                BigInt.from(direction) * BigInt.from(step);
-                            final limit = BigInt.from(
-                              PortableDurationMilliseconds.maximum,
-                            );
-                            if (nextMilliseconds < -limit ||
-                                nextMilliseconds > limit) {
-                              return null;
-                            }
-                            final next = nextMilliseconds.toInt();
-                            final minimum = _durationMilliseconds(
-                              fresh,
-                              options.minimum,
-                            );
-                            final maximum = _durationMilliseconds(
-                              fresh,
-                              options.maximum,
-                            );
-                            if (minimum != null && next < minimum ||
-                                maximum != null && next > maximum) {
-                              return null;
-                            }
-                            return skir.DataValue.createDuration(
-                              value: skir.Duration(milliseconds: next),
-                            );
-                          })
-                        : null,
-                  ),
-              ],
-            ),
+          : (context, mutate) {
+              VoidCallback? steps(int direction) =>
+                  scope.enabled && !scope.readOnly
+                  ? () => mutate((fresh) {
+                      final value = fresh
+                          .read(input.control.binding)
+                          ?.authoredPayload;
+                      final step = _durationMilliseconds(fresh, options!.step);
+                      if (value is! skir.DataValue_durationWrapper ||
+                          step == null ||
+                          step <= 0) {
+                        return null;
+                      }
+                      final nextMilliseconds =
+                          BigInt.from(value.value.value.milliseconds) +
+                          BigInt.from(direction) * BigInt.from(step);
+                      final limit = BigInt.from(
+                        PortableDurationMilliseconds.maximum,
+                      );
+                      if (nextMilliseconds < -limit ||
+                          nextMilliseconds > limit) {
+                        return null;
+                      }
+                      final next = nextMilliseconds.toInt();
+                      final minimum = _durationMilliseconds(
+                        fresh,
+                        options.minimum,
+                      );
+                      final maximum = _durationMilliseconds(
+                        fresh,
+                        options.maximum,
+                      );
+                      if (minimum != null && next < minimum ||
+                          maximum != null && next > maximum) {
+                        return null;
+                      }
+                      return skir.DataValue.createDuration(
+                        value: skir.Duration(milliseconds: next),
+                      );
+                    })
+                  : null;
+              return DurationSteps(onLess: steps(-1), onMore: steps(1));
+            },
     );
   }
 

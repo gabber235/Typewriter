@@ -174,6 +174,22 @@ class DurationFormat extends FieldFormat<Duration> {
     return value.isNegative ? "minus $words" : words;
   }
 
+  /// [value] a natural step shorter or longer: by days, below a day by hours
+  /// and below an hour by minutes. Null when that is not allowed.
+  Duration? next(Duration value, int by) {
+    // One day less is hours, and not nothing.
+    bool counts(Duration unit) => by < 0 ? value > unit : value >= unit;
+    const day = Duration(days: 1);
+    const hour = Duration(hours: 1);
+    final unit = counts(day)
+        ? day
+        : counts(hour)
+        ? hour
+        : const Duration(minutes: 1);
+    final next = value + unit * by;
+    return next.isNegative || check(next) != null ? null : next;
+  }
+
   @override
   TextEditingValue? step(TextEditingValue text, int by) {
     final parts = _part.allMatches(text.text).toList();

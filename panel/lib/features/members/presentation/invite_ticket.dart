@@ -51,7 +51,7 @@ class InviteTicket extends StatelessWidget {
     final plain = Surface.secondaryForegroundOf(context);
     final colors = asksFirst || roles.isEmpty
         ? [plain]
-        : [for (final role in roles) role.displayColor];
+        : _telling([for (final role in roles) role.displayColor]);
     final change = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : _change;
@@ -105,6 +105,14 @@ class InviteTicket extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Grey among other colors looks like a part that was left out.
+  static List<Color> _telling(List<Color> colors) {
+    final bright = colors
+        .where((color) => HSVColor.fromColor(color).saturation > 0.2)
+        .toList();
+    return bright.isEmpty ? colors : bright;
   }
 
   /// Always as many colors, so that one set can go over into another.
