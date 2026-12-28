@@ -12,6 +12,9 @@
 //! service receives organization and Realm permissions only from authoritative service state.
 //! Decode errors, unknown subjects, missing identities, lookup failures, and scope mismatches
 //! propagate as failures. They never degrade into an empty or broader authorization grant.
+//!
+//! Traces keep what finds a person or service: id, display name, organization and Discord id. Spans
+//! skip all arguments, because claims also carry an email, avatar, groups and a Discord profile.
 
 wit_bindgen::generate!({
     with: {
@@ -82,7 +85,7 @@ fn permission_response(
     Ok(GetEntityPermissionResponse::Granted(Box::new(grant)))
 }
 
-#[tracing::instrument(skip(request))]
+#[tracing::instrument(skip_all)]
 /// Resolve policy for a panel identity after the callout has authenticated its JWT.
 async fn handle_panel_subject(
     request: GetEntityPermissionRequest,
@@ -109,7 +112,7 @@ async fn handle_panel_subject(
     users::handle_panel_user(claims, request.qualifier).await
 }
 
-#[tracing::instrument(skip(request))]
+#[tracing::instrument(skip_all)]
 /// Resolve policy for a service identity after the callout has authenticated its JWT.
 async fn handle_services_subject(
     request: GetEntityPermissionRequest,

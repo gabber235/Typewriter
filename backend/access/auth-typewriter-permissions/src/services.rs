@@ -41,7 +41,7 @@ pub struct ServiceClaims {
     pub groups: Vec<String>,
 }
 
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 /// Derive the NATS policy and tags for one authenticated service identity.
 ///
 /// Registration subjects are scoped to the service identifier. Organization and Realm subjects

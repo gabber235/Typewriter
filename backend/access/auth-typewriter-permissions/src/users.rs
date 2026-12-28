@@ -44,7 +44,7 @@ pub(crate) fn panel_permissions(grants: GrantSet) -> Permissions {
 /// Organization policy is conditional on a current membership edge. The returned tags describe
 /// the identity and any verified organization context; the auth callout attaches them to the
 /// signed NATS user claim.
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 pub async fn handle_panel_user(
     claims: jose::jwt::Claims<AuthentikClaims>,
     qualifier: EntityPermissionQualifier,
@@ -150,7 +150,7 @@ pub async fn handle_panel_user(
 ///
 /// The user record supports later application behavior. Organization authorization remains the
 /// separate membership query below, so a successful upsert alone grants no organization scope.
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 async fn upsert_user(
     user_id: &str,
     name: &str,
@@ -196,7 +196,7 @@ async fn upsert_user(
 ///
 /// This check is the policy gate for organization subjects. A false result is a normal denial;
 /// database failure is an authentication failure because the route cannot safely resolve scope.
-#[tracing::instrument]
+#[tracing::instrument(skip_all)]
 async fn is_member_of_organization(
     user_id: &str,
     org_id: &RecordId,

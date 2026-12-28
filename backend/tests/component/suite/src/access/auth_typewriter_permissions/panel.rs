@@ -7,7 +7,7 @@ use json_matcher::assert_jm;
 use typewriter_component_test::{
     access::{
         PANEL_POLICY, SESSION, assert_consumer_grant, member_grants, permits, request_permissions,
-        sign_in, sign_in_without_email,
+        sign_in, sign_in_with_claims, sign_in_without_email,
     },
     prelude::*,
 };
@@ -65,6 +65,49 @@ async fn people_without_an_email_can_sign_in_and_are_stored_without_one(
             { "name": name, "email": null }
         );
     }
+    Ok(())
+}
+
+#[component_test(AuthTypewriterPermissions)]
+async fn panel_login_records_who_signed_in_but_not_their_profile(
+    context: &mut TestContext<AuthTypewriterPermissions>,
+) -> TestResult {
+    let claims = serde_json::json!({
+        "sub": ada().token(),
+        "name": "Ada Lovelace",
+        "preferred_username": "private-username",
+        "email": "private-email@example.test",
+        "groups": ["private-group"],
+        "avatar": "private-avatar",
+        "avatar_url": "https://example.test/private-avatar.png",
+        "discord": {
+            "id": "discord-id",
+            "username": "private-discord-name",
+            "email": "private-discord@example.test",
+            "roles": ["private-discord-role"]
+        }
+    });
+    let request = sign_in_with_claims(claims, Some(acme().id()));
+    request_permissions(context, PANEL_POLICY, &request).await?;
+
+    context
+        .wait_for_span("handle-message", std::time::Duration::from_secs(2))
+        .await?;
+    let telemetry = context.recorded_telemetry()?;
+    for expected in [
+        &format!("auth.entity.id={}", ada().token()),
+        "auth.entity.name=Ada Lovelace",
+        "auth.entity.discord_id=discord-id",
+        "auth.entity.organization_id=",
+        "auth.permissions.organization_access=",
+    ] {
+        assert!(telemetry.contains(expected), "`{expected}` is not recorded");
+    }
+    let recorded: Vec<&str> = telemetry
+        .lines()
+        .filter(|line| line.contains("private-"))
+        .collect();
+    assert!(recorded.is_empty(), "recorded {recorded:#?}");
     Ok(())
 }
 
