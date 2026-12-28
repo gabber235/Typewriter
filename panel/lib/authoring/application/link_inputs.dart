@@ -4,22 +4,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "link_inputs.freezed.dart";
 
-/// The record an entry stores each of its inputs as. Its id is that of
-/// `EntryInput` in the engine.
-final entryInputDefinition = skir.TypeDefinitionId(
-  typeId: skir.TypeId.createDeclared(value: "c00e8cbbf29a47a6b271d281a2ea8249"),
-  revision: 1,
-);
-
-/// What a link stores for one input. Its id is that of `InputValue` in the
-/// engine, and its type argument is the type of the input.
-final inputValueDefinition = skir.TypeDefinitionId(
-  typeId: skir.TypeId.createDeclared(value: "8c0f3c2577774928835394a385d945b5"),
-  revision: 1,
-);
-
-/// The field of a link that lists what it fills in.
-const linkValuesField = "values";
+extension ChainInputCatalog on CheckedEditorCatalog {
+  /// The field of the link stored as [record] that lists what it fills in, or
+  /// null when that is no link of a chain.
+  String? filledFieldOf(skir.DataValue record) {
+    final type = record.authoredActualType?.definition;
+    return snapshot.chainInputs.links
+        .firstWhereOrNull((link) => link.definition == type)
+        ?.field;
+  }
+}
 
 /// A value every link into an entry fills in.
 @freezed
@@ -59,6 +53,9 @@ abstract class IncomingLink with _$IncomingLink {
 
     /// Where the link is stored whole.
     required skir.ValueLocation record,
+
+    /// Where it lists what it fills in.
+    required skir.ValueLocation values,
     required List<LinkInput> inputs,
   }) = _IncomingLink;
 
@@ -66,10 +63,10 @@ abstract class IncomingLink with _$IncomingLink {
 
   /// Where the link stores its value [item].
   skir.ValueLocation valueAt(skir.ItemId item) => skir.ValueLocation(
-    resource: record.resource,
+    resource: values.resource,
     path: skir.ValuePath(
       segments: [
-        ...record.linkValues.path.segments,
+        ...values.path.segments,
         skir.PathSegment.createItem(id: item),
       ],
     ),
@@ -81,23 +78,57 @@ extension LinkInputs on AuthoringDocument {
   List<IncomingLink> linksInto(skir.ResourceId entry) => [
     for (final link in storedLinksTo(entry))
       if (chainRecordOf(link.location) case final record?)
-        IncomingLink(link: link, record: record, inputs: linkInputsAt(record)),
-  ];
-
-  /// What every link into [entry] fills in, in the order of the entry.
-  List<EntryInput> inputsOf(skir.ResourceId entry) => [
-    for (final field in resource(entry)?.fields ?? const <skir.FieldValue>[])
-      for (final item in field.value.authoredItems ?? const <skir.ListItem>[])
-        if (item.value.authoredActualType?.definition == entryInputDefinition)
-          EntryInput(
-            key: item.id.value,
-            name: item.value.authoredField("name")?.authoredString ?? "",
-            type: switch (item.value.authoredField("type")?.authoredPayload) {
-              skir.DataValue_typeUseWrapper(:final value) => value,
-              _ => null,
-            },
+        if (filledListOf(record) case final values?)
+          IncomingLink(
+            link: link,
+            record: record,
+            values: values,
+            inputs: linkInputsAt(record),
           ),
   ];
+
+  /// Where the link stored at [link] lists what it fills in, or null when there
+  /// is no link of a chain.
+  skir.ValueLocation? filledListOf(skir.ValueLocation link) => switch (read(
+    link,
+  )) {
+    PortablePathValue(:final value) => switch (catalog.filledFieldOf(value)) {
+      final field? => skir.ValueLocation(
+        resource: link.resource,
+        path: link.path.field(field),
+      ),
+      null => null,
+    },
+    PortablePathUnavailable() => null,
+  };
+
+  /// What every link into [entry] fills in: first what the entry has because of
+  /// what runs it, then what its creator asks for, in the order of the entry.
+  List<EntryInput> inputsOf(skir.ResourceId entry) {
+    final record = resource(entry);
+    if (record == null) return const [];
+    final declared = catalog.snapshot.chainInputs;
+    bool has(skir.TypeDefinitionId type) =>
+        catalog.isNominalSubtype(record.configuration.definition, type);
+    return [
+      for (final input in declared.fixed)
+        if (has(input.definition))
+          EntryInput(key: input.name, name: input.name, type: input.type),
+      for (final list in declared.lists)
+        if (has(list.definition))
+          for (final item
+              in record.authoredField(list.field)?.authoredItems ??
+                  const <skir.ListItem>[])
+            EntryInput(
+              key: item.id.value,
+              name: item.value.authoredField("name")?.authoredString ?? "",
+              type: switch (item.value.authoredField("type")?.authoredPayload) {
+                skir.DataValue_typeUseWrapper(:final value) => value,
+                _ => null,
+              },
+            ),
+    ];
+  }
 
   /// What the link stored at [link] fills in and leaves open, in the order of
   /// what it leads to. Values for inputs that are gone come last.
@@ -106,10 +137,12 @@ extension LinkInputs on AuthoringDocument {
       PortablePathValue(:final value) => value,
       PortablePathUnavailable() => null,
     };
-    final target = record?.authoredField("to")?.authoredLink?.target.resource;
+    final list = record == null ? null : catalog.filledFieldOf(record);
+    if (record == null || list == null) return const [];
+    final target = record.authoredField("to")?.authoredLink?.target.resource;
     final inputs = target == null ? const <EntryInput>[] : inputsOf(target);
     final filled = [
-      ...?record?.authoredField(linkValuesField)?.authoredItems,
+      ...?record.authoredField(list)?.authoredItems,
     ].groupListsBy((item) => item.value.authoredField("input")?.authoredString);
     return [
       for (final input in inputs)
@@ -126,23 +159,22 @@ extension LinkInputs on AuthoringDocument {
 }
 
 extension LinkInputEdits on RealmEditingBinding {
-  /// Gives the link stored at [link] a value for [input], which starts as the
-  /// Realm prepares a value of that type.
+  /// Gives the link that lists what it fills in at [values] a value for [input],
+  /// which starts as the Realm prepares a value of that type.
   Future<EditStageResult> fillIn(
-    skir.ValueLocation link,
+    skir.ValueLocation values,
     EntryInput input, {
     required Future<skir.PreparedValue> Function(
       skir.ValuePreparationRequest request,
     )
     prepareValue,
   }) {
-    final values = link.linkValues;
     final request = skir.ValuePreparationRequest(
       catalog: document.generation,
       target: skir.PreparationTarget.wrapRecord(
         selectionOfUse(
           skir.NamedTypeUse(
-            definition: inputValueDefinition,
+            definition: document.catalog.snapshot.chainInputs.value,
             arguments: [?input.type],
           ),
         ),
@@ -198,7 +230,7 @@ extension LinkInputEdits on RealmEditingBinding {
       edit.observeExpressionReads([from]);
       final value = await _copyOf(from, edit, display);
       for (final link in open) {
-        final values = link.record.linkValues;
+        final values = link.values;
         final last = switch (edit.expect(values)) {
           PortablePathValue(:final value) =>
             value.authoredItems?.lastOrNull?.id,
@@ -264,14 +296,10 @@ extension LinkInputEdits on RealmEditingBinding {
     };
   }
 
-  /// Takes the value [item] holds from the link stored at [link].
-  EditStageResult clearInput(skir.ValueLocation link, skir.ItemId item) => edit(
-    label: "Clear link value",
-    apply: (edit) => edit.remove(link.linkValues, item),
-  );
-}
-
-extension on skir.ValueLocation {
-  skir.ValueLocation get linkValues =>
-      skir.ValueLocation(resource: resource, path: path.field(linkValuesField));
+  /// Takes the value [item] holds from what a link fills in at [values].
+  EditStageResult clearInput(skir.ValueLocation values, skir.ItemId item) =>
+      edit(
+        label: "Clear link value",
+        apply: (edit) => edit.remove(values, item),
+      );
 }

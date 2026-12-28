@@ -1,5 +1,6 @@
 package com.typewritermc.realm.edit
 
+import com.typewritermc.authoring.edit.AuthoringFacts
 import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.authoring.edit.toDataValue
 import com.typewritermc.authoring.of
@@ -22,7 +23,6 @@ import com.typewritermc.formula.check.statedOver
 import com.typewritermc.formula.check.uncertainValues
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.formula.values.FormulaSite
-import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.checked
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.authoring.AuthoringView
@@ -35,13 +35,14 @@ import com.typewritermc.realm.formula.InputsOf
 import com.typewritermc.realm.formula.OutputNamesOf
 import com.typewritermc.realm.formula.asStored
 import com.typewritermc.realm.formula.boundAs
-import com.typewritermc.realm.formula.displayed
 import com.typewritermc.realm.formula.inputListsOf
 import com.typewritermc.realm.formula.isVariable
 import com.typewritermc.realm.formula.joinedInputs
 import com.typewritermc.realm.formula.keptNames
+import com.typewritermc.realm.formula.keptOf
 import com.typewritermc.realm.formula.linkRecord
 import com.typewritermc.realm.formula.nameOf
+import com.typewritermc.realm.formula.siteHere
 import com.typewritermc.types.named
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.record
@@ -49,6 +50,7 @@ import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.authoring.PreparedEdit
+import skirout.editor.v1.authoring_facts.EditExpectation
 import skirout.editor.v1.authoring_facts.LinkProjection
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
@@ -71,15 +73,21 @@ internal data class InputFix(
 )
 
 /**
- * A fix for each value the formula at [at] reads that only some ways bring, or null when there is no formula there. A value
- * has none when an entry where ways come together cannot ask for inputs, or when no way brings it at all.
+ * A fix for each value the formula at [at] reads that only some ways bring once its text is [source], where the saved state
+ * holds [saved]. Null when there is no formula there. A value has none when an entry where ways come together cannot ask for
+ * inputs, or when no way brings it at all.
  */
-internal fun AuthoringView.inputFixes(at: ValueLocation): List<InputFix>? {
+internal fun AuthoringView.inputFixes(
+    at: ValueLocation,
+    source: String,
+    saved: StoredFormula?,
+): List<InputFix>? {
     val plans =
         read { reads ->
             with(reads) {
-                val site = reads.read(FormulasOf(at.resource)).firstOrNull { it.at == at } ?: return@read null
-                if (site.computedAtFunction) emptyList() else site.inputPlans()
+                val site = at.siteHere() ?: return@read null
+                if (site.computedAtFunction) return@read emptyList()
+                site.inputPlans(site.boundAs(source, saved?.let { site.keptOf(it, source) }))
             }
         }
     return plans?.mapNotNull { fix(it) }
@@ -88,7 +96,7 @@ internal fun AuthoringView.inputFixes(at: ValueLocation): List<InputFix>? {
 /** The inputs that give a formula one value for certain, before it is known what the links fill in for them. */
 private class InputPlan(
     val site: FormulaSite,
-    /** The formula as its creator sees it, with the names its elements have now. */
+    /** The formula as its creator sees it, with what each of its names means. */
     val shown: StoredFormula,
     val uncertain: UncertainValue,
     val joined: JoinedInputs,
@@ -142,10 +150,8 @@ private fun UncertainValue.texts(): List<String> {
 private val ResourceIdentity<*>.draft: ResourceId get() = resource.toSkir()
 
 context(reads: RealmReads)
-private fun FormulaSite.inputPlans(): List<InputPlan> {
-    val shown = formula.displayed(at).let { StoredFormula(it.text, it.references) }
-    return checked(at, shown).uncertainValues(shown.source).mapNotNull { inputPlan(it, shown) }
-}
+private fun FormulaSite.inputPlans(shown: StoredFormula): List<InputPlan> =
+    checked(at, shown).uncertainValues(shown.source).mapNotNull { inputPlan(it, shown) }
 
 context(reads: RealmReads)
 private fun FormulaSite.inputPlan(
@@ -200,7 +206,7 @@ private fun AuthoringView.fix(plan: InputPlan): InputFix? {
                 }
             }
         } ?: return null
-    val edit = proposing(asks + writes) { edit, _ -> edit } ?: return null
+    val edit = proposing(asks + writes) { edit, _ -> edit.expecting(plan.added.values, facts) } ?: return null
     val name = plan.inputs.getValue((plan.joined.origin as ValueOrigin.Input).entry.draft).name
     return InputFix(name, plan.added.keys.toList(), waiting, text, edit)
 }
@@ -223,6 +229,21 @@ private fun <T : Any> AuthoringView.proposing(
         }
     }
 }
+
+/** This edit for as long as each of [lists] is as it was read, since another input there can be the one it adds. */
+private fun PreparedEdit.expecting(
+    lists: Collection<ValueLocation>,
+    facts: AuthoringFacts,
+): PreparedEdit =
+    copy(
+        expectations =
+            (
+                expectations +
+                    lists.map {
+                        EditExpectation.createValue(at = it, expected = facts.value(it))
+                    }
+            ).distinct(),
+    )
 
 private fun asking(
     list: ValueLocation,
@@ -273,7 +294,7 @@ private fun occurrencesOf(link: ChainLink): List<LinkProjection> =
 /** The formula of this plan reading the input instead, as an editor states it, or null when no text of it would. */
 context(reads: RealmReads)
 private fun InputPlan.reading(): StoredFormula? {
-    val now = reads.read(FormulasOf(site.at.resource)).firstOrNull { it.at == site.at } ?: return null
+    val now = site.at.siteHere() ?: return null
     val before = now.checked(now.at, shown).problems.size
     val wanted = checkNotNull(valueOf(joined.origin))
     return textsOf(joined.origin).map { shown.reading(uncertain.places, it) }.firstOrNull { stated ->

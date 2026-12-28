@@ -11,7 +11,7 @@ import skirout.editor.v1.type_catalog.ScalarKind
 
 internal val CHANGE_UNIT = ScalarKind.UNIT.use
 
-/** Writes [value] to the row of the variable [target] reads. */
+/** Writes [value] to the row of the variable [target] reads. It reads the keys of that row as the locals [rowKey] names. */
 internal data class Assign(
     val target: ResourceRead,
     val value: CheckedExpression,
@@ -21,6 +21,13 @@ internal data class Assign(
     override val type = CHANGE_UNIT
     override val parts: List<CheckedExpression> get() = target.parts + value
 }
+
+/** What the value of an assignment finds the [key] of its row by. No local has such a name, since it holds a colon. */
+internal fun rowKey(key: String): String = "row:$key"
+
+/** This read once its row is known, so that a key which is drawn or has an effect is worked out only for the write. */
+private fun ResourceRead.sameRow(): ResourceRead =
+    copy(keys = keys.mapValues { (key, value) -> LocalRead(rowKey(key), value.type, value.span) })
 
 internal data class Guard(
     val condition: CheckedExpression,
@@ -70,7 +77,11 @@ internal fun Checker.assignment(
         target.keys.values.forEach(::readsNull)
         return Invalid(ERROR, node.span)
     }
-    val value = infer(node.value, target.type, scope)
+    val value =
+        when (val operation = node.operation) {
+            null -> infer(node.value, target.type, scope)
+            else -> operate(operation, target.sameRow(), node.value, target.type, node.span, scope)
+        }
     expect(value, target.type)
     return Assign(target, value, node.onlyIfAbsent, node.span)
 }

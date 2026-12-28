@@ -114,12 +114,13 @@ final class FormulaExplanations extends ChangeNotifier {
     return FormulaExplanationText._at(place.at, answer.source, answer.means);
   }
 
-  /// Whether something is wrong that a [FormulaFix] may take away.
-  bool get fixable => switch (_answer) {
-    (:final source, :final means) =>
-      source == text.text &&
-          means.problems.any((it) => fixableFormulaProblems.contains(it.code)),
-    null => false,
+  /// Tells the explanation of the text as it is now from every other, when
+  /// something in it is wrong that a [FormulaFix] may take away. Null otherwise.
+  int? get fixable => switch (_answer) {
+    (:final source, :final means)
+        when source == text.text && means.problems.any((it) => it.needsInput) =>
+      _turn,
+    _ => null,
   };
 
   /// Asks again after the formula came to mean something else, which its text

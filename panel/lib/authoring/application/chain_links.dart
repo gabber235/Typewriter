@@ -4,15 +4,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "chain_links.freezed.dart";
 
-/// The record a chain stores each of its links as. Its id is that of `Link` in
-/// the engine.
-final chainLinkDefinition = skir.TypeDefinitionId(
-  typeId: skir.TypeId.createDeclared(
-    value: "01a2c5d8-3f10-7b64-8e21-9d4b7c60aa11",
-  ),
-  revision: 1,
-);
-
 /// A link as a person sees it: where it is stored, and which it is of the links
 /// its resource stores to the same target.
 @freezed
@@ -39,19 +30,29 @@ abstract class StoredLink with _$StoredLink {
 }
 
 extension StoredLinks on AuthoringDocument {
-  /// The link stored at [location], or null when none is any more.
+  /// The link stored at [location], or null when none is any more. What content
+  /// names there is no link.
   StoredLink? storedLink(skir.ValueLocation location) =>
-      _storedLink(location, _targetsOf(links));
+      _storedLink(location, _targetsOf(_drawn));
 
   /// Every link that leads to [target], by the name of where it starts.
   List<StoredLink> storedLinksTo(skir.ResourceId target) {
     final stored = _targetsOf(
-      links.where((link) => link.first == target || link.second == target),
+      _drawn.where((link) => link.first == target || link.second == target),
     );
     return [
       for (final entry in stored.entries)
         if (entry.value == target) _storedLink(entry.key, stored)!,
     ].sortedBy((link) => nameOf(link.source));
+  }
+
+  /// The links people make between resources.
+  Iterable<skir.LinkProjection> get _drawn {
+    final relations = {
+      for (final relation in catalog.snapshot.relations)
+        if (relation.linksResources) relation.id,
+    };
+    return links.where((link) => relations.contains(link.contract));
   }
 
   /// What each of [links] leads to, by where it is stored.
@@ -99,7 +100,7 @@ extension StoredLinks on AuthoringDocument {
     );
     return switch (read(holder)) {
       PortablePathValue(:final value)
-          when value.authoredActualType?.definition == chainLinkDefinition =>
+          when catalog.filledFieldOf(value) != null =>
         holder,
       _ => null,
     };

@@ -85,6 +85,42 @@ val KeyedReadsTest by testSuite {
         with(passing(input)) { checkFormula(written, emptyList(), emptyList(), int) } shouldAnswer problem("formula_output_unavailable")
     }
 
+    test("a live value and a function alone are of whom a variable alone is, which the formula keeps") {
+        val coins = WorldResource("coins", int, keys = mapOf("protagonist" to player))
+        val chat = ResourceId("chat")
+        val gate = ResourceId("gate")
+        val given = FormulaOutput(OutputName(chat, "protagonist"), player, always = true)
+        val filledIn = FormulaOutput(OutputName(gate, "item-1"), player, always = true, called = "protagonist", isInput = true)
+
+        fun passing(vararg outputs: FormulaOutput): FormulaEnvironment =
+            object : FormulaEnvironment by CheckerWorld(checkerResources + coins) {
+                override fun outputs(): List<FormulaOutput> = outputs.toList()
+            }
+
+        for ((source, name) in listOf("coins" to "coins", "pulse" to "pulse", "needsPlayer()" to "needsPlayer", "spot" to "spot")) {
+            val written = bind(source, int, passing(given))
+            written.references.last() shouldBe StoredReference(TextSpan(0, name.length), chat, "protagonist", key = "protagonist")
+            val covered = given.copy(isCovered = true)
+            val later = with(passing(covered, filledIn)) { checkFormula(written, emptyList(), emptyList(), int) }
+            later.problems shouldBe emptyList()
+            later.reads.outputs shouldBe setOf(covered)
+            check(source, int, passing(covered, filledIn)).reads.outputs shouldBe setOf(filledIn)
+            check(source, int, passing(given.copy(always = false))) shouldAnswer problem("formula_output_sometimes")
+
+            val alone = check(source, int, passing()).problems.single()
+            alone.code shouldBe "formula_context_unfillable"
+            if (name != "spot") {
+                alone.message shouldBe
+                    "`$name` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.$name`"
+            }
+            // Another player nearby is not whom it is of, unless that one is called so.
+            check(source, function("other" to player, result = int), passing(given)).reads.outputs shouldBe setOf(given)
+            val called = check(source, function("protagonist" to player, result = int), passing(given))
+            called shouldAnswer type(int)
+            called.reads.outputs shouldBe emptySet()
+        }
+    }
+
     test("a formula of an entry about an event reads the fields of that event by their own name, as a key too") {
         val kills = WorldResource("kills", int, keys = mapOf("name" to string))
         val named = CheckerWorld(checkerResources + kills)

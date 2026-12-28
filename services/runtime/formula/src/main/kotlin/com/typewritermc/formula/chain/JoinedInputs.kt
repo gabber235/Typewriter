@@ -27,101 +27,53 @@ data class JoinedInputs(
 )
 
 /**
- * The ways chains take along [links] from [starts], as they bring one value of [producer]. [gives] says which links of the
- * producer give it on. With [isInput] it is an input of the producer, which is there from its arrival on.
+ * How [reader] gets [output] for certain, where these are the ways as they bring it. An entry that is [asking] for it already
+ * is used as it is.
  */
-internal class WaysOf(
-    private val producer: ResourceIdentity<*>,
-    private val isInput: Boolean,
-    private val starts: Set<ResourceIdentity<*>>,
-    links: Collection<ChainLink>,
-    private val gives: (ChainLink) -> Boolean,
-) {
-    private val into = links.toSet().groupBy { it.target }
+internal fun ChainWays.joinedFor(
+    output: ProducedOutput,
+    reader: ResourceIdentity<*>,
+    asking: (ResourceIdentity<*>) -> Boolean,
+): JoinedInputs {
+    val into = gives.keys.groupBy { it.target }
+    val arrivals = joinedArrivals(output, into)
 
-    /** How [reader] gets the value for certain. An entry that is [asking] for it already is used as it is. */
-    fun joinedFor(
-        reader: ResourceIdentity<*>,
-        asking: (ResourceIdentity<*>) -> Boolean = { false },
-    ): JoinedInputs {
-        val origins = joinedOrigins()
-        val origin = origins[reader]?.single() ?: ValueOrigin.Nowhere
-        val asked = linkedMapOf<ResourceIdentity<*>, Map<ChainLink, ValueOrigin>>()
-        val pending = ArrayDeque(listOf(origin))
-        while (pending.isNotEmpty()) {
-            val entry = (pending.removeFirst() as? ValueOrigin.Input)?.entry ?: continue
-            if (entry in asked) continue
-            val open = if (asking(entry)) emptyList() else into.getValue(entry)
-            val filled = open.associateWith { along(it, origins) }.filterValues { it.isNotEmpty() }.mapValues { it.value.single() }
-            asked[entry] = filled
-            pending += filled.values
-        }
-        return JoinedInputs(origin, asked)
+    fun originAlong(link: ChainLink) = arrivals[link.source]?.let { along(link, it).originsOf(output).singleOrNull() }
+
+    val origin = arrivals[reader]?.originsOf(output)?.singleOrNull() ?: ValueOrigin.Nowhere
+    val asked = linkedMapOf<ResourceIdentity<*>, Map<ChainLink, ValueOrigin>>()
+    val pending = ArrayDeque(listOf(origin))
+    while (pending.isNotEmpty()) {
+        val entry = (pending.removeFirst() as? ValueOrigin.Input)?.entry ?: continue
+        if (entry in asked) continue
+        val open = if (asking(entry)) emptyList() else into.getValue(entry)
+        val filled = open.mapNotNull { link -> originAlong(link)?.let { link to it } }.toMap()
+        asked[entry] = filled
+        pending += filled.values
     }
+    return JoinedInputs(origin, asked)
+}
 
-    /**
-     * The one origin the value has at each entry once every entry where ways with different ones come together has an input.
-     *
-     * An input only where the value is read is not enough: the links there could then have it only sometimes themselves.
-     */
-    private fun joinedOrigins(): Map<ResourceIdentity<*>, Set<ValueOrigin>> {
-        val joins = mutableSetOf<ResourceIdentity<*>>()
-        while (true) {
-            val origins = origins(joins)
-            val more = into.keys.filter { it !in joins && !isFixed(it) && waysInto(it, origins).size > 1 }
-            if (more.isEmpty()) return origins
-            joins += more
-        }
-    }
-
-    private fun isFixed(entry: ResourceIdentity<*>) = isInput && entry == producer
-
-    /** Every origin the value can have on arrival at each entry a chain gets to, where each of [joins] has its own input. */
-    private fun origins(joins: Set<ResourceIdentity<*>>): Map<ResourceIdentity<*>, Set<ValueOrigin>> {
-        val found = HashMap<ResourceIdentity<*>, Set<ValueOrigin>>()
-        val out = into.values.flatten().groupBy { it.source }
-
-        fun arriving(
-            entry: ResourceIdentity<*>,
-            ways: Set<ValueOrigin>,
-        ) = when {
-            isFixed(entry) -> setOf(ValueOrigin.Producer)
-            entry in joins -> setOf(ValueOrigin.Input(entry))
-            else -> ways
-        }
-        starts.forEach { found[it] = arriving(it, setOf(ValueOrigin.Nowhere)) }
-        val pending = LinkedHashSet(starts)
-        while (pending.isNotEmpty()) {
-            val source = pending.first()
-            pending -= source
-            out[source].orEmpty().forEach { link ->
-                val before = found[link.target]
-                val after = before.orEmpty() + arriving(link.target, along(link, found))
-                if (after != before) {
-                    found[link.target] = after
-                    pending += link.target
-                }
+/**
+ * What arrives at each entry once every entry where ways with different origins of [output] come together has an input for it.
+ *
+ * An input only where the value is read is not enough: the links there could then have it only sometimes themselves.
+ */
+private fun ChainWays.joinedArrivals(
+    output: ProducedOutput,
+    into: Map<ResourceIdentity<*>, List<ChainLink>>,
+): Map<ResourceIdentity<*>, AvailableOutputs> {
+    val joins = mutableSetOf<ResourceIdentity<*>>()
+    // The links into the producer fill in an input of its own already.
+    val open = if (output.output.input == null) into else into - output.producer
+    while (true) {
+        val arrivals = arrivals { entry, arriving -> if (entry in joins) arriving.having(output, ValueOrigin.Input(entry)) else arriving }
+        val more =
+            open.filterKeys { it !in joins }.filterValues { links ->
+                val ways = links.mapNotNull { link -> arrivals[link.source]?.let { along(link, it).originsOf(output) } }
+                (ways + listOfNotNull(beginnings[links.first().target]?.originsOf(output))).filter { it.isNotEmpty() }.toSet().size > 1
             }
-        }
-        return found
-    }
-
-    /** The different sets of origins the ways into [entry] have. A chain that begins there has nothing before it. */
-    private fun waysInto(
-        entry: ResourceIdentity<*>,
-        origins: Map<ResourceIdentity<*>, Set<ValueOrigin>>,
-    ): Set<Set<ValueOrigin>> {
-        val ways = into.getValue(entry).mapTo(hashSetOf()) { along(it, origins) }
-        if (entry in starts) ways += setOf<ValueOrigin>(ValueOrigin.Nowhere)
-        return ways - setOf(emptySet())
-    }
-
-    private fun along(
-        link: ChainLink,
-        origins: Map<ResourceIdentity<*>, Set<ValueOrigin>>,
-    ): Set<ValueOrigin> {
-        val arrived = origins[link.source].orEmpty()
-        if (arrived.isEmpty() || isInput || link.source != producer) return arrived
-        return setOf(if (gives(link)) ValueOrigin.Producer else ValueOrigin.Nowhere)
+        if (more.isEmpty()) return arrivals
+        joins += more.keys
     }
 }

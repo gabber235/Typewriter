@@ -56,16 +56,26 @@ internal fun Checker.binary(
         }
 
         else -> {
-            val name = operatorNames.getValue(operator)
-            callNamed(
-                name,
-                synthOnce(binary.left, scope),
-                CallSite(listOf(written(binary.right)), expected, binary.span, scope),
-                operator = operator.symbol,
-            )
+            operate(operator, synthOnce(binary.left, scope), binary.right, expected, binary.span, scope)
         }
     }
 }
+
+/** What the arithmetic [operator] makes of [left] and [right]. */
+internal fun Checker.operate(
+    operator: BinaryOperator,
+    left: CheckedExpression,
+    right: Expression,
+    expected: TypeUse?,
+    span: TextSpan,
+    scope: Scope,
+): CheckedExpression =
+    callNamed(
+        operatorNames.getValue(operator),
+        left,
+        CallSite(listOf(written(right)), expected, span, scope),
+        operator = operator.symbol,
+    )
 
 internal fun Checker.condition(
     expression: Expression,

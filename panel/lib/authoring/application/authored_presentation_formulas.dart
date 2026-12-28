@@ -29,16 +29,11 @@ extension _AuthoredPresentationFormulas on AuthoredPresentationHost {
   FormulaFixer? _formulaFixer(skir.ValueLocation at) =>
       switch ((edit, prepareInputFixes)) {
         (final binding?, final prepare?) => (source) async {
-          final written = _storedAt(
-            binding.document,
-            at,
-          )?.authoredField("source")?.authoredString;
-          // The Realm reads the draft, which does not have this text yet.
-          if (written != source) return const [];
           final fixes = await prepareRealmInputFixes(
             editing: binding.workspace,
             prepare: prepare,
             at: at,
+            source: source,
           );
           return [
             for (final fix in fixes)

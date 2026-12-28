@@ -433,7 +433,7 @@ class RelationValueSynchronizer(
         deleted: ResourceId,
         projection: LinkProjection,
         problems: MutableList<ValueProblem>,
-    ) = projection.storedBesides(deleted).forEach { clearLocation(resources, it, problems) }
+    ) = projection.storedBesides(deleted, resources).forEach { clearLocation(resources, it, problems) }
 
     /** As [clearCounterpart], and takes the innermost collection item that holds the link out, with all else it stores. */
     fun removeCounterpart(
@@ -441,17 +441,20 @@ class RelationValueSynchronizer(
         deleted: ResourceId,
         projection: LinkProjection,
         problems: MutableList<ValueProblem>,
-    ) = projection.storedBesides(deleted).forEach { link ->
+    ) = projection.storedBesides(deleted, resources).forEach { link ->
         val holder = link.path.segments.indexOfLast { it is PathSegment.ItemWrapper }
         val at = if (holder < 0) link else link.copy(path = ValuePath(segments = link.path.segments.take(holder + 1)))
-        // Another link of the same item took it out already.
-        if (holder < 0 || resources[at.resource]?.valueAt(at.path) != null) clearLocation(resources, at, problems)
+        clearLocation(resources, at, problems)
     }
 
-    private fun LinkProjection.storedBesides(deleted: ResourceId): List<ValueLocation> =
-        listOf(first to firstLocation, second to secondLocation).mapNotNull { (resource, path) ->
-            if (resource == deleted || path == null) null else ValueLocation.of(resource, path)
-        }
+    /** Where this link is still stored besides [deleted]. Taking out the item of another link can have taken it along. */
+    private fun LinkProjection.storedBesides(
+        deleted: ResourceId,
+        resources: Map<ResourceId, AuthoringRecord>,
+    ): List<ValueLocation> =
+        listOf(first to firstLocation, second to secondLocation)
+            .mapNotNull { (resource, path) -> path?.let { ValueLocation.of(resource, it) } }
+            .filter { it.resource != deleted && resources[it.resource]?.valueAt(it.path) != null }
 
     private fun clearLocation(
         resources: MutableMap<ResourceId, AuthoringRecord>,

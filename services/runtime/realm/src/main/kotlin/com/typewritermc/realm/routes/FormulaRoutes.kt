@@ -15,7 +15,6 @@ import com.typewritermc.realm.formula.formulaAt
 import com.typewritermc.realm.formula.shown
 import com.typewritermc.realm.operation.OperationCatalogChanged
 import com.typewritermc.realm.operation.StaleOperationObservation
-import com.typewritermc.realm.operation.observe
 import com.typewritermc.realm.operation.observeOver
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.types.requireValid
@@ -79,13 +78,14 @@ internal class FormulaRoutes(
                     view.read { reads -> with(reads) { request.at.shown(before) } }
                 }
             requireNotNull(shown) { "There is no formula at this place." }
+            // Of an entry that is only shown and the name after it, the last is what the source has there.
             DisplayFormulaResponse.createDisplay(
                 text = shown.text,
                 names =
                     shown.stored
-                        .zip(shown.references) { stored, reference ->
-                            FormulaDisplayName(stored = stored.toSkir(), shown = reference.at.toSkir())
-                        }.distinct(),
+                        .zip(shown.references.map { it.at })
+                        .toMap()
+                        .map { (stored, at) -> FormulaDisplayName(stored = stored.toSkir(), shown = at.toSkir()) },
             )
         } catch (stale: StaleOperationObservation) {
             DisplayFormulaResponse.createStaleObservationError(actual = AuthoringObservationId(value = stale.actual))
@@ -106,7 +106,10 @@ internal class FormulaRoutes(
                 }
             requireNotNull(explained) { "There is no formula at this place." }
             ExplainFormulaResponse.createExplanation(
-                problems = explained.problems.map { FormulaTextProblem(span = it.span.toSkir(), code = it.code, message = it.message) },
+                problems =
+                    explained.problems.map {
+                        FormulaTextProblem(span = it.span.toSkir(), code = it.code, message = it.message, needsInput = it.needsInput)
+                    },
                 parts = explained.parts.map { (part, from) -> FormulaTextPart(span = part.span.toSkir(), type = part.type, from = from) },
             )
         } catch (stale: StaleOperationObservation) {
@@ -119,8 +122,12 @@ internal class FormulaRoutes(
 
     private fun fix(request: PrepareInputFixesRequest): PrepareInputFixesResponse =
         try {
+            require(request.source.length <= MAX_SOURCE) { "A formula is fixed up to $MAX_SOURCE characters." }
             request.at.resource.requireValid()
-            val fixes = views.observe(request.generation, request.context.decodeWorkingContext()) { it.inputFixes(request.at) }
+            val fixes =
+                views.observeOver(request.generation, request.context.decodeWorkingContext()) { saved, view ->
+                    view.inputFixes(request.at, request.source, saved.formulaAt(request.at))
+                }
             requireNotNull(fixes) { "There is no formula at this place." }
             PrepareInputFixesResponse.createFixes(
                 items =

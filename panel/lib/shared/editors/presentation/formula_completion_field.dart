@@ -188,9 +188,10 @@ class _CompletedField extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         formula,
-        if (fix case final fix? when explanations.fixable)
+        if ((fix, explanations.fixable) case (final fix?, final explanation?))
           FormulaFixes(
             source: controller.text,
+            explanation: explanation,
             fix: fix,
             onFixed: () {
               explanations.refresh();

@@ -101,11 +101,13 @@ method DisplayFormula(
   internal_error: InternalError = 5;
 } = 941602;
 
-/// Something wrong with the text at span. code is stable, message is for the creator.
+/// Something wrong with the text at span. code is stable, message is for the creator. With needs_input the text reads a
+/// value that only some ways to its entry bring, so PrepareInputFixes may have a fix for it.
 struct FormulaTextProblem(84160007) {
   span: FormulaTextSpan = 0;
   code: string = 1;
   message: string = 2;
+  needs_input: bool = 3;
 }
 
 /// The text at span gives a value of type. from names the entry it comes from, where it is
@@ -155,12 +157,14 @@ struct FormulaInputFixes(84160011) {
   items: [FormulaInputFix] = 0;
 }
 
-/// at is the formula itself, read as it is in context.
+/// The fixes for source as the text of the formula at at, read as CompleteFormula reads it. Each edit writes the formula
+/// over the one in context.
 method PrepareInputFixes(
   struct {
     generation: CatalogGeneration = 0;
     context: OperationWorkingContext = 1;
     at: ValueLocation = 2;
+    source: string = 3;
   }
 ): enum {
   fixes: FormulaInputFixes = 1;

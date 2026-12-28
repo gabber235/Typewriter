@@ -13,12 +13,16 @@ import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.extensions.basic.entries.sequence.actions.RandomGateEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.SimpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.WeightedLink
+import com.typewritermc.extensions.basic.entries.sequence.actions.inputs
 import com.typewritermc.extensions.basic.entries.sequence.actions.links
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.randomGateEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.refused
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
+import com.typewritermc.formula.EntryInput
+import com.typewritermc.formula.Formula
+import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.library.book
 import com.typewritermc.library.library
@@ -30,8 +34,10 @@ import com.typewritermc.realm.routes.resource
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.delete
+import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.itemIds
 import com.typewritermc.realm.testing.linkAt
+import com.typewritermc.realm.testing.references
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.SetupHandle
@@ -41,6 +47,8 @@ import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
 import com.typewritermc.testkit.setup.SetupRejected
 import com.typewritermc.types.Ref
+import com.typewritermc.types.Type
+import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.assertions.throwables.shouldThrow
@@ -87,6 +95,41 @@ val ChainLinksTest by testSuite {
             waysOf(counter.action) shouldBe listOf(counter.kept.resource)
             waysOf(counter.action, "refused") shouldBe emptyList()
             waysOf(counter.gate, "links", "link", "to") shouldBe listOf(counter.kept.resource)
+        }
+    }
+
+    test("a page is deleted with a link into it whose condition reads what another entry of that page gave") {
+        val crossing =
+            setup("crossing") {
+                library {
+                    books.book("crossing") crossing@{
+                        pages.sequencePage("shore") {
+                            val shore = this
+                            this@crossing.pages.sequencePage("sea") {
+                                val behind = shore.elements.simpleActionEntry("behind") { name("behind") }
+                                val between =
+                                    elements.simpleActionEntry("between") {
+                                        name("between")
+                                        triggers(listOf(linkTo(behind, Var.Computed(Formula("amount > 5")))))
+                                    }
+                                val first =
+                                    shore.elements.simpleActionEntry("first") {
+                                        name("first")
+                                        inputs(listOf(EntryInput("amount", Type(intUse))))
+                                        triggers(listOf(linkTo(between)))
+                                    }
+                                Triple(this@crossing.pages.idOf("shore").toSkir(), first, between)
+                            }
+                        }
+                    }
+                }
+            }
+        withSetup(crossing, catalog = catalog) { (shore, first, between) ->
+            references(between.resource) shouldBe listOf(TextSpan(0, 6) to first.resource)
+
+            commit(delete(shore)).shouldBeCommitted()
+
+            waysOf(between) shouldBe emptyList()
         }
     }
 

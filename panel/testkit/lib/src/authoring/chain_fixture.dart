@@ -12,12 +12,19 @@ import "package:typewriter_testkit/src/shared/portable/values.dart";
 
 /// One link of a [ChainFixture]: it leads to the entry named [to], always or
 /// only when the formula [condition] is true. It fills in the inputs named by
-/// [values], each with a formula.
+/// [values], each with a formula. The condition starts with the name of the
+/// entry it [reads], if that is of an entry.
 final class ChainLink {
-  const ChainLink(this.to, {this.condition, this.values = const {}});
+  const ChainLink(
+    this.to, {
+    this.condition,
+    this.reads,
+    this.values = const {},
+  });
 
   final String to;
   final String? condition;
+  final String? reads;
   final Map<String, String> values;
 }
 
@@ -35,13 +42,17 @@ final class ChainLink {
 /// await panel.openSurface(chain.page);
 /// ```
 final class ChainFixture {
-  ChainFixture(this.entries, {this.inputs = const {}});
+  ChainFixture(this.entries, {this.inputs = const {}, this.needs = const {}});
 
   /// The links each entry stores, by the name of the entry.
   final Map<String, List<ChainLink>> entries;
 
   /// The type of each input, by its name, by the name of the entry it is of.
   final Map<String, Map<String, skir.TypeUse>> inputs;
+
+  /// The type of each input every entry has because of what runs it, by its
+  /// name. No entry stores these.
+  final Map<String, skir.TypeUse> needs;
 
   final page = skir.ResourceId(value: "page:chain");
   final relation = skir.RelationId(value: "triggers");
@@ -78,8 +89,10 @@ final class ChainFixture {
     path: editorRootPath.field("inputs"),
   );
 
-  /// What the inputs of an entry are remembered by: their item in its list.
-  skir.ItemId inputId(String name) => skir.ItemId(value: "input:$name");
+  /// What the inputs of an entry are remembered by: their item in its list, or
+  /// the name of one that no entry stores.
+  skir.ItemId inputId(String name) =>
+      skir.ItemId(value: needs.containsKey(name) ? name : "input:$name");
 
   /// Where the link [index] of the entry named [name] is stored whole.
   skir.ValueLocation recordOf(String name, int index) {
@@ -133,9 +146,9 @@ final class ChainFixture {
             "Inputs",
             skir.DataValue.createListValue(
               items: [
-                for (final MapEntry(key: input, value: type) in _typesOf(
-                  name,
-                ).entries)
+                for (final MapEntry(key: input, value: type)
+                    in inputs[name]?.entries ??
+                        const <MapEntry<String, skir.TypeUse>>[])
                   skir.ListItem(
                     id: inputId(input),
                     value: namedRecordOf(
@@ -194,11 +207,36 @@ final class ChainFixture {
             firstLocation: linkOf(name, index).path,
             secondLocation: null,
           ),
+      // The realm tells of what a formula names in the same way.
+      for (final MapEntry(key: name, value: links) in entries.entries)
+        for (final (index, link) in links.indexed)
+          if (link.reads case final read?)
+            skir.LinkProjection(
+              contract: skir.RelationId(value: "references"),
+              first: entry(name),
+              second: entry(read),
+              firstLocation: recordOf(name, index).path
+                  .field("condition")
+                  .field("formula")
+                  .field("references")
+                  .followedBy(
+                    skir.ValuePath(
+                      segments: [
+                        skir.PathSegment.createItem(id: formulaReferenceId(0)),
+                      ],
+                    ),
+                  )
+                  .field("target"),
+              secondLocation: null,
+            ),
     ],
     catalog: catalog,
   ).document;
 
-  Map<String, skir.TypeUse> _typesOf(String name) => inputs[name] ?? const {};
+  Map<String, skir.TypeUse> _typesOf(String name) => {
+    ...needs,
+    ...?inputs[name],
+  };
 
   skir.ItemId _itemId(int index) => skir.ItemId(value: "link:$index");
 
@@ -217,7 +255,16 @@ final class ChainFixture {
       "to": _link("TriggerRef", "trigger.source", entry(link.to)),
       "condition": switch (link.condition) {
         null => plainChainVar(_boolean, skir.DataValue.wrapBoolean(true)),
-        final source => chainFormula(_boolean, source),
+        final source => chainFormula(
+          _boolean,
+          source,
+          references: switch (link.reads) {
+            null => null,
+            final read => formulaReferences({
+              (0, read.length): entry(read).value,
+            }),
+          },
+        ),
       },
       "values": typedValue(
         "Values",
@@ -341,6 +388,21 @@ final class ChainFixture {
                     onDelete: skir.RelationDeletePolicy.remove,
                   ),
                 ),
+                declaredRelation(
+                  "references",
+                  endpointOf(
+                    "references",
+                    "Entry",
+                    cardinality: skir.EndpointCardinality.many,
+                  ),
+                  endpointOf(
+                    "references.target",
+                    "Entry",
+                    cardinality: skir.EndpointCardinality.many,
+                    onDelete: skir.RelationDeletePolicy.clear,
+                  ),
+                  families: [skir.contentReferenceFamily],
+                ),
               ],
               endpoints: [
                 endpointBinding(
@@ -363,6 +425,29 @@ final class ChainFixture {
                 ),
               ],
             ).snapshot.toMutable()
+            ..chainInputs = skir.ChainInputs(
+              lists: [
+                skir.ChainField(
+                  definition: typeUse("Entry").definition,
+                  field: "inputs",
+                ),
+              ],
+              fixed: [
+                for (final MapEntry(:key, :value) in needs.entries)
+                  skir.ChainInput(
+                    definition: typeUse("Entry").definition,
+                    name: key,
+                    type: value,
+                  ),
+              ],
+              links: [
+                skir.ChainField(
+                  definition: chainLinkDefinition,
+                  field: "values",
+                ),
+              ],
+              value: inputValueDefinition,
+            )
             ..resourceDisplays = [
               for (final display in compiledSdkControlCatalog.resourceDisplays)
                 if (display.target == skir.ResourceMatch.anyResource)
@@ -400,7 +485,7 @@ final class ChainFixture {
                 presentationColumn("link", [
                   inspectorLayoutRemainder(
                     "link.fields",
-                    excludedFields: const [linkValuesField],
+                    excludedFields: const ["values"],
                   ),
                   presentationSlot("link.inputs", linkInputsSlot),
                 ]),

@@ -167,8 +167,9 @@ internal class Checker(
         span: TextSpan,
         code: String,
         message: String,
+        needsInput: Boolean = false,
     ) {
-        trace.problems += FormulaProblem(span, code, message)
+        trace.problems += FormulaProblem(span, code, message, needsInput)
     }
 
     /** Runs [block] in a fresh trace and gives that trace back, leaving the current one as it was. */

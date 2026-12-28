@@ -3,6 +3,7 @@ package com.typewritermc.formula
 import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.FORMULA_TYPE_ID
 import com.typewritermc.types.Many
+import com.typewritermc.types.Naming
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
 import com.typewritermc.types.RelationDeletePolicy
@@ -26,7 +27,7 @@ data class TextSpan(
  * references are both links of this one contract. Deleting a target clears the link.
  */
 @ReferenceContract(CONTENT_REFERENCES_RELATION_ID)
-interface ContentReferencesContract {
+interface ContentReferencesContract : Naming {
     interface Source : Many<Resource>
 
     @DeletionPolicy(RelationDeletePolicy.CLEAR)

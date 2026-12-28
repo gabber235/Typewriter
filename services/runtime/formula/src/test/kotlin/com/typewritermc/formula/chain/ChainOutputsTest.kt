@@ -210,4 +210,15 @@ val ChainOutputsTest by testSuite {
         outputs.at("join")?.all shouldBe emptyMap()
         outputs.at("loop")?.all shouldBe mapOf(ProducedOutput(entry("again"), amount) to Presence.Always)
     }
+
+    test("a loop that nothing starts yet gives what it asks for on every way out, in whichever order its links are read") {
+        val links = listOf(link("take", "check"), link("check", "take"), link("take", "thank"), link("thank", "pay"))
+
+        listOf(links, links.asReversed()).forEach { ordered ->
+            val outputs = analyse(emptySet(), ordered.toSet(), inputs = mapOf("take" to setOf(amount)))
+
+            listOf("take", "check", "thank", "pay").associateWith { outputs.at(it)?.all } shouldBe
+                listOf("take", "check", "thank", "pay").associateWith { mapOf(ProducedOutput(entry("take"), amount) to Presence.Always) }
+        }
+    }
 }

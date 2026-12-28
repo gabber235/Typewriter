@@ -43,4 +43,39 @@ void main() {
       );
     },
   );
+
+  final reading = ChainFixture({
+    "Take": const [ChainLink("Check")],
+    "Check": const [
+      ChainLink("Take", condition: "Take.removed", reads: "Take"),
+      ChainLink("Check", condition: "Check.tries < 3", reads: "Check"),
+    ],
+  });
+
+  test("an entry is deleted with a link whose condition names that entry", () {
+    final edit = AuthoringEdit.fromDocument(reading.document)
+      ..delete(reading.entry("Take"));
+
+    final [left] = reading.itemsOf(edit.toDocument(), "Check");
+    expect(
+      edit.toDocument().storedLink(reading.linkAt("Check", left.id))?.target,
+      reading.entry("Check"),
+    );
+  });
+
+  test("an entry a formula names is no link of that formula", () {
+    final document = reading.document;
+
+    expect(
+      document.storedLink(reading.linkOf("Check", 0)),
+      isA<StoredLink>().having((link) => link.count, "count", 1),
+    );
+    expect(
+      [
+        for (final link in document.storedLinksTo(reading.entry("Take")))
+          link.location,
+      ],
+      [reading.linkOf("Check", 0)],
+    );
+  });
 }

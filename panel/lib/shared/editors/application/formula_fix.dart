@@ -1,10 +1,6 @@
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 
-/// The codes of what can be wrong with a formula that a [FormulaFix] may take
-/// away.
-const fixableFormulaProblems = {"formula_output_sometimes"};
-
 /// A change that takes away what is wrong with a formula, made only once its
 /// creator chooses it.
 final class FormulaFix {
@@ -23,7 +19,8 @@ final class FormulaFix {
   final bool Function() apply;
 }
 
-/// The fixes for a formula while it reads `source`.
+/// Finds the fixes for a formula that reads `source`, or fails when nobody can
+/// tell now.
 typedef FormulaFixer = Future<List<FormulaFix>> Function(String source);
 
 /// A presentation host that can fix the formulas in it.

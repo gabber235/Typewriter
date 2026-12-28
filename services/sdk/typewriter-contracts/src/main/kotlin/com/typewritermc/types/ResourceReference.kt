@@ -42,6 +42,12 @@ interface Acyclic
 
 const val ACYCLIC_RELATION_FAMILY_ID = "relation.acyclic"
 
+/** Says where content names a resource, such as a name in a formula. Nobody links two resources with it. */
+@TypewriterRelationFamily(CONTENT_REFERENCE_FAMILY_ID)
+interface Naming
+
+const val CONTENT_REFERENCE_FAMILY_ID = "content.reference"
+
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.BINARY)
 annotation class DeletionPolicy(

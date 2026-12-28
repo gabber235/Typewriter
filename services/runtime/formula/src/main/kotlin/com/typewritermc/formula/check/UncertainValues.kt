@@ -77,10 +77,15 @@ private fun CheckedFormula.placeOf(
     val entry =
         names.firstOrNull { name ->
             name.meaning == NameMeaning.Resource(output.producer) &&
-                name.span.end < span.start &&
-                source.substring(name.span.end, span.start).trim() in MEMBER_ACCESS
+                source.isMember(name.span, span)
         }
     return UncertainValue.Place(TextSpan(entry?.span?.start ?: span.start, span.end), key = null)
 }
+
+/** Whether the name at [name] in this source stands after the dot of what is at [target]. */
+fun String.isMember(
+    target: TextSpan,
+    name: TextSpan,
+): Boolean = target.end < name.start && substring(target.end, name.start).trim() in MEMBER_ACCESS
 
 private val MEMBER_ACCESS = setOf(".", "?.")

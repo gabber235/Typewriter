@@ -227,10 +227,12 @@ private class ValueOffers(
             checker.functionOffer(name, function, emptyMap())
         }
 
-    /** Whether a call that says nothing about this [slot] fills it: one value of its type at the nearest level with any. */
+    /** Whether a call that says nothing about this [slot] fills it with what is called like it here. */
     private fun fillsFromScope(slot: FunctionParameterTemplate): Boolean {
         val type = slot.type.applied(emptyMap()) ?: return false
-        return with(checker) { scope.levelsMatching { fits(it, type) } }.firstOrNull()?.size == 1
+        val span = TextSpan(0, 0)
+        val asked = checker.forked { checker.keyHere(Name(slot.name, span), type, Name(slot.name, span), scope) }
+        return asked.problems.isEmpty() || asked.names.any { it.binding != null }
     }
 
     /** The types a value of which is built by calling them, and every type where a type is itself the value wanted. */

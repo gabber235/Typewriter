@@ -60,6 +60,30 @@ void main() {
     );
   });
 
+  testWidgets("an input an entry has because of what runs it has a row for "
+      "every link too", (tester) async {
+    final greeting = ChainFixture(
+      {
+        "Smith": const [
+          ChainLink("Greet", values: {"protagonist": "100"}),
+        ],
+        "Thief": const [ChainLink("Greet")],
+        "Greet": const [],
+      },
+      needs: {"protagonist": rewardAmountType},
+    );
+    final panel = await tester.pumpPanel(adaServing(greeting.document));
+    await panel.openSurface(greeting.page);
+
+    await panel.item("Greet").select();
+
+    expect(panel.field("protagonist from Smith formula").value, "100");
+    expect(
+      find.bySemanticsLabel("Fill in protagonist from Thief"),
+      findsOneWidget,
+    );
+  });
+
   testWidgets("an entry no link leads to shows no table", (tester) async {
     final panel = await tester.pumpPanel(adaServing(_chain.document));
     await panel.openSurface(_chain.page);
@@ -127,7 +151,7 @@ skir.ValueLocation _amountOf(String name) {
     path: skir.ValuePath(
       segments: [
         ...link.path.segments,
-        skir.PathSegment.createField(name: linkValuesField),
+        skir.PathSegment.createField(name: "values"),
         skir.PathSegment.createItem(id: _chain.inputId("amount")),
         skir.PathSegment.createField(name: "value"),
       ],

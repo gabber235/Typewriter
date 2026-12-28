@@ -296,13 +296,14 @@ private fun provider(
     receiver: TypeUse? = null,
     parameters: List<Pair<String, TypeUse>> = emptyList(),
     result: TypeUse,
+    called: String = "this",
 ): FormulaFunction =
     FormulaFunction(
         name = name,
         typeParameters = emptyList(),
         signature =
             FunctionTypeTemplate(
-                context = listOfNotNull(receiver?.let { FunctionParameterTemplate(name = "this", type = it.toTemplate()) }),
+                context = listOfNotNull(receiver?.let { FunctionParameterTemplate(name = called, type = it.toTemplate()) }),
                 parameters = parameters.map { (slot, type) -> FunctionParameterTemplate(name = slot, type = type.toTemplate()) },
                 result = result.toTemplate(),
             ),
@@ -329,7 +330,7 @@ private val boundedProviders: List<FormulaFunction> =
 
 /** A live number of a player, which `pulse.all` reads for everyone. */
 private val pulse: FormulaFunction =
-    provider("pulse", receiver = player, result = int).let { one ->
+    provider("pulse", receiver = player, result = int, called = "protagonist").let { one ->
         fun live(
             signature: FunctionTypeTemplate,
             all: FormulaFunction? = null,
@@ -354,7 +355,9 @@ private val testFunctions: Map<String, List<FormulaFunction>> =
                 provider("heal", receiver = entityId.use(), parameters = listOf("by" to int), result = int),
                 provider("heal", receiver = npc, parameters = listOf("by" to long), result = int),
                 provider("heal", receiver = npc, parameters = listOf("by" to double), result = int),
-                provider("needsPlayer", receiver = player, result = int),
+                provider("needsPlayer", receiver = player, result = int, called = "protagonist"),
+                provider("spot", receiver = npc, result = int, called = "npc"),
+                provider("spot", receiver = player, result = int, called = "protagonist"),
                 pulse,
             ) +
             boundedProviders

@@ -72,11 +72,15 @@ data class ReferencedValue(
     val stored: Boolean = false,
 )
 
-/** One problem the checker found, at [span] of the source. */
+/**
+ * One problem the checker found, at [span] of the source. It [needsInput] when it is that only some ways bring a value, which
+ * an input can bring for certain.
+ */
 data class FormulaProblem(
     val span: TextSpan,
     val code: String,
     val message: String,
+    val needsInput: Boolean = false,
 )
 
 /**

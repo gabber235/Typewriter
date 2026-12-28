@@ -111,7 +111,8 @@ Future<skir.FormulaExplanation> explainRealmFormula({
 }
 
 /// Asks the Realm for the inputs that would let the formula at [at] have its
-/// values for certain, over the unsaved edits of [editing].
+/// values for certain once it reads [source], over the unsaved edits of
+/// [editing].
 ///
 /// The answer is empty where nothing can be fixed, or while the saved state
 /// keeps changing.
@@ -122,6 +123,7 @@ Future<List<skir.FormulaInputFix>> prepareRealmInputFixes({
   )
   prepare,
   required skir.ValueLocation at,
+  required String source,
 }) async {
   final response = await _askRealm(
     editing,
@@ -130,6 +132,7 @@ Future<List<skir.FormulaInputFix>> prepareRealmInputFixes({
         generation: capture.document.generation,
         context: capture.context,
         at: at,
+        source: source,
       ),
     ),
     refused: (response) =>

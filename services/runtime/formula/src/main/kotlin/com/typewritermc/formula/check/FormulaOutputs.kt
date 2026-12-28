@@ -136,13 +136,19 @@ internal fun Checker.storedOutput(
 /**
  * What `entry.name` reads when [name] is no field of the entry [producer] itself: its output of that name, or that field
  * of the one output that has it. Null when it gives no such thing anywhere. An output it gives only elsewhere is reported.
+ * An input is remembered as it is by its name alone, so both follow when its creator renames it.
  */
 internal fun Checker.outputMember(
     producer: ResourceId,
     name: Name,
 ): CheckedExpression? {
+    referenceAt[name.span]?.output?.let { stored ->
+        val read = storedOutput(name, OutputName(producer, stored), narrowed = null)
+        return (read as? Named.Value)?.node ?: Invalid(ERROR, name.span)
+    }
     val given = outputs.filter { it.name.producer == producer }
     given.firstOrNull { it.called == name.text }?.let { output ->
+        if (output.isInput) answer(name, NameMeaning.Unknown, emptyList(), listOf(output.name))
         if (!output.isConflicting) return readOutput(output, name)
         conflict(output, name)
         return Invalid(ERROR, name.span)
@@ -178,6 +184,7 @@ private fun Checker.readOutput(
             name.span,
             "formula_output_sometimes",
             "Only some ways to get here bring `${output.called}`. Ask for it with an input where those ways come together",
+            needsInput = true,
         )
     }
     trace.outputs += output

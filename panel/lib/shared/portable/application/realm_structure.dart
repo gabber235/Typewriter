@@ -35,6 +35,11 @@ abstract class OwningField with _$OwningField {
 extension ResourceOwnershipRelation on skir.RelationContract {
   /// Whether this relation belongs to the contract's resource ownership family.
   bool get ownsResources => families.contains(skir.resourceOwnershipFamily);
+
+  /// Whether a person links two resources with this relation: it owns nothing,
+  /// and it is no name in content.
+  bool get linksResources =>
+      !ownsResources && !families.contains(skir.contentReferenceFamily);
 }
 
 /// One thing a person can create. An entry about an event is created as that

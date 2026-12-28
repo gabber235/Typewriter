@@ -37,6 +37,20 @@ List<skir.PublishedType> get formulaTypes => [
   ),
 ];
 
+/// What a link stores for one input. Its type argument is the type of the input.
+final inputValueDefinition = _engineType("8c0f3c2577774928835394a385d945b5");
+
+/// The record an entry stores each of its inputs as.
+final entryInputDefinition = _engineType("c00e8cbbf29a47a6b271d281a2ea8249");
+
+/// The record a chain stores each of its links as.
+final chainLinkDefinition = _engineType("01a2c5d83f107b648e219d4b7c60aa11");
+
+skir.TypeDefinitionId _engineType(String id) => skir.TypeDefinitionId(
+  typeId: skir.TypeId.createDeclared(value: id),
+  revision: 1,
+);
+
 /// The type of what a link fills in for an input of the type `T`, as a
 /// [chainVar] of `T`.
 skir.PublishedType get inputValueType {
@@ -106,6 +120,10 @@ skir.DataValue chainFormula(
   },
 );
 
+/// The item of [formulaReferences] for the name that starts at [start].
+skir.ItemId formulaReferenceId(int start, {String? key}) =>
+    skir.ItemId(value: "${key ?? "reference"}:$start");
+
 /// The references a formula stores: what each place of its source, from start
 /// up to end, names, or null where a delete took it. An [output] is what every
 /// one of them gives a chain, and a [key] the one that every one of them fills in
@@ -118,7 +136,7 @@ skir.DataValue formulaReferences(
   items: [
     for (final MapEntry(key: (start, end), value: target) in targets.entries)
       skir.ListItem(
-        id: skir.ItemId(value: "${key ?? "reference"}:$start"),
+        id: formulaReferenceId(start, key: key),
         value: _record({
           "at": _record({
             "start": skir.DataValue.wrapInteger("$start"),

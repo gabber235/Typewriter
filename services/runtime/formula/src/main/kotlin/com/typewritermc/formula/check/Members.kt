@@ -167,7 +167,11 @@ internal fun Checker.everyValue(
     val target = member.target as? Name ?: return null
     if (member.name.text != ALL || environment.functions(target.text).none { it.live?.all != null }) return null
     val named = lookup(target, null, scope) as? Named.Functions ?: return null
-    return callFunctions(named.functions.mapNotNull { it.live?.all }, null, CallSite(emptyList(), expected, member.span, scope))
+    return callFunctions(
+        named.functions.mapNotNull { it.live?.all },
+        null,
+        CallSite(emptyList(), expected, member.span, scope, name = target),
+    )
 }
 
 /** Reports that [value], which may be null, is read as if it never is. */
@@ -194,10 +198,14 @@ internal fun Checker.member(
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field
-        return readOrCall(FieldRead(target, name.text, safe, type, span), field.function, CallSite(emptyList(), expected, span, scope))
+        return readOrCall(
+            FieldRead(target, name.text, safe, type, span),
+            field.function,
+            CallSite(emptyList(), expected, span, scope, name = name),
+        )
     }
     engineMember(target, name, scope, span)?.let { return it }
-    return providerMember(target, name, CallSite(emptyList(), expected, span, scope, safe))
+    return providerMember(target, name, CallSite(emptyList(), expected, span, scope, safe, name))
 }
 
 /** [read] itself where a function is wanted or it is none, else what calling the [function] it gives with no arguments gives. */

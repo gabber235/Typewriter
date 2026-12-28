@@ -8,7 +8,8 @@ import skirout.editor.v1.type_catalog.TypeUse
 
 // A variable keeps a value for each of its keys. Named alone it takes every key from what is called like it where the
 // formula runs, so `coins` is short for `protagonist.coins`. After the dot of a value, as in `victim.coins`, it takes that
-// value as the one key it fits, and the others as before.
+// value as the one key it fits, and the others as before. A live value and a function do the same with their context, so a
+// creator never has to know which of these a name is.
 
 /**
  * What the variable [value] called [name] takes its keys from, by key, besides the one [given] before a dot. A key the
@@ -34,12 +35,21 @@ internal fun Checker.keysHere(
     return keys
 }
 
-private fun Checker.keyHere(
+/** What is called [key] and is a [type] where [reader], a variable or a function, is named alone. */
+internal fun Checker.keyHere(
     key: Name,
     type: TypeUse,
-    variable: Name,
+    reader: Name,
     scope: Scope,
 ): CheckedExpression {
+    val near = scope.find(key.text)
+    near.bound?.let { bound ->
+        val held = near.narrowed ?: bound.type
+        if (held != null && fits(held, type)) {
+            if (bound.isContext) trace.context += bound.name
+            return LocalRead(bound.name, held, key.span)
+        }
+    }
     val stored = keyAt[key.span to key.text]
     if (stored != null) {
         val read = rememberedKey(key, stored) ?: return Invalid(ERROR, key.span)
@@ -56,8 +66,7 @@ private fun Checker.keyHere(
     report(
         key.span,
         "formula_context_unfillable",
-        "`${variable.text}` needs a `${key.text}`, and nothing here gives one. " +
-            "Write whose it is, as in `someone.${variable.text}`",
+        "`${reader.text}` needs a `${key.text}`, and nothing here gives one. Write whose it is, as in `someone.${reader.text}`",
     )
     return Invalid(ERROR, key.span)
 }
@@ -96,7 +105,7 @@ internal fun Checker.boundKeyedRead(
     scope: Scope,
     span: TextSpan,
 ): CheckedExpression? {
-    val stored = referenceAt[name.span] ?: return null
+    val stored = referenceAt[name.span]?.takeIf { it.output == null } ?: return null
     val id = stored.target
     if (id == null) {
         answer(name, NameMeaning.Deleted(name.text), keptFor(target.type.nonNull(), name.text))

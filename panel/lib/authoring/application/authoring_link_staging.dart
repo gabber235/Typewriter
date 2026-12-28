@@ -44,6 +44,8 @@ extension _AuthoringLinkStaging on AuthoringEdit {
       final survivor = firstDeleted ? link.second : link.first;
       final path = firstDeleted ? link.secondLocation : link.firstLocation;
       if (path == null) continue;
+      // Taking out the item of another link can have taken this one along.
+      if (_resources[survivor]?.readAt(path) is! PortablePathValue) continue;
       final location = skir.ValueLocation(resource: survivor, path: path);
       switch (endpoint.onDelete) {
         case skir.RelationDeletePolicy.clear:
@@ -545,8 +547,6 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     if (item == null) return _stageLinkClear(location);
     final before = _resources[location.resource];
     if (before == null) throw StateError("The resource is absent");
-    // Another link of the same item took it out already.
-    if (before.readAt(item) is! PortablePathValue) return;
     final stored = skir.ValueLocation(resource: location.resource, path: item);
     _stageLinkClear(stored);
     _dropLostLinks(stored, before);

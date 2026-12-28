@@ -10,6 +10,8 @@ import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.catalog.ChainField
+import skirout.editor.v1.catalog.ChainInput
 import skirout.editor.v1.type_catalog.CatalogGeneration
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.ParameterKey
@@ -118,5 +120,19 @@ val ChainRegistrationTest by testSuite {
 
         assembly.dynamics.failures.map { it.provider.origin to it.code } shouldBe listOf(broken to "dynamic_registration_failed")
         assembly.dynamics.chains.links shouldBe emptyList()
+    }
+
+    test("editors are told which inputs a type has, those what runs it needs among them") {
+        val assembly =
+            assemble(
+                binder(BOARD_ARTIFACT) { takes(links(BIND_BOARD, "asked")) },
+                binder(OTHER_ARTIFACT) { takes(BIND_BOARD, "protagonist", text) },
+            )
+
+        assembly.editorCatalog.chainInputs.run { lists to fixed } shouldBe
+            (
+                listOf(ChainField(definition = BIND_BOARD, field = "asked")) to
+                    listOf(ChainInput(definition = BIND_BOARD, name = "protagonist", type = text))
+            )
     }
 }

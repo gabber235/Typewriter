@@ -72,7 +72,8 @@ internal sealed interface CallArgument {
 
 /**
  * One call as checked: its [arguments], the type [expected] of it (null when nothing is), where it stands, the
- * [scope] it reads, and whether it is [safe], written with `?.` so a null receiver makes it null.
+ * [scope] it reads, and whether it is [safe], written with `?.` so a null receiver makes it null. [name] is what the
+ * source calls it by, which no operator has.
  */
 internal data class CallSite(
     val arguments: List<CallArgument>,
@@ -80,6 +81,7 @@ internal data class CallSite(
     val span: TextSpan,
     val scope: Scope,
     val safe: Boolean = false,
+    val name: Name? = null,
 )
 
 /**
@@ -158,7 +160,7 @@ private fun Checker.holds(
 /**
  * Checks [call] once, in a trace of its own: [receiver] fills the first context slot, named arguments their
  * slot, extra positional arguments the context slots in order and the rest the parameters, and what is left of the
- * context fills from scope by type.
+ * context is what is called like it here.
  */
 private fun Checker.pass(
     state: CallState,
@@ -174,7 +176,7 @@ private fun Checker.pass(
             for (index in state.first) checkArgument(state, index, scope)
             if (receiver != null) bindReceiver(state, receiver, receiverType ?: receiver.type)
             solve(state, expected, scope)
-            complete(state, receiver != null, span, scope)
+            complete(state, receiver != null, call)
             checkBounds(signature.typeParameters, state.solved, span)
         }
     return Trial(
@@ -303,18 +305,18 @@ private fun Checker.solveFromExpected(
     unify(result, wanted, solved)
 }
 
-/** Fills the context slots left open from scope, then reports missing parameters and type parameters left unsolved. */
+/** Fills the context slots left open with what is called like them, then reports missing parameters and type parameters left unsolved. */
 private fun Checker.complete(
     state: CallState,
     hasReceiver: Boolean,
-    span: TextSpan,
-    scope: Scope,
+    call: CallSite,
 ) {
+    val span = call.span
     val signature = state.signature
     val contextCount = signature.context.size
     for (index in 0 until contextCount) {
         if (state.checked[index] != null || state.assigned[index] != null || (index == 0 && hasReceiver)) continue
-        state.checked[index] = fill(state.slots[index], state, span, scope)
+        state.checked[index] = fill(state.slots[index], state, call)
     }
     for (index in contextCount until state.slots.size) {
         if (state.assigned[index] == null && state.slots[index].name !in signature.defaulted) {
@@ -432,35 +434,23 @@ private fun Checker.cannotInfer(argument: CallArgument): CheckedExpression {
     return Invalid(ERROR, argument.span)
 }
 
-/** A context slot no argument fills: the one value of its type at the innermost level that has one, or the engine to ask. */
+/** A context slot no argument fills: what is called like it here, as the key of a variable alone is, or the engine to ask. */
 private fun Checker.fill(
     slot: FunctionParameterTemplate,
     state: CallState,
-    span: TextSpan,
-    scope: Scope,
+    call: CallSite,
 ): CheckedExpression? {
+    val (span, scope) = call.span to call.scope
     val type = slot.type.applied(state.solved)
     if (type == null) {
         report(span, "formula_cannot_infer", "The type of `${slot.name}` cannot be inferred here")
         return null
     }
     if (type == ENGINE) return engineFor(slot, state.checked.filterNotNull(), span, scope)
-    val level = scope.levelsMatching { fits(it, type) }.firstOrNull()
-    if (level == null) {
-        report(span, "formula_context_unfillable", "This needs a ${shown(type)} as `${slot.name}`, and none is in scope")
-        return null
-    }
-    if (level.size > 1) {
-        report(
-            span,
-            "formula_context_ambiguous",
-            "Several values could be `${slot.name}`: ${level.joinToString { "`${it.name}`" }}; pass one by name",
-        )
-        return null
-    }
-    val bound = level.single()
-    if (bound.isContext) trace.context += bound.name
-    return LocalRead(bound.name, bound.type!!, span)
+    val name = call.name
+    if (name != null) return keyHere(Name(slot.name, name.span), type, name, scope)
+    report(span, "formula_context_unfillable", "This needs a ${shown(type)} as `${slot.name}`")
+    return null
 }
 
 /**
@@ -556,6 +546,13 @@ private fun Checker.readsWith(
     }
 }
 
+/** The candidate that came closest explains why none fits, and one that knows whose value it reads does before the others. */
+private val NEAREST: Comparator<Trial> = compareBy({ !it.receiverFits }, { it.trace.problems.size }, { !it.knowsWhose })
+
+/** Whether what fills its context has a name here, although it may not be there. */
+private val Trial.knowsWhose: Boolean
+    get() = trace.names.any { it.key != null && (it.binding != null || it.meaning is NameMeaning.Output) }
+
 /** The candidate a call keeps, or null when the call failed and its problem is reported. */
 private fun Checker.choose(
     trials: List<Pair<FormulaFunction, Trial>>,
@@ -578,9 +575,8 @@ private fun Checker.choose(
             null
         }
     }
-    // The candidate that came closest explains the failure. For an operator, a plain argument mismatch reads better
-    // as the operator not applying to its operands.
-    val best = trials.sortedWith(compareBy({ !it.second.receiverFits }, { it.second.trace.problems.size })).firstOrNull() ?: return null
+    // For an operator, a plain argument mismatch reads better as the operator not applying to its operands.
+    val best = trials.minWithOrNull(compareBy(NEAREST) { it.second }) ?: return null
     val problems = best.second.trace.problems
     if (operator == null || (best.second.receiverFits && problems.any { it.code != "formula_type_mismatch" })) return best
     problems.clear()

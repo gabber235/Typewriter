@@ -200,7 +200,7 @@ final class _LinkCell extends HookWidget {
               IconButton(
                 tooltip: "Clear $name",
                 onPressed: editable
-                    ? () => binding.clearInput(link.record, item)
+                    ? () => binding.clearInput(link.values, item)
                     : null,
                 icon: const Icon(Icons.close),
               ),
@@ -222,7 +222,7 @@ final class _LinkCell extends HookWidget {
               onPressed: editable && input.type != null
                   ? () => thenEdit(
                       binding.fillIn(
-                        link.record,
+                        link.values,
                         input,
                         prepareValue: commands.prepareValue,
                       ),

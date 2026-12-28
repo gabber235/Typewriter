@@ -53,6 +53,35 @@ void main() {
     expect(find.text("Fill in amount"), findsOneWidget);
   });
 
+  testWidgets("an input an entry has because of what runs it is filled in like "
+      "one its creator added", (tester) async {
+    final greeting = ChainFixture(
+      {
+        "Smith": const [ChainLink("Greet")],
+        "Greet": const [],
+      },
+      needs: {"protagonist": rewardAmountType},
+    );
+    final panel = await tester.pumpPanel(adaServing(greeting.document));
+    await panel.openSurface(greeting.page);
+
+    await panel.item("Link from Smith to Greet").select();
+    await panel.tapOn(find.text("Fill in protagonist"));
+
+    await panel.eventually(
+      () => expect(find.byTooltip("Clear protagonist"), findsOneWidget),
+    );
+    expect(
+      [
+        for (final row in panel.working.linkInputsAt(
+          greeting.recordOf("Smith", 0),
+        ))
+          (row.input?.name, row.item),
+      ],
+      [("protagonist", greeting.inputId("protagonist"))],
+    );
+  });
+
   testWidgets("a creator chooses the type of an input from all types", (
     tester,
   ) async {

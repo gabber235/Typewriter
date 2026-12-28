@@ -128,6 +128,40 @@ val EntryInputsTest by testSuite {
         }
     }
 
+    test("a live value by its name alone is of the protagonist a variable is of, which the formula remembers") {
+        val content =
+            chain("inputs-live") {
+                val last = step("last", condition = reading("gameMode == Creative"))
+                val theirs = step("theirs", inputs = mapOf("protagonist" to player), condition = reading("gameMode == Creative"))
+                mapOf(
+                    "first" to step("first", inputs = mapOf("protagonist" to player), next = listOf(linkTo(last), linkTo(theirs))),
+                    "last" to last,
+                    "theirs" to theirs,
+                    "alone" to step("alone", condition = reading("gameMode == Creative")),
+                )
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            val (first, last, theirs, alone) = listOf("first", "last", "theirs", "alone").map(entries::getValue)
+            settle()
+
+            errorsOn(alone).map { it.code to it.message } shouldBe
+                listOf(
+                    "formula_context_unfillable" to
+                        "`gameMode` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.gameMode`",
+                )
+            errorCodesOn(last) shouldBe emptyList()
+            references(last) shouldBe listOf(TextSpan(0, 8) to first)
+            errorCodesOn(theirs) shouldBe emptyList()
+            references(theirs) shouldBe listOf(TextSpan(0, 8) to theirs)
+
+            commit(renameInput(first, "victim")).shouldBeCommitted()
+
+            errorCodesOn(last) shouldBe emptyList()
+            displayOf(last) shouldBe "gameMode == Creative"
+            references(last) shouldBe listOf(TextSpan(0, 8) to first)
+        }
+    }
+
     test("an entry that acts on a player needs a protagonist, which a link fills in and no input of its own may be called") {
         val content =
             chain("inputs-needed") {
@@ -172,11 +206,31 @@ val EntryInputsTest by testSuite {
 
             errorCodesOn(last) shouldBe emptyList()
             references(last) shouldBe listOf(TextSpan(0, 6) to first)
+            displayOf(last) shouldBe "first.amount > 5"
 
             commit(setFormula(last, "true")).shouldBeCommitted()
             commit(setFormula(last, "amount > 7")).shouldBeCommitted()
 
             references(last) shouldBe listOf(TextSpan(0, 6) to second)
+        }
+    }
+
+    test("an input written after its entry follows a rename, as its name alone does") {
+        val content =
+            chain("inputs-qualified") {
+                val last = step("last", condition = reading("first.amount > 5"))
+                val second = step("second", inputs = mapOf("amount" to intUse), next = listOf(linkTo(last)))
+                val first = step("first", inputs = mapOf("amount" to intUse), next = listOf(linkTo(second)))
+                mapOf("first" to first, "last" to last)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            val first = entries.getValue("first")
+            val last = entries.getValue("last")
+
+            commit(renameInput(first, "price")).shouldBeCommitted()
+
+            errorCodesOn(last) shouldBe emptyList()
+            displayOf(last) shouldBe "first.price > 5"
         }
     }
 

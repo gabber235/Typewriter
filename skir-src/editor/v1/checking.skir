@@ -94,7 +94,7 @@ enum FormulaPlace(84080006) {
 }
 
 /// What `producer` gives a chain as `name`. Without `always` some ways to get there do not bring it
-/// along, and it can be null. Its links can also give it under this name with `others` than `type`,
+/// along, and no formula can read it until an input asks for it. Its links can also give it under this name with `others` than `type`,
 /// and then no formula can read it. Formulas write it as `called`, which for what a link filled in
 /// can change while `name` stays. A `covered` one is read only through `producer`, since a later
 /// input has the same name.

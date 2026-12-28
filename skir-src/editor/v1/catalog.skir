@@ -98,6 +98,12 @@ const RESOURCE_OWNERSHIP_FAMILY: RelationFamilyId = {
   value: "resource.ownership",
 };
 
+/// The family of relations that say where content names a resource, such as a name in a formula.
+/// Nobody links two resources with one, so an editor shows no link of it to select or count.
+const CONTENT_REFERENCE_FAMILY: RelationFamilyId = {
+  value: "content.reference",
+};
+
 enum DeclarationStatus(84060007) {
   ready = 1;
   unavailable: [DeclarationDiagnostic] = 2;
@@ -246,14 +252,40 @@ struct EditorCatalog(84060020) {
   resource_operations: [ResourceOperationDefinition] = 12;
   /// The realm root type. The realm keeps exactly one instance, which owns every section.
   realm_root: TypeDefinitionId = 13;
+  chain_inputs: ChainInputs = 14;
 }
 
-struct CatalogFetchRequest(84060021) {
+/// What the links of chains fill in for the resources they lead to. The inputs of a resource are those of its type, and
+/// each item of a list it stores, which a link remembers by the id of that item.
+struct ChainInputs(84060021) {
+  /// The fields that list inputs, of every resource of a type and its subtypes.
+  lists: [ChainField] = 0;
+  /// The inputs every resource of a type and its subtypes has, because what runs it needs them.
+  fixed: [ChainInput] = 1;
+  /// The records links are stored in, each with the field that lists what the link fills in.
+  links: [ChainField] = 2;
+  /// The record of one value a link fills in. Its type argument is the type of the input.
+  value: TypeDefinitionId = 3;
+}
+
+struct ChainField(84060022) {
+  definition: TypeDefinitionId = 0;
+  field: string = 1;
+}
+
+/// An input a link remembers by its name.
+struct ChainInput(84060023) {
+  definition: TypeDefinitionId = 0;
+  name: string = 1;
+  type: TypeUse = 2;
+}
+
+struct CatalogFetchRequest(84060024) {
   expected_generation: CatalogGeneration? = 0;
 }
 
 /// The installed catalog, or its actual generation when it differs from the expected one.
-enum CatalogFetchResult(84060022) {
+enum CatalogFetchResult(84060025) {
   catalog: EditorCatalog = 1;
   generation_changed_error: CatalogGeneration = 2;
   internal_error: InternalError = 3;
@@ -261,11 +293,11 @@ enum CatalogFetchResult(84060022) {
 
 /// Announces the installed catalog generation so clients can fetch current declarations.
 /// Delivery is an invalidation hint, rather than a durable history of catalog transitions.
-struct CatalogInvalidated(84060023) {
+struct CatalogInvalidated(84060026) {
   generation: CatalogGeneration = 0;
 }
 
-enum PreparationTarget(84060024) {
+enum PreparationTarget(84060027) {
   value: TypeUse = 1;
   record: TypeSelection = 2;
   /// A record that becomes the resource [id]. Type arguments computed from its content are named after
@@ -276,32 +308,32 @@ enum PreparationTarget(84060024) {
   } = 3;
 }
 
-struct ValuePreparationRequest(84060025) {
+struct ValuePreparationRequest(84060028) {
   catalog: CatalogGeneration = 0;
   target: PreparationTarget = 1;
   supplied_value: DataValue? = 2;
 }
 
-enum PreparedContent(84060026) {
+enum PreparedContent(84060029) {
   value: DataValue = 1;
   record: AuthoringRecord = 2;
 }
 
 /// Proposed editable content after value preparation. It may carry initialization findings;
 /// preparation does not save a resource or establish that authored content is publishable.
-struct PreparedValue(84060027) {
+struct PreparedValue(84060030) {
   content: PreparedContent = 0;
   findings: [InitializationDiagnostic] = 1;
 }
 
-struct RequiredInput(84060028) {
+struct RequiredInput(84060031) {
   path: ValuePath = 0;
   expected: TypeUse = 1;
 }
 
 /// The caller retains the prepared fields, including initializer results, between prompts.
 /// Resume checks the catalog, target and outstanding inputs before applying answers.
-struct PreparationDraft(84060029) {
+struct PreparationDraft(84060032) {
   catalog: CatalogGeneration = 0;
   target: PreparationTarget = 1;
   content: PreparedContent = 2;
@@ -309,12 +341,12 @@ struct PreparationDraft(84060029) {
   findings: [InitializationDiagnostic] = 4;
 }
 
-struct InputAnswer(84060030) {
+struct InputAnswer(84060033) {
   path: ValuePath = 0;
   value: DataValue = 1;
 }
 
-enum PreparationOperation(84060031) {
+enum PreparationOperation(84060034) {
   start: ValuePreparationRequest = 1;
   resume: struct {
     draft: PreparationDraft = 0;
@@ -324,7 +356,7 @@ enum PreparationOperation(84060031) {
 
 /// Separates prepared editable content from a continuation needing caller input or unavailable
 /// preparation. ready describes completion of initialization, not saved authoring or publication.
-enum PrepareValueResult(84060032) {
+enum PrepareValueResult(84060035) {
   ready: PreparedValue = 1;
   needs_input: PreparationDraft = 2;
   unavailable_error: PreparationDraft = 3;
@@ -332,7 +364,7 @@ enum PrepareValueResult(84060032) {
   internal_error: InternalError = 5;
 }
 
-struct EndpointBindingTemplate(84060033) {
+struct EndpointBindingTemplate(84060036) {
   endpoint: EndpointId = 0;
   containing_resource: NamedTypeTemplate = 1;
   value_owner: TypeDefinitionId = 2;
@@ -341,7 +373,7 @@ struct EndpointBindingTemplate(84060033) {
   contains_collection: bool = 5;
 }
 
-struct TypeRecommendation(84060034) {
+struct TypeRecommendation(84060037) {
   type: NamedTypeUse = 0;
   occurrences: int64 = 1;
 }
@@ -349,7 +381,7 @@ struct TypeRecommendation(84060034) {
 /// What the most specific [ResourceDisplayFormulas] of one resource evaluate to: its label, accent
 /// and icon. Editors evaluate it and bind it to resource presentations as a read model; it is never
 /// stored.
-struct ResourceAppearance(84060035) {
+struct ResourceAppearance(84060038) {
   label: string = 0;
   accent: Color = 1;
   icon: Icon = 2;

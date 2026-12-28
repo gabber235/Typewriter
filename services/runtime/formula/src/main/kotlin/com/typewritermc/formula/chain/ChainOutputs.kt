@@ -49,28 +49,38 @@ enum class Presence {
     Sometimes,
 }
 
+/** Where one value of a chain can be from at one place, and whether some way here leaves its name [open] to it. */
+internal data class Carried(
+    val origins: Set<ValueOrigin>,
+    val open: Boolean,
+)
+
 /**
  * The outputs a chain can carry at one place. One it can never carry there is not among them. The input of an entry covers
- * every earlier output of its name, which is then read only under its own entry. The [open] ones are those that some way
- * here leaves uncovered.
+ * every earlier output of its name, which is then read only under its own entry.
  */
 @ConsistentCopyVisibility
 data class AvailableOutputs internal constructor(
-    private val possible: Set<ProducedOutput>,
-    private val guaranteed: Set<ProducedOutput>,
-    private val open: Set<ProducedOutput>,
+    private val carried: Map<ProducedOutput, Carried>,
 ) {
-    val all: Map<ProducedOutput, Presence> get() = possible.associateWith(::presence)
+    val all: Map<ProducedOutput, Presence> by lazy {
+        carried.filterValues { ValueOrigin.Producer in it.origins }.mapValues { (_, it) ->
+            if (ValueOrigin.Nowhere in it.origins) Presence.Sometimes else Presence.Always
+        }
+    }
 
     /** What [producer] gives here. */
     fun of(producer: ResourceIdentity<*>): Map<DeclaredOutput, Presence> =
-        possible.filter { it.producer == producer }.associate { it.output to presence(it) }
+        all.filterKeys { it.producer == producer }.mapKeys { (produced, _) -> produced.output }
 
     /** Every output the bare [name] can mean. With more than one it is ambiguous and has to name its producer. */
-    fun named(name: String): Map<ProducedOutput, Presence> = open.filter { it.output.name == name }.associateWith(::presence)
+    fun named(name: String): Map<ProducedOutput, Presence> = all.filterKeys { it.output.name == name && !isCovered(it) }
 
     /** Whether the bare name of [output] always means a later input. */
-    fun isCovered(output: ProducedOutput): Boolean = output !in open
+    fun isCovered(output: ProducedOutput): Boolean = carried[output]?.open != true
+
+    /** Every origin [output] can have here, none when no way here is known yet. */
+    internal fun originsOf(output: ProducedOutput): Set<ValueOrigin> = (carried[output] ?: ABSENT).origins
 
     /**
      * What is available once [producer] supplied [outputs], which replace all it gave before: along one of its links, or for
@@ -79,12 +89,8 @@ data class AvailableOutputs internal constructor(
     fun producing(
         producer: ResourceIdentity<*>,
         outputs: Set<DeclaredOutput>,
-    ): AvailableOutputs {
-        val given = outputs.map { ProducedOutput(producer, it) }
-
-        fun Set<ProducedOutput>.replaced() = filterNot { it.producer == producer && it.output.input == null }.toSet() + given
-        return AvailableOutputs(possible.replaced(), guaranteed.replaced(), open.replaced())
-    }
+    ): AvailableOutputs =
+        AvailableOutputs(carried.filterKeys { it.producer != producer || it.output.input != null } + outputs.givenBy(producer))
 
     /** What is available on arrival at [entry], whose link filled in its [inputs] in place of those of an earlier visit. */
     fun arrivingAt(
@@ -92,33 +98,103 @@ data class AvailableOutputs internal constructor(
         inputs: Set<DeclaredOutput>,
     ): AvailableOutputs {
         val names = inputs.mapTo(hashSetOf()) { it.name }
-        val filled = inputs.map { ProducedOutput(entry, it) }
-
-        fun Set<ProducedOutput>.refilled() = filterNot { it.producer == entry && it.output.input != null }.toSet() + filled
-        val uncovered = open.filterNot { it.output.name in names }.toSet()
-        return AvailableOutputs(possible.refilled(), guaranteed.refilled(), uncovered.refilled())
+        val before = carried.filterKeys { it.producer != entry || it.output.input == null }
+        val covered = before.mapValues { (produced, it) -> if (produced.output.name in names) it.copy(open = false) else it }
+        return AvailableOutputs(covered + inputs.givenBy(entry))
     }
 
     /** What is available where a chain can come either way. */
     internal fun or(other: AvailableOutputs) =
-        AvailableOutputs(possible + other.possible, guaranteed intersect other.guaranteed, open + other.open)
+        AvailableOutputs(
+            (carried.keys + other.carried.keys).associateWith {
+                val here = carried[it] ?: ABSENT
+                val there = other.carried[it] ?: ABSENT
+                Carried(here.origins + there.origins, here.open || there.open)
+            },
+        )
 
-    private fun presence(output: ProducedOutput) = if (output in guaranteed) Presence.Always else Presence.Sometimes
+    /** What is available when [output] comes from [origin] here, whatever brought it before. */
+    internal fun having(
+        output: ProducedOutput,
+        origin: ValueOrigin,
+    ) = AvailableOutputs(carried + (output to Carried(setOf(origin), open = true)))
 
     internal companion object {
+        private val ABSENT = Carried(setOf(ValueOrigin.Nowhere), open = false)
+
         /** What a chain carries where it begins. */
-        val NONE = AvailableOutputs(emptySet(), emptySet(), emptySet())
+        val NONE = AvailableOutputs(emptyMap())
+
+        /** Where chains only go round so far, nothing says yet that a way there lacks any of [outputs]. */
+        fun unknown(outputs: Collection<ProducedOutput>) = AvailableOutputs(outputs.associateWith { Carried(emptySet(), open = false) })
     }
 }
 
+private fun Set<DeclaredOutput>.givenBy(producer: ResourceIdentity<*>) =
+    associate { ProducedOutput(producer, it) to Carried(setOf(ValueOrigin.Producer), open = true) }
+
 /**
- * What a chain can carry on [arrivals] at each entry of a sequence, worked out from its links alone: those it can follow
- * from where it [begins], and what following each [gives].
+ * The ways a chain can take: from what it has at each of its [beginnings], along the links of [gives], each with what
+ * following it supplies. [inputsOf] says what every link into an entry fills in.
+ */
+internal class ChainWays(
+    val beginnings: Map<ResourceIdentity<*>, AvailableOutputs>,
+    val gives: Map<ChainLink, Set<DeclaredOutput>>,
+    private val inputsOf: (ResourceIdentity<*>) -> Set<DeclaredOutput>,
+) {
+    /** These ways as they bring [output] alone. */
+    fun of(output: ProducedOutput): ChainWays {
+        fun Set<DeclaredOutput>.wanted(giver: ResourceIdentity<*>) = filterTo(linkedSetOf()) { ProducedOutput(giver, it) == output }
+        return ChainWays(
+            beginnings.mapValues { (_, there) ->
+                val origins = there.originsOf(output)
+                AvailableOutputs(mapOf(output to Carried(origins, open = false)))
+            },
+            gives.mapValues { (link, given) -> given.wanted(link.source) },
+        ) { inputsOf(it).wanted(it) }
+    }
+
+    /**
+     * What a chain can carry on arrival at each entry it gets to, where [joined] says what an entry makes of what arrives. A
+     * loop is followed until nothing changes: each pass can only find more origins, so it ends, and the first visit always
+     * counts.
+     */
+    fun arrivals(
+        joined: (ResourceIdentity<*>, AvailableOutputs) -> AvailableOutputs = { _, it -> it },
+    ): Map<ResourceIdentity<*>, AvailableOutputs> {
+        val outgoing = gives.keys.groupBy { it.source }
+        val arrivals = beginnings.mapValuesTo(HashMap()) { (entry, there) -> joined(entry, there) }
+        val pending = LinkedHashSet(beginnings.keys)
+        while (pending.isNotEmpty()) {
+            val source = pending.first()
+            pending -= source
+            outgoing[source].orEmpty().forEach { link ->
+                val arriving = joined(link.target, along(link, arrivals.getValue(source)).arrivingAt(link.target, inputsOf(link.target)))
+                val before = arrivals[link.target]
+                val after = before?.or(arriving) ?: arriving
+                if (after != before) {
+                    arrivals[link.target] = after
+                    pending += link.target
+                }
+            }
+        }
+        return arrivals
+    }
+
+    /** What a chain that has [there] at the source of [link] carries along it. */
+    fun along(
+        link: ChainLink,
+        there: AvailableOutputs,
+    ): AvailableOutputs = there.producing(link.source, gives.getValue(link))
+}
+
+/**
+ * What a chain can carry on arrival at each entry of a sequence, worked out from its links alone: those it can follow from
+ * where it begins, and what following each gives.
  */
 class ChainOutputs private constructor(
+    private val ways: ChainWays,
     private val arrivals: Map<ResourceIdentity<*>, AvailableOutputs>,
-    private val begins: Set<ResourceIdentity<*>>,
-    private val gives: Map<ChainLink, Set<DeclaredOutput>>,
 ) {
     /** What the condition and action inputs of [entry] can read, or null when no chain gets there and it asks for nothing. */
     fun at(entry: ResourceIdentity<*>): AvailableOutputs? = arrivals[entry]
@@ -128,10 +204,7 @@ class ChainOutputs private constructor(
         output: ProducedOutput,
         reader: ResourceIdentity<*>,
         asking: (ResourceIdentity<*>) -> Boolean = { false },
-    ): JoinedInputs {
-        val isInput = output.output.input != null
-        return WaysOf(output.producer, isInput, begins, gives.keys) { output.output in gives.getValue(it) }.joinedFor(reader, asking)
-    }
+    ): JoinedInputs = ways.of(output).joinedFor(output, reader, asking)
 
     companion object {
         /**
@@ -150,51 +223,55 @@ class ChainOutputs private constructor(
             inputsOf: (ResourceIdentity<*>) -> Set<DeclaredOutput>,
             outputsOf: (source: ResourceIdentity<*>, field: String) -> Set<DeclaredOutput>,
         ): ChainOutputs {
-            val given = links.toSet().associateWith { link -> link.field?.let { outputsOf(link.source, it) }.orEmpty() }
-            val reached = follow(starts.associateWith { AvailableOutputs.NONE }, given, inputsOf)
-            val waiting = given.keys.filter { it.source !in reached && it.target !in reached }.associateWith { emptySet<DeclaredOutput>() }
-            val led = waiting.keys.mapTo(hashSetOf()) { it.target }
-            val unstarted = HashMap<ResourceIdentity<*>, AvailableOutputs>()
-            val begins = starts.toMutableSet()
-            // Those nothing leads to first, and then whichever is left: a loop that nothing leads into.
-            entries.filter { it !in reached }.sortedBy { it in led }.forEach { entry ->
-                if (entry in unstarted) return@forEach
-                begins += entry
-                val from = mapOf(entry to AvailableOutputs.NONE.arrivingAt(entry, inputsOf(entry)))
-                follow(from, waiting, inputsOf).forEach { (at, carried) -> unstarted.merge(at, carried, AvailableOutputs::or) }
-            }
-            val followed = given.filterKeys { it.source in reached } + waiting
-            return ChainOutputs(unstarted.filterValues { it.all.isNotEmpty() } + reached, begins, followed)
+            val reached = starts.leadingAlong(links.groupBy({ it.source }, { it.target }))
+            val waiting = links.filter { it.source !in reached && it.target !in reached }
+            val unstarted =
+                entries.filterNot { it in reached }.firstGroups(waiting).flatMap { group ->
+                    val asked = group.flatMap { entry -> inputsOf(entry).map { ProducedOutput(entry, it) } }
+                    group.map { it to AvailableOutputs.unknown(asked).arrivingAt(it, inputsOf(it)) }
+                }
+            val given =
+                links.filter { it.source in reached }.associateWith { link ->
+                    link.field?.let { outputsOf(link.source, it) }.orEmpty()
+                }
+            val ways =
+                ChainWays(
+                    starts.associateWith { AvailableOutputs.NONE } + unstarted,
+                    given + waiting.associateWith { emptySet() },
+                    inputsOf,
+                )
+            return ChainOutputs(ways, ways.arrivals().filter { (entry, there) -> entry in reached || there.all.isNotEmpty() })
         }
 
         /**
-         * What arrives at each entry the links of [gives] lead to from what is there at the start. A loop is followed until nothing
-         * changes: each pass can only find more outputs that are possible and fewer that are certain, so it ends, and the
-         * first visit always counts.
+         * The groups of entries a chain through these can only begin in: those of a group all lead to each other, most often
+         * because it has only one, and no other of the [links] leads into it.
          */
-        private fun follow(
-            from: Map<ResourceIdentity<*>, AvailableOutputs>,
-            gives: Map<ChainLink, Set<DeclaredOutput>>,
-            inputsOf: (ResourceIdentity<*>) -> Set<DeclaredOutput>,
-        ): Map<ResourceIdentity<*>, AvailableOutputs> {
-            val outgoing = gives.entries.groupBy { (link, _) -> link.source }
-            val arrivals = HashMap(from)
-            val pending = LinkedHashSet(from.keys)
-            while (pending.isNotEmpty()) {
-                val source = pending.first()
-                pending -= source
-                val carried = arrivals.getValue(source)
-                outgoing[source].orEmpty().forEach { (link, given) ->
-                    val arriving = carried.producing(source, given).arrivingAt(link.target, inputsOf(link.target))
-                    val before = arrivals[link.target]
-                    val after = before?.or(arriving) ?: arriving
-                    if (after != before) {
-                        arrivals[link.target] = after
-                        pending += link.target
-                    }
-                }
+        private fun List<ResourceIdentity<*>>.firstGroups(links: List<ChainLink>): List<Set<ResourceIdentity<*>>> {
+            val onward = links.groupBy({ it.source }, { it.target })
+            val back = links.groupBy({ it.target }, { it.source })
+            val behind = hashSetOf<ResourceIdentity<*>>()
+            return mapNotNull { entry ->
+                if (entry in behind) null else entry.firstGroup(onward, back).also { behind += it.leadingAlong(onward) }
             }
-            return arrivals
+        }
+
+        private tailrec fun ResourceIdentity<*>.firstGroup(
+            onward: Map<ResourceIdentity<*>, List<ResourceIdentity<*>>>,
+            back: Map<ResourceIdentity<*>, List<ResourceIdentity<*>>>,
+        ): Set<ResourceIdentity<*>> {
+            val before = setOf(this).leadingAlong(back)
+            val after = setOf(this).leadingAlong(onward)
+            val further = before.lastOrNull { it !in after } ?: return before
+            return further.firstGroup(onward, back)
         }
     }
+}
+
+/** These and every entry they lead to along [next], the furthest last. */
+private fun Set<ResourceIdentity<*>>.leadingAlong(next: Map<ResourceIdentity<*>, List<ResourceIdentity<*>>>): Set<ResourceIdentity<*>> {
+    val found = LinkedHashSet(this)
+    val pending = ArrayDeque(this)
+    while (pending.isNotEmpty()) next[pending.removeFirst()].orEmpty().forEach { if (found.add(it)) pending += it }
+    return found
 }

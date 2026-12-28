@@ -12,6 +12,7 @@ Widget formulaFixesUseCase(BuildContext context) => Story(
       width: 380,
       child: FormulaFixes(
         source: "start.bounty + tip",
+        explanation: 1,
         fix: (_) async => [
           _fix(
             "bounty",
@@ -20,6 +21,23 @@ Widget formulaFixesUseCase(BuildContext context) => Story(
           ),
           _fix("tip", "Reads the input tip, which is there already."),
         ],
+        onFixed: () {},
+      ),
+    ),
+  ),
+);
+
+/// What is left below a formula when nobody could tell what fixes it.
+@widgetbook.UseCase(name: "Formula fixes unavailable", type: FormulaFixes)
+Widget formulaFixesUnavailableUseCase(BuildContext context) => Story(
+  const [],
+  at: PanelLocation.component(
+    SizedBox(
+      width: 380,
+      child: FormulaFixes(
+        source: "start.bounty",
+        explanation: 1,
+        fix: (_) async => throw StateError("The realm is away"),
         onFixed: () {},
       ),
     ),

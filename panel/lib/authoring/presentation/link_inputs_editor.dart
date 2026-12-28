@@ -29,10 +29,10 @@ final class LinkInputsEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = scope.location(_link);
-    final rows = link == null
-        ? const <LinkInput>[]
-        : document.linkInputsAt(link);
-    if (link == null || rows.isEmpty) return const SizedBox.shrink();
+    final values = link == null ? null : document.filledListOf(link);
+    if (link == null || values == null) return const SizedBox.shrink();
+    final rows = document.linkInputsAt(link);
+    if (rows.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space2,
@@ -40,8 +40,12 @@ final class LinkInputsEditor extends StatelessWidget {
         const SectionTitle(title: "Fills in"),
         for (final row in rows)
           switch (row) {
-            LinkInput(:final item?, :final input) => _filled(link, item, input),
-            LinkInput(:final input?) => _open(context, link, input),
+            LinkInput(:final item?, :final input) => _filled(
+              values,
+              item,
+              input,
+            ),
+            LinkInput(:final input?) => _open(context, values, input),
             _ => const SizedBox.shrink(),
           },
       ],
@@ -50,7 +54,11 @@ final class LinkInputsEditor extends StatelessWidget {
 
   bool get _editable => edit != null && scope.enabled && !scope.readOnly;
 
-  Widget _filled(skir.ValueLocation link, skir.ItemId item, EntryInput? input) {
+  Widget _filled(
+    skir.ValueLocation values,
+    skir.ItemId item,
+    EntryInput? input,
+  ) {
     final label = input?.name ?? "No longer an input";
     return Row(
       key: ValueKey(item),
@@ -68,7 +76,7 @@ final class LinkInputsEditor extends StatelessWidget {
                     bindingId: configuredValueBindingId,
                     path: skir.ValuePath(
                       segments: [
-                        skir.PathSegment.createField(name: linkValuesField),
+                        values.path.segments.last,
                         skir.PathSegment.createItem(id: item),
                         skir.PathSegment.createField(name: "value"),
                       ],
@@ -87,7 +95,7 @@ final class LinkInputsEditor extends StatelessWidget {
         ),
         IconButton(
           tooltip: "Clear $label",
-          onPressed: _editable ? () => edit!.clearInput(link, item) : null,
+          onPressed: _editable ? () => edit!.clearInput(values, item) : null,
           icon: const Icon(Icons.close),
         ),
       ],
@@ -96,7 +104,7 @@ final class LinkInputsEditor extends StatelessWidget {
 
   Widget _open(
     BuildContext context,
-    skir.ValueLocation link,
+    skir.ValueLocation values,
     EntryInput input,
   ) {
     final prepare = prepareValue;
@@ -107,7 +115,7 @@ final class LinkInputsEditor extends StatelessWidget {
       children: [
         OutlinedButton.icon(
           onPressed: _editable && prepare != null && input.type != null
-              ? () => edit!.fillIn(link, input, prepareValue: prepare)
+              ? () => edit!.fillIn(values, input, prepareValue: prepare)
               : null,
           icon: const Icon(Icons.add),
           label: Align(

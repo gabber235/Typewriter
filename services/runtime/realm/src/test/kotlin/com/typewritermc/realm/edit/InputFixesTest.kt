@@ -3,6 +3,7 @@ package com.typewritermc.realm.edit
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.realm.authoring.readNow
+import com.typewritermc.realm.formula.InputsOf
 import com.typewritermc.realm.formula.ask
 import com.typewritermc.realm.formula.chain
 import com.typewritermc.realm.formula.chainCatalog
@@ -10,6 +11,7 @@ import com.typewritermc.realm.formula.happening
 import com.typewritermc.realm.formula.reading
 import com.typewritermc.realm.formula.step
 import com.typewritermc.realm.testing.RealmFixture
+import com.typewritermc.realm.testing.conflictingFacts
 import com.typewritermc.realm.testing.displayOf
 import com.typewritermc.realm.testing.errorCodesOn
 import com.typewritermc.realm.testing.errorsOn
@@ -107,6 +109,33 @@ val InputFixesTest by testSuite {
         }
     }
 
+    test("a fix that would ask again for what another one asked for meanwhile is refused, and the next one only reads that") {
+        val content =
+            chain("fix-twice") {
+                val reward = step("reward", condition = reading("start.amount > 5"))
+                val thank = step("thank", condition = reading("start.amount > 7"))
+                val gate = step("gate", next = listOf(linkTo(reward), linkTo(thank)))
+                val start = step("start", inputs = mapOf("amount" to intUse), next = listOf(linkTo(gate)))
+                val shortcut = step("shortcut", next = listOf(linkTo(gate)))
+                mapOf("start" to start, "shortcut" to shortcut, "gate" to gate, "reward" to reward, "thank" to thank)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            val gate = entries.getValue("gate")
+            val thank = entries.getValue("thank")
+            val fixes = listOf(entries.getValue("reward"), thank).map { fixesOf(it).single() }
+            fixes.map { it.asked } shouldBe List(2) { listOf(gate) }
+
+            commit(fixes.first().edit).shouldBeCommitted()
+            commit(fixes.last().edit).conflictingFacts()
+
+            readNow(InputsOf(gate)).map { it.name } shouldBe listOf("amount")
+            val again = fixesOf(thank).single()
+            again.asked.shouldBeEmpty()
+            commit(again.edit).shouldBeCommitted()
+            errorCodesOn(thank) shouldBe emptyList()
+        }
+    }
+
     test("a value that may be empty waits for nobody, and an entry that asks for it already is only read") {
         val content =
             chain("fix-lenient") {
@@ -135,7 +164,10 @@ val InputFixesTest by testSuite {
 }
 
 private fun RealmFixture.fixesOf(entry: ResourceId): List<InputFix> =
-    views.capture().use { lease -> checkNotNull(lease.root.inputFixes(readNow(FormulasOf(entry)).single().at)) }
+    views.capture().use { lease ->
+        val saved = readNow(FormulasOf(entry)).single()
+        checkNotNull(lease.root.inputFixes(saved.at, displayOf(entry), saved.formula))
+    }
 
 /** The formulas [entry] fills in the inputs of the entries behind it with. */
 private fun RealmFixture.fillingOf(entry: ResourceId): List<String> = readNow(FormulasOf(entry)).map { it.formula.source }

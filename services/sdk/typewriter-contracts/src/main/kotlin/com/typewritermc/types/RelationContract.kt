@@ -93,6 +93,10 @@ fun EndpointBindingTemplate.requireValid(): EndpointBindingTemplate =
 val RelationContract.ownsResources: Boolean
     get() = RelationFamilyId(value = RESOURCE_OWNERSHIP_FAMILY_ID) in families
 
+/** Whether an author links resources with this relation: it owns nothing, and it is no name in content. */
+val RelationContract.linksResources: Boolean
+    get() = !ownsResources && RelationFamilyId(value = CONTENT_REFERENCE_FAMILY_ID) !in families
+
 /** Whether following first to second endpoints must never return to the start. */
 val RelationContract.isAcyclic: Boolean
     get() = RelationFamilyId(value = ACYCLIC_RELATION_FAMILY_ID) in families

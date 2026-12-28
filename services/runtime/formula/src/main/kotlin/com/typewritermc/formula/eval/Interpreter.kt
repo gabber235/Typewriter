@@ -41,6 +41,7 @@ import com.typewritermc.formula.check.ResourceRead
 import com.typewritermc.formula.check.SafeCast
 import com.typewritermc.formula.check.TypeTest
 import com.typewritermc.formula.check.When
+import com.typewritermc.formula.check.rowKey
 import com.typewritermc.formula.graph.DeepStacks
 import com.typewritermc.formula.syntax.BinaryOperator
 import com.typewritermc.identity.Engine
@@ -165,7 +166,8 @@ private class Interpreter(
         when (node) {
             is Assign -> {
                 val keys = keysOf(node.target, locals)
-                (environment as ChangeEnvironment).assign(node.target.id, keys, node.onlyIfAbsent) { evaluate(node.value, locals) }
+                val within = locals + keys.mapKeys { (key, _) -> rowKey(key) }
+                (environment as ChangeEnvironment).assign(node.target.id, keys, node.onlyIfAbsent) { evaluate(node.value, within) }
             }
 
             is Guard -> {

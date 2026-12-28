@@ -320,6 +320,62 @@ val FormulaRoutesTest by testSuite {
         }
     }
 
+    test("a fix is of the text its author sees, also before that is saved and after what it names is called something else") {
+        val content =
+            chain("route-fix-typed") {
+                fun formulaOf(
+                    key: String,
+                    source: String,
+                ) = step(key, condition = reading(source))
+                val new = formulaOf("new", "true")
+                val rewritten = formulaOf("rewritten", "amount > 5")
+                val renamed = formulaOf("renamed", "start.amount > 5")
+                val readers = listOf(new, rewritten, renamed)
+                val start = step("start", inputs = mapOf("amount" to intUse), next = readers.map { linkTo(it) })
+                val shortcut = step("shortcut", next = readers.map { linkTo(it) })
+                mapOf("new" to new, "rewritten" to rewritten, "renamed" to renamed, "start" to start, "shortcut" to shortcut)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            withFormulaRoutes { wire ->
+                val typed = mapOf("new" to "start.amount > 5", "rewritten" to "100000 < amount")
+                val asked =
+                    typed.map { (key, source) -> entries.getValue(key).let { key to fixing(it, source, retyping(it, source)) } }.toMap()
+
+                fun textsOf(response: PrepareInputFixesResponse) =
+                    response
+                        .shouldBeInstanceOf<PrepareInputFixesResponse.FixesWrapper>()
+                        .value.items
+                        .map { it.text }
+
+                asked.mapValues { (_, request) -> textsOf(wire.fix(request)) } shouldBe
+                    mapOf("new" to listOf("amount > 5"), "rewritten" to listOf("100000 < amount"))
+
+                commit(rename(entries.getValue("start"), "opening")).shouldBeCommitted()
+                val renamed = entries.getValue("renamed")
+                displayOf(renamed) shouldBe "opening.amount > 5"
+                textsOf(wire.fix(fixing(renamed))) shouldBe listOf("amount > 5")
+            }
+        }
+    }
+
+    test("an explanation tells which problem an input can take away") {
+        val content =
+            chain("route-needs-input") {
+                val reward = step("reward", condition = reading("start.amount > 5"))
+                val start = step("start", inputs = mapOf("amount" to intUse), next = listOf(linkTo(reward)))
+                val shortcut = step("shortcut", next = listOf(linkTo(reward)))
+                mapOf("start" to start, "shortcut" to shortcut, "reward" to reward)
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            withFormulaRoutes { wire ->
+                val explained = wire.explained(explaining(entries.getValue("reward"), "start.amount > 5 and nobody"))
+
+                explained.problems.map { it.code to it.needsInput } shouldBe
+                    listOf("formula_output_sometimes" to true, "formula_unknown_name" to false)
+            }
+        }
+    }
+
     test("a caller that saw an earlier state or another catalog is told the current one") {
         withFormulas(page) { demo, wire ->
             val earlier = asking(demo, "base_")
@@ -411,9 +467,29 @@ private fun RealmFixture.explaining(
     source = source,
 )
 
-/** Asks for the fixes of the formula of [resource]. */
-private fun RealmFixture.fixing(resource: ResourceId) =
-    PrepareInputFixesRequest(generation = generation, context = readRequest().context, at = readNow(FormulasOf(resource)).single().at)
+/** Asks for the fixes of [source] as the formula of [resource], over the unsaved records [edited]. */
+private fun RealmFixture.fixing(
+    resource: ResourceId,
+    source: String = displayOf(resource),
+    edited: Map<ResourceId, AuthoringRecord> = emptyMap(),
+) = PrepareInputFixesRequest(
+    generation = generation,
+    context = readRequest(edited = edited).context,
+    at = readNow(FormulasOf(resource)).single().at,
+    source = source,
+)
+
+/** The unsaved record of [resource] once its formula holds [source] beside the references of the text that is saved. */
+private fun RealmFixture.retyping(
+    resource: ResourceId,
+    source: String,
+): Map<ResourceId, AuthoringRecord> {
+    val saved = readNow(FormulasOf(resource)).single()
+    return views.read { view ->
+        val typed = saved.formula.copy(source = source).toDataValue(view.catalog, resource)
+        mapOf(resource to view.resources.getValue(resource).with(saved.at.path, typed))
+    }
+}
 
 /** The unsaved record of [resource] once its formula holds [source], stating that each span of [kept] still means its resource. */
 private fun RealmFixture.restating(

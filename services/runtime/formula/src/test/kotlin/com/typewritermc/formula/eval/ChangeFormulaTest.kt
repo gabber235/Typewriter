@@ -184,6 +184,40 @@ val ChangeFormulaTest by testSuite {
         scoring("other.coins = owner").problems.map { it.code } shouldBe listOf("formula_type_mismatch")
     }
 
+    test("a change to a row that was drawn reads and writes that one row") {
+        val scores = EvaluationWorld(listOf(EvaluationResource("coins", int, 0, keys = mapOf("owner" to string))))
+        val place = { owner: Any? ->
+            Settable<Any>(Place(Declaration.Content(ResourceId("$owner's"), ValuePath.root), emptyMap(), ValuePath.root)) { emptyMap() }
+        }
+        val rows = VariableRows { _, keys -> VariableBinding(place(keys["owner"])) { 0 } }
+        val before = mapOf("red" to 100, "blue" to 4)
+        for ((change, after) in mapOf("+= 6" to { it: Int -> it + 6 }, "-= 2" to { it - 2 }, "*= 3" to { it * 3 }, "/= 2" to { it / 2 })) {
+            val source = "(chance(0.5) ? \"red\" : \"blue\").coins $change"
+            val at = source.indexOf("coins")
+            val formula =
+                with(scores.checking) {
+                    StoredFormula(source, listOf(StoredReference(TextSpan(at, at + 5), coins))).checkChanges(setOf(coins))
+                }
+            formula.problems shouldBe emptyList()
+            val drawn =
+                (1..32).map { run ->
+                    val ledger = WriteEvaluation(emptyMap(), WriteRun("write:$run", Instant.EPOCH))
+                    val write =
+                        object : GuardedWrite {
+                            override fun GuardedTransaction.run() {
+                                before.forEach { (owner, amount) -> set(place(owner), amount) }
+                                formula.applyChanges(this, rows, { scores.evaluating }, emptyMap(), evaluationSite)
+                            }
+                        }
+                    ledger.evaluate(write).refusal shouldBe null
+                    val changed = before.keys.single { ledger.read(place(it)) != before[it] }
+                    ledger.read(place(changed)) shouldBe after(before.getValue(changed))
+                    changed
+                }
+            drawn.toSet() shouldBe before.keys
+        }
+    }
+
     test("guard discovery follows a branch even when its condition currently fails") {
         checked("if (coins > 100) require(false, \"Closed\")").guarded shouldBe true
         checked("coins += 1").guarded shouldBe false

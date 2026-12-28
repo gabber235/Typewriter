@@ -155,19 +155,19 @@ val DeadlineEventFindingsTest by testSuite {
     }
 
     test("a deadline has no player, so what is kept or known for one is refused once") {
-        fun without(message: String) = listOf("formula_context_unfillable" to message)
+        fun without(name: String) =
+            listOf(
+                "formula_context_unfillable" to
+                    "`$name` needs a `protagonist`, and nothing here gives one. Write whose it is, as in `someone.$name`",
+            )
         problemsOf(
             "deadline-player",
             "stored" to Triple("ready", "if (finished > 0) value else null", "finished += 1"),
             "live" to Triple("ready", "if (inAudience(guests)) value else null", "finished += 1"),
         ) shouldBe
             mapOf(
-                "stored" to
-                    without(
-                        "`finished` needs a `protagonist`, and nothing here gives one. " +
-                            "Write whose it is, as in `someone.finished`",
-                    ),
-                "live" to without("This needs a record as `protagonist`, and none is in scope"),
+                "stored" to without("finished"),
+                "live" to without("inAudience"),
             )
     }
 
