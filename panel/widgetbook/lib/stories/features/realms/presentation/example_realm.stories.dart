@@ -44,6 +44,18 @@ Widget largeExampleRealmUseCase(BuildContext context) {
   }).story(context);
 }
 
+/// Work in which the Realm found problems, as it reports them: in the review at
+/// the top, and at each field once its element is open.
+@widgetbook.UseCase(
+  name: "Work with problems",
+  type: ResourceSurface,
+  path: "Library and pages/Realm",
+)
+Widget troubledExampleRealmUseCase(BuildContext context) => _ExampleRealm(
+  ExampleRealm.troubled,
+  {for (final (name, resource) in ExampleRealm.troubled.named) name: resource},
+).story(context);
+
 final class _ExampleRealm {
   const _ExampleRealm(this.content, this.places);
 
@@ -59,7 +71,7 @@ final class _ExampleRealm {
     return Story(
       [
         signedIn(ada, organization: acme),
-        exampleRealm(content: content.document),
+        exampleRealm(content: content.document, review: content.review),
         if (opened != null)
           selected([
             AuthoringResourceIdentifier.inScope(showcaseScope, opened),

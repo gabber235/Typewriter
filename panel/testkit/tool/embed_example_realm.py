@@ -17,6 +17,8 @@ for name, file_name in [
     ("exampleRealmCatalog", "catalog.bin"),
     ("exampleRealmState", "state.bin"),
     ("exampleRealmLargeState", "large-state.bin"),
+    ("exampleRealmTroubledState", "troubled-state.bin"),
+    ("exampleRealmTroubledReview", "troubled-review.bin"),
     ("exampleRealmStarts", "starts.bin"),
     ("exampleRealmAnswers", "answers.json"),
 ]:

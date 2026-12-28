@@ -278,6 +278,7 @@ final class FakeRealm {
     List<RealmOperation> operations = const [],
     this.starts = const {},
     this.answers,
+    skir.PublicationView? review,
   }) : _operations = operations,
        _observation = AsyncData(
          _withWindow(_withCapabilities(document, operations)),
@@ -290,10 +291,11 @@ final class FakeRealm {
     publication = TestPublicationRepository(
       scope,
       initial: PublicationObservation.available(
-        skir.PublicationView(
-          id: skir.PublicationViewId(value: "test:empty"),
-          status: skir.PublicationStatus.createEmpty(notices: const []),
-        ),
+        review ??
+            skir.PublicationView(
+              id: skir.PublicationViewId(value: "test:empty"),
+              status: skir.PublicationStatus.createEmpty(notices: const []),
+            ),
       ),
     );
   }

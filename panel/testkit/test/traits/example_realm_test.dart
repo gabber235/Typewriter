@@ -51,6 +51,37 @@ void main() {
     );
   });
 
+  test("what the Realm finds wrong reaches the panel at its place", () async {
+    final content = ExampleRealm.troubled;
+    final double = testWorld([
+      signedIn(ada, organization: acme),
+      exampleRealm(content: content.document, review: content.review),
+    ]).requireRealm;
+    final observed =
+        await double.publication.watch().first
+            as AvailablePublicationObservation;
+    final review =
+        observed.view.status as skir.PublicationStatus_blockedWrapper;
+
+    final issues = ResourceIssues.evaluate(
+      document: double.document,
+      publication: RealmPublicationView.blocked(review.value),
+    );
+
+    expect(
+      {
+        for (final issue in issues.findings)
+          if (issue.blocksPublication && issue.current)
+            "${content.nameOf(issue.primary!.resource)}: ${issue.diagnostic.message}",
+      },
+      containsAll([
+        "Event: asks_the_way: Expected Boolean, found String",
+        "Simple Action: pays_the_toll: `coins` is unknown",
+        "Simple Message Action Entry: reads_the_sign: `destination` is unknown",
+      ]),
+    );
+  });
+
   test("a new resource starts as the Realm starts its type", () async {
     final double = testWorld([
       signedIn(ada, organization: acme),

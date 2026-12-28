@@ -8,13 +8,20 @@ import "package:typewriter_testkit/src/doubles/realm.dart";
 
 /// Saved content on the definitions of [ExampleRealm].
 final class ExampleContent {
-  ExampleContent._(String state)
-    : document = AuthoringDocument.fromState(
+  ExampleContent._(String state, {String? review})
+    : review = review == null
+          ? null
+          : skir.PublicationView.serializer.fromBytes(base64Decode(review)),
+      document = AuthoringDocument.fromState(
         skir.AuthoringState.serializer.fromBytes(base64Decode(state)),
         catalog: ExampleRealm.catalog,
       );
 
   final AuthoringDocument document;
+
+  /// Why the Realm cannot publish the content, or null for content nobody asked
+  /// it to review.
+  final skir.PublicationView? review;
 
   /// Every resource below the realm root by its type and name, such as
   /// `Book: Market days`, in that order. Two that read the same are numbered.
@@ -59,6 +66,13 @@ abstract final class ExampleRealm {
   /// chapters up to eight deep, with pages of 5, 40 and 300 elements, beside two
   /// dozen smaller books. Read when something first asks for it.
   static final ExampleContent large = ExampleContent._(exampleRealmLargeState);
+
+  /// Work that cannot be published yet: a page whose formulas are half written
+  /// or read what is not there, beside one that is fine.
+  static final ExampleContent troubled = ExampleContent._(
+    exampleRealmTroubledState,
+    review: exampleRealmTroubledReview,
+  );
 
   /// The saved resources of [content].
   static AuthoringDocument get document => content.document;

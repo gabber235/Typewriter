@@ -100,17 +100,22 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 /// resources start as the Realm starts them, its operations work, and its
 /// formulas are completed and explained as the Realm answered. Everything a
 /// story or test finds in it comes from [ExampleRealm]. [content] is
-/// [ExampleRealm.document] unless given.
-Trait exampleRealm({String name = "Main", AuthoringDocument? content}) =>
-    _Realm(
-      RealmSeed(
-        name: name,
-        saved: content ?? ExampleRealm.document,
-        starts: ExampleRealm.starts,
-        operations: ExampleRealm.operations,
-        answers: ExampleRealm.answers,
-      ),
-    );
+/// [ExampleRealm.document] unless given, and [review] what the Realm said when asked
+/// to publish it.
+Trait exampleRealm({
+  String name = "Main",
+  AuthoringDocument? content,
+  skir.PublicationView? review,
+}) => _Realm(
+  RealmSeed(
+    name: name,
+    saved: content ?? ExampleRealm.document,
+    review: review,
+    starts: ExampleRealm.starts,
+    operations: ExampleRealm.operations,
+    answers: ExampleRealm.answers,
+  ),
+);
 
 /// The worlds an [AuthoredDraft] is edited in.
 extension AuthoredDraftWorlds on AuthoredDraft {
