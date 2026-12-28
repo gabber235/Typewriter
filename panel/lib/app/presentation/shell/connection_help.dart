@@ -1,0 +1,302 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+part "connection_help.g.dart";
+
+/// How the panel loads the version of itself that the server has now, or null
+/// where a person has to install it.
+@riverpod
+VoidCallback? panelReload(Ref ref) => kIsWeb ? reloadPanel : null;
+
+/// The waiting between the attempts of something that fails, for as long as
+/// the widget lives.
+///
+/// [failed] tells one failed attempt from the next, and is null while nothing
+/// failed or trying again makes no sense. Once it [works] the pauses start
+/// over.
+RetryWait useRetryWait({
+  required Object? failed,
+  required bool works,
+  required VoidCallback attempt,
+}) {
+  final latest = useRef(attempt)..value = attempt;
+  final wait = useMemoized(
+    () => RetryWait(() => latest.value(), onlineAgain: networkReturns()),
+  );
+  useEffect(() => wait.dispose, [wait]);
+  useEffect(() {
+    if (works) wait.succeeded();
+    if (failed != null) wait.failed();
+    return null;
+  }, [wait, failed, works]);
+  return wait;
+}
+
+/// Stands where the panel would be while it cannot get going: what happened,
+/// what gets a person out of here, and what to send us when nothing does.
+///
+/// While the panel tries again the page stays as it is, so nobody loses the
+/// line they read.
+class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
+  ConnectionHelp({
+    required this.problem,
+    required this.next,
+    required this.trying,
+    required this.onTry,
+  }) : super(key: ValueKey(problem.cause.remedy));
+
+  final ConnectionProblem problem;
+
+  /// The moment of the next attempt, or null when nobody can tell.
+  final ValueListenable<DateTime?> next;
+
+  /// Whether the attempt that [onTry] starts runs already.
+  final bool trying;
+  final VoidCallback onTry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final remedy = problem.cause.remedy;
+    final unsaved = ref.watch(
+      localWorkProvider.select((state) => state.blocksNavigation),
+    );
+    final reload = ref.watch(panelReloadProvider);
+    final (title, text) = switch (remedy) {
+      ConnectionRemedy.wait => (
+        "Typewriter can't be reached",
+        "Your internet connection may be gone, or our server is down."
+            "${unsaved ? " Your unsaved changes are safe as long as you "
+                      "keep this open." : ""}",
+      ),
+      ConnectionRemedy.signIn => (
+        "Sign in again",
+        "Typewriter no longer accepts your sign in."
+            "${unsaved ? " You have unsaved changes, and signing in again "
+                      "loses them." : " It may have expired."}",
+      ),
+      ConnectionRemedy.update when reload != null => (
+        "Reload for the new version",
+        "Typewriter was updated while this page was still the old version.",
+      ),
+      ConnectionRemedy.update => (
+        "Update Typewriter",
+        "Our server is newer than this panel. Install the newest version, "
+            "then open it again.",
+      ),
+      ConnectionRemedy.unknown => (
+        "Typewriter could not start",
+        "Something went wrong that we did not expect. If it keeps happening, "
+            "send us the details below.",
+      ),
+    };
+    return StandIn(
+      title: title,
+      act: _actOf(remedy),
+      text: text,
+      // The panel stands there the way it did while it loaded.
+      behind: const PanelSample(),
+      more: remedy.triesAgain ? _NextAttempt(next) : null,
+      actions: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.space5,
+          children: [
+            if (remedy.triesAgain)
+              Button(
+                label: "Try now",
+                strength: ButtonStrength.solid,
+                busyLabel: "Connecting",
+                working: trying,
+                onPressed: onTry,
+              )
+            else if (remedy == ConnectionRemedy.signIn)
+              _SignInAgain(losesWork: unsaved)
+            else if (reload != null)
+              Button(
+                label: "Reload",
+                strength: ButtonStrength.solid,
+                onPressed: reload,
+              ),
+            _Reference(problem),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// What the typewriter does about it.
+  static TypewriterAct _actOf(ConnectionRemedy remedy) => switch (remedy) {
+    ConnectionRemedy.wait || ConnectionRemedy.unknown => TypewriterAct.failed,
+    ConnectionRemedy.signIn || ConnectionRemedy.update => TypewriterAct.idle,
+  };
+}
+
+/// Tells that the panel tries again by itself, and when.
+///
+/// Only the seconds come and go. The words before them stay where they are.
+class _NextAttempt extends HookWidget {
+  const _NextAttempt(this.next);
+
+  final ValueListenable<DateTime?> next;
+
+  static String _in(int seconds) => " in $seconds s";
+
+  @override
+  Widget build(BuildContext context) {
+    final moment = useValueListenable(next);
+    final ticks = useState(0);
+    useTimer(const Duration(milliseconds: 200), (_) {
+      if (moment != null) ticks.value++;
+    }, keys: [moment]);
+    final seconds = moment == null
+        ? null
+        : max(1, (moment.difference(clock.now()).inMilliseconds / 1000).ceil());
+    // The number stays while it fades.
+    final last = useRef(1);
+    if (seconds != null) last.value = seconds;
+    final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
+      color: Surface.secondaryForegroundOf(context),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Semantics(
+      label: "Typewriter tries again by itself",
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text("Trying again", style: style),
+          AnimatedOpacity(
+            opacity: seconds == null ? 0 : 1,
+            duration: const Duration(milliseconds: 180),
+            child: Stack(
+              children: [
+                // The room of the widest number.
+                Visibility.maintain(
+                  visible: false,
+                  child: Text(_in(30), style: style),
+                ),
+                Text(_in(last.value), style: style),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Leaves for the sign in page. The app below cannot show a dialog over this
+/// page, so a person who loses work by it has to hold the button.
+class _SignInAgain extends ConsumerWidget {
+  const _SignInAgain({required this.losesWork});
+
+  final bool losesWork;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Button(
+    label: "Sign in again",
+    strength: ButtonStrength.solid,
+    busyLabel: "Signing out",
+    hold: losesWork
+        ? const ButtonHold.light("Your unsaved changes are lost.")
+        : null,
+    onPressed: () async {
+      try {
+        await ref.signInAgainVoluntarily(context, acceptsLoss: losesWork);
+      } on Object catch (_) {
+        throw const ToldFailure("Could not sign out. Please try again.");
+      }
+    },
+  );
+}
+
+/// The code of a [problem], and everything else we need to find it.
+class _Reference extends ConsumerWidget {
+  const _Reference(this.problem);
+
+  final ConnectionProblem problem;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: context.spacing.space1,
+    children: [
+      Text(
+        problem.cause.code,
+        semanticsLabel: "Code ${problem.cause.code}",
+        style: Theme.of(context).textTheme.bodySmall!.technical
+            .copyWith(color: Surface.secondaryForegroundOf(context)),
+      ),
+      Button(
+        label: "Copy details",
+        icon: const Icones(MaterialSymbols.content_copy_rounded),
+        strength: ButtonStrength.plain,
+        size: ButtonSize.small,
+        color: Surface.secondaryForegroundOf(context),
+        doneLabel: "Copied",
+        onPressed: () => Clipboard.setData(
+          ClipboardData(
+            text: ref.supportDetails(
+              problem: problem.supportLines,
+              at: problem.at,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// Tells over a page that its connection is gone for a moment.
+///
+/// The page below can still be read. It cannot be used, since nothing done in
+/// it would arrive.
+class ConnectionLostNotice extends ConsumerWidget {
+  const ConnectionLostNotice({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unsaved = ref.watch(
+      localWorkProvider.select((state) => state.blocksNavigation),
+    );
+    final colors = context.colors;
+    final texts = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceEmphasized,
+        borderRadius: context.shapes.largeBorderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow.withValues(
+              alpha: context.isDarkMode ? 0.24 : 0.1,
+            ),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.spacing.space4,
+          vertical: context.spacing.space3,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: context.spacing.space1,
+          children: [
+            TypedText(
+              "Connection lost, trying again",
+              style: texts.bodyMedium?.copyWith(color: colors.contentPrimary),
+            ),
+            if (unsaved)
+              Text(
+                "Your unsaved changes are safe",
+                style: texts.bodySmall?.copyWith(
+                  color: colors.contentSecondary,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

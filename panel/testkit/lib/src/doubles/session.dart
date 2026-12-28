@@ -63,6 +63,10 @@ final class FakeSession {
   /// unreachable credential endpoint does.
   int credentialFailures = 0;
 
+  /// What those failures are. The real clients fail with this when nothing
+  /// answers.
+  Object startupFailure = ClientException("Nothing answers");
+
   /// How long the identity provider and the credential endpoint take to
   /// answer.
   Duration latency = Duration.zero;
@@ -85,7 +89,7 @@ final class FakeSession {
       await _wait();
       if (credentialFailures > 0) {
         credentialFailures--;
-        throw StateError("The credential endpoint is unreachable");
+        throw startupFailure;
       }
       return sentinel;
     }),
@@ -95,7 +99,7 @@ final class FakeSession {
     await _wait();
     if (identityProviderFailures > 0) {
       identityProviderFailures--;
-      throw StateError("The identity provider is unreachable");
+      throw startupFailure;
     }
     final user = _user;
     if (user == null) return _SignedOutManager(this);
@@ -112,7 +116,7 @@ final class _FakeAuth extends Auth {
   Future<OidcUserManager?> build() => _session._manager();
 
   @override
-  Future<void> signIn() async {
+  Future<void> signIn({bool again = false, Uri? returnTo}) async {
     if (_session.onSignIn case final onSignIn?) return onSignIn();
     throw StateError(
       "Signing in runs through the identity provider; start the world "

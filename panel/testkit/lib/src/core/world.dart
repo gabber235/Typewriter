@@ -42,10 +42,6 @@ final class WorldBuilder {
   /// reading [World.nats], where the test registers replies.
   bool organizationDoubles = true;
 
-  /// How long after a failure a provider retries by itself, as release builds
-  /// do; null never retries, so a failure shows at once.
-  Duration? automaticRetry;
-
   /// Doubles traits install for sources the world does not model itself,
   /// such as the membership of an organization.
   final overrides = <Override>[];
@@ -125,7 +121,8 @@ final class World {
         ...?realm?.overrides,
         ..._builder.overrides,
       ],
-      retry: (retryCount, error) => _builder.automaticRetry,
+      // A failure shows at once.
+      retry: noAutomaticRetry,
     );
   }
 

@@ -6,6 +6,7 @@ library;
 
 export "animation.dart";
 export "app_config.dart";
+export "browser_window.dart";
 export "canonical_reconciliation.dart";
 export "collection.dart";
 export "color.dart";
@@ -17,6 +18,7 @@ export "nearest_in_direction.dart";
 export "object.dart";
 export "panel_mutation.dart";
 export "relative_time.dart";
+export "retry_wait.dart";
 export "spring_value.dart";
 export "string.dart";
 export "told_failure.dart";

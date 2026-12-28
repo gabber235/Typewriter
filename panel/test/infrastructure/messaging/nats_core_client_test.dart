@@ -76,6 +76,31 @@ void main() {
     expect(failed.failure.cause, same(error));
   });
 
+  test("a slow sign in service is no refused sign in", () async {
+    final client = NatsCoreClient.fromConnectionFuture(
+      Future<NatsConnection>.error(
+        const NatsAuthenticationException(
+          "Authentication Timeout",
+          reason: NatsAuthenticationFailure.authenticationTimeout,
+        ),
+        StackTrace.current,
+      ),
+      configuration: _configuration,
+    );
+    addTearDown(client.close);
+
+    await pumpEventQueue();
+
+    expect(
+      client.connectionState,
+      isA<NatsFailed>().having(
+        (state) => state.failure.kind,
+        "kind",
+        NatsFailureKind.timeout,
+      ),
+    );
+  });
+
   test("explicit close remains closed when initial connection fails", () async {
     final connection = Completer<NatsConnection>();
     final client = NatsCoreClient.fromConnectionFuture(

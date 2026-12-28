@@ -37,10 +37,7 @@ void main() {
       ], at: const PanelLocation.route(IndexRoute()));
 
       expect(panel.path, isNot("/auth"));
-      expect(
-        find.textContaining("The identity provider is unreachable"),
-        findsOneWidget,
-      );
+      expect(panel.shows("Typewriter can't be reached"), isTrue);
     });
   });
 

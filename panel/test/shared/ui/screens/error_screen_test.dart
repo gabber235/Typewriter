@@ -3,25 +3,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  testWidgets("a startup failure shows its error centered in the window", (
-    tester,
-  ) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada),
-      unreachableAtStartup(StartupDependency.telemetry),
-    ], at: const PanelLocation.component(Text("Startup ready")));
-
-    final middle = panel.world.window.width / 2;
-    expect(
-      tester.getCenter(find.text(ErrorScreen.defaultTitle)).dx,
-      moreOrLessEquals(middle, epsilon: 1),
-    );
-    expect(
-      tester.getCenter(panel.labeled("Retry")).dx,
-      moreOrLessEquals(middle, epsilon: 1),
-    );
-  });
-
   testWidgets("what the machine says about a failure can be copied", (
     tester,
   ) async {

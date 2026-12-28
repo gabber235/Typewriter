@@ -5,7 +5,7 @@ import "support/stack.dart" as stack;
 void main() {
   faultScenario(
     "CONN-1",
-    "a dropped link shows waiting for connection, and saved work is intact once it returns",
+    "a dropped link tells that the connection is lost, and saved work is intact once it returns",
     Demonstrates.edgeCase,
     (panel) async {
       await panel.signIn("ada");
@@ -16,11 +16,13 @@ void main() {
           .expectSaved(book, ["title"], "Before the drop");
 
       await stack.natsLink(enabled: false);
-      await panel.expectVisible("Waiting for connection");
-      await panel.capture("waiting-for-connection");
+      await panel.expectVisible("Connection lost, trying again");
+      await panel.capture("connection-lost");
 
       await stack.natsLink(enabled: true);
-      await panel.expectHidden("Waiting for connection");
+      await panel.expectHidden("Connection lost, trying again");
+      // Takes the place of the page when the link stays away for long.
+      await panel.expectHidden("Typewriter can't be reached");
       expect(await panel.fieldValue("Title"), "Before the drop");
       await panel.type("Title", "After the drop");
       await panel.capture("edited-after-drop");

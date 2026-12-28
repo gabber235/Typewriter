@@ -15,15 +15,20 @@ enum StartupDependency {
 }
 
 /// [dependency] is unreachable for the first [times] attempts the panel makes
-/// to start, then answers.
-Trait unreachableAtStartup(StartupDependency dependency, {int times = 1}) =>
-    _UnreachableAtStartup(dependency, times);
+/// to start, then answers. The credentials and the identity provider fail with
+/// [failure] instead when there is one.
+Trait unreachableAtStartup(
+  StartupDependency dependency, {
+  int times = 1,
+  Object? failure,
+}) => _UnreachableAtStartup(dependency, times, failure);
 
 final class _UnreachableAtStartup extends Trait {
-  const _UnreachableAtStartup(this.dependency, this.times);
+  const _UnreachableAtStartup(this.dependency, this.times, this.failure);
 
   final StartupDependency dependency;
   final int times;
+  final Object? failure;
 
   @override
   Slot get slot => const Slot("startup");
@@ -33,6 +38,9 @@ final class _UnreachableAtStartup extends Trait {
 
   @override
   void applyTo(WorldBuilder world) {
+    if (failure case final failure?) {
+      world.onStart((world) => world.session.startupFailure = failure);
+    }
     switch (dependency) {
       case StartupDependency.telemetry:
         var failures = times;
@@ -80,23 +88,4 @@ final class _SlowStartup extends Trait {
     );
     world.onStart((world) => world.session.latency = wait);
   }
-}
-
-/// Failed providers retry by themselves [after] a while, as they do in release
-/// builds.
-Trait automaticRetry({required Duration after}) => _AutomaticRetry(after);
-
-final class _AutomaticRetry extends Trait {
-  const _AutomaticRetry(this.after);
-
-  final Duration after;
-
-  @override
-  Slot get slot => const Slot("automatic retry");
-
-  @override
-  String get description => "automaticRetry(after: $after)";
-
-  @override
-  void applyTo(WorldBuilder world) => world.automaticRetry = after;
 }

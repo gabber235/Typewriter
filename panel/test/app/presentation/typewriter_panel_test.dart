@@ -10,11 +10,11 @@ void main() {
   });
 
   for (final (name, startup, screen) in [
-    ("while startup resolves", startupPending, "Authenticating User"),
+    ("while startup resolves", startupPending, "Connecting to Typewriter"),
     (
       "after startup failed",
       unreachableAtStartup(StartupDependency.telemetry),
-      ErrorScreen.defaultTitle,
+      "Typewriter could not start",
     ),
   ]) {
     testWidgets("the startup screen shows no debug banner $name", (

@@ -126,21 +126,9 @@ class HelpMenu extends HookConsumerWidget {
     );
   }
 
-  /// Copies what a supporter needs to find this user's problem in the logs.
-  /// It holds identifiers only, no name, email or token.
   Future<void> _copySupportDetails(BuildContext context, WidgetRef ref) async {
-    final user = ref.read(authSessionProvider).value?.user;
-    final details = [
-      "Panel: ${AppConfig.version}",
-      "Platform: ${kIsWeb ? "web on " : ""}${defaultTargetPlatform.name}",
-      if (user != null) "User: ${user.sub}",
-      if (ref.read(organizationIdProvider) case final organization?)
-        "Organization: ${organization.id}",
-      if (ref.read(realmIdProvider) case final realm?) "Realm: ${realm.id}",
-      "Time: ${clock.now().toUtc().toIso8601String()}",
-    ];
     try {
-      await Clipboard.setData(ClipboardData(text: details.join("\n")));
+      await Clipboard.setData(ClipboardData(text: ref.supportDetails()));
       if (!context.mounted) return;
       Notices.of(context).done("Support details copied");
     } on Object catch (_) {

@@ -1,12 +1,13 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// User visible operation context attached to an unexpected panel mutation error.
-enum PanelMutationOperation { endProviderSession, signOut }
+enum PanelMutationOperation { endProviderSession, signIn, signOut }
 
 extension on PanelMutationOperation {
   String get description => switch (this) {
     PanelMutationOperation.endProviderSession =>
       "ending the identity provider session",
+    PanelMutationOperation.signIn => "signing in",
     PanelMutationOperation.signOut => "signing out",
   };
 }

@@ -14,7 +14,10 @@ final panelModules = PanelModuleGraph({
   "shared/hooks": ["shared/utilities"],
   "shared/navigation": ["shared/utilities"],
   "shared/shortcuts": ["shared/hooks"],
-  "infrastructure/session": ["shared/navigation"],
+  "infrastructure/session": [
+    "shared/navigation",
+    "infrastructure/observability",
+  ],
   "infrastructure/messaging": [
     "infrastructure/session",
     "infrastructure/observability",

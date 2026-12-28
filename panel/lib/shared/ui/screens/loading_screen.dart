@@ -6,9 +6,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Anything smaller shows a [Shimmer] of itself instead.
 class LoadingScreen extends StatelessWidget
     implements WaitingCover, ArrivesInParts {
-  const LoadingScreen({this.title = "Waiting for connection", super.key});
+  const LoadingScreen({required this.title, super.key});
 
-  /// What it waits for.
+  /// What the panel does right now, in the words of whoever waits for it.
   final String title;
 
   @override
@@ -50,6 +50,7 @@ class LoadingScreen extends StatelessWidget
                         order: 1,
                         child: TypedText(title, style: _textStyle(context)),
                       ),
+                      const _LongerThanUsual(),
                     ],
                   ),
                 ),
@@ -65,5 +66,34 @@ class LoadingScreen extends StatelessWidget
     final texts = Theme.of(context).textTheme;
     return (context.isMobile ? texts.titleLarge : texts.headlineMedium)!
         .copyWith(color: Surface.foregroundOf(context));
+  }
+}
+
+/// Admits after a while that this wait is a long one. Its place is there from
+/// the start, so nothing moves for it.
+class _LongerThanUsual extends HookWidget {
+  const _LongerThanUsual();
+
+  static const _usual = Duration(seconds: 4);
+
+  @override
+  Widget build(BuildContext context) {
+    final long = useOverdue(waiting: true, patience: _usual);
+    return AnimatedOpacity(
+      opacity: long ? 1 : 0,
+      duration: const Duration(milliseconds: 400),
+      child: Semantics(
+        liveRegion: true,
+        child: ExcludeSemantics(
+          excluding: !long,
+          child: Text(
+            "This takes longer than usual",
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: Surface.secondaryForegroundOf(context)),
+          ),
+        ),
+      ),
+    );
   }
 }

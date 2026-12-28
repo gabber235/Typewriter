@@ -3,17 +3,26 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Gates authenticated route content on the panel's NATS lifecycle.
 ///
 /// Unauthenticated content passes through so the sign in route remains usable.
-/// Authenticated routes stay mounted while connection status blocks access. A
-/// wait blocks input at once and leaves the page visible until the wait is long
-/// enough for the [LoadingScreen]. Once the page is usable again it gets the
-/// keyboard focus it had back.
-/// Failure states map to safe recovery actions. The underlying exception is
-/// not displayed because it may contain sensitive connection details.
+/// Authenticated routes stay mounted while connection status blocks access:
+///
+/// * The first connection blocks input at once, and covers the page once the
+///   wait is long enough for a [LoadingScreen].
+/// * A page that loses its connection stays readable below a
+///   [ConnectionLostNotice]. After [_readable] too much may have changed
+///   without it, and [ConnectionHelp] takes its place.
+/// * A connection that failed shows [ConnectionHelp] until another one works.
+///
+/// A lost connection comes back by itself within the NATS client. One that
+/// failed is over, and only then a [RetryWait] opens another. Once the page is
+/// usable again it gets the keyboard focus it had back.
 class RequiredNatsConnection extends HookConsumerWidget {
   const RequiredNatsConnection({required this.child, super.key});
 
   /// Content shown after authentication and NATS connection succeed.
   final Widget child;
+
+  /// How long a page without a connection is worth reading.
+  static const _readable = Duration(seconds: 10);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -21,35 +30,80 @@ class RequiredNatsConnection extends HookConsumerWidget {
       authSessionProvider.select((session) => session.value),
     );
     final signedIn = session != null;
-    final connectionState = signedIn ? ref.watch(natsLifecycleProvider) : null;
+    final state = signedIn ? ref.watch(natsLifecycleProvider) : null;
+    final client = signedIn ? ref.watch(natsProvider).value : null;
     if (signedIn) ref.watch(organizationPresenceProvider);
 
-    final waiting = connectionState?._isWaiting ?? false;
-    // A retry keeps the failure on screen until the loading screen replaces
-    // it, instead of showing the page behind it for a moment.
-    final failure = useRef<Widget?>(null);
-    if (!waiting) {
-      failure.value = switch (connectionState) {
-        NatsFailed(:final failure) => _ConnectionFailure(failure),
-        NatsClosed() => const _ConnectionClosed(),
-        _ => null,
+    final current = useMemoized(() {
+      ConnectionProblem of(NatsClientException? failure) =>
+          ConnectionProblem.ofConnection(
+            failure,
+            traceId: ref.read(natsProvider.notifier).lastTrace(),
+            session: client?.connectionSession,
+          );
+      return switch (state) {
+        NatsFailed(:final failure) ||
+        NatsReconnecting(:final failure) => of(failure),
+        NatsClosed() => of(null),
+        NatsConnecting() || NatsConnected() || null => null,
       };
+    }, [state, client]);
+    final lost = state is NatsReconnecting;
+    final noticed = useOverdue(waiting: lost, patience: loadingScreenDelay);
+    final outdated = useOverdue(waiting: lost, patience: _readable);
+
+    // Another attempt keeps the problem on screen until it succeeds.
+    final problem = useRef<ConnectionProblem?>(null);
+    if (state is NatsConnected || state == null) {
+      problem.value = null;
+    } else if (current != null && (!lost || outdated)) {
+      problem.value = current;
     }
 
+    void retry() => unawaited(
+      // The state of the connection tells how it goes.
+      ref.read(natsProvider.notifier).retry().catchError((Object _) {}),
+    );
+    final failed = state is NatsFailed || state is NatsClosed;
+    final wait = useRetryWait(
+      failed: failed && (current?.cause.remedy.triesAgain ?? false)
+          ? current
+          : null,
+      works: state is NatsConnected || state == null,
+      attempt: retry,
+    );
+
     return LoadingDelay(
-      waiting: waiting,
+      waiting: state is NatsConnecting && problem.value == null,
       builder: (context, {required showScreen}) {
         // Unauthenticated content must remain reachable so the user can sign
         // in.
         if (!signedIn) return child;
-        final cover = showScreen ? const LoadingScreen() : failure.value;
+        final cover = switch (problem.value) {
+          final problem? => ConnectionHelp(
+            problem: problem,
+            next: wait,
+            trying: state is NatsConnecting,
+            onTry: wait.now,
+          ),
+          null when showScreen => const LoadingScreen(
+            title: "Connecting to Typewriter",
+          ),
+          null => null,
+        };
         return SizedBox.expand(
-          child: StateSwitch(
-            content: _BlockableInput(
-              blocked: waiting || cover != null,
-              child: child,
-            ),
-            cover: cover,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              StateSwitch(
+                content: _BlockableInput(
+                  blocked: state is! NatsConnected,
+                  child: child,
+                ),
+                cover: cover,
+              ),
+              _NoticePlace(shown: noticed && cover == null),
+            ],
           ),
         );
       },
@@ -57,11 +111,48 @@ class RequiredNatsConnection extends HookConsumerWidget {
   }
 }
 
-extension on NatsConnectionState {
-  bool get _isWaiting => switch (this) {
-    NatsConnecting() || NatsReconnecting() => true,
-    NatsConnected() || NatsFailed() || NatsClosed() => false,
-  };
+/// Brings the [ConnectionLostNotice] in from below, where it covers the least of
+/// the page, and takes it away again.
+class _NoticePlace extends HookWidget {
+  const _NoticePlace({required this.shown});
+
+  final bool shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final arrival = useAnimationController(
+      duration: const Duration(milliseconds: 380),
+      reverseDuration: const Duration(milliseconds: 180),
+    );
+    useEffect(() {
+      unawaited(shown ? arrival.forward() : arrival.reverse());
+      return null;
+    }, [shown]);
+    return AnimatedBuilder(
+      animation: arrival,
+      builder: (context, child) {
+        if (arrival.isDismissed) return const SizedBox.shrink();
+        final along = Curves.easeOutCubic.transform(arrival.value);
+        return IgnorePointer(
+          child: Opacity(
+            opacity: along,
+            child: Transform.translate(
+              offset: Offset(0, still ? 0 : (1 - along) * 28),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: SafeArea(
+        minimum: EdgeInsets.all(context.spacing.space4),
+        child: const Align(
+          alignment: Alignment.bottomCenter,
+          child: ConnectionLostNotice(),
+        ),
+      ),
+    );
+  }
 }
 
 /// Keeps pointer and keyboard input away from [child] while [blocked], then
@@ -164,70 +255,4 @@ class _BlockableInputState extends State<_BlockableInput> {
       child: widget.child,
     ),
   );
-}
-
-/// Converts a classified NATS failure into a safe user action.
-final class _ConnectionFailure extends StatelessWidget
-    implements ArrivesInParts {
-  const _ConnectionFailure(this.failure);
-
-  final NatsClientException failure;
-
-  @override
-  Widget build(BuildContext context) {
-    return switch (failure.kind) {
-      NatsFailureKind.authentication ||
-      NatsFailureKind.permission => const ErrorScreen(
-        title: "Access denied",
-        text: "Your session could not be authorized. Sign out, then sign in again.",
-        action: SignOutButton(),
-      ),
-      NatsFailureKind.protocol => ErrorScreen(
-        title: "Connection incompatible",
-        text: "The panel could not complete the NATS protocol handshake. Retry, then report the problem if it continues.",
-        action: _RetryNatsButton(),
-      ),
-      NatsFailureKind.unavailable ||
-      NatsFailureKind.timeout ||
-      NatsFailureKind.noResponders => ErrorScreen(
-        title: "Server unavailable",
-        text: "The Typewriter service is unavailable. Check your connection and try again.",
-        action: _RetryNatsButton(),
-      ),
-      NatsFailureKind.closed || NatsFailureKind.unknown => ErrorScreen(
-        title: "Connection failed",
-        text: "The panel could not connect to Typewriter. Retry, then report the problem if it continues.",
-        action: _RetryNatsButton(),
-      ),
-    };
-  }
-}
-
-/// Presents recovery when the NATS client has closed without a retryable error.
-final class _ConnectionClosed extends StatelessWidget
-    implements ArrivesInParts {
-  const _ConnectionClosed();
-
-  @override
-  Widget build(BuildContext context) => const ErrorScreen(
-    title: "Connection closed",
-    text: "The Typewriter connection was closed.",
-    action: _RetryNatsButton(),
-  );
-}
-
-final class _RetryNatsButton extends ConsumerWidget {
-  const _RetryNatsButton();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Opening the new connection only starts the wait for its answer.
-    return Button(
-      label: "Retry",
-      strength: ButtonStrength.solid,
-      busyLabel: "Connecting",
-      working: ref.watch(natsLifecycleProvider)._isWaiting,
-      onPressed: () => ref.read(natsProvider.notifier).retry(),
-    );
-  }
 }

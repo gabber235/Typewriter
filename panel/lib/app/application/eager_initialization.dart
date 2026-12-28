@@ -8,6 +8,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// evaluates guards against partial startup state. After that the shell stays:
 /// a reload, even a failed one, never takes the page and its unsaved input
 /// away.
+///
+/// One [RetryWait] loads whatever failed again, also after the start. Riverpod
+/// leaves these providers alone, see [noAutomaticRetry].
 class EagerInitialization extends HookConsumerWidget {
   const EagerInitialization({required this.child, super.key});
   final Widget child;
@@ -15,52 +18,63 @@ class EagerInitialization extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Each value with the provider whose reload recovers it.
-    final missing = <(AsyncValue<Object?>, ProviderOrFamily)>[
-      (ref.watch(panelTelemetryProvider), panelTelemetryProvider),
-      (ref.watch(sentinelCredentialsProvider), sentinelCredentialsProvider),
+    final dependencies = <(StartupStep, AsyncValue<Object?>, ProviderOrFamily)>[
+      (
+        StartupStep.tracing,
+        ref.watch(panelTelemetryProvider),
+        panelTelemetryProvider,
+      ),
+      (
+        StartupStep.credentials,
+        ref.watch(sentinelCredentialsProvider),
+        sentinelCredentialsProvider,
+      ),
       // The session carries the user and the token together, so nothing
       // below this boundary sees one without the other.
-      (ref.watch(authSessionProvider), authProvider),
-    ].where((dependency) => !dependency.$1.hasValue).toList();
-
-    // A reload keeps the previous error, also while automatic retries run, so
-    // the stack trace tells the failure the user retried from a new one.
-    final retried = useState(const <StackTrace>{});
-    final failures = [
-      for (final (value, _) in missing)
-        if (value.hasError &&
-            !(value.isLoading && retried.value.contains(value.stackTrace)))
-          value.error!,
+      (StartupStep.session, ref.watch(authSessionProvider), authProvider),
     ];
-    final lastFailure = useRef<Object?>(null);
-    if (failures.isNotEmpty) lastFailure.value = failures.first;
+    // A reload keeps the previous error until it ends.
+    final broken = dependencies.where((it) => it.$2.hasError).toList();
+    final trying = broken.any((it) => it.$2.isLoading);
+    final missing = dependencies.where((it) => !it.$2.hasValue).toList();
 
-    void retry() {
-      retried.value = {for (final (value, _) in missing) ?value.stackTrace};
-      for (final (value, owner) in missing) {
-        if (value.hasError) ref.invalidate(owner);
-      }
-    }
+    final first = broken.where(missing.contains).firstOrNull;
+    final problem = useMemoized(
+      () => first == null
+          ? null
+          : ConnectionProblem.ofStartup(first.$1, first.$2.error!),
+      [first?.$1, first?.$2.stackTrace],
+    );
 
-    final waiting = missing.isNotEmpty && failures.isEmpty;
+    final wait = useRetryWait(
+      failed: trying || !(problem?.cause.remedy.triesAgain ?? true)
+          ? null
+          : broken.firstOrNull?.$2.stackTrace,
+      works: broken.isEmpty,
+      attempt: () {
+        for (final (_, value, owner) in dependencies) {
+          if (value.hasError) ref.invalidate(owner);
+        }
+      },
+    );
+
     return LoadingDelay(
-      waiting: waiting,
+      waiting: missing.isNotEmpty && problem == null,
       builder: (context, {required showScreen}) {
-        // A retried failure stays until its reload succeeds or takes long.
-        final failure = lastFailure.value;
-        final cover = switch (showScreen) {
-          true => const LoadingScreen(title: "Authenticating User"),
-          false when failure != null => ErrorScreen(
-            details: "$failure",
-            action: Button(
-              label: "Retry",
-              strength: ButtonStrength.solid,
-              busyLabel: "Retrying",
-              working: waiting,
-              onPressed: retry,
-            ),
+        final signIn = missing.any((it) => it.$1 == StartupStep.session);
+        final cover = switch (problem) {
+          final problem? => ConnectionHelp(
+            problem: problem,
+            next: wait,
+            trying: trying,
+            onTry: wait.now,
           ),
-          false => null,
+          null when showScreen => LoadingScreen(
+            title: signIn
+                ? "Checking your sign in"
+                : "Connecting to Typewriter",
+          ),
+          null => null,
         };
         return _StartupGround(
           child: StateSwitch(

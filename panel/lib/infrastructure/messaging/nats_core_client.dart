@@ -762,6 +762,12 @@ NatsClientException _translate(Object error, StackTrace stackTrace) {
     JetStreamApiException() ||
     JetStreamProtocolException() ||
     JetStreamConsumerStatusException() => NatsFailureKind.protocol,
+    // The service that checks sign ins did not answer in time, which says
+    // nothing about this one.
+    NatsAuthenticationException(
+      reason: NatsAuthenticationFailure.authenticationTimeout,
+    ) =>
+      NatsFailureKind.timeout,
     NatsAuthenticationException() => NatsFailureKind.authentication,
     NatsPermissionException() => NatsFailureKind.permission,
     NatsTimeoutException() ||
