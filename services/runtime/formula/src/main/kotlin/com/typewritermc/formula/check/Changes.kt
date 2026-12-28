@@ -61,7 +61,7 @@ fun StoredFormula.checkChanges(
     context: List<FunctionParameterUse> = emptyList(),
 ): CheckedChanges =
     CheckedChanges(
-        Checker(environment, references, context, emptyList(), writable).run(parseChanges(source), CHANGE_UNIT),
+        Checker(environment, this, context, emptyList(), writable).run(parseChanges(source), CHANGE_UNIT),
     )
 
 internal fun Checker.assignment(

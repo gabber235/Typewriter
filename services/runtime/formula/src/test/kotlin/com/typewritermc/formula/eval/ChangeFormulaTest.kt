@@ -149,7 +149,7 @@ val ChangeFormulaTest by testSuite {
         ledger.read(balance) shouldBe 6
     }
 
-    test("a change finds the row of the value before the dot while it runs, whatever kind of value that is") {
+    test("a change finds the row of a key it is given while it runs, whatever kind of value that is") {
         val scores = EvaluationWorld(listOf(EvaluationResource("coins", int, 0, keys = mapOf("owner" to string))))
         val place = { owner: Any? ->
             Settable<Any>(
@@ -172,7 +172,7 @@ val ChangeFormulaTest by testSuite {
         val write =
             object : GuardedWrite {
                 override fun GuardedTransaction.run() {
-                    val source = "other.coins += 5\ncoins = other.coins * 2\n[\"blue\", \"green\"].forEach { it.coins += 1 }"
+                    val source = "other.coins += 2\ncoins(other) += 3\ncoins = coins(other) * 2\n[\"blue\", \"green\"].forEach { it.coins += 1 }"
                     scoring(source).applyChanges(this, rows, { scores.evaluating }, locals, evaluationSite)
                 }
             }

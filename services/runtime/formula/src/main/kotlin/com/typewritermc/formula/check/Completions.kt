@@ -76,7 +76,7 @@ fun StoredFormula.completions(
     writable: Set<ResourceId>? = null,
 ): List<FormulaCompletion> {
     val caret = Caret(point.at, names.literals.domains)
-    val checker = Checker(environment, references, context, parameters, writable, caret)
+    val checker = Checker(environment, this, context, parameters, writable, caret)
     if (writable == null) checker.run(parseExpression(source), result) else checker.run(parseChanges(source), CHANGE_UNIT)
     val offers = with(checker) { offersAt(caret.place ?: return emptyList(), caret.expected, names, point.inShortHole) }
     return offers
@@ -359,7 +359,7 @@ private fun Checker.memberOffers(
     if (engine != null) known += ENGINE_NAME
     val kept =
         (names.scopeNames() - known).mapNotNull { name ->
-            keptFor(receiver, name).singleOrNull()?.takeIf { keysTaking(it, receiver).size == 1 }?.let { resourceOffer(name, it) }
+            environment.inScope(name).filter { takesFirst(it, receiver) }.singleOrNull()?.let { resourceOffer(name, it) }
         }
     known += kept.map { it.label }
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }

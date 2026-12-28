@@ -194,7 +194,8 @@ internal fun Checker.member(
         readsNull(target)
         return Invalid(ERROR, span)
     }
-    boundKeyedRead(target, name, safe, scope, span)?.let { return it }
+    val site = CallSite(emptyList(), expected, span, scope, safe, name)
+    boundKeyedRead(target, name, site)?.let { return it }
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field
@@ -205,7 +206,7 @@ internal fun Checker.member(
         )
     }
     engineMember(target, name, scope, span)?.let { return it }
-    return providerMember(target, name, CallSite(emptyList(), expected, span, scope, safe, name))
+    return providerMember(target, name, site)
 }
 
 /** [read] itself where a function is wanted or it is none, else what calling the [function] it gives with no arguments gives. */

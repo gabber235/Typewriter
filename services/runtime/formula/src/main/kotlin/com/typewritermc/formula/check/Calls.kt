@@ -493,7 +493,7 @@ private val FormulaFunction.takesNullReceiver: Boolean
     }
 
 /** The checked arguments a call at [span] wrote. One filled from scope stands at the call itself, where nobody wrote it. */
-private fun Trial.written(span: TextSpan): List<CheckedExpression> = arguments.filterNotNull().filter { it.span != span }
+internal fun Trial.written(span: TextSpan): List<CheckedExpression> = arguments.filterNotNull().filter { it.span != span }
 
 /**
  * Stops a call when its [receiver] or a [rigid] operand already failed, or when a nullable receiver is read without `?.`

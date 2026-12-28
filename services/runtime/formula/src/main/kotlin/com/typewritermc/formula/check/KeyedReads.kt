@@ -4,15 +4,19 @@ import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.syntax.Name
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.function
+import com.typewritermc.types.toTemplate
+import skirout.editor.v1.type_catalog.FunctionParameterTemplate
 import skirout.editor.v1.type_catalog.TypeUse
 
-// A variable keeps a value for each of its keys. Named alone it takes every key from what is called like it where the
-// formula runs, so `coins` is short for `protagonist.coins`. After the dot of a value, as in `victim.coins`, it takes that
-// value as the one key it fits, and the others as before. A live value and a function do the same with their context, so a
-// creator never has to know which of these a name is.
+// A variable keeps a value for each of its keys, which are its parameters in order. Named alone it takes every key from
+// what is called like it where the formula runs, so `coins` is short for `coins(protagonist)`. Called, as in
+// `rank(guild, victim)`, it takes the keys the call gives and the others as before. A dot is a call whose first key stands
+// before it, so `guild.rank(victim)` is the same. A live value and a function do the same with their context, so a creator
+// never has to know which of these a name is.
 
 /**
- * What the variable [value] called [name] takes its keys from, by key, besides the one [given] before a dot. A key the
+ * What the variable [value] called [name] takes its keys from when it is named alone, by key. A key the
  * place of the formula declares is not among them, since every read takes those by itself. One a chain brings along is
  * remembered as names are, so that an entry added later never makes the formula read another one.
  */
@@ -20,11 +24,10 @@ internal fun Checker.keysHere(
     value: ReferencedValue,
     name: Name,
     scope: Scope,
-    given: String? = null,
 ): Map<String, CheckedExpression> {
     trace.stored = trace.stored || value.stored
     val keys = mutableMapOf<String, CheckedExpression>()
-    for ((key, declared) in value.context.filterKeys { it != given }) {
+    for ((key, declared) in value.context) {
         val type = normalize(declared)
         if (declares(key, type)) {
             trace.context += key
@@ -91,40 +94,103 @@ private fun Checker.rememberedKey(
     return null
 }
 
-/** The keys of the variable [id] that a value of [type] can be. None when [id] is no variable. */
-internal fun Checker.keysTaking(
+/** Whether a value of [type] before a dot can be the first key of the variable [id]. */
+internal fun Checker.takesFirst(
     id: ResourceId,
     type: TypeUse,
-): Set<String> =
+): Boolean =
     environment
         .reference(id)
         ?.context
-        .orEmpty()
-        .filterValues { fits(type, normalize(it)) }
-        .keys
+        ?.values
+        ?.firstOrNull()
+        ?.let { fits(type, normalize(it)) } == true
 
-/** What [name] reads after the dot of [target] when a stored reference says which variable it is, or null when none does. */
+/** What [call] reads when [callee] is bound to a variable, or null when it is not. */
+internal fun Checker.keyedCall(
+    callee: Name,
+    call: CallSite,
+): CheckedExpression? {
+    if (call.scope.find(callee.text) != null) return null
+    val id = referenceAt[callee.span]?.takeIf { it.output == null }?.target ?: return null
+    val value = environment.reference(id)?.takeIf { it.isKeyed } ?: return null
+    answer(callee, NameMeaning.Resource(id), emptyList())
+    return asKnown(keyedRead(id, value, null, call), call.scope)
+}
+
+/** Whether a call of [this] gives its keys. A Definition that gives a function is called with the parameters of that one. */
+private val ReferencedValue.isKeyed: Boolean get() = stored || (context.isNotEmpty() && type != TYPE_VALUE && type.function == null)
+
+/** Reads the variable [id] with the keys [call] gives, the first of them [receiver] when a dot wrote it. */
+private fun Checker.keyedRead(
+    id: ResourceId,
+    value: ReferencedValue,
+    receiver: CheckedExpression?,
+    call: CallSite,
+): CheckedExpression {
+    trace.stored = trace.stored || value.stored
+    val type = normalize(value.type)
+    val keys = value.context.map { (key, declared) -> FunctionParameterTemplate(name = key, type = normalize(declared).toTemplate()) }
+    val trial = attempt(Signature(keys, emptyList(), type.toTemplate(), emptySet()), receiver, receiver?.type?.nonNull(), call.copy(expected = null))
+    absorb(trial.trace)
+    if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, call.span, listOfNotNull(receiver) + trial.written(call.span))
+    val throughNull = call.safe && receiver?.type?.isNullable == true
+    val given = keys.map { it.name }.zip(trial.arguments.map { checkNotNull(it) }).toMap()
+    return ResourceRead(id, if (throughNull) type.orNull() else type, call.span, given, throughNull)
+}
+
+/**
+ * What [name] reads after the dot of [target], with the rest of [call], when a stored reference says which variable it
+ * is, or null when none does.
+ */
 internal fun Checker.boundKeyedRead(
     target: CheckedExpression,
     name: Name,
-    safe: Boolean,
-    scope: Scope,
-    span: TextSpan,
+    call: CallSite,
 ): CheckedExpression? {
     val stored = referenceAt[name.span]?.takeIf { it.output == null } ?: return null
     val id = stored.target
+    val type = target.type.nonNull()
     if (id == null) {
-        answer(name, NameMeaning.Deleted(name.text), keptFor(target.type.nonNull(), name.text))
-        return Invalid(ERROR, span)
+        answer(name, NameMeaning.Deleted(name.text), keptFor(type, name.text))
+        return Invalid(ERROR, call.span)
     }
     answer(name, NameMeaning.Resource(id), emptyList())
     // A target that gives no type has its own finding, as a missing type does.
-    val value = environment.reference(id) ?: return Invalid(ERROR, span)
-    val key = keyFor(target.type.nonNull(), id, name) ?: return Invalid(ERROR, span)
-    val others = keysHere(value, name, scope, given = key)
-    val throughNull = safe && target.type.isNullable
-    val type = normalize(value.type)
-    return ResourceRead(id, if (throughNull) type.orNull() else type, span, others + (key to target), throughNull)
+    val value = environment.reference(id) ?: return Invalid(ERROR, call.span)
+    if (target.type.isNullable && !call.safe) {
+        readsNull(target)
+        return Invalid(ERROR, call.span)
+    }
+    if (!takesFirst(id, type)) {
+        notFirst(target, name, value, call)
+        return Invalid(ERROR, call.span)
+    }
+    return keyedRead(id, value, target, call)
+}
+
+/** Reports that [target] before the dot is not the first key of [variable], and what to write when it is another one. */
+private fun Checker.notFirst(
+    target: CheckedExpression,
+    name: Name,
+    variable: ReferencedValue,
+    call: CallSite,
+) {
+    val type = target.type.nonNull()
+    val first = variable.context.keys.firstOrNull()
+    if (first == null) {
+        report(name.span, "formula_key_mismatch", "`${name.text}` has no keys. Write `${name.text}` alone")
+        return
+    }
+    val said = "The dot gives `${name.text}` its first key, `$first`, and this is a ${shown(type)}."
+    val meant = variable.context.entries.firstOrNull { (_, key) -> fits(type, normalize(key)) }?.key
+    if (meant == null) {
+        report(name.span, "formula_key_mismatch", said)
+        return
+    }
+    val others = call.arguments.map { written(it.span) }.iterator()
+    val keys = variable.context.keys.map { if (it == meant) written(target.span) else if (others.hasNext()) others.next() else it }
+    report(name.span, "formula_key_mismatch", "$said Write `${name.text}(${keys.joinToString()})`")
 }
 
 /**
@@ -150,26 +216,23 @@ internal fun Checker.offeredKeyedRead(
     return Invalid(ERROR, span)
 }
 
-/** The variables scope calls [name] that take a value of [type] as a key. */
-internal fun Checker.keptFor(
+/**
+ * The variables scope calls [name] whose first key a value of [type] can be. When there are none, those with another key
+ * it can be, so that a name bound to one says what to write.
+ */
+private fun Checker.keptFor(
     type: TypeUse,
     name: String,
-): List<ResourceId> = environment.inScope(name).filter { keysTaking(it, type).isNotEmpty() }
-
-private fun Checker.keyFor(
-    type: TypeUse,
-    variable: ResourceId,
-    name: Name,
-): String? {
-    val keys = keysTaking(variable, type)
-    if (keys.isEmpty()) report(name.span, "formula_key_mismatch", "`${name.text}` is not kept for a ${shown(type)}")
-    if (keys.size > 1) {
-        val options = keys.joinToString(" or ") { "`$it`" }
-        report(
-            name.span,
-            "formula_key_ambiguous",
-            "A ${shown(type)} could be the $options of `${name.text}`, so this does not say which row",
-        )
+): List<ResourceId> {
+    val called = environment.inScope(name)
+    return called.filter { takesFirst(it, type) }.ifEmpty {
+        called.filter { id ->
+            environment
+                .reference(id)
+                ?.context
+                .orEmpty()
+                .values
+                .any { fits(type, normalize(it)) }
+        }
     }
-    return keys.singleOrNull()
 }

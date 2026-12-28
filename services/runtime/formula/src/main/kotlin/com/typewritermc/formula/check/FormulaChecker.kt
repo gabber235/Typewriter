@@ -201,5 +201,5 @@ fun checkFormula(
     result: TypeUse?,
 ): CheckedFormula {
     val parsed = parseExpression(formula.source)
-    return Checker(environment, formula.references, context, parameters).run(parsed, result)
+    return Checker(environment, formula, context, parameters).run(parsed, result)
 }

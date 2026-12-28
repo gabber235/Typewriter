@@ -188,6 +188,7 @@ private fun Checker.callName(
     scope: Scope,
 ): CheckedExpression {
     caret?.reach(callee, expected) { CaretPlace.Value(scope) }
+    keyedCall(callee, CallSite(arguments, expected, span, scope, name = callee))?.let { return it }
     val looked = lookup(callee, null, scope)
     val named = if (looked is Named.Nothing) caseCallee(callee, expected) ?: looked else looked
     return when (named) {
@@ -210,6 +211,8 @@ private fun Checker.callMember(
     val target = synthOnce(callee.target, scope)
     caret?.reach(callee.name, expected) { CaretPlace.Member(target, callee.safe, scope) }
     if (target.type == ERROR) return construct(ERROR, arguments, span, scope)
+    val site = CallSite(arguments, expected, span, scope, callee.safe, callee.name)
+    boundKeyedRead(target, callee.name, site)?.let { return it }
     val field = fieldType(target.type.nonNull(), callee.name.text, callee.name.span)
     val read =
         if (field != null) {
@@ -220,14 +223,10 @@ private fun Checker.callMember(
             FieldRead(target, callee.name.text, callee.safe, field, callee.span)
         } else {
             (target as? ResourceRead)?.let { entry -> outputMember(entry.id, callee.name) }
-                ?: return callNamed(
-                    callee.name.text,
-                    target,
-                    CallSite(arguments, expected, span, scope, callee.safe, callee.name),
-                    callee.name,
-                )
+                ?: return offeredKeyedRead(target, callee.name, environment.functions(callee.name.text), span)
+                    ?: callNamed(callee.name.text, target, site, callee.name)
         }
-    return invokeValue(read, CallSite(arguments, expected, span, scope, callee.safe, callee.name))
+    return invokeValue(read, site)
 }
 
 /** A case name the lookup did not know because a callee has no expected type of its own: the expected union's case. */

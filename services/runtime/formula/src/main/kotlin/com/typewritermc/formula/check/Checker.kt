@@ -81,17 +81,17 @@ internal class Shared(
  */
 internal class Checker(
     val environment: FormulaEnvironment,
-    references: List<StoredReference>,
+    private val formula: StoredFormula,
     private val context: List<FunctionParameterUse>,
     private val parameters: List<FunctionParameterUse>,
     val writable: Set<com.typewritermc.types.ResourceId>? = null,
     val caret: Caret? = null,
 ) {
-    val referenceAt: Map<TextSpan, StoredReference> = references.filter { it.key == null }.associateBy { it.at }
+    val referenceAt: Map<TextSpan, StoredReference> = formula.references.filter { it.key == null }.associateBy { it.at }
 
     /** Where the variable named at a place takes a key from, by that place and the key. */
     val keyAt: Map<Pair<TextSpan, String>, StoredReference> =
-        references.mapNotNull { stored -> stored.key?.let { (stored.at to it) to stored } }.toMap()
+        formula.references.mapNotNull { stored -> stored.key?.let { (stored.at to it) to stored } }.toMap()
     val outputs: List<FormulaOutput> by lazy(LazyThreadSafetyMode.NONE) { environment.outputs() }
     var trace = Trace()
     val schemas = mutableMapOf<TypeUse, AppliedSchema?>()
@@ -152,6 +152,9 @@ internal class Checker(
             collect(shared.trace, into)
         }
     }
+
+    /** What the source says at [span]. */
+    fun written(span: TextSpan): String = formula.source.substring(span.start, span.end)
 
     /** Whether the place this formula stands in gives it a context value called [slot]. */
     fun declares(slot: String): Boolean = context.any { it.name == slot }

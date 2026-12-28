@@ -22,7 +22,7 @@ import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.TypeUse
 
-/** What a variable reads after the dot of a value, which is then the one of its keys that value fits. */
+/** What a variable reads with its keys, which are parameters in order: the value before a dot is always the first. */
 val KeyedReadsTest by testSuite {
     val kept =
         listOf(
@@ -52,10 +52,58 @@ val KeyedReadsTest by testSuite {
         reading("coins", "victim" to player) shouldAnswer problem("formula_context_unfillable")
     }
 
-    test("the keys the value does not say still come from where the formula runs") {
-        reading("victim.rank", "victim" to player, "guild" to item, result = string).reads.context shouldBe setOf("victim", "guild")
-        reading("guild.rank", "victim" to player, "guild" to item, result = string) shouldAnswer
-            problem("formula_context_unfillable", at = 6..10)
+    test("a call gives the keys in order, a dot gives the first, and a key left out comes from where the formula runs") {
+        val people = arrayOf("alice" to player, "bob" to player, "guild" to item, "protagonist" to player)
+
+        fun keys(
+            source: String,
+            result: TypeUse = int,
+        ): Map<String, String> {
+            val checked = reading(source, *people, result = result)
+            checked shouldAnswer type(result)
+            checked.reads.stored shouldBe true
+            return (checked.tree as ResourceRead).keys.mapValues { (_, key) -> (key as LocalRead).name }
+        }
+
+        keys("coins(alice)") shouldBe mapOf("protagonist" to "alice")
+        keys("coins()") shouldBe mapOf("protagonist" to "protagonist")
+        keys("coins(protagonist = bob)") shouldBe mapOf("protagonist" to "bob")
+        for (source in listOf("rank(guild, alice)", "guild.rank(alice)", "rank(protagonist = alice)", "guild.rank(protagonist = alice)")) {
+            keys(source, string) shouldBe mapOf("guild" to "guild", "protagonist" to "alice")
+        }
+        for (source in listOf("guild.rank", "guild.rank()", "rank(guild)")) {
+            keys(source, string) shouldBe mapOf("guild" to "guild", "protagonist" to "protagonist")
+        }
+        for (source in listOf("friendship(alice, bob)", "alice.friendship(bob)")) {
+            keys(source) shouldBe mapOf("from" to "alice", "to" to "bob")
+        }
+        reading("alice.friendship", "alice" to player, "to" to player) shouldAnswer type(int)
+        reading("alice.friendship", "alice" to player) shouldAnswer problem("formula_context_unfillable", at = 6..16)
+        reading("coins(alice) + 1", "alice" to player) shouldAnswer type(int)
+    }
+
+    test("a value before the dot that is not the first key is an error that shows what to write") {
+        val people = arrayOf("alice" to player, "guild" to item, "protagonist" to player)
+
+        fun message(source: String): String {
+            val checked = reading(source, *people, result = string)
+            checked shouldAnswer problem("formula_key_mismatch", at = 6..10)
+            return checked.problems.single().message
+        }
+        for (source in listOf("alice.rank", "alice.rank()", "alice.rank(guild)")) {
+            message(source) shouldBe
+                "The dot gives `rank` its first key, `guild`, and this is a Player. Write `rank(guild, alice)`"
+        }
+    }
+
+    test("a call of a variable refuses what is no key of it") {
+        val people = arrayOf("alice" to player, "guild" to item, "protagonist" to player)
+        reading("coins(guild)", *people) shouldAnswer problem("formula_type_mismatch", at = 6..11)
+        reading("coins(alice, guild)", *people) shouldAnswer problem("formula_too_many_arguments", at = 13..18)
+        reading("coins(guild = guild)", *people) shouldAnswer problem("formula_unknown_parameter", at = 6..11)
+        reading("alice.coins(protagonist = alice)", *people) shouldAnswer problem("formula_unknown_parameter")
+        reading("everyone(alice)", *people) shouldAnswer problem("formula_too_many_arguments", at = 9..14)
+        reading("rank(alice)", *people, result = string) shouldAnswer problem("formula_type_mismatch", at = 5..10)
     }
 
     test("a key is also what a chain brings along by its name, and the formula keeps that when something nearer takes the name") {
@@ -134,6 +182,9 @@ val KeyedReadsTest by testSuite {
     test("the variable of a value that may be null is read as every member of it") {
         reading("killer?.coins ?: 0", "killer" to nullable(player)) shouldAnswer type(int)
         reading("killer.coins", "killer" to nullable(player)) shouldAnswer problem("formula_nullable_read")
+        reading("killer?.friendship(bob) ?: 0", "killer" to nullable(player), "bob" to player) shouldAnswer type(int)
+        reading("killer.friendship(bob)", "killer" to nullable(player), "bob" to player) shouldAnswer problem("formula_nullable_read")
+        reading("coins(killer)", "killer" to nullable(player)) shouldAnswer problem("formula_type_mismatch")
     }
 
     test("a function a value already has keeps its meaning beside a new variable of that name, until the formula is edited") {
@@ -163,9 +214,8 @@ val KeyedReadsTest by testSuite {
         check("victim.distanceTo", running, named) shouldAnswer type(int)
     }
 
-    test("a value a variable is not kept for has no such member, and one that could be two keys does not say which") {
+    test("a value a variable is not kept for has no such member") {
         reading("guild.coins", "guild" to item) shouldAnswer problem("formula_unknown_member", at = 6..11)
         reading("victim.everyone", "victim" to player) shouldAnswer problem("formula_unknown_member")
-        reading("victim.friendship", "victim" to player) shouldAnswer problem("formula_key_ambiguous", at = 7..17)
     }
 }
