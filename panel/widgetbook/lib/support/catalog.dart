@@ -30,7 +30,7 @@ const catalogFolders = {
   ],
   "Library and pages": ["Realm", "Page canvas", "Dragging"],
   "Organization": ["Organizations", "People", "Services", "Settings"],
-  "Signing in": ["Account", "Connecting"],
+  "Signing in": ["Account", "Stories on the page", "Connecting"],
 };
 
 /// The stories in their [catalogFolders].

@@ -9,15 +9,19 @@ export "route.dart";
 // inside of it.
 export "story/story.dart"
     show
+        AnkleDeep,
         CardBuilder,
         From,
         Line,
+        LittlestGatekeeper,
+        OneMoreBlock,
         Question,
         StoryClock,
         StoryMoment,
         StoryStage,
         Tale,
         Task,
+        TheBigOne,
         storyClockProvider,
         storyPixelsProvider,
         storyTales;

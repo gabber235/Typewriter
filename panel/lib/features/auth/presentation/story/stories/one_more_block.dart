@@ -33,7 +33,7 @@ class OneMoreBlock extends Tale {
   @override
   double get ends => 32;
   @override
-  double get rests => 19.3;
+  double get rests => 21.4;
   @override
   Curtain get curtain =>
       const RisingCurtain("red wool", crest: "white wool", wave: 0.35);

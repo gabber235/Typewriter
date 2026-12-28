@@ -29,6 +29,13 @@ void main() {
         }
       });
 
+      test("the picture without motion has no half sentence", () {
+        final moment = StoryMoment.of(tale, tale.rests, chosen: 0);
+        if (moment.line case final line?) {
+          expect(moment.letters, tale.lines[line].text.length);
+        }
+      });
+
       test("everything has its turn before the story ends", () {
         void inOrder(Iterable<double> turns) {
           expect(turns, isSorted<num>());

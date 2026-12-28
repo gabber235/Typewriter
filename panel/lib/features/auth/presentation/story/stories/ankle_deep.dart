@@ -34,7 +34,7 @@ class AnkleDeep extends Tale {
   @override
   double get ends => 34;
   @override
-  double get rests => 26.9;
+  double get rests => 27.4;
   @override
   Curtain get curtain => const PixelCurtain([
     StoryColors.violet,
