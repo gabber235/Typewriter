@@ -101,6 +101,8 @@ across them. Adding a live listener must never alter whether a stored change hap
   editor. Do not assume arbitrary writable paths or generated copy functions exist.
   Check root replacement in Changes and Kotlin, including a transaction which
   reconstructs the same record twice. Defer direct nested assignment syntax.
+  The accepted [variable with fields](stored-data.md#variables) needs it, since
+  `club.bank += 50` writes one field. That is designed and not built.
 - Reuse the common [ledger](../../services/runtime/formula/src/main/kotlin/com/typewritermc/formula/execution/StoredEvaluation.kt)
   for prediction and realm execution. Preserve ordinary assignment syntax.
   Keep Kotlin raiseTo and lowerTo as SDK conveniences. Formula max and min from 7a
@@ -113,6 +115,8 @@ across them. Adding a live listener must never alter whether a stored change hap
 On a variable, offer an ordered list of requirements, each a condition with an optional
 refusal message, using existing require semantics. Only value, previous, literals,
 pure deterministic providers and pure definitions over those inputs are in scope.
+Accepted on 2026-12-27 and not built: the keys and other stored variables join them, see
+[requirements](stored-data.md#requirements).
 Reject hidden mutable or live reads, writes, clock and random transitively at check time.
 Use the same checker for an unsaved edit and publication. Keep transaction-local
 require at its written position for rules like “can afford the price before a rebate”.
@@ -200,10 +204,12 @@ on the realm and which require a live player. Connecting a link never moves a wr
    No implicit loop over players. Use keyed deadlines for independent jobs.
 
 **Live links.** Built in 7f for the Variable Event: a `StoredOutcome` on the existing
-follow tells the engines what came of each occurrence. It names the entry, the change
-and the players, and carries no publication or lifetime. An engine on another
-publication, or a player who reset since, can still start its links. Deadlines and
-recurrence report the same way. A formula watch in 8 covers current observed values, including
+follow tells the engine of the player what came of each occurrence. It names the entry,
+the change and the player, and carries no publication or lifetime. An engine on another
+publication, or a player who reset since, can still start its links. A deadline of a
+player reports the same way. What belongs to no player, such as a calendar moment, is
+stored as a start that one server takes, see [which server](stored-data.md#which-server)
+(built, not merged). A formula watch in 8 covers current observed values, including
 live inputs. It cannot replace the original pair. Durable conditions and Changes
 cannot use player-only inputs. Keep those on live links. No delivery promise for
 absent players. Store owed results for later presentation.
@@ -277,7 +283,7 @@ backlog. Transient storage conflicts retry the original work.
 
 ## Delivery and evidence
 
-Built so far, each as a PR stacked on the one before: 7a to 7i.
+Built and merged: 7a to 7j, and from 7p the editor for schedules (#677). The rest of 7p is open.
 
 Keep each row a usable PR around 2k product lines. Split a large row by the named
 creator outcome, retaining its end-to-end guarantee. First prove each behaviour
@@ -353,7 +359,7 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 
 - Node 8 consumes clock reads for watched formulas and audiences. No polling all
   players here. Node 9a carries occurrence identity, which rolls use. Node 10C needs the existing
-  tracked reads. Node 11 supplies real guild subjects. Use global and player keys
+  tracked reads. Node 11 supplies variables with other keys and with fields, so a guild is a variable. There are no groups. Use global and player keys
   in current demos. Node 13 rebinds subscriptions per book instance and isolates timers.
 - Node 16 consumes the engine clock for elapsed step time. Node 18a consumes keyed
   deadlines for waits and guards the timeout against readiness. Frame timing stays

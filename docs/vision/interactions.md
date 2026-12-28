@@ -4,6 +4,8 @@
 
 How Typewriter content runs for protagonists: what it covers, what starts it, and how running experiences behave.
 
+**Being designed again (2026-12-28).** What an interaction is, its steps, forwarding, bounds, and what happens when two clash get a new design as a whole, and holds are being designed in another topic. From [Running interactions across servers and sessions](#running-interactions-across-servers-and-sessions) on, this page says which outcomes were wanted. Do not build from how it says they work. Settled is how several players share one ([design](../design/interactions.md#several-players-in-one-interaction)). The scope, what starts things, the control over Minecraft's rules and priority stand.
+
 ### Scope
 
 Typewriter serves all of these:
@@ -55,7 +57,7 @@ Quests keep the idea of the legacy quest system (quests and objectives), rebuilt
 Applies to engines in the same realm; data is not synchronized between realms.
 
 - A **server move** is a leave and a rejoin: the same per step choice applies (drop, restart the step, or restart the interaction), so there is no separate "follow" setting. Restarted steps keep their chain's produced data.
-- Running interactions are **stored**. What happens when a protagonist leaves and returns is **decided by the creator** per step: each step entry says drop, restart the step, or restart the interaction, and the strictest running step wins. A group interaction only pauses when every member is gone; a member who returns while it runs rejoins it.
+- Running interactions are **stored**. What happens when a protagonist leaves and returns is **decided by the creator** per step: each step entry says drop, restart the step, or restart the interaction, and the strictest running step wins. When several players share an interaction, one lost connection does not stop the others, unless the creator wants it to pause. The rest of that is [open](../design/interactions.md#several-players-in-one-interaction).
 
 ### Several interactions at once
 
@@ -161,7 +163,8 @@ Typewriter's value is personalized, composable interactions. They must cover the
 | --- | --- | --- |
 | Scope: story, systems, minigames, world behaviour | closed beta | shaped |
 | Starts: protagonist actions, state changes | closed beta | shaped |
-| Starts: time, outside world | later | shaped |
+| Starts: time | closed beta | shaped |
+| Starts: outside world | later | shaped |
 | Full control of Minecraft rules | closed beta | shaped |
 | Quests as formula derived state (when legacy entries are moved over) | closed beta | shaped |
 | Interaction follows protagonist, per interaction | closed beta | shaped |
@@ -179,3 +182,4 @@ Typewriter's value is personalized, composable interactions. They must cover the
 ## Open questions
 
 - Which additional concepts beyond priority are needed to express the clash cases?
+- What is an interaction once it is more than one dialogue: what starts it, what carries it on, what ends it, and how does a creator say so in a simple way, also for [several players](../design/interactions.md#several-players-in-one-interaction)?

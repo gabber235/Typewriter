@@ -1,6 +1,8 @@
 # Dialogue, chat, and input
 
-How a dialogue reaches the player: who owns the chat, how chat history works, who gets the hotbar and the keys. Steps and clashes themselves are in [interactions.md](interactions.md). Layer 16 rough design, decided 2026-11-05.
+How a dialogue reaches the player: who owns the chat, how chat history works, who gets the hotbar and the keys. Steps and clashes themselves are in [interactions.md](interactions.md). Layer 16 rough design of 2026-11-05.
+
+**To be designed again (2026-12-28).** Dialogues are part of the new design of [interactions](interactions.md) as a whole, and the holds they use are being designed in another topic (node 15). So this whole record is input and not a plan to build. Settled is only how a dialogue behaves for several players ([interactions.md](interactions.md#several-players-in-one-interaction)).
 
 Nothing here is built yet. See [Not proven](#not-proven).
 
@@ -13,19 +15,19 @@ Scenario: the smith asks "What do you need?" with Repair, Buy, and Leave. The pl
 ```kotlin
 @TypewriterType(id = "...")
 data class Option(
-    val text: Var<RichText, MemberContext>,
-    val available: Var<Boolean, MemberContext> = Var.Value(true),
-    override val triggers: ...,
-    override val refused: ...,
-    override val changes: Var<Changes, InteractionContext>,
-) : Triggerable
+    val text: Var<RichText, PlayerContext>,
+    val available: Var<Boolean, PlayerContext> = Var.Value(true),
+    val triggers: List<Link>,
+    val refused: List<Link>,   // refusals follow only the entry's own links today
+    val changes: Var<Changes, InteractionContext>,
+)
 
 class OptionDialogueEntry(
-    /* page, name, placement, triggers, refused, changes */
+    /* page, name, placement, inputs, condition, triggers, refused, changes */
     override val rules: StepRules = StepRules(),
-    val speaker: Var<RichText, MemberContext>,
-    val text: Var<RichText, MemberContext>,
-    val duration: Var<Duration, MemberContext>,
+    val speaker: Var<RichText, PlayerContext>,
+    val text: Var<RichText, PlayerContext>,
+    val duration: Var<Duration, PlayerContext>,
     val options: List<Option>,
 ) : StepEntry
 
@@ -33,21 +35,21 @@ object OptionAuthoring : Authoring {
     val style = OptionDialogueEntryDefinition.configured(OptionDialogueConfigurationDefinition)
 }
 
-data class Chosen(val index: Int)   // chain record this entry produces
+data class Chosen(val index: Int?)   // empty when there was nothing to choose: what this entry gives the entries behind it
 
 @TypewriterType(id = "...")
 data class OptionDialogueConfiguration(
     val format: Var<
         (speaker: RichText, message: RichText, options: RichText, key: RichText) -> RichText,
-        MemberContext,
+        PlayerContext,
     > = ...,
-    val optionDelay: Var<Duration, MemberContext> = Var.Value(100.milliseconds),
+    val optionDelay: Var<Duration, PlayerContext> = Var.Value(100.milliseconds),
 )
 ```
 
 ### 2. Core chat
 
-`HasChat` has two primitives. Everything else builds on them.
+V1 has `HasChat.send(message: String)` and, for formatted text, `HasRichChat.send(message: RichText)`. This design needs a second way to send, which passes a held chat. The sketch below writes both as one trait.
 
 ```kotlin
 interface HasChat {
@@ -58,7 +60,7 @@ interface HasChat {
 data class ChatHold(@Key val who: Protagonist) : Hold   // no data: "this chat is held"
 
 @TypewriterType(id = "...")
-data class ChatSent(val player: Protagonist, val message: RichText) : Event
+data class ChatSent(val protagonist: Protagonist, val message: RichText) : CancelableEvent
 
 class ChatHistory(private val keep: Int = 100) : Runtime {
     private val lines = ConcurrentLinkedDeque<RichText>()   // written and read from worker threads
@@ -170,7 +172,7 @@ data class OptionView(
 
 // Live values.
 @Rule
-fun Running<OptionDialogueEntry>.shown(who: Protagonist, context: MemberContext) =
+fun Running<OptionDialogueEntry>.shown(who: Protagonist, context: PlayerContext) =
     ShownOptions(step, who, entry.options.indices.filter { entry.options[it].available(context) })
 
 @Rule
@@ -191,7 +193,7 @@ fun Running<OptionDialogueEntry>.view(
     selected: Selected?,
     key: OfferedKey?,
     skipped: TypingSkipped?,
-    context: MemberContext,
+    context: PlayerContext,
 ) = with(configuration(OptionAuthoring.style)) {
     OptionView(
         step = step,
@@ -219,7 +221,7 @@ Only a step that uses the wheel holds it.
 ```kotlin
 // Source: PlayerItemHeldEvent. Number keys fire it too, so it is not named "Scrolled".
 @TypewriterType(id = "...")
-data class HotbarSlotChanged(val player: Protagonist, val from: Int, val to: Int) : Event
+data class HotbarSlotChanged(val protagonist: Protagonist, val from: Int, val to: Int) : CancelableEvent
 
 val HotbarSlotChanged.distance: Int get() = loopingDistance(from, to, 8)
 
@@ -232,7 +234,7 @@ data class HotbarScrollHold(@Key val who: Protagonist) : Hold
 fun HotbarSlotChanged.move(view: OptionView, outcome: Outcome): Selected? {
     if (view.shown.isEmpty()) return null
     val next = (view.selected + distance).mod(view.shown.size)
-    return Selected(view.step, player, next, view.shown)
+    return Selected(view.step, protagonist, next, view.shown)
 }
 
 // A wand that is not a step: no Outcome, so it does not run while the wheel is held.
@@ -278,7 +280,7 @@ fun KeyOffer.offered(
 }
 
 @TypewriterType(id = "...")
-data class KeyPressed(val player: Protagonist, val key: ConfirmationKey) : Event
+data class KeyPressed(val protagonist: Protagonist, val key: ConfirmationKey) : CancelableEvent
 
 @TypewriterType(id = "...")
 data class Confirm(val who: Protagonist, val step: Step) : Event
@@ -318,7 +320,7 @@ suspend fun Confirm.choose(running: Running<OptionDialogueEntry>, view: OptionVi
     if (now < view.doneAt || view.shown.isEmpty()) return
     val index = view.shown[view.selected]
     running.complete(
-        links = listOf(running.entry, running.entry.options[index]),   // both, as legacy
+        links = running.entry.triggers + running.entry.options[index].triggers,   // both, as legacy
         context = running.context.with(Chosen(index + 1)),             // 1 based, as legacy
     )
 }
@@ -330,7 +332,9 @@ data class NoOptions(@Key val step: Step) : Live
 fun Running<OptionDialogueEntry>.noOptions(shown: List<ShownOptions>) =
     NoOptions(step).takeIf { shown.isNotEmpty() && shown.all { it.options.isEmpty() } }
 
-@Rule suspend fun Added<NoOptions>.next(running: Running<OptionDialogueEntry>) = running.complete()
+// Chosen always goes along, here without an index.
+@Rule suspend fun Added<NoOptions>.next(running: Running<OptionDialogueEntry>) =
+    running.complete(context = running.context.with(Chosen(null)))
 ```
 
 ### 8. The whole run
@@ -358,7 +362,7 @@ fun Running<OptionDialogueEntry>.noOptions(shown: List<ShownOptions>) =
 | Camera starts during a dialogue | Key moves to Jump or Sneak, hint redraws | `KeysLeft` reruns `offered`; `key` is a parameter of `view` |
 | An option becomes unavailable | Selection back to the first | `among` differs in `indexIn` |
 | Press after the step ended | Nothing | The `Step` finds no `Running`, so the handler is skipped |
-| Two group members press, `advance = Anyone` | First one chooses | The `CompleteStep` guard refuses the second |
+| Two presses at once | First one chooses | The `CompleteStep` guard refuses the second |
 | Two scrolls in one tick | One notch lost | `Selected` is written at tick end |
 | Hold that wrote and blocked nothing ends | Chat redrawn anyway, looks the same | `restore` does not check, on purpose: no tracking |
 | Dialogue with no animation | Redrawn once a second only | `doneAt` is in the past, so no `Animating` |
@@ -382,7 +386,7 @@ fun Running<TimedDialogueEntry>.offer(who: Protagonist, canSkip: Boolean) =
 
 // Input: one holder, so no routing is needed. Raw event, hold, and a handler on the raw event.
 data class TypedInput(@Key val who: Protagonist) : Hold
-@Rule fun PlayerChatted.block(hold: TypedInput): Verdict = deny()
+@Rule fun PlayerChat.block(hold: TypedInput): Verdict = deny()
 ```
 
 ## What this removes
@@ -406,5 +410,5 @@ Nothing compiled or ran. The key table comes from Paper 26.2 jar classes; specta
 - **`context.with(...)` and a configuration type as a derive parameter.** Both are new forms.
 - **`ProtagonistJoined` as the creator of a `Runtime`.** No precedent, and its close is assumed.
 - **Cost.** Every chat packet turns into `RichText` for the history, and `batches` needs a size estimate from text.
-- **`Everyone` and `Leader`.** The existing `advance` rule is not drawn here; the code above is `Anyone`.
+- **Several players in one dialogue** has settled behaviour (who is in it, who picks, who `protagonist` is) and no design yet: [interactions.md](interactions.md#several-players-in-one-interaction). The code above is for one player.
 - **Not drawn.** Speaker sound, darkening of `RichText`, Bedrock forms (a candidate to leave out of the alpha).

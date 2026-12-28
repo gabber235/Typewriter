@@ -70,4 +70,4 @@ Separating content ownership (realm) from execution (engines) lets one set of co
 
 ## Open questions
 
-- Which host types are planned besides the Paper host?
+- Which host types are planned besides the Paper host and the standalone host, which both exist?

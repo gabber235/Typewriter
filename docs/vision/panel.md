@@ -13,10 +13,10 @@ It comes in three forms: a **web panel** hosted on Typewriter Cloud, **desktop**
 Related panel features:
 
 - Runs interactive tutorials through the [panel engine](engines.md).
-- Lets people look up stored data, including where a value came from (which group, and which protagonist wrote it) ([data storage](data-storage.md)).
+- Lets people look up stored data, including where a value came from (which protagonist or entry wrote it) ([data storage](data-storage.md)).
 - Shows **live formula values** for a specific protagonist (during the closed beta, not at the start).
 - **Content capture** and actions pick a **target** from the online players, with no account link. Requires communication between the panel and engines.
-- **Account linking** (knowing which panel account belongs to which Minecraft account) is a later extra for presence and per user permissions.
+- **Account linking** (knowing which panel account belongs to which Minecraft account) is an extra during the closed beta, not at its start, for presence and per user permissions.
 - May host an AI assistant that builds content from a request ([AI](ai.md)).
 
 ## Who it serves

@@ -2,7 +2,7 @@
 
 How books connect: a book that applies only to some protagonists, inlets and outlets that relay links across a book's edge, and a book embedded in another book as an entry. Variables, instances, and copies themselves are in [formula-language.md](formula-language.md#book). Layer 31 rough design, decided 2026-11-06.
 
-Nothing here is built yet. See [Not proven](#not-proven).
+Built and in V1: the condition of one book, see [Conditions](#6-conditions). Inlets, outlets, the embed, conditions of a book inside a book, and stopping are designed and not built. See [Not proven](#not-proven).
 
 ## End to end
 
@@ -27,7 +27,7 @@ Book: Village
   reward_line.text = "Thanks for the ${fetch_iron.delivered} iron"
 ```
 
-`handed` stands for a record `wait_for_item` produces (`produces { field("handed", Handed) }`).
+`handed` stands for a record `wait_for_item` produces (`produces(links) { field("handed", Handed) }`).
 
 A book can be the target of a [configuration set](configurations.md#ownership-and-precedence). The realm owns that set. The condition is a book field:
 
@@ -104,7 +104,7 @@ sealed interface InstanceChoice<V : Record> {
 - An outside link names the inlet through the existing `opposite` path, so both sides are stored, as for any link authored on both sides (`ResourceValueMapper.kt:215-227`):
 
 ```kotlin
-smith_question.triggers   = [Ref(fetch_iron, opposite = [inlets, started])]
+smith_question.triggers   = [Link(to = Ref(fetch_iron, opposite = [inlets, started]))]
 fetch_iron.inlets.started = [Ref(smith_question, opposite = [triggers])]
 ```
 
@@ -136,13 +136,28 @@ CompiledEdge((wait_for_item, ["fetch_iron"]) -> (reward_line, []))
 **In:** a variable whose type is a function with `chain` in its context is filled per run. The value is written where the embed sits, so `smith_question.chosen` resolves in Village (the short form `chosen` walks back from the embed). The link from `smith_question` carries the chain into `ask_line@fetch_iron`, so `wait_for_item` still finds `chosen` when it calls `book.item`.
 
 ```
-// wait_for_item, a MemberContext formula: chain is in its context
+// wait_for_item, a field of an entry in a chain, so it can read what the chain brings
 held(book.item) >= book.amount
 ```
 
 A formula without `chain` in its context (a manifest element, the book's `condition`) cannot call `book.item`: a type error while editing. Only `New` embeds can pass per run values; listed instances get theirs from the book's own list.
 
-**Out:** the book decides what leaves it through a `Definition` with a function type, which is exported by default. An embed exposes its copy's exports like an import of one instance: `fetch_iron.delivered`. The link from `completed` carries the chain to `reward_line`, so the chain still holds `wait_for_item`'s record. If `reward_line` can be reached without passing through the book, `fetch_iron.delivered` is nullable, like a chain record not on every path. With `Existing` holding several keys or `All`, the caller picks one like an import: `town_intro.riverside.greeting`.
+Links carry values (accepted 2026-12-27, built and not merged, see [build-graph.md](build-graph.md)), so there are two ways in, and what the value is for decides which. This is a proposal that adds no new concept, not yet tried on real books:
+
+| The value | Where it is written |
+| --- | --- |
+| Belongs to this use of the book, such as what the smith wants fetched | A book variable, on a `New` embed. The whole book reads it as `book.item`, also when it comes from the chain. A listed instance has its values in the book's own list |
+| Is asked for by the entry behind the inlet, such as `protagonist` or an `amount` | An input, on the link into the inlet, as on any link |
+
+An inlet has no inputs of its own to declare. It takes the shape of what it connects, so a link into it shows the inputs of the entry behind it, and the same name and type is filled in.
+
+- **The link that leads to an entry fills its inputs**, or the link into the inlet in front of it. A link into an outlet fills nothing, because the book cannot know what comes after it. The link out of the embed does, and reads the exports and what else the chain knows. So exactly one link has the values, also when an inlet leads straight to an outlet.
+- **Every condition on the way must hold**: the one on the link into an outlet and the one on the link behind it.
+- **Two targets** show the inputs of both, one field for each name. One name with two types is an error on the inlet.
+- **Two links that bring a different `item` to one embed** make reading it there an error, like any value that only some ways bring. The fix stays outside the book: a Simple Action before the embed with an input `item`, which the embed reads.
+- **A needed input on the entry behind an inlet** is asked from every link into the book, so adding one later breaks those links until they fill it in. Give it a type that may be empty, or a book variable with a default, when others already use the book.
+
+**Out:** the book decides what leaves it through a `Definition` with a function type, which is exported by default. An embed exposes its copy's exports like an import of one instance: `fetch_iron.delivered`. The link from `completed` carries the chain to `reward_line`, so the chain still holds `wait_for_item`'s record. If `reward_line` can be reached without passing through the book, reading `fetch_iron.delivered` there is an error, like any value that only some ways bring. An input on `reward_line` fixes it ([events-and-handlers.md](events-and-handlers.md#inputs-and-values)). With `Existing` holding several keys or `All`, the caller picks one like an import: `town_intro.riverside.greeting`.
 
 Nothing outside a book names an entry inside it: renaming `wait_for_item` never breaks Village.
 
@@ -157,7 +172,6 @@ fun Element.appliesTo(who: Protagonist): Boolean   // every book on the path, Bo
 
 fun Element.appliesTo(subject: Holder): Boolean = when (subject) {
     is Protagonist -> appliesTo(subject)
-    is GroupIdentity -> subject.members().any { appliesTo(it) }   // members from Membership (layer 11)
     is Session -> appliesTo(subject.protagonist)   // a connection gets what its protagonist gets
     else -> true   // Engine: content without a protagonist always runs
 }
@@ -168,17 +182,17 @@ When a book does not apply, its content acts as if it does not exist for that pr
 | Place | Effect |
 | --- | --- |
 | `Candidate<E>` | No run for an entry that does not apply to the subject ([events-and-handlers.md](events-and-handlers.md#resolution)) |
-| `fire` | A link into an entry that does not apply to the subject is skipped |
-| A derive with an entry or `Running` receiver and a `who` parameter | Runs only for members the entry applies to, so their holds and views never appear |
+| A link | One into an entry that does not apply to the `protagonist` it fills in is skipped (built, not merged; in V1 the subject of the event decides for all links) |
+| A derive with an entry or `Running` receiver and a `who` parameter | Runs only for players the entry applies to, so their holds and views never appear |
 | `Queued.gaveUp` | A queued step whose entry no longer applies leaves the queue ([interactions.md](interactions.md#the-queue)) |
 
-A group is never rewritten. The `who` filter narrows what each member sees and takes; `group` in formulas stays the whole group. Stored data of a book that does not apply is kept, unused.
+In an interaction that several players [share](interactions.md#several-players-in-one-interaction), a player the book does not apply to is not in it, and the others are. Stored data of a book that does not apply is kept, unused.
 
 Demand: every conditional book's condition is watched for every protagonist this engine holds, from the moment its session is claimed ([live-data.md](live-data.md#demand)). A `Var.Value(true)` condition is no formula and costs nothing.
 
 ### 7. Stopping
 
-When a condition turns false mid interaction, the part from that book stops at once.
+When a condition turns false mid interaction, the part from that book stops at once. Interactions are designed again as a whole in their own topic, so do not build from this section or from the parts of the example that wait for a player.
 
 ```kotlin
 data class BookGone(@Key val step: Step, val whole: Boolean) : Live
@@ -203,7 +217,7 @@ fun stopForBook(row: Running<*>, whole: Boolean) {
 
 - `start` is filled from `Running.interaction`, the key of `InteractionStart`.
 - `whole`: the book the interaction started in no longer applies, so the whole interaction ends with its identity. Otherwise only the step from the embedded book ends, and its links do not fire.
-- For a group subject this happens when the book applies to no member; a member it stops applying to only loses their view through the `who` filter.
+- When several players share the interaction, the one the book stops applying to leaves it, and the others go on ([interactions.md](interactions.md#several-players-in-one-interaction)). How that is built is part of the new design.
 
 ### 8. The whole run
 
@@ -234,7 +248,7 @@ Bo clicks the smith: `smith_question` runs, but `fire` skips `ask_line@["fetch_i
 | `condition`, `BookContext`, `appliesTo`, `BookGone` | Legacy criteria on books |
 | `BookInlet`, `BookOutlet`, the `resource.relay` family, one validity predicate | A handler and an extra event hop per book crossing |
 | `EmbedBook<V, I, O>`, `InstanceChoice` | A separate catalog type per book, and the catalog invalidation every book edit would cause |
-| Per run variables and exported definitions across embeds | A second way to pass values (inputs on inlets, values on links) |
+| Per run variables and exported definitions across embeds | |
 
 ## Not proven
 
@@ -246,14 +260,14 @@ Nothing compiled or ran. Checked against code: KSP accepts a universal endpoint 
 - **`Book<V>` as a reference target** in `Ref<EmbeddedBook.Embed, Book<V>>`.
 - **The back link fields on the embed** belong to whichever relation the outside link uses, so the relay family rule must also cover the embed's `inlets` fields. Whether the panel's link drag writes both sides for a relation it learns from a bind.
 - **A universal endpoint in a realm test.** Only the KSP fixture exists.
-- **Chain through a rewired edge.** Assumed to carry the context like any link.
+- **Chain through a rewired edge.** Assumed to carry the context like any link, and the values and condition of the authored link.
 - **A `Definition` body with `chain`.** `DefinitionScope` is the definition's surroundings and a function's own context parameters are in scope, but no example uses `chain`.
-- **`members()` on a group identity** is assumed from `Membership`.
 - **Cost of conditions.** Conditions times online protagonists.
 
 ## Open
 
+- **Two links into one inlet.** `inlets.started` names the entry and the field it is linked from, not the place in that field's list, so two links from one entry into one inlet cannot be told apart. A kill that goes into a book once for the killer and once for the victim needs this, since the two differ only in their values.
+- **A weighted link into an inlet with two targets.** It would become two ways for a random gate, with twice the odds and only one of them picked. Either it stays one way that starts both, or it is a link error like a `One` field.
 - A formula field for `Existing.keys`, so "every town that has a market" follows the list.
 - The panel's embed node with inlet and outlet slots.
 - Repair when an inlet or outlet is renamed or removed while embeds link to it.
-- Link context type checks and conversions from the vision (`content-model.md`) have no layer yet.

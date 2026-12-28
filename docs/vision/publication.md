@@ -29,7 +29,7 @@ Each engine receives only the content its capabilities support, decided **per bo
 
 ### Current state
 
-Parts exist and are probably fine. The stored form is not finalized: it is not well typed (strings joined together) and has not been tried in practice.
+Parts exist and are probably fine. Checking, compiling and switching to new content without a restart exist, and the stored form is typed. Publishing by itself after an edit, copies for book instances and choosing engines per book do not exist yet.
 
 ## Who it serves
 
@@ -44,7 +44,7 @@ Engines should run resolved, validated configuration, not interpret authoring st
 | Item | Horizon | Maturity |
 | --- | --- | --- |
 | Content to engine configuration | closed beta | shaped (partly built) |
-| Typed stored form | closed beta? | open |
+| Typed stored form | closed beta | settled (built) |
 | Book instance expansion and edge wiring | closed beta | shaped |
 | References stay correct across duplicated entry identities | closed beta | shaped |
 | Roughly live publishing with debounce and publish now | closed beta | shaped |
@@ -55,4 +55,5 @@ Engines should run resolved, validated configuration, not interpret authoring st
 
 ## Open questions
 
-- None for development realms. Revisions and rollback for live servers are covered by [realm modes](realm-modes.md).
+- What does a running interaction do when new code is deployed? The table above says that nothing resumes. The design records keep the session and the saved steps through a reload of an engine. This belongs to the new design of [interactions](interactions.md).
+- None else for development realms. Revisions and rollback for live servers are covered by [realm modes](realm-modes.md).

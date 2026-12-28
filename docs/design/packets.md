@@ -12,7 +12,7 @@ Scenario: nothing interrupts a dialogue's action bar. Legacy `ActionBarBlocker.k
 
 ```kotlin
 @TypewriterType(id = "...")
-data class ActionBarSent(val player: Protagonist, val message: RichText) : Event
+data class ActionBarSent(val protagonist: Protagonist, val message: RichText) : CancelableEvent
 ```
 
 ### 2. A source, the same shape as a Paper event source
@@ -24,7 +24,7 @@ class ActionBarSource(wire: PaperWire) : Source<ActionBarSent> by
     }
 ```
 
-Sources live in [version layers](engines.md#version-layers), like item bridges. A source is written once, and a newer one is added only when that packet changed.
+Sources live in [version layers](engines.md#version-layers). Those are not built and come with this work; items do not use them. A source is written once, and a newer one is added only when that packet changed.
 
 ### 3. A handler answers with a verdict
 

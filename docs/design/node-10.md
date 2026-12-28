@@ -1,6 +1,6 @@
 # Minecraft values, formulas and server edits
 
-Design for review, 25 December 2026. Covers 10A, 10B, 10C and their 10p experience. This is a delivery contract, not a report of shipped features. API spellings are illustrative. The baseline is `b08687e1b2` on the v1 line. This record takes precedence over earlier layer 10 sketches where they disagree.
+Merged in #684 on 27 December 2026. Covers 10A, 10B, 10C and their 10p experience. This is the contract it was built from, so check the code for exact names. Not built: selective book distribution, picking in the game and wider text preview. API spellings are illustrative. The baseline is `b08687e1b2` on the v1 line. This record takes precedence over earlier layer 10 sketches where they disagree.
 
 ## The outcome
 
@@ -12,10 +12,10 @@ The three parts share typed values, ordinary formulas, reports and authoring pat
 
 ## What to reuse and what to change
 
-| Existing owner | Keep | Missing work |
+| Owner before node 10 | Kept | Added by node 10 |
 | --- | --- | --- |
 | `FormulaModel`, `FormulaSites`, `ExecutionValues` | Explicit root `Var<T,C>`, typed references, context parameters, tracked evaluation | Recognise computed descendants at their actual positions and materialise a plain result |
-| `Handler.Context`, `Triggerable`, event evidence | Typed chain data, link firing, local and guarded change semantics | Bind outputs to producers and outgoing links, share reachability with the checker |
+| `Handler.Context`, chain entries, event evidence | Typed chain data, link firing, local and guarded change semantics | Bind outputs to producers and outgoing links, share reachability with the checker |
 | `Stored`, `Engine`, `AuthoringGraph` | Owner lifetime, transactions, incremental reads | Admit engines before players join and feed report revisions to authoring checks |
 | `ReadCollection`, presentations | Realm search, stable keys, paging, typed rows | Supply actual value rows without manufacturing resources |
 | `ExposedEvent`, `BoundPath`, `PreparedEdit` | Selected connection, origin, stable paths, guarded save, undo log | Transport a typed destination, preserve user authority and return edit outcomes |
@@ -40,7 +40,7 @@ Prove this with shared Kotlin and Dart admission vectors, a formula inside a reo
 
 The current class-keyed bag in `Handler.kt` replaces two records of one type. Rework it directly. Keep chain-wide data such as occurrence and seed separate from entry outputs and step-local named inputs. Key outputs by producing resource including instance identity, declared output name and type evidence. Bind by name even when two inputs have identical types. Preserve sharing between forks without letting one branch mutate another.
 
-Declare outputs against the entry's outgoing link fields in its checked catalog. Generate Kotlin helpers for typed declarations and validate content-defined declarations through the same dynamic scope rules. Firing a link supplies exactly its guaranteed records and any declared optional ones. A second visit to the same entry replaces that producer's prior outputs on that path, clearing outputs absent from the new branch. Separate producers never overwrite one another. Keep the existing occurrence, repeat, merge and seed semantics when integrating node 7.
+Declare outputs against the entry's outgoing link fields in its checked catalog. Generate Kotlin helpers for typed declarations and validate content-defined declarations through the same dynamic scope rules. Firing a link supplies exactly its declared records. One that can be missing has a type that may be empty (since 2026-12-27). A second visit to the same entry replaces that producer's prior outputs on that path, clearing outputs absent from the new branch. Separate producers never overwrite one another. Keep the existing occurrence, repeat, merge and seed semantics when integrating node 7.
 
 | Where a formula runs | Available information |
 | --- | --- |
@@ -48,13 +48,13 @@ Declare outputs against the entry's outgoing link fields in its checked catalog.
 | Changes | Also the successful action outputs already available at this step |
 | Success link | Outputs guaranteed on success |
 | Refusal link | A refusal message and any guaranteed branch data |
-| Join | Required when supplied on all paths, nullable on some, unavailable on none |
+| Join | Available when supplied on all paths. An error on some paths, fixed by an input where they come together (since 2026-12-27, built with node 11 and not merged; V1 reads such a value as nullable) |
 
 Analyse the graph once per affected sequence in the shared formula runtime. Read incoming links and their source fields from draft relations or compiled edges. Start at reachable entry points, including external starts with no prior record. Propagate possible outputs by union and guaranteed outputs by intersection, applying the producing edge's replacement rule. Iterate to stability for loops. Include the first visit and never infer a guarantee from a cycle alone. Recheck when links, root status, output declarations or bindings change. Use the same result for completion, checking and execution.
 
-Support `on_block_break.location`, an unambiguous `location`, and qualified names such as `crossing.refusal.message`. Use the explicit event member to disambiguate a field collision. Preserve the producer reference and output identity on rename. Offer qualification for ambiguity and never silently rebind saved formulas. At a join use `crossing.refusal?.message`. Only capture referenced inputs when passing changes to the realm. Leave audience and book conditions outside chain scope.
+Support `on_block_break.location`, an unambiguous `location`, and qualified names such as `crossing.refusal.message`. Use the explicit event member to disambiguate a field collision. Preserve the producer reference and output identity on rename. Offer qualification for ambiguity and never silently rebind saved formulas. At a join that only some ways reach refused, add an input ([events-and-handlers.md](events-and-handlers.md#inputs-and-values)). Only capture referenced inputs when passing changes to the realm. Leave audience and book conditions outside chain scope.
 
-**Criteria → action → changes → next.** Preserve criteria behaviour. An expected action refusal skips its changes and ordinary links. A synchronous change refusal follows the same refusal links after the action. With no alternative, use the existing player-safe message fallback. Unexpected exceptions remain diagnostic failures. An already advanced local change never reopens a chain on a late refusal. Include the source entry, stage and reason in existing evidence. Keep refusal outputs on entries that can use them, following the merged node 7 split into `Refusable`, `Changing` and `Linking`.
+**Conditions → action → changes → next.** Conditions stand on the link and on the entry ([events-and-handlers.md](events-and-handlers.md#conditions)), which is built with node 11 and not merged, like the rule for refused links whose conditions are false below. An expected action refusal skips its changes and ordinary links. A synchronous change refusal follows the same refusal links after the action. When the entry stores no refused links, the player gets the message. When it stores some and the conditions of all of them are false, nothing is shown. Unexpected exceptions remain diagnostic failures. An already advanced local change never reopens a chain on a late refusal. Include the source entry, stage and reason in existing evidence. Keep refusal outputs on entries that can use them, following the merged node 7 split into `Refusable`, `Changing` and `Linking`.
 
 For payment first, put a guarded debit on Simple Action before Teleport. Refusal there leaves the player in place. A cancelled teleport can lead to an explicit refund. A debit on Teleport itself occurs after arrival. There is no atomic rollback across Minecraft and stored data. A refund must distinguish an action refusal from a later change refusal if both are possible.
 
@@ -188,7 +188,7 @@ Write the failing test first. Prove each behaviour once. Start with a unit test 
 | 10p | Presentation contracts and the corresponding data providers | Author the ferry from the panel, including mixed formulas, disabled reasons, alternative actions, preview, conflict and undo |
 | Selective distribution | Existing topology, tags and publication | Verify actual delivery and target changes, then repeat availability checks against the selected subset |
 
-The graph tracks entry points into this work. 10A owns gameplay independent of items. 10B completes events and actions requiring stack conversion, so 10A can finish before inventory events exist. World reports and position actions can finish without item generation. Item capture needs item conversion. The full creator journey needs 10p, including the general formula editor from 2, the trigger palette from 4p and relevant player controls from 9p. Backend fixtures alone do not close it.
+The graph tracks entry points into this work. 10A owns gameplay independent of items. 10B completes events and actions requiring stack conversion, so 10A can finish before inventory events exist. World reports and position actions can finish without item generation. Item capture needs item conversion. The full creator journey uses the formula editor, the trigger palette and the player controls, which are all in V1. Backend fixtures alone do not close it.
 
 **Node 7.** The stack landed through #677 before node 10 began. Build on its sequence interfaces, seed handling, variable inputs and formula readers. Prove same-type previous/current inputs and seeded repeat behaviour survive the context rewrite. Node 7 supplies no portable typed field destination. Server edits can use the existing saved-edit machinery independently of clocks, choices and schedules.
 

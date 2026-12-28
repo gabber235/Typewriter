@@ -75,9 +75,9 @@ hanging. The author's Realm requests carry their contract's timeout.
 
 A requirement that needs Typewriter content declares the pages of its book with `content = listOf(
 content("key") { pages.sequencePage("join") { ... } })`. The stack publishes one immutable book per content key during a run through the
-Realm authoring routes. Its condition reads the protagonist's `playtest_content` fact. An attempt
+Realm authoring routes. Its condition reads the protagonist's `playtest_content` variable. An attempt
 selects that content for each claimed player and waits until the game engine sees it before the
-first stimulus. The wipe drains earlier work, resets the player's stored facts and renews the
+first stimulus. The wipe drains earlier work, resets the player's stored values and renews the
 owner lifetime. A delayed submission from the previous attempt cannot restore its selection.
 
 Content an attempt edits, including GAME-E3 and GAME-E5, stays in a private book. The attempt waits for
@@ -159,12 +159,14 @@ entity hurt (`ENTITY-1`), a block broken (`BREAK-1`), an inventory click (`INV-1
 (`HOTBAR-1`), the sneak key (`MOVE-1`), input right after a far teleport (`PROBE-2`), a quit seen by
 another player (`QUIT-1`), a wipe between attempts (`WIPE-INVENTORY`, `TOAST-1`), a requirement from a
 second module (`SIBLING-1`), and `GAME-1`, a player on the Paper running Typewriter against the stack
-who breaks a block and sees it go. Event entries keep five: a join trigger's linked message with a
+who breaks a block and sees it go. Event entries began with five: a join trigger's linked message with a
 computed formula (`GAME-E1`), a cancelled block break that stays and shows its message (`GAME-E2`),
 a chat event entry whose condition reads the line (`GAME-E4`), a cancelable entry republished to no
 longer cancel that lets the block break without a restart (`GAME-E3`), and an interval entry whose
 message repeats while published and stops once removed (`GAME-E5`).
 A rich message reaches the client with its tags read and a tag inside a value shown as text (`GAME-T1`).
+Later requirements cover more events (`GAME-E6`, `GAME-S`), places and effects (`GAME-P`), inventories (`GAME-I`),
+the ferry example (`GAME-F`), server reports (`GAME-K`), panel actions (`GAME-D`) and live values (`LIVE-1`, `LIVE-2`).
 
 ## What moved down the ladder
 
@@ -179,7 +181,7 @@ A rich message reaches the client with its tags read and a tag inside a value sh
   check that the engine called its handlers in order (`C1`) proved no player outcome and went.
 - **Tick spacing.** That an interval comes due one whole interval after the tick its demand opened,
   then every interval (formerly `GAME-E5`'s cadence), is `TickScheduleTest`; the game keeps only that
-  the message repeats and stops. `GAME-F1` (content runs when the body begins) went: the applied
+  the message repeats and stops. The former `GAME-F1` (content runs when the body begins; the id now belongs to the ferry example) went: the applied
   publication wait (`RemoteObservationTest`) and every event requirement's first window prove it.
 - **Launch settings** (heap caps, JVM options) are unit tests of the command the pool builds.
 

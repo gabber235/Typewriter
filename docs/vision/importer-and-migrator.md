@@ -8,7 +8,7 @@ Two tools that move data forward. They solve different problems and run at diffe
 | --- | --- | --- |
 | Moves | Legacy Typewriter (0.9) content and data into 1.0 | Data between **revisions** of a Typewriter type |
 | Runs | **Once** per host, then never again | Whenever an extension or core ships a new type revision |
-| Starts | Automatically: it detects that a host has legacy data and requests it | Automatically on update |
+| Starts | Automatically: it detects that a host has legacy data and requests it | When content that uses the new revision is published |
 | Written by | Typewriter | The developer of the type (core or extension) |
 
 ### Importer
