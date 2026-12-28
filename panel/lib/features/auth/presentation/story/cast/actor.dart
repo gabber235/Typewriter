@@ -351,6 +351,15 @@ class Actor extends Thing {
     this.roll = roll;
   }
 
+  /// Turns head over heels around their own [middle], which is that [half] of
+  /// them above their feet. Below zero they go over backwards.
+  void tumble(Spot middle, double nod, {double half = 0.95}) {
+    x = middle.x - sin(nod) * half * sin(turn);
+    y = middle.y - cos(nod) * half;
+    z = middle.z - sin(nod) * half * cos(turn);
+    whole.nod = nod;
+  }
+
   /// Jumps up and lands where they were.
   void hop(double from, double to, double high) {
     y += 4 * high * _arc(_t, from, to);

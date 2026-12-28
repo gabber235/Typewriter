@@ -588,16 +588,19 @@ class GateScene extends Scene {
     final p = player
       // Along the cart, where there is room for legs.
       ..turnTo(jumps, lands - 0.1, pi / 2, steps: false);
-    final nod = over * pi;
     p
-      ..x = _mix(p.x, _cartHome.x + ride, fly) - sin(nod) * middle * sin(p.turn)
-      ..z = _mix(p.z, _cartHome.z, fly) - sin(nod) * middle * cos(p.turn)
-      ..y =
-          4 * 0.95 * fly * (1 - fly) +
-          _mix(middle, 1.02, fly) -
-          cos(nod) * middle -
-          sinks * 0.72
-      ..whole.nod = nod
+      ..tumble(
+        Spot(
+          x: _mix(p.x, _cartHome.x + ride, fly),
+          y:
+              4 * 0.95 * fly * (1 - fly) +
+              _mix(middle, 1.02, fly) -
+              sinks * 0.72,
+          z: _mix(p.z, _cartHome.z, fly),
+        ),
+        over * pi,
+        half: middle,
+      )
       ..pose(
         jumps + 0.02,
         jumps + 0.24,

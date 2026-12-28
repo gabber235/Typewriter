@@ -176,6 +176,36 @@ extension WaterOnEasel on Easel {
     }
   }
 
+  /// Something huge that swims by, [long] blocks and deep down. It is only seen
+  /// as a darker place in the water.
+  void deep(Spot at, double long, double seen) {
+    if (seen <= 0) return;
+    const pixel = 1 / 8;
+    final path = Path();
+    final half = (long / 2 / pixel).round();
+    for (var along = -half; along < half; along++) {
+      final part = along / half;
+      // A round head, and a tail that gets wide again at its end.
+      final wide = part > -0.72
+          ? sqrt(max(0, 1 - pow((part - 0.1) / 0.9, 2))) * 0.26
+          : 0.05 + (-0.72 - part) * 0.75;
+      final side = (long * wide / pixel).round();
+      for (var across = -side; across < side; across++) {
+        _pixelAt(
+          path,
+          at.x + along * pixel,
+          at.y,
+          at.z + across * pixel,
+          pixel,
+        );
+      }
+    }
+    _canvas.drawPath(
+      path,
+      Paint()..color = StoryColors.deep.withValues(alpha: 0.6 * min(1, seen)),
+    );
+  }
+
   void _pixelAt(Path path, double x, double y, double z, double side) {
     final corners = [
       Spot(x: x, y: y, z: z),

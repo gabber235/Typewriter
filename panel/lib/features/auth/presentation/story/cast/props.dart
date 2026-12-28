@@ -241,19 +241,20 @@ class Hearts extends Thing {
 }
 
 /// Something that grows on two planes that cross, such as reeds or a flower.
-Thing plant(Pixels pixels, String name, {int high = 1}) => Thing(
-  Joint(
-    boxes: const [],
-    joints: [
-      for (final turn in const [pi / 4, -pi / 4])
-        Joint(
-          turn: turn,
-          boxes: [
-            for (var up = 0; up < high; up++)
-              Box(0, up * 16, 0, 16, 16, 1, pixels.all(name), item: true),
-          ],
-        ),
-    ],
-  ),
-  round: 0,
-);
+Thing plant(Pixels pixels, String name, {int high = 1, double turn = 0}) =>
+    Thing(
+      Joint(
+        boxes: const [],
+        joints: [
+          for (final side in const [pi / 4, -pi / 4])
+            Joint(
+              turn: turn + side,
+              boxes: [
+                for (var up = 0; up < high; up++)
+                  Box(0, up * 16, 0, 16, 16, 1, pixels.all(name), item: true),
+              ],
+            ),
+        ],
+      ),
+      round: 0,
+    );

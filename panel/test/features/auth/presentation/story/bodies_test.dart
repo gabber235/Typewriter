@@ -11,7 +11,7 @@ const _meant = {
 };
 
 void main() {
-  for (final tale in const [LittlestGatekeeper(), AnkleDeep()]) {
+  for (final tale in const [LittlestGatekeeper(), AnkleDeep(), TheBigOne()]) {
     testWidgets("nobody is inside of anything in ${tale.name}", (tester) async {
       final pixels = (await tester.runAsync(Pixels.painted))!;
       final scene = tale.scene(pixels);
@@ -63,6 +63,39 @@ void main() {
     expect(tip.y, inInclusiveRange(1, 3));
     expect(tip.z, closeTo(-0.14, 0.06));
   });
+
+  testWidgets("the lines begin at the rods and both hands stay on them", (
+    tester,
+  ) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = LakeScene(pixels);
+
+    for (var at = 1.0; at < TheBigOne.flies; at += 1 / 15) {
+      for (var chosen = 0; chosen < 2; chosen++) {
+        scene.play(Take(at: at, life: at, chosen: chosen));
+        for (final (index, fisher, line) in [
+          (0, scene.you, scene.yourLine),
+          (1, scene.rival, scene.hisLine),
+        ]) {
+          // Who loses is torn off their rod.
+          if (at > TheBigOne.chosen && index != chosen) continue;
+          final reason = "fisher $index at ${at.toStringAsFixed(2)}";
+          final hand = fisher.actor.hand(fisher.actor.leftArm);
+          // Half an arm and half a rod are three.
+          expect(_far(hand, fisher.grip), lessThan(3.5), reason: reason);
+          if (!line.shown) continue;
+          final begins = line.on(line.whole.joints.first);
+          expect(_far(begins, fisher.tip), lessThan(1), reason: reason);
+        }
+      }
+    }
+  });
+}
+
+/// How far two places are apart, in sixteenths of a block.
+double _far(Spot a, Spot b) {
+  final way = _Solid._less(a, b);
+  return sqrt(_Solid._dot(way, way)) * 16;
 }
 
 /// A box in the world as its eight corners.

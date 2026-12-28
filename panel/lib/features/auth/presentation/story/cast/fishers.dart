@@ -1,9 +1,8 @@
 part of "../story.dart";
 
-/// Somebody who fishes, with a rod in the right hand and the left one at the
-/// reel.
-class Fisher {
-  Fisher._(Pixels pixels, String name, {this.hat, bool booted = false}) {
+/// A fishing rod, which bends in three pieces, with a reel that goes around.
+class Rod {
+  Rod(Pixels pixels) {
     final cane = pixels.all("cane");
     _crank = Joint(
       x: -1.5,
@@ -11,7 +10,6 @@ class Fisher {
       z: 1.8,
       boxes: [Box(-0.5, -0.5, 0, 1, 3.5, 1, pixels.all("crank"))],
     );
-    // In three pieces that each bend a little.
     _last = Joint(y: 8, boxes: [Box(0, 0, 0, 0.7, 8, 0.7, cane)]);
     _middle = Joint(
       y: 8,
@@ -23,9 +21,7 @@ class Fisher {
       boxes: [Box(0, 0, 0, 1.4, 8, 1.4, cane)],
       joints: [_middle],
     );
-    rod = Joint(
-      x: 1,
-      y: -10,
+    whole = Joint(
       boxes: [
         Box(0, -4, 0, 1.8, 6, 1.8, pixels.all("cork")),
         Box(0, 2, 0, 1.8, 4, 1.8, pixels.all("cork")),
@@ -33,10 +29,32 @@ class Fisher {
       ],
       joints: [_first, _crank],
     );
+  }
+
+  late final Joint whole;
+  late final Joint _first;
+  late final Joint _middle;
+  late final Joint _last;
+  late final Joint _crank;
+
+  /// Bends it by [load], after the reel has gone around so many [turns].
+  void bend(double load, {double turns = 0}) {
+    for (final piece in [_first, _middle, _last]) {
+      piece.nod = load / 3;
+    }
+    _crank.nod = turns * 2 * pi;
+  }
+}
+
+/// Somebody who fishes, with a rod in the right hand and the left one at the
+/// reel.
+class Fisher {
+  Fisher._(Pixels pixels, String name, {this.hat, bool booted = false})
+    : rod = Rod(pixels) {
     actor = _grown(
       pixels,
       name,
-      inHand: rod,
+      inHand: Joint(x: 1, y: -10, joints: [rod.whole]),
       onHead: [...?hat],
       onLeg: booted
           ? () => [Box(0, -12, 1, 6, 6, 9, pixels.all("boot"))]
@@ -53,37 +71,53 @@ class Fisher {
       Fisher._(pixels, "rival", booted: true);
 
   final List<Box>? hat;
-  late final Joint rod;
-  late final Joint _first;
-  late final Joint _middle;
-  late final Joint _last;
-  late final Joint _crank;
+  final Rod rod;
   late final Actor actor;
 
-  /// Points the rod [ahead] of straight up, however the arm is held, and bends
-  /// it by [load]. The reel has gone around so many [turns].
-  void aim(double ahead, {double load = 0, double turns = 0}) {
-    final held = actor.whole.nod + actor.body.nod + actor.rightArm.nod;
-    rod
-      ..nod = ahead - held
-      ..roll = -actor.rightArm.roll;
-    for (final piece in [_first, _middle, _last]) {
-      piece.nod = load / 3;
-    }
-    _crank.nod = turns * 2 * pi;
+  /// Holds the rod with both hands before the belly. How far they lean [back]
+  /// into it is one with everything they have, and nothing while they give way.
+  /// Who is [braced] stands with one foot ahead.
+  void hold(
+    double back, {
+    double braced = 0,
+    double load = 0,
+    double turns = 0,
+  }) {
+    final leans = _mix(0.05, -0.2, back) * braced;
+    actor
+      ..whole.nod = leans
+      ..body.nod = _mix(0.24, -0.2, back) * braced
+      ..body.roll = 0
+      ..head.nod = -(leans + actor.body.nod) * 0.8
+      ..leftLeg.nod = -0.42 * braced
+      ..rightLeg.nod = 0.34 * braced
+      ..y -= 0.05 * braced;
+    actor.rightArm
+      ..nod = _mix(-0.62, -1.02, back)
+      ..roll = -0.5
+      ..turn = 0;
+    aim(_mix(1.25, 0.25, back), load: load, turns: turns);
+    actor.reach(-1, 0, actor.leftArm, grip);
   }
 
-  /// The grip, where the left hand goes.
-  Spot get grip => actor.on(rod, -1, 4.5);
+  /// Points the rod [ahead] of straight up, however the arm is held.
+  void aim(double ahead, {double load = 0, double turns = 0}) {
+    final arm = actor.rightArm;
+    final by = ahead - actor.whole.nod - actor.body.nod - arm.nod;
+    rod.whole
+      ..nod = atan2(sin(by), cos(arm.roll) * cos(by))
+      ..roll = -asin(sin(arm.roll) * cos(by));
+    rod.bend(load, turns: turns);
+  }
 
-  /// The knob of the crank, which goes around.
-  Spot get knob => actor.on(_crank, -1, 2.5);
+  /// Where the left hand goes on the rod.
+  Spot get grip => actor.on(rod.whole, 0, 3.5);
 
   /// The end of the rod, where the line begins.
-  Spot get tip => actor.on(_last, 0, 8);
+  Spot get tip => actor.on(rod._last, 0, 8);
 
   /// Where a hook gets hold of the trousers.
-  Spot get trousers => actor.on(actor.whole, actor.turn > 0 ? 4 : -4, 10, 2);
+  Spot get trousers => actor.on(actor.whole, actor.turn > 0 ? 3 : -3, 10, 2.2);
 }
 
 /// The hook at the end of a line.
@@ -113,20 +147,6 @@ Thing bobber(Pixels pixels) => Thing(
   Joint(boxes: [Box(0, 0, 0, 4, 4, 4, pixels.all("bobber"), shines: 0.15)]),
   round: 0,
 );
-
-Thing stool(Pixels pixels) {
-  final wood = pixels.all("spruce planks");
-  return Thing(
-    Joint(
-      boxes: [
-        Box(0, 6, 0, 10, 2, 10, wood),
-        for (final x in const [-3.0, 3.0])
-          for (final z in const [-3.0, 3.0]) Box(x, 0, z, 2, 6, 2, wood),
-      ],
-    ),
-    round: 0.4,
-  );
-}
 
 Thing bucket(Pixels pixels) => Thing(
   Joint(
