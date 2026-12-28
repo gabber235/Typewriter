@@ -37,15 +37,6 @@ class AppBarControl extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final compact = constraints.maxWidth <= constraints.maxHeight;
-      void reveal(bool focused) {
-        if (!focused) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) {
-            Scrollable.ensureVisible(context, alignment: .5);
-          }
-        });
-      }
-
       return SizedBox(
         width: preferredWidth,
         child: Pressable(
@@ -55,7 +46,6 @@ class AppBarControl extends StatelessWidget {
           fill: fill,
           color: color,
           focusNode: focusNode,
-          onFocusChange: reveal,
           onPressed: onPressed,
           child: ConstrainedBox(
             constraints: const BoxConstraints(

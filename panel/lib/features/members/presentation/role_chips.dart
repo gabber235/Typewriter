@@ -74,11 +74,39 @@ class RoleNames extends StatelessWidget {
   final Iterable<skir.OrganizationRole> roles;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    alignment: PeopleRowFace.detailsAlignmentOf(context),
-    spacing: context.spacing.space1,
-    runSpacing: context.spacing.space1,
-    children: [for (final role in roles) RoleName(role)],
+  Widget build(BuildContext context) {
+    final names = [for (final role in roles) RoleName(role)];
+    final spacing = context.spacing.space1;
+    if (!PeopleRowFace.isBeside(context)) {
+      return Wrap(spacing: spacing, runSpacing: spacing, children: names);
+    }
+    return FoldRow(
+      spacing: spacing,
+      folded: (count) => _MoreRoles(roles.skip(names.length - count).toList()),
+      children: names,
+    );
+  }
+}
+
+/// Stands for roles without room, and names them when a person points at it.
+class _MoreRoles extends StatelessWidget {
+  const _MoreRoles(this.roles);
+
+  final List<skir.OrganizationRole> roles;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: roles.map((role) => role.name).join(", "),
+    child: FactTag(
+      mark: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
+        children: [
+          for (final role in roles.take(3)) ColorDot(role.displayColor),
+        ],
+      ),
+      label: "+${roles.length}",
+    ),
   );
 }
 

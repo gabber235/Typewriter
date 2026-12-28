@@ -140,7 +140,7 @@ class _MoveAction extends Action<DirectionalFocusIntent> {
       if (level == null) return;
       final next = _next(place, level, intent.direction);
       if (next != null) {
-        _focusInSight(next);
+        next.requestFocus();
         return;
       }
       // Any other scope, such as a popup, keeps the keyboard in it.
@@ -236,40 +236,6 @@ Iterable<FocusNode> _levelIn(FocusNode scope) sync* {
   }
 }
 
-/// Goes to [node] and keeps it in the middle of its list where that is possible,
-/// so a person sees what comes before and after it.
-void _focusInSight(FocusNode node) {
-  node.requestFocus();
-  final context = node.context!;
-  final thing = context.findRenderObject()!;
-  var nearest = true;
-  var list = Scrollable.maybeOf(context);
-  while (list != null) {
-    final position = list.position;
-    final along = position.axis == Axis.vertical
-        ? thing.semanticBounds.height
-        : thing.semanticBounds.width;
-    // What does not fit begins at the start, and the lists around the nearest
-    // one only move when they have to.
-    final fits = along < position.viewportDimension;
-    unawaited(
-      position.ensureVisible(
-        thing,
-        alignment: nearest && fits ? 0.5 : 0,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 160),
-        curve: Curves.easeOutCubic,
-        alignmentPolicy: nearest && fits
-            ? ScrollPositionAlignmentPolicy.explicit
-            : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ),
-    );
-    nearest = false;
-    list = Scrollable.maybeOf(list.context);
-  }
-}
-
 /// The place of a whole [FocusArea] on the level around it.
 class _AreaNode extends FocusNode {
   _AreaNode() : super(debugLabel: "Focus area");
@@ -308,7 +274,7 @@ class _AreaNode extends FocusNode {
               .sortDescendants(level, this)
               .firstOrNull;
     if (target == null) return;
-    _focusInSight(target);
+    target.requestFocus();
   }
 
   @override

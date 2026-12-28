@@ -65,8 +65,12 @@ class PaletteTraversal extends StatelessWidget {
       FocusTraversalOrder(order: NumericFocusOrder(place), child: child);
 
   @override
-  Widget build(BuildContext context) =>
-      FocusTraversalGroup(policy: OrderedTraversalPolicy(), child: child);
+  Widget build(BuildContext context) => FocusTraversalGroup(
+    policy: OrderedTraversalPolicy(
+      requestFocusCallback: FollowsFocus.onlyFocus,
+    ),
+    child: child,
+  );
 }
 
 /// The query field of the palette, between its icon and its close button.

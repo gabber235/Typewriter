@@ -68,7 +68,7 @@ final class SearchResultFocus {
     _follow(id!, place, order, onLost, jumpsLeft: _mostJumps);
   }
 
-  /// Scrolls just far enough to show result [id], which stands at its place in
+  /// Glides to result [id], which stands at its place in
   /// [order], and leaves the focus alone. Call it after layout.
   void reveal(String id, {required List<SearchTreeRow> order}) {
     if (!scroll.hasClients) return;
@@ -90,12 +90,7 @@ final class SearchResultFocus {
   }) {
     if (!scroll.hasClients) return;
     if (rows.contextOf(id) case final row?) {
-      for (final policy in [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        unawaited(Scrollable.ensureVisible(row, alignmentPolicy: policy));
-      }
+      glideToMiddle(row);
       return;
     }
     if (jumpsLeft == 0) return;
@@ -162,7 +157,7 @@ final class SearchResultFocus {
     if (!node.hasFocus) {
       node.requestFocus();
     } else if (!rows.measure().contains(id)) {
-      unawaited(Scrollable.ensureVisible(node.context!, alignment: 0.5));
+      glideToMiddle(node.context!);
     }
   }
 }

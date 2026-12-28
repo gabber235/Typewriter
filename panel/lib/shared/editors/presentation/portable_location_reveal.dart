@@ -158,15 +158,7 @@ class PortableLocationTarget extends HookWidget {
         location!,
         () {
           if (!context.mounted) return false;
-          unawaited(
-            Scrollable.ensureVisible(
-              context,
-              alignment: .25,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 250),
-            ),
-          );
+          glideToMiddle(context);
           final target = focus.traversalDescendants.firstOrNull;
           if (target != null) {
             target.requestFocus();

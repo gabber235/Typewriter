@@ -347,33 +347,55 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bounded = constraints.hasBoundedHeight;
-        return GridView.builder(
-          shrinkWrap: !bounded,
-          physics: bounded ? null : const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.all(spacing),
-          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: extent,
-            childAspectRatio: ratio,
-            mainAxisSpacing: spacing,
-            crossAxisSpacing: spacing,
+        return _inOrder(
+          context,
+          view.members,
+          GridView.builder(
+            shrinkWrap: !bounded,
+            physics: bounded ? null : const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.all(spacing),
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: extent,
+              childAspectRatio: ratio,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
+            ),
+            itemCount: view.members.length,
+            itemBuilder: (context, index) {
+              final member = view.members[index];
+              return KeyedSubtree(
+                key: ValueKey(member.resource),
+                child: _wrapResourceItem(
+                  context,
+                  view,
+                  member,
+                  _resourceItem(context, member, view),
+                ),
+              );
+            },
           ),
-          itemCount: view.members.length,
-          itemBuilder: (context, index) {
-            final member = view.members[index];
-            return KeyedSubtree(
-              key: ValueKey(member.resource),
-              child: _wrapResourceItem(
-                context,
-                view,
-                member,
-                _resourceItem(context, member, view),
-              ),
-            );
-          },
         );
       },
     );
   }
+}
+
+/// Tells the order of [members] in [child], where an app can select them.
+Widget _inOrder(
+  BuildContext context,
+  List<PortableResourceMember> members,
+  Widget child,
+) {
+  final selectableFor = PortableResourcesInteractionScope.maybeOf(context)
+      ?.selectableFor;
+  return selectableFor == null
+      ? child
+      : SelectionOrder(
+          groups: [
+            [for (final member in members) selectableFor(member.resource)],
+          ],
+          child: child,
+        );
 }
 
 /// Renders [member] through its item presentation, or the host chrome for its
@@ -571,8 +593,12 @@ class _ResourceList extends StatelessWidget {
       );
     }
 
-    return sorts?.call(context, view, rows, order == null ? null : move) ??
-        SortableRows<Never>(rows: rows, onMove: order == null ? null : move);
+    return _inOrder(
+      context,
+      view.members,
+      sorts?.call(context, view, rows, order == null ? null : move) ??
+          SortableRows<Never>(rows: rows, onMove: order == null ? null : move),
+    );
   }
 }
 
@@ -636,6 +662,7 @@ class _ResourceTree extends HookWidget {
     }
 
     final rows = <Widget>[];
+    final shown = <PortableResourceMember>[];
     void addGroup(_ResourceTreeGroup group, int depth) {
       final children = group.children.values.toList()
         ..sort((left, right) => left.name.compareTo(right.name));
@@ -657,6 +684,7 @@ class _ResourceTree extends HookWidget {
         if (open) addGroup(child, depth + 1);
       }
       for (final member in group.members) {
+        shown.add(member);
         rows.add(
           KeyedSubtree(
             key: ValueKey(member.resource),
@@ -684,10 +712,14 @@ class _ResourceTree extends HookWidget {
 
     addGroup(root, 0);
     if (rows.isEmpty) return const _EmptyResources();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: rows,
+    return _inOrder(
+      context,
+      shown,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: rows,
+      ),
     );
   }
 }

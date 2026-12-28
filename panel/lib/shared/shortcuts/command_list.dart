@@ -71,7 +71,9 @@ const commandGroups = [
         ItemCommands.unlink,
       ]),
       CommandSection([
-        HeldCommands.selectMore,
+        HeldCommands.selectRange,
+        HeldCommands.selectOne,
+        ItemCommands.extendSelection,
         ItemCommands.addToSelection,
         ItemCommands.selectAll,
       ], title: "Selecting items"),
@@ -305,11 +307,19 @@ abstract final class ItemCommands {
       KeyChord(LogicalKeyboardKey.f10, shift: true),
     ]),
   );
+  static const extendSelection = ModeCommand(
+    mode: CommandMode.normal,
+    id: "extend_selection",
+    label: "Select more or fewer",
+    description:
+        "Move and take every item on the way along. Go back to let go of them.",
+    keys: DirectionKeys(shift: true),
+    reach: CommandReach.item,
+  );
   static const addToSelection = ItemCommand(
     id: "add_to_selection",
-    label: "Extend selection",
-    description:
-        "Add or remove an item on a page or graph and keep the others.",
+    label: "Add or remove one",
+    description: "Add this item to your selection, or take it out again.",
     place: CommandPlace.board,
     keys: EditableKeys([
       KeyChord(LogicalKeyboardKey.enter, shift: true),
@@ -319,7 +329,8 @@ abstract final class ItemCommands {
   static const selectAll = ItemCommand(
     id: "select_all",
     label: "Select all",
-    description: "Select every item in the current list.",
+    description:
+        "Select this group. Press it once more for every group in the list.",
     place: CommandPlace.list,
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA, primary: true)]),
   );
@@ -776,12 +787,18 @@ abstract final class HeldCommands {
     label: "Take bigger steps",
     description: "Hold while adjusting a value, a timeline or a panel edge.",
   );
-  static const selectMore = HeldCommand(
+  static const selectRange = HeldCommand(
     key: HeldKey.shift,
-    id: "select_more",
-    label: "Select with a click",
+    id: "select_range",
+    label: "Select a range with a click",
     description:
-        "Hold this key and click to add or remove items from your selection.",
+        "Hold this key and click to select everything up to that item.",
+  );
+  static const selectOne = HeldCommand(
+    key: HeldKey.primary,
+    id: "select_one",
+    label: "Add or remove one with a click",
+    description: "Hold this key and click to keep the rest of your selection.",
   );
   static const zoomWithWheel = HeldCommand(
     key: HeldKey.primary,

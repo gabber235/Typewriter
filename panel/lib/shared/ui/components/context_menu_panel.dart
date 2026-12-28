@@ -500,16 +500,6 @@ class _MenuPanelState extends State<_MenuPanel> {
     final entry = _entries[index];
     _byKeys = true;
     _highlight(entry);
-    final target = entry.focus.context?.findRenderObject();
-    if (target == null || !_scroll.hasClients) return;
-    for (final policy in [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    ]) {
-      unawaited(
-        _scroll.position.ensureVisible(target, alignmentPolicy: policy),
-      );
-    }
   }
 
   void _moveToFirst() {

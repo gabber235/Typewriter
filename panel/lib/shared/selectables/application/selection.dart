@@ -10,9 +10,12 @@ part "selection.g.dart";
 /// the methods below; resolved selectable objects are derived by [Selected].
 @riverpod
 class Selection extends _$Selection {
+  var _picked = const PickedItems<SelectableIdentifier>();
+
   @override
   List<SelectableIdentifier> build() {
-    return [];
+    _picked = const PickedItems();
+    return _picked.items;
   }
 
   @override
@@ -23,47 +26,52 @@ class Selection extends _$Selection {
     return true;
   }
 
-  /// Toggles [selectable] using single selection or additive selection rules.
+  void _pick(PickedItems<SelectableIdentifier> picked) {
+    _picked = picked;
+    state = picked.items;
+  }
+
+  /// Does what a click on [item] means with the keys that are held now: only
+  /// that one, one more or less, or the range up to it in [order].
   ///
-  /// When [isMultiSelect] is omitted, the current Shift key state chooses the
-  /// mode. Repeating a sole item in single selection clears it. Repeating an
-  /// item in multi selection removes it. The resulting list preserves the
-  /// order in which items were added.
-  void select(SelectableIdentifier selectable, {bool? isMultiSelect}) {
-    final selected = state.contains(selectable);
-    final multiSelect = isMultiSelect ?? HeldCommands.selectMore.isHeld;
-
-    state = switch ((selected, multiSelect)) {
-      (true, true) => state.where((s) => s != selectable).toList(),
-      (true, false) => state.length > 1 ? [selectable] : [],
-      (false, true) => [...state, selectable],
-      (false, false) => [selectable],
-    };
-  }
-
-  /// Replaces the selection with [selectables], or appends them when
-  /// [replaceCurrentSelection] is false.
-  void selectAll(
-    List<SelectableIdentifier> selectables, {
-    bool replaceCurrentSelection = true,
+  /// Without an [order], as on a graph, nothing lies between two items. There
+  /// both keys add or remove just that one, as on every canvas.
+  void press(
+    SelectableIdentifier item, {
+    List<SelectableIdentifier> order = const [],
   }) {
-    state = replaceCurrentSelection ? selectables : [...state, ...selectables];
+    final one = HeldCommands.selectOne.isHeld;
+    if (HeldCommands.selectRange.isHeld && order.isNotEmpty) {
+      return reach(item, order: order, keep: one);
+    }
+    one || HeldCommands.selectRange.isHeld ? toggle(item) : select(item);
   }
 
-  /// Removes [selectable] if it is currently selected.
-  void unselect(SelectableIdentifier selectable) {
-    state = state.where((s) => s != selectable).toList();
-  }
+  /// Selects only [item]. The next range starts there.
+  void select(SelectableIdentifier item) => _pick(_picked.only(item));
 
-  /// Removes every identifier in [selectables] from the current selection.
-  void unselectAll(List<SelectableIdentifier> selectables) {
-    state = state.where((s) => !selectables.contains(s)).toList();
-  }
+  /// Adds [item] to the selection or takes it out. The next range starts there.
+  void toggle(SelectableIdentifier item) => _pick(_picked.toggle(item));
+
+  /// Lets the range end at [item]. See [PickedItems.reach].
+  void reach(
+    SelectableIdentifier item, {
+    List<SelectableIdentifier> order = const [],
+    bool keep = false,
+  }) => _pick(_picked.reach(item, order, keep: keep));
+
+  /// Selects exactly [items].
+  void selectAll(List<SelectableIdentifier> items) => _pick(_picked.all(items));
+
+  /// Removes [item] if it is currently selected.
+  void unselect(SelectableIdentifier item) => unselectAll([item]);
+
+  /// Removes every one of [items] from the current selection.
+  void unselectAll(List<SelectableIdentifier> items) =>
+      _pick(_picked.without(items.toSet()));
 
   /// Clears all selected identifiers without changing focus.
-  void clear() {
-    state = [];
-  }
+  void clear() => _pick(const PickedItems());
 }
 
 /// Whether [selectable] is in the canonical selection.

@@ -109,7 +109,9 @@ class TimelinePlaneSurface extends HookWidget {
               );
             },
             child: FocusTraversalGroup(
-              policy: TwoDFocusTraversalPolicy(),
+              policy: TwoDFocusTraversalPolicy(
+                requestFocusCallback: FollowsFocus.onlyFocus,
+              ),
               child: TimelinePlane(
                 placement: placement,
                 viewport: viewport,

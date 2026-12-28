@@ -107,45 +107,15 @@ class PaletteChoiceList extends HookWidget {
   );
 }
 
-class _PaletteChoiceRow extends StatefulWidget {
+class _PaletteChoiceRow extends HookWidget {
   const _PaletteChoiceRow({required this.choice, required this.active});
 
   final PaletteChoice choice;
   final bool active;
 
   @override
-  State<_PaletteChoiceRow> createState() => _PaletteChoiceRowState();
-}
-
-class _PaletteChoiceRowState extends State<_PaletteChoiceRow> {
-  @override
-  void initState() {
-    super.initState();
-    _reveal();
-  }
-
-  @override
-  void didUpdateWidget(_PaletteChoiceRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.active) _reveal();
-  }
-
-  void _reveal() {
-    if (!widget.active) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      for (final policy in [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        unawaited(Scrollable.ensureVisible(context, alignmentPolicy: policy));
-      }
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final choice = widget.choice;
+    useGlideWhenMarked(marked: active);
     return Padding(
       padding: EdgeInsets.fromLTRB(2, 0, 2, context.spacing.space1),
       child: SearchResultControls(
@@ -155,7 +125,7 @@ class _PaletteChoiceRowState extends State<_PaletteChoiceRow> {
         child: SearchResultCard(
           color: choice.color ?? Theme.of(context).colorScheme.primary,
           density: SearchResultDensity.row,
-          focused: widget.active,
+          focused: active,
           onTap: choice.onChoose,
           prefix: switch (choice.icon) {
             null => null,

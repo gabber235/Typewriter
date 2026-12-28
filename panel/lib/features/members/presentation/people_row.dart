@@ -77,10 +77,10 @@ class PeopleRowFace extends StatelessWidget {
   /// row to row.
   static const _trailingWidth = 124.0;
 
-  /// Which side the details of the row around [context] line up on.
-  static WrapAlignment detailsAlignmentOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_DetailsSide>()?.alignment ??
-      WrapAlignment.start;
+  /// Whether the details at [context] stand beside a text, in one line.
+  static bool isBeside(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_DetailsSide>()?.beside ??
+      false;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +92,27 @@ class PeopleRowFace extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, place) {
         final beside = place.maxWidth >= _beside;
+        final text = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 2,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: texts.titleSmall,
+            ),
+            DefaultTextStyle.merge(style: small, child: below),
+            if (!beside)
+              if (details case final details?)
+                Padding(
+                  padding: EdgeInsets.only(top: space.space1),
+                  child: details,
+                ),
+          ],
+        );
         return ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 60),
           child: Padding(
@@ -101,43 +122,15 @@ class PeopleRowFace extends StatelessWidget {
                 picture,
                 SizedBox(width: space.space3),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    spacing: 2,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: texts.titleSmall,
-                      ),
-                      DefaultTextStyle.merge(style: small, child: below),
-                      if (!beside)
-                        if (details case final details?)
-                          Padding(
-                            padding: EdgeInsets.only(top: space.space1),
-                            child: details,
-                          ),
-                    ],
-                  ),
-                ),
-                if (beside)
-                  if (details case final details?) ...[
-                    SizedBox(width: space.space4),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth:
-                            (place.maxWidth -
-                                (trailing == null ? 0 : _trailingWidth)) *
-                            0.55,
-                      ),
-                      child: _DetailsSide(
-                        alignment: WrapAlignment.end,
-                        child: details,
-                      ),
+                  child: switch (details) {
+                    final details? when beside => TextFirst(
+                      gap: space.space4,
+                      text: text,
+                      details: _DetailsSide(beside: true, child: details),
                     ),
-                  ],
+                    _ => text,
+                  },
+                ),
                 if (trailing case final trailing?)
                   if (beside)
                     SizedBox(
@@ -161,12 +154,12 @@ class PeopleRowFace extends StatelessWidget {
 }
 
 class _DetailsSide extends InheritedWidget {
-  const _DetailsSide({required this.alignment, required super.child});
+  const _DetailsSide({required this.beside, required super.child});
 
-  final WrapAlignment alignment;
+  final bool beside;
 
   @override
-  bool updateShouldNotify(_DetailsSide old) => old.alignment != alignment;
+  bool updateShouldNotify(_DetailsSide old) => old.beside != beside;
 }
 
 class JoinRequestFace extends StatelessWidget {
@@ -253,18 +246,14 @@ class _KeptEnd extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
-    child: LayoutBuilder(
-      builder: (context, place) => Row(
-        children: [
-          Flexible(
-            child: Text(start, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: place.maxWidth),
-            child: Text(end, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-        ],
-      ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(start, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        Text(end, maxLines: 1),
+      ],
     ),
   );
 }

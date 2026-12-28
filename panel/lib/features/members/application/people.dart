@@ -23,11 +23,6 @@ abstract class People with _$People {
     [for (final member in members) MemberIdentifier(member.userId)],
     [for (final link in links) InviteLinkIdentifier(link.code)],
   ];
-
-  /// The list that holds [item], or the members when nothing on the page is
-  /// meant.
-  List<PeopleIdentifier> listAround(SelectableIdentifier? item) =>
-      lists.firstWhereOrNull((list) => list.contains(item)) ?? lists[1];
 }
 
 /// The page as one, since its groups would push each other around when they

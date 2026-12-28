@@ -155,7 +155,7 @@ void main() {
           .cast<SearchSectionNode>();
       controller
         ..updateQuery("story")
-        ..toggleSelected("a", isMultiSelect: true)
+        ..toggleSelected("a")
         ..preview(books.children.firstResult)
         ..openSection(pages.id);
 
@@ -191,7 +191,7 @@ void main() {
       );
       expect(controller.submitTarget?.id, "a");
 
-      controller.toggleSelected("b", isMultiSelect: false);
+      controller.toggleSelected("b");
       expect(controller.submitTarget?.id, "b");
 
       controller.preview(controller.visibleResults.first);
@@ -259,8 +259,8 @@ void main() {
         readySnapshot(nodes: [resultNode("a"), resultNode("b")]),
       );
       controller
-        ..toggleSelected("a", isMultiSelect: true)
-        ..toggleSelected("b", isMultiSelect: true);
+        ..toggleSelected("a")
+        ..toggleSelected("b");
 
       source.emitSnapshot(readySnapshot(nodes: [resultNode("b")]));
 

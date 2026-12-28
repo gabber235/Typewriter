@@ -907,21 +907,7 @@ final class _PortableSearchResult extends HookWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) {
-    useEffect(() {
-      if (highlighted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) {
-            unawaited(
-              Scrollable.ensureVisible(
-                context,
-                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-              ),
-            );
-          }
-        });
-      }
-      return null;
-    }, [highlighted]);
+    useGlideWhenMarked(marked: highlighted);
     // A finger needs more room than a pointer.
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: _touchTargets ? 48 : 0),

@@ -328,9 +328,10 @@ abstract class TakeAwayOperation<S extends PeopleSelectable>
     // Unless the person already went on with something else.
     if (lost.isNotEmpty &&
         selected.every(selection.map((it) => it.id).contains)) {
-      container
-          .read(selectionProvider.notifier)
-          .selectAll(lost, replaceCurrentSelection: false);
+      container.read(selectionProvider.notifier).selectAll([
+        ...selected,
+        ...lost,
+      ]);
     }
     final what = failed.length == 1
         ? failed.single.$1.name

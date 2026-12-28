@@ -303,6 +303,7 @@ final class DirectionKeys extends CommandKeys {
   const DirectionKeys({
     this.control = false,
     this.alt = false,
+    this.shift = false,
     this.optionalShift = false,
     this.arrowsOnly = false,
     this.axis,
@@ -310,6 +311,7 @@ final class DirectionKeys extends CommandKeys {
 
   final bool control;
   final bool alt;
+  final bool shift;
   final bool optionalShift;
   final bool arrowsOnly;
   final Axis? axis;

@@ -185,7 +185,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     widget.search?._keys = _keyPressed;
     _filtered = _query.text;
     _query.addListener(_typedMore);
-    _reveal();
+    _reveal(atOnce: true);
   }
 
   @override
@@ -211,7 +211,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
         : entries.indexWhere((entry) => entry.enabled);
     setState(() => _highlighted = max(0, start));
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    _reveal();
+    _reveal(atOnce: true);
   }
 
   void _highlight(int index, {bool byKeys = true}) {
@@ -232,18 +232,14 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       if (entries[next].enabled) break;
     }
     _highlight(next);
-    if (_highlighted == 0 && _scroll.hasClients) _scroll.jumpTo(0);
-    if (_highlighted == count - 1 && _scroll.hasClients) {
-      _scroll.jumpTo(_scroll.position.maxScrollExtent);
-    }
     _reveal();
   }
 
-  /// Scrolls no further than needed to show the highlighted row.
-  void _reveal({bool again = true}) {
+  /// Brings the highlighted row to the middle.
+  void _reveal({bool atOnce = false, bool again = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      final row = _highlightedRow?.currentContext?.findRenderObject();
+      final row = _highlightedRow?.currentContext;
       if (row == null) {
         // A row far down a long list does not exist until it is near.
         final position = _scroll.position;
@@ -258,14 +254,9 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
           ),
         );
         setState(() {});
-        return _reveal(again: false);
+        return _reveal(atOnce: atOnce, again: false);
       }
-      for (final policy in [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        unawaited(_scroll.position.ensureVisible(row, alignmentPolicy: policy));
-      }
+      glideToMiddle(row, atOnce: atOnce);
     });
   }
 

@@ -147,6 +147,7 @@ final class KeyBindings {
           chord.key,
           control: keys.control,
           alt: keys.alt,
+          shift: keys.shift,
           optionalShift: keys.optionalShift,
         ),
     ];

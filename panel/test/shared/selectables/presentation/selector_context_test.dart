@@ -83,25 +83,26 @@ void main() {
     ]);
   });
 
-  testWidgets("a tap and the space key toggle the selection without a menu", (
-    tester,
-  ) async {
-    final card = SelectionCard(target);
-    final panel = await tester.pumpPanel(
-      const [],
-      at: PanelLocation.component(card),
-    );
+  testWidgets(
+    "a tap and the space key select without a menu, also a second time",
+    (tester) async {
+      final card = SelectionCard(target);
+      final panel = await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(card),
+      );
 
-    await panel.item("Target").select();
-    expect(panel.container.read(selectionProvider), [target]);
-    expect(panel.menu.isOpen, isFalse);
-    await panel.press(LogicalKeyboardKey.space);
-    expect(panel.container.read(selectionProvider), isEmpty);
-    await panel.press(LogicalKeyboardKey.space);
-    expect(panel.container.read(selectionProvider), [target]);
+      await panel.item("Target").select();
+      expect(panel.container.read(selectionProvider), [target]);
+      expect(panel.menu.isOpen, isFalse);
+      await panel.item("Target").select();
+      expect(panel.container.read(selectionProvider), [target]);
+      await panel.press(LogicalKeyboardKey.space);
+      expect(panel.container.read(selectionProvider), [target]);
 
-    expect(card.operation.executions, isEmpty);
-  });
+      expect(card.operation.executions, isEmpty);
+    },
+  );
 
   testWidgets("a target without available actions opens no menu", (
     tester,

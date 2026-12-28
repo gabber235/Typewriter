@@ -514,23 +514,7 @@ class _CompletionRow extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    useEffect(() {
-      if (!highlighted) return null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final row = context.mounted ? context.findRenderObject() : null;
-        if (row == null) return;
-        // Only the list may scroll: the scrollables around the field do not
-        // hold this row, which is laid out in the overlay.
-        final list = Scrollable.of(context).position;
-        for (final policy in [
-          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        ]) {
-          unawaited(list.ensureVisible(row, alignmentPolicy: policy));
-        }
-      });
-      return null;
-    }, [highlighted]);
+    useGlideWhenMarked(marked: highlighted);
     final theme = Theme.of(context);
     final detail = entry.detail ?? _kindLabel(entry.kind);
     return MouseRegion(

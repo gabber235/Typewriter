@@ -85,7 +85,8 @@ class SearchController<T> extends ChangeNotifier
 
   List<SearchResult> _selectedResults = const [];
 
-  final Set<String> _selectedIds = {};
+  var _picked = const PickedItems<String>();
+  List<String> get _selectedIds => _picked.items;
   List<String> get selectedIds => List.unmodifiable(_selectedIds);
   int get selectedCount => _selectedIds.length;
 
@@ -228,29 +229,29 @@ class SearchController<T> extends ChangeNotifier
     );
   }
 
-  void toggleSelected(String id, {bool? isMultiSelect}) {
-    final selected = isSelected(id);
-    final multiSelect =
-        selectionMode == SearchSelectionMode.multiple &&
-        (isMultiSelect ?? HeldCommands.selectMore.isHeld);
-    switch ((selected, multiSelect)) {
-      case (true, true):
-        _selectedIds.remove(id);
-      case (true, false):
-        if (_selectedIds.length > 1) {
-          _selectedIds
-            ..clear()
-            ..add(id);
-        } else {
-          _selectedIds.clear();
-        }
-      case (false, true):
-        _selectedIds.add(id);
-      case (false, false):
-        _selectedIds
-          ..clear()
-          ..add(id);
-    }
+  /// Does what a click on result [id] means with the keys that are held now,
+  /// the same as in every list of the panel.
+  void pressResult(String id) {
+    final one = HeldCommands.selectOne.isHeld;
+    final range = HeldCommands.selectRange.isHeld;
+    _pick(switch (selectionMode) {
+      SearchSelectionMode.multiple when range => _picked.reach(id, [
+        for (final result in visibleResults) result.id,
+      ], keep: one),
+      SearchSelectionMode.multiple when one => _picked.toggle(id),
+      _ => _picked.only(id),
+    });
+  }
+
+  /// Selects result [id], or takes it out of the selection.
+  void toggleSelected(String id) => _pick(
+    selectionMode == SearchSelectionMode.multiple || isSelected(id)
+        ? _picked.toggle(id)
+        : _picked.only(id),
+  );
+
+  void _pick(PickedItems<String> picked) {
+    _picked = picked;
     _syncSelectedResults();
     notifyListeners();
   }
@@ -462,22 +463,22 @@ class SearchController<T> extends ChangeNotifier
 
   void _syncSelectedResults() {
     _selectedResults = List.unmodifiable(
-      snapshot.nodes.findResults(_selectedIds),
+      snapshot.nodes.findResults(_selectedIds.toSet()),
     );
   }
 
   void _cleanupState() {
     final oldPreviewId = _currentPreview?.id;
     _currentPreview = null;
-    final remainingSelectedIds = _selectedIds.toSet();
+    final gone = _selectedIds.toSet();
 
     for (final node in snapshot.nodes.walk()) {
       if (node case SearchResultNode(:final result)) {
-        remainingSelectedIds.remove(result.id);
+        gone.remove(result.id);
         if (result.id == oldPreviewId) _currentPreview = result;
       }
     }
-    _selectedIds.removeAll(remainingSelectedIds);
+    _picked = _picked.without(gone);
   }
 
   void _onCommandChange() {

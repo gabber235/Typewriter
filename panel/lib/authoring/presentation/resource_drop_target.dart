@@ -404,6 +404,9 @@ class DropChooser extends StatelessWidget {
       ),
     ],
     child: FocusTraversalGroup(
+      policy: ReadingOrderTraversalPolicy(
+        requestFocusCallback: FollowsFocus.onlyFocus,
+      ),
       child: Material(
         elevation: 8,
         borderRadius: context.shapes.mediumBorderRadius,

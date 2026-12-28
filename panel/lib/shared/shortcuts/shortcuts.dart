@@ -9,6 +9,7 @@ export "held_press.dart";
 export "key_bindings.dart";
 export "key_change.dart";
 export "key_chord.dart";
+export "leading_input.dart";
 export "shortcut.dart";
 
 /// The keys Flutter's own widgets answer, for `MaterialApp.router` and dialogs.

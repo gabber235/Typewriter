@@ -8,9 +8,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class PeoplePage extends HookConsumerWidget {
   const PeoplePage({super.key});
 
-  /// Leaves the last row free of the button that floats over the list.
-  static const _belowList = 96.0;
-
   /// The end of a list is only known once it is built.
   static const _mostScrolls = 8;
 
@@ -20,15 +17,6 @@ class PeoplePage extends HookConsumerWidget {
     final invite = ref.watch(invitePopupProvider);
     final scroll = useScrollController();
     final space = context.spacing;
-
-    void selectAll(WidgetRef ref) {
-      final people = ref.read(peopleProvider).value;
-      if (people == null) return;
-      final near =
-          SelectableScope.primaryFocusedId() ??
-          ref.read(selectionProvider).lastOrNull;
-      ref.read(selectionProvider.notifier).selectAll(people.listAround(near));
-    }
 
     // A person sees what they made: its row has the keyboard and is selected.
     Future<void> showMade(skir.JoinCode link) async {
@@ -70,58 +58,58 @@ class PeoplePage extends HookConsumerWidget {
               icon: const Icon(Icons.person_add_alt_1_rounded),
               onInvoke: (_) => invite.openFocused(),
             ),
-            ActionShortcut(
-              command: ItemCommands.selectAll,
-              label: "Select all",
-              description: "Select everyone in this group",
-              priority: 1,
-              onInvoke: selectAll,
-            ),
           ],
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    PageHeading(
-                      title: "People",
-                      subtext: _status(people.value),
-                    ),
-                    Expanded(
-                      child: CustomScrollView(
-                        controller: scroll,
-                        slivers: [
-                          SliverPadding(
-                            // The text of a row stands below the heading.
-                            padding: EdgeInsets.symmetric(
-                              horizontal: context.responsive(
-                                mobile: space.space2,
-                                tablet: space.space4,
-                                desktop: space.space6,
-                              ),
-                            ),
-                            sliver: people.sliver(
-                              name: "People",
-                              sample: const PeopleSample(),
-                              builder: (people) => PeopleList(people: people),
+          child: SelectionOrder(
+            groups: people.value?.lists ?? const [],
+            child: ClearsSelection(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Rises(
+                          child: PageHeading(
+                            title: "People",
+                            subtext: _status(people.value),
+                          ),
+                        ),
+                        Expanded(
+                          child: DragToSelect(
+                            scroll: scroll,
+                            child: CustomScrollView(
+                              controller: scroll,
+                              slivers: [
+                                SliverPadding(
+                                  // The text of a row stands below the heading.
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: context.responsive(
+                                      mobile: space.space2,
+                                      tablet: space.space4,
+                                      desktop: space.space6,
+                                    ),
+                                  ),
+                                  sliver: people.sliver(
+                                    name: "People",
+                                    sample: const PeopleSample(),
+                                    builder: (people) =>
+                                        PeopleList(people: people),
+                                  ),
+                                ),
+                                const SliverGap(PageAction.roomBelow),
+                              ],
                             ),
                           ),
-                          const SliverGap(_belowList),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  PageAction(
+                    child: InvitePeople(popup: invite, onInvited: showMade),
+                  ),
+                ],
               ),
-              Positioned(
-                right: space.space4,
-                bottom: space.space4,
-                child: Rises(
-                  child: InvitePeople(popup: invite, onInvited: showMade),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -22,19 +22,21 @@ class TypewriterPanel extends HookConsumerWidget {
     return Actions(
       actions: moveFocusActions,
       child: PanelRoot(
-        child: Surface(
-          color: Theme.of(context).scaffoldBackgroundColor,
-          foreground: context.colors.contentPrimary,
-          secondaryForeground: context.colors.contentSecondary,
-          child: PanelEffects(
-            child: AppOverlay(
-              child: Scaffold(
-                body: AppRequiredWidgets(
-                  child: Responsive(
-                    child: NoticeBoard(
-                      child: RequiredNatsConnection(
-                        child: FirstLight(
-                          child: child ?? const SizedBox.shrink(),
+        child: FollowsFocus(
+          child: Surface(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            foreground: context.colors.contentPrimary,
+            secondaryForeground: context.colors.contentSecondary,
+            child: PanelEffects(
+              child: AppOverlay(
+                child: Scaffold(
+                  body: AppRequiredWidgets(
+                    child: Responsive(
+                      child: NoticeBoard(
+                        child: RequiredNatsConnection(
+                          child: FirstLight(
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),

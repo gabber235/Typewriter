@@ -42,17 +42,31 @@ class SelectableScope extends HookWidget {
   static Rect? placeOf(SelectableIdentifier id) =>
       _all.firstWhereOrNull((node) => node.id == id)?.rect;
 
-  /// Moves the keyboard to the item [id] and brings it into view, or returns
+  /// The built item of [among] that stands nearest to [place].
+  static SelectableIdentifier? nearest(
+    Offset place, {
+    required Set<SelectableIdentifier> among,
+  }) => _all
+      .where((node) => among.contains(node.id))
+      .map((node) => (id: node.id, away: _away(node.rect, place & Size.zero)))
+      .fold<({SelectableIdentifier id, int away})?>(
+        null,
+        (best, next) => best == null || next.away < best.away ? next : best,
+      )
+      ?.id;
+
+  /// Moves the keyboard to the item [id] and glides it into view, or returns
   /// false while it is not built.
-  static bool focus(SelectableIdentifier id) {
+  ///
+  /// With [stays] the list does not move, for an item under the pointer.
+  static bool focus(SelectableIdentifier id, {bool stays = false}) {
     final target = _all
         .where((node) => node.id == id)
         .map((node) => node.target)
         .nonNulls
         .firstOrNull;
     if (target == null) return false;
-    target.requestFocus();
-    _bringIntoView(target, ScrollPositionAlignmentPolicy.explicit);
+    stays ? target.requestFocus() : _goTo(target);
     return true;
   }
 
@@ -63,18 +77,6 @@ class SelectableScope extends HookWidget {
     Iterable<SelectableIdentifier> except = const [],
     FocusNode? outside,
   }) {
-    int away(Rect other) {
-      final across = max(
-        0,
-        max(other.left - place.right, place.left - other.right),
-      );
-      final along = max(
-        0,
-        max(other.top - place.bottom, place.top - other.bottom),
-      );
-      return (across * across + along * along).round();
-    }
-
     final near =
         [
           for (final node in _all)
@@ -83,7 +85,7 @@ class SelectableScope extends HookWidget {
               if (node.target case final target?)
                 (
                   target: target,
-                  away: away(node.rect),
+                  away: _away(node.rect, place),
                   before:
                       node.rect.top < place.top ||
                       node.rect.top == place.top && node.rect.left < place.left,
@@ -94,9 +96,13 @@ class SelectableScope extends HookWidget {
         );
     final target = near.firstOrNull?.target;
     if (target == null) return;
-    target.requestFocus();
-    _bringIntoView(target, ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-    _bringIntoView(target, ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+    _goTo(target);
+  }
+
+  static int _away(Rect one, Rect other) {
+    final across = max(0, max(one.left - other.right, other.left - one.right));
+    final along = max(0, max(one.top - other.bottom, other.top - one.bottom));
+    return (across * across + along * along).round();
   }
 
   static Iterable<_SelectableFocusNode> get _all => FocusManager
@@ -106,22 +112,9 @@ class SelectableScope extends HookWidget {
       .whereType<_SelectableFocusNode>()
       .where((node) => node.context != null);
 
-  static void _bringIntoView(
-    FocusNode target,
-    ScrollPositionAlignmentPolicy policy,
-  ) {
-    final context = target.context!;
-    unawaited(
-      Scrollable.ensureVisible(
-        context,
-        alignment: 0.5,
-        alignmentPolicy: policy,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-      ),
-    );
+  static void _goTo(FocusNode target) {
+    target.requestFocus();
+    glideToMiddle(target.context!);
   }
 
   @override
@@ -218,7 +211,7 @@ class Selector extends HookConsumerWidget {
       pendingContextPosition.value = globalPosition;
     }
 
-    void activate({bool? isMultiSelect}) {
+    void activate(void Function(Selection selection) change) {
       Actions.maybeInvoke(
         context,
         SelectedSelectorIntent(
@@ -228,9 +221,7 @@ class Selector extends HookConsumerWidget {
           throughActivateIntent: true,
         ),
       );
-      ref
-          .read(selectionProvider.notifier)
-          .select(selectableId, isMultiSelect: isMultiSelect);
+      change(ref.read(selectionProvider.notifier));
     }
 
     useEffect(() {
@@ -307,7 +298,9 @@ class Selector extends HookConsumerWidget {
                       throughActivateIntent: false,
                     ),
                   );
-                  ref.read(selectionProvider.notifier).select(selectableId);
+                  ref
+                      .read(selectionProvider.notifier)
+                      .press(selectableId, order: SelectionOrder.of(context));
                   focusNode.requestFocus();
                 },
               ),
@@ -334,7 +327,16 @@ class Selector extends HookConsumerWidget {
                     ActionShortcut(
                       command: ItemCommands.addToSelection,
                       priority: 0,
-                      onInvoke: (_) => activate(isMultiSelect: true),
+                      onInvoke: (_) => activate(
+                        (selection) => selection.toggle(selectableId),
+                      ),
+                    ),
+                    ActionShortcut.direction(
+                      command: ItemCommands.extendSelection,
+                      priority: 0,
+                      show: false,
+                      onDirection: (ref, direction) =>
+                          _reachOn(context, ref, direction),
                     ),
                   ],
                   child: FocusableActionDetector(
@@ -343,7 +345,9 @@ class Selector extends HookConsumerWidget {
                     mouseCursor: SystemMouseCursors.click,
                     actions: {
                       ActivateIntent: CallbackAction(
-                        onInvoke: (_) => activate(),
+                        onInvoke: (_) => activate(
+                          (selection) => selection.select(selectableId),
+                        ),
                       ),
                     },
                     child: PixelScaleTransition(
@@ -382,6 +386,37 @@ class Selector extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Moves the keyboard in a direction and lets the range end where it comes.
+///
+/// The keyboard stays in the list, so the last item is where a range stops.
+void _reachOn(BuildContext context, WidgetRef ref, TraversalDirection way) {
+  final from = SelectableScope.primaryFocusedId();
+  final before = FocusManager.instance.primaryFocus;
+  if (from == null || before == null) return;
+  final selection = ref.read(selectionProvider.notifier);
+  final order = SelectionOrder.of(context);
+  if (ref.read(selectionProvider).isEmpty) selection.select(from);
+
+  bool followed() {
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    if (FocusManager.instance.primaryFocus == before) return false;
+    final to = SelectableScope.primaryFocusedId();
+    if (to == null || order.isNotEmpty && !order.contains(to)) {
+      before.requestFocus();
+    } else if (to != from) {
+      selection.reach(to, order: order);
+    }
+    return true;
+  }
+
+  Actions.maybeInvoke(context, DirectionalFocusIntent(way));
+  if (followed()) return;
+  // A graph first builds what is far away, and goes there after the frame.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (context.mounted) followed();
+  });
 }
 
 /// Describes how a selector activation entered the shared action pipeline.

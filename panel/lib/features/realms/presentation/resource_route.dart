@@ -139,9 +139,11 @@ class ResourceSurface extends HookConsumerWidget {
     );
     final content = Padding(
       padding: EdgeInsets.all(context.spacing.space2),
-      child: workspace
-          ? body
-          : SingleChildScrollView(child: Rises(child: body)),
+      child: ClearsSelection(
+        child: workspace
+            ? body
+            : SingleChildScrollView(child: Rises(child: body)),
+      ),
     );
     return PagePane(
       id: "resource",
@@ -171,9 +173,7 @@ class ResourceSurface extends HookConsumerWidget {
                   final creation? => Stack(
                     children: [
                       Positioned.fill(child: content),
-                      Positioned(
-                        right: context.spacing.space4,
-                        bottom: context.spacing.space4,
+                      PageAction(
                         child: Button(
                           label: creation.label,
                           busyLabel: "Creating",

@@ -44,11 +44,11 @@ void main() {
   Future<void> select(PanelDriver panel, List<String> names) async {
     for (final (index, name) in names.indexed) {
       if (index > 0) {
-        await panel.tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await panel.tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       }
       await panel.tapOn(row(name));
       if (index > 0) {
-        await panel.tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await panel.tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       }
     }
   }
@@ -602,9 +602,6 @@ void main() {
         JoinRequestIdentifier(_linus.requestId),
       ]);
 
-      // As everywhere: first back to the one under the focus, then none.
-      await panel.press(LogicalKeyboardKey.escape);
-      expect(panel.container.read(selectionProvider), hasLength(1));
       await panel.press(LogicalKeyboardKey.escape);
       expect(panel.container.read(selectionProvider), isEmpty);
     });

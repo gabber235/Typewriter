@@ -545,12 +545,7 @@ FocusNode _useArrivingFocus(String debugLabel) {
       final context = node.context;
       if (context == null || !context.mounted) return;
       node.requestFocus();
-      unawaited(
-        Scrollable.ensureVisible(
-          context,
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ),
-      );
+      glideToMiddle(context);
     });
     return null;
   }, [node]);

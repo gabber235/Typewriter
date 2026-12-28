@@ -66,7 +66,9 @@ class ColorPickerSurface extends HookConsumerWidget {
 
     return FocusScope(
       child: FocusTraversalGroup(
-        policy: OrderedTraversalPolicy(),
+        policy: OrderedTraversalPolicy(
+          requestFocusCallback: FollowsFocus.onlyFocus,
+        ),
         child: RegisteredActionShortcuts(
           shortcuts: [
             if (parts.formats)

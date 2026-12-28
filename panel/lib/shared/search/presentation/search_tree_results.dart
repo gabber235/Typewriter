@@ -610,7 +610,7 @@ class _SearchTreeResultRow extends HookConsumerWidget {
           controller.activate(result);
           return;
         }
-        controller.toggleSelected(result.id);
+        controller.pressResult(result.id);
       },
       shortcutActivator: activator,
     );
@@ -731,15 +731,7 @@ class _SearchTreeResultRow extends HookConsumerWidget {
               descendantsAreTraversable: true,
               onFocusChange: (hasFocus) {
                 focused.value = hasFocus;
-                if (!hasFocus) return;
-                Scrollable.ensureVisible(
-                  context,
-                  alignment: 0.5,
-                  alignmentPolicy: .explicit,
-                  duration: 300.ms,
-                  curve: Curves.easeOutCubic,
-                );
-                controller.preview(result);
+                if (hasFocus) controller.preview(result);
               },
               child: !inPalette
                   ? child

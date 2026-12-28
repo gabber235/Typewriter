@@ -11,6 +11,7 @@ class TwoDFocusTraversalPolicy extends FocusTraversalPolicy {
   TwoDFocusTraversalPolicy({
     this.mainAxis = Axis.horizontal,
     this.crossAxisBandTolerance = 12.0,
+    super.requestFocusCallback,
   });
 
   final Axis mainAxis;
