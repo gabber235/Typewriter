@@ -106,7 +106,7 @@ fun ScenePage.lastFrame(): Int = ...   // the last frame of any cue its tracks o
 
 ### 2. A track derives a Hold that exists
 
-A track is the conformance pattern (`SyntheticCues.kt:17`, `SyntheticEntry.kt:92`) plus one derive over `ScenePlaying`. The potion track returns layer 15's `PotionHold`, so applying, snapshot, and restore are that display's own handlers. The effect sits in the segment, so one track plays several effects at once.
+A track is the conformance pattern (`SyntheticCues.kt:17`, `SyntheticEntry.kt:92`) plus one derive over `ScenePlaying`. The potion track returns a `PotionHold`, which is now a [thing of the game](overrides.md#things-of-the-game) that this layer adds, so applying, snapshot, and restore are that display's own handlers. The effect sits in the segment, so one track plays several effects at once.
 
 ```kotlin
 @ReferenceContract(POTION_TRACK_SEGMENTS_ID)
@@ -359,7 +359,7 @@ Paper's `teleportAsync` loads the chunks off thread and then runs the ordinary t
 
 ### 6. Landing
 
-The camera Hold still exists while the Teleport linked after `arrival` runs, because the grace of a Hold from a step starts only when its chain has settled ([what replaces that](overrides.md#what-replaces-a-hold)). One handler holds the decision and the reaction: a deny follow up runs only when the final outcome is denied ([events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel)).
+The camera Hold still exists while the Teleport linked after `arrival` runs, because the grace of a Hold from a step starts only when its chain has settled ([not answered yet](overrides.md#what-replaces-a-hold), overrides do not wait for a chain). One handler holds the decision and the reaction: a deny follow up runs only when the final outcome is denied ([events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel)).
 
 ```kotlin
 @Rule
@@ -600,7 +600,7 @@ A track's derive is on the track entry, not on `Running<E>`, so the clash rule n
 | --- | --- |
 | Camera, Skip, TriggerSequence | The camera, skip, and cue tracks above |
 | PotionEffect, Blinding | The potion track |
-| Title, ActionBarMessage, Message | Tracks over layer 15's and 16's displays |
+| Title, ActionBarMessage, Message | Tracks over displays of this layer (title) and layer 16 |
 | Sound, Particle, BlockCommand, CinematicCommand | Cue keyframes firing actions |
 | SetFakeBlock | A fake block Hold, designed with its track in the plan |
 | SpokenDialogue, ActionBarDialogue, SubtitleDialogue, DisplayDialogue | Dialogue views as tracks, designed in the plan |

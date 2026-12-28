@@ -4,7 +4,7 @@ A variable can read as something else for a while. An **Override** says: while t
 
 Accepted 2026-12-28 as the design of node 15. It replaces Holds, with their grace, adoption and snapshots. Nothing here is built. It builds on [variables](stored-data.md#variables) with keys and fields, so it starts when [node 11](build-graph.md#node-11) is merged. What was tried is under [Tried](#tried), and the order of the work under [Build order](#build-order).
 
-Kotlin in this record is a sketch. The field names a creator sees are part of the design.
+Kotlin in this record is a sketch. The field names a creator sees are part of the design. The sketch of the entry leaves two things to part 1: how `variable` names one field, and how an audience gets a child that is not an audience itself, since its `children` take only an `AudienceEntry` today.
 
 ## The entry
 
@@ -92,7 +92,7 @@ So there is no setting for how a variable combines.
 
 ### Priority
 
-The priority is one number for events and overrides together. It is set with a [configuration](configurations.md) for the realm, a book or an entry, and moves there from `Page.priority`. When two overrides on one variable have the same priority, the editor warns, and the order is the same every time.
+The priority is one number for events and overrides together. It is set with a [configuration](configurations.md) for the realm, a book, a page or an entry, where the closest one counts, and moves there from `Page.priority`. When two overrides on one variable have the same priority, the editor warns, and the order is the same every time.
 
 ## Reading
 
@@ -112,7 +112,7 @@ Just the name gives the one that fits the field:
 | --- | --- |
 | Formulas, conditions, audiences, texts, the values on a link, a Formula Event | current |
 | `value` in a Deadline Event | current |
-| `Changes`, of every entry | saved |
+| `Changes`, of every entry, also in a Definition they use | saved |
 | Requirements | saved, and only that. They guard what is saved |
 | `gate.all` | saved. It lists stored rows |
 
@@ -142,6 +142,8 @@ The **Variable Event** gets one more field, **Runs When**:
 | **An override ends** | An override is no longer in force | The same |
 
 With the last two there is a field **Override**. Empty means any: it begins with the first one in force and ends with the last, which is when `overridden` changes between null and a value. With one chosen, only that one counts, also while a higher priority hides it.
+
+A save that reads the same as before, such as clearing a value that equals its default, runs only with A save changes it.
 
 The rest is the [Variable Event](stored-data.md#reacting-to-a-variable) as it is: it gives the keys, `value` and `previous`, its links run for the player, and without a player once on [one server](stored-data.md#which-server).
 
@@ -229,7 +231,11 @@ Records that are designed again still speak of Holds: [interactions.md](interact
 | Input holds | Things of the game that are allowed at the bottom |
 | A keyed hold, one per NPC or command | An extra key, side by side |
 
-Not answered here is when two interactions clash. Layers say what is shown, not whether a second dialogue may start. That belongs to the new design of interactions (16).
+Not answered here, and left to the new design of interactions (16):
+
+- **When two interactions clash.** Layers say what is shown, not whether a second dialogue may start.
+- **What a step shows while its chain goes on.** The grace of a Hold waited until the chain had settled. The half second does not cover a chain that waits for the realm, or a camera that stays until a teleport is done.
+- **A snapshot that was read as a value**, such as where the player stood for a leash.
 
 ## Build order
 
@@ -244,6 +250,8 @@ Each part works by itself and can be shown to a creator.
 7. **Things that are given back:** game mode, a hotbar slot, being locked in place.
 8. **Keep Longer:** a fifth field on the Override, a duration for which it stays in force after During became false. An override ends after it.
 
+The other [things of the game](#things-of-the-game) are in no part. Each comes with the first feature that needs it: the potion effect and the title with scenes (18a), blocked input with interactions (16) or the tools in the game (25), and the boss bar with the conversion track. The same goes for [`Runtime`](interactions.md#runtime-objects).
+
 ## Tried
 
 Overrides ran in the real engine on ordinary variables, on the code of node 11 before its variables half, and were taken out again:
@@ -253,14 +261,14 @@ Overrides ran in the real engine on ordinary variables, on the code of node 11 b
 | A gate for everyone, without a player | Works, also with a save underneath |
 | A value per player, and stacking with `value` | Works |
 | A Formula Event that follows an overridden variable | Starts once |
-| Saving during an override | Stays clean, since `Changes` read saved values |
+| Saving during an override | Stays clean for a variable with a saved row. Without one it was not tried, see below |
 | An override under an audience, with a During | Works with the membership audiences have, and tells its start and end once |
 | A sidebar that changes owner | One update |
 | An override that reads its own variable | The engine finds the circle and does not hang, but that variable breaks. So the editor must refuse it |
 | Telling Kotlin about a change without a player | Did not work until the engine also watched values owned by an entry, a small change |
 | A potion effect the player already had | Works with short renewed effects in Minecraft's effect code, without a server |
 
-It took one place: `SourceEvaluationEnvironment.exported` reads a variable for every formula, and `Changes` are evaluated apart from it.
+It took one place: `SourceEvaluationEnvironment.exported` reads a variable for every formula. `Changes` read the row in their own transaction (`ChangeEnvironment.exported`), but still come back to that one place in two cases: a variable without a saved row, for its default, and a Definition that itself reads a variable. Both have to skip the overrides, or `coins += 5` could save the 1000 that an override shows. The first tests of part 1 are these two cases.
 
 ## Not proven
 

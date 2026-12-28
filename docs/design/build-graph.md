@@ -215,7 +215,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 29 | Importer 0.9: a skeleton first, then one converter per legacy kind once its target node is built | 9b (skeleton), then per kind | open |
 | 30 | Production realm mode | 9b, 20, 26, 28 | open |
 
-Conversion track: weather, freeze time, and experience displays (15); Vault and PlaceholderAPI (24; the [plugin integration](plugin-integrations.md) that Vault needs is in V1); RPGRegions (22, 24); Citizens (16, 21, 24); MythicMobs (18b, 21, 24); entity rest (21, 25); quest path objective (23, 26).
+Conversion track: freeze time, boss bar, and experience displays (15, which has the weather and time); Vault and PlaceholderAPI (24; the [plugin integration](plugin-integrations.md) that Vault needs is in V1); RPGRegions (22, 24); Citizens (16, 21, 24); MythicMobs (18b, 21, 24); entity rest (21, 25); quest path objective (23, 26).
 
 ## Completion waves
 

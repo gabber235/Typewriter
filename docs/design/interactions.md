@@ -20,6 +20,7 @@ What overrides leave to the new design of interactions:
 
 - When a second interaction may start, waits, or takes over ([Clashes](#clashes)). Layers only decide what shows.
 - How long what a step shows stays while its chain goes on to the next step. The [half second](overrides.md#switching) in what is shown covers a tiny gap, not a chain that waits for the realm.
+- A snapshot that was read as a value, such as where the player stood for a leash. Overrides have no snapshots.
 
 ## Runtime objects
 
@@ -290,7 +291,7 @@ Rules:
 - `Replace` wins only against a lower priority, and ends the whole running interaction, so it can simply be started again later.
 - `Replace` against a protected step becomes `Queue`.
 - `protected` is a formula on the step, read while it runs (`elapsed` is in its context). It covers only what the step holds now.
-- A step's chain stays protected until it settles. See the [what overrides leave open](#holds).
+- A step's chain stays protected until it settles. See [what overrides leave open](#holds).
 - Server wide events are normal steps; the creator decides per event through the clash field.
 
 ### The queue
