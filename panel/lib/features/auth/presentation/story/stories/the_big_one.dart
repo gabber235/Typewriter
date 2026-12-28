@@ -228,12 +228,17 @@ class LakeScene extends Scene {
     [
       for (var x = -26; x < 26; x++)
         for (var z = -17; z < 11; z++)
-          if (z > -16 + (_dice(x, 0, 401) * 2).floor()) (x, z),
+          if (z > -16 + (_dice(x, 0, 401) * 2).floor() &&
+              x < _bend(z) + 2 - (_dice(z, 0, 403) * 2).floor())
+            (x, z),
     ],
     level: _level,
     clear: 0,
     shade: StoryColors.eveningWater,
   );
+
+  /// Where the shore at the right begins. It comes closer towards the camera.
+  static int _bend(int z) => 19 - max(0, z - 1) * 2 ~/ 3;
 
   void _build() {
     // The other shore, with an opening in the wood for the sun.
@@ -250,7 +255,23 @@ class LakeScene extends Scene {
         }
       }
     }
+    // It goes on at the right, where the lake would end in the sky.
+    for (var z = -14; z < 14; z++) {
+      for (var x = _bend(z); x < 30; x++) {
+        final high =
+            -2 +
+            ((x - _bend(z)) * 0.3 + _spots(x & 15, z & 15, 4, 4, 404)).floor();
+        for (var y = -3; y <= high; y++) {
+          final top = y == high;
+          blocks.set(x, y, z, top ? (y < -1 ? "sand" : "grass") : "dirt");
+        }
+      }
+    }
     for (final (x, z, high) in const [
+      (26, -10, 7),
+      (24, -4, 6),
+      (27, 2, 8),
+      (25, 8, 6),
       (-23, -20, 9),
       (-19, -21, 8),
       (-16, -19, 7),
@@ -282,7 +303,8 @@ class LakeScene extends Scene {
     blocks.build(
       inside: (0, 3, 3),
       outside: true,
-      layer: (x, y, z) => z < -10 ? _shore : (y < -1 ? _under : _piers),
+      layer: (x, y, z) =>
+          z < -10 || x > 12 ? _shore : (y < -1 ? _under : _piers),
     );
   }
 

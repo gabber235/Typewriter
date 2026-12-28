@@ -46,6 +46,7 @@ class LittlestGatekeeper extends Tale {
   @override
   Map<String, double> get moments => const {
     "The beginning": 0,
+    "The strike": strike - 0.4,
     "Boo": boo - 0.4,
     "The answers": asks + 0.4,
     "The escape": scare - 0.5,
