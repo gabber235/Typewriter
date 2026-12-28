@@ -147,13 +147,17 @@ final class OutlineFolder extends OutlineItem {
 }
 
 final class OutlineMember extends OutlineItem {
-  OutlineMember(super.parent, this.id, this.item, this.look);
+  OutlineMember(super.parent, this.id, this.item, this._look);
 
   final skir.ResourceId id;
 
   /// Its place in the owning list.
   final skir.ItemId item;
-  final skir.ResourceAppearance look;
+  final skir.ResourceAppearance Function() _look;
+
+  /// Worked out for what a person sees or looks for, since a Book can hold
+  /// thousands of pages.
+  late final skir.ResourceAppearance look = _look();
 
   @override
   skir.ResourceId get key => id;
@@ -232,7 +236,7 @@ final class ResourceOutline {
         folder,
         id,
         item.id,
-        _lookOf(document.catalog, record),
+        () => _lookOf(document.catalog, record),
       );
       byId[id] = member;
       folder.items.add(member);
