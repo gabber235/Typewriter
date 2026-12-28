@@ -97,18 +97,19 @@ class FollowsFocus extends StatefulWidget {
 }
 
 class _FollowsFocusState extends State<FollowsFocus> {
+  late final LeadingInput _input;
   bool _waits = false;
 
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_focusMoved);
-    LeadingInput.watch();
+    _input = LeadingInput.watch();
   }
 
   @override
   void dispose() {
-    LeadingInput.unwatch();
+    _input.dispose();
     FocusManager.instance.removeListener(_focusMoved);
     super.dispose();
   }

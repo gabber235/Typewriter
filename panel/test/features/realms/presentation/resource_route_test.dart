@@ -74,7 +74,7 @@ void main() {
           .open(panel.world.requireRealm.scope, intro),
     );
     var both = 0;
-    for (var frame = 0; frame < 40; frame++) {
+    for (var frame = 0; frame < 50; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
       if (find.byType(ResourceSurface).evaluate().length == 2) both++;
     }
