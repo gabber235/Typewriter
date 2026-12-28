@@ -1,7 +1,9 @@
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/core/trait.dart";
 import "package:typewriter_testkit/src/core/world.dart";
+import "package:typewriter_testkit/src/doubles/engines.dart";
 
 /// Players with these [names] are connected to the engines of the Realm.
 Trait playersOnline(List<String> names) => _PlayersOnline(names);
@@ -39,6 +41,36 @@ final class _RemembersPlayer extends Trait {
   @override
   void applyTo(WorldBuilder world) =>
       world.onStart((started) => started.requireEngines.remember(name));
+}
+
+/// The user chose the players with these [names] on this device, the last one
+/// first.
+Trait choseBefore(List<String> names) => _ChoseBefore(names);
+
+final class _ChoseBefore extends Trait {
+  const _ChoseBefore(this.names);
+
+  final List<String> names;
+
+  @override
+  Slot get slot => const Slot("players chosen before");
+
+  @override
+  String get description => "choseBefore(${names.join(", ")})";
+
+  @override
+  void applyTo(WorldBuilder world) => world.onStart(
+    (started) => started.deviceStorage.setItem(
+      RecentPlayers.storageKey(
+        started.session.user!.id,
+        started.requireRealm.scope,
+      ),
+      jsonEncode([
+        for (final name in names)
+          RecentPlayer(player: FakeEngines.playerId(name), name: name),
+      ]),
+    ),
+  );
 }
 
 /// The engines let the user see nothing.

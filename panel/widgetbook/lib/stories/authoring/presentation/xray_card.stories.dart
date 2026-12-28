@@ -25,6 +25,10 @@ Widget xrayCardUseCase(BuildContext context) => Story(
       "Several": [
         playersOnline(const ["Steve", "Alex", "Notch"]),
       ],
+      "A hundred": [
+        playersOnline(_crowd),
+        choseBefore(const ["Steve", "Notch", "Herobrine", "Alex"]),
+      ],
       "One, already chosen": [
         playersOnline(const ["Steve"]),
         remembersPlayer("Steve"),
@@ -34,3 +38,35 @@ Widget xrayCardUseCase(BuildContext context) => Story(
     }),
   ],
 );
+
+/// As many players as a busy server has, with names like theirs.
+final _crowd = [
+  "Steve",
+  "Alex",
+  "Notch",
+  for (final first in const [
+    "Creeper",
+    "Diamond",
+    "Ender",
+    "Frosty",
+    "Lava",
+    "Mossy",
+    "Pixel",
+    "Redstone",
+    "Shadow",
+    "Turtle",
+  ])
+    for (final last in const [
+      "Baker",
+      "Digger",
+      "Fan",
+      "Hunter",
+      "King",
+      "Miner",
+      "Queen",
+      "Rider",
+      "Smith",
+      "Wolf",
+    ])
+      "$first$last",
+];

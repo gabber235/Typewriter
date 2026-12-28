@@ -132,7 +132,8 @@ final class FakeEngines {
   answerEdit;
 
   /// The user chooses the player named [name] in another tab, or nobody.
-  void remember(String? name) => _remember(name == null ? null : _player(name));
+  void remember(String? name) =>
+      _remember(name == null ? null : playerId(name));
 
   void _remember(skir.PrincipalId? player) {
     remembered = player;
@@ -145,7 +146,8 @@ final class FakeEngines {
     ]);
   }
 
-  static skir.PrincipalId _player(String name) =>
+  /// The player named [name], as the engines know them.
+  static skir.PrincipalId playerId(String name) =>
       skir.PrincipalId(kind: "minecraft", id: name.snakeCase());
 
   /// The last connection of the player named [name].
@@ -158,7 +160,7 @@ final class FakeEngines {
       name: name,
       engine: engine,
       session: skir.Session(
-        protagonist: _player(name),
+        protagonist: playerId(name),
         id: skir.SessionId(value: "connection-${++_connections}"),
       ),
     );

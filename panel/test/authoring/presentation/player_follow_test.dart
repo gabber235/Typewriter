@@ -362,6 +362,71 @@ void main() {
     expect(on, findsOneWidget);
   });
 
+  group("with a hundred players online", () {
+    final many = [
+      for (var i = 0; i < 100; i++) "Player${"$i".padLeft(2, "0")}",
+    ];
+
+    List<String> rows(WidgetTester tester) => [
+      for (final row in tester.widgetList<MenuRow>(find.byType(MenuRow)))
+        row.label,
+    ];
+
+    Future<void> search(PanelDriver panel, String text) async {
+      await panel.tester.enterText(find.byType(EditableText).last, text);
+      await panel.settle();
+    }
+
+    testWidgets("who was chosen before comes first, the last one on top", (
+      tester,
+    ) async {
+      final panel = await openRealm(tester, players: many);
+      for (final name in ["Player73", "Player41"]) {
+        await panel.tapOn(find.byType(PlayerSelector));
+        await search(panel, name);
+        await panel.tapOn(find.widgetWithText(MenuRow, name));
+      }
+      await panel.tapOn(find.byType(PlayerSelector));
+
+      expect(rows(tester).take(4), [
+        "Player41",
+        "Player73",
+        "Choose nobody",
+        "Player00",
+      ]);
+    });
+
+    testWidgets("nobody moves while players join and leave", (tester) async {
+      final panel = await openRealm(tester, players: many);
+      await panel.tapOn(find.byType(PlayerSelector));
+      final before = rows(tester);
+
+      panel.world.requireEngines
+        ..leave("Player01")
+        ..join("Aaron");
+      await panel.settle();
+
+      expect(rows(tester), before);
+      final left = find.widgetWithText(MenuRow, "Player01");
+      expect(tester.widget<MenuRow>(left).enabled, isFalse);
+      await search(panel, "aar");
+      expect(rows(tester), ["Aaron"]);
+    });
+
+    testWidgets("who was chosen before and is offline says so", (tester) async {
+      tester.reduceMotion();
+      final panel = await tester.pumpPanel([
+        signedIn(ada, organization: acme),
+        realm(books: [atlas]),
+        playersOnline(many),
+        choseBefore(const ["Steve", "Player12"]),
+      ]);
+      await panel.tapOn(find.byType(PlayerSelector));
+      expect(rows(tester).take(3), ["Player12", "Steve", "Player00"]);
+      expect(find.text("Offline"), findsOneWidget);
+    });
+  });
+
   group("the light over the panel", () {
     setUpAll(XRayLight.load);
 

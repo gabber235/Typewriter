@@ -147,6 +147,13 @@ class ChosenPlayer extends _$ChosenPlayer {
                     .length >
                 1,
           );
+    if (player != null) {
+      ref
+          .read(recentPlayersProvider(scope).notifier)
+          .add(
+            RecentPlayer(player: player.session.protagonist, name: player.name),
+          );
+    }
     _remember(chosen);
   }
 
