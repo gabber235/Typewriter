@@ -44,7 +44,7 @@ void main() {
     await panel.settle();
 
     expect(states, everyElement(isTrue));
-    expect(panel.services.statusOf("Paper host", "Paper"), "Active");
+    expect(panel.services.statusOf("Paper host", "Paper"), "Online");
   });
 
   testWidgets("a host without a heartbeat goes offline at its deadline and "
@@ -65,7 +65,7 @@ void main() {
           topology: topologySnapshot(hosts: [_host]),
         ),
       ]);
-      expect(panel.services.statusOf("Paper host", "Paper"), "Active");
+      expect(panel.services.statusOf("Paper host", "Paper"), "Online");
 
       now = now.add(const Duration(minutes: 2));
       await tester.pump(const Duration(minutes: 2));
@@ -77,7 +77,7 @@ void main() {
         ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
         ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await panel.settle();
-      expect(panel.services.statusOf("Paper host", "Paper"), "Active");
+      expect(panel.services.statusOf("Paper host", "Paper"), "Online");
     });
   });
 }

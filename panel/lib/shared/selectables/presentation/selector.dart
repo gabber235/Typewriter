@@ -26,6 +26,18 @@ class SelectableScope extends HookWidget {
     return null;
   }
 
+  /// Gives the keyboard to the item called [id] below [root], if it is built.
+  static bool focus(String id, {required FocusNode root}) {
+    final scope = root.descendants
+        .whereType<_SelectableFocusNode>()
+        .firstWhereOrNull((node) => node.id.id == id);
+    final item = scope?.descendants.firstWhereOrNull(
+      (node) => node.canRequestFocus && !node.skipTraversal,
+    );
+    item?.requestFocus();
+    return item != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final node = useMemoized(() => _SelectableFocusNode(id))..id = id;

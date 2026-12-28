@@ -20,9 +20,13 @@ class GraphViewportController {
   VoidCallback? _valueListener;
   AnimationStatusListener? _statusListener;
 
+  /// Where the running animation ends.
+  Matrix4? _goal;
+
   /// Animates the viewport to [target], replacing any active animation.
   void animateTo(Matrix4 target) {
     _removeAnimationListeners();
+    _goal = target;
     final tween = Matrix4Tween(
       begin: Matrix4.copy(transformation.value),
       end: target,
@@ -78,12 +82,66 @@ class GraphViewportController {
     )..multiply(transformation.value);
   }
 
-  /// Resets the transform to unit scale with its origin at [centerOffset].
-  void reset(Offset centerOffset) {
-    animateTo(
-      Matrix4.identity()
-        ..translateByDouble(centerOffset.dx, centerOffset.dy, 0, 1),
+  /// Puts the scene where all of [content] shows in [viewport], never larger
+  /// than life. [smallest] stops it from getting too small to read; what does
+  /// not fit then begins at the start.
+  static Matrix4 framing(
+    Rect content,
+    Size viewport, {
+    double smallest = Graph.kGraphMinScale,
+  }) {
+    const side = 24.0;
+    final room = Size(
+      max(1, viewport.width - side * 2),
+      max(1, viewport.height - side * 2),
     );
+    final across = room.width / content.width;
+    final down = room.height / content.height;
+    final whole = min(across, down);
+    final scale = clampDouble(whole >= smallest ? whole : across, smallest, 1);
+    double start(double room, double length) => max(0, (room - length) / 2);
+    return Matrix4.identity()
+      ..translateByDouble(
+        side + start(room.width, content.width * scale) - content.left * scale,
+        side + start(room.height, content.height * scale) - content.top * scale,
+        0,
+        1,
+      )
+      ..scaleByDouble(scale, scale, scale, 1);
+  }
+
+  /// Whether all of [content] shows in [viewport].
+  bool shows(Rect content, Size viewport) {
+    final shown = MatrixUtils.transformRect(transformation.value, content);
+    return shown.left >= -1 &&
+        shown.top >= -1 &&
+        shown.right <= viewport.width + 1 &&
+        shown.bottom <= viewport.height + 1;
+  }
+
+  /// Moves only as far as [content] needs to show in [viewport]. Of something
+  /// larger the start shows.
+  void reveal(Rect content, Size viewport, {bool animate = true}) {
+    const margin = 24.0;
+    final going = _goal ?? transformation.value;
+    final shown = MatrixUtils.transformRect(going, content);
+    double push(double start, double end, double room) {
+      if (end - start > room - margin * 2 || start < margin) {
+        return margin - start;
+      }
+      return min(0, room - margin - end);
+    }
+
+    final by = Offset(
+      push(shown.left, shown.right, viewport.width),
+      push(shown.top, shown.bottom, viewport.height),
+    );
+    if (by.distanceSquared < 0.01) return;
+    final target = Matrix4.translationValues(by.dx, by.dy, 0)..multiply(going);
+    if (animate) return animateTo(target);
+    _animation.stop();
+    _removeAnimationListeners();
+    transformation.value = target;
   }
 
   /// Moves the scene so [point] appears at [viewportCenter].
@@ -109,6 +167,7 @@ class GraphViewportController {
     }
     _valueListener = null;
     _statusListener = null;
+    _goal = null;
   }
 
   void dispose() {

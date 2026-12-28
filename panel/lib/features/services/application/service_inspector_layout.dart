@@ -34,6 +34,41 @@ skir.PresentationHeader _inspectorSectionHeader(
   ),
 );
 
+/// Tells below the heading what the selected thing is.
+skir.PresentationNode _inspectorExplanation(String id, ServiceKind kind) =>
+    _inspectorPadding(
+      "$id.explanation",
+      _inspectorNode(
+        "$id.explanation.text",
+        skir.PresentationElement.wrapText(
+          _inspectorTextContent(
+            _portableLiteral(kind.explanation),
+            color: _inspectorSecondary,
+            fontSize: 12,
+            paragraph: skir.TextParagraph(
+              maxLines: null,
+              overflow: skir.PresentationTextOverflow.clip,
+              softWrap: true,
+              selectable: false,
+              tone: skir.PresentationTextTone.primary,
+            ),
+          ),
+        ),
+      ),
+      top: 0,
+      sides: 0,
+    );
+
+/// The secondary text color of whichever theme shows the inspector.
+final _inspectorSecondary = skir.PresentationColor.createBrightness(
+  light: _inspectorColor(
+    buildTypewriterColors(Brightness.light).contentSecondary,
+  ),
+  dark: _inspectorColor(
+    buildTypewriterColors(Brightness.dark).contentSecondary,
+  ),
+);
+
 skir.PresentationNode _inspectorSection(
   String id,
   String title,
@@ -62,13 +97,14 @@ skir.PresentationNode _inspectorPadding(
   String id,
   skir.PresentationNode child, {
   double top = 12,
+  double sides = 12,
 }) => _inspectorNode(
   id,
   skir.PresentationElement.createPadding(
     child: child,
     top: top,
-    start: 12,
-    end: 12,
+    start: sides,
+    end: sides,
     bottom: 12,
   ),
 );
@@ -137,6 +173,7 @@ skir.TextContent _inspectorTextContent(
   double? fontSize,
   double? fontWeight,
   double? letterSpacing,
+  skir.TextParagraph? paragraph,
 }) => skir.TextContent(
   value: value,
   color: color,
@@ -153,7 +190,7 @@ skir.TextContent _inspectorTextContent(
   lineHeight: null,
   decoration: null,
   semanticLabel: null,
-  paragraph: skir.TextParagraph.defaultInstance,
+  paragraph: paragraph ?? skir.TextParagraph.defaultInstance,
 );
 
 skir.ExpressionNode? _inspectorNumber(double? value) => value == null

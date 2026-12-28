@@ -4,6 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/data/features/network.dart";
 import "package:widgetbook_workspace/data/features/topology.dart";
 import "package:widgetbook_workspace/stories/features/organizations/organization_page.dart";
 import "package:widgetbook_workspace/support/press.dart";
@@ -15,8 +16,10 @@ import "package:widgetbook_workspace/support/story.dart";
 ///
 /// Without services the page is the guide, and otherwise "Connect a server"
 /// opens it. Its last step takes any ten letters and numbers, such as
-/// `ABCDE12345`, and adds a service, slowly or with a failure. Every service, host, Realm and engine to select is listed by what
-/// it is and the state it is in.
+/// `ABCDE12345`, and adds a service, slowly or with a failure. Every service,
+/// host, Realm and engine to select is listed by what it is and the state it is
+/// in. What happens to a server while a person watches is in the story
+/// "Services while they change".
 @widgetbook.UseCase(
   name: "Services page",
   type: ServicesPage,
@@ -43,6 +46,20 @@ Widget servicesPageUseCase(BuildContext context) {
         servicesService(
           services: scenario.services,
           topology: topology,
+          commandFailure: refusal,
+        ),
+      ],
+      "Small network": [
+        servicesService(
+          services: smallNetwork().services,
+          topology: smallNetwork().topology,
+          commandFailure: refusal,
+        ),
+      ],
+      "Large network": [
+        servicesService(
+          services: largeNetwork().services,
+          topology: largeNetwork().topology,
           commandFailure: refusal,
         ),
       ],
@@ -96,6 +113,112 @@ Widget servicesPageUseCase(BuildContext context) {
             ],
     }),
   ], at: PanelLocation.route(organizationPage(const ServicesRoute())));
+}
+
+/// The page while something happens to the servers of a small or a large
+/// network. The buttons above it do what a server would do by itself.
+@widgetbook.UseCase(
+  name: "Services while they change",
+  type: ServicesGraph,
+  path: "Organization/Services",
+)
+Widget changingServicesUseCase(BuildContext context) => _ChangingServices(
+  key: ValueKey(
+    context.knobs.object.dropdown(
+      label: "Network",
+      options: const ["Small", "Large"],
+      initialOption: "Small",
+    ),
+  ),
+);
+
+class _ChangingServices extends HookWidget {
+  const _ChangingServices({required ValueKey<String> super.key});
+
+  /// An engine stops and starts about this fast.
+  static const _stops = Duration(milliseconds: 1500);
+  static const _starts = Duration(milliseconds: 2500);
+
+  @override
+  Widget build(BuildContext context) {
+    final scenario = useRef(
+      key == const ValueKey("Large") ? largeNetwork() : smallNetwork(),
+    );
+    final joined = useRef(0);
+    final backend = useMemoized(
+      () => FakeServicesService(
+        services: scenario.value.services,
+        topology: scenario.value.topology,
+      ),
+    );
+    void become(TopologyScenario next) {
+      if (!context.mounted) return;
+      scenario.value = next;
+      backend.become(services: next.services, topology: next.topology);
+    }
+
+    void engine(skir.ChildRuntimeStatus status) =>
+        become(withEngine(scenario.value, status));
+    Future<void> restart() async {
+      engine(skir.ChildRuntimeStatus.quiescing);
+      await Future<void>.delayed(_stops);
+      engine(skir.ChildRuntimeStatus.staging);
+      await Future<void>.delayed(_starts);
+      engine(skir.ChildRuntimeStatus.active);
+    }
+
+    Future<void> join() async {
+      become(withNewServer(scenario.value, ++joined.value));
+      await Future<void>.delayed(_starts);
+      engine(skir.ChildRuntimeStatus.active);
+    }
+
+    Widget happens(String label, VoidCallback onPressed) =>
+        Button(label: label, size: ButtonSize.small, onPressed: onPressed);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProviderScope(
+            child: Container(
+              color: context.colors.canvas,
+              padding: EdgeInsets.all(context.spacing.space3),
+              child: Wrap(
+                spacing: context.spacing.space3,
+                runSpacing: context.spacing.space3,
+                children: [
+                  happens("A server joins", join),
+                  happens("An engine restarts", restart),
+                  happens(
+                    "An engine fails",
+                    () => engine(skir.ChildRuntimeStatus.failed),
+                  ),
+                  happens(
+                    "A server leaves or returns",
+                    () => become(withServerToggled(scenario.value)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, place) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(size: place.biggest),
+                child: Story(
+                  [signedIn(ada, organization: acme), servicesOf(backend)],
+                  at: PanelLocation.route(
+                    organizationPage(const ServicesRoute()),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The guide on the page of an organization without servers. Any ten letters

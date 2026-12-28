@@ -53,7 +53,7 @@ void main() {
   test("Realm navigation opens the Realm by its own id", () {
     final route = realmNavigationRoute(
       skir.recordId("organization:test"),
-      skir.recordId("realm_instance:adventure"),
+      skir.recordId("realm:adventure"),
     );
 
     expect(route.rawPathParams["organizationId"], "test");
@@ -72,23 +72,132 @@ void main() {
       panel.services.cards,
       unorderedEquals([
         "Discord service, Discord Bridge, Connected",
-        "Paper host, Paper Eu, Active",
-        "Realm, Paper Eu, Active",
-        "Engine, paper ^1, Active",
+        "Paper host, Paper Eu, Online",
+        "Realm, Paper Eu, Running",
+        "Engine, Paper, Running",
       ]),
     );
   });
 
-  testWidgets("the page tells how many servers are online", (tester) async {
+  testWidgets("a healthy organization asks for no attention", (tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+
+    expect(find.textContaining("attention"), findsNothing);
+    expect(panel.container.read(selectionProvider), isEmpty);
+  });
+
+  testWidgets("every press goes to the next thing that needs attention, also "
+      "to one that is not on screen", (tester) async {
+    final names = [for (var i = 0; i < 40; i++) "server_$i"];
+    final realm = realmInstance("main", host: "server_0");
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),
       servicesBackend(
-        services: [_paper],
-        topology: topologySnapshot(hosts: [_host, paperHost("away")]),
+        services: [
+          for (final (age, name) in names.indexed)
+            service(
+              name,
+              organization: acme.organizationId,
+              createdAt: DateTime.utc(2026, 1, 1, 0, age),
+            ),
+        ],
+        topology: topologySnapshot(
+          hosts: [for (final name in names) paperHost(name)],
+          realms: [realm],
+          engines: [
+            for (final name in names.skip(1))
+              engineInstance(
+                name,
+                realm: realm,
+                host: name,
+                state: childRuntimeState(
+                  status: name == "server_1" || name == "server_39"
+                      ? skir.ChildRuntimeStatus.failed
+                      : skir.ChildRuntimeStatus.active,
+                ),
+              ),
+          ],
+        ),
       ),
     ]);
 
-    expect(panel.shows("1 of 2 servers is online."), isTrue);
+    for (final name in ["server_1", "server_39", "server_1"]) {
+      await tester.tap(find.text("2 need attention"));
+      await panel.settle();
+
+      final id = "engine:$name";
+      expect(SelectableScope.primaryFocusedId()?.id, id);
+      expect(panel.container.read(selectionProvider).single.id, id);
+      final graph = tester.getRect(find.byType(Graph));
+      final node = tester.getRect(find.byKey(Key(id)));
+      expect(
+        graph.contains(node.topLeft) && graph.contains(node.bottomRight),
+        isTrue,
+        reason: "$name is on screen",
+      );
+    }
+  });
+
+  testWidgets("the direction keys walk from a host through what it runs", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+    await panel.services.card("Paper host", "Paper Eu").select();
+
+    String? focused() => SelectableScope.primaryFocusedId()?.id;
+    for (final (key, there) in [
+      (LogicalKeyboardKey.arrowDown, "realm:adventure"),
+      (LogicalKeyboardKey.keyJ, "engine:paper_eu"),
+      (LogicalKeyboardKey.arrowUp, "realm:adventure"),
+      (LogicalKeyboardKey.arrowRight, "discord"),
+    ]) {
+      await tester.sendKeyEvent(key);
+      await panel.settle();
+      expect(focused(), there);
+    }
+  });
+
+  testWidgets("nothing asks for attention while the services still load", (
+    tester,
+  ) async {
+    await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesService(services: null, topology: _topology),
+    ], settle: false);
+    // The shapes keep moving, so this never settles.
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(find.byType(ServicesSample), findsOneWidget);
+    expect(find.textContaining("attention"), findsNothing);
+  });
+
+  testWidgets("opening the inspector leaves the graph where it was", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(services: [_paper, _discord], topology: _topology),
+    ]);
+    final before = panel.services.card("Paper host", "Paper Eu").rect;
+    final width = tester.getSize(find.byType(Graph)).width;
+
+    await panel.services.card("Paper host", "Paper Eu").select();
+
+    expect(tester.getSize(find.byType(Graph)).width, lessThan(width));
+    expect(
+      (panel.services.card("Paper host", "Paper Eu").rect.topLeft -
+              before.topLeft)
+          .distance,
+      lessThan(0.5),
+    );
   });
 
   testWidgets("runtimes stay visible when their host is gone", (tester) async {
@@ -108,7 +217,7 @@ void main() {
       unorderedEquals([
         "Discord service, Discord Bridge, Connected",
         "Realm, Paper Eu, Host offline",
-        "Engine, paper ^1, Host offline",
+        "Engine, Paper, Host offline",
       ]),
     );
   });
@@ -361,7 +470,7 @@ void main() {
       ),
     ]);
 
-    await panel.services.card("Engine", "paper ^1").select();
+    await panel.services.card("Engine", "Paper").select();
 
     for (final label in [
       "Owner host",

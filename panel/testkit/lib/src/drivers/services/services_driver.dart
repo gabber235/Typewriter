@@ -9,7 +9,7 @@ import "package:typewriter_testkit/src/drivers/shared/selectable_driver.dart";
 /// The services page: the graph of services, hosts and the runtimes they run.
 ///
 /// Each card reads as its kind, its name and its status, such as
-/// `Paper host, Paper Eu, Active`.
+/// `Paper host, Paper Eu, Online`.
 final class ServicesDriver extends ComponentDriver {
   ServicesDriver(super.tester);
 
@@ -18,7 +18,10 @@ final class ServicesDriver extends ComponentDriver {
         in find.semantics
             .byPredicate((node) => node.isButton && node.spoken.contains(", "))
             .evaluate())
-      if (node.spoken.split(", ").length == 3) node,
+      // A word of the legend reads as `Host: what it is`.
+      if (node.spoken.split(", ") case [final kind, _, _]
+          when !kind.contains(":"))
+        node,
   ];
 
   /// The cards the graph shows, each read as kind, name and status.
@@ -35,12 +38,23 @@ final class ServicesDriver extends ComponentDriver {
         "The graph shows no $kind named $name; it shows $cards",
       );
     }
-    return SelectableDriver(tester, matches.first);
+    return _CardDriver(tester, matches.first);
   }
 
   /// The status the card of the [kind] named [name] reads.
   String statusOf(String kind, String name) =>
       card(kind, name).label.split(", ").last;
+}
+
+/// One card, reached by its mark: what runs on a host lies on its middle.
+final class _CardDriver extends SelectableDriver {
+  _CardDriver(super.tester, super.label);
+
+  @override
+  Finder get items => find.descendant(
+    of: labeled(label),
+    matching: find.byType(ServiceKindMark),
+  );
 }
 
 /// The services page of the panel.

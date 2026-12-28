@@ -15,6 +15,11 @@ abstract class GraphEdge with _$GraphEdge {
     required Color color,
     @Default(EdgeSide.right) EdgeSide sourceSide,
     @Default(EdgeSide.left) EdgeSide targetSide,
+
+    /// The corners of the line in grid cells, from end to end, for a layout that
+    /// leads its lines around the elements. Without it an arrow goes straight
+    /// from [sourceSide] to [targetSide].
+    List<Offset>? path,
   }) = _GraphEdge;
 
   const GraphEdge._();

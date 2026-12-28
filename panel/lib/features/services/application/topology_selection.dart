@@ -258,10 +258,10 @@ Map<String, List<String>> _engineTargetCatalog(
 String hostRuntimeStatusLabel(skir.HostRuntimeStatus status) =>
     switch (status) {
       skir.HostRuntimeStatus.offline => "Offline",
-      skir.HostRuntimeStatus.reconciling => "Reconciling",
-      skir.HostRuntimeStatus.active => "Active",
+      skir.HostRuntimeStatus.reconciling => "Updating",
+      skir.HostRuntimeStatus.active => "Online",
       skir.HostRuntimeStatus.failed => "Failed",
-      skir.HostRuntimeStatus.drifted => "Drifted",
+      skir.HostRuntimeStatus.drifted => "Out of sync",
       skir.HostRuntimeStatus_unknown() => "Unknown",
     };
 
@@ -271,15 +271,20 @@ String hostRuntimeStatusLabel(skir.HostRuntimeStatus status) =>
 /// runtime state from operators.
 String childRuntimeStatusLabel(skir.ChildRuntimeStatus status) =>
     switch (status) {
-      skir.ChildRuntimeStatus.absent => "Absent",
-      skir.ChildRuntimeStatus.staging => "Staging",
-      skir.ChildRuntimeStatus.active => "Active",
-      skir.ChildRuntimeStatus.quiescing => "Quiescing",
+      skir.ChildRuntimeStatus.absent => "Not running",
+      skir.ChildRuntimeStatus.staging => "Starting",
+      skir.ChildRuntimeStatus.active => "Running",
+      skir.ChildRuntimeStatus.quiescing => "Stopping",
       skir.ChildRuntimeStatus.failed => "Failed",
-      skir.ChildRuntimeStatus.rolledBack => "Rolled back",
-      skir.ChildRuntimeStatus.drifted => "Drifted",
+      skir.ChildRuntimeStatus.rolledBack => "Update failed",
+      skir.ChildRuntimeStatus.drifted => "Out of sync",
       skir.ChildRuntimeStatus_unknown() => "Unknown",
     };
+
+extension EngineTargetPresentation on skir.EngineTarget {
+  /// What the engine is called, without who made it.
+  String get displayName => engineId.split(":").last.formatted;
+}
 
 /// Formats a target for display while preserving its engine constraint.
 String _targetLabel(skir.EngineTarget target) => target.versionConstraint == "*"

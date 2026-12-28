@@ -103,7 +103,7 @@ void main() {
       );
       await panel.settle();
 
-      expect(panel.services.statusOf("Paper host", "Gabbe"), "Reconciling");
+      expect(panel.services.statusOf("Paper host", "Gabbe"), "Updating");
       expect(panel.field("Name").isFocused, isTrue);
       expect(panel.field("Name").value, "gabbe");
       expect(panel.world.nats.requestsTo(_updateSubject), isEmpty);
@@ -485,7 +485,7 @@ void main() {
     final cards = {
       "host": ("Paper host", "Gabbe", "Entry point"),
       "Realm": ("Realm", "Paper", "Owner host"),
-      "engine": ("Engine", "paper *", "Owner host"),
+      "engine": ("Engine", "Paper", "Owner host"),
     };
     for (final MapEntry(key: kind, value: (badge, name, field))
         in cards.entries) {

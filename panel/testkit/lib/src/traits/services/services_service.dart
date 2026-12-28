@@ -31,6 +31,10 @@ Trait servicesService({
   services?.length ?? 0,
 );
 
+/// Lets [backend] answer, for a story that changes what it holds.
+Trait servicesOf(FakeServicesService backend) =>
+    _ServicesService(() => backend, backend.services.length);
+
 /// Builds a fresh backend for each world, so a trait list shared between
 /// tests never carries one test's commands into the next.
 final class _ServicesService extends Trait {

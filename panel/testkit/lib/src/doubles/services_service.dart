@@ -57,6 +57,44 @@ final class FakeServicesService {
   /// The services as the backend holds them now.
   List<skir.Service> get services => [...?_services];
 
+  /// The runtime topology as the backend holds it now.
+  skir.OrganizationTopologySnapshot get topology => _topology;
+
+  FakeNats? _nats;
+  skir.RecordId? _organization;
+
+  /// Changes what the organization runs and tells everybody who watches it.
+  void become({
+    required List<skir.Service> services,
+    required skir.OrganizationTopologySnapshot topology,
+  }) {
+    _topology = topology;
+    _services
+      ?..clear()
+      ..addAll(services);
+    _running
+      ..clear()
+      ..addAll([
+        for (final service in services)
+          if (service.state?.isConnectedAt(clock.now()) ?? false)
+            service.serviceId,
+      ]);
+    final nats = _nats;
+    final organization = _organization;
+    if (nats == null || organization == null) return;
+    final event = skir.OrganizationTopologyChanged.serializer.toBytes(
+      skir.OrganizationTopologyChanged.wrapReplace(topology),
+    );
+    for (final connection in nats.connections) {
+      connection.emitMessageOnSubject(
+        "cloud.from.organization.${organization.id.transportIdentity}"
+        ".topology.watch",
+        event,
+      );
+    }
+    report(nats, organization: organization);
+  }
+
   /// Answers the requests [user] makes about [organizations] on [nats]; the
   /// first organization is the one whose services this backend holds.
   void serve(
@@ -65,6 +103,8 @@ final class FakeServicesService {
     required List<skir.Organization> organizations,
   }) {
     final organization = organizations.first.organizationId;
+    _nats = nats;
+    _organization = organization;
 
     Future<Uint8List> withheld() {
       if (failure case final error?) return Future.error(error);

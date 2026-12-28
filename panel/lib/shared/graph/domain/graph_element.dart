@@ -19,6 +19,9 @@ abstract class GraphElement
     required int height,
     required WidgetBuilder builder,
     @Default(0) int priority,
+
+    /// Whether the direction keys stop here. A caption is only read.
+    @Default(true) bool takesFocus,
   }) = _GraphElement;
 
   const GraphElement._();

@@ -18,6 +18,8 @@ class ServicesPage extends HookConsumerWidget {
     final topologyAsync = ref.watch(organizationTopologyProvider);
     // The guide of the first server stays until a person has read its end.
     final finishing = useState(false);
+    final finder = useMemoized(GraphGuide.new);
+    useEffect(() => finder.dispose, [finder]);
     final services = servicesAsync.value;
     final topology = topologyAsync.value;
     final guiding =
@@ -43,14 +45,10 @@ class ServicesPage extends HookConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PageHeading(
-                    title: "Services",
-                    subtext: guiding
-                        ? null
-                        : _status(
-                            services == null ? null : topology,
-                            ref.watch(serviceConnectionsProvider),
-                          ),
+                  _Heading(
+                    finder: finder,
+                    services: services,
+                    topology: topology,
                   ),
                   Expanded(
                     child: servicesAsync(
@@ -68,6 +66,7 @@ class ServicesPage extends HookConsumerWidget {
                         builder: (topology) => ServicesGraph(
                           services: services,
                           topology: topology,
+                          finder: finder,
                           guide: guiding
                               ? ConnectServerGuide(
                                   onConnected: () => finishing.value = true,
@@ -103,25 +102,107 @@ class ServicesPage extends HookConsumerWidget {
       ),
     );
   }
+}
 
-  /// How the servers are doing, or nothing yet while that is unknown.
-  String _status(
-    skir.OrganizationTopologySnapshot? topology,
-    Map<skir.RecordId, bool> connections,
-  ) {
-    if (topology == null) return "";
-    final total = topology.hosts.length;
-    final online = topology.hosts
-        .where((host) => connections[host.serviceId] ?? false)
-        .length;
-    return switch ((online, total)) {
-      (_, 0) => "Select a service to see its details.",
-      (1, 1) => "Your server is online.",
-      (0, 1) => "Your server is offline.",
-      (0, _) => "All $total servers are offline.",
-      (1, _) => "1 of $total servers is online.",
-      _ when online == total => "All $total servers are online.",
-      _ => "$online of $total servers are online.",
-    };
+/// Teaches the words of the page, and leads to what needs a person.
+class _Heading extends StatelessWidget {
+  const _Heading({
+    required this.finder,
+    required this.services,
+    required this.topology,
+  });
+
+  final GraphGuide finder;
+
+  /// Null while they load.
+  final List<skir.Service>? services;
+  final skir.OrganizationTopologySnapshot? topology;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = context.responsive(mobile: 16.0, tablet: 24.0, desktop: 32.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PageHeading(
+          title: "Services",
+          subtext: servicesSummary,
+          padding: EdgeInsets.fromLTRB(side, side, side, 0),
+        ),
+        Padding(
+          // The marks begin where the text above them does.
+          padding: EdgeInsets.fromLTRB(
+            side - context.spacing.space1,
+            context.spacing.space2,
+            side,
+            context.spacing.space2,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: context.spacing.space1,
+              children: [
+                const ServicesLegend(),
+                // Its place stays, so the page does not move when it comes.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 28),
+                  child: switch ((services, topology)) {
+                    (final services?, final topology?) => _Troubled(
+                      finder: finder,
+                      services: services,
+                      topology: topology,
+                    ),
+                    _ => const SizedBox.shrink(),
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Counts what needs attention and goes to the next of it with every press.
+class _Troubled extends HookConsumerWidget {
+  const _Troubled({
+    required this.finder,
+    required this.services,
+    required this.topology,
+  });
+
+  final GraphGuide finder;
+  final List<skir.Service> services;
+  final skir.OrganizationTopologySnapshot topology;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final last = useRef<SelectableIdentifier?>(null);
+    final troubled = ServiceFaces(
+      services,
+      topology,
+      ref.watch(serviceConnectionsProvider),
+    ).troubled(ServicesOverview.of(services, topology));
+    if (troubled.isEmpty) return const SizedBox.shrink();
+    return Button(
+      label: troubled.length == 1
+          ? "1 needs attention"
+          : "${troubled.length} need attention",
+      icon: const Icon(Icons.warning_amber_rounded),
+      size: ButtonSize.small,
+      color: context.colors.warning,
+      tooltip: "Go to the next one",
+      onPressed: () {
+        final before = last.value;
+        final at = before == null ? -1 : troubled.indexOf(before);
+        final next = troubled[(at + 1) % troubled.length];
+        last.value = next;
+        ref.read(selectionProvider.notifier).selectAll([next]);
+        finder.goTo(GraphIdentifier(next.id));
+      },
+    );
   }
 }

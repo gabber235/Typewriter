@@ -86,7 +86,7 @@ void main() {
   testWidgets("selecting a host in the graph inspects it", (tester) async {
     final panel = await tester.pumpStory(servicesPageUseCase);
 
-    await tester.tap(find.text("PAPER HOST").first);
+    await tester.tap(find.text("Paper host").first);
     await tester.runStory();
 
     for (final label in [
@@ -220,7 +220,7 @@ void main() {
     );
     final panel = await tester.pumpStory(
       servicesPageUseCase,
-      knobs: {"Selected": "Engine ${engine.engineId.id}, Rolled back"},
+      knobs: {"Selected": "Engine ${engine.engineId.id}, Update failed"},
     );
 
     expect(panel.shows("Assigned Realm"), isTrue);

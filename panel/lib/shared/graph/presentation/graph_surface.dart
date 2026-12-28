@@ -131,7 +131,8 @@ class RenderGraphSurface extends RenderBox
 
   /// Edges attached to currently mounted nodes, exposed for render tests.
   @visibleForTesting
-  List<GraphPlacedEdge> get visibleEdges => graphLayout.edgesFor(visibleIds);
+  List<GraphPlacedEdge> get visibleEdges =>
+      graphLayout.edgesFor(visibleIds, viewport: viewport);
 
   @override
   void setupParentData(RenderBox child) {
@@ -217,15 +218,37 @@ class RenderGraphSurface extends RenderBox
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     for (final placed in visibleEdges) {
+      if (placed.path case final corners?) {
+        _paintLed(
+          context.canvas,
+          offset,
+          corners,
+          paint..color = placed.edge.color.withValues(alpha: placed.presence),
+        );
+        continue;
+      }
       final source = offset + placed.sourcePoint;
       final target = offset + placed.targetPoint;
       _paintArrow(
         context.canvas,
         source,
         target,
-        paint..color = placed.edge.color.withValues(alpha: 1),
+        paint..color = placed.edge.color.withValues(alpha: placed.presence),
       );
     }
+  }
+
+  void _paintLed(
+    Canvas canvas,
+    Offset offset,
+    List<Offset> corners,
+    Paint paint,
+  ) {
+    canvas
+      ..save()
+      ..translate(offset.dx, offset.dy)
+      ..drawPath(roundedPath(corners, radius: 12), paint)
+      ..restore();
   }
 
   void _paintArrow(Canvas canvas, Offset source, Offset target, Paint paint) {
@@ -279,4 +302,28 @@ class _DotPattern {
   final int stride;
   final double fadingOpacity;
   final double radius;
+}
+
+/// A line along [corners] that turns with [radius], or tighter where the way
+/// between two corners is short.
+Path roundedPath(List<Offset> corners, {required double radius}) {
+  final turns = [
+    for (final (index, corner) in corners.indexed)
+      if (index == 0 || (corner - corners[index - 1]).distance > 0.01) corner,
+  ];
+  final path = Path();
+  if (turns.length < 2) return path;
+  path.moveTo(turns.first.dx, turns.first.dy);
+  for (var i = 1; i < turns.length - 1; i++) {
+    final corner = turns[i];
+    final before = turns[i - 1] - corner;
+    final after = turns[i + 1] - corner;
+    final room = min(radius, min(before.distance, after.distance) / 2);
+    final enter = corner + before / before.distance * room;
+    final leave = corner + after / after.distance * room;
+    path
+      ..lineTo(enter.dx, enter.dy)
+      ..quadraticBezierTo(corner.dx, corner.dy, leave.dx, leave.dy);
+  }
+  return path..lineTo(turns.last.dx, turns.last.dy);
 }
