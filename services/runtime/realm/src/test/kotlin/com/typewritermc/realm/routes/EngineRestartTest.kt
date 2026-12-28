@@ -1,17 +1,21 @@
 package com.typewritermc.realm.routes
 
+import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.discovery.DeploymentFacts
 import com.typewritermc.engine.authoring.AuthoringConnection
 import com.typewritermc.engine.events.Holding
 import com.typewritermc.engine.events.PublishedChains
+import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.engine.runtime.AdmittedPublication
 import com.typewritermc.engine.runtime.CompiledResourceGraph
 import com.typewritermc.engine.runtime.ManagedRuntimeScope
 import com.typewritermc.engine.session.PresenceChange
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.EngineStoredData
+import com.typewritermc.engine.stored.testing.running
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.PublishedValues
+import com.typewritermc.events.WhenServerOff
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EngineId
 import com.typewritermc.identity.Protagonist
@@ -47,6 +51,7 @@ import com.typewritermc.stored.WaitingStart
 import com.typewritermc.stored.WaitingStarts
 import com.typewritermc.stored.engineRun
 import com.typewritermc.stored.waitingStarts
+import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
@@ -56,7 +61,9 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.opentelemetry.context.propagation.ContextPropagators
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -137,6 +144,37 @@ val EngineRestartTest by testSuite(testConfig = TestConfig.testScope(isEnabled =
             }
         }
     }
+
+    test("a server that reloads while it takes a start keeps running, and starts the links once it is back") {
+        val event = VariableEventEntry<Unit, Int>(Ref(ResourceId("page")), "restock", GraphPlacement(), Ref(ResourceId("stock")))
+        val start = WaitingStart("moment", ResourceId("restock"), Instant.fromEpochSeconds(0))
+        val reached = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        onBroker(broker().url) {
+            unpublishedRealm(
+                hold = { encode(TakeStarts(listOf(start.id), server)) },
+                reached,
+                answer,
+                waiting = WaitingStarts(listOf(start)),
+            ) { codec, connection, state, empty ->
+                val deployment = CoroutineScope(coroutineContext + Job())
+                val started = CompletableDeferred<Unit>()
+                val stored = EngineStoredData(engineDeployment(connection, SERVICE, state), NobodyHeld, codec)
+                stored.running(event.copy(whenOff = WhenServerOff.RunOnce), deployment) { started.complete(Unit) }
+                stored.publish(empty)
+
+                val first = Activation.start(deployment, stored, codec)
+                withTimeout(15.seconds) { reached.await() }
+                first.scope.close()
+
+                val again = Activation.start(deployment, stored, codec)
+                answer.complete(Unit)
+                withTimeout(15.seconds) { started.await() }
+                again.scope.close()
+                deployment.cancel()
+            }
+        }
+    }
 }
 
 /** A publication without content, which is enough for an engine to see what its own writes make of the stored data. */
@@ -172,8 +210,13 @@ private class Activation(
             connection: AuthoringConnection,
             state: Path,
             codec: StoredCodec,
+        ) = start(parent, EngineStoredData(engineDeployment(connection, SERVICE, state), NobodyHeld, codec), codec)
+
+        suspend fun start(
+            parent: CoroutineScope,
+            stored: EngineStoredData,
+            codec: StoredCodec,
         ): Activation {
-            val stored = EngineStoredData(engineDeployment(connection, SERVICE, state), NobodyHeld, codec)
             val scope = ManagedRuntimeScope(parent, DeploymentFacts())
             with(scope) { stored.register() }
             return Activation(stored, scope, codec)

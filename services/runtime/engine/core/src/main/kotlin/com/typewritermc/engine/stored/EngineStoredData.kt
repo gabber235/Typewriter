@@ -99,6 +99,7 @@ class EngineStoredData(
     private var graph: StoredTarget? = null
     private var published: PublishedValues? = null
     private val queries = linkedSetOf<StoredRows>()
+    private val starts = MutableStateFlow<ServerStarts?>(null)
 
     internal fun ownerKey(owner: Identity) = identities.encode(owner)
 
@@ -123,6 +124,8 @@ class EngineStoredData(
         next.publish(attached.second)
         next.demandChanged(attached.third, emptySet())
         runtime.coroutineScope.launch { next.values.collect { current.value = it } }
+        // It ends with this activation, before that stops sending, and looks again at what waits with the next one.
+        runtime.coroutineScope.launch { starts.collectLatest { it?.follow() } }
     }
 
     fun attach(
@@ -174,7 +177,7 @@ class EngineStoredData(
     /** Takes the starts that belong to no server for this one, or null on an engine that is none, such as the panel's. */
     internal fun starts(published: (ResourceIdentity<Entry>) -> Entry?): ServerStarts? {
         if (context.identity.placement != RuntimePlacement.PRIMARY_ENGINE) return null
-        return ServerStarts(holding.engine, waiting, this, context.host.work, published)
+        return ServerStarts(holding.engine, waiting, this, context.host.work, published).also { starts.value = it }
     }
 
     /** What the realm made of changes of variables. Reads already see what each of them wrote. */

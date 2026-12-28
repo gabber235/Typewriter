@@ -96,7 +96,6 @@ internal fun EngineStoredData.sources(
                 }
         }
     val starts = starts(published)
-    if (starts != null) scope.launch { starts.follow() }
     val heard = Heard(scope, outcomes, published, ::ownerKey, starts)
     return listOf(source(Added::class), source(Changed::class), source(Removed::class)) +
         heard.source(VariableChanged::class, VariableEventEntry::class, ::VariableChanged) +

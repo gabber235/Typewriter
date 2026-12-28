@@ -90,6 +90,7 @@ import com.typewritermc.evidence.Inspection
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.formula.FilledInputFields
 import com.typewritermc.formula.InputValueFields
+import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.graph.DemandListener
 import com.typewritermc.formula.graph.InputKey
 import com.typewritermc.formula.graph.RunRefused
@@ -717,7 +718,7 @@ class EventRuntime(
         raised: OccurrenceEvidence,
         now: Boolean = false,
     ) {
-        val key = if (event is TriggeredEvent<*>) listOf(event, context.carried, repeat, lineage.publication, lineage.claims) else null
+        val key = if (event is TriggeredEvent<*>) Start(event, context, repeat).key(lineage) else null
         val subject = subjectOf(event)
         val run: suspend () -> Unit = execute@{
             if (subject != null && !holding.stillHolds(lineage.claims)) return@execute disconnected(event, subject, raised)
@@ -1088,19 +1089,16 @@ class EventRuntime(
     }
 
     /** Where what runs for this occurrence emits, as the chain of [lineage]. */
-    private fun Handling.emitter(lineage: Lineage) =
-        ChainEmitter(published, lineage.copy(causes = evidence.asCause()), evidence, context, reader)
+    private fun Handling.emitter(lineage: Lineage) = ChainEmitter(published, lineage.copy(causes = evidence.asCause()), evidence, reader)
 
     /**
      * Where the handlers of one chain emit: each event starts a chain of its own, and links resolve against [published],
-     * the publication the chain started with. Everything it starts gets the chain's [lineage], and rolls from what
-     * [running] carries when a handler fires with a context that does not say.
+     * the publication the chain started with. Everything it starts gets the chain's [lineage].
      */
     internal inner class ChainEmitter(
         val published: EngineContent,
         private val lineage: Lineage,
         private val evidence: OccurrenceEvidence,
-        private val running: Context,
         private val reader: EntryValueReader,
     ) : Emitter {
         suspend fun chat(subject: Identity): HasChat? {
@@ -1153,37 +1151,36 @@ class EventRuntime(
         /**
          * Where these links arrive, with what each fills in for the entry it leads to, all read at one moment. A link that
          * fills in no value for an input that needs one is not followed, and neither is one with a value that cannot be read.
-         * The entry runs for the `protagonist` its link fills in, and for [subject] when it has no such input.
+         * A value for an input the entry does not have, such as one it had before, is passed over unread.
          */
         private suspend fun List<Way>.filledIn(
             leaving: GoingOn,
             subject: Identity?,
         ): List<Arrival> {
+            val asked = map { way -> published.chains?.inputs(way.to).orEmpty() }
             val cells =
                 map { way ->
                     val values = way.at.append(LinkFields.values.path)
                     reader.items(leaving, values).map { values.item(it) }
                 }
-            val places = cells.flatten().flatMap { listOf(it.append(FilledInputFields.input.path), it.append(InputValueFields.value.path)) }
-            val read = if (places.isEmpty()) emptyList() else reader.readTogether(places.map { leaving to it })
-            var next = 0
+            val inputs = together(leaving, cells.flatten().map { it.append(FilledInputFields.input.path) }).iterator()
+            val given =
+                mapIndexed { index, _ ->
+                    cells[index].map { inputs.next().getOrNull() to it }.filter { (input, _) -> asked[index].any { it.key == input } }
+                }
+            val read = together(leaving, given.flatten().map { (_, cell) -> cell.append(InputValueFields.value.path) }).iterator()
             return mapIndexedNotNull { index, way ->
-                val given = read.subList(next, next + 2 * cells[index].size).also { next += it.size }
-                val failure = given.firstNotNullOfOrNull { it.exceptionOrNull() }
-                val values = given.chunked(2) { (input, value) -> input.getOrNull() as? String to value.getOrNull() }.toMap()
-                val inputs =
-                    published.chains
-                        ?.inputs(way.to)
-                        .orEmpty()
-                val missing = inputs.any { it.isNeeded && values[it.key] == null }
+                val values = given[index].associate { (input, _) -> input as String to read.next() }
+                val failure = values.values.firstNotNullOfOrNull { it.exceptionOrNull() }
+                val missing = asked[index].any { it.isNeeded && values[it.key]?.getOrNull() == null }
                 if (failure == null && !missing) {
-                    @Suppress("UNCHECKED_CAST")
-                    val context = leaving.context.arrivingAt(way.to, values as Map<String, Any?>)
-                    val player = inputs.firstOrNull { it.name == PROTAGONIST }?.let { values[it.key] as? Protagonist }
-                    return@mapIndexedNotNull player
-                        ?.takeIf { it != subject?.protagonist }
-                        ?.let { Arrival(way.to, context, it, isAnother = true) }
-                        ?: Arrival(way.to, context, subject)
+                    return@mapIndexedNotNull arriving(
+                        way.to,
+                        leaving.context,
+                        asked[index],
+                        values.mapValues { it.value.getOrNull() },
+                        subject,
+                    )
                 }
                 val link = ValueLocation.of(leaving.resource.resource.toSkir(), way.at)
                 val step = if (failure == null) EvidenceStep.Skipped else EvidenceStep.Failed
@@ -1193,11 +1190,36 @@ class EventRuntime(
             }
         }
 
+        private suspend fun together(
+            leaving: GoingOn,
+            places: List<ValuePath>,
+        ): List<Result<Any?>> = if (places.isEmpty()) emptyList() else reader.readTogether(places.map { leaving to it })
+
+        /**
+         * The chain with [context] where it arrives at [entry] with [values] for the [asked] inputs. It runs for the
+         * `protagonist` filled in there, so for nobody when that is empty, and for [subject] when the entry has no such input.
+         */
+        private fun arriving(
+            entry: ResourceIdentity<Entry>,
+            context: Context,
+            asked: Collection<DeclaredOutput>,
+            values: Map<String, Any?>,
+            subject: Identity?,
+        ): Arrival {
+            val filled = context.arrivingAt(entry, values)
+            val protagonist = asked.firstOrNull { it.name == PROTAGONIST } ?: return Arrival(entry, filled, subject)
+            return when (val given = values[protagonist.key]) {
+                null -> Arrival(entry, filled, subject = null)
+                !is Protagonist, subject?.protagonist -> Arrival(entry, filled, subject)
+                else -> Arrival(entry, filled.with(checkNotNull(filled.get(ChainSeed::class)).about(given)), given, isAnother = true)
+            }
+        }
+
         /**
          * Starts the entry of each of [arrivals] that [published] holds, that applies to its subject and whose condition is met.
          * One for another player this engine does not hold goes to an engine that does, which asks those two itself.
          * An entry arrived at several times starts that many times, each rolling for itself, while a start equal to one from
-         * another event in the same tick merges into it and rolls as that one does.
+         * another event in the same tick merges into it and rolls as that one does, on whichever engine it runs.
          */
         suspend fun start(arrivals: List<Arrival>) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
@@ -1217,17 +1239,19 @@ class EventRuntime(
                 }.map { (linked, arrival) ->
                     val context = arrival.context
                     val subject = arrival.subject
-                    val occurrence = context.get(OccurrenceId::class) ?: checkNotNull(running.get(OccurrenceId::class))
-                    val seed = context.get(ChainSeed::class) ?: running.get(ChainSeed::class) ?: ChainSeed.of(occurrence, null, subject)
+                    val seed = checkNotNull(context.get(ChainSeed::class)) { "A chain rolls from the event it began with." }
                     val repeat = repeats.getOrDefault(linked.id, 0)
                     repeats[linked.id] = repeat + 1
-                    val carried = context.forNextStep().with(occurrence).with(seed.into(linked.id, repeat))
+                    val carried = context.forNextStep().with(seed.into(linked.id, repeat))
                     Start(TriggeredEvent(linked.id, linked.entry, subject), carried, repeat)
                 }
             thoseThatRun(here.starts()).forEach { start(it.event, it.context, it.repeat, started, raised(it.event, started)) }
             elsewhere.starts().forEach { step ->
-                val arriving = Arriving(step.context, published)
-                forward(step.event, checkNotNull(step.event.identity), started, ranFor = emptySet(), raised(step.event, started), arriving)
+                val raised = raised(step.event, started)
+                chains.start(lineage.here, nameOf(step.event), step.key(started), evidence = raised) {
+                    val player = checkNotNull(step.event.identity)
+                    forward(step.event, player, started, ranFor = emptySet(), raised, Arriving(step.context, published))
+                }
             }
         }
 
@@ -1306,7 +1330,10 @@ class EventRuntime(
         val event: TriggeredEvent<*>,
         val context: Context,
         val repeat: Int,
-    )
+    ) {
+        /** What two starts for [lineage] in one tick have the same when they are one. */
+        fun key(lineage: Lineage): Any = listOf(event, context.carried, repeat, lineage.publication, lineage.claims)
+    }
 
     /** The condition at [path] of [scope], on the way to [entry] and, when it is one of a [link], of that link. */
     private class Condition(

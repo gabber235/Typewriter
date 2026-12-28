@@ -1,9 +1,10 @@
 package com.typewritermc.engine.events
 
-import com.typewritermc.engine.events.testing.Duel
+import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.StepsReached
+import com.typewritermc.engine.events.testing.TestSource
 import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
@@ -38,7 +39,7 @@ import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.Var
-import com.typewritermc.identity.Identity
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.live.liveReader
 import com.typewritermc.stored.Attempt
@@ -50,15 +51,18 @@ import com.typewritermc.stored.Local
 import com.typewritermc.stored.Refused
 import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.Write
+import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toTemplate
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CompletableDeferred
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
+import skirout.editor.v1.type_catalog.ScalarKind
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.reflect.typeOf
@@ -372,6 +376,35 @@ val TriggerableTest by testSuite {
         ) shouldContainExactlyInAnyOrder listOf("first", "optional", "filled")
     }
 
+    test("a value a link still fills in for an input its entry no longer has is passed over") {
+        chain(
+            stepEntry("first", next = listOf("renovated")).fillingIn(0, int to "1", int to "nothing"),
+            stepEntry("renovated", inputs = mapOf("amount" to int)),
+        ) shouldContainExactly listOf("first", "renovated")
+    }
+
+    test("an entry whose link fills in no protagonist runs for nobody, never for the player before it") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached { it.complete() }
+        val anyone = mapOf("protagonist" to ProtagonistDefinition.id.use().nullable())
+        EventHarness(said, Event_startHandler(), reached.handler).use { events ->
+            events.publish(
+                FormulaPublication(
+                    saidEntry("start", next = listOf("first")),
+                    stepEntry("first", next = listOf("given nobody", "asks nobody")).fillingIn(0, anyone.values.single(), "null"),
+                    stepEntry("given nobody", inputs = anyone, next = listOf("behind")),
+                    stepEntry("behind"),
+                    stepEntry("asks nobody"),
+                ).content(),
+            )
+            said.fire(Said(alex, "go"))
+            repeat(4) { events.tick() }
+        }
+
+        reached.runs shouldContainExactlyInAnyOrder
+            listOf("first" to alex, "given nobody" to null, "behind" to null, "asks nobody" to alex)
+    }
+
     test("an entry whose condition is not met does nothing, and nothing behind it runs") {
         val writes = RefusedWrites("The purse is empty")
 
@@ -455,12 +488,20 @@ val TriggerableTest by testSuite {
     }
 
     test("a chain about nobody runs its steps once, and none of the actions that need a player") {
-        val duel = plainSource(Duel::class)
+        val restock =
+            VariableEventEntry<Unit, Int>(
+                Ref(ResourceId("sequence")),
+                "empty",
+                GraphPlacement(),
+                Ref(ResourceId("stock")),
+                triggers = links(listOf("restock")),
+            )
+        val changed = TestSource(VariableChanged::class, VariableEventEntry::class)
         val greeted = CopyOnWriteArrayList<String>()
         val reached = StepsReached { it.complete() }
         EventHarness(
-            duel,
-            after(Duel::class) { _, _ -> startAt("restock", subject = null) },
+            changed,
+            VariableChangedVariableEventEntry_startHandler(),
             reached.handler,
             after(TriggeredEvent::class, Param.Triggered(StepEntry::class.ruleType()), Param.Value("chat", typeOf<HasChat>())) { event, _ ->
                 greeted += event.entry.name
@@ -468,9 +509,15 @@ val TriggerableTest by testSuite {
             LivePlayers(alex, steve),
             held = setOf(alex, steve),
         ).use { events ->
-            events.publish(FormulaPublication(stepEntry("restock", next = listOf("announce")), stepEntry("announce")).content())
+            events.publish(
+                FormulaPublication(
+                    PublishedResource("empty", VariableEventEntryDefinition.id.use(listOf(ScalarKind.UNIT.use, int)), restock),
+                    stepEntry("restock", next = listOf("announce")),
+                    stepEntry("announce"),
+                ).content(),
+            )
 
-            duel.fire(Duel(alex, steve))
+            changed.fire(VariableChanged(restock, protagonist = null))
             repeat(3) { events.tick() }
 
             reached.runs shouldContainExactly listOf("restock" to null, "announce" to null)
@@ -481,38 +528,14 @@ val TriggerableTest by testSuite {
     test("going one way three times in one call starts its entry three times") {
         val said = plainSource(Said::class)
         val reached = StepsReached()
-        EventHarness(
-            said,
-            after(Said::class) { event, _ ->
-                startAt("reward", "reward", "reward", subject = event.protagonist)
-            },
-            reached.handler,
-        ).use { events ->
-            events.publish(FormulaPublication(stepEntry("reward")).content())
+        EventHarness(said, Event_startHandler(), reached.handler).use { events ->
+            events.publish(FormulaPublication(saidEntry("start", next = List(3) { "reward" }), stepEntry("reward")).content())
 
             said.fire(Said(alex, "hello"))
             events.tick()
             events.tick()
 
             reached.names shouldContainExactly listOf("reward", "reward", "reward")
-        }
-    }
-
-    test("three equal fires in one tick still start the entry once") {
-        val said = plainSource(Said::class)
-        val reached = StepsReached()
-        EventHarness(
-            said,
-            after(Said::class) { event, _ -> startAt("reward", subject = event.protagonist) },
-            reached.handler,
-        ).use { events ->
-            events.publish(FormulaPublication(stepEntry("reward")).content())
-
-            repeat(3) { said.fire(Said(alex, "hello")) }
-            events.tick()
-            events.tick()
-
-            reached.names shouldContainExactly listOf("reward")
         }
     }
 
@@ -577,13 +600,6 @@ private object StepOutputs : DynamicProvider {
         produces(StepEntryFields.refused) { field("amount", int.nullable()) }
     }
 }
-
-/** Starts the entries [ids] for [subject] with [context], as a chain that arrives at them does. */
-internal suspend fun startAt(
-    vararg ids: String,
-    subject: Identity?,
-    context: Context = Context.EMPTY,
-) = chain().start(ids.map { EventRuntime.Arrival(ResourceIdentity(ResourceId(it)), context, subject) })
 
 /** The formula function `coins`, which gives what the purse [coins] holds when it is asked. */
 private fun purse(coins: AtomicInteger): FormulaFunction {

@@ -320,10 +320,9 @@ internal class GoingOn(
     override val context: Context = context.seeded()
 
     private fun Context.seeded(): Context {
-        val occurrence = get(OccurrenceId::class)
-        val subject = step.subject
-        if (occurrence == null || subject == null || get(ChainSeed::class) != null) return this
-        return with(ChainSeed.of(occurrence, step.resource, subject))
+        if (get(ChainSeed::class) != null) return this
+        val occurrence = checkNotNull(get(OccurrenceId::class)) { "A chain begins with something that happened." }
+        return with(ChainSeed.of(occurrence, step.resource, step.subject))
     }
 }
 

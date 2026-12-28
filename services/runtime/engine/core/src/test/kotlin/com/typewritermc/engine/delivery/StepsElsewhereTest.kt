@@ -2,7 +2,9 @@ package com.typewritermc.engine.delivery
 
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.events.Event_startHandler
+import com.typewritermc.engine.events.TickEnds
 import com.typewritermc.engine.events.complete
+import com.typewritermc.engine.events.testing.ManualTicks
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.EngineFormulas
@@ -133,6 +135,30 @@ val StepsElsewhereTest by testSuite {
         }
     }
 
+    test("equal starts of two events in one tick run once, also where another engine holds the player") {
+        Servers(testScope).use { servers ->
+            val (killer, victim) = servers.sessions.player() to servers.sessions.player()
+            val ticks = ManualTicks()
+            val here = servers.start("engine-a", killer, ticks = ticks)
+            val there = servers.start("engine-b", victim)
+            servers.publish(
+                victim.protagonist,
+                saidEntry("start", next = listOf("theirs", "own")).fillingIn(0, player, "partner()"),
+                stepEntry("theirs", inputs = mapOf("protagonist" to player)),
+                stepEntry("own"),
+            )
+
+            repeat(2) { here.engine.runtime.emit(Said(killer.protagonist, "hello")) }
+            repeat(3) {
+                ticks.end()
+                servers.sessions.store.advance(2.seconds)
+            }
+
+            here.steps.names shouldContainExactly listOf("own")
+            there.steps.names shouldContainExactly listOf("theirs")
+        }
+    }
+
     test("a slow entry on one engine of a player holds up nothing on another") {
         Servers(testScope).use { servers ->
             val (killer, victim) = servers.sessions.player() to servers.sessions.player()
@@ -174,6 +200,7 @@ private class Servers(
         id: String,
         session: Session,
         runsSteps: Boolean = true,
+        ticks: TickEnds? = null,
         onStep: suspend () -> Unit = {},
     ): Server {
         if (started.isEmpty()) sessions.createBucket()
@@ -183,7 +210,7 @@ private class Servers(
                 it.complete()
             }
         val parts = listOfNotNull(Event_startHandler(), steps.handler.takeIf { runsSteps })
-        val engine = DeliveryEngine.start(sessions, id, parts = parts)
+        val engine = DeliveryEngine.start(sessions, id, parts = parts, ticks = ticks)
         sessions.joined(engine.engine, session)
         return Server(engine, steps).also(started::add)
     }

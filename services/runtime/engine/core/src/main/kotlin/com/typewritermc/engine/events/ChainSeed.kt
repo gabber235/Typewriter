@@ -28,13 +28,16 @@ internal data class ChainSeed(
         return ChainSeed(if (repeat == 0) chain else next, next)
     }
 
+    /** The seed of the chain where it goes on for [player] instead of whom it ran for. */
+    fun about(player: Identity) = ChainSeed(stableId(chain, player.toString()), stableId(step, player.toString()))
+
     companion object {
-        /** The seed of the chain that [occurrence] starts for [subject], or for nobody, through [entry] when one started it. */
+        /** The seed of the chain that [entry] starts for [subject], or for nobody, because of [occurrence]. */
         fun of(
             occurrence: OccurrenceId,
-            entry: ResourceIdentity<*>?,
+            entry: ResourceIdentity<*>,
             subject: Identity?,
-        ) = ChainSeed(stableId(occurrence.seed, entry?.toString().orEmpty(), subject?.toString().orEmpty()))
+        ) = ChainSeed(stableId(occurrence.seed, entry.toString(), subject?.toString().orEmpty()))
     }
 }
 
