@@ -97,10 +97,8 @@ class FieldMessage extends HookWidget {
           spacing: 6,
           children: [
             Expanded(
-              child: AnimatedSize(
-                duration: still
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
+              child: ChangingSize(
+                duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.topLeft,
                 child: AnimatedSwitcher(

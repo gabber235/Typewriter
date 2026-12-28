@@ -70,11 +70,8 @@ class _CreateCard extends HookWidget {
   Widget build(BuildContext context) {
     final draft = _useDraft();
     final placing = draft.placing.value;
-    return AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      curve: Curves.easeInOutCubic,
+    return ChangingSize(
+      duration: const Duration(milliseconds: 260),
       alignment: Alignment.topCenter,
       child: placing != null
           ? _PlacePicture(

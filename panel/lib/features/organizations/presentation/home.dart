@@ -519,11 +519,8 @@ class _Invited extends StatelessWidget {
       color: context.colors.surfaceRaised.withValues(alpha: explained ? 1 : 0),
       borderRadius: BorderRadius.circular(_TiltedCard.radius),
     ),
-    child: AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      curve: Curves.easeInOutCubic,
+    child: ChangingSize(
+      duration: const Duration(milliseconds: 260),
       alignment: Alignment.bottomCenter,
       child: Column(
         mainAxisSize: MainAxisSize.min,

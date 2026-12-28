@@ -11,6 +11,7 @@ export "animated_slivers.dart";
 export "appbar_control.dart";
 export "bone.dart";
 export "button/button.dart";
+export "changing_size.dart";
 export "chosen_arrival.dart";
 export "clear_patch.dart";
 export "command_keys_display.dart";

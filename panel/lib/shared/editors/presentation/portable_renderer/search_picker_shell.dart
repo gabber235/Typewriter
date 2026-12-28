@@ -290,9 +290,8 @@ class _PickerShell extends StatelessWidget {
                 ),
                 child: Surface(
                   color: openFill,
-                  child: AnimatedSize(
-                    duration: reducedMotion ? Duration.zero : _pickerChange,
-                    curve: Curves.easeInOutCubic,
+                  child: ChangingSize(
+                    duration: _pickerChange,
                     alignment: above
                         ? AlignmentDirectional.bottomStart
                         : AlignmentDirectional.topStart,

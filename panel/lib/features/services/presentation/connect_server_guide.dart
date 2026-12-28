@@ -288,15 +288,12 @@ class _Step extends StatelessWidget {
             ),
           ),
         ),
-        if (MediaQuery.disableAnimationsOf(context))
-          told
-        else
-          AnimatedSize(
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: told,
-          ),
+        ChangingSize(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: told,
+        ),
       ],
     );
   }

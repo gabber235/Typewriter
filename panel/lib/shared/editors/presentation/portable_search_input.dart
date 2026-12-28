@@ -520,7 +520,6 @@ final class _PortableSearchSurface extends HookConsumerWidget {
       // Choices with a shape of their own lie on the field as a surface.
       popup: shape == null ? popupFill : null,
     );
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     // Results that load again hold the height of those they replace, so the
     // field does not bounce with every key.
@@ -623,9 +622,8 @@ final class _PortableSearchSurface extends HookConsumerWidget {
                 child: message,
               ),
             ),
-            child: AnimatedSize(
-              duration: reducedMotion ? Duration.zero : _pickerChange,
-              curve: Curves.easeInOutCubic,
+            child: ChangingSize(
+              duration: _pickerChange,
               alignment: Alignment.topCenter,
               child: feedback == null
                   ? const SizedBox(width: double.infinity)

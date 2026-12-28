@@ -172,10 +172,8 @@ class _PaletteDialogState<T> extends ConsumerState<_PaletteDialog<T>> {
           color: fill,
           foreground: context.colors.contentPrimary,
           secondaryForeground: context.colors.contentSecondary,
-          child: AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 280),
+          child: ChangingSize(
+            duration: const Duration(milliseconds: 280),
             curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             child: Padding(
