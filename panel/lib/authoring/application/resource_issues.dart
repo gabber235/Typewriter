@@ -123,7 +123,7 @@ abstract class ResourceIssues with _$ResourceIssues {
           if (!document.catalog.isReadyApplication(value)) {
             local(
               "unresolved_type",
-              "Resource ${id.value} uses an unavailable type.",
+              "The extension this came from is not installed, so it cannot be used.",
               skir.ValuePath(segments: const []),
             );
             break;
@@ -136,19 +136,19 @@ abstract class ResourceIssues with _$ResourceIssues {
             ),
           );
           for (final path in inspected.unfinished) {
-            local("unfinished_value", "A required value is unfinished.", path);
+            local("unfinished_value", "Fill this in before you publish.", path);
           }
           for (final problem in inspected.structuralProblems) {
             local(
               problem.code,
-              "The authored value is structurally invalid.",
+              structuralProblemWords(problem.code),
               problem.path,
             );
           }
         case null when !document.catalog.isFullyChosen(record.configuration):
           local(
             "pending_type",
-            "Resource ${id.value} has incomplete type arguments.",
+            "Choose what this works with before you publish.",
             skir.ValuePath(segments: const []),
           );
         case null:
@@ -384,3 +384,19 @@ final _publicationDiagnosticOrigin = skir.RuleOrigin(
   ),
   ordinal: 0,
 );
+
+/// What a value that does not fit its field means for a person, and what to do.
+String structuralProblemWords(String code) => switch (code) {
+  "duplicate_item_id" =>
+    "Two rows here became the same one. Remove one of them.",
+  "unavailable_type" ||
+  "unknown_type" ||
+  "unreadable_actual_type" ||
+  "unknown_representation" =>
+    "This comes from an extension that is not installed. Install it again, or "
+        "choose something else.",
+  "unknown_field" =>
+    "This was here for another version of the extension and is not used now.",
+  "value_depth_limit" => "This is nested too deep. Take a layer out.",
+  _ => "What is filled in here does not fit this field. Fill it in again.",
+};

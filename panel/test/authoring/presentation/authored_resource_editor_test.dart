@@ -1033,7 +1033,7 @@ void main() {
 
       await panel.tapOn(find.text("Daily"));
       await panel.search.result("Moonrise").tap();
-      await panel.field("at").submit("full moon");
+      await panel.field("At").submit("full moon");
 
       expect(
         field("schedule"),

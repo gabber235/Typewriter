@@ -74,12 +74,7 @@ class PortableDiagnosticFrame extends HookWidget {
           descendants: summary.descendants,
         );
         final severity = effective.highestSeverity;
-        final color = severity?.color(context);
         final labelColor = severity?.labelColor(context);
-        final colors = context.theme.colorScheme;
-        final fill = severity == skir.DiagnosticSeverity.error
-            ? colors.errorContainer
-            : color?.withValues(alpha: 0.18);
         final hasLabel =
             (label != null && label!.isNotEmpty) ||
             (description != null && description!.isNotEmpty);
@@ -138,31 +133,13 @@ class PortableDiagnosticFrame extends HookWidget {
             else
               title,
             if (hasLabel) const SizedBox(height: 6),
-            AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 120),
-              decoration: BoxDecoration(
-                color: fill ?? context.colors.surface.withValues(alpha: 0),
-                borderRadius: context.shapes.mediumBorderRadius,
-              ),
-              padding: severity == null
-                  ? EdgeInsets.zero
-                  : EdgeInsets.all(context.spacing.space2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PortableControlDiagnostics(
-                    identity: identity,
-                    invalid: severity == skir.DiagnosticSeverity.error,
-                    onValidationChanged: reportParseMessage,
-                    child: child,
-                  ),
-                  PortableDiagnosticMessages(diagnostics: direct, fill: fill),
-                ],
-              ),
+            PortableControlDiagnostics(
+              identity: identity,
+              invalid: severity == skir.DiagnosticSeverity.error,
+              onValidationChanged: reportParseMessage,
+              child: child,
             ),
+            PortableDiagnosticMessages(diagnostics: direct),
           ],
         );
       },
@@ -191,15 +168,9 @@ class PortableControlDiagnostics extends InheritedWidget {
 }
 
 class PortableDiagnosticMessages extends StatelessWidget {
-  const PortableDiagnosticMessages({
-    required this.diagnostics,
-    this.fill,
-    super.key,
-  });
+  const PortableDiagnosticMessages({required this.diagnostics, super.key});
   final List<PortablePresentationDiagnostic> diagnostics;
 
-  /// What the owner paints behind the messages, over the current surface.
-  final Color? fill;
   @override
   Widget build(BuildContext context) {
     return ElasticMessageSwitcher(
@@ -207,11 +178,7 @@ class PortableDiagnosticMessages extends StatelessWidget {
           ? const SizedBox.shrink()
           : Padding(
               key: ValueKey(PortableDiagnosticSummary(direct: diagnostics)),
-              padding: EdgeInsets.only(
-                top: context.spacing.space1,
-                left: context.spacing.space2,
-                right: context.spacing.space2,
-              ),
+              padding: EdgeInsets.only(top: context.spacing.space1),
               child: Semantics(
                 liveRegion: true,
                 label: diagnostics.map((item) => item.message).join("\n"),
@@ -221,20 +188,38 @@ class PortableDiagnosticMessages extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final diagnostic in diagnostics)
-                        Text(
-                          diagnostic.message,
-                          style: context.theme.textTheme.bodySmall?.copyWith(
-                            color: diagnostic.severity.messageColor(
-                              context,
-                              fill: fill,
-                            ),
-                          ),
-                        ),
+                        _DiagnosticLine(diagnostic: diagnostic),
                     ],
                   ),
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// One problem below the field it is about, without paint around the field, so
+/// nothing moves aside when it comes.
+class _DiagnosticLine extends StatelessWidget {
+  const _DiagnosticLine({required this.diagnostic});
+
+  final PortablePresentationDiagnostic diagnostic;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = diagnostic.severity.messageColor(context);
+    final style = context.theme.textTheme.bodySmall?.copyWith(color: color);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: context.spacing.space1,
+      children: [
+        SizedBox(
+          height: MediaQuery.textScalerOf(context)
+              .scale((style?.fontSize ?? 12) * (style?.height ?? 1.3)),
+          child: Icon(diagnostic.severity.icon, size: 14, color: color),
+        ),
+        Expanded(child: Text(diagnostic.message, style: style)),
+      ],
     );
   }
 }
@@ -245,20 +230,13 @@ class PortableDiagnosticHeaderMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = {...summary.direct, ...summary.descendants}.length;
-    final label = count == 1
-        ? "1 field diagnostic"
-        : "$count field diagnostics";
+    final label = count == 1 ? "1 problem" : "$count problems";
     return Tooltip(
       message: label,
       child: Semantics(
         label: label,
         child: Icon(
-          switch (summary.highestSeverity?.kind) {
-            skir.DiagnosticSeverity_kind.informationConst => Icons.info_outline,
-            skir.DiagnosticSeverity_kind.warningConst =>
-              Icons.warning_amber_rounded,
-            _ => Icons.error_outline,
-          },
+          (summary.highestSeverity ?? skir.DiagnosticSeverity.error).icon,
           size: 18,
           color: summary.highestSeverity?.color(context),
         ),

@@ -105,28 +105,28 @@ void main() {
       PortablePathValue(:final value) => value,
       _ => null,
     };
-    expect(find.tooltip("Use a formula for spot"), findsOneWidget);
-    expect(find.tooltip("Use a formula for speed"), findsNothing);
+    expect(find.tooltip("Use a formula for Spot"), findsOneWidget);
+    expect(find.tooltip("Use a formula for Speed"), findsNothing);
 
-    await panel.activateWithKeyboard(find.tooltip("Use a formula for yaw"));
+    await panel.activateWithKeyboard(find.tooltip("Use a formula for Yaw"));
     await panel.settle();
-    expect(panel.holdsFocus(find.tooltip("Use a value for yaw")), isTrue);
-    await panel.field("yaw formula").submit("chain * 90");
+    expect(panel.holdsFocus(find.tooltip("Use a value for Yaw")), isTrue);
+    await panel.field("Yaw formula").submit("chain * 90");
     expect(yaw(), chainFormula(_number, "chain * 90"));
 
-    await panel.tapOn(find.tooltip("Use a value for yaw"));
+    await panel.tapOn(find.tooltip("Use a value for Yaw"));
     expect(yaw(), skir.DataValue.unfilled);
-    await panel.field("yaw").submit("45");
+    await panel.field("Yaw").submit("45");
     expect(yaw(), skir.DataValue.wrapFloat(45));
   });
 
   testWidgets("a function is always edited as a formula", (tester) async {
     final panel = await tester.pumpPanel(adaServing(_teleport()));
     final workspace = await _inspect(panel);
-    expect(find.tooltip("Use a formula for condition"), findsNothing);
+    expect(find.tooltip("Use a formula for Condition"), findsNothing);
 
-    await panel.field("condition formula").submit("yaw > 90");
-    await panel.field("condition formula").submit("yaw > 180");
+    await panel.field("Condition formula").submit("yaw > 90");
+    await panel.field("Condition formula").submit("yaw > 180");
 
     expect(
       workspace.document.read(_condition),
@@ -205,11 +205,11 @@ void main() {
     expect(message, findsOneWidget);
     expect(
       tester.getTopLeft(message).dy,
-      greaterThan(panel.field("yaw formula").rect.top),
+      greaterThan(panel.field("Yaw formula").rect.top),
     );
     expect(
       tester.getTopLeft(message).dy,
-      lessThan(tester.getTopLeft(find.text("turns")).dy),
+      lessThan(tester.getTopLeft(find.text("Turns")).dy),
     );
   });
 }

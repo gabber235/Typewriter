@@ -62,14 +62,14 @@ void main() {
       final stage = CollectionEditorStage();
       final panel = await scenario.show(tester, stage: stage);
       await panel.tapOn(find.text("Arrival"));
-      await panel.field("name").type("Landing");
+      await panel.field("Name").type("Landing");
       expect(find.text("Landing"), findsNWidgets(2));
-      expect(panel.field("name").isFocused, isTrue);
+      expect(panel.field("Name").isFocused, isTrue);
       expect(visibleFieldValues(), ["Landing", "1"]);
       stage.change(() => stage.width = 320);
       await panel.settle();
-      expect(panel.field("name").isFocused, isTrue);
-      expect(panel.field("name").value, "Landing");
+      expect(panel.field("Name").isFocused, isTrue);
+      expect(panel.field("Name").value, "Landing");
       expect(tester.takeException(), isNull);
     },
   );
@@ -84,12 +84,12 @@ void main() {
     addTearDown(scenario.dispose);
     final panel = await scenario.show(tester);
     await panel.tapOn(find.text("Arrival").first);
-    await panel.field("amount").type("-");
-    expect(panel.field("amount").value, "-");
+    await panel.field("Amount").type("-");
+    expect(panel.field("Amount").value, "-");
     await panel.tapOn(find.text("Arrival").first);
     expect(visibleTextFields(), isEmpty);
     await panel.tapOn(find.text("Arrival").first);
-    expect(panel.field("amount").value, "-");
+    expect(panel.field("Amount").value, "-");
     expect(
       scenario.value.authoredItems!.first.value
           .authoredField("amount")!
@@ -122,10 +122,10 @@ void main() {
         CollectionEditorScenario.first,
       ]);
       // The moved row keeps its disclosure open and its handle keeps focus.
-      expect(panel.field("name").value, "Arrival");
+      expect(panel.field("Name").value, "Arrival");
       expect(panel.holdsFocus(find.tooltip("Reorder item 2")), isTrue);
       expect(
-        panel.field("name").rect.top,
+        panel.field("Name").rect.top,
         greaterThan(tester.getTopLeft(find.text("Item 2")).dy),
       );
       expect(tester.takeException(), isNull);
@@ -174,7 +174,7 @@ void main() {
       addTearDown(scenario.dispose);
       final panel = await scenario.show(tester);
       await panel.tapOn(find.text("Arrival").first);
-      await panel.field("amount").type("-");
+      await panel.field("Amount").type("-");
       final first = find.tooltip("Reorder item 1");
       final last = find.tooltip("Reorder item 2");
       final destination = tester.getCenter(last) + const Offset(0, 80);
@@ -190,9 +190,9 @@ void main() {
         CollectionEditorScenario.first,
       );
       // The dragged row's handle, now the last, takes focus from the draft.
-      expect(panel.field("amount").isFocused, isFalse);
+      expect(panel.field("Amount").isFocused, isFalse);
       expect(panel.holdsFocus(last), isTrue);
-      expect(panel.field("amount").value, "-");
+      expect(panel.field("Amount").value, "-");
       expect(
         scenario.value.authoredItems!.last.value
             .authoredField("amount")!
@@ -266,7 +266,7 @@ void main() {
     final panel = await scenario.show(tester, readOnly: true);
     await panel.tapOn(find.text("Arrival"));
     expect(visibleFieldValues(), ["Arrival", "1"]);
-    expect(panel.field("name").isReadOnly, isTrue);
+    expect(panel.field("Name").isReadOnly, isTrue);
     final mutations = find.tooltip(RegExp(r"^(Remove|Add) item$"));
     expect(mutations, findsWidgets);
     for (var index = 0; index < mutations.evaluate().length; index++) {
@@ -459,9 +459,9 @@ void main() {
     await panel.tapOn(find.text("Arrival"));
     await panel.activateWithKeyboard(find.tooltip("Remove item").first);
     await tester.pump();
-    await tester.tapAt(panel.field("name").rect.center);
+    await tester.tapAt(panel.field("Name").rect.center);
     await tester.pump();
-    expect(panel.field("name").isFocused, isTrue);
+    expect(panel.field("Name").isFocused, isTrue);
     gate.complete(true);
     expect(
       await host.sourceResult.future,

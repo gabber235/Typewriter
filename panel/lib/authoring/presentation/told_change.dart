@@ -4,7 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 @immutable
 final class ToldChange {
   ToldChange(this.difference, AuthoringDocument document)
-    : name = _sentence(difference.names.last),
+    : name = difference.names.last.sentenceCase(),
       before = difference.before?.describe(document),
       after = difference.after?.describe(document);
 
@@ -65,20 +65,9 @@ List<ToldPart> toldParts(
         _mostTogether,
       ))
         ToldPart(
-          name: name.isEmpty ? null : _sentence(name),
+          name: name.isEmpty ? null : name.sentenceCase(),
           texts: changes.where((it) => !it.isShort).toList(),
           values: changes.where((it) => it.isShort).toList(),
         ),
   ];
 }
-
-/// Only the first word starts with a capital, except for names in capitals.
-String _sentence(String name) => name
-    .split(" ")
-    .mapIndexed(
-      (index, word) =>
-          index == 0 || word.length > 1 && word == word.toUpperCase()
-          ? word
-          : word.toLowerCase(),
-    )
-    .join(" ");

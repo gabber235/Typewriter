@@ -234,7 +234,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             headerWidget,
-            PortableDiagnosticMessages(diagnostics: summary.direct, fill: fill),
+            PortableDiagnosticMessages(diagnostics: summary.direct),
           ],
         );
         final content = AnimatedContainer(

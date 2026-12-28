@@ -87,8 +87,8 @@ void main() {
       final name = severity == skir.DiagnosticSeverity.warning
           ? "warning"
           : "information message";
-      testWidgets("a ${isDark ? "dark" : "light"} $name reads well on the "
-          "fill it gives its field", (tester) async {
+      testWidgets("a ${isDark ? "dark" : "light"} $name reads well "
+          "below its field", (tester) async {
         final operations = PortableOperationResults();
         addTearDown(operations.dispose);
         final diagnostic = invalidValueDiagnostic([_title])
@@ -113,13 +113,10 @@ void main() {
         );
 
         final surface = Surface.colorOf(tester.element(find.text("Title")));
-        final fill = paintedBackgroundBehind(
-          tester.paragraphOf(diagnostic.message),
-        );
         expect(
           wcagContrast(
             tester.paragraphOf(diagnostic.message).text.style!.color!,
-            Color.alphaBlend(fill, surface),
+            surface,
           ),
           greaterThanOrEqualTo(4.5),
         );

@@ -7,6 +7,18 @@ extension StringX on String {
     return Casing.titleCase(this);
   }
 
+  /// The words of a name from code the way a person writes them in a sentence,
+  /// such as `spawnLocation` as "Spawn location". Names in capitals stay so.
+  String sentenceCase() => (contains(" ") ? this : titleCase())
+      .split(" ")
+      .mapIndexed(
+        (index, word) =>
+            index == 0 || word.length > 1 && word == word.toUpperCase()
+            ? word
+            : word.toLowerCase(),
+      )
+      .join(" ");
+
   String snakeCase() {
     if (isEmpty) return this;
     return Casing.snakeCase(this);

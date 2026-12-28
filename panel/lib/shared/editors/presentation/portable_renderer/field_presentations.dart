@@ -28,10 +28,12 @@ abstract class ResolvedFieldAssociation with _$ResolvedFieldAssociation {
     );
   }
 
-  ResolvedFieldAssociation withFallbackLabel(String? fallback) =>
-      label != null || fallback == null
-      ? this
-      : copyWith(label: fallback, semanticLabel: semanticLabel ?? fallback);
+  /// This one, named after its [field] when nobody gave it a label.
+  ResolvedFieldAssociation withFallbackLabel(String? field) {
+    if (label != null || field == null) return this;
+    final name = field.sentenceCase();
+    return copyWith(label: name, semanticLabel: semanticLabel ?? name);
+  }
 }
 
 /// A prefix keeps the bindings and material in which it was authored.
@@ -198,16 +200,14 @@ ResolvedFieldAssociation _resolveFieldAssociation({
   required PortablePresentationScope inheritedScope,
   required skir.BoundControl local,
   required PortablePresentationScope localScope,
-  required String fallbackLabel,
+  required String field,
 }) {
   final inheritedValues = inheritedScope.associationFor(inherited);
   final localValues = localScope.associationFor(local);
-  final label = local.label != null ? localValues.label : inheritedValues.label;
-  final semanticLabel = local.semanticLabel != null
-      ? localValues.semanticLabel
-      : inherited.semanticLabel != null
-      ? inheritedValues.semanticLabel
-      : label;
+  final label = localValues.label ?? inheritedValues.label;
+  final semanticLabel =
+      localValues.semanticLabel ??
+      (inherited.semanticLabel != null ? inheritedValues.semanticLabel : label);
   return ResolvedFieldAssociation(
     label: label,
     description: local.description != null
@@ -215,5 +215,5 @@ ResolvedFieldAssociation _resolveFieldAssociation({
         : inheritedValues.description,
     semanticLabel: semanticLabel,
     prefix: local.prefix != null ? localValues.prefix : inheritedValues.prefix,
-  ).withFallbackLabel(fallbackLabel);
+  ).withFallbackLabel(field);
 }

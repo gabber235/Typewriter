@@ -376,7 +376,7 @@ void main() {
     await panel.activateWithKeyboard(find.text("Use held item"));
     await panel.settle();
     expect(read(_itemPlace), _itemOf("Plain", "Cake"));
-    await panel.field("title").submit("Bun");
+    await panel.field("Title").submit("Bun");
     expect(read(_itemPlace), _itemOf("Plain", "Bun"));
   });
 
@@ -520,19 +520,19 @@ void main() {
     await panel.settle();
     expect(asked, [_spotPlace]);
     expect(read(_spotPlace), _at(8));
-    expect(double.parse(panel.field("x").value), 8);
+    expect(double.parse(panel.field("X").value), 8);
     expect(panel.holdsFocus(button), isTrue);
 
     await panel.undoLastFill();
     expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("x").value), 1);
+    expect(double.parse(panel.field("X").value), 1);
 
-    await panel.field("x").submit("5");
+    await panel.field("X").submit("5");
     await panel.activateWithKeyboard(button);
     await panel.settle();
     expect(asked, [_spotPlace]);
     expect(read(_spotPlace), _at(1));
-    expect(double.parse(panel.field("x").value), 5);
+    expect(double.parse(panel.field("X").value), 5);
     expect(
       inDialog(find.textContaining("This value is not the saved one")),
       findsWidgets,
@@ -591,7 +591,7 @@ void main() {
     );
 
     expect(find.text("Plain"), findsNothing);
-    await panel.field("title").submit("Cake");
+    await panel.field("Title").submit("Cake");
     expect(read(_itemPlace), _itemOf("Plain", "Cake"));
   });
 }

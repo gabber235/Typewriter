@@ -446,10 +446,10 @@ void main() {
         ),
       );
       expect(visibleFieldValues(), ["7", "8"]);
-      expect(find.text("y"), findsOneWidget);
+      expect(find.text("Y"), findsOneWidget);
       expect(find.text("code"), findsNothing);
       expect(find.text("Authored code"), findsNothing);
-      await panel.field("y").type("10");
+      await panel.field("Y").type("10");
       expect(writes, hasLength(1));
       expect(writes.single.$2, skir.DataValue.wrapInteger("10"));
       expect(

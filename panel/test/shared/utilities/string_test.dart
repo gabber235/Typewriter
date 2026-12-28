@@ -21,6 +21,24 @@ void main() {
       });
     });
 
+    group("sentenceCase", () {
+      for (final (name, said) in [
+        ("spawnLocation", "Spawn location"),
+        ("sound_id", "Sound id"),
+        ("Direct Parents", "Direct parents"),
+        ("x", "X"),
+        ("", ""),
+      ]) {
+        test("reads '$name' as '$said'", () {
+          expect(name.sentenceCase(), said);
+        });
+      }
+
+      test("keeps a name in capitals", () {
+        expect("Shown to NPC".sentenceCase(), "Shown to NPC");
+      });
+    });
+
     group("snakeCase", () {
       test("converts camelCase to snake_case", () {
         expect("helloWorld".snakeCase(), "hello_world");

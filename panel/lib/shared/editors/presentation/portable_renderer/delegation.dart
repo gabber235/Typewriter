@@ -139,7 +139,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
           break;
       }
     }
-    return selectTypeDefault(element, caller, fallbackLabel: owner?.field);
+    return selectTypeDefault(element, caller, field: owner?.field);
   }
 
   EditorSelection selectInherited(
@@ -177,7 +177,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         inheritedScope: nested,
         local: request,
         localScope: caller,
-        fallbackLabel: owner.field,
+        field: owner.field,
       ),
     );
   }
@@ -185,11 +185,11 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
   EditorSelection selectTypeDefault(
     skir.DefaultPresentationElement element,
     PortablePresentationScope caller, {
-    String? fallbackLabel,
+    String? field,
   }) {
     final association = caller
         .associationFor(element.control)
-        .withFallbackLabel(fallbackLabel);
+        .withFallbackLabel(field);
     final controlScope = caller.copyWith(
       associatedControl: element.control,
       fieldAssociation: association,
@@ -228,6 +228,28 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         }
       }
     }
+    if (_onlyField(selection, nested) case final only?) {
+      return EditorSelection.ready(
+        node: skir.PresentationNode(
+          nodeId: "${node.nodeId}.$only",
+          properties: skir.PresentationProperties.defaultInstance,
+          element: skir.PresentationElement.createDefaultPresentation(
+            control: _generatedControl(element.control.binding._field(only)),
+            presentationId: null,
+          ),
+          header: null,
+        ),
+        scope: controlScope,
+        fieldAssociation: association,
+        // What is wrong with the record still shows here.
+        guidance: ScopedEditorGuidance(
+          control: element.control,
+          scope: controlScope.copyWith(
+            fieldAssociation: const ResolvedFieldAssociation(),
+          ),
+        ),
+      );
+    }
     final generated = _defaultElement(
       controlScope.expectedType(element.control.binding) ??
           _typeUseForSelection(checked, selection),
@@ -249,6 +271,21 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       scope: controlScope,
       fieldAssociation: association,
     );
+  }
+
+  /// The field of a record that holds nothing else, which then shows as that one
+  /// thing under the name of the record. A second label would only say how the
+  /// record is made.
+  String? _onlyField(
+    skir.TypeSelection? selection,
+    PortablePresentationScope scope,
+  ) {
+    final catalog = scope.catalog;
+    if (selection == null || catalog == null) return null;
+    final value = scope.bindings[configuredValueBindingId]?.value;
+    if (value?.authoredPayload is! skir.DataValue_recordWrapper) return null;
+    final fields = catalog.fields(selection);
+    return fields.length == 1 ? fields.single.template.key : null;
   }
 
   /// The presentation of the type with kinds declared at [reference], for a
