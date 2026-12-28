@@ -65,6 +65,16 @@ abstract final class ExampleRealm {
           definition,
           effect: (edit, targets) => targets.forEach(edit.delete),
           hiddenOn: _isSection,
+        )
+      else if (definition.id.declaration ==
+          "com.typewritermc.operations.Duplicate")
+        RealmOperation.published(
+          definition,
+          effect: (edit, targets) => targets.forEach(edit.copy),
+          // Copying what a resource owns takes the planning of the Realm.
+          hiddenOn: (document, resource) =>
+              _isSection(document, resource) ||
+              document.ownedBy(resource).isNotEmpty,
         ),
   ];
 
@@ -74,4 +84,45 @@ abstract final class ExampleRealm {
     AuthoringDocument document,
     skir.ResourceId resource,
   ) => document.relations.ownerPath(resource).owners.length <= 1;
+}
+
+extension on AuthoringEdit {
+  /// Another resource with everything in [original], beside it in its owner.
+  void copy(skir.ResourceId original) {
+    final id = skir.ResourceId(value: const Uuid().v4());
+    create(id, resource(original)!);
+    final owner = toDocument().relations.ownerPath(original).owners.first;
+    final link = links.firstWhere(
+      (link) =>
+          {link.first, link.second}.containsAll([original, owner]) &&
+          link.first != link.second,
+    );
+    final relation = ExampleRealm.catalog.snapshot.relations.firstWhere(
+      (relation) => relation.id == link.contract,
+    );
+    final first = link.first == owner;
+    final among = (first ? link.firstLocation : link.secondLocation)!;
+    final place = skir.ValueLocation(
+      resource: owner,
+      path: skir.ValuePath(
+        segments: [
+          ...among.segments.take(among.segments.length - 1),
+          skir.PathSegment.createItem(
+            id: skir.ItemId(value: "item:${id.value}"),
+          ),
+        ],
+      ),
+    );
+    connect(
+      skir.LinkOccurrence(
+        id: skir.LinkOccurrenceId(
+          endpoint: first ? relation.first.id : relation.second.id,
+          location: place,
+        ),
+        source: owner,
+        target: skir.LinkTarget(resource: id, opposite: null),
+      ),
+      id,
+    );
+  }
 }

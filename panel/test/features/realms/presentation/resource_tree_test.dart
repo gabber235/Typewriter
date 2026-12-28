@@ -61,7 +61,7 @@ void main() {
     ].join("\n");
   }
 
-  test("the folders on top follow each other without a gap", () {
+  test("the folders on top follow each other and never jump", () {
     final chapters = [for (var level = 1; level <= 8; level++) "Level $level"];
     final atlas = book("Atlas");
     final document = realmDocument(
@@ -82,11 +82,26 @@ void main() {
       OutlineShape.of(document, atlas.bookId)!,
     ).lines((_) => true);
 
-    for (var top = 0.5; top < lines.length; top += 0.5) {
+    var before = <OutlineFolder, double>{};
+    // At least five lines are always in sight.
+    for (var step = 1; step <= (lines.length - 5) * 20; step++) {
+      final top = step / 20;
       final kept = keptFolders(lines, top);
       for (final (index, (:folder, at: _)) in kept.indexed.skip(1)) {
         expect(folder.parent, kept[index - 1].folder, reason: "at $top");
       }
+      // Scrolling a little moves every folder a little, also when it takes its
+      // place on top or leaves it.
+      final now = {for (final (:folder, :at) in kept) folder: at};
+      for (final folder in {...before.keys, ...now.keys}) {
+        final own = lines.indexOf(folder) - top;
+        expect(
+          now[folder] ?? (own > 0 ? own : -1),
+          closeTo(before[folder] ?? own, 0.11),
+          reason: "${folder.path} at $top",
+        );
+      }
+      before = now;
     }
   });
 
@@ -186,6 +201,50 @@ Prologue
   Cave
     Echo
 End""");
+  });
+
+  testWidgets("erasing letters of a name leaves the page alone", (
+    tester,
+  ) async {
+    final panel = await open(tester, real: true);
+    await tester.tap(line("Quay"));
+    await panel.settle();
+    await panel.press(LogicalKeyboardKey.f2);
+    await panel.press(LogicalKeyboardKey.backspace);
+    await panel.press(LogicalKeyboardKey.delete);
+    await panel.settle();
+
+    expect(tree(panel), contains("Quay"));
+    expect(panel.hasFocusOn("Name"), isTrue);
+  });
+
+  testWidgets("a copy stands beside its page and gets the keyboard", (
+    tester,
+  ) async {
+    final panel = await open(tester, real: true);
+    await tester.tap(line("Quay"));
+    await panel.settle();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await panel.press(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await panel.settle();
+    expect("Quay".allMatches(tree(panel)), hasLength(2));
+
+    // The original keeps its name when the copy gets another one.
+    final original = panel.working.resource(at("Act", "Quay").pageId);
+    await panel.press(LogicalKeyboardKey.f2);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(EditableText),
+      ),
+      "Pier",
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await panel.settle();
+    expect(tree(panel), contains("Pier"));
+    expect(panel.working.resource(at("Act", "Quay").pageId), original);
   });
 
   testWidgets("Alt and an arrow move a line among those beside it", (

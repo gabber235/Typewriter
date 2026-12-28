@@ -137,7 +137,7 @@ class ResourceSurface extends HookConsumerWidget {
         .firstOrNull;
     final shelf = ref.watch(shelfOfProvider(scope, resource));
     final firstDay = workspace
-        ? FirstDay.of(ref.watch(missingInProvider(scope, resource)))
+        ? ref.watch(firstDayOfProvider(scope, resource))
         : null;
     void open(skir.ResourceId target) =>
         ref.read(realmSurfaceNavigationProvider).open(scope, target);
@@ -153,10 +153,12 @@ class ResourceSurface extends HookConsumerWidget {
       openResource: open,
     );
     final content = Padding(
-      padding: EdgeInsets.all(context.spacing.space2),
+      // Cards go on to the edge of the page.
+      padding: EdgeInsets.all(context.spacing.space2)
+          .copyWith(bottom: shelf == null ? null : 0),
       child: ClearsSelection(
         child:
-            firstDay ??
+            (firstDay == null ? null : FirstDayView(firstDay)) ??
             (shelf != null
                 ? ResourceShelf(
                     key: ValueKey(resource),

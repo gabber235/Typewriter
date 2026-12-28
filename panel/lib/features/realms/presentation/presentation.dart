@@ -1,6 +1,7 @@
 library;
 
 export "changed_part.dart";
+export "outline_motion.dart";
 export "place_bar.dart";
 export "realm_changes.dart";
 export "realm_changes_status.dart";

@@ -64,6 +64,16 @@ void main() {
     await panel.openSurface(exampleTagsId);
     await panel.settle();
     expect(panel.shows("Tags bring together what belongs together"), isTrue);
+
+    final catalog = ExampleRealm.catalog;
+    final settings = ExampleRealm.document.entries.values.firstWhere(
+      (entry) =>
+          catalog.typeDefinitionName(entry.content.configuration.definition) ==
+          "Configurations",
+    );
+    await panel.openSurface(settings.id);
+    await panel.settle();
+    expect(panel.shows("Settle it once instead of everywhere"), isTrue);
   });
 
   testWidgets("the shelf finds by name and by tag", (tester) async {
@@ -92,9 +102,9 @@ void main() {
     final panel = await open(tester, books);
     expect(shown().first, "Zebra");
 
-    await tester.tap(find.text("As you placed them"));
+    await tester.tap(find.text("Your order"));
     await panel.settle();
-    await tester.tap(find.text("By name").last);
+    await tester.tap(find.text("Name").last);
     await panel.settle();
 
     expect(shown(), ["Atlas", "Court", "Letters", "Mill", "Salt", "Zebra"]);
