@@ -16,7 +16,7 @@ The **flexible page system** gives pages different types for different purposes.
 
 | Page type | Purpose |
 | --- | --- |
-| Sequence page | Graphs where triggers link to actions (legacy trigger and action graphs). Sequences act upon protagonists and things |
+| Sequence page | Graphs where starts link to actions (legacy trigger and action graphs). Sequences act upon protagonists and things |
 | Scene page | Scenes (formerly cinematics): timed interactions on a timeline |
 | Manifest page | Manifest entries: what a protagonist has or sees based on state |
 | Static page | Static entries: definitions others reference |
@@ -37,8 +37,8 @@ Planned future page types:
 
 | Kind | Meaning |
 | --- | --- |
-| Trigger | Starts things |
-| Action | Does things |
+| Start | Begins a chain, such as an event or a calendar moment. No link can lead to it |
+| Action | Does things. It says which inputs it needs, and every link into it fills them in. The link and the entry can each have a condition |
 | Manifest | What a protagonist has or sees based on state, like legacy audiences. A base kind; audience entries are one subtype |
 | Static | Reference based definitions. They never act on their own: any number of static entries changes nothing in the world or for a protagonist |
 | Cue, keyframe, scene entries | Timed parts of scenes |
@@ -46,14 +46,14 @@ Planned future page types:
 
 ### Context and links between entries
 
-A big change: **which kinds of context can be linked to each other** becomes explicit.
+A big change: **what an entry needs** becomes explicit. An entry has inputs, each with a name and a type, and every link into it fills them in.
 
 - Legacy triggers implicitly carried a protagonist. That is no longer assumed.
-- A trigger can be about the **world**, with no protagonist. From there, a protagonist can be obtained through a formula.
-- An entry can **convert** one context into another, for example from a world trigger into a protagonist sequence.
-- By default, linking entries with different context requires such a conversion.
+- A start can be about the **world**, with no protagonist. A link behind it can fill in a `protagonist` with a formula, or Continue For Each Member goes on once for each player in a list.
+- A link fills in each input with a value or a formula. It reads what the entry before it knows. The same name and type is filled in by itself, and this is also how the protagonist goes along.
+- An input whose type may not be empty has to be filled in on every link. A value that only some ways bring is an error, and the fix adds an input where the ways come together.
 - Link context and formula context are **the same concept** (see [formulas.md](formulas.md)). Whatever a formula can work with can also flow along links.
-- **Extensions can add their own context kinds** (for example a region or a match context for a minigame), with conversions to and from them.
+- **Extensions decide what their entries give and ask for**, with types of their own (for example a region, or a match for a minigame).
 
 ### Organizational units
 
@@ -80,7 +80,7 @@ Example: a "Bounty board" book with variable `town`, and instances for Riverside
 
 ```
 Book: Dragon quest
-  variables:  town: Town                         reward: (protagonist: Player) -> Int
+  variables:  town: Town                         reward: context(protagonist: Protagonist) () -> Int
   instances:  riverside  town = Riverside        reward = 50
               hilltop    town = Hilltop          reward = protagonist.level * 10
 ```
@@ -90,8 +90,8 @@ Book: Dragon quest
 | Source | Example |
 | --- | --- |
 | Creator by hand | The book's `instances` field: add `riverside` and `hilltop`, fill in `town` |
-| From data | The same `instances` field switched to a formula: `towns.associate { it.name to Variables(town = it) }`, evaluated at publish |
-| Using the book | Wiring the book's generated entry somewhere creates an instance for that use; it asks only for the variables without a default |
+| From data | The same `instances` field switched to a formula: `towns.associate({ it.id }, { BountyBoardVariables(town = it) })`, evaluated at publish |
+| Using the book | Placing the book in another book as an entry. The creator chooses a new instance for that use, which shows every variable, or one, several or all of the listed instances |
 
 An instance is identified by the book and its key; renaming an instance key moves its stored data along (through a migration at publication).
 
@@ -115,15 +115,15 @@ club.members.map { book.reward(it) } ok, one for each member
 - To connect books, a book declares typed **incoming edges** and **outgoing edges**. They are black boxes wired to something else:
   - An incoming edge says "I am triggered by something of this type".
   - An outgoing edge says "I trigger something of this type".
-- From the book's edges and variables, the realm derives an **entry type**, live while editing:
-  - Outgoing edges become fields on the generated entry.
+- One entry places a book inside another book. It gets its fields from the edges and variables of that book, live while editing:
+  - Outgoing edges become fields on that entry.
   - The incoming edge decides what can trigger it.
-  - With several instances, there is one such entry per instance, or one wiring to all instances.
-- A generated entry can expose undefined book variables as fields to fill in, like any entry.
+  - The entry says which instances it is for: a new one, one or more of the listed ones, or all of them.
+- The entry can expose undefined book variables as fields to fill in, like any entry.
 
-A generated entry type is usable in the books that import its book (see [formulas.md](formulas.md)).
+A book can be placed in the books that import it (see [formulas.md](formulas.md)).
 
-This makes a set of entries reusable as **one new entry type**, similar to a function, built inside Typewriter without code. Each use creates its own book instance.
+This makes a set of entries reusable as **one new entry type**, similar to a function, built inside Typewriter without code. A use can create its own book instance, or share the listed ones.
 
 ### Conditional books
 
@@ -173,9 +173,9 @@ Reuse and composition without code: books behave like functions with parameters,
 | Item | Horizon | Maturity |
 | --- | --- | --- |
 | Graph and timeline layouts; sequence, scene, manifest, static pages | closed beta | shaped |
-| Explicit context on links, world triggers, context conversion | closed beta | shaped |
+| Inputs on entries, values and conditions on links, starts without a protagonist | closed beta | settled |
 | Link context is the same concept as formula context | closed beta | shaped |
-| Context kinds from extensions | closed beta? | shaped |
+| Extensions decide what their entries give and ask for | closed beta | shaped |
 | Looping scene page | later | sketch |
 | Canvas layout and canvas pages (with resource packs) | later | sketch |
 | Manifest entries | closed beta | shaped |

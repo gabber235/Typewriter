@@ -2,13 +2,19 @@
 
 How Typewriter runs things that take time for a protagonist: interactions and their steps, the holds they place on a protagonist's view, local runtime objects, scenes, NPC scope, and preview. Product intent lives in [../vision/interactions.md](../vision/interactions.md); this file says how it works.
 
-**To be rethought (2026-12-27).** How an interaction starts, how one thing in it leads to the next, how it knows that it is over, and how a creator says all this in a simple way get a new design before node 16 is built, together with [several players in one interaction](#several-players-in-one-interaction). It should first try what now exists: links with conditions and values, variables with keys, and [configurations](configurations.md). What follows on interactions, steps, clashes and the queue is input for that design, not a plan to build.
+**Read this first (2026-12-28).** No part of this record is ready to build from.
+
+- **Interactions are designed again as a whole**, in a topic of their own, before node 16 is built: how one starts, how one thing in it leads to the next, how it knows that it is over, and how a creator says all this in a simple way. This covers [Interactions](#interactions), [Clashes](#clashes), [Leaving and rejoining](#leaving-and-rejoining), [Ways out](#ways-out), [Scenes](#scenes) and [Preview and recording](#preview-and-recording). What stands there is input for that design.
+- **Holds are being designed in another topic right now** (node 15). This covers [Holds](#holds), [Runtime objects](#runtime-objects) and [NPC scope](#npc-scope).
+- **Settled** is how an interaction behaves for several players: the table under [Several players in one interaction](#several-players-in-one-interaction). The new design may find another form for it, but not another behaviour.
+
+The new design should first try links with conditions and values, variables with keys, and [configurations](configurations.md). What of those is built is in the [build graph](build-graph.md).
 
 Related files: [overview.md](overview.md) (the primitives), [events-and-handlers.md](events-and-handlers.md) (handlers, verdicts, chains, `Triggered`), [stored-data.md](stored-data.md) (`Stored`, keys, `apply()`), [live-data.md](live-data.md) (mirrors, sessions, routing), [formula-language.md](formula-language.md) (`Var<T, C>`, scopes), [glossary.md](glossary.md).
 
 ## Holds
 
-A **Hold** is a live change to how something looks or behaves on an engine: the camera, the chat, the action bar, a title, an NPC shown to one viewer. A Hold is the result of a `@Rule`: while the derive returns a Hold, the system holds it; when it returns `null`, the system removes it. Layer 15 rough design, decided 2026-11-05. Nothing here is built yet; see [Holds: not proven](#holds-not-proven).
+A **Hold** is a live change to how something looks or behaves on an engine: the camera, the chat, the action bar, a title, an NPC shown to one viewer. A Hold is the result of a `@Rule`: while the derive returns a Hold, the system holds it; when it returns `null`, the system removes it. This is the rough design of 2026-11-05. Holds are being designed in another topic right now (node 15), so do not build from this section. Nothing here is built; see [Holds: not proven](#holds-not-proven).
 
 ### End to end
 
@@ -18,7 +24,7 @@ The creator builds an audience with a display under it:
 
 ```
 FormulaAudienceEntry "holding_spyglass"
-  criterion: protagonist.inventory.mainHand.type == minecraft.item.spyglass
+  criterion: protagonist.hands.main?.stack?.type == minecraft.item.spyglass
   child: PotionEffectEntry
            effect:   minecraft.potionEffect.night_vision
            strength: if (protagonist.vip) 2 else 1
@@ -121,7 +127,7 @@ Initial sending, and sending again after a join or a server move, are handlers o
 
 ```kotlin
 @Rule
-fun Added<CameraHold>.spectate(player: PaperPlayer) = ...
+fun Added<CameraHold>.spectate(player: PaperProtagonist) = ...
 ```
 
 ### Snapshot and restore
@@ -226,14 +232,13 @@ A display is a node in the audience tree, so it has its own `InAudience`, and a 
 
 ### Holds: not proven
 
-- **Nothing ran.** All Kotlin here is a sketch. `TrackedGraph` was built in layer 1 for realm checks (`runtime/formula`); its engine inputs and observers come with layers 6 to 8.
+- **Nothing ran.** All Kotlin here is a sketch. The graph they would run on is built, on the realm and on the engine (`TrackedGraph`, `EngineGraph`), with live values and audiences as inputs. Nothing in it knows a Hold.
 - **Slow loading.** If a formula's values take longer than the grace on rejoin, the restore fires too early and then the Hold returns. The grace may need to start once formulas settle, and a formula that never gets a value then needs a limit.
 - **Restore on another server.** A saved location may name a world that server does not have.
 - **Restore order.** Two Holds touching the same game state restore in an unknown order.
 - **The snapshot row's shape.** Its key holds the Hold's type and keys. A key that is an entry ends with the entry, which would delete the row with no restore.
 - **Cost.** Each start of a Hold with a snapshot is one realm write. A value that changes every tick reruns the derive every tick.
 - **`NpcRunning` with `Holder` as its key.** The build cannot check which holder content picks. Layer 21 confirms it.
-- **A display with no `criterion`.** `AudienceEntry.inside` must treat that as true, which is a small change to the audience design.
 - **Many small traits.** The engine object implements them all. How an extension adds its own trait for an identity is not designed.
 
 ## Runtime objects
@@ -285,8 +290,8 @@ data class StepRules(
 enum class OnClash { Drop, Queue, Replace }
 enum class OnRejoin { Drop, RestartStep, RestartInteraction }
 
-interface StepContext : MemberContext { val elapsed: Duration }
-interface QueuedContext : MemberContext { val waited: Duration }
+interface StepContext : PlayerContext { val elapsed: Duration }
+interface QueuedContext : PlayerContext { val waited: Duration }
 
 // Most creators never open this. giveUp is hidden when the entry can never queue.
 object StepRulesInspector : StepRulesPresentation {
@@ -340,9 +345,9 @@ What an extension writes for the smallest step:
 
 ```kotlin
 class SpokenDialogueEntry(
-    /* page, name, placement, triggers, refused, changes */
+    /* page, name, placement, inputs, condition, triggers, refused, changes */
     override val rules: StepRules = StepRules(),
-    val text: Var<RichText, MemberContext>,
+    val text: Var<RichText, PlayerContext>,
 ) : StepEntry
 
 @Rule fun Running<SpokenDialogueEntry>.chat(who: Protagonist) = ChatHold(who)
@@ -380,7 +385,7 @@ fun completeStep(step: Step) {
 }
 
 suspend fun Running<*>.complete(
-    links: List<ActionEntry> = listOf(entry),
+    links: List<Link> = entry.triggers,   // an option dialogue passes entry.triggers + option.triggers
     context: ChainContext = this.context,
 ) {
     when (CompleteStep(step).ensure()) {
@@ -672,7 +677,7 @@ Rules and effects for a stretch of play hang under an audience, so their lifetim
 
 ```kotlin
 data class RunningAudienceEntry(
-    override val children: List<Ref<AudienceEntry>> = emptyList(),
+    override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
     val during: Var<Set<Ref<RunningAudience.Steps, StepEntry>>, PublishScope> = Var.Value(emptySet()),
 ) : AudienceEntry
 
@@ -692,7 +697,9 @@ fun RunningAudienceEntry.inside(
 A gesture must block the raw input when leaving is not allowed, so it is a hold with a verdict handler. A way out is an audience child with links:
 
 ```kotlin
-interface WayOut : AudienceEntry, Linking, Changing   // begins a chain, so no link leads to it
+// Begins a chain, so no link leads to it. It has its own list of links, as TriggerAudienceEntry has,
+// because Linking and Changing are sequence entries and an audience entry is on a manifest page.
+interface WayOut : AudienceEntry { val onLeave: List<Link> }
 
 // Written by core at tick end, for members inside the way out's audience.
 // interactions: those of the steps that put the member in the RunningAudience above it,
@@ -710,9 +717,9 @@ The leash replaces the legacy player radius bound, including its slow down near 
 
 ```kotlin
 class LeashEntry(
-    /* page, name, placement, triggers, refused, changes */
-    override val children: List<Ref<AudienceEntry>> = emptyList(),
-    val radius: Var<Double, MemberContext> = Var.Value(4.0),
+    /* page, name, placement, inputs, condition, triggers, refused, changes */
+    override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
+    val radius: Var<Double, PlayerContext> = Var.Value(4.0),
 ) : WayOut
 
 data class Leash(@Key val who: Protagonist, val way: LeashEntry, val radius: Double) : Hold
@@ -732,7 +739,7 @@ fun PlayerMove.leash(leash: Leash, center: LeashCenter, exit: Exits): Verdict {
     val distance = to.distance(center.at) ?: Double.MAX_VALUE   // null: another world
     if (distance <= leash.radius) return pass()
     if (!exit.allowed) return deny()
-    return pass { emit(LeaveAsked(player, leash.way, exit.interactions)) }
+    return pass { emit(LeaveAsked(protagonist, leash.way, exit.interactions)) }
 }
 ```
 
@@ -759,7 +766,7 @@ fun PlayerMove.slow(leash: Leash, center: LeashCenter, attributes: HasAttributes
 fun Removed<Leash>.release(attributes: HasAttributes) = attributes.remove(MOVEMENT_SPEED, LEASH_KEY)
 ```
 
-`Attribute`, `AttributeModifier`, and `NamespacedKey` are planned Minecraft types ([minecraft-types.md](minecraft-types.md#types-still-to-design)); the planned modifier also has a `slot`, which only items use. `AddMultipliedTotal` is Paper's `MULTIPLY_SCALAR_1`, what legacy used.
+`Attribute`, `AttributeModifier`, and `NamespacedKey` are in V1 (#684), made for items. A trait that puts a modifier on a player, such as `HasAttributes`, is not ([minecraft-types.md](minecraft-types.md#types-still-to-design)). The modifier also has a `slot`, which only items use. `AddMultipliedTotal` is Paper's `MULTIPLY_SCALAR_1`, what legacy used.
 
 Two leashes under two audiences are the same hold type and keys, so the highest priority wins ([Priority](#priority)).
 
@@ -769,7 +776,7 @@ Any trigger can end an interaction through one action, so a command, an item, or
 
 ```kotlin
 class LeaveEntry(
-    /* page, name, placement, triggers, refused, changes */
+    /* page, name, placement, inputs, condition, triggers, refused, changes */
     val of: Var<Set<Ref<LeaveSteps.Leave, StepEntry>>, PublishScope> = Var.Value(emptySet()),   // empty: any
 ) : ActionEntry
 
@@ -792,7 +799,7 @@ Layer 18 adds two ways out ([scenes.md](scenes.md)). `KeyWayOutEntry` offers a k
 
 ```
 Manifest page "Smith talk"
-  RunningAudience "talking"     during = page.elements.filter { it is StepEntry }
+  RunningAudience "talking"     during = { ask_line, question }   // picked by hand; as a query: book.pages.flatMap { it.elements }.filter { it is StepEntry }
     LeashEntry  radius = 4      triggers -> shrug_line
 
 ask_line   rules.leavable = false
@@ -813,14 +820,14 @@ CommandEntry "leave" -> LeaveEntry(of = empty)    refused -> cannot_leave_line
 ### Ways out: not proven
 
 - **`of.points(entry)`**: matching a running entry against a hydrated link set (a `CompiledResourceKey`, [book-composition.md](book-composition.md#4-publish)) has no designed helper.
-- **Types of `PlayerMove.to` and `HasLocation.location`**: the docs name the fields, not the types; `Position` is assumed.
+- **The type of `HasLocation.location`**: the trait does not exist yet; `Position` is assumed, as in the built `PlayerMove`.
 - **Cost**: `InSteps` and `Exits` are rewritten at tick end for members of running steps, and `PlayerMove` runs both leash handlers on every move of a leashed player.
 - **`RunningAudienceEntry.inside`**: a derive reading a core written `Live` and a publish time link query together; both forms exist, not together.
-- **Nothing ran.** It rests on layers 8, 12, 15, and 16, none of which are built.
+- **Nothing ran.** It rests on layers 15 and 16, which are not built. Layers 8 and 12 are.
 
 ## Contexts
 
-Interaction fields read `chain`, their inputs and what came before through `InteractionContext`, and one player's `protagonist` through `MemberContext`; see [formula-language.md](formula-language.md#formula-contexts).
+Interaction fields read `chain`, their inputs and what came before through `InteractionContext`, and one player's `protagonist` through `PlayerContext`; see [formula-language.md](formula-language.md#formula-contexts).
 
 ## Several players in one interaction
 
@@ -840,7 +847,7 @@ How it should behave (decided 2026-12-27). The new design may find another form 
 | Moment | What happens | A creator can change it |
 | --- | --- | --- |
 | Who is in it | A formula, such as `club.members`, that is followed while it runs. Who joins the party halfway comes in and sees the line that is showing | Hand over a fixed list through an input instead |
-| Somebody picks an option | `protagonist` is who picked, in the changes and behind the option. When several must press, it is the last who did. In a text it is who reads it | Write another player: `club.leader.coins -= 50`, or `protagonist = club.leader` on the link |
+| Somebody picks an option | `protagonist` is who picked, in the changes and behind the option. When several must press, it is the last who did. In a text it is who reads it | Write another player: `if let leader = club.leader { leader.coins -= 50 }`, or `protagonist = club.leader` on a link with the condition `club.leader != null` |
 | Who decides that it goes on | A formula over who pressed and who is in it: anybody, everybody, the leader, most of them. By default the first press counts | The formula |
 | One player's connection is lost | The others go on, and the player comes back in at the line that is showing then | Yes: it can also pause until they are back |
 | One player is busy in another dialogue | It starts, and the player comes in when they are free | Yes: it can also wait for them |
@@ -902,20 +909,21 @@ data class PlacingCorners(@Key val session: Session, val region: RegionEntry, va
 fun PlacingCorners.tool(): CornerToolHold = CornerToolHold(session, region, first)
 
 @Rule
-fun Confirm.place(mode: PlacingCorners, player: PaperPlayer, origin: Origin) {
+suspend fun Confirm.place(mode: PlacingCorners, player: PaperProtagonist, origin: Origin) {
     val corner = player.targetBlock().fromPlatform()
     if (mode.first == null) {
         val _ = SetFirstCorner(mode.session, corner).attempt()
         return
     }
-    realm.edit(scope = AuthoringScope.resources(listOf(mode.region.target)), initiatedBy = origin.principal) {
+    val reads = realm.read(setOf(mode.region.target)).reads()
+    realm.edit(reads = reads, initiatedBy = origin.principal) {
         mode.region.draft().setShape(Cuboid(mode.first, corner))
     }
     val _ = EndPlacingCorners(mode.session).attempt()
 }
 
 @Transaction
-context(tx: Transaction)
+context(tx: WriteContext)
 fun setFirstCorner(session: Session, corner: BlockLocation) {
     placingCorners(session).first = corner
 }

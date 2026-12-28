@@ -9,7 +9,7 @@ A realm runs in one of two modes.
 | Purpose | Build and try content | Run released content for protagonists |
 | Edit entries | Yes | No; entries are not visible or editable |
 | Play content | Yes; a production realm is optional | Yes |
-| History | Look back in time through SurrealDB versioning | Numbered **revisions** |
+| History | Look back in time through the realm's history of commits | Numbered **revisions** |
 | Branches | No (too complex too quickly) | No |
 | Assets | Generated as needed | **Pre generated** per revision |
 | Data storage and engines | Handles its engines and protagonist data | Handles its engines and protagonist data |
@@ -54,7 +54,7 @@ Live servers need stable, fully compiled content and quick rollback, while devel
 | Item | Horizon | Maturity |
 | --- | --- | --- |
 | Development mode (current behaviour) | closed beta | shaped |
-| Development history through SurrealDB versioning | closed beta | shaped |
+| Development history through the realm's history of commits | closed beta | shaped |
 | No branches | closed beta | settled |
 | Production mode with revisions and rollback | closed beta (not at the start) | shaped |
 | Transfer of a content subset (books, tags) | closed beta (not at the start) | shaped |
@@ -63,4 +63,4 @@ Live servers need stable, fully compiled content and quick rollback, while devel
 
 ## Open questions
 
-- None yet.
+- When does production mode come? This page puts it after the start of the closed beta, and the same goes for the migrator and resource packs. The [build graph](../design/build-graph.md) has all three as nodes 30, 28 and 20 without a milestone.

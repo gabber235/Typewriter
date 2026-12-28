@@ -1,6 +1,6 @@
 # Live gameplay and editing
 
-**Approved for implementation, 22 December 2026.** This is the implementation plan for 8, 9a, 9b and 9p, with integration work for 15, 16, 18, 19 and 25. Start on current `features/v1`. PR #582 is closed. Keep its failure cases and GAME-D1 as requirements. Its old event runtime, session copy, generator and delivery loop stay on its branch.
+**Approved on 22 December 2026, mostly built.** This was the implementation plan for 8, 9a, 9b and 9p, and those are merged: slices A to E (#649, #654, #657, #670, #671) and the recorded evidence of slice F (#672). Not built are the tools of slice F and all of slice G. They need holds (node 15), interactions (node 16) and scenes (node 18), which are being designed again, so do not start them from this record. The [build graph](build-graph.md) has the state. PR #582 is closed. Keep its failure cases and GAME-D1 as requirements. Its old event runtime, session copy, generator and delivery loop stay on its branch.
 
 ## The experience to preserve
 
@@ -23,10 +23,10 @@ Values, events and edits are the public operations. A clock, a tool and an inspe
 
 ## Extension contract
 
-Use ordinary catalog records. The following Kotlin is the proposed call site, including generated names. Compile these examples as fixtures before committing to the spelling. Existing `@Rule`, `Values`, generated accessors, `Event`, `emit`, `EditorAction` and `PreparedEdit` retain their jobs.
+Use ordinary catalog records. In V1 are `Live` values with a generated key, `watch` with `present` and `absent`, `emit` of a generated action, `picks` and `EditorContext`. Not built are `Saved<T>` as an input of a rule (an engine follows saved content with `RealmAuthoring.follow`) and everything with a Hold, such as `HandleHold`. Existing `@Rule`, `Values`, generated accessors, `Event`, `emit`, `EditorAction` and `PreparedEdit` retain their jobs.
 
 ```kotlin
-data class Health(@Key val player: Protagonist, val value: Double) : Live
+data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 
 @Rule
 fun Tick<EveryTick>.health(player: PaperPlayerState) =
@@ -80,7 +80,7 @@ A performer raises a hand in Minecraft. A session scoped stored request names th
 
 ## X-ray
 
-The game graph answers what is true now. To explain a past decision, record evidence as the runtime makes it. Instrument source receipt, verdict merge, parameter resolution, entry applicability, parked start merging, handler start and finish, links, commit decisions, delivery and Hold clashes. Reuse the occurrence id, attach parent ids, engine activation, sequence, player, entry and publication. Preserve multiple parents on a merged start. A result can say that the runtime skipped an entry for a missing parameter. It cannot infer a reason inside an arbitrary extension function.
+The game graph answers what is true now. To explain a past decision, record evidence as the runtime makes it. Instrument source receipt, verdict merge, parameter resolution, entry applicability, merging of equal starts (only when their `Origin` says that the player caused them, such as an autoclicker; all other starts always run), handler start and finish, links, commit decisions, delivery and Hold clashes. Reuse the occurrence id, attach parent ids, engine activation, sequence, player, entry and publication. Preserve multiple parents on a merged start. A result can say that the runtime skipped an entry for a missing parameter. It cannot infer a reason inside an arbitrary extension function.
 
 Keep compact counts and last observed reasons per player, entry and outcome under a bounded budget. For authorized inspection, retain an ordered window of detailed records with per player and engine caps. Watch the newest cursor and page the detail. On eviction or restart mark the gap. A move joins segments by cause, without claiming a global clock order. A historical answer is only as precise as retained evidence. Report unknown when no occurrence was observed.
 
@@ -94,7 +94,7 @@ The sender and every recipient identify an occurrence by the service proven by t
 
 Each page names the recording engine run. Queued work names the publication at enqueue time and execution names the publication actually used. A rule records its start after resolving inputs, then its finish, failure or timeout. Denials keep their outcome and omit extension supplied codes and text, since either can contain player input. The gateway and inbox accept nonblank identifiers of at most 128 characters for delivery ids, sender runs and requested publications.
 
-A tab reads through the panel engine (`ReadEvidence`), which verifies the user and the tab. The engine that has the evidence serves only the service that owns the realm (`ReadEngineEvidence`), checks that the panel engine holds the tab and asks its own `InspectionAccess` parts on every read. Without such a part nobody may read. A pane can name an engine and lane in `WatchView` before its first read. The panel engine uses the verified tab to resolve the current grant and watches `EvidenceAdvanced` through the live graph. The pane receives only a watch id and the latest record number, or an empty answer when it has no current value. The inspection key stays inside the engines. A pane renewal keeps the view open. Only an authorized read extends the inspection. A missed update clears the pane’s cursors until a fresh view supplies them.
+A tab reads through the panel engine (`ReadEvidence`), which verifies the user and the tab. The engine that has the evidence serves only the service that owns the realm (`ReadEngineEvidence`), checks that the panel engine holds the tab and asks its own `InspectionAccess` parts on every read. Without such a part nobody may read, and none exists yet: who gets access is not decided. The panel has no X-ray window either. So the engine records and answers, and nobody can look at it yet (node 19). A pane can name an engine and lane in `WatchView` before its first read. The panel engine uses the verified tab to resolve the current grant and watches `EvidenceAdvanced` through the live graph. The pane receives only a watch id and the latest record number, or an empty answer when it has no current value. The inspection key stays inside the engines. A pane renewal keeps the view open. Only an authorized read extends the inspection. A missed update clears the pane’s cursors until a fresh view supplies them.
 
 A permitted read starts or renews an inspection for 30 seconds. The panel groups pending reads and watches under a private grant for the tab and lane. It checks access again when a page returns. A refusal retires the grant and asks each recording engine to close its inspection by id. A delayed response cannot restore that grant, even if the viewer regains access. A fresh grant gets a new inspection id so a delayed close cannot end it. If the engine is unreachable the lease expires on its own. Recording ends and the window is discarded when the last inspection closes or expires.
 
@@ -119,16 +119,10 @@ The labels below name deliverables. Keep the existing build graph node ids for d
 | C · saved editing, 9b | Current v1 | Caller attribution, scoped saved reads, engine access, commit receipts, history and guarded undo | EDIT-1 real realm, a concurrent edit wins over a delayed capture. Resend of a successful save creates one history item. |
 | D · remote observation, 8 and 9b | A, with B for occurrences | Producer discovery, shared demand, release, mirror transfer, remote source activation and publication reports | WATCH-1 two readers and no local consumer open one producer. One reader leaves, a move occurs, the other still updates. Last reader closes it. Prove a remote event separately. |
 | E · the two clients, 9a, 9b and 9p | B and D, C for capture, panel prerequisites for UI | Generated actions and watches, target picker, pane registration, guarded reverse actions, availability and results | GAME-D1 a tab runs a message on the selected player, the player sees the requested text and the tab gets its result. A game pick opens only the following pane. |
-| F · tools and inspection, 15, 16, 19 and 25 | A to E, with actual Holds for controls | Activity lifetimes, handle preview, road edit, cursor history and Cue Desk conformance example | TOOL-1 delayed release cannot end a newer tool. WHY-1 two identical starts merge and explain both causes without changing gameplay. |
+| F · tools and inspection, 15, 16, 19 and 25 | A to E, with actual Holds for controls | Activity lifetimes, handle preview, road edit, cursor history and Cue Desk conformance example | TOOL-1 delayed release cannot end a newer tool. WHY-1 two identical starts that one player causes in one tick merge and explain both causes without changing gameplay. The same two starts without such a cause both run. |
 | G · scene integration, 18 and 25 | C to F and scene tracks | Shared editing clock, roles, arming, capture, review, undo and playback isolation | TAKE-1 two creators on separate panels and players arm distinct tracks. One shared start records aligned samples. A third viewer joins. A stale seek and old stop have no effect. |
 
 A, B and C can be prototyped independently. Name one owner for shared Skir declarations, generator fixtures and the engine composition point. Land shared changes once. D and E can build against the merged seams. X-ray evidence can start alongside B. Clock based formulas integrate 7, inherited field undo integrates 12, and actual position capture uses 10A and 10C. Prove capture first with the player's name in a text field. The plan includes downstream integration without requiring the whole scene engine to start 8 or 9.
-
-### First parallel assignments
-
-Start three implementation branches from the same verified v1 revision. The A owner controls rule generation, the graph and its live inputs. The B owner controls session claims, event dispatch and route generation. The C owner controls authoring admission, history and draft projections. Have one integrator apply shared contract and composition edits, verify that each producer has a real consumer and keep dependent work in draft. A slice that touches a sibling’s boundary first supplies a failing integration test. Do not write parallel versions of the same abstraction.
-
-Check in after the first real two engine and realm proofs. Revisit the model only for a demonstrated break in semantics, an irreversible product choice or a new dependency. Start the panel integration on the real panel base. Keep the two pane test and a headless client independent of unfinished UI work. Approval starts this work. Merging remains a separate decision.
 
 ### Acceptance and handoff
 

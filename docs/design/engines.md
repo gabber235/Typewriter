@@ -4,7 +4,7 @@ How Typewriter values cross into an engine's own types and back. Engine kinds (P
 
 ## Bridges
 
-Every Typewriter value type that an engine uses natively needs a conversion in both directions: `Location` to Paper's `Location`, `MinecraftItem` to `ItemStack`, `Sound` to Adventure's `Sound`. A bridge is that conversion, declared once per Typewriter type and engine kind:
+Every Typewriter value type that an engine uses natively needs a conversion in both directions: `Location` to Paper's `Location`, `MinecraftItem` to `ItemStack`, `Sound` to Adventure's `Sound`. The general bridge below is a sketch that was not built. Node 10 (#684) converts with plain functions in the Paper engine, such as `RichText.toComponent()`, and an extension adds its own items and components with one `ItemAdapters` part. Do not plan on `Bridge`, `toPlatform` or `fromPlatform`.
 
 ```kotlin
 interface Bridge<T : Any, P : Any> {
@@ -35,13 +35,13 @@ val item: Item = stack.fromPlatform()         // specific bridges first, the fal
 ```
 
 - The full path of a value is: stored data, decoded natively into a Kotlin value (`CompiledContent`), bridged into the engine's value.
-- Reading back asks every bridge registered for that platform type whose Typewriter type fits the wanted type: specific bridges first (Nexo), then the fallback (Minecraft). So `fromPlatform<Position>()` and `fromPlatform<Location>()` read the same Paper `Location` through different bridges. This lookup is why bridges are registered objects, not plain extension functions.
+- Reading back asks every bridge registered for that platform type whose Typewriter type fits the wanted type: specific bridges first (Nexo), then the fallback (Minecraft). For items this order does not hold: copying a stack always gives a `MinecraftItem`, since only that keeps everything the stack holds. A formula that inspects a stack can read both that and the item a plugin recognises. So `fromPlatform<Position>()` and `fromPlatform<Location>()` read the same Paper `Location` through different bridges. This lookup is why bridges are registered objects, not plain extension functions.
 - KSP registers bridges per engine kind, like capabilities. A future engine supplies its own bridges for the same Typewriter types, so content never changes.
-- `toPlatform` on a value the engine cannot provide (an unknown Nexo id) is a typed failure; publication checks catch it earlier through the [domain](domains.md) check over `KnownIds`.
+- `toPlatform` on a value the engine cannot provide (an unknown Nexo id) is a typed failure; publication checks catch it earlier, since each server reports what it has ([node-10.md](node-10.md#server-knowledge)).
 
 ## Version layers
 
-Extensions and most engine code never mention a Minecraft version (decided 2026-11-05). Code is written once, compiled against the oldest supported Paper (1.21.4), and runs on every release. A newer layer holds only what really changed. Until version layers are built, the Paper engine compiles against the one Paper the game server runs (26.3, `paper` in `services/libs.versions.toml`; node 3, 2026-11-21).
+Extensions and most engine code never mention a Minecraft version (decided 2026-11-05). Code is written once. Today it is compiled against the newest Paper (26.3), and one build runs on every release from 1.21.4. `cargo xtask e2e oldest-paper` checks the oldest one. The version layers below are designed and not built. A newer layer holds only what really changed.
 
 ```kotlin
 typewriter {
@@ -93,13 +93,13 @@ The session listener is the engine's `OnlineSessions`: it keeps the online playe
 
 ## Engine communication
 
-- Engine reports are ordinary typed values keyed by the `Engine` identity ([panel-engine-communication.md](panel-engine-communication.md) question 10): what an engine knows (worlds, registries, external plugin ids) is `Stored`, so search and checks read the last known value while the engine is offline; what it is doing now (`ContentDelivery`: the applied publication or its delivery failure) is `Live`, so the publication view shows "applied on N of M engines". A published action checks the intended target’s active revision at execution. Draft edits can proceed during a publication failure.
+- Engine reports are ordinary typed values keyed by the `Engine` identity ([panel-engine-communication.md](panel-engine-communication.md) question 10): what an engine knows (worlds, registries, external plugin ids) is `Stored`, so search and checks read the last known value while the engine is offline; how far it is with the publication (`ContentReport`: idle, waiting, active or failed) stands in its producer row of the [observations bucket](live-data.md#demand-across-engines), so the publication view shows "applied on N of M engines". A published action checks the intended target’s active revision at execution. Draft edits can proceed during a publication failure.
 - Panel emits use the [gateway](live-data.md#routes). A teleport targets the chosen Minecraft session once. Continuous updates such as a timeline playhead use a watch instead of repeated action results.
 - Any engine writes authored state directly (Minecraft in game tools, recording, a future MCP server), so capture needs no round trip through an open panel and in game tools work without a panel.
-- A panel user chooses a target player (any online player), remembered in the user's settings; no account link is needed. In game tools are gated by a server permission and history records the Minecraft player as `initiated_by`. Linking Minecraft accounts to a Typewriter user is beta, for presence and per user team permissions in game.
+- A panel user chooses a target player (any online player), remembered per user in the realm (`ChosenTarget`); no account link is needed. In game tools are gated by a server permission and history records the Minecraft player as `initiated_by`. Linking Minecraft accounts to a Typewriter user is beta, for presence and per user team permissions in game.
 - One host can run the realm, the Paper engine, and the panel engine together (exists: standalone runs every role).
 - The panel engine holds the tab sessions. A user grant covers that user’s tabs. A [registered view](panel-engine-communication.md#two-way-editing) further scopes navigation and focus to the pane that is following the tool. A restart restores state by reading it again.
 - Panel sessions reuse the existing presence heartbeat (`skir-src/organization/v1/presence.skir`: `PanelPresence{session_id, sequence, location}` on `presence.organization.{organization}.user.{user}`, route `organization_presence`). The panel engine consumes it to keep its set of sessions; there is no second heartbeat. `organization_presence` gains `realm_participant` as a subscriber, which needs a subject family for events from a panel role to a service role (`subject.ts`). A panel engine's set has only tabs whose `PresenceLocation` is in its own realm, so a tab on the members page has no session. A heartbeat moves the tab's deadline to 45 seconds after it; the key is refreshed on the lease's own timer every 15 seconds with a 45 second TTL while the tab is in the set. `PresenceLeft`, leaving the realm, or a deadline that passes without a heartbeat removes the tab from the set, which leaves the key vacant with the 45 second vacancy, so a reload continues. The `Protagonist` comes from the permission bound `{user}` subject token, never from the payload.
 - A panel request is one event delivered to the engine where its subject is live (hybrid routing); this does not contradict "interactions do not span engines".
 - Same host shortcut (beta, decided 2026-11-04): engines and a realm on one host talk through the host locally instead of over NATS, for most traffic including stored data sync; engines and the realm do not notice. Contracts never assume NATS, and the host binds caller identity the way caller bound subjects do.
-- Registry search and existence checks (materials, particles, worlds, a Nexo id) read `KnownIds`, the stored [domain](domains.md) values, so they work while engines are offline. Actions (capture, teleport) are events to the engine where the subject is live, not a channel through the realm.
+- Registry search and existence checks (materials, particles, worlds, a Nexo id) read the stored report of each server (`ServerReport`, such as `RegistryReport` and `WorldReport`), so they work while engines are offline. Actions (capture, teleport) are events to the engine where the subject is live, not a channel through the realm.

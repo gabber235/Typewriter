@@ -12,7 +12,7 @@ Scenario: nothing interrupts a dialogue's action bar. Legacy `ActionBarBlocker.k
 
 ```kotlin
 @TypewriterType(id = "...")
-data class ActionBarSent(val player: Protagonist, val message: RichText) : Event
+data class ActionBarSent(val protagonist: Protagonist, val message: RichText) : Event
 ```
 
 ### 2. A source, the same shape as a Paper event source

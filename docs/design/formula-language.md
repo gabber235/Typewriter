@@ -24,9 +24,9 @@ Formulas are side effect free. Conditions, text, verdicts and derives are pure. 
 
 ## The Formula primitive in Kotlin
 
-Kotlin formulas are provider functions ([Standard library](#standard-library)); there is no separate derived value concept. A handler or derive reads a `Var` field of its receiver's entry as a plain parameter with the field's name and value type: it receives the field's current value, with the formula context filled from the handler's subject and parameters, and reruns when its `Watched<T>` mirror changes. The receiver's entry is the receiver itself, the `E` of `Triggered<E>`, or the receiver's only entry field, as in `Running<E>`. KSP rejects such a parameter when no field matches its name and type, so a rename is a build error.
+Kotlin formulas are provider functions ([Standard library](#standard-library)); there is no separate derived value concept. A handler reads a `Var` field of its entry in the body, through the generated accessor: `message()` on `Triggered<E>`, `entry.condition()` on a `Candidate<E>`. The context is filled from the scope. An entry value is never a parameter, and a parameter named like a field is a build error that names the accessor ([events-and-handlers.md](events-and-handlers.md#reading-entry-values)).
 
-This is the normal form. A nested value has no parameter, so a derive reads it in the body: `spoken.minLines(context)`. That read is tracked too. When it finds no value, the derive gives nothing this run and reruns when the value arrives, as a [watched formula](live-data.md#formula-changes) does. The same call in a chain handler is one inline read and is not tracked ([live-data.md](live-data.md#formula-changes)).
+A derive reads a field in its body in the same way: `spoken.minLines()`. That read is tracked too. When it finds no value, the derive gives nothing this run and reruns when the value arrives, as a [watched formula](live-data.md#formula-changes) does. The same call in a chain handler is one inline read and is not tracked ([live-data.md](live-data.md#formula-changes)).
 
 ```kotlin
 @Rule
@@ -46,8 +46,17 @@ Every formula field on an entry or resource is `Var<T, C>`. `T` is the value typ
 ```kotlin
 @TypewriterType(...)
 data class GiveCoinsActionEntry(
-    val amount: Var<Int, MemberContext>,
-    val message: Var<RichText, MemberContext>,
+    /* page, name, placement */
+    override val inputs: List<EntryInput> = emptyList(),
+    override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
+    val amount: Var<Int, PlayerContext>,
+    val message: Var<RichText, PlayerContext>,
+    override val triggers: List<Link> = emptyList(),
+    override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
+    override val refused: List<Link> = emptyList(),
+) : ActionEntry
+    val amount: Var<Int, PlayerContext>,
+    val message: Var<RichText, PlayerContext>,
     override val triggers: List<Link>,
     override val changes: Var<Changes, InteractionContext>,
 ) : ActionEntry
@@ -66,7 +75,7 @@ Each field has a plain mode (the normal editor for `T`) and a formula mode (text
 
 ### Stored form
 
-A formula is a function value: a formula for `Var<Int, MemberContext>` has type `context(chain: Chain, engine: Engine, protagonist: Protagonist) () -> Int`. A formula context `C` is the context parameters of that function type. `Var`, `Formula`, `FormulaReference` and `TextSpan` are ordinary declared types in `typewriter-api` (`formula/FormulaModel.kt`):
+A formula is a function value: a formula for `Var<Int, PlayerContext>` has type `context(engine: Engine, protagonist: Protagonist) () -> Int`. A formula context `C` is the context parameters of that function type. `Var`, `Formula`, `FormulaReference` and `TextSpan` are ordinary declared types in `typewriter-api` (`formula/FormulaModel.kt`):
 
 ```kotlin
 @TypewriterType(id = FORMULA_TYPE_ID)
@@ -77,6 +86,11 @@ data class Formula(
 
 @TypewriterType(id = FORMULA_REFERENCE_TYPE_ID)
 data class FormulaReference(
+    val at: TextSpan,                                  // UTF-16 units, end exclusive
+    val target: Ref<ContentReferences.Source, Resource>,
+    val output: String? = null,                        // the name means what the target entry gives under this name
+    val key: String? = null,                           // built, not merged: the variable named here takes this key from that output
+)
     val at: TextSpan,                                  // UTF-16 units, end exclusive
     val target: Ref<ContentReferences.Source, Resource>,
 )
@@ -90,7 +104,7 @@ sealed interface Var<T, C> {
 
 - Every function type is stored as a `Formula` record: the checked catalog resolves `TypeUse.function` to `Formula`'s schema, while the function type stays the type used for checking. Names in `source` resolve against where the value sits, so no captured values are stored.
 - `Var<T, C>` is a closed record with the cases `Value` and `Computed` (`member` ids under `Var`), so the plain and formula toggle is picking a case (`concreteForms`), the stored form is `NamedValue.actual_type`, and Kotlin decodes it like any sealed type. A plain value nests one level: `Var.Value { value: 50 }`. `C` is only a marker in Kotlin: an interface whose properties are what the formula may read.
-- KSP lowers the Kotlin context slot: `Var<Int, MemberContext>` becomes `Var<Int, context(chain: Chain, engine: Engine, protagonist: Protagonist) () -> Int>`, and `Var<Int>` becomes `Var<Int, () -> Int>`. This is one converter rule, next to the one for `Ref`.
+- KSP lowers the Kotlin context slot: `Var<Int, PlayerContext>` becomes `Var<Int, context(engine: Engine, protagonist: Protagonist) () -> Int>`, and `Var<Int>` becomes `Var<Int, () -> Int>`. This is one converter rule, next to the one for `Ref`.
 - Pure only contexts (`PublishScope`, `TypeScope`) provide no context parameters and lower to `() -> T`. Only context parameters reach stored or live data, so a function type without context is pure by construction (see [Where formulas run](#where-formulas-run)).
 - A function typed `T` needs no special case in storage: `Var.Value.value` is already a `Formula`, so its editor is the body editor with no formula switch. A `Var.Computed` at such a field is one finding (`formula_computed_function`) and is not evaluated, because its text would see no parameters.
 - A formula reads a `Var` as its value wherever it sits: a field, a list item, a map value or a nested record, worked out when read. `List<Var<Int>>` reads as `List<Int>`.
@@ -133,13 +147,13 @@ struct FunctionTypeTemplate {
 // TypeTemplate.function = 5; TypeUse.function = 4 holds the same shape over TypeUse
 ```
 
-- **Context** parameters fill from scope by name and type, innermost scope level first (decided 2026-12-27), for variables, Definitions and functions of an extension alike. With only a `victim` in scope, `is_veteran` and `coins` are both an error, and `victim.is_veteran` works. Built today: functions fill by type alone, and only the keys of a variable go by name as well. They can also be passed by name. A dot call fills the first one: `player.health` is `health(player)`.
+- **Context** parameters fill from scope by name and type, innermost scope level first (decided 2026-12-27), for variables, Definitions and functions of an extension alike. With only a `victim` in scope, `is_veteran` and `coins` are both an error, and `victim.is_veteran` works. The same rule holds for live values, such as `health`. In V1 functions still fill by type alone. Filling by name and type is built and not merged, see [the build graph](build-graph.md). They can also be passed by name. A dot call fills the first one: `player.health` is `health(player)`.
 - **Normal** parameters are passed explicitly, by position or name, so `bonus` with `level: Int` never picks up an unrelated `Int` from scope.
-- Both are in scope in the body by name. A body has no member scope: it writes `protagonist.quests_done`, not `quests_done`.
+- Both are in scope in the body by name. A body has no member scope, so a field needs its dot: `club.bank`, not `bank`. A variable fills its keys as everywhere, so with a `protagonist` in the context `quests_done` is short for `protagonist.quests_done`.
 - Function types carry no default arguments; defaults stay on declared functions.
 - Written as `context(protagonist: Protagonist) (level: Int) -> Int`; without context it is `(level: Int) -> Int`.
 
-Kotlin maps onto this: an extension receiver is the first context parameter (KSP names it from its type, like `@Key` fields), `context(...)` parameters follow, and normal parameters stay normal. Generated Kotlin goes the other way: the first context parameter becomes the receiver. Handler parameters and stored reader keys are context parameters. KSP2 does not yet return a declaration's `contextParameters`, so layer 1 providers take a receiver and parameters only, and the `context` slot holds the receiver; reading Kotlin context parameters is added when KSP ships it, before layer 4 needs it.
+Kotlin maps onto this: an extension receiver is the first context parameter, and normal parameters stay normal. A receiver that is an identity is called after its type, so `fun Protagonist.initials()` has the context parameter `protagonist`; any other receiver is called `this`, and only a dot or an argument fills it. The key of a mirror without a name of its own is called after its type too. This naming is built and not merged; in V1 every receiver is called `this`. Generated Kotlin goes the other way: the first context parameter becomes the receiver. Handler parameters and stored reader keys are context parameters. A provider function can take only `FormulaCall` in `context(...)` today, so `context(engine: Engine) fun papi(name: String)` is refused until that is extended.
 
 A book variable of function type lets each instance supply a constant or a formula:
 
@@ -164,9 +178,9 @@ drop(club)               club.drop()
 
 - The keys of a variable are context parameters, in their order. One that is left out is filled from scope by name and type, as for every function: `guild.rank` uses `protagonist`. Without one in scope it is an error.
 - A call that [makes a new thing](stored-data.md#making-one) never fills a key from scope.
-- A field of a thing always needs its dot: `club.bank`, never only `bank`.
+- A field of a thing always needs its dot: `club.bank`, never only `bank`. When a name after a dot could be several things, a field, what an entry gives and what an engine value offers win over a variable. A function that already takes such a value keeps its meaning in an existing formula, and the variable takes the name once a creator edits that formula. When a value fits two keys of a variable, as in `alice.friendship` with the keys `from` and `to`, the dot does not say which one, so it is an error. Then write both keys in a call.
 
-Built today for context parameters. Variables, Definitions and a first ordinary parameter after a dot are not built.
+In V1 the dot works for context parameters. Built and not merged: a variable after a dot, to read and to write, such as `victim.coins += 5`. Designed, not built: a variable called with its keys, such as `coins(alice)`, and a dot that fills the first ordinary parameter. See [the build graph](build-graph.md).
 
 ### Type fields
 
@@ -227,7 +241,7 @@ let crew = club.members
 club.drop()
 ```
 
-The links then know `title` and `crew`, and no longer `club` ([stored-data.md](stored-data.md#what-is-dropped-leaves-the-chain)). When a link uses a value that only the realm can decide, the chain waits for the realm first. Today a `let` stays inside the change.
+The links then know `title` and `crew`, and no longer `club` ([stored-data.md](stored-data.md#what-is-dropped-leaves-the-chain)). When a link uses a value that only the realm can decide, the chain waits for the realm first. Designed, not built: in V1 and in the chain pull requests a `let` stays inside the change, and nothing leaves the chain.
 
 `Settable` members come from `stored()` declarations and their keys fill from scope. Change operators are plain stdlib provider functions; the operations they produce are in [stored-data.md](stored-data.md#change-operations).
 
@@ -249,19 +263,19 @@ book.pages.flatMap { it.elements }.filter { it is DialogueEntry && it.name.start
 
 - `book` has the book's own members, such as `pages`, next to its variables. `page` is the element's own page, with the fields of `Page` (`LibraryModel.kt`): `name`, `chapter`, `elements`.
 - The result type is checked, so a query that can return something other than the field's target type is a type error; `is` narrows it.
-- Only values fixed at publish can be filtered. A `Var<RichText, MemberContext>` speaker differs per player, so "speaker is the smith" works only on a plain value or a link.
+- Only values fixed at publish can be filtered. A `Var<RichText, PlayerContext>` speaker differs per player, so "speaker is the smith" works only on a plain value or a link.
 
 ## Formula contexts
 
-A context is a plain Kotlin interface whose properties are the scope values a field gets. KSP turns `C` into the field's `scope` call. The code that evaluates the field (the entry's handler) passes an instance, with core helpers for core contexts:
+A context is a plain Kotlin interface whose properties are the scope values a field gets. KSP turns `C` into the field's `scope` call. The generated accessor fills the context from the scope it is read on:
 
 ```kotlin
-interface InteractionContext { val chain: Chain } // what else is in scope comes from the inputs and the entries before
-interface MemberContext : InteractionContext { val protagonist: Protagonist }
+interface InteractionContext { val engine: Engine } // what else is in scope comes from the inputs and the entries before
+interface PlayerContext : InteractionContext { val protagonist: Protagonist }
 
-interface ShopItemContext : MemberContext { val item: ShopItem }
+interface ShopItemContext : PlayerContext { val item: ShopItem }
 
-val text = entry.text(memberContext(member))
+val text = text()   // on Triggered<E>, which knows the chain and its protagonist
 ```
 
 Inheritance lets a formula written for a wider context fit a narrower one. `Var<T>` without a context gets only the surrounding scope.
@@ -270,26 +284,28 @@ Core defines every context. Capability modules define none: engine values are ge
 
 | Context | Used by | Provides |
 | --- | --- | --- |
-| `InteractionContext` | Fields of an entry in a chain | `chain`, `engine`, the entry's inputs, and what the entries before it gave. It promises no `protagonist` |
-| `MemberContext` | Fields read for one player | `InteractionContext` plus that `protagonist` |
+| `InteractionContext` | Fields of an entry in a chain | `engine`, the entry's inputs, and what the entries before it gave. It promises no `protagonist` |
+| `PlayerContext` | Fields read for one player | `InteractionContext` plus that `protagonist` |
 | `PublishScope` | Fields evaluated by the realm at publish (book instances) | Pure values only |
 | `TypeScope` | `Var<Type, TypeScope>` type fields | Pure values only; types in scope |
 | `DefinitionScope` | A `Definition`'s value | The definition's surroundings |
 | `BookContext` | A book's `condition` ([book-composition.md](book-composition.md#6-conditions)) | `protagonist`, `engine`; book variables through scope |
 | `MigrationScope` | Migration inputs ([migrations.md](migrations.md)) | `old` |
-| `CaptureContext` | A formula run on a player by [`Capture`](capture.md) | `protagonist`, `engine` |
-| `EventContext<E>` | The condition and cancel of an [event entry](events-and-handlers.md#event-entries) | `InteractionContext` plus `event: E` |
+| `AudienceContext` | The criterion of an [audience](live-data.md#audiences) | `protagonist`, `engine`, and `considered`, who can take a place |
+| `EventContext<E>` | The condition and cancel of an [event entry](events-and-handlers.md#event-entries) | `InteractionContext` plus `event: E`, whose fields can also be read by their own name, such as `location` for `event.location` |
 | `VariableContext<T>` | The condition and changes of a [variable event](stored-data.md#reacting-to-a-variable) | `value`, `previous`, and the variable's keys by their names |
 | `RequirementScope<T>` | A [requirement](stored-data.md#requirements) | `value`, `previous`, the variable's keys by their names, and other stored variables |
 | `DeadlineScope<T>` | The deadline of a [deadline event](stored-data.md#waiting-for-a-moment-in-a-variable) | `value` alone |
 | `DeadlineContext<T>` | The changes of a deadline event | `value`, and the variable's keys by their names |
 | `CalendarContext` | The changes of a [calendar event](stored-data.md#running-on-a-schedule) | `scheduled` alone |
 
-Not built: `MemberContext`, and the keys of a variable by name. `InteractionContext` still promises a `protagonist` today, and variable and deadline events get theirs from it.
+In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one, so they work for a variable of a player or of everyone. Designed, not built: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
+
+`chain` in the context of a function, as [book-composition.md](book-composition.md) uses it to say that a value is worked out for each run, is designed and not built.
 
 In formulas the protagonist is named `protagonist`, matching the engine neutral identity.
 
-`protagonist` is an ordinary value of a chain ([events-and-handlers.md](events-and-handlers.md#protagonist-is-an-ordinary-value)). An entry whose handler needs a player has it as an input, so the fields of such an entry can be `MemberContext`. `coins` in a chain without one is an error, and `victim.coins` is the explicit form.
+`protagonist` is an ordinary value of a chain ([events-and-handlers.md](events-and-handlers.md#protagonist-is-an-ordinary-value)). An entry whose handler needs a player has it as an input, so the fields of such an entry can be `PlayerContext`. `coins` in a chain without one is an error, and `victim.coins` is the explicit form. A variable, live value or function named alone takes each key from what has the name of that key: first from the place of the formula, then from what the formula remembered, then from a field of its own event, then from the chain. The formula remembers which entry of the chain gave the key, so an entry or input added later never changes whose coins it reads. Built and not merged.
 
 There is no context for a group. A party is a value like any other, and a field reads it by name: `club.members.sumOf { it.coins }`.
 
@@ -300,10 +316,13 @@ Each resource and entry type has a `dynamic()` hook. It says what its content me
 | Builder | Says |
 | --- | --- |
 | `bind(XBind.T) { draft -> }` | Derive a type parameter from content |
-| `scope(target) { value(name, type) }` | What one own field's formulas (or my contents) can see |
-| `exports { }` | What others get when they name me |
-| `produces { field(...) }` | What an entry gives the entries behind it. Beside it an entry says what it takes away |
-| `stored(name, keys, value, default)` | Stored data shapes, visible without an engine |
+| `scope(field) { resource(name, id) }`, `scopeContents { }` | What one own field's formulas, or my contents, can see |
+| `exports { value(field) }` | What others get when they name me |
+| `produces(links) { field(name, type) }` | What an entry gives the entries behind it, for each field with links |
+| `takes(inputs)` | The inputs that every link into the entry fills in (built, not merged) |
+| `stored(default, requirements)` | Stored data shapes, visible without an engine. The key comes from the type of the resource |
+
+An entry will also say what it takes away. That is designed, not built.
 
 `dynamic()` does not declare which sources must run, derived relations, capability needs, or cross resource diagnostics.
 
@@ -311,7 +330,7 @@ Each resource and entry type has a `dynamic()` hook. It says what its content me
 
 Static Kotlin declarations compile through KSP to the same builder calls as generated defaults, so the realm sees one form:
 
-- An entry's produced context becomes a default `produces { use(T) }`.
+- What an entry declares with `@Produces` on a field with links becomes a default `produces(links) { field(name, type) }`.
 - A Kotlin `Stored` value with `@Key` fields becomes a generated `stored(...)` call. Creator blueprints (`Variable`) use the same builder.
 - `Settable` members and readers such as `quest.stage(protagonist)` are generated from `stored()`.
 - A Kotlin `Live` value becomes a generated `live(...)` call, which generates a read only reader by the same rule ([live-data.md](live-data.md#reading-a-mirror-in-a-formula)).
@@ -390,7 +409,7 @@ Names resolve innermost first:
 
 The page level holds that page's elements and the book level includes every page, so it holds all of them, and the same page wins. A level's own names and the names of every level it includes are one level: two entries for one name there are an ambiguity error at the use site with a quick fix that qualifies by page (`village.spawn`), whichever level each came from. Element names need no uniqueness check.
 
-Chain records are functions on their producing entry: `produces { field("chosen", Chosen) }` on `smith_question` generates `chosen: context(entry: SmithQuestionEntry, chain: Chain) () -> Chosen`, so `smith_question.chosen.index` fills `entry` by the dot and `chain` from `C`. The short form `chosen.index` (decided 2026-11-04) walks the links backwards from the entry holding the formula. The entry's own inputs come first. Otherwise one producer fills `entry`; no producer falls through to normal lookup. Two producers, or a producer and a container element with the same name, are an ambiguity error at the use site with a quick fix that qualifies. A saved formula remembers its producer, so adding a link or an element never changes what it means. Reading a producer that only some ways pass is an error, and the fix adds an [input](events-and-handlers.md#inputs-and-values) where the ways come together. Inputs and that error are not built; today such a value reads as nullable.
+Chain records are functions on their producing entry: `produces { field("chosen", Chosen) }` on `smith_question` generates `chosen: context(entry: SmithQuestionEntry, chain: Chain) () -> Chosen`, so `smith_question.chosen.index` fills `entry` by the dot and `chain` from `C`. The short form `chosen.index` (decided 2026-11-04) walks the links backwards from the entry holding the formula. The entry's own inputs come first. Otherwise one producer fills `entry`; no producer falls through to normal lookup. Two producers, or a producer and a container element with the same name, are an ambiguity error at the use site with a quick fix that qualifies. A saved formula remembers its producer, so adding a link or an element never changes what it means. Reading a producer that only some ways pass is an error, and the fix adds an [input](events-and-handlers.md#inputs-and-values) where the ways come together. Inputs, that error and its fix are built and not merged. In V1 such a value reads as nullable.
 
 ### Names
 
@@ -405,7 +424,7 @@ Any name is allowed, Kotlin style. Identifier like names (Unicode letters, digit
 - **Rename** writes nothing. `DisplayFormula` returns the text with each reference shown under its target’s current name, plus the old and displayed ranges. The editor tracks those ranges as the creator types. For example, if two ferry stops swap names, changing a fare in the same formula keeps both stops bound to their original resources.
 - **Delete** follows the `ContentReferences` `clear` policy, as for a content `Ref` field: the reference's target empties, the formula is sealed to the text the creator last saw, and the name counts as unbound with an error finding (`formula_deleted_reference`, "`bonus` was deleted") that blocks publish.
 - **Usages** and reruns come from the existing `Incoming` input and the query graph, with no separate index.
-- **Binding** uses resource IDs and, for sequence outputs, the producing entry and output name. The editor states which references survived the edit and where they now appear. The realm verifies them against the saved formula and binds new names in the working state. `ExplainFormula` returns diagnostics and typed ranges for hover, including the producer when known. All ranges count UTF-16 code units. A name that resolves to nothing gets no reference and shows the usual unknown name error; two matches stay an ambiguity error with no reference. The commit that later makes such a name resolve saves its reference in the broken formula, under the commit lock and against the proposed state; formulas still being edited are never written, and checks never look a name up by text.
+- **Binding** uses resource IDs and, for sequence outputs, the producing entry and output name. The editor states which references survived the edit and where they now appear. The realm verifies them against the saved formula and binds new names in the working state. `ExplainFormula` returns diagnostics and typed ranges for hover, including the producer when known. Fill down in the table of incoming links copies a formula only to links that are still open, and the names in the copy bind anew on each link (built and not merged). All ranges count UTF-16 code units. A name that resolves to nothing gets no reference and shows the usual unknown name error; two matches stay an ambiguity error with no reference. The commit that later makes such a name resolve saves its reference in the broken formula, under the commit lock and against the proposed state; formulas still being edited are never written, and checks never look a name up by text.
 
 Only names that resolve to content resources become references. Local names, provider functions and catalog types stay text: they are code, and renaming them is a code migration. Precedent: Airtable stores field ids in formulas and shows field names.
 
@@ -449,7 +468,7 @@ Units and formatting are ordinary providers through existing sugar (`5.seconds` 
 
 ## Book
 
-A `Book` is a `Resource` (v1 `LibraryModel.kt`), not an entry. It carries the variables, the instances and the imports. Decided 2026-11-05 in the layer 13 rough design.
+A `Book` is a `Resource` (v1 `LibraryModel.kt`), not an entry. It carries the variables, the instances and the imports. Only `condition` is in V1. Variables, instances, imports and copies are node 13 and not built. Decided 2026-11-05 in the layer 13 rough design.
 
 ```kotlin
 data class Book<V : Record>(
@@ -465,7 +484,7 @@ data class BookVariable(val type: Var<Type, TypeScope>, val default: Var<*, Publ
 
 ### Variables
 
-Each variable is a type with an optional default, with key rules from the existing configuration system (`BookConfiguration`). Book variables hold per instance values and per instance functions. Entries read them through `scope(contents) { value("book", V) }`; `book` also has the book's own members, such as `pages` ([Link fields as queries](#link-fields-as-queries)):
+Each variable is a type with an optional default, with its key rules among the field rules of a book (`BookDefinition.rules` in `BookSdkProvider.kt`). Book variables hold per instance values and per instance functions. Entries read them through `scope(contents) { value("book", V) }`; `book` also has the book's own members, such as `pages` ([Link fields as queries](#link-fields-as-queries)):
 
 ```
 text = "The ${book.town.name} board has work for you."
@@ -484,8 +503,10 @@ val instances: Var<Map<String, V>, PublishScope>
 Plain mode is the normal map editor whose values are real records (one field per variable, the right editor, checked by `FitOf`). Formula mode generates the instances, so there is no separate formula field:
 
 ```
-towns.associate { it.id to BountyBoardVariables(town = it) }
+towns.associate({ it.id }, { BountyBoardVariables(town = it) })
 ```
+
+`associate` is not in the standard library yet.
 
 A book's instances are its listed instances plus every `New` embed of it ([book-composition.md](book-composition.md#3-the-embed)). A book with none of either has one root copy with an empty path. A variable without a default must be filled by every instance, or publishing is blocked. A failing instances formula also blocks publishing.
 
@@ -552,7 +573,7 @@ data class Definition<T>(
 ) : StaticEntry
 ```
 
-`T` is the resource's own type argument in its configuration, chosen with the existing type argument editor; there is no `type` field and no `bind`, since a creator chooses `T`. Changing the type uses the existing `PreviewTypeArgumentChange` and `PrepareTypeArgumentChange` repair preview, which shows what happens to the current value before the change is confirmed. A configuration argument stays a `TypeUse` (`ChosenArgument.type`), so it can be a function type or name a declaration on the resource's own `types` list, like any type value. Typing a type as text (`record { gold: Int }`) is another input of the type picker that parses into a `TypeUse` and its declarations; no formula is stored. Its `dynamic()` does `exports { use(T) }`, so it is visible by name through the book's contents scope and to other books through imports.
+`T` is the resource's own type argument in its configuration, chosen with the existing type argument editor; there is no `type` field and no `bind`, since a creator chooses `T`. Changing the type uses the existing `PreviewTypeArgumentChange` and `PrepareTypeArgumentChange` repair preview, which shows what happens to the current value before the change is confirmed. A configuration argument stays a `TypeUse` (`ChosenArgument.type`), so it can be a function type or name a declaration on the resource's own `types` list, like any type value. Typing a type as text (`record { gold: Int }`) is another input of the type picker that parses into a `TypeUse` and its declarations; no formula is stored. Its `dynamic()` does `exports { value(DefinitionFields.value) }`. so it is visible by name through the book's contents scope and to other books through imports.
 
 - **Functions**: a definition whose type is a function type. The text is the body with the parameters in scope. There is no separate function entry type.
 
@@ -561,7 +582,7 @@ data class Definition<T>(
   value: protagonist.quests_done >= 10
   ```
 
-- **Functions about a party** are the same. `members`, with `club: Party`, is read as `club.members`.
+- **Functions about a party** are the same. `members`, with `club: Party`, is read as `club.members`. Designed, not built: it needs a [variable as a type](stored-data.md#one-value-or-the-thing), `.all` on a variable, and [one way to call](#one-way-to-call).
 
   ```
   Definition "members" type: (club: Party) -> List<Protagonist>
@@ -609,7 +630,7 @@ when (npc.location) {
 - Type text uses one keyword form per declaration: `record { gold: Int, xp: Int }`, `union { Spawned(position: Position), NotSpawned }` (an enum is `union { Open, Closed }`), `Ref<Npc>`. Bindings use `let` everywhere: `if let quest = ... { }`, `when (let loc = ...) { }`.
 - Unrelated types are wrapped; there is no ad hoc `A | B`.
 - An unhandled union is a panel type error with quick fixes. `when` over a closed union is exhaustive against its case list, and live checks flag it when a case is added; an open type needs `else`.
-- `T?` stays the catalog nullable; `?.` and `?:` work on null.
+- `T?` stays the catalog nullable; `?.`, `?:` and `if let` work on null. A condition narrows only a name tested with `is`, inside that `if` or `when`. `killer != null` does not narrow yet. That a condition on a link narrows the values of that link is accepted and not built.
 - Several return values are named results, an inline record type declared in a type position: `record { gold: Int, xp: Int }`, read with `let (gold, xp) = ...`.
 
 ### Exceptions
@@ -628,7 +649,14 @@ sealed interface FormulaFailure {
     data object DivisionByZero : FormulaFailure
     data object NotFinite : FormulaFailure
     data object RecursionLimit : FormulaFailure
-    data object NoValue : FormulaFailure // a bare mirror read with no value; see live-data.md
+    data object StepLimit : FormulaFailure
+    data object NoTime : FormulaFailure    // nothing runs yet, as while it is written; not an error
+    data object NoRun : FormulaFailure     // the same for a roll
+    data class Cycle(val through: List<ResourceId>) : FormulaFailure
+    data class Unfilled(val at: ValueLocation) : FormulaFailure
+    data class Duplicate(val at: ValueLocation) : FormulaFailure
+    data class NoValue(val because: Because) : FormulaFailure // a live value or report that does not exist now; see live-data.md
+    data class Dependency(val on: ResourceId) : FormulaFailure
 }
 ```
 
@@ -651,7 +679,7 @@ Checking is local and bidirectional, as in Kotlin, Swift and TypeScript:
 - Generics are solved per call from the arguments plus the expected type; lambda parameters come from the function's parameter types.
 - The order of the arguments does not matter. A type parameter becomes the widest type given for it, so `pick(npc, entity)` and `pick(entity, npc)` both solve `T` as `Entity`, with a receiver counted as an argument. Two unrelated types stay an error, since there is no search for a parent they share. So does a wider argument where the expected type is narrower, and an `Entity` beside a `List<Npc>`, because type arguments are invariant.
 
-Generic provider signatures are the checker's internal Kotlin model in the shared formula interpreter, never a contract. The checker has its own type form, `TypeUse` plus inference variables (`FormulaType`), and each provider function becomes a KSP generated `FormulaFunction` (name, type parameters with bounds, context parameters with the receiver first, parameters, defaulted parameter names, result, and an `invoke` that calls the Kotlin function). A `where` clause is extra bounds. A call unifies the context and argument types to solve the type parameters; the panel only receives closed results (`result_type: TypeUse`, diagnostics, hover and completion text with type parameters filled in), and an unsolved variable is a "cannot infer" diagnostic. Function types stay non generic, as in Kotlin. In provider signatures KSP names a single unnamed function type parameter `it` and rejects unnamed ones when there are two or more.
+Generic provider signatures are the checker's internal Kotlin model in the shared formula interpreter, never a contract. The checker uses the catalog's own forms: `TypeUse` for a type, and `TypeTemplate` for a signature, whose type parameters are solved per call in a map, and each provider function becomes a KSP generated `FormulaFunction` (name, type parameters with bounds, context parameters with the receiver first, parameters, defaulted parameter names, result, and an `invoke` that calls the Kotlin function). A `where` clause is extra bounds. A call unifies the context and argument types to solve the type parameters; the panel only receives closed results (`result_type: TypeUse`, diagnostics, hover and completion text with type parameters filled in), and an unsolved variable is a "cannot infer" diagnostic. Function types stay non generic, as in Kotlin. In provider signatures KSP names a single unnamed function type parameter `it` and rejects unnamed ones when there are two or more.
 
 Name rules:
 
@@ -681,7 +709,7 @@ draft(resource) → dynamic(resource) outputs → scopeAt(field) → check(formu
 
 Shape:
 
-- **Inputs** come from the installed `AuthoringView`: `Resource(id) -> AuthoringRecord?`, `ResourceIds`, each resource's stored links, keyed by holder, endpoint and location, and the catalog. `LinkJudgements` judges each stored link on its own through the tracked reader, `LinksInto` files those judgements by the resource and endpoint they point at, and `LinkFitOf` folds a resource's link fit for `FitOf`; per node `LinksAt` queries read only the judgements at their node and selection, which replaces a per view graph index. `LinkJudgements` is the only link judgement: outside a query, a view's facts, relation reads, search and publication read it per node through the view's graph, and a saved state replies with the `JudgedLinks` fold over it. Each view reads one graph for its whole life: the live graph while it is current, else a fork made from the live graph when first needed, or a graph of its own once the live graph was reset to another catalog; a live read a commit overtakes runs once more on the view's own graph. Staged views made one from the other share one graph that advances by each staged write.
+- **Inputs** come from the installed `AuthoringView`: `Resource(id) -> AuthoringRecord?`, `ResourceIds`, each resource's stored links, keyed by holder, endpoint and location, and the catalog. `LinkJudgements` judges each stored link on its own through the tracked reader, `LinksInto` files those judgements by the resource and endpoint they point at, and `FaultyLinksOf` folds the links of a resource that are broken or do not fit, for `FitOf`; per node `LinksAt` queries read only the judgements at their node and selection, which replaces a per view graph index. `LinkJudgements` is the only link judgement: outside a query, a view's facts, relation reads, search and publication read it per node through the view's graph, and a saved state replies with the `JudgedLinks` fold over it. Each view reads one graph for its whole life: the live graph while it is current, else a fork made from the live graph when first needed, or a graph of its own once the live graph was reset to another catalog; a live read a commit overtakes runs once more on the view's own graph. Staged views made one from the other share one graph that advances by each staged write.
 - **Commits set inputs** where views are installed: `AuthoringViewStore.install` applies the same `AuthoringViewDelta` (upserted resources, removed resources, catalog lease) to the graph, so a commit needs no separate report of changed inputs. A full reload (`views.invalidate`) sets every input again; early cutoff keeps that cheap.
 - **Derived queries:** each `InputIdentity` kind is a query, plus `checkRun(instance) -> FindingSet`, `dynamic`, `scopeAt`, `check` and `DerivedTypeOf(owner, key)`, what a bind computes. `CapturedAuthoringReads` keeps its API; each read is a query call, and it still records `EditExpectation`s for the commit guard.
 - **Revision:** one per view install.
@@ -696,6 +724,8 @@ Exports follow bind (decided 2026-12-05): the engine runs no `dynamic()` hook. T
 Compiled content carries each formula in its stored form (`Formula(source, references)` inside the `Var`), not a bound tree. The engine parses, binds and checks it with the same `runtime/formula` queries (`FormulasOf`, `CheckFormula`) against the published content, its catalog and its exports, the inputs the realm checked at publish, and its graph keeps the result. A formula that fails to bind at load is a load error; the publish checks make that unreachable in normal operation.
 
 ### WatchFormula
+
+**Planned for node 2, not built.** V1 has three calls in `formula.skir` instead. `CompleteFormula` gives completions, `DisplayFormula` gives the text with current names, and `ExplainFormula` gives problems and the type of each part. The panel asks again on each edit. The subscription below adds a live value and updates after somebody else's edit.
 
 The panel edits formulas language server style. The realm answers through a live subscription built from the existing search pieces (`search.skir`: a retained job, a snapshot stream, reusing the subscription id cancels the previous job), except that it never reaches `ready`: a `TrackedGraph` observer sends a new snapshot whenever the result changes, for example after another creator renames `base_reward`, until the panel replaces or cancels it. Unsaved panel edits arrive as the existing `OperationWorkingContext`:
 
@@ -748,11 +778,11 @@ Snapshots are computed by `scopeAt` and `check` over the unapplied text. All tex
 
 ### Formula checks
 
-A stored value also passes the checks of its own Kotlin type while it is written (`refusedValues`): a `TimeRange` that ends before it starts, or a day that does not exist, is one `value_refused` finding at that value, in the words the type throws, and blocks publication. A value that holds a formula is checked when the formula runs.
+A stored value also passes the checks of its own Kotlin type while it is written (`StoredValues.kt`): a `TimeRange` that ends before it starts, or a day that does not exist, is one `value_refused` finding at that value, in the words the type throws, and blocks publication. A value that holds a formula is checked when the formula runs.
 
 Formula findings go through the existing `RealmCheckProvider` and are computed through the query graph. Errors block publication: type errors (unhandled union kinds, non exhaustive `when`), formulas that need engine or stored data in realm run fields, keys not fillable from scope, and `dynamic()` cycles. The full checks list is in [live-data.md](live-data.md).
 
-Errors keep one type, `Diagnostic`, for saved findings (`FindingSet`) and live editor snapshots alike. A diagnostic points at a field plus optional typed detail that the field's editor understands:
+Errors keep one type, `Diagnostic`, for saved findings (`FindingSet`) and live editor snapshots alike. Designed, not built: a diagnostic points at a field plus optional typed detail that the field's editor understands. Today it holds only the place of the field, and `ExplainFormula` gives the text ranges.
 
 ```diff
 + struct DiagnosticAnchor {
@@ -796,7 +826,7 @@ The base is Kotlin. The full tour, with examples, is in [../vision/formulas.md](
 | Functions | Local functions `let double(x: Int) = x * 2` (recursion works); lambdas `{ x -> }`, `it`, `_`, `{ (k, v) -> }` |
 | Comparisons | Chained `0 < x < 10`; `==` is structural only; `Float` and `Double` compare by IEEE 754 in `==` and `<` (`-0.0 == 0.0`), and a `Decimal` has one form without trailing zeros, so `1.10` and `1.1` are one value to `==`, `in`, `distinct` and map keys |
 | Logic | `&&`, `\|\|`, `!` plus `and`, `or`, `not` |
-| Change lines | `=`, `+=`, `-=`, `*=`, `?=` (set if absent), `require(cond, msg)` |
+| Change lines | `=`, `+=`, `-=`, `*=`, `/=`, `?=` (set if absent), `require(cond, msg)` |
 | Loops | None; ranges, `map`, `forEach` (returns all changes in change fields), `fold` |
 | Literals | Raw strings `"""..."""`; numbers `1_000`, `0.5`, `1e3`, typed by context |
 | Lines | A newline ends a line; `;` optional; comments `//`, `/* */`, doc comments `///` shown in autocomplete and hover |
@@ -846,7 +876,7 @@ object RichTextBridge : Bridge<RichText, Component> {
 Entry authors only declare the field:
 
 ```kotlin
-val text: Var<RichText, MemberContext>
+val text: Var<RichText, PlayerContext>
 ```
 
 Text the protagonist sees is live: a display derive reads it, so it follows stored data and hot publish.
@@ -861,7 +891,7 @@ The same rule as handlers: the types a function touches decide its kind.
 | Stored | Stored values | Anywhere stored data is reachable |
 | Live | Mirrors, through their [readers](live-data.md#reading-a-mirror-in-a-formula) | Any engine; a value held elsewhere crosses |
 
-Only context parameters reach stored or live data: identities such as `protagonist` and `engine: Engine` (the neutral identity of the server a formula runs on) carry the stored and live members. A provider that reads stored or live data without such an input declares it as a context parameter (`context(engine: Engine) fun papi(name: String)`); KSP cannot see function bodies, so this is a declaration it trusts. A formula's kind therefore follows from its context: `Var<Map<String, V>, PublishScope>` and `Var<Type, TypeScope>` provide no context parameters, so their formulas are pure by construction, and `Var<String, MemberContext>` can reach anything its context provides. A function type needs no kind marker. KSP still reads each provider's kind from its signature, and the realm computes a formula's kind while typing to decide where it can run. The realm can evaluate formulas that need no engine type.
+Only context parameters reach stored or live data: identities such as `protagonist` and `engine: Engine` (the neutral identity of the server a formula runs on) carry the stored and live members. A provider that reads stored or live data without such an input declares it as a context parameter (`context(engine: Engine) fun papi(name: String)`); KSP cannot see function bodies, so this is a declaration it trusts. A formula's kind therefore follows from its context: `Var<Map<String, V>, PublishScope>` and `Var<Type, TypeScope>` provide no context parameters, so their formulas are pure by construction, and `Var<String, PlayerContext>` can reach anything its context provides. A function type needs no kind marker. KSP still reads each provider's kind from its signature, and the realm computes a formula's kind while typing to decide where it can run. The realm can evaluate formulas that need no engine type.
 
 ### What a formula reads
 
@@ -870,8 +900,13 @@ A formula is identified by what it reads, not by who asked (decided 2026-11-04).
 ```kotlin
 // Computed by the checker at publish, for each formula and part.
 data class FormulaReads(
-    val context: Set<ContextParameter>, // protagonist, engine, considered
-    val providers: Set<ProviderId>,     // coins, health, now, random
+    val context: Set<String>,            // protagonist, considered
+    val providers: Set<String>,          // health, now, random
+    val stored: Boolean,                 // reads stored data
+    val live: Boolean,                   // reads live values
+    val outputs: Set<FormulaOutput>,     // what it reads of the chain
+    val engines: Set<FunctionParameterUse>,
+    val reported: Boolean,               // reads what a server last reported
 )
 
 val kind = strongest(reads.providers)
@@ -887,7 +922,7 @@ val key = FormulaKey(part, valuesOf(reads.context))
 
 ### Interpreter
 
-The formula interpreter lives in the `formula` module (`runtime/formula`), which the realm depends on and `engine-core` will depend on; it depends on `typewriter-api`. It parses text, checks, binds names, runs `dynamic()`, evaluates, and caches outcomes. What extension code and generated providers use lives in `typewriter-api` under `formula/`: `FormulaFunction` and `GeneratedFormulaProvider` (`FormulaFunction.kt`), the `dynamic()` hooks (`Dynamic.kt`), the evaluation values (`FormulaValues.kt`), and `Var`, `Formula`, `FormulaReference` and `TextSpan` (`FormulaModel.kt`). Read tracking is one component in this module, `TrackedGraph`: inputs, memoized queries that record their reads, early cutoff, revisions, `fork` overlays, and observers that, after each batch of input changes, recheck watched queries and report changed results. The realm uses it as the query graph (inputs from `AuthoringViewDelta`, results pulled). The engine and the realm share one set of value queries (decided 2026-12-04): the value table (`RecordValues`) and the evaluation queries (`FormulasOf`, `CheckFormula`, `Evaluate`, `NamedAs`, `TypeValueOf`) live in `runtime/formula` (package `formula.values`) over any `ValueSource`, a source of records that says per query run how its records, values, catalog, names and exports are read (`ValueReads`), so each answer is a tracked read of that source. The realm's view is one source (`RealmValueReads`: facts of the view, names through the formula scopes, exports through the hooks); an engine's applied publication will be another. The engine sets inputs from hot publish and later from `Changed<X>`, and observes queries to drive demand and watched formulas, as Jane Street's Incremental does with observers ([live-data.md](live-data.md#formula-changes)); a handler's read is inline and stores nothing in the graph. The realm's graph keeps every result it computed; an engine's graph is built to forget a result once its demand ended, after the grace ([query-graph.md](query-graph.md#demand)). The realm part is built in layer 1 and its observers in layer 2 (`WatchFormula`); the shared value queries and the graph's observe, demand with grace, forgetting and inline reads are built in node 4; the engine's inputs and observers come with the engine slices.
+The formula interpreter lives in the `formula` module (`runtime/formula`), which the realm and `engine-core` depend on. It depends on `typewriter-api`. It parses text, checks, binds names, runs `dynamic()`, evaluates, and caches outcomes. What extension code and generated providers use lives in `typewriter-api` under `formula/`: `FormulaFunction` and `GeneratedFormulaProvider` (`FormulaFunction.kt`), the `dynamic()` hooks (`Dynamic.kt`), the evaluation values (`FormulaValues.kt`), and `Var`, `Formula`, `FormulaReference` and `TextSpan` (`FormulaModel.kt`). Read tracking is one component in this module, `TrackedGraph`: inputs, memoized queries that record their reads, early cutoff, revisions, `fork` overlays, and observers that, after each batch of input changes, recheck watched queries and report changed results. The realm uses it as the query graph (inputs from `AuthoringViewDelta`, results pulled). The engine and the realm share one set of value queries (decided 2026-12-04): the value table (`RecordValues`) and the evaluation queries (`FormulasOf`, `CheckFormula`, `Evaluate`, `NamedAs`, `TypeValueOf`) live in `runtime/formula` (package `formula.values`) over any `ValueSource`, a source of records that says per query run how its records, values, catalog, names and exports are read (`ValueReads`), so each answer is a tracked read of that source. The realm's view is one source (`RealmValueReads`: facts of the view, names through the formula scopes, exports through the hooks); an engine's applied publication is another (`EngineState`). The engine sets inputs from hot publish and later from `Changed<X>`, and observes queries to drive demand and watched formulas, as Jane Street's Incremental does with observers ([live-data.md](live-data.md#formula-changes)); a handler's read is inline and stores nothing in the graph. The realm's graph keeps every result it computed; an engine's graph is built to forget a result once its demand ended, after the grace ([query-graph.md](query-graph.md#demand)). The realm part, the shared value queries and the engine's inputs and observers are in V1.
 
 Values during evaluation have one form per type, code or content: catalog scalars use the Kotlin type KSP maps them from (`Int` is `kotlin.Int`, `Decimal` is `BigDecimal` without trailing zeros, wherever it enters: literal, stored value or provider result), `null` is `null`, functions are closures, a reference is its `Ref` (equal when it points at the same resource), every record is a `RecordValue` (its applied `TypeUse`, field keys expanded, and its fields by name), and an enum case or a value class is a `NamedValue` (its type and inner value). A Kotlin instance of a code record exists only inside a provider call: the generated provider converts each position at its concrete type through the record's native binding (`FormulaCall.intoKotlin`, `fromKotlin`), so `Box<Npc>` crosses a provider and a content record stays its `RecordValue` in a Kotlin slot. A stored `Var` or function typed value not yet read is `Deferred` and is evaluated where a formula uses it. The realm reads stored `DataValue` into these values through one schema walk that fit inspection shares. How evaluation records its reads, which change signal each read kind has, and the `Watched<T>` mirror are in [live-data.md](live-data.md#formula-changes).
 
@@ -938,17 +973,17 @@ So rechecking a field gives the same result, and two calls in one formula differ
 | Where | Run | Rolls again |
 | --- | --- | --- |
 | Chain field (`InteractionContext`) | The chain's seed record | New chain |
-| Member field (`MemberContext`) | The seed record plus the member | Per member |
+| Member field (`PlayerContext`) | The seed record plus the member | Per member |
 | `Changes` field | The write's id alone: one stream for the whole write | Every write |
 | `Candidate` field | The event's `OccurrenceId` | Every event |
 | Function definition | The caller's stream | As the caller |
-| Watched formula | The subject | Per subject, then never |
+| Watched formula | The subject; today none, so its place only | Per subject, then never. Today everybody gets the same roll |
 | `PublishScope`, `TypeScope`, a constant `Definition` | None: place only | Never |
 
 - **A fresh roll on purpose** is stored through a `Changes` field. Each write rolls again, also in a looping chain.
 - **Prediction and decision agree.** The engine makes the write's id when it captures the write and sends it along, so the first look at what the write reads, each prediction, a restart and the realm's tries all roll the same. A handler the realm runs takes the key of its stored work, which survives retries and restarts, so each key of a durable event rolls its own number.
 - **Engines agree.** An event keeps its `OccurrenceId` on every engine it is sent to or observed by, so their `Candidate` fields and the chains it starts roll alike. What a rule emits is a new event on each engine that runs the rule, and rolls anew.
-- **Places that never roll again** allow `random`, and the realm reports a `rolled_once` warning on the formula, also when it calls a function that rolls. The roll is stable across publishes, and the preview shows the real value. What an entry keeps for a player counts as such a place too: a watched formula (its entry type is a `WatchedEntry`), a stored variable's formulas and an audience's criterion. Until node 8 gives them their subject they roll from their place alone.
+- **Places that never roll again** allow `random`, and the realm reports a `rolled_once` warning on the formula, also when it calls a function that rolls. The roll is stable across publishes, and the preview shows the real value. What an entry keeps for a player counts as such a place too: a watched formula (its entry type is a `WatchedEntry`), a stored variable's formulas and an audience's criterion. They roll from their place alone today, although node 8 is built, so everybody gets the same roll.
 - **Nothing rolls while it is written.** The realm has no run to give a field that rolls per chain or event, so it gets no answer and no finding, as with the time.
 - **Kotlin** transaction functions use `tx.random`, the same stream the `Changes` they apply draw from. A handler on `Triggered<E>` uses `random()`, which rolls again at every step of the chain, so a loop back into a random gate can end by chance ([events-and-handlers.md](events-and-handlers.md#the-seed-of-a-chain)).
 - **Not for secrets.** The numbers are predictable from the seed. They come from SplitMix64 over a SHA-256 of the seed. A test pins what each kind of draw makes of them, so a Kotlin upgrade that changes one is noticed.
@@ -959,13 +994,13 @@ A formula can start a chain: when a condition turns true, or whenever a formula'
 
 ## Open
 
-- **Filling by name for a function about a broader type.** KSP names a receiver after its type, so a function about a `Player` or a trait has a parameter `player`, which a chain's `protagonist` would not fill. Either such a function names its receiver, or the dot is needed.
+- **Filling by name for a function about a broader type.** A receiver that is an identity is called after its type, so a function about a broader identity, such as `Identity`, has a parameter `identity`, which a chain's `protagonist` does not fill. A receiver that is no identity has no name to fill. Both need the dot. Open is only whether such a function may choose a name for its receiver.
 - `XDraft` modeling of invalid values: confirmed by the roadmap survey (`Availability`), but its fit for `dynamic()` is not yet verified in code.
 - Provider override details: whether a same name function replaces a generated member and how `hidden` hides one.
 - Where cross resource diagnostics from `dynamic()` are produced.
 - Editor design for function type parameters in the panel.
 - A book variable named like a book member (`pages`): which wins, or whether the name is refused.
 - Inside a chapter: `page.chapter` is a `HierarchyPath`, and a provider for "this chapter or below" is not designed.
-- Link queries: a `Ref` in a formula reading through to its target's fields (`it.name`, `it.elements`), and `is` as an expression, which the design so far shows only in `when` branches.
+- Link queries: reading through a `Ref` (`it.name`) and `is` as an expression are built. Open is whether `it is StepEntry` on a `Ref` asks about its target, and how a `filter` with `is` gives a list of the narrower type, since only `if` and `when` narrow today.
 - How often a `follow` over very many stored values is worked out again, and what limits it beyond the ordinary step limit.
 - Live formula values per protagonist in the panel (vision item) have no design yet.

@@ -1,6 +1,6 @@
 # Minecraft value types
 
-> See the [node 10 design](node-10.md) for the current proposal. Keep the value inventory. The new item, version and formula decisions supersede the corresponding sketches below.
+> **Built (#684):** space, keys, items with their components, and what servers report. The code is in the Minecraft capability (`services/runtime/engine/capabilities/minecraft`) and is right where a sketch below differs. The other values in the inventory are not built. Keep the value inventory. The new item, version and formula decisions supersede the corresponding sketches below.
 
 Value types that Minecraft capabilities and Paper extensions use in entry fields, formulas, and stored data. They live under the Minecraft capability; core primitives never depend on them (see [overview.md](overview.md)). Build order: layer 10 in [closed-beta-roadmap.md](closed-beta-roadmap.md).
 
@@ -30,25 +30,16 @@ A combination without a real use (world + rotation) gets no type until something
 @JvmInline
 @Serializable
 @TypewriterType(id = WORLD_TYPE_ID)
-value class World(override val key: String) : DomainValue // "overworld", "myserver:arena"
+value class World(val key: String) // "minecraft:overworld", "myserver:arena"
 ```
 
-A world is identified by its namespaced key (Paper `World.getKey()`), not by UUID or name. A UUID changes when a world is copied to another server, which breaks templates and multi server setups; a key is stable and readable. `World` is a [domain](domains.md): engines record the worlds they have in `KnownIds`, a reference to a key that no engine reports is a publication check diagnostic, and the panel edits it with the shared picker.
+A world is identified by its namespaced key (Paper `World.getKey()`), not by UUID or name. A UUID changes when a world is copied to another server, which breaks templates and multi server setups; a key is stable and readable. Each server reports its worlds in a `WorldReport`, a reference to a key that no engine reports is a publication check diagnostic, and the panel edits it with the shared picker.
 
 ### Part interfaces
 
-Each part is an interface with a self type, so operations written once return the receiver's own type:
+Each part is a sealed interface: `InWorld`, `HasVector`, `HasRotation` and `HasBlock`. `WorldPoint` is any place with a world and a vector, so a `Location` or a `Position`. An implementation returns its own type from functions such as `withWorld`.
 
-```kotlin
-interface Vector { val x: Double; val y: Double; val z: Double }
-
-interface InWorld<S : InWorld<S>> { val world: World; fun withWorld(world: World): S }
-interface HasVector<S : HasVector<S>> : Vector { fun withVector(x: Double, y: Double, z: Double): S }
-interface HasRotation<S : HasRotation<S>> { val yaw: Float; val pitch: Float; fun withRotation(yaw: Float, pitch: Float): S }
-interface HasBlock<S : HasBlock<S>> { val x: Int; val y: Int; val z: Int; fun withBlock(x: Int, y: Int, z: Int): S }
-```
-
-In the catalog the part interfaces are open records; the exact types list them in `parents`. Entry fields never use a part interface as their type, so the polymorphic form picker never appears for spatial fields. Formula functions may take them.
+In the catalog the part interfaces are open records; the exact types list them in `parents`. An entry field uses one as its type only where every value with that part will do, as a teleport takes any `WorldPoint`, so the polymorphic form picker never appears for spatial fields. Formula functions may take them.
 
 ### Exact types
 
@@ -113,14 +104,13 @@ blockLocation.center  // a Location
 Distance between values that have a world respects the world: values in different worlds have no distance, as in legacy (`Position.kt` on `origin/develop`).
 
 ```kotlin
-fun Vector.distance(other: Vector): Double // Vec3, Pose
-fun <A, B> A.distance(other: B): Double?   // null across worlds
-    where A : InWorld<A>, A : Vector, B : InWorld<B>, B : Vector
-fun <A, B> A.isInRange(other: B, range: Double): Boolean // false across worlds
-    where A : InWorld<A>, A : Vector, B : InWorld<B>, B : Vector
+fun Vec3.distance(other: Vec3): Double
+fun WorldPoint.distance(other: WorldPoint): Double?   // null across worlds
+fun Vec3.isInRange(other: Vec3, range: Double): Boolean
+fun WorldPoint.isInRange(other: WorldPoint, range: Double): Boolean   // false across worlds
 ```
 
-Checked with the Kotlin compiler (2026-11-05): `Location.distance(Position)` picks the world aware one and gives `Double?`, and `Location.distance(Vec3)` picks the plain one and gives `Double`. The formula checker's own overload rule must match this; no checker exists yet.
+`SpatialFormulaTest` proves these in formulas.
 
 In a formula:
 
@@ -131,7 +121,7 @@ spawn.copy(y = 64).add(z = 2)
 
 ### Panel
 
-Each exact type has its own editor showing exactly its parts. [Capture](capture.md) (layer 10, with the types) fills exactly those parts from the player; teleport to a `Location` (layer 25, with highlights) keeps the player's current facing.
+Each exact type has its own editor showing exactly its parts. The panel can fill exactly those parts from the player. The Teleport Action to a `Location` keeps the way the player faces. Both are built.
 
 ## Items
 
@@ -148,14 +138,14 @@ interface Item { val amount: Int }
 data class MinecraftItem(
     val type: ItemType,
     override val amount: Int = 1,
-    val components: Set<ItemComponent> = emptySet(),
+    val components: ItemComponents = Inherited(), // or Exact(components)
 ) : Item
 
 // Nexo extension: Nexo owns the item's look and behavior
 data class NexoItem(val id: NexoItemId, override val amount: Int = 1) : Item
 ```
 
-A real stack read from the game comes back in its most specific form (see [engines.md](engines.md#bridges)), so `it is NexoItem && it.id == ruby` works in match formulas. Legacy `SerializedItem` (Bukkit bytes) does not exist: everything an item carries is a typed component, and anything that cannot be represented is dropped on capture with a panel notice.
+A real stack read from the game is a `FoundItem`. Its `stack` is always a `MinecraftItem`, and its `plugin` is the form of the plugin that recognises it, such as a `NexoItem`. Copying a stack that Typewriter cannot fully represent is refused with every reason, and nothing is dropped. Legacy `SerializedItem` (Bukkit bytes) does not exist: everything an item carries is a typed component.
 
 ### Components
 
@@ -164,21 +154,21 @@ A real stack read from the game comes back in its most specific form (see [engin
 ```kotlin
 interface ItemComponent
 
-data class Name(val text: RichText) : ItemComponent
+data class CustomName(val text: RichText) : ItemComponent
 data class Lore(val lines: List<RichText>) : ItemComponent
 data class Consumable(val consumeSeconds: Duration? = null, val animation: ItemUseAnimation? = null, val sound: Sound? = null) : ItemComponent
 data class Food(val nutrition: Int, val saturation: Float, val canAlwaysEat: Boolean? = null) : ItemComponent
 data class UseCooldown(val seconds: Duration, val cooldownGroup: String? = null) : ItemComponent
-data class Durability(val max: Int, val remaining: Int = max) : ItemComponent
-data class CustomData(val values: Map<String, NbtValue>) : ItemComponent
+data class MaxDamage(val value: Int) : ItemComponent
+data class CustomData(val value: Nbt.Compound) : ItemComponent
 ```
 
 - A component appears at most once per item. `with(x)` replaces the component of the same type.
-- Reading falls back to the item type's default: `item[Food]?.nutrition` on an apple is 4. `without(Food)` stores a removal, so defaults can be removed.
-- Components follow Minecraft's composable split (an edible item is `Consumable` + `Food`) and keep the game's field names, as [generated types](generated-types.md) write them. They merge only true duplicates, by hand: one `Name` (`item_name` and `custom_name`), one `Enchantments` (`enchantments` and `stored_enchantments`), hiding as a field on the component (`tooltip_display`), `Durability(max, remaining)` (`max_damage` and `damage`), and real `Duration`, `Color`, and `Sound` values.
+- Reading a component gives only what the item says itself. It is null when the item follows a default, which only a server knows. A `FoundItem` carries those defaults in `defaults`. `without(Food)` stores a removal, so defaults can be removed.
+- Components follow Minecraft's composable split (an edible item is `Consumable` + `Food`) and keep the game's field names, as [generated types](generated-types.md) write them. The game's own split is kept, so there is a `CustomName` and an `ItemName`, a `MaxDamage` and a `DamageTaken`, and an `Enchantments` and a `StoredEnchantments`.
 - Typewriter owns its item data (decided 2026-11-04): every component is a typed record, converted at the bridge. There is no serialized item form and no raw component, unlike legacy `SerializedItem`, so the field set and migrations stay in our hands, in our database, on our terms. This costs a record and a mapping per component, which [generated types](generated-types.md) write for us.
-- Layer 10 builds a record for every component of the game version the plan targets, with the value types they need, so none are left for later (decided 2026-11-04). New ones from new game versions are ordinary follow up work. A component without a record is simply not supported yet: reading an item drops it, with no notice.
-- The Minecraft capability owns the mapping from components to Minecraft data components (measured: 67 on 1.21.4, 111 on 26.2; Paper's typed API has 59 and 102 of them, and is marked experimental). Components Paper's typed API lacks are written through NMS by the Paper engine. On 26.2 that means nine components: `additional_trade_cost`, `bees`, `block_entity_data`, `bucket_entity_data`, `creative_slot_lock`, `custom_data`, `debug_stick_state`, `entity_data`, and `lock`. The game never saves `creative_slot_lock`, `additional_trade_cost`, and `map_post_processing`, so those records only act on a live stack. `entity_data`, `bucket_entity_data`, and `block_entity_data` get real records per entity and block entity from the same generator. `custom_data` holds whatever a plugin put there, so `CustomData` is a typed tree of `NbtValue` (byte, short, int, long, float, double, string, three arrays, list, compound), decided 2026-11-05. It keeps the whole component, so capturing another plugin's item loses nothing, and Bukkit's tags live inside it. `Sheep.data` and block predicates use the same tree.
+- Layer 10 builds a record for every component of the game version the plan targets, with the value types they need, so none are left for later (decided 2026-11-04). New ones from new game versions are ordinary follow up work. A component without a record is not supported yet: copying an item that has one is refused with the reason.
+- The Minecraft capability owns the mapping from components to Minecraft data components (measured: 67 on 1.21.4, 111 on 26.2; Paper's typed API has 59 and 102 of them, and is marked experimental). The Paper engine reads and writes every component through the form the server saves stacks in, since Paper's typed API misses some. On 26.2 that means nine components: `additional_trade_cost`, `bees`, `block_entity_data`, `bucket_entity_data`, `creative_slot_lock`, `custom_data`, `debug_stick_state`, `entity_data`, and `lock`. The game never saves `creative_slot_lock`, `additional_trade_cost`, and `map_post_processing`, so those records only act on a live stack. `entity_data`, `bucket_entity_data`, and `block_entity_data` get real records per entity and block entity from the same generator. `custom_data` holds whatever a plugin put there, so `CustomData` is a typed tree of `NbtValue` (byte, short, int, long, float, double, string, three arrays, list, compound), decided 2026-11-05. It keeps the whole component, so capturing another plugin's item loses nothing, and Bukkit's tags live inside it. `Sheep.data` and block predicates use the same tree.
 - Item behavior ("on use, do X") is not part of the item: it is an event with a match formula.
 
 ### Recognizing items
@@ -186,21 +176,21 @@ data class CustomData(val values: Map<String, NbtValue>) : ItemComponent
 Matching is a formula over an item, through formula function types:
 
 ```kotlin
-class RemoveItem(val matches: Var<(Item) -> Boolean, MemberContext>, val amount: Var<Int, MemberContext>)
+val matches: Var<(item: FoundItem) -> Boolean, InteractionContext>
 ```
 
 ```
-it is MinecraftItem and it.type == minecraft.item.diamond
-it.tag("quest") == "lost_key"     // reads a Bukkit tag inside CustomData
-it.is_like(reward_item)        // same item, amount ignored
-protagonist.inventory.count { it.is_like(reward_item) } >= 5
+item.stack.type == minecraft.item.diamond
+item.stack.customData?.text("quest") == "lost_key"   // reads a tag inside CustomData
+item.isLike(reward_item)                              // same item, amount ignored
+inventory.count { it.isLike(reward_item) } >= 5
 ```
 
 ## Types still to design
 
-Which layer builds what (decided 2026-11-04): layer 10 builds every registry id in the table below, as ids only, together with the types its own demo needs and every item component with its value types. Every other type lands in the first layer whose demo needs it. Extra data that depends on the id (`Particle` options, `GameRule` value types, `Statistic` targets, `BlockState` properties) arrives with the type that uses it, not with the id.
+Every registry id in the table below is built as a key type, and servers report which keys they have. Of the other values, `BlockState`, `Direction`, `GameMode`, `Hand`, `PotionEffect`, `RichText`, `NamespacedKey` and `AttributeModifier` exist. The rest, such as `Sound`, `Particle`, `Title`, `BossBar` and `Region`, is not designed. Each lands in the first layer whose demo needs it.
 
-Inventory of Minecraft values that need their own typed value in entry fields, formulas, stored data, or events, including ones legacy never had. Each row is designed later; this list fixes only the name and the reason. **(R)** marks a registry id: valid values are data driven per server and version, so the type is a [domain](domains.md) (engines record values in `KnownIds`; one shared picker and check). Legacy is `origin/develop` (`engine/`, `extensions/`).
+Inventory of Minecraft values that need their own typed value in entry fields, formulas, stored data, or events, including ones legacy never had. Each row is designed later; this list fixes only the name and the reason. **(R)** marks a registry id: valid values are data driven per server and version, so the type is a [domain](domains.md) (servers report them; one shared picker and check). Legacy is `origin/develop` (`engine/`, `extensions/`).
 
 ### Registry ids
 
@@ -321,10 +311,6 @@ Inventory of Minecraft values that need their own typed value in entry fields, f
 | `NamespacedKey` | generic `namespace:path` | data container keys, custom ids | which registry it points to | yes |
 | `ResourcePack` | pack url, hash, prompt | send a pack | hash and per player status | no |
 
-## Requirements on other layers
-
-- Formula type checker (layer 1): bounded generics (`S : HasVector<S>`) and `where` clauses with several bounds.
-
 ## Open
 
-- Registry ids (sound, particle, item type, entity type, potion effect) and sounds: their value shapes and per id extras are not designed yet. Validity, the picker, and the check are decided: [domains.md](domains.md).
+- `Sound` and `Particle` as values with their options are not designed yet. Their ids are built. Validity, the picker, and the check are decided: [domains.md](domains.md).

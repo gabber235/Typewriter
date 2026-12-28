@@ -2,7 +2,7 @@
 
 How books connect: a book that applies only to some protagonists, inlets and outlets that relay links across a book's edge, and a book embedded in another book as an entry. Variables, instances, and copies themselves are in [formula-language.md](formula-language.md#book). Layer 31 rough design, decided 2026-11-06.
 
-Nothing here is built yet. See [Not proven](#not-proven).
+Built and in V1: the condition of one book, see [Conditions](#6-conditions). Inlets, outlets, the embed, conditions of a book inside a book, and stopping are designed and not built. See [Not proven](#not-proven).
 
 ## End to end
 
@@ -136,13 +136,13 @@ CompiledEdge((wait_for_item, ["fetch_iron"]) -> (reward_line, []))
 **In:** a variable whose type is a function with `chain` in its context is filled per run. The value is written where the embed sits, so `smith_question.chosen` resolves in Village (the short form `chosen` walks back from the embed). The link from `smith_question` carries the chain into `ask_line@fetch_iron`, so `wait_for_item` still finds `chosen` when it calls `book.item`.
 
 ```
-// wait_for_item, a MemberContext formula: chain is in its context
+// wait_for_item, a PlayerContext formula: chain is in its context
 held(book.item) >= book.amount
 ```
 
 A formula without `chain` in its context (a manifest element, the book's `condition`) cannot call `book.item`: a type error while editing. Only `New` embeds can pass per run values; listed instances get theirs from the book's own list.
 
-Links carry values since 2026-12-27, so there are two ways in, and what the value is for decides which. This is a proposal that adds no new concept, not yet tried on real books:
+Links carry values (accepted 2026-12-27, built and not merged, see [build-graph.md](build-graph.md)), so there are two ways in, and what the value is for decides which. This is a proposal that adds no new concept, not yet tried on real books:
 
 | The value | Where it is written |
 | --- | --- |
@@ -192,7 +192,7 @@ Demand: every conditional book's condition is watched for every protagonist this
 
 ### 7. Stopping
 
-When a condition turns false mid interaction, the part from that book stops at once.
+When a condition turns false mid interaction, the part from that book stops at once. Interactions are designed again as a whole in their own topic, so do not build from this section or from the parts of the example that wait for a player.
 
 ```kotlin
 data class BookGone(@Key val step: Step, val whole: Boolean) : Live
@@ -217,7 +217,7 @@ fun stopForBook(row: Running<*>, whole: Boolean) {
 
 - `start` is filled from `Running.interaction`, the key of `InteractionStart`.
 - `whole`: the book the interaction started in no longer applies, so the whole interaction ends with its identity. Otherwise only the step from the embedded book ends, and its links do not fire.
-- When several players share the interaction, what happens to the one the book stops applying to is [open](interactions.md#several-players-in-one-interaction).
+- When several players share the interaction, the one the book stops applying to leaves it, and the others go on ([interactions.md](interactions.md#several-players-in-one-interaction)). How that is built is part of the new design.
 
 ### 8. The whole run
 

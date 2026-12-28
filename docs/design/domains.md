@@ -4,7 +4,7 @@
 
 A domain is a type whose valid values live somewhere else: worlds and items on a server, skills in MythicMobs, custom sounds in a resource pack. The code holds no list of them. Three questions have one answer for every domain: list them, does this one exist, and which reporters know it. Decided 2026-11-04 in the layer 10 rough design. It replaces `ReportedId` and the `minecraft` capability root, and builds only on types, providers, stored values, handlers, presentations, search, and checks.
 
-Nothing here is built yet. See [Not proven](#not-proven).
+**Built (#684) under other names.** An extension writes a key type, a `ServerReport` with what one server has, a `Reporter` that sends it, and a `Reported` that it registers with `reported(...)`. `fits(...)` adds a check on the facts in a report. The picker, formula completion and the publication check follow from that. A small example is `services/testing/game-bridge` (`GamePapers.kt`, `ReportsGamePaper.kt`). The code below is the first sketch and uses names that do not exist.
 
 ## End to end
 
@@ -40,7 +40,7 @@ value class ItemType(override val key: String) : DomainValue
 val Minecraft.item: Domain<ItemType> get() = Domain()
 ```
 
-There is no namespace concept. A key without a namespace means `minecraft`, which is how Bukkit already reads it (checked on the 1.21.4 API: `NamespacedKey.fromString("diamond")` gives `minecraft:diamond`). `mypack:ruby` keeps its namespace, and a Nexo id is just `ruby`.
+A key is always stored in full, such as `minecraft:diamond`, so there is one spelling. In code, `ItemType.of("diamond")` adds `minecraft:`. In a formula, `minecraft.item.diamond` gives the same value. `mypack:ruby` keeps its namespace, and a Nexo id is just `ruby`.
 
 ### 3. The engine reports what it has
 
@@ -67,8 +67,7 @@ fun Added<ContentDelivery>.reportRegistries(server: PaperServer) =
         // the other registries, then the ids with their own lister
     ))
 
-// "minecraft:diamond" becomes "diamond", so there is one spelling.
-private fun Registry<*>.ids() = map { it.key().asMinimalString() }.toSet()
+private fun Registry<*>.ids() = map { it.key().asString() }.toSet()   // "minecraft:diamond"
 ```
 
 ### 4. The creator picks it
@@ -84,7 +83,7 @@ The picker and formula completion filter that same collection. The check uses th
 ### 6. Plain value or formula
 
 ```kotlin
-Var.Value(ItemType("diamond"))                     // plain mode: the picker fills it
+Var.Value(ItemType("minecraft:diamond"))                     // plain mode: the picker fills it
 Var.Computed(Formula("minecraft.item.diamond"))    // formula mode: text only, nothing linked
 ```
 
@@ -130,7 +129,7 @@ private fun CheckContext.unknown(use: DomainUse) =
 
 ```kotlin
 @Rule
-fun Triggered<GiveItemActionEntry>.give(player: PaperPlayer, item: Item) {
+fun Triggered<GiveItemActionEntry>.give(player: PaperProtagonist, item: Item) {
     player.inventory.addItem(item.toPlatform())
 }
 
@@ -170,10 +169,10 @@ mythic.skill.fireball
 | Typo: `minecraft.item.diamnd` | An error that blocks publish, with the same text in a plain field. |
 | Engine offline | Its `KnownIds` stay, so search and check keep working. |
 | Engine removed | Its identity ends, so its `KnownIds` end. |
-| Two server versions | The check uses the union over the engines that run the book. The picker shows "only paper-1". The other engine gets a typed failure at run time. |
+| Two server versions | The check judges every server that runs the book on its own. A value that one server lacks blocks publication and names that server, or only warns when just running the formula can tell whether the value is used there. The picker shows "only paper-1". The other engine gets a typed failure at run time. |
 | Custom pack sound | `SoundEvent : OpenDomainValue`, so a warning only. A creator can name it: `Definition "boom" = minecraft.sound.`mypack:boom``. |
 | Computed id | `World("arena_${n}")` is the normal constructor. It is unchecked and can fail at run time. |
-| World loads at run time | A `WorldLoaded` handler appends the key, and only uses of that id recheck. |
+| World loads at run time | The `Reporter` sends a new complete report, which replaces the old one. |
 
 ## What it does not cover
 
@@ -181,7 +180,7 @@ mythic.skill.fireball
 - **`Ref`.** Links have rename and delete rules.
 - **Closed enums.** They stay as they are.
 - **Item defaults and tag members.** `item[Food]` and tag checks declare `context(engine: Engine)`, which makes them Live. Live reads already travel with a `Changes` write.
-- **Editor shapes per id.** `GameRule` value types and `BlockState` properties need facts per id. They arrive with the first type that uses them, by growing `KnownIds`.
+- **Editor shapes per id.** `GameRule` value types and `BlockState` properties need facts per id. Built: a report can hold facts per id, such as `GameRuleFacts` and `BlockFacts`.
 
 ## Sources other than engines
 
@@ -189,9 +188,4 @@ The key is an `Engine` today. Asset ids and realm known names (server names from
 
 ## Not proven
 
-- **Field type in the picker.** A presentation written on an interface must know the field's real type when binding the collection. Not found in the code yet.
-- **The book's engines.** `enginesRunningBookOf()` is unbuilt.
-- **Finding the values.** `each(anyResource)` exists (`ResourceMatch.ANY_RESOURCE` on `DraftType.match`, `RealmSelections.kt`), but it needs a walk over typed values in a resource. `domainUses()` is unbuilt.
-- **One spelling.** `ItemType("minecraft:diamond")` must be rejected, or it does not equal `ItemType("diamond")`. A value class can reject it in `init` but cannot rewrite it.
-- **Generic providers.** Layer 1 generates formula providers (`GeneratedFormulaProvider`), but not generic ones, so `typeOf<T>()` and `Domain<T>` as a provider result are design only.
 - **Measured:** the largest sets in the 1.21.4 API are 1651 sounds, 1385 items, and 1095 blocks. 21 of the 33 registry id types are Paper registries; the other 12 need their own lister.

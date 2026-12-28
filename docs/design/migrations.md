@@ -1,6 +1,6 @@
 # Migrations
 
-How data outside the content follows when content or a type changes. One mechanism covers both cases:
+How data outside the content follows when content or a type changes. Designed, not built: all of this is node 28 in [build-graph.md](build-graph.md), and the names below do not exist in the code yet. One mechanism covers both cases:
 
 | Trigger | Who writes the step | `old` is | Runs |
 | --- | --- | --- | --- |

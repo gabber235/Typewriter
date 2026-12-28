@@ -1,6 +1,8 @@
 # Scenes
 
-How a scene plays: the step that starts it, the shared playhead, tracks on the timeline, the camera and its rig, landing after a scene, preparation waits, skip, cues, and the key way out. Layer 18 rough design, decided 2026-11-07. Nothing here is built yet; see [Not proven](#not-proven).
+How a scene plays: the step that starts it, the shared playhead, tracks on the timeline, the camera and its rig, landing after a scene, preparation waits, skip, cues, and the key way out. Layer 18 rough design of 2026-11-07. Only the authoring model of a scene page is built (next section).
+
+**To be designed again (2026-12-28).** A scene is part of the new design of [interactions](interactions.md) as a whole, and holds are being designed in another topic (node 15). So the step, the playhead, the tracks, waits, skip, cues and ways out below are input and not a plan to build. Settled is only how a scene behaves for several players ([interactions.md](interactions.md#several-players-in-one-interaction)).
 
 A scene is a step ([interactions.md](interactions.md#steps)) that plays a scene page. Everything a viewer sees is a Hold derived from the page's tracks at the current frame, so the scene reuses Holds, snapshots, grace, clashes, key offers, and ways out as they are.
 
@@ -21,26 +23,27 @@ Frames are whole numbers. A frame is 50 ms of wall clock, 20 a second, as legacy
 
 ## End to end
 
-Two players in one scene are shown throughout this record. How they come to share it, and what happens when one leaves, is [open](interactions.md#several-players-in-one-interaction).
+Two players in one scene are shown throughout this record. How it behaves when they share it is [settled](interactions.md#several-players-in-one-interaction): a formula says who is in it, and when one loses the connection the other goes on. How that is built is open.
 
 Scenario: Ann and Bo accept the smith's quest together. A 12 second scene (240 frames) flies over Riverside, then cuts into the mine, which is another world. Bo is on a slow connection.
 
 ```
 Sequence page "Smith quest":  accept_line  links to  arrival (PlaySceneEntry, scene = "Arrival")
-                              arrival  links to  teleport (riverside.gate)  links to  smith_greeting
+                              arrival  links to  each_rider (ContinueForEachMember, who = the players in the scene)
+                              each_rider  links to  teleport (riverside.gate)  links to  smith_greeting
 Scene page "Arrival":
   camera   Bezier segment 0 to 120 over Riverside, Catmull-Rom segment 121 to 239 in the mine
   potion   darkness 0 to 19; night vision 108 to 239; darkness 115 to 129
   title    "Riverside" 20 to 79
   skip     40 to 219
-  cue      keyframe at 180 gives the map
+  cue      keyframe at 180 links to a ContinueForEachMember, which gives each of them the map
 ```
 
 ### 1. The step and the playhead
 
 ```kotlin
 class PlaySceneEntry(
-    /* page, name, placement, triggers, refused, changes */
+    /* page, name, placement, inputs, condition, triggers, refused, changes */
     override val rules: StepRules = StepRules(),
     val scene: Ref<PlayScene.Scene, ScenePage>,
     val waitAtMost: Duration = 10.seconds,   // how long one member may hold the others up
@@ -90,7 +93,7 @@ fun Running<PlaySceneEntry>.playing(who: Protagonist, playhead: Playhead) =
     ScenePlaying(who, entry.scene, step, context, startedAt, playhead, entry.waitAtMost)
 
 fun ScenePlaying.frame(now: Instant): Int = playhead.frame(now)
-fun ScenePlaying.member(): MemberContext = ...   // this member, in the step's chain
+fun ScenePlaying.member(): PlayerContext = ...   // this member, in the step's chain
 
 // The end. A paused playhead does not move, so it does not end.
 @Rule
@@ -122,7 +125,7 @@ data class PotionTrackEntry(
 data class PotionSegment(
     override val placement: TimelineSegmentPlacement,
     val effect: PotionEffectType,
-    val level: Var<Int, MemberContext> = Var.Value(1),
+    val level: Var<Int, PlayerContext> = Var.Value(1),
 ) : Segment
 
 // Every segment on this frame. Inclusive end, as Placement.kt:57.
@@ -150,8 +153,8 @@ data class CameraTrackEntry(
 ) : SceneEntry
 
 interface CameraSegment : Segment {
-    val aim: Var<CameraAim, MemberContext>
-    fun path(member: MemberContext): CameraPath   // formulas resolved for one member
+    val aim: Var<CameraAim, PlayerContext>
+    fun path(member: PlayerContext): CameraPath   // formulas resolved for one member
 }
 
 // Resolved, so a Hold can carry and compare it. The points of one segment share a world (a check).
@@ -169,32 +172,32 @@ sealed interface CameraAim {
 // A still shot. With At, it pans to follow a spot.
 data class FixedCameraSegment(
     override val placement: TimelineSegmentPlacement,
-    val at: Var<Position, MemberContext>,
-    override val aim: Var<CameraAim, MemberContext> = Var.Value(CameraAim.Keyframes),
+    val at: Var<Position, PlayerContext>,
+    override val aim: Var<CameraAim, PlayerContext> = Var.Value(CameraAim.Keyframes),
 ) : CameraSegment
 
 // Passes through every point, as legacy. A point's frame is its time.
 data class CatmullRomCameraSegment(
     override val placement: TimelineSegmentPlacement,
     val points: List<Ref<CatmullRomPoints.Segment, CameraPoint>> = emptyList(),
-    override val aim: Var<CameraAim, MemberContext> = Var.Value(CameraAim.Keyframes),
+    override val aim: Var<CameraAim, PlayerContext> = Var.Value(CameraAim.Keyframes),
 ) : CameraSegment
 
 data class CameraPoint(
     override val placement: TimelineKeyframePlacement,
-    val at: Var<Position, MemberContext>,
+    val at: Var<Position, PlayerContext>,
 ) : Keyframe
 
 // Shaped like a curve in Blender: handles set the direction and the flow.
 data class BezierCameraSegment(
     override val placement: TimelineSegmentPlacement,
     val points: List<Ref<BezierPoints.Segment, BezierPoint>> = emptyList(),
-    override val aim: Var<CameraAim, MemberContext> = Var.Value(CameraAim.Keyframes),
+    override val aim: Var<CameraAim, PlayerContext> = Var.Value(CameraAim.Keyframes),
 ) : CameraSegment
 
 data class BezierPoint(
     override val placement: TimelineKeyframePlacement,
-    val at: Var<Position, MemberContext>,
+    val at: Var<Position, PlayerContext>,
     val handle: Vec3 = Vec3.ZERO,     // the direction it leaves in, and how far that pull reaches
     val handleIn: Vec3? = null,       // null: the mirror of handle, a smooth turn; set: a sharp corner
     val ease: Ease = Ease.InOut,      // speed toward the next point
@@ -266,7 +269,7 @@ fun PaperWire.lookThrough(viewer: Player, entity: FakeEntity?)   // ClientboundS
 class CameraRig(var entity: FakeEntity, var world: World) : Runtime
 
 @Rule
-suspend fun Added<CameraHold>.film(player: PaperPlayer, wire: PaperWire, paper: PaperEvents): CameraRig {
+suspend fun Added<CameraHold>.film(player: PaperProtagonist, wire: PaperWire, paper: PaperEvents): CameraRig {
     val start = value.pose(now)
     value.waitIfNewWorld(player.world)
     paper.moveBody(player, start)
@@ -280,7 +283,7 @@ suspend fun Added<CameraHold>.film(player: PaperPlayer, wire: PaperWire, paper: 
 const val FOLLOW_DISTANCE = 8.0
 
 @Rule
-suspend fun Tick<EveryTick>.follow(camera: CameraHold, rig: CameraRig, player: PaperPlayer, wire: PaperWire, paper: PaperEvents) {
+suspend fun Tick<EveryTick>.follow(camera: CameraHold, rig: CameraRig, player: PaperProtagonist, wire: PaperWire, paper: PaperEvents) {
     val at = camera.pose(now)
     wire.move(player, rig.entity, at)
     val behind = player.location.distance(at) ?: return   // another world: cut moves it
@@ -289,7 +292,7 @@ suspend fun Tick<EveryTick>.follow(camera: CameraHold, rig: CameraRig, player: P
 
 // A new segment. As legacy switchSeamless and switchWithStop (:450, :463).
 @Rule
-suspend fun Changed<CameraHold>.cut(rig: CameraRig, player: PaperPlayer, wire: PaperWire, paper: PaperEvents) {
+suspend fun Changed<CameraHold>.cut(rig: CameraRig, player: PaperProtagonist, wire: PaperWire, paper: PaperEvents) {
     if (new.segment == old.segment) return   // a pause or a resume
     val start = new.pose(now)
     if (new.path.world != rig.world) {
@@ -305,7 +308,7 @@ suspend fun Changed<CameraHold>.cut(rig: CameraRig, player: PaperPlayer, wire: P
 }
 
 @Rule
-fun Removed<CameraHold>.stop(rig: CameraRig, player: PaperPlayer, wire: PaperWire) {
+fun Removed<CameraHold>.stop(rig: CameraRig, player: PaperProtagonist, wire: PaperWire) {
     wire.lookThrough(player, null)
     wire.remove(player, rig.entity)          // then RestoreSnapshot teleports her back
 }
@@ -344,7 +347,12 @@ The follow teleports are ordinary Paper teleports, so other plugins see them as 
 // `change` is not suspending, so the mark covers exactly the call that raises the event.
 fun PaperEvents.own(player: Player, change: Player.() -> Unit)
 
-class TeleportSource(paper: PaperEvents) : Source<Teleport> by
+// The built sources of PlayerTeleportEvent each leave out an own move: TeleportSource and ChangeWorldByTeleportSource.
+class TeleportSource(paper: PaperEvents) : Source<Teleport, Unit> by paper.playerSource(
+    PlayerTeleportEvent::class,
+    Teleport::class,
+    convert = { if (own) null else Teleport(player.protagonist, from.position, to.position, cause.typed) },
+)
     paper.source<PlayerTeleportEvent, Teleport> {
         if (own) null else Teleport(player.protagonist, to.fromPlatform())
     }
@@ -358,7 +366,7 @@ The camera Hold still exists while the Teleport linked after `arrival` runs, bec
 
 ```kotlin
 @Rule
-fun Teleport.land(camera: CameraHold): Verdict = deny { val _ = Land(player, to).attempt() }
+fun Teleport.land(camera: CameraHold): Verdict = deny { val _ = Land(protagonist, to).attempt() }
 
 @Transaction context(tx: Transaction)
 fun land(who: Protagonist, at: Position) {
@@ -426,7 +434,7 @@ fun CameraHold.waitIfNewWorld(current: World) {
 }
 
 @TypewriterType(id = "...")
-data class ClientLoaded(val player: Protagonist) : Event
+data class ClientLoaded(val protagonist: Protagonist) : Event
 
 class ClientLoadedSource(wire: PaperWire) : Source<ClientLoaded> by
     wire.incoming<ServerboundPlayerLoadedPacket, ClientLoaded> { ClientLoaded(player.protagonist) }
@@ -442,8 +450,8 @@ A member who is not ready (`Failed` or `TimedOut`) leaves through a way out, whe
 
 ```kotlin
 class NotReadyEntry(
-    /* page, name, placement, triggers, refused, changes */
-    override val children: List<Ref<AudienceEntry>> = emptyList(),
+    /* page, name, placement, inputs, condition, triggers, refused, changes */
+    override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
 ) : WayOut
 
 @Rule
@@ -500,7 +508,7 @@ data class CueTrackEntry(
 
 data class CueKeyframe(
     override val placement: TimelineKeyframePlacement,
-    val triggers: List<Link> = emptyList(),   // a `Link` belongs to an entry today, so its contract must allow a cue
+    val triggers: List<Link> = emptyList(),   // the `Link` of the chain pull requests (not merged) belongs to an entry, so its contract must allow a cue
 ) : Keyframe
 
 // A Due is seconds precise (stored-data.md#due), so a cue reads now.
@@ -539,8 +547,8 @@ data class KeyOffer(@Key val who: Protagonist, @Key val by: Identity,
     val preferred: ConfirmationKey?, val since: Instant, val press: Event) : Live
 
 class KeyWayOutEntry(
-    /* page, name, placement, triggers, refused, changes */
-    override val children: List<Ref<AudienceEntry>> = emptyList(),
+    /* page, name, placement, inputs, condition, triggers, refused, changes */
+    override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
     val key: ConfirmationKey? = null,
 ) : WayOut
 
@@ -575,7 +583,7 @@ fun KeyWayOutEntry.offer(who: Protagonist, inside: InAudience, exit: Exits): Key
 | Bo sneaks while paused | It skips, and stays paused at 220 | `skip` keeps the waits |
 | Another plugin's `/spawn` mid scene | Denied; she lands at spawn after the scene | `land` |
 | Quit, crash, rejoin | Back where she stood | The snapshot row; the rig never existed on the server |
-| Server move | Goes on at the same frame | `Playhead` is stored; `Added` makes a new rig |
+| Server move | The scene ends, or plays again from its start with `RestartStep` | A server move is a leave and a rejoin, so the step's `onRejoin` decides |
 | Another camera scene starts | Its `onClash` decides | Both pages have a camera track |
 | A title only scene during a dialogue | Both run | No shared Hold type |
 | Two scenes back to back | A cut, no teleport between | The camera is adopted within grace |
@@ -650,11 +658,11 @@ Evaluate a validated preview of the chosen draft revision with editor participan
 | 25 in game editor | One editor per camera kind | Each kind owns its points and handles |
 | 27 visibility | Who sees whom | Takes over hiding the filming body as a rule |
 | 29 importer | Legacy frames, inclusive | The same unit and rule, one to one |
-| Looping scenes | No protagonist to hold | Later, as the vision says (`vision/content-model.md:180`) |
+| Looping scenes | No protagonist to hold | Later, as the vision says ([content-model.md](../vision/content-model.md), Looping scene page) |
 
 ## Not proven
 
-- **Nothing ran.** It rests on layers 7, 14, 15, 16, and 17, none of which are built.
+- **Nothing ran.** It rests on layers 14, 15, 16, and 17, none of which are built. Layer 7 is.
 - **The PlayerTeleportEvent inside the ordinary teleport.** `CraftEntity.teleport0` calls the NMS teleport; that the event fires inside that call, so `own` covers it, is not read. The first test of this layer checks it on a real Paper server: an own move gives no `Teleport` event, another plugin's teleport still does.
 - **The loaded packet after a world change**: read from client bytecode (26.3), not run.
 - **A derive returning a list** (`holds`, `reached`), and **a parameter keyed through another** (`end`'s `playhead`).

@@ -4,6 +4,8 @@
 
 How Typewriter content runs for protagonists: what it covers, what starts it, and how running experiences behave.
 
+**Being designed again (2026-12-28).** What an interaction is, its steps, forwarding, bounds, and what happens when two clash get a new design as a whole, and holds are being designed in another topic. From [Running interactions across servers and sessions](#running-interactions-across-servers-and-sessions) on, this page says which outcomes were wanted. Do not build from how it says they work. Settled is how several players share one ([design](../design/interactions.md#several-players-in-one-interaction)). The scope, what starts things, the control over Minecraft's rules and priority stand.
+
 ### Scope
 
 Typewriter serves all of these:
@@ -179,3 +181,4 @@ Typewriter's value is personalized, composable interactions. They must cover the
 ## Open questions
 
 - Which additional concepts beyond priority are needed to express the clash cases?
+- What is an interaction once it is more than one dialogue: what starts it, what carries it on, what ends it, and how does a creator say so in a simple way, also for [several players](../design/interactions.md#several-players-in-one-interaction)?

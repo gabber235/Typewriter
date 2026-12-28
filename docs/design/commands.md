@@ -2,7 +2,7 @@
 
 A command is three things at once: a [hold](interactions.md#holds) (it exists for a player now, contributed by a derive), an event (it ran, and can be denied), and data (the tree). Every player has one tree of their own, and extensions and creators add to it without knowing about each other. Decided 2026-11-05 in the layer 5 rough design.
 
-Nothing here is built yet. See [Not proven](#not-proven).
+Nothing here is built yet. See [Not proven](#not-proven). It rests on holds (node 15), which are being designed in their own topic now, so check that first.
 
 ## End to end in code
 
@@ -14,7 +14,7 @@ A contribution is a data class whose `nodes` are built with a small data DSL: `l
 
 ```kotlin
 @TypewriterType(id = "...")
-data class ClaimReward(val who: Protagonist, val amount: Int) : Event
+data class ClaimReward(val protagonist: Protagonist, val amount: Int) : Event
 
 data class ClaimCommand(@Key val who: Protagonist) : CommandContribution {
     override val nodes = literal("claim") {
@@ -72,7 +72,7 @@ CommandEntry "claim"
   available: protagonist.rewards > 0
   child: ArgumentEntry<Int> "amount"
            choices: [1, 5, 10]
-           triggers: GiveCoins(coins = amount.value)
+           triggers: a link to GiveCoins with amount = amount.value
 ```
 
 - `LiteralEntry` is the third kind, as `LiteralCommandArgument` is in legacy.
@@ -83,8 +83,8 @@ CommandEntry "claim"
 
 ```kotlin
 @Rule
-fun CommandEntry.contribute(who: Protagonist, available: Boolean) =
-    if (available) ContentCommand(who, this) else null
+fun Values<CommandEntry>.contribute(who: Protagonist) =
+    if (available()) ContentCommand(who, resource) else null
 ```
 
 A node with triggers runs `ContentCommandRan(node, args)`, whose handler fires the node's triggers with the arguments as context.
