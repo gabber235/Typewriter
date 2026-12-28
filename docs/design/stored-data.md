@@ -20,7 +20,7 @@ An identity is something stored data can be about, and that can end. A creator m
 | `BoundPath<T>` | A place in authored content: an entry plus a path through fields, list items, and map rows, in its portable `value_location` form. Reads the current published value. Only the location is its identity. |
 | A variable's own type (`Party`, `Expedition`) | One thing a variable with fields holds, by the variable and its keys. It ends when it is [dropped](#drop), or with a thing in its keys. |
 | An extension's own (`Island`) | Something an extension owns, such as an island of another plugin: `data class Island(val id: UUID) : Identity`. Only the extension can end it. |
-| Book instance | One instance of a book, a path on the identity of each [copy](formula-language.md#copies-at-publish). |
+| A use of a book (`Gate`) | One [use](book-composition.md#a-use) of a reusable book. The path of uses is part of the identity of each [copy](book-composition.md#publishing), and what a copy saves is kept under it. It ends when the use is deleted. |
 
 `Identity` is a catalog parent type. Every type above has it as a parent, so the catalog, KSP, and realm admission can all ask "is this an identity?" the same way. Built today: `Protagonist`, `Session`, `Engine`, and an entry (`ResourceIdentity`). `Step`, `Interaction` and `Holder` belong to the interactions, which are being designed again, so do not build from them. The others are designed and not built.
 
@@ -401,7 +401,7 @@ A book can use a variable of another book only when it imports that book (decide
 - **The value stays one.** An import gives the use of a variable, never a copy. Every book that imports Economy sees the same coins.
 - **Also behind a dot.** When a `Party` has a field `guild: Guild?` and `Guild` is in a third book, `club.guild.bank` needs an import of that book too.
 - **The examples in this record are about one book**, unless they say otherwise.
-- **How an imported name is written** and what an import brings along belong to [imports](formula-language.md#imports), which is being designed in node 13. In V1 a formula finds only the names of its own book, but a field that selects a variable offers those of every book. That is a mistake, and node 13 brings the check together with the imports.
+- **How an imported name is written** and what an import brings along belong to [imports](book-composition.md#imports), node 13. In V1 a formula finds only the names of its own book, but a field that selects a variable offers those of every book. That is a mistake, and node 13 brings the check together with the imports.
 
 ### Variables: not built
 

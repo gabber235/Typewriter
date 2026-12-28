@@ -40,7 +40,7 @@ A formula's context is **everything it can use**: the protagonist, the book, `mi
 | Who the content runs for | A protagonist, when a link gives one |
 | What happened | The start: `event.block.type == minecraft.block.diamond_ore` when a block is broken |
 | Interaction context | The inputs of this entry, and what the entries before it gave |
-| The book instance | `book.reward` |
+| What a use of a reusable book fills in | `reward` |
 | Game data | `minecraft.block.diamond_ore` (only where the Minecraft capability is present) |
 
 Data can still be **passed from one entry to the next** in a sequence. A formula reads it **through the entry that produced it**:
@@ -70,7 +70,7 @@ Formula context and the context that flows along links between entries are **the
 
 While the available context is fixed, the **functions** on things are determined dynamically:
 
-- Identities (book instances, NPCs, other identities) get functions declared on them. Example: an NPC instance entry gives position data.
+- Identities (uses of a book, NPCs, other identities) get functions declared on them. Example: an NPC instance entry gives position data.
 - An entry can declare "if you have this, you can call this function". A function with no other parameters reads like a property.
 - **Functions can come from an entry's field values.** Example: an entry defines a map of quest stages; the system then offers each stage, so a creator can ask "is this stored value at this quest stage?"
 - Stored data (see [data-storage.md](data-storage.md)) is read **directly**, as `entry.variable(identity)`: the entry name, a dot, and the name of the stored variable on that entry. Entry types can get generated shortcuts: a variable reads as `coins(alice)` or, with the dot, as `alice.coins`. An extension declares its stored values in code. A creator makes them with a Variable, and decides its keys and what it holds. The entry's own fields (with generated members) are separate:
@@ -96,7 +96,7 @@ Every formula field is `Var<T, CONTEXT>`: `T` is the value type, `CONTEXT` is wh
 | `T` | Text | Example |
 | --- | --- | --- |
 | A plain type | An expression | `protagonist.level * 10` |
-| A function type | The **body**; parameters are in scope. A constant ignores them | `reward: context(protagonist: Protagonist) () -> Int`: Riverside `50`, Hilltop `protagonist.level * 10` |
+| A function type | The **body**; parameters are in scope. A constant ignores them | `reward: context(protagonist: Protagonist) () -> Int`: one use `50`, another `protagonist.level * 10` |
 | `Changes` | Several lines of changes, run in order | `quest.coins += 50` then `if (quest.coins > 100) quest.rank = gold` |
 | `Type` | A type | `(protagonist: Protagonist, town: Town) -> Int` |
 
@@ -120,7 +120,7 @@ class GiveMoneyActionEntry(
 ```
 amount: Var<Int, PlayerContext>
   amount = 50                       plain value
-  amount = book.reward              formula, protagonist in context
+  amount = reward              formula, protagonist in context
   the extension evaluates amount for the protagonist it gives the money to
 
 amount: Var<Int, InteractionContext>
@@ -130,7 +130,7 @@ amount: Var<Int, InteractionContext>
 
 ### Implicit context arguments
 
-A **context parameter** of a function is filled in **from context, by name and type**, or passed explicitly. A normal parameter is always passed. Example: `book.reward` and `book.reward(protagonist)` are the same when a protagonist is in context. Without one it must be explicit, as in `club.members.map { book.reward(it) }`.
+A **context parameter** of a function is filled in **from context, by name and type**, or passed explicitly. A normal parameter is always passed. Example: `reward` and `reward(protagonist)` are the same when a protagonist is in context. Without one it must be explicit, as in `club.members.map { reward(it) }`.
 
 ### Lists and lambdas
 
@@ -163,21 +163,19 @@ A **definition** is a static entry with a name, a type, and a value, shared by e
 Definition "is_veteran"   type: context(protagonist: Protagonist) () -> Boolean
   value: protagonist.playtime > 100.hours
 
-amount = club.members.filter { it.is_veteran }.sumOf { book.reward(it) }
+amount = club.members.filter { it.is_veteran }.sumOf { reward(it) }
 ```
 
-Book variables have the same shape, but **each instance fills them in** (see [content-model.md](content-model.md)). Use a definition for logic that is the same everywhere, a book variable for what differs per instance.
+In a [reusable book](content-model.md#reusable-books), a definition can also be **filled in by each use**. Use an ordinary one for logic that is the same everywhere.
 
-**Imports.** A book imports other books it wants to use, so pickers and suggestions stay small. Nothing from another book can be used without importing it, in formulas, links and pickers alike. An import may get a short local name. Everything a book exports is usable by importers (no visibility levels for now).
+**Imports.** A book imports other books it wants to use, by name or by tag, so pickers and suggestions stay small. Nothing from another book can be used without importing it, in formulas, links and pickers alike. An import may get a short local name. An ordinary book shows everything to its importers, and a reusable book only what it chooses.
 
 ```
 Book: Utilities       Definition is_veteran
-Book: Bounty board    instances riverside, hilltop
-Book: Dragon quest    imports Utilities, Bounty board as bounty
-  -> `Utilities`.is_veteran(protagonist) and bounty.riverside.reward are available here
+Book: City            north_gate, a use of Gate
+Book: Dragon quest    imports Utilities, City, Gate
+  -> is_veteran(protagonist) and north_gate.open are available here
 ```
-
-When the imported book has several instances, the caller **picks the instance like a field**: `bounty.riverside.reward`. With one instance it is left out.
 
 **Names** can be anything. Names that look like identifiers (Unicode letters included) are written bare; others go in backticks: `` `Dragon Quest`.stage ``. Renaming something changes no formula: a formula remembers what it points at and shows the current name.
 
@@ -340,7 +338,7 @@ The variable system is complex and unpleasant to use. One expressive language bu
 | Functions as values (higher order functions) | closed beta | shaped |
 | Best of breed syntactic sugar | closed beta? | sketch |
 | Creator definitions (shared values and functions) | closed beta | shaped |
-| Imports with optional local names; no visibility levels for now | closed beta? | shaped |
+| Imports of books and tags, with optional local names | closed beta? | shaped |
 | Unions (errors are one kind), rare exceptions | closed beta | shaped |
 | Compiled or JIT formulas | someday | wish |
 | Kotlin-like look and feel | closed beta | shaped |

@@ -7,7 +7,7 @@ Configurations replace the legacy **snippet system**. A configuration is a full 
 - Configurations are **typed**: each has its own configuration data type. Example: a dialogue configuration.
 - **Extensions** define configuration types; creators create configurations of those types. Creators never define configuration types.
 - Configurations are **not global settings**. They are for an extension's features: shared settings that, for example, all entries of one type use by default and can override individually. A configuration type is an ordinary record type, like other resource types.
-- For a value creators want to share across their own content, they use a **definition**, or a **book variable** when it differs per book instance.
+- For a value creators want to share across their own content, they use a **definition**, which each use of a reusable book can fill in differently.
 - A configuration says **where it applies**: the whole realm, or the books, pages and entries it lists. An entry holds no reference to one.
 - A configuration for the whole realm is the default for every use of its type. When there are several, their order decides. Without one, the extension's own defaults apply.
 - Related configuration types use **composition, not inheritance**. Example: a spoken dialogue entry uses both the dialogue configuration (text speed) and the spoken dialogue configuration (voice volume). Each type owns its own settings, and both apply.

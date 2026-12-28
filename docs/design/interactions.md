@@ -602,7 +602,7 @@ CommandEntry "leave" -> LeaveEntry(of = empty)    refused -> cannot_leave_line
 
 ### Ways out: not proven
 
-- **`of.points(entry)`**: matching a running entry against a hydrated link set (a `CompiledResourceKey`, [book-composition.md](book-composition.md#4-publish)) has no designed helper.
+- **`of.points(entry)`**: matching a running entry against a hydrated link set (a `CompiledResourceKey`, [book-composition.md](book-composition.md#publishing)) has no designed helper.
 - **The type of `HasLocation.location`**: the trait does not exist yet; `Position` is assumed, as in the built `PlayerMove`.
 - **Cost**: `InSteps` and `Exits` are rewritten at tick end for members of running steps, and `PlayerMove` runs both leash handlers on every move of a leashed player.
 - **`RunningAudienceEntry.inside`**: a derive reading a core written `Live` and a publish time link query together; both forms exist, not together.

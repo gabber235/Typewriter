@@ -53,7 +53,7 @@ An Override can stand by itself, or hang under an audience. Under an audience it
 
 - Under an audience, only a variable with a player among its keys can be chosen. `gate` has none, so it is not in the list, and a link from the audience to such an override is refused.
 - Nothing hangs under an override.
-- The audience is one of the same book, since hanging under it is a link that the audience owns, and links that hang or start something [stay in their book](formula-language.md#copies-at-publish). Naming an entry of an imported book, as Variable and For do, is fine. For an audience of an imported book, the Override stands by itself and asks in During: `spawn.contains(protagonist)`.
+- The audience is one of the same book, since hanging under it is a link that the audience owns, so the book of the audience would have to import the book of the override. Naming an entry of an imported book, as Variable and For do, is fine. For an audience of an imported book, the Override stands by itself and asks in During: `spawn.contains(protagonist)`.
 
 ### For
 
@@ -97,7 +97,7 @@ The `protagonist` decides whether the book applies, as for [any entry](events-an
 - **Some things look the other way**, from the variable to the books that import its book: working out what it reads as, an event that follows any override, the layers in the inspector, the note in `Changes`, and the warning about the same priority. They tell about an override of another book and do not make it usable.
 - **The check against circles does too.** Two books that both import `gate` and `lever` can make a circle together without knowing each other. The error stands on the override that closes it and names the other book.
 
-What imports have to offer for this is under [Not proven](#not-proven). Imports are designed in node 13 and do not exist yet, so until then all of this stays inside one book.
+What [imports](book-composition.md#imports) give is designed in node 13 and not built, so until then all of this stays inside one book.
 
 ## Combining
 
@@ -304,5 +304,5 @@ It took one place: `SourceEvaluationEnvironment.exported` reads a variable for e
 - **Imports (13).** Overrides need these from them, whatever shape they get:
   - Variables with their fields, Definitions, audiences, overrides and entries that can be a key, such as an NPC, can be used by a book that imports theirs.
   - A quick answer to the question which books import this one, in the editor and on a server. Then only the overrides of those books are looked at, not every entry of every book.
-  - An answer to which overrides count on a server that reads a variable. When a story goes to one server only, another server that reads `gate` would work out a different value, and the realm would be told two. Either the overrides go along to every server that reads the variable, or they count only where their book is. Not decided.
-  - If a book can still have several instances, a way to name one of them in Variable, For and Override.
+  - An answer to which overrides count on a server that reads a variable. When a story goes to one server only, another server that reads `gate` would work out a different value, and the realm would be told two. A server gets only the books it selects and never another one by itself (decided 2026-12-28), so the overrides do not go along. How the servers still agree on one value is not decided.
+  - A Variable that a [reusable book](book-composition.md#a-reusable-book) shows has one value per use. For then has the use as one more key: Variable `Gate.open`, For `gate = north_gate`, or empty for every gate. Decided 2026-12-28, not built.
