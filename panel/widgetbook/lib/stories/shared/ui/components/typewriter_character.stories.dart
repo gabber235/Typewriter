@@ -29,8 +29,12 @@ const _acts = {
     TypewriterAct.sleeping: "Sleeping",
     TypewriterAct.wakingUp: "Waking up",
     TypewriterAct.waiting: "Waiting",
-    TypewriterAct.pointing: "Pointing",
+    TypewriterAct.pointingLeft: "Pointing left",
+    TypewriterAct.pointingRight: "Pointing right",
+    TypewriterAct.pointingUp: "Pointing up",
+    TypewriterAct.pointingDown: "Pointing down",
     TypewriterAct.hiding: "Hiding",
+    TypewriterAct.coveringEyes: "Not looking at a secret",
   },
   "Busy": {
     TypewriterAct.loading: "Loading",

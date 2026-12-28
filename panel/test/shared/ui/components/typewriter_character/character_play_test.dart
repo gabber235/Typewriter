@@ -57,6 +57,45 @@ void main() {
     });
   }
 
+  for (final act in TypewriterAct.values) {
+    test("nothing jumps where ${act.name} goes on or starts over", () async {
+      final seams = [
+        if (file.getMarker(act.name) case final once?) once.durationFrames,
+        if (file.getMarker("${act.name} on") case final on?)
+          (file.getMarker(act.name)?.durationFrames ?? 0) + on.durationFrames,
+      ];
+      final play = playing(act);
+      var passed = 0;
+      for (final seam in seams) {
+        // How much each part of it changes, from just before to just after it.
+        const around = 10;
+        final start = seam.round() - around;
+        await _run(play, start - passed);
+        // Large enough that a softer edge does not look like a jump.
+        var before = await _look(play, _size * 2);
+        final changes = <List<double>>[];
+        for (var frame = 0; frame < around * 2; frame++) {
+          play.advance(_frame);
+          final now = await _look(play, _size * 2);
+          changes.add(_changes(before, now, _size * 2));
+          before = now;
+        }
+        passed = start + around * 2;
+        final jumps = [
+          for (var part = 0; part < changes.first.length; part++)
+            max(changes[around - 1][part], changes[around][part]) -
+                1.6 *
+                    [
+                      for (final (frame, change) in changes.indexed)
+                        if (frame != around - 1 && frame != around)
+                          change[part],
+                    ].reduce(max),
+        ];
+        expect(jumps.reduce(max), lessThan(5), reason: "at frame $seam");
+      }
+    });
+  }
+
   test("a new act is reached, whatever it cut into", () async {
     final straight = playing(TypewriterAct.failed);
     await _run(straight, 100);
@@ -103,6 +142,15 @@ void main() {
     expect(_difference(await _look(ahead), await _look(aside)), isNot(0));
   });
 
+  test("it does not look at a secret, wherever the pointer goes", () async {
+    final ahead = playing(TypewriterAct.coveringEyes);
+    final aside = playing(TypewriterAct.coveringEyes)
+      ..lookingAt = const Offset(1, 0);
+    await _run(ahead, 60);
+    await _run(aside, 60);
+    expect(_difference(await _look(ahead), await _look(aside)), 0);
+  });
+
   test("easing leaves the drawn motion alone", () async {
     final drawn = LottieDrawable(file, frameRate: FrameRate.max);
     final typing = file.getMarker("loading on")!;
@@ -142,17 +190,17 @@ void _draw(CharacterPlay play) {
   recorder.endRecording().dispose();
 }
 
-Future<Uint8List> _look(CharacterPlay play) =>
-    _picture((canvas) => play.draw(canvas, _size));
+Future<Uint8List> _look(CharacterPlay play, [Size size = _size]) =>
+    _picture((canvas) => play.draw(canvas, size), size);
 
-Future<Uint8List> _picture(void Function(Canvas canvas) draw) async {
+Future<Uint8List> _picture(
+  void Function(Canvas canvas) draw, [
+  Size size = _size,
+]) async {
   final recorder = PictureRecorder();
   draw(Canvas(recorder));
   final picture = recorder.endRecording();
-  final image = await picture.toImage(
-    _size.width.toInt(),
-    _size.height.toInt(),
-  );
+  final image = await picture.toImage(size.width.toInt(), size.height.toInt());
   final bytes = await image.toByteData();
   picture.dispose();
   image.dispose();
@@ -166,4 +214,18 @@ double _difference(Uint8List a, Uint8List b) {
     sum += (a[i] - b[i]).abs();
   }
   return sum / a.length;
+}
+
+/// How far each small part of two pictures is apart on average, from 0 to 255.
+List<double> _changes(Uint8List a, Uint8List b, Size size) {
+  const part = 20;
+  final width = size.width.toInt();
+  final columns = width ~/ part;
+  final sums = List.filled(columns * (size.height ~/ part), 0);
+  for (var i = 0; i < a.length; i++) {
+    final pixel = i ~/ 4;
+    sums[pixel ~/ width ~/ part * columns + pixel % width ~/ part] +=
+        (a[i] - b[i]).abs();
+  }
+  return [for (final sum in sums) sum / (part * part * 4)];
 }

@@ -1,8 +1,8 @@
 // What the typewriter is seen with. At rest a prop has no size, so it grows into view and shrinks out of
 // it together with everything that hangs from it, which fading would not do. A prop that stands on the
 // ground or floats hangs from the root; what it wears hangs from its body.
-import { body, glyph, HUES, INK, lean, line, page, root, WRITTEN } from './typewriter';
-import { curves, ellipse, fill, layer, lin, poly, rad, rect, shape, stroke } from '../lottie/writer';
+import { body, glyph, HUES, lean, line, page, root, WELL, WRITTEN } from './typewriter';
+import { across, curves, ellipse, fill, layer, lin, poly, rad, rect, seenThrough, shape, stroke } from '../lottie/writer';
 
 const away = { scale: [0, 0] };
 const AMBER = (from: number, to: number) => lin(from, to, [0, '#FFD68A'], [0.5, '#FFB84D'], [1, '#E88A1A']);
@@ -15,12 +15,16 @@ const EDGE = '#A9BBD6', DARK = '#16233F';
 const sparkle = (r: number) => poly(Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4, d = i % 2 ? r * 0.36 : r; return [Math.cos(a) * d, Math.sin(a) * d, i % 2 ? 0 : 3]; }));
 
 // ---------- floats around its head ----------
-const bubble = layer('bubble', root, { at: [208, -418], ...away },
-  shape([ellipse(74, 62, -36, 4), ellipse(84, 78, 4, -8), ellipse(68, 58, 42, 6), rect(120, 40, 20, 2, 16)], stroke(EDGE, 5)),
-  shape([ellipse(74, 62, -36, 4), ellipse(84, 78, 4, -8), ellipse(68, 58, 42, 6), rect(120, 40, 20, 2, 16)], fill(PAPER(-46, 40))),
-  shape(ellipse(22, 20, -58, 60), fill('#E6EEF9'), stroke(EDGE, 2.5)), shape(ellipse(13, 12, -76, 82), fill('#DCE7F6'), stroke(EDGE, 2.5)));
+// what it thinks is on a screen like that of its face
+const puffy = (d: number) => [ellipse(84 + d, 74 + d, -46, 4), ellipse(100 + d, 92 + d, 6, -12), ellipse(78 + d, 68 + d, 56, 6), rect(180 + d, 46 + d, 23 + d / 2, 4, 18)];
+const RIM = lin(-60, 44, [0, '#0A5DB4'], [1, '#8ADBFF']), SCREEN = lin(-56, 40, [0, '#050D20'], [0.6, '#0C1D40'], [1, '#16356B']);
+const drop = (r: number, x: number, y: number) => [shape(ellipse(r + 8, r + 8, x, y), fill(lin(y - r / 2, y + r / 2, [0, '#0A5DB4'], [1, '#8ADBFF']))), shape(ellipse(r, r, x, y), fill('#0C1D40'))];
+const bubble = layer('bubble', root, { at: [214, -430], ...away },
+  shape(puffy(8), fill(RIM)), shape(puffy(0), fill(SCREEN)),
+  shape(curves([['moveTo', [[-36, -26]]], ['curveTo', [[-28, -46], [-6, -53], [12, -50]]]]), stroke({ hex: '#FFFFFF', alpha: 0.24 }, 7)),
+  ...drop(20, -72, 64), ...drop(10, -92, 90));
 export const DOTS = ['dot 0', 'dot 1', 'dot 2'];
-DOTS.forEach((name, i) => layer(name, bubble, { at: [-28 + i * 32, 6] }, shape(ellipse(19), fill(INK))));
+DOTS.forEach((name, i) => layer(name, bubble, { at: [-34 + i * 38, 6] }, shape(ellipse(44), fill(rad(0, 0, 22, [0, '#50C8FF', 0.42], [1, '#3AB0FF', 0]))), shape(ellipse(20), fill(lin(-10, 10, [0, '#FFFFFF'], [1, '#9BE4FF'])))));
 export const SNORES = ['snore 0', 'snore 1', 'snore 2'];
 SNORES.forEach((name, i) => layer(name, root, { at: [128, -318], ...away }, glyph('Z', 62, stroke('#EAF6FF', 7), fill(HUES[0]))));
 /** Marks that pop up beside its head: large, and two small ones to go with the question. */
@@ -39,7 +43,8 @@ layer('moth body', moth, {}, shape(line([[0, -14], [0, 14]]), stroke('#4A2E94', 
 const warning = [[0, -46, 12], [52, 42, 12], [-52, 42, 12]] as [number, number, number][];
 layer('warning', page, { at: [0, -44], ...away }, shape(poly(warning), fill(AMBER(-46, 42)), stroke('#C9720F', 5)), shape(line([[0, -14], [0, 12]]), stroke(DARK, 11)), shape(ellipse(12, 12, 0, 29), fill(DARK)));
 const teeth = Array.from({ length: 32 }, (_, i) => { const a = ((i + 0.5) * Math.PI) / 16, r = i % 4 < 2 ? 46 : 34; return [Math.cos(a) * r, Math.sin(a) * r, 3] as [number, number, number]; });
-layer('gear', page, { at: [0, -44], ...away }, shape(poly(teeth), fill(lin(-46, 46, [0, '#2FA8FF'], [1, '#0A6FCB']))), shape(ellipse(32), fill('#F4F8FE')));
+// it goes on from a turn that looks the same, so its light may not come from one side
+layer('gear', page, { at: [0, -44], ...away }, shape(poly(teeth), fill(rad(0, 0, 46, [0, '#3DB2FF'], [0.6, '#1C95EE'], [1, '#0A6FCB']))), shape(ellipse(32), fill('#F4F8FE')));
 const fivePoints = Array.from({ length: 10 }, (_, i) => { const a = (i * Math.PI) / 5 - Math.PI / 2, r = i % 2 ? 22 : 50; return [Math.cos(a) * r, Math.sin(a) * r, i % 2 ? 2 : 6] as [number, number, number]; });
 layer('star', page, { at: [0, -42], ...away }, shape(poly(fivePoints), fill(AMBER(-50, 42)), stroke('#E88A1A', 4)));
 
@@ -55,59 +60,63 @@ const shades = layer('shades', layer('lookShades', lean), { at: [0, -206], ...aw
 layer('glint', shades, { at: [-80, -24], ...away }, shape(sparkle(27), fill('#FFFFFF')));
 // the paper that falls over its face
 layer('cover', lean, { at: [0, -262], scale: [100, 0] },
-  shape(poly([[-104, 0], [104, 0], [104, 76, 8], [-104, 76, 8]]), fill(lin(0, 84, [0, '#B9C8DF'], [0.18, '#EAF1FB'], [0.8, '#FFFFFF'], [1, '#D3E0F3'])), stroke('#C3D1E6', 2)));
+  shape(poly([[-104, 0], [104, 0], [104, 82, 8], [-104, 82, 8]]), fill(lin(0, 90, [0, '#B9C8DF'], [0.18, '#EAF1FB'], [0.8, '#FFFFFF'], [1, '#D3E0F3'])), stroke('#C3D1E6', 2)));
 
 // ---------- in front of it ----------
-const HASP = line([[-33, -36], [-33, -84, 32], [33, -84, 32], [33, -36]]);
-const lock = layer('lock', lean, { at: [0, -72], ...away });
-layer('shackle', lock, {}, shape(HASP, stroke('#5D7196', 20)), shape(HASP, stroke('#D5E0F0', 11)));
+// a roller shutter over its keys: it comes out of a box above them and shows only in their hollow
+layer('shutter box', lean, { at: [0, -147], scale: [100, 0] },
+  shape(rect(270, 17, 8), fill(lin(-9, 9, [0, '#6F83AA'], [0.45, '#33446A'], [1, '#101B34']))), shape(line([[-122, -4.5], [122, -4.5]]), stroke({ hex: '#FFFFFF', alpha: 0.25 }, 2)));
+/** How far the shutter comes down. */
+export const SHUT = 122;
+const SLAT = 14.5;
+const shutter = layer('shutter', lean, { at: [0, -26 - SHUT] },
+  ...Array.from({ length: 8 }, (_, i) => -23 - i * SLAT).map((y) => shape(rect(340, SLAT + 0.5, 0, 0, y), fill(lin(y - SLAT / 2, y + SLAT / 2, [0, '#8FA1C0'], [0.12, '#F4F8FE'], [0.5, '#CBD7EA'], [0.86, '#93A5C4'], [1, '#5D7196'])))),
+  shape(rect(340, 17, 0, 0, -8), fill(lin(-16, 0, [0, '#6F83AA'], [0.5, '#33446A'], [1, '#16233F']))));
+seenThrough(shutter, layer('shutter window', lean, {}, shape(poly(WELL), fill('#FFFFFF'))));
+const SHACKLE = line([[-14, 18], [-14, -4, 14], [14, -4, 14], [14, 18]]);
+const lock = layer('lock', lean, { at: [0, -46], ...away });
+layer('shackle', lock, {}, shape(SHACKLE, stroke('#5D7196', 11)), shape(SHACKLE, stroke('#EAF1FB', 5)));
 layer('padlock', lock, {},
-  shape(rect(118, 92, 20, 0, 6), fill(AMBER(-40, 52)), stroke('#B56A12', 4)), shape(line([[-44, -28], [44, -28]]), stroke({ hex: '#FFFFFF', alpha: 0.55 }, 5)),
-  shape([ellipse(26, 26, 0, -4), poly([[-6, 0], [6, 0], [10, 28, 3], [-10, 28, 3]])], fill(DARK)));
-layer('glass', root, { at: [150, -170], ...away },
-  shape(line([[36, 36], [84, 84]]), stroke('#B56A12', 24)), shape(line([[42, 42], [84, 84]]), stroke('#FFB84D', 16)), shape(line([[34, 34], [46, 46]]), stroke('#7C8DAA', 14)),
-  shape(ellipse(96), fill({ hex: '#BFE8FF', alpha: 0.2 }), stroke('#7C8DAA', 13)), shape(ellipse(96), stroke('#EAF1FB', 6)),
+  shape(rect(62, 46, 13, 0, 34), fill(AMBER(11, 57))), shape(line([[-20, 18], [20, 18]]), stroke({ hex: '#FFFFFF', alpha: 0.55 }, 4)),
+  shape([ellipse(13, 13, 0, 30), poly([[-3, 30], [3, 30], [5, 45, 2], [-5, 45, 2]])], fill(DARK)));
+const glass = layer('glass', root, { at: [150, -170], ...away },
+  shape(ellipse(97), fill(lin(-48, 48, [0, '#D9F5FF', 0.3], [1, '#8ADBFF', 0.12]))), shape(ellipse(100), stroke(lin(-56, 56, [0, '#5D7196'], [1, '#33446A']), 15)), shape(ellipse(100), stroke(lin(-54, 54, [0, '#FFFFFF'], [0.5, '#C6D2E6'], [1, '#8FA1C0']), 9)),
   shape(curves([['moveTo', [[-32, -6]]], ['curveTo', [[-30, -22], [-20, -31], [-6, -32]]]]), stroke({ hex: '#FFFFFF', alpha: 0.85 }, 6)));
+// steel like the lever, a grip like the roller and a ball at its end
+layer('grip', glass, { at: [0, 0], turn: -45 },
+  shape(rect(13, 24, 3, 0, 64), fill(across(-7, 7, [0, '#7C8DAA'], [0.35, '#F1F6FD'], [1, '#7C8DAA']))),
+  shape(rect(29, 58, 11, 0, 101), fill(across(-14, 14, [0, '#40547C'], [0.3, '#6F83AA'], [0.6, '#33446A'], [1, '#101B34']))), ...[88, 98, 108].map((y) => shape(line([[-9, y], [9, y]]), stroke({ hex: '#000814', alpha: 0.35 }, 3))),
+  shape(rect(31, 21, 9, 0, 133), fill(across(-15, 15, [0, '#FFB84D'], [0.3, '#FFE0A3'], [0.65, '#FFB84D'], [1, '#E88A1A']))));
 layer('wrench', body, { at: [166, -266], turn: 50, ...away },
   shape(line([[30, 0], [142, 0]]), stroke('#66789A', 26)), shape(line([[30, 0], [142, 0]]), stroke('#C6D2E6', 18)), shape(line([[44, 0], [128, 0]]), stroke('#93A3BC', 6)),
   shape(poly([[34, -22, 8], [6, -38, 10], [-24, -32, 6], [-22, -15, 3], [2, -14, 4], [2, 14, 4], [-22, 15, 3], [-24, 32, 6], [6, 38, 10], [34, 22, 8]]), fill(STEEL(-38, 38)), stroke('#66789A', 4)));
+// it can point any way, so its light runs along it
 layer('arrow', root, { at: [238, -200], ...away },
-  shape(poly([[-46, -20, 8], [10, -20, 4], [10, -48, 8], [66, 0, 8], [10, 48, 8], [10, 20, 4], [-46, 20, 8]]), fill(AMBER(-48, 48)), stroke('#C9720F', 5)));
+  shape(poly([[-46, -20, 8], [10, -20, 4], [10, -48, 8], [66, 0, 8], [10, 48, 8], [10, 20, 4], [-46, 20, 8]]), fill(across(-46, 66, [0, '#FFA62E'], [1, '#FFD68A']))));
 
 // ---------- beside it on the ground ----------
 layer('folder', root, { at: [262, -8], ...away }, onGround(180),
   shape(poly([[-68, 0, 8], [-68, -106, 10], [-22, -106, 8], [-8, -90, 6], [68, -90, 10], [68, 0, 8]]), fill(lin(-106, 0, [0, '#E88A1A'], [1, '#C9720F']))));
-layer('filed', root, { at: [0, -372], fade: 0 }, ...WRITTEN);
+layer('filed', root, { at: [0, -388], fade: 0 }, ...WRITTEN);
 layer('folder front', root, { at: [262, -8], ...away },
   shape(poly([[-68, 0, 10], [-74, -70, 10], [74, -70, 10], [68, 0, 10]]), fill(AMBER(-70, 0))), shape(line([[-62, -62], [62, -62]]), stroke({ hex: '#FFFFFF', alpha: 0.45 }, 4)));
 layer('suitcase', root, { at: [262, -6], ...away }, onGround(180),
   shape(line([[-20, -84], [-20, -108, 10], [20, -108, 10], [20, -84]]), stroke('#7A3E12', 11)), shape(rect(140, 88, 16, 0, -44), fill(lin(-88, 0, [0, '#D98A4B'], [1, '#A85A22']))),
   ...[-42, 42].map((x) => shape(rect(15, 88, 2, x, -44), fill('#7A3E12'))), ...[-42, 42].map((x) => shape(rect(21, 15, 4, x, -58), fill(AMBER(-66, -50)))), shape(line([[-60, -81], [60, -81]]), stroke({ hex: '#FFFFFF', alpha: 0.3 }, 4)));
+// it is turned over and goes on as if it stood up all the time, so each half is the other one upside down
+layer('timer shade', root, { at: [262, -2], ...away }, onGround(130, 0));
 const timer = layer('hourglass', root, { at: [262, -76], ...away });
 const glassy: [number, number, number?][] = [[-36, -60, 12], [36, -60, 12], [36, -32, 18], [7, 0, 6], [36, 32, 18], [36, 60, 12], [-36, 60, 12], [-36, 32, 18], [-7, 0, 6], [-36, -32, 18]];
-layer('timer glass', timer, {}, onGround(130, 74), shape(poly(glassy), fill({ hex: '#BFE4FF', alpha: 0.45 }), stroke('#8FB2DA', 4)));
-layer('sand above', timer, { at: [0, -2], scale: [100, 100] }, shape(poly([[-29, -44, 3], [29, -44, 3], [27, -30, 8], [3, 0, 2], [-3, 0, 2], [-27, -30, 8]]), fill(AMBER(-44, 0))));
-layer('sand below', timer, { at: [0, 57], scale: [100, 0] }, shape(poly([[-29, 0, 3], [-29, -14, 6], [0, -44, 10], [29, -14, 6], [29, 0, 3]]), fill(AMBER(-44, 0))));
-layer('sand falling', timer, { fade: 0 }, shape(line([[0, 0], [0, 50]]), stroke('#FFB84D', 5)));
-layer('timer ends', timer, {}, ...[-63, 63].map((y) => shape(rect(92, 17, 8, 0, y), fill(NAVY(y - 9, y + 9)))));
+layer('timer glass', timer, {}, shape(poly(glassy), fill({ hex: '#BFE4FF', alpha: 0.45 }), stroke('#8FB2DA', 4)));
+const sand = (down: number) => shape(poly([[-30, down * 55, 6], [30, down * 55, 6], [29, down * 33, 14], [3, 0, 2], [-3, 0, 2], [-29, down * 33, 14]]), fill(across(-30, 30, [0, '#F2A02E'], [0.5, '#FFD07A'], [1, '#F2A02E'])));
+layer('sand above', timer, { at: [0, -2] }, sand(-1));
+layer('sand below', timer, { at: [0, 57], scale: [100, 0] }, shape(poly([[-30, 0, 6], [30, 0, 6], [29, -22, 14], [3, -55, 2], [-3, -55, 2], [-29, -22, 14]]), fill(across(-30, 30, [0, '#F2A02E'], [0.5, '#FFD07A'], [1, '#F2A02E']))));
+layer('sand falling', timer, { fade: 0 }, shape(line([[0, 0], [0, 52]]), stroke('#FFC863', 5)));
+layer('timer ends', timer, {}, ...[-63, 63].map((y) => shape(rect(92, 17, 8, 0, y), fill(lin(y - 9, y + 9, [0, '#22335A'], [0.5, '#56688C'], [1, '#22335A'])))));
 
-// ---------- its page, folded and on its way out ----------
-export const TRAILS = ['trail 0', 'trail 1', 'trail 2'];
-TRAILS.forEach((name, i) => layer(name, root, { at: [-44 + i * 24, -406 + i * 21], turn: -24, scale: [0, 100], fade: 0 }, shape(line([[0, 0], [[96, 128, 76][i], 0]]), stroke(HUES[0], 6))));
-layer('plane', root, { at: [0, -440], ...away },
-  shape(poly([[-62, -30, 3], [84, -8, 3], [-34, 12, 3]]), fill('#FFFFFF'), stroke('#C3D1E6', 2.5)),
-  shape(poly([[-34, 12, 2], [84, -8, 3], [-26, 44, 3]]), fill(lin(-8, 44, [0, '#A9BFDF'], [1, '#7F9CC4']))),
-  shape(poly([[-22, 14, 2], [84, -8, 3], [22, 42, 4]]), fill(PAPER(-8, 60)), stroke('#C3D1E6', 2.5)));
-
-// ---------- its cable ----------
-const plugged = curves([['moveTo', [[0, 0]]], ['curveTo', [[34, 34], [40, -34], [74, 0]]]]);
-layer('cable', root, { at: [162, -40], scale: [0, 100] }, shape(plugged, stroke('#16233F', 13)), shape(plugged, stroke('#5C6F92', 6)));
-layer('wall', root, { at: [312, -40], ...away },
-  shape(rect(48, 86, 13), fill(PAPER(-43, 43)), stroke(EDGE, 4)), ...[-13, 13].map((y) => shape(rect(21, 10, 4, -8, y), fill(DARK))));
-layer('plug', root, { at: [236, -40], ...away },
-  ...[-13, 13].map((y) => shape(line([[18, y], [41, y]]), stroke('#7C8DAA', 9), stroke('#EAF1FB', 4))), shape(poly([[-14, -12, 6], [0, -26, 8], [22, -26, 7], [22, 26, 7], [0, 26, 8], [-14, 12, 6]]), fill(AMBER(-26, 26)), stroke('#B56A12', 3)));
+// ---------- sparks between its plug and the wall ----------
 export const SPARKS = ['spark 0', 'spark 1', 'spark 2'];
-[-62, -12, 44].forEach((turn, i) => layer(SPARKS[i], root, { at: [278, -40], turn: turn - 60, ...away }, shape(poly([[20, -5, 1], [40, -8, 1], [36, -1, 1], [58, 2, 1], [32, 8, 1], [37, 1, 1]]), fill('#FFC94D'), stroke('#FF9E2C', 3))));
+[-72, -34, 4].forEach((turn, i) => layer(SPARKS[i], root, { at: [294, -42], turn: turn - 60, ...away }, shape(poly([[20, -5, 1], [40, -8, 1], [36, -1, 1], [58, 2, 1], [32, 8, 1], [37, 1, 1]]), fill('#FFC94D'), stroke('#FF9E2C', 3))));
 
 // ---------- in front of everything ----------
 export const SPARKLES = ['sparkle 0', 'sparkle 1', 'sparkle 2'];

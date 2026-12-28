@@ -31,7 +31,7 @@ class CharacterPlay extends ChangeNotifier {
   /// How far each joint follows the gaze. What is near moves along with it,
   /// what is far moves against it.
   static const _reaches = {
-    "lookFace": Offset(15, 9),
+    "lookFace": Offset(15, 5),
     "lookVisor": Offset(8, 5),
     "lookShades": Offset(12, 7),
     "lookCarriage": Offset(-7, -3),
@@ -112,7 +112,9 @@ class CharacterPlay extends ChangeNotifier {
     _since += seconds;
     final page = seconds / _pageTakes;
     _page = clampDouble(_page + (ownPage ? page : -page), 0, 1);
-    _gaze = Offset.lerp(_gaze, lookingAt, 1 - exp(-9 * seconds))!;
+    // What it does not look at stays private, wherever the pointer goes.
+    final looks = _act == TypewriterAct.coveringEyes ? Offset.zero : lookingAt;
+    _gaze = Offset.lerp(_gaze, looks, 1 - exp(-9 * seconds))!;
     if (_hop case final hop?) {
       final next = hop + seconds * _parts.frameRate;
       _hop = next < _parts.framesOf(_poke) ? next : null;

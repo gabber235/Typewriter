@@ -2,14 +2,16 @@
 //
 //   bun panel/tools/typewriter_character/character.ts panel/assets/typewriter_character.json
 //
-// `typewriter.ts` draws it, `props.ts` what it is seen with, `moves.ts` has the moves they share, and
-// each file of `acts/` puts those together. To add an act, write it there and give `TypewriterAct` in
+// `typewriter.ts` draws it, `props.ts` what it is seen with and `fold.ts` its page that becomes a plane.
+// `moves.ts` has the moves they share, and each file of `acts/` puts those together. To add an act, write
+// it there and give `TypewriterAct` in
 // panel/lib/shared/ui/components/typewriter_character/typewriter_act.dart a value of the same name.
 //
 // The panel eases every moving layer from any act into any other. It can only do that for how a layer
 // moves, turns, scales and fades, so nothing inside a shape may move.
 import { EYES, SIDES } from './typewriter';
 import './props';
+import './fold';
 import './acts/everyday';
 import './acts/working';
 import './acts/good';

@@ -45,10 +45,11 @@ export const eyes = (shape: (typeof EYES)[number]) => eyesAre((e) => (e === shap
 export const eyesFor = (shape: (typeof EYES)[number], from: number, to: number, rest: (typeof EYES)[number] = 'eye') => eyesAre((e) =>
   e === shape ? [[0, 0, 'hold'], [from, 0, 'lin'], [from + 5, 100, 'hold'], [to, 100, 'lin'], [to + 5, 0, 'hold']]
     : e === rest ? [[0, 100, 'hold'], [from, 100, 'lin'], [from + 5, 0, 'hold'], [to, 0, 'lin'], [to + 5, 100, 'hold']] : 0);
+/** Turns its eyes like this. Its mouth goes along a little, so they never meet. */
+export const gaze = (keys: Beat<number[]>): Motion => ({ eyes: { move: keys }, mouths: { move: keys.map(([t, [x, y], e]) => [t, [x * 0.55, y * 0.4], e]) } });
 /** Looks at one place after the other. The eyes get there fast and stay a while. */
-export const look = (...stops: [at: number, to: [number, number]][]): Motion => ({
-  eyes: { move: stops.flatMap(([t, to], i): Beat<number[]> => (i ? [[t, stops[i - 1][1]], [t + 11, to, 'hold']] : [[t, to, 'hold']])) },
-});
+export const look = (...stops: [at: number, to: [number, number]][]): Motion =>
+  gaze(stops.flatMap(([t, to], i): Beat<number[]> => (i ? [[t, stops[i - 1][1]], [t + 11, to, 'hold']] : [[t, to, 'hold']])));
 export const mouth = (shape: (typeof MOUTHS)[number]): Motion => Object.fromEntries(MOUTHS.map((m) => [m, { scale: m === shape ? [100, 100] : [0, 0] }]));
 /** Has another mouth than its smile from one frame to another. */
 export const mouthFor = (shape: (typeof MOUTHS)[number], from: number, to: number, size = 100): Motion => ({

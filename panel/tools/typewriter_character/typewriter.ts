@@ -12,6 +12,23 @@ export const HUES = ['#0A9BFF', '#00B8A0', '#FFB03B', '#9166EC', '#FF7D9C'];
 export const root = layer('root', null, { at: [350, 580] });
 layer('shadow', layer('ground', root, { at: [0, 2], scale: [100, 11] }), {},
   shape(ellipse(480), fill(rad(0, 0, 240, [0, '#020A1C', 0.55], [0.6, '#020A1C', 0.34], [0.82, '#020A1C', 0.1], [1, '#020A1C', 0]))));
+
+// ---------- its cable, which comes out behind it ----------
+/** How long the cable is with the plug in the wall. */
+export const CABLE = 150;
+const hanging = curves([['moveTo', [[0, 0]]], ['lineTo', [[44, 0]]], ['curveTo', [[84, 0], [84, 30], [110, 22]]], ['curveTo', [[130, 16], [130, 0], [CABLE, 0]]]]);
+const hidden = { scale: [0, 0] };
+layer('cable', root, { at: [104, -42], scale: [0, 100] }, shape(hanging, stroke('#33456A', 14)), shape(hanging, stroke('#7E8FAC', 6)));
+// it starts at its tail behind the body, where the cable without any length ends too, so they never part
+layer('plug', root, { at: [104, -42], ...hidden },
+  ...[-12, 12].map((y) => shape(line([[32, y], [56, y]]), stroke('#7C8DAA', 9), stroke('#EAF1FB', 4))),
+  shape(poly([[-2, -11, 6], [16, -25, 9], [38, -25, 7], [38, 25, 7], [16, 25, 9], [-2, 11, 6]]), fill(lin(-25, 25, [0, '#FFD68A'], [0.5, '#FFB84D'], [1, '#E88A1A']))),
+  shape(line([[20, -17], [32, -17]]), stroke({ hex: '#FFFFFF', alpha: 0.5 }, 4)));
+// the pins go in behind it
+layer('wall', root, { at: [318, -42], ...hidden },
+  shape(rect(46, 92, 13), fill(lin(-46, 46, [0, '#FFFFFF'], [1, '#C3D1E6']))), shape(rect(12, 62, 5, -16), fill(lin(-31, 31, [0, '#6F83AA'], [1, '#33446A']))),
+  ...[-12, 12].map((y) => shape(rect(9, 15, 4, -18, y), fill('#0B1530'))));
+
 export const body = layer('body', root);
 export const lean = layer('lookLean', body);
 const carriageLook = layer('lookCarriage', lean);
@@ -35,8 +52,10 @@ seenThrough(sheet, layer('paper window', car, {}, shape(rect(420, 700, 0, 0, -61
 layer('marker', sheet, { at: [-72, -12], scale: [0, 100] }, shape(rect(150, 18, 5, 75, 0), fill({ hex: '#FFC45E', alpha: 0.65 })));
 const WORDS = [[40, 62], [30, 46, 26], [54, 34], [24, 38, 44]];
 const word = (w: number, i: number, x = 0, y = 0) => shape(line([[x, y], [x + w, y]]), stroke(i === 0 ? INK : '#8D99AE', i === 0 ? 7 : 5.5));
+/** Where each word starts on the page, how long it is and in which line. */
+export const PLACED = WORDS.flatMap((words, line) => words.map((w, j) => ({ x: -66 + words.slice(0, j).reduce((sum, v) => sum + v + 13, 0), y: -36 + line * 24, w, line })));
 /** The whole page with all its words, to take over from the real one when that leaves the roller. */
-export const WRITTEN = [...paper(94, 10), ...WORDS.flatMap((words, i) => words.map((w, j) => word(w, i, -66 + words.slice(0, j).reduce((sum, v) => sum + v + 13, 0), -36 + i * 24)))];
+export const WRITTEN = [...paper(94, 3), ...PLACED.map(({ x, y, w, line }) => word(w, line, x, y))];
 /** The words of each line, with where they start and end in shares of their line. */
 export const LINES = WORDS.map((words, i) => {
   const width = words.reduce((sum, w) => sum + w, 0);
@@ -62,31 +81,15 @@ layer('platen', car, { at: [0, -266] },
   ...[-58, 58].map((x) => shape(rect(22, 13, 6, x, -24), fill(lin(-31, -17, [0, '#40547C'], [1, '#16233F'])))));
 
 // ---------- housing ----------
+/** The hollow that the keys lie in. */
+export const WELL: [number, number, number][] = [[-164, -26, 20], [-160, -76, 26], [-126, -144, 20], [126, -144, 20], [160, -76, 26], [164, -26, 20]];
 const outline: [number, number, number?][] = [[-184, -14, 26], [-184, -74, 34], [-142, -152, 44], [-130, -264, 40], [130, -264, 40], [142, -152, 44], [184, -74, 34], [184, -14, 26]];
 layer('housing', lean, {},
   ...[-118, 118].map((x) => shape(rect(58, 20, 9, x, -8), fill(lin(-18, 2, [0, '#12305F'], [1, '#2A4A80'])))),
   shape(poly(outline), fill(lin(-264, -14, [0, '#63CCFF'], [0.3, '#1FA4FA'], [0.68, '#0A7BE0'], [1, '#0A4FA8']))),
   shape(poly(outline), fill(across(-184, 184, [0, '#FFFFFF', 0.25], [0.14, '#FFFFFF', 0], [0.8, '#001A44', 0], [1, '#001A44', 0.33]))),
   shape(line([[-124, -216], [-122, -257, 30], [122, -257, 30], [124, -216]]), stroke(across(-124, 124, [0, '#FFFFFF', 0], [0.25, '#FFFFFF', 0.8], [0.7, '#FFFFFF', 0.33], [1, '#FFFFFF', 0]), 4)),
-  shape(poly([[-164, -26, 20], [-160, -76, 26], [-126, -144, 20], [126, -144, 20], [160, -76, 26], [164, -26, 20]]), fill(lin(-144, -26, [0, '#06336F'], [1, '#0B4C9C'])), stroke({ hex: '#7FD0FF', alpha: 0.2 }, 3)));
-
-// ---------- keys ----------
-const WHITE = lin(-12, 12, [0, '#FFFFFF'], [1, '#DCE8F8']), AMBER = lin(-12, 12, [0, '#FFD68A'], [1, '#FFAE3D']);
-/** Each key with how far from the left it is. */
-export const KEYS: { name: string; x: number }[] = [];
-const key = (c: string, x: number, y: number, w = 27, amber = false) => {
-  if (c === '!') {
-    layer('socket', lean, { at: [x, y], turn: 42 }, shape(ellipse(25, 23), fill({ hex: '#04224C', alpha: 0.9 })));
-    const coil = line([[0, 4], [10, -5], [-10, -15], [10, -25], [-10, -35], [10, -45], [-10, -55], [0, -66]]);
-    layer('spring', lean, { at: [x, y], turn: 42, scale: [100, 0] }, shape(coil, stroke('#5D7196', 8)), shape(coil, stroke('#D5E0F0', 4)));
-  }
-  const k = layer(`key ${c}`, lean, { at: [x, y] }, shape(rect(w, 25, 12, 0, 5), fill(amber ? '#B56A12' : '#7F9CC4')));
-  layer(`cap ${c}`, k, {}, shape(rect(w, 25, 12), fill(amber ? AMBER : WHITE)), ...(G[c] ? [glyph(c, 15, fill('#1C4B86'))] : []));
-  KEYS.push({ name: `cap ${c}`, x });
-};
-[...'QWERTYU'].forEach((c, i) => key(c, (i - 3) * 33, -124));
-[...'ASDFGHJK'].forEach((c, i) => key(c, (i - 3.5) * 34, -90));
-key('Z', -122, -54); key('X', -87, -54); key('space', 0, -54, 132); key('?', 87, -54); key('!', 122, -54, 27, true);
+  shape(poly(WELL), fill(lin(-144, -26, [0, '#06336F'], [1, '#0B4C9C'])), stroke({ hex: '#7FD0FF', alpha: 0.2 }, 3)));
 
 // ---------- face ----------
 const visor = layer('lookVisor', lean);
@@ -114,16 +117,39 @@ for (const [side, x, s] of pair) {
 }
 /** The shapes its mouth can have. Only `smile` shows at rest. */
 export const MOUTHS = ['smile', 'grin', 'frown', 'oh', 'flat mouth', 'sad mouth'] as const;
-const small = [0, 0];
-layer('smile', face, { at: [0, -186] }, shape(curves([['moveTo', [[-9, 0]]], ['curveTo', [[-5, 7], [5, 7], [9, 0]]]]), stroke(EYE, 4.5)));
-layer('grin', face, { at: [0, -188], scale: small }, shape(curves([['moveTo', [[-13, 0]]], ['curveTo', [[-11, 17], [11, 17], [13, 0]]], ['closePath', []]]), fill('#FF8FA3'), stroke(EYE, 4)));
-layer('frown', face, { at: [0, -178], scale: small }, shape(curves([['moveTo', [[-11, 0]]], ['curveTo', [[-7, -8], [-2, 3], [2, -3]]], ['curveTo', [[5, -8], [8, -4], [11, 0]]]]), stroke(EYE, 4.5)));
-layer('oh', face, { at: [0, -178], scale: small }, shape(ellipse(15, 17), fill('#FF8FA3'), stroke(EYE, 4)));
-layer('flat mouth', face, { at: [0, -181], scale: small }, shape(line([[-9, 0], [9, 0]]), stroke(EYE, 4.5)));
-layer('sad mouth', face, { at: [0, -177], scale: small }, shape(curves([['moveTo', [[-10, 0]]], ['curveTo', [[-5, -8], [5, -8], [10, 0]]]]), stroke(EYE, 4.5)));
+const small = [0, 0], mouths = layer('mouths', face);
+layer('smile', mouths, { at: [0, -186] }, shape(curves([['moveTo', [[-9, 0]]], ['curveTo', [[-5, 7], [5, 7], [9, 0]]]]), stroke(EYE, 4.5)));
+layer('grin', mouths, { at: [0, -188], scale: small }, shape(curves([['moveTo', [[-13, 0]]], ['curveTo', [[-11, 17], [11, 17], [13, 0]]], ['closePath', []]]), fill('#FF8FA3'), stroke(EYE, 4)));
+layer('frown', mouths, { at: [0, -178], scale: small }, shape(curves([['moveTo', [[-11, 0]]], ['curveTo', [[-7, -8], [-2, 3], [2, -3]]], ['curveTo', [[5, -8], [8, -4], [11, 0]]]]), stroke(EYE, 4.5)));
+layer('oh', mouths, { at: [0, -178], scale: small }, shape(ellipse(15, 17), fill('#FF8FA3'), stroke(EYE, 4)));
+layer('flat mouth', mouths, { at: [0, -181], scale: small }, shape(line([[-9, 0], [9, 0]]), stroke(EYE, 4.5)));
+layer('sad mouth', mouths, { at: [0, -177], scale: small }, shape(curves([['moveTo', [[-10, 0]]], ['curveTo', [[-5, -8], [5, -8], [10, 0]]]]), stroke(EYE, 4.5)));
 layer('cheeks', face, { at: [0, -184], fade: 55 },
   ...[-70, 70].map((x) => shape(ellipse(30, 18, x), fill(rad(x, 0, 15, [0, '#FF7D9C', 0.8], [1, '#FF7D9C', 0])))));
 // the screen going dark
 layer('dark', visor, { at: [0, -204], fade: 0 }, shape(rect(204, 88, 40), fill('#040A18')));
 layer('sweat', lean, { at: [152, -236], fade: 0 },
   shape(curves([['moveTo', [[0, -13]]], ['curveTo', [[4, -5], [9, 0], [9, 5]]], ['curveTo', [[9, 16], [-9, 16], [-9, 5]]], ['curveTo', [[-9, 0], [-4, -5], [0, -13]]], ['closePath', []]]), fill(lin(-13, 13, [0, '#D9F5FF'], [1, '#52BDF7']))));
+
+// ---------- keys, in front of the face because two of them can cover its eyes ----------
+const WHITE = lin(-12, 12, [0, '#FFFFFF'], [1, '#DCE8F8']), AMBER = lin(-12, 12, [0, '#FFD68A'], [1, '#FFAE3D']);
+/** Each key with how far from the left it is. */
+export const KEYS: { name: string; x: number }[] = [];
+/** Keys that can come off, with how far they get from their place. What they hang on goes along. */
+export const LOOSE = { S: [45, -118], H: [-11, -118], '!': [44, -49] } as const;
+for (const [c, [x, y]] of [['S', [-85, -90]], ['H', [51, -90]], ['!', [122, -54]]] as [keyof typeof LOOSE, [number, number]][]) {
+  const [dx, dy] = LOOSE[c], long = Math.hypot(dx, dy), turn = (Math.atan2(dx, -dy) * 180) / Math.PI;
+  layer(`socket ${c}`, lean, { at: [x, y], turn }, shape(ellipse(25, 23), fill({ hex: '#04224C', alpha: 0.9 })));
+  // one of them jumps out on a spring, the others are held up by arms like the lever
+  const coil = line([[0, 4], [10, -5], [-10, -15], [10, -25], [-10, -35], [10, -45], [-10, -55], [0, -long]]), out = x < 0 ? -26 : 26;
+  const arm = curves([['moveTo', [[0, 4]]], ['curveTo', [[out, -long * 0.3], [out, -long * 0.62], [0, -long]]]]);
+  layer(`spring ${c}`, lean, { at: [x, y], turn, scale: [100, 0] }, ...(c === '!' ? [shape(coil, stroke('#5D7196', 8)), shape(coil, stroke('#D5E0F0', 4))] : [shape(arm, stroke('#6F83AA', 12)), shape(arm, stroke('#E3EBF7', 5))]));
+}
+const key = (c: string, x: number, y: number, w = 27, amber = false) => {
+  const k = layer(`key ${c}`, lean, { at: [x, y] }, shape(rect(w, 25, 12, 0, 5), fill(amber ? '#B56A12' : '#7F9CC4')));
+  layer(`cap ${c}`, k, {}, shape(rect(w, 25, 12), fill(amber ? AMBER : WHITE)), ...(G[c] ? [glyph(c, 15, fill('#1C4B86'))] : []));
+  KEYS.push({ name: `cap ${c}`, x });
+};
+[...'QWERTYU'].forEach((c, i) => key(c, (i - 3) * 33, -124));
+[...'ASDFGHJK'].forEach((c, i) => key(c, (i - 3.5) * 34, -90));
+key('Z', -122, -54); key('X', -87, -54); key('space', 0, -54, 132); key('?', 87, -54); key('!', 122, -54, 27, true);

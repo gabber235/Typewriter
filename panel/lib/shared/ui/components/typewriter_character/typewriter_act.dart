@@ -32,12 +32,26 @@ enum TypewriterAct {
   waiting,
 
   /// Points to what stands to the right of it, and goes on. For a hint or the
-  /// first step of a tour. Put what it means on that side.
-  pointing,
+  /// first step of a tour. Take the way to where what it means is.
+  pointingRight,
+
+  /// Points to what stands to the left of it, see [pointingRight].
+  pointingLeft,
+
+  /// Points to what is above it, see [pointingRight].
+  pointingUp,
+
+  /// Points to what is below it, see [pointingRight].
+  pointingDown,
 
   /// Hides behind its paper and peeks, and goes on. For something that is
-  /// covered on purpose, such as a password or a secret.
+  /// covered on purpose and that a person may uncover.
   hiding,
+
+  /// Holds two of its keys before its eyes, and goes on. For as long as a
+  /// person fills in a secret, such as a password or a token. It never peeks and
+  /// does not follow the pointer.
+  coveringEyes,
 
   // While it is busy.
 
@@ -61,7 +75,7 @@ enum TypewriterAct {
   /// backup or an export.
   saving,
 
-  /// Lets its pages fly off as paper planes, and goes on. For sending work to
+  /// Folds its pages into paper planes and lets them fly, and goes on. For sending work to
   /// others, such as publishing to the server or sending an invitation.
   publishing,
 
@@ -89,7 +103,7 @@ enum TypewriterAct {
 
   // When something needs attention, or went wrong.
 
-  /// Jumps back with an exclamation mark, once. For news nobody asked for, such
+  /// Jumps back with an exclamation mark and stares, and goes on. For news nobody asked for, such
   /// as a change somebody else just made.
   surprised,
 
@@ -102,7 +116,8 @@ enum TypewriterAct {
   /// undone.
   worried,
 
-  /// Shakes its head behind a padlock, and goes on. For what this person may not
+  /// Lets a shutter with a lock down over its keys and shakes its head, and goes
+  /// on. For what this person may not
   /// open or change.
   locked,
 

@@ -86,7 +86,15 @@ class LottieParts {
   }
 
   /// How long a part that cuts in takes to let go of the one before, in seconds.
-  static const easesFor = 0.28;
+  static const easesFor = 0.42;
+
+  /// How much is left of the way to go after so many seconds, from 1 to 0. It
+  /// sets off gently and gets there without swinging past it.
+  static double _left(double since) {
+    if (since >= easesFor) return 0;
+    const pull = 20.0;
+    return (1 + pull * since) * exp(-pull * since);
+  }
 
   final double frameRate;
   final Map<String, ({double from, double frames})> _parts;
@@ -125,7 +133,7 @@ class LottieParts {
     required double since,
     ({String part, double frame})? extra,
   }) {
-    final left = 1 - Curves.easeOutCubic.transform(min(1, since / easesFor));
+    final left = _left(since);
     final at = startOf(part) + frame;
     final rest = extra == null ? 0.0 : startOf(extra.part);
     for (final moving in _moving) {

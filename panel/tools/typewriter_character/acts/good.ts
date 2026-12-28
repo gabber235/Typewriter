@@ -63,11 +63,11 @@ act('celebrating', {
     { hat: { turn: [[0, 0], [20, 6], [34, -8], [48, 3], [60, 0], [80, 6], [94, -8], [108, 3], [120, 0]], move: again(2, 60, [[8, [0, 0], 'out'], [24, [0, -12], 'in'], [36, [0, 0]]]) },
       page: { turn: [[0, 0], [20, -4], [40, 3], [60, 0], [80, 4], [100, -3], [120, 0]] },
       body: { turn: [[120, 0], [142, 4], [172, -4], [202, 4], [230, 0]] },
-      lever: { turn: again(4, 60, [[0, 0, 'out'], [16, 38], [34, -14], [52, 0]]) } }],
+      lever: { turn: again(4, 60, [[0, 0], [16, 38], [34, -14], [52, 0]]) } }],
   still: 100,
 });
 
-const cool = mix(holding('shades', 'star'), pageAt(80), mouth('grin'), cheeks(85), { grin: { move: [0, 11] } });
+const cool = mix(holding('shades', 'star'), pageAt(80), mouth('grin'), cheeks(85), { grin: { move: [0, 8] } });
 act('proud', {
   once: [70, gather(), pop(28, 'star'),
     { shades: { scale: [100, 100], move: [[0, [0, -300], 'in'], [26, [0, 6], 'out'], [36, [0, -5]], [46, [0, 0]]], turn: [[0, -30], [26, 0]] },

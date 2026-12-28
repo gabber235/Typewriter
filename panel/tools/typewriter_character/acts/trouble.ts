@@ -1,21 +1,31 @@
 // When something needs attention, or went wrong.
-import { DROPS, SPARKS } from '../props';
+import { DROPS, SHUT, SPARKS } from '../props';
+import { CABLE } from '../typewriter';
 import { again, blink, both, brows, cheeks, each, eyes, eyesFor, gather, holding, jolt, later, look, mix, mouth, mouthFor, pageAt, pop, popFor, ripple } from '../moves';
 import { act, Key, Motion, settle } from '../../lottie/writer';
 
+// its eyes are wide, so its whole face is higher to leave room for the open mouth
+const stares = mix(holding('exclamation'), mouth('oh'), brows(8, -4), pageAt(66), {
+  eyes: { scale: [124, 124], move: [0, -4] }, mouths: { move: [0, -5] }, exclamation: { turn: 8 }, lever: { turn: 38 },
+});
 act('surprised', {
-  once: [130, ripple(10), blink(86, 100), mouthFor('oh', 5, 92, 125), popFor(8, 90, 'exclamation'),
+  once: [70, ripple(10), pop(8, 'exclamation'),
     { body: {
-        move: [[0, [0, 0], 'hold'], [6, [0, 0], 'out'], [16, [0, -46], 'in'], [28, [0, 0], 'hold']], turn: [[6, 0, 'out'], [16, -7], [30, -4], [84, -4], [104, 0]],
-        scale: [[0, [100, 100], 'out'], [6, [108, 85], 'out'], [14, [92, 113]], [28, [105, 92], 'out'], [36, [97, 105]], [84, [98, 103]], [104, [100, 100]]],
+        move: [[0, [0, 0], 'hold'], [6, [0, 0], 'out'], [16, [0, -46], 'in'], [28, [0, 0], 'hold']], turn: [[6, 0, 'out'], [16, -7], [30, -4]],
+        scale: [[0, [100, 100], 'out'], [6, [108, 85], 'out'], [14, [92, 113]], [28, [105, 92], 'out'], [36, [97, 105]], [60, [98, 103]]],
       },
       shadow: { scale: [[6, [100, 100], 'out'], [16, [82, 82], 'in'], [28, [104, 104]], [40, [100, 100]]] },
-      eyes: { scale: [[4, [100, 100], 'over'], [14, [128, 128]], [84, [122, 122]], [102, [100, 100]]] },
-      ...Object.fromEntries(['brow left', 'brow right'].map((b, i) => [b, { fade: [[4, 0, 'lin'], [9, 100, 'hold'], [88, 100], [98, 0]], turn: [[0, i ? 8 : -8, 'hold'], [105, 0, 'hold']], move: [[4, [0, 0], 'over'], [16, [0, -3]], [88, [0, -3]], [100, [0, 0]]] }])),
-      exclamation: { turn: [[8, -20, 'over'], [28, 8], [90, 8, 'hold'], [129, 0]] },
-      page: { move: [[4, [0, 0], 'over'], [18, [0, -74]], [84, [0, -66]], [110, [0, 0]]] },
-      lever: { turn: [[4, 0, 'over'], [16, 44], [84, 40], [104, 0]] } }],
-  still: 40,
+      eyes: { scale: [[4, [100, 100], 'over'], [14, [130, 130]], [40, [124, 124]]], move: [[4, [0, 0], 'over'], [14, [0, -4]]] },
+      smile: { scale: [[0, [100, 100]], [5, [0, 0], 'hold']] }, oh: { scale: [[0, [0, 0], 'hold'], [5, [0, 0], 'over'], [17, [118, 118]], [44, [100, 100]]] },
+      exclamation: { turn: [[8, -20, 'over'], [28, 8]] },
+      page: { move: [[4, [0, 0], 'over'], [18, [0, -76]], [56, [0, -66]]] },
+      lever: { turn: [[4, 0, 'over'], [16, 46], [56, 38]] } }],
+  loop: [220, stares, blink(70, 84, 176), look([0, [0, -4]], [96, [9, -4]], [150, [-7, -4]], [196, [0, -4]]),
+    { body: { turn: [[0, -4], [110, -2.6], [220, -4]], scale: [[0, [98, 103]], [55, [99.4, 101]], [110, [98, 103]], [165, [99.4, 101]], [220, [98, 103]]] },
+      oh: { scale: [[0, [100, 100]], [55, [84, 80]], [110, [100, 100]], [165, [84, 80]], [220, [100, 100]]] },
+      // it calls for attention once more
+      exclamation: { move: [[0, [0, 0]], [116, [0, 0], 'out'], [126, [0, -16], 'in'], [137, [0, 0], 'out'], [143, [0, -4], 'in'], [149, [0, 0]]], scale: [[108, [100, 100]], [116, [108, 90], 'out'], [126, [95, 107]], [138, [106, 93]], [152, [100, 100]]] } }],
+  still: 20,
 });
 
 const QUESTIONS = ['question 0', 'question 1', 'question 2'];
@@ -34,7 +44,7 @@ act('confused', {
 const tremble = both(again(18, 10, [[0, 0, 'lin'], [2, 1.8, 'lin'], [6, -1.8, 'lin'], [9, 0, 'hold']] as Key[]), (v) => [v, 0]);
 act('worried', {
   once: [40, gather(), pop(8, 'warning')],
-  loop: [180, holding('warning'), pageAt(74), mouth('frown'), brows(20, 0), cheeks(20), look([0, [0, 0]], [30, [-13, 3]], [84, [13, 3]], [138, [0, 0]]), blink(80, 134),
+  loop: [180, holding('warning'), pageAt(74), mouth('frown'), brows(20, 5), cheeks(20), look([0, [0, 0]], [30, [-13, 3]], [84, [13, 3]], [138, [0, 0]]), blink(80, 134),
     { body: { move: tremble, scale: [[0, [100, 100]], [90, [101, 98]], [180, [100, 100]]] },
       warning: { scale: again(3, 60, [[0, [100, 100], 'out'], [10, [116, 116]], [30, [100, 100]]]), turn: again(3, 60, [[4, 0], [10, -6], [18, 6], [26, 0]]) },
       sweat: { fade: [[0, 0, 'hold'], [44, 0], [54, 100, 'hold'], [100, 100], [116, 0, 'hold']], move: [[0, [0, 0], 'hold'], [54, [0, 0], 'in'], [116, [4, 50], 'hold'], [179, [0, 0]]] },
@@ -42,14 +52,17 @@ act('worried', {
   still: 66,
 });
 
-const shut = mix(holding('lock'), mouth('flat mouth'), brows(-14, 6), cheeks(20), pageAt(-10));
+const shut = mix(holding('lock', 'shutter box'), { shutter: { move: [0, SHUT] } }, mouth('flat mouth'), brows(-14, 6), cheeks(20), pageAt(-10));
 const refuse: Key[] = [[0, 0, 'out'], [7, -11], [17, 11], [27, -9], [37, 7], [48, 0]];
 act('locked', {
-  once: [44, gather(), { lock: { scale: [[4, [0, 0], 'over'], [22, [100, 100]]], move: [[4, [0, -40], 'in'], [16, [0, 0]]] } }],
+  once: [62, gather(), look([0, [0, 0]], [8, [0, 9]], [46, [0, 0]]),
+    { 'shutter box': { scale: [[0, [100, 0], 'out'], [10, [100, 100]]] }, shutter: { move: [[0, [0, 0], 'hold'], [10, [0, 0], 'in'], [30, [0, SHUT], 'out'], [35, [0, SHUT - 9], 'in'], [40, [0, SHUT]]] },
+      lock: { scale: [[36, [0, 0], 'over'], [52, [100, 100]]] }, shackle: { move: [[36, [0, -9], 'hold'], [50, [0, -9], 'in'], [55, [0, 0]]] } }, jolt(30, [0, 4])],
   loop: [210, shut, blink(24, 150), look([0, [0, 0]], [108, [0, 9]], [170, [0, 0]]),
     { body: { move: both(later(34, refuse), (v) => [v, 0]), turn: later(34, refuse).map(([t, v, e]) => [t, v * 0.22, e] as Key), scale: [[100, [100, 100]], [150, [99.4, 101.6]], [210, [100, 100]]] },
-      shackle: { move: again(2, 14, later(104, [[0, [0, 0], 'out'], [4, [0, -9], 'in'], [10, [0, 0], 'hold']])) },
-      lock: { turn: later(36, [[0, 0], [8, 7], [18, -7], [28, 5], [38, -3], [52, 0]]) } },
+      // something below would like to get out
+      shutter: { move: again(2, 14, later(120, [[0, [0, SHUT], 'out'], [4, [0, SHUT - 4], 'in'], [10, [0, SHUT], 'hold']])) },
+      lock: { turn: [...later(36, [[0, 0], [8, 12], [18, -12], [28, 8], [38, -5], [52, 0]] as Key[]), ...later(120, [[0, 0], [7, -5], [17, 6], [28, -3], [40, 0]] as Key[])] } },
     eyesFor('flat eye', 32, 84)],
   still: 8,
 });
@@ -73,11 +86,11 @@ const out = (v: number) => [52 * v, -58 * v];
 act('failed', {
   once: [62, { body: { move: both(shake, (v) => [v, 0]), turn: shake.map(([f, v, e]) => [f, v * 0.14, e] as Key), scale: [[0, [100, 100], 'out'], [5, [97, 105]], [24, [99, 102]], [46, [101.2, 96.5]]] },
     page: { move: [[0, [0, 0], 'out'], [6, [2, -16]], [26, down]], turn: [[0, 0, 'over'], [12, 11], [40, 8.6]] }, lever: { turn: [[0, 0, 'out'], [8, 28], [44, -32]] },
-    spring: { scale: [[0, [100, 0], 'hold'], [3, [100, 0], 'out'], [9, [100, 100], 'hold']] }, 'key !': { move: both(settle(0, 3, 0, 1, 54), out), turn: settle(0, 3, 0, 34, 54) },
+    'spring !': { scale: [[0, [100, 0], 'hold'], [3, [100, 0], 'out'], [9, [100, 100], 'hold']] }, 'key !': { move: both(settle(0, 3, 0, 1, 54), out), turn: settle(0, 3, 0, 34, 54) },
     eyes: { move: [[0, [0, 0]], [8, [0, -5]], [40, [0, 5]]] }, smile: { scale: [[0, [100, 100]], [6, [0, 0], 'hold']] }, frown: { scale: [[0, [0, 0], 'hold'], [8, [0, 0], 'over'], [22, [100, 100], 'hold']] }, cheeks: { fade: [[0, 55], [30, 15]] } },
     Object.fromEntries(['left', 'right'].flatMap((s) => [[`eye ${s}`, { fade: [[0, 100, 'hold'], [22, 100, 'lin'], [27, 0, 'hold']] }], [`sad eye ${s}`, { fade: [[0, 0, 'hold'], [22, 0, 'lin'], [27, 100, 'hold']] }]]))],
   loop: [SAD, eyes('sad eye'), mouth('frown'), cheeks(15), blink(70), {
-    body: { scale: [[0, [101.2, 96.5]], [85, [100.8, 97.4]], [SAD, [101.2, 96.5]]] }, page: { move: down, turn: [[0, 8.6], [85, 9.4], [SAD, 8.6]] }, lever: { turn: -32 }, spring: { scale: [100, 100] },
+    body: { scale: [[0, [101.2, 96.5]], [85, [100.8, 97.4]], [SAD, [101.2, 96.5]]] }, page: { move: down, turn: [[0, 8.6], [85, 9.4], [SAD, 8.6]] }, lever: { turn: -32 }, 'spring !': { scale: [100, 100] },
     'key !': { move: [[0, [52, -58]], [85, [57, -53]], [SAD, [52, -58]]], turn: [[0, 34], [85, 44], [SAD, 34]] },
     eyes: { move: [[0, [0, 5]], [40, [0, 5]], [52, [7, 5], 'hold'], [96, [7, 5]], [108, [-5, 5], 'hold'], [150, [-5, 5]], [SAD, [0, 5]]] },
     sweat: { fade: [[0, 0, 'hold'], [14, 0], [24, 100, 'hold'], [70, 100], [86, 0, 'hold']], move: [[0, [0, 0], 'hold'], [24, [0, 0], 'in'], [86, [4, 50], 'hold'], [SAD - 1, [0, 0]]] },
@@ -99,26 +112,29 @@ act('sad', {
   still: 42,
 });
 
-const PULLED = 14; // how far the plug hangs from the wall
-const wired = mix(holding('cable', 'plug', 'wall'), { cable: { scale: [80, 100] }, plug: { move: [-PULLED, 0] } });
+const PULLED = 48; // how far the plug hangs from the wall
+/** Has the plug this far from the wall, with its cable behind it. */
+const plugAt = (keys: Key[]): Motion => ({ plug: { move: both(keys, (v) => [CABLE - v, 0]) }, cable: { scale: both(keys, (v) => [(1 - v / CABLE) * 100, 100]) } });
+const wired = mix(holding('plug', 'wall'), plugAt([[0, PULLED]]));
 const zap = (at: number): Motion => each(SPARKS, (i) => ({ scale: [[at + i * 2, [0, 0], 'out'], [at + i * 2 + 5, [115, 115], 'hold'], [at + i * 2 + 9, [115, 115], 'in'], [at + i * 2 + 16, [0, 0], 'hold']] }));
+const dangling: Key[] = [[0, PULLED], [55, PULLED - 4], [110, PULLED], [165, PULLED + 3], [220, PULLED]];
 act('disconnected', {
-  once: [56, zap(8), jolt(6, [-6, 0], -3), wired,
-    { plug: { scale: [[0, [0, 0], 'over'], [16, [100, 100]]], move: [[0, [14, 0], 'hold'], [8, [14, 0], 'out'], [20, [-26, 0]], [36, [-PULLED, 0]]] }, wall: { scale: [[0, [0, 0], 'over'], [16, [100, 100]]] }, cable: { scale: [[0, [100, 100], 'hold'], [8, [100, 100], 'out'], [20, [66, 100]], [36, [80, 100]]] },
-      dark: { fade: [[8, 0, 'hold'], [10, 60, 'hold'], [14, 10, 'hold'], [18, 62, 'hold'], [24, 20], [40, 52]] } }],
-  loop: [220, wired, zap(20), zap(136), eyes('flat eye'), mouth('flat mouth'), cheeks(0), pageAt(-22, 4), look([0, [0, 4]], [40, [12, 7]], [150, [0, 4]]),
+  once: [70, zap(26), jolt(24, [-6, 0], -3), wired, plugAt([[0, CABLE], [16, 0, 'hold'], [24, 0, 'out'], [38, PULLED + 14], [56, PULLED]]),
+    { wall: { scale: [[0, [0, 0], 'over'], [14, [100, 100]]] },
+      dark: { fade: [[26, 0, 'hold'], [28, 60, 'hold'], [32, 10, 'hold'], [36, 62, 'hold'], [42, 20], [60, 52]] } }],
+  loop: [220, wired, plugAt(dangling), zap(20), zap(136), eyes('flat eye'), mouth('flat mouth'), cheeks(0), pageAt(-22, 4), look([0, [0, 4]], [40, [12, 7]], [150, [0, 4]]),
     { dark: { fade: [[0, 52], [22, 52, 'hold'], [25, 25, 'hold'], [29, 58, 'hold'], [33, 35, 'hold'], [38, 52], [138, 52, 'hold'], [141, 28, 'hold'], [146, 52]] }, lever: { turn: -34 }, 'flat mouth': { scale: [80, 100] },
-      body: { scale: [[0, [101.4, 96.5]], [110, [100.6, 98]], [220, [101.4, 96.5]]] }, plug: { turn: [[0, 0], [22, 0], [28, -8], [38, 5], [48, 0]] } }],
+      body: { scale: [[0, [101.4, 96.5]], [110, [100.6, 98]], [220, [101.4, 96.5]]] } }],
   still: 28,
 });
 
-const TRY = 90, reach = (at: number): Key[] => [[at, 0], [at + 14, -0.6, 'in'], [at + 26, 1, 'over'], [at + 40, 1], [at + 52, 0.9, 'in'], [at + 62, -0.35], [at + 78, 0]];
+const TRY = 100, reach = (at: number): Key[] => [[at, PULLED], [at + 14, PULLED + 12, 'in'], [at + 26, 0, 'hold'], [at + 48, 0], [at + 58, 6, 'in'], [at + 68, PULLED + 8], [at + 86, PULLED]];
 const tries = [...reach(0), ...reach(TRY)];
 act('reconnecting', {
   once: [30, gather(), look([0, [0, 0]], [2, [14, 9]])],
-  loop: [TRY * 2, wired, zap(26), zap(26 + TRY), brows(-14, 5), mouth('flat mouth'), look([0, [14, 9]], [72, [0, 2]], [88, [14, 9]], [162, [0, 2]], [178, [14, 9]]), blink(70, 160),
-    { plug: { move: both(tries, (v) => [-PULLED + v * 32, 0]) }, cable: { scale: both(tries, (v) => [80 + v * 43, 100]) }, wall: { turn: [[25, 0, 'out'], [29, 5], [36, -3], [44, 0], [115, 0, 'out'], [119, 5], [126, -3], [134, 0]] },
-      dark: { fade: again(2, TRY, [[0, 30], [25, 30, 'hold'], [27, 0, 'hold'], [52, 0, 'hold'], [54, 30, 'hold'], [57, 5, 'hold'], [60, 30]]) },
-      body: { turn: both(tries, (v) => [v]).map(([t, [v], e]) => [t, v * 3.4, e] as Key), move: both(tries, (v) => [v * 7, 0]) } }],
+  loop: [TRY * 2, wired, plugAt(tries), zap(26), zap(26 + TRY), brows(-14, 5), mouth('flat mouth'), look([0, [14, 9]], [30, [0, -4]], [58, [14, 9]], [130, [0, -4]], [158, [14, 9]]), blink(76, 176),
+    { wall: { turn: again(2, TRY, later(25, [[0, 0, 'out'], [4, 4], [11, -2], [19, 0]] as Key[])) },
+      dark: { fade: again(2, TRY, [[0, 30], [25, 30, 'hold'], [27, 0, 'hold'], [54, 0, 'hold'], [56, 30, 'hold'], [59, 5, 'hold'], [62, 30]]) },
+      body: { turn: tries.map(([t, v, e]) => [t, (PULLED - v) * 0.07, e] as Key), move: tries.map(([t, v, e]) => [t, [(PULLED - v) * 0.15, 0], e] as Key<number[]>) } }],
   still: 20,
 });
