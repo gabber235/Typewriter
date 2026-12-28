@@ -554,7 +554,11 @@ class ResourceDragSource extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dragSource = useGraphDragSource(context, drag);
     final offered = dragSource.payload;
-    useListenable(dragSource.state);
+    // Where the pointer is changes on every move, and is nothing to a card.
+    final insideGraph = useListenableSelector(
+      dragSource.state,
+      () => dragSource.isInsideGraph(offered),
+    );
     useListenable(offered);
     final candidates = useRef<ProviderSubscription<Object?>?>(null);
     useEffect(
@@ -600,9 +604,12 @@ class ResourceDragSource extends HookConsumerWidget {
       },
       feedback: HookBuilder(
         builder: (context) {
-          useListenable(dragSource.state);
+          final shown = useListenableSelector(
+            dragSource.state,
+            () => dragSource.showFeedback(offered),
+          );
           useListenable(offered);
-          if (!dragSource.showFeedback(offered)) {
+          if (!shown) {
             return const SizedBox.shrink();
           }
           return themes.wrap(
@@ -634,7 +641,7 @@ class ResourceDragSource extends HookConsumerWidget {
       ),
       childWhenDragging: Opacity(
         // On its graph it is itself what moves, not a copy left behind.
-        opacity: dragSource.isInsideGraph(offered) ? 1 : .45,
+        opacity: insideGraph ? 1 : .45,
         child: child,
       ),
       child: child,

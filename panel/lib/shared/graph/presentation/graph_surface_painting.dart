@@ -19,7 +19,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final edges = visibleEdges;
     around((canvas) {
       _paintDots(canvas);
-      for (final slot in marks.slots) {
+      for (final slot in hold.value.slots) {
         _paintSlot(canvas, slot);
       }
       _paintEdges(canvas, edges);
@@ -90,14 +90,19 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     double lit(GraphLight by, GraphEdge edge) => by.lights(edge) ? 1 : 0;
     double quiet(GraphLight by, GraphEdge edge, {required bool any}) =>
         !by.lights(edge) && (any || by.open != null) ? 0.35 : 1;
-    final lights = {
-      for (final placed in edges)
-        placed: lerpDouble(
-          lit(lightBefore, placed.edge),
-          lit(light, placed.edge),
-          turned,
-        )!,
-    };
+    // Comparing whole lines would cost more than drawing them.
+    final lights = Map<GraphPlacedEdge, double>.identity()
+      ..addEntries([
+        for (final placed in edges)
+          MapEntry(
+            placed,
+            lerpDouble(
+              lit(lightBefore, placed.edge),
+              lit(light, placed.edge),
+              turned,
+            )!,
+          ),
+      ]);
     // What is lit lies on top, also where lines share their way.
     for (final placed in edges.sortedBy<num>((it) => lights[it]!)) {
       final shows = lerpDouble(
@@ -397,7 +402,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final guide = Paint()
       ..color = style.light.withValues(alpha: 0.7)
       ..strokeWidth = _pixel;
-    for (final (from, to) in marks.guides) {
+    for (final (from, to) in hold.value.guides) {
       canvas.drawLine(from, to, guide);
     }
     final ring = Paint()

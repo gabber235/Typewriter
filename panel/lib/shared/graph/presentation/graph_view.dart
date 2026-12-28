@@ -61,7 +61,7 @@ class _GraphView extends HookConsumerWidget {
     };
     final viewport = useGraphViewportController(
       tickerProvider: useSingleTickerProvider(),
-      initialTransform: opening(),
+      initialTransform: useMemoized(opening),
     )..still = MediaQuery.disableAnimationsOf(context);
     final interaction = useGraphInteractionController();
     final mode = ref.watch(currentInteractionModeProvider);
@@ -73,18 +73,28 @@ class _GraphView extends HookConsumerWidget {
     final holds =
         interaction.movingIds.isNotEmpty || interaction.resize != null;
     final target = useMemoized(
-      () => const GraphLayoutEngine().build(
-        data: data,
-        preview: interaction.preview,
-        routes: routes,
-      ),
-      [data, interaction.movingIds, interaction.moveOffset, interaction.resize],
+      () => !holds
+          ? baseLayout
+          : interaction.resize == null
+          ? baseLayout.holding(interaction.movingIds, Offset.zero)
+          : const GraphLayoutEngine().build(
+              data: data,
+              preview: interaction.preview,
+              routes: routes,
+            ),
+      [baseLayout, interaction.movingIds, interaction.resize],
     );
     final layout = useGraphGlide(
       target,
       active: !holds,
+      // It leaves from where the hand let it go.
+      seen: (layout) => layout.movingIds.isEmpty
+          ? layout
+          : layout.holding(layout.movingIds, interaction.releasedAt),
       duration: Duration(milliseconds: overview ? 520 : 340),
     );
+
+    final hold = _useHold(interaction, baseLayout);
 
     final viewerKey = useGlobalKey();
     final graphKey = useGlobalKey();
@@ -385,18 +395,7 @@ class _GraphView extends HookConsumerWidget {
       if (changes.isNotEmpty) graph.onElementsMoved!(changes);
     }
 
-    final slots = interaction.movingIds.isEmpty
-        ? const <Rect>[]
-        : _slots(interaction.landing(data), interaction.movingIds);
     final marks = GraphMarks(
-      slots: slots,
-      guides: interaction.movingIds.length != 1
-          ? const []
-          : graphGuides(
-              baseLayout,
-              slots.single,
-              except: interaction.movingIds,
-            ),
       box: box.value,
       draft: switch (draft.value) {
         final draft? => _draftPath(baseLayout, draft),
@@ -487,6 +486,7 @@ class _GraphView extends HookConsumerWidget {
                 child: GraphSurface(
                   key: graphKey,
                   layout: layout,
+                  hold: hold,
                   viewport: area,
                   scale: viewport.scale,
                   style: style,
@@ -579,6 +579,20 @@ class _GraphView extends HookConsumerWidget {
     final middle = size.center(Offset.zero);
     void zoom(double by) => viewport.zoomAt(middle, by);
     final editable = graph.onElementsMoved != null;
+    final latestTools = useRef((showAll: showAll, zoom: zoom, tidy: tidy))
+      ..value = (showAll: showAll, zoom: zoom, tidy: tidy);
+    // It stays the same one while a person holds something.
+    final toolbar = useMemoized(
+      () => GraphToolbar(
+        viewport: viewport,
+        onZoom: (by) => latestTools.value.zoom(by),
+        onShowAll: () => latestTools.value.showAll(),
+        onTidyUp: editable ? () => latestTools.value.tidy() : null,
+        tidiesSelection: selected.length > 1,
+        room: size.width,
+      ),
+      [viewport, editable, selected.length > 1, size.width],
+    );
 
     return ManagedActionSet(
       shortcuts: buildGraphShortcuts(
@@ -638,15 +652,7 @@ class _GraphView extends HookConsumerWidget {
             size: size,
             above: overview ? 0 : GraphToolbar.height,
           ),
-          if (!overview && data.elements.isNotEmpty)
-            GraphToolbar(
-              viewport: viewport,
-              onZoom: zoom,
-              onShowAll: showAll,
-              onTidyUp: editable ? tidy : null,
-              tidiesSelection: selected.length > 1,
-              room: size.width,
-            ),
+          if (!overview && data.elements.isNotEmpty) toolbar,
         ],
       ),
     );
@@ -886,6 +892,50 @@ class _GraphView extends HookConsumerWidget {
       });
       return null;
     }, [size]);
+  }
+
+  /// Where the hand is, with the place a drop would lead to.
+  ValueListenable<GraphHold> _useHold(
+    GraphInteractionController interaction,
+    GraphLayoutResult base,
+  ) {
+    final hold = useValueNotifier(GraphHold.none);
+    final cells = useRef<(int, int)?>(null);
+    final latest = useRef(base)..value = base;
+    useEffect(() {
+      void follow() {
+        final moving = interaction.movingIds;
+        if (moving.isEmpty) {
+          cells.value = null;
+          hold.value = GraphHold.none;
+          return;
+        }
+        final layout = latest.value;
+        final by = interaction.moveOffset;
+        final now = interaction.moveDelta(layout.data.cellSize);
+        if (now == cells.value) {
+          hold.value = hold.value.copyWith(by: by);
+          return;
+        }
+        cells.value = now;
+        final slots = _slots(interaction.landing(layout.data), moving);
+        hold.value = GraphHold(
+          by: by,
+          slots: slots,
+          guides: moving.length == 1
+              ? graphGuides(layout, slots.single, except: moving)
+              : const [],
+        );
+      }
+
+      interaction.hand.addListener(follow);
+      interaction.addListener(follow);
+      return () {
+        interaction.hand.removeListener(follow);
+        interaction.removeListener(follow);
+      };
+    }, [interaction]);
+    return hold;
   }
 
   void _useDragContainment(
