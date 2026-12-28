@@ -92,7 +92,7 @@ class PictureField extends HookConsumerWidget {
           possible: pictures != null,
         );
         final zoom = SizedBox(
-          height: 32,
+          height: spacing.space8,
           child: _Swaps(
             id: draft.own != null,
             alignment: Alignment.centerLeft,
@@ -123,18 +123,22 @@ class PictureField extends HookConsumerWidget {
                 children: [
                   square,
                   Expanded(
-                    child: SizedBox(
-                      height: side,
+                    child: ConstrainedBox(
+                      // As high as the square, or more where buttons are
+                      // large enough for a finger.
+                      constraints: BoxConstraints(minHeight: side),
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           zoom,
-                          const Spacer(),
-                          if (choosing != null) ...[
-                            choosing,
-                            SizedBox(height: spacing.space2),
-                          ],
-                          other,
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: spacing.space2,
+                            children: [?choosing, other],
+                          ),
                         ],
                       ),
                     ),

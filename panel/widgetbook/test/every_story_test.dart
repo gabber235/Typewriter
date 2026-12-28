@@ -27,10 +27,6 @@ const _cannotBeShown = {
   "MissingSearchResultRendererRow":
       "stands in for a kind of result nobody registered a row for, which is a "
       "mistake in the code and not a state of the panel",
-  "_PlacePicture":
-      "places a file that a person picks on their computer, and a test cannot "
-      "read a picture while a story runs",
-  "_PictureStage": "shows the picture that _PlacePicture places",
   "_ReadingStart":
       "holds the keyboard when the organizations page opens and draws nothing",
 };
