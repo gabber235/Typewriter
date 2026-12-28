@@ -129,6 +129,16 @@ impl<F> TestContext<F> {
         self.telemetry.wait_for_span(name, timeout).await
     }
 
+    /// Everything the completed guest spans of this fixture recorded, as text: names, statuses with
+    /// their error messages, attributes, events, and links. Wait for the outermost span first, so
+    /// every span below it has completed.
+    pub fn recorded_telemetry(&self) -> Result<String> {
+        self.telemetry
+            .render()
+            .map(|lines| lines.join("\n"))
+            .map_err(|error| anyhow::anyhow!(error))
+    }
+
     /// Returns the NATS client for publishing or requesting through the workload broker.
     pub fn messaging(&self) -> Result<MessagingClient> {
         self.messaging

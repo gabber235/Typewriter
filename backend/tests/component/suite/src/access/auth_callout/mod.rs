@@ -250,3 +250,97 @@ async fn unknown_issuer_is_denied(context: &mut TestContext<AuthCallout>) -> Tes
     assert!(response.payload().jwt.is_empty());
     Ok(())
 }
+
+#[component_test(AuthCallout)]
+async fn accepted_sign_in_leaves_no_token_in_telemetry(
+    context: &mut TestContext<AuthCallout>,
+) -> TestResult {
+    expect_jwks(context)?;
+    expect_permissions(context)?;
+    let token = external_jwt(serde_json::json!({ "name": "Panel User" }))?;
+
+    let response = authorize_raw(context, auth_request(Some(token.clone()))?).await?;
+
+    let payload = authorization_payload(&response)?;
+    let user_jwt = payload["nats"]["jwt"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("authorization response jwt missing"))?;
+    let telemetry = sign_in_telemetry(context, &token, "authorized").await?;
+    assert_token_absent(&telemetry, &token);
+    assert_token_absent(&telemetry, user_jwt);
+    assert_token_absent(&telemetry, std::str::from_utf8(&response)?);
+    Ok(())
+}
+
+#[component_test(AuthCallout)]
+async fn denied_sign_in_leaves_no_token_in_telemetry(
+    context: &mut TestContext<AuthCallout>,
+) -> TestResult {
+    expect_jwks(context)?;
+    let token = external_jwt(serde_json::json!({ "aud": "unrelated" }))?;
+
+    let response = authorize(context, auth_request(Some(token.clone()))?).await?;
+
+    assert_eq!(response.payload().error, "user not authorized");
+    let telemetry = sign_in_telemetry(context, &token, "auth.outcome=denied").await?;
+    assert_token_absent(&telemetry, &token);
+    // The name a refused person sent is all there is to find their sign in by.
+    assert!(telemetry.contains("auth.request.connect.user=panel_user"));
+    Ok(())
+}
+
+#[component_test(AuthCallout)]
+async fn failed_sign_in_leaves_no_token_in_telemetry(
+    context: &mut TestContext<AuthCallout>,
+) -> TestResult {
+    context
+        .http_mock::<IdentityProvider>()?
+        .expect()
+        .get()
+        .path_query("/identity/keys?tenant=panel")
+        .status(http::StatusCode::SERVICE_UNAVAILABLE)
+        .register()?;
+    let token = external_jwt(serde_json::json!({ "name": "Panel User" }))?;
+
+    assert_no_answer(context, auth_request(Some(token.clone()))?).await?;
+
+    let telemetry =
+        sign_in_telemetry(context, &token, "JWKS request failed with status code 503").await?;
+    assert_token_absent(&telemetry, &token);
+    Ok(())
+}
+
+/// What a finished sign in with `token` recorded, once it shows the sign in read the token and
+/// reached `outcome`.
+async fn sign_in_telemetry(
+    context: &TestContext<AuthCallout>,
+    token: &str,
+    outcome: &str,
+) -> anyhow::Result<String> {
+    context
+        .wait_for_span("handle-message", std::time::Duration::from_secs(2))
+        .await?;
+    let telemetry = context.recorded_telemetry()?;
+    for expected in [
+        "name=process_user_jwt",
+        "name=validate_user_jwt",
+        &format!("auth.jwt.raw.size={}", token.len()),
+        outcome,
+    ] {
+        anyhow::ensure!(
+            telemetry.contains(expected),
+            "the sign in did not record `{expected}`"
+        );
+    }
+    Ok(telemetry)
+}
+
+/// Asserts that neither the claims nor the signature of a compact token were recorded. The header
+/// is the same for every token of a kind and says nothing about this one.
+fn assert_token_absent(telemetry: &str, token: &str) {
+    for part in token.split('.').skip(1) {
+        let line = telemetry.lines().find(|line| line.contains(part));
+        let place = line.and_then(|line| line.split('=').next());
+        assert_eq!(place, None, "telemetry recorded a part of a token");
+    }
+}
