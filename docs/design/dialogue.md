@@ -2,7 +2,7 @@
 
 How a dialogue reaches the player: who owns the chat, how chat history works, who gets the hotbar and the keys. Steps and clashes themselves are in [interactions.md](interactions.md). Layer 16 rough design of 2026-11-05.
 
-**To be designed again (2026-12-28).** Dialogues are part of the new design of [interactions](interactions.md) as a whole, and the holds they use are being designed in another topic (node 15). So this whole record is input and not a plan to build. Settled is only how a dialogue behaves for several players ([interactions.md](interactions.md#several-players-in-one-interaction)).
+**To be designed again (2026-12-28).** Dialogues are part of the new design of [interactions](interactions.md) as a whole, and the Holds they use are replaced by [overrides](overrides.md#what-replaces-a-hold) (node 15). So this whole record is input and not a plan to build. Settled is only how a dialogue behaves for several players ([interactions.md](interactions.md#several-players-in-one-interaction)).
 
 Nothing here is built yet. See [Not proven](#not-proven).
 

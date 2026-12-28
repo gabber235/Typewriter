@@ -1,6 +1,6 @@
 # Panel and engine communication
 
-> Scenarios confirmed in October 2026. Most of the [revised design](#two-way-editing) is in V1: actions, watches, following a player, guarded edits and filling a field from the game. Activities with Holds, rehearsal and recording are not built. The inventory is historical research.
+> Scenarios confirmed in October 2026. Most of the [revised design](#two-way-editing) is in V1: actions, watches, following a player, guarded edits and filling a field from the game. Activities that take over controls, rehearsal and recording are not built. Where this record says Hold, read [what replaces one](overrides.md#what-replaces-a-hold). The inventory is historical research.
 
 Everything where a panel client (browser tab, desktop app, mobile app) and engines talk to each other, in either direction, and how a presentation declares such an action. Related: [engines.md](engines.md), [authoring-writes.md](authoring-writes.md), [live-data.md](live-data.md#session).
 
@@ -157,7 +157,7 @@ Direction: panel to engine (P to E), engine to panel (E to P), engine writes the
 
 ### Two-way editing
 
-**Decided, and mostly built.** Points 1, 2, 4, 6 to 12, 14 and 15 are in V1 as far as [the next section](#views-following-and-acting) describes them. Points 5 and 13, and what points 3 and 14 say about tools and recording, wait for Holds (15) and scenes (18). The numbered decisions retain the references used by the other records. The scenario inventory above gives the product goals.
+**Decided, and mostly built.** Points 1, 2, 4, 6 to 12, 14 and 15 are in V1 as far as [the next section](#views-following-and-acting) describes them. Points 5 and 13, and what points 3 and 14 say about tools and recording, wait for [overrides](overrides.md) (15) and scenes (18). The numbered decisions retain the references used by the other records. The scenario inventory above gives the product goals.
 
 1. **Endpoints.** A tab already has a session in the panel engine. An active editor adds a fresh registration for the lifetime of its mounted view. Several panes can coexist. Only a view following the relevant tool can receive its focus actions. On reload restore authorized selections and current state. Never reuse a retired registration.
 2. **Targeting.** A user preference, a Minecraft player session and the pane controlling an activity can be different. Resolve the intended destination once at the click. Use [routing](live-data.md#routing) for addressed actions and deliberate fan out. Keep the result with the initiating view.

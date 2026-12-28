@@ -1,6 +1,6 @@
 # Live gameplay and editing
 
-**Approved on 22 December 2026, mostly built.** This was the implementation plan for 8, 9a, 9b and 9p, and those are merged: slices A to E (#649, #654, #657, #670, #671) and the recorded evidence of slice F (#672). Not built are the tools of slice F and all of slice G. They need holds (node 15), interactions (node 16) and scenes (node 18), which are being designed again, so do not start them from this record. The [build graph](build-graph.md) has the state. PR #582 is closed. Keep its failure cases and GAME-D1 as requirements. Its old event runtime, session copy, generator and delivery loop stay on its branch.
+**Approved on 22 December 2026, mostly built.** This was the implementation plan for 8, 9a, 9b and 9p, and those are merged: slices A to E (#649, #654, #657, #670, #671) and the recorded evidence of slice F (#672). Not built are the tools of slice F and all of slice G. They need [overrides](overrides.md) (node 15, designed and not built), which replace the Holds named below, and interactions (node 16) and scenes (node 18), which are being designed again. So do not start them from this record. The [build graph](build-graph.md) has the state. PR #582 is closed. Keep its failure cases and GAME-D1 as requirements. Its old event runtime, session copy, generator and delivery loop stay on its branch.
 
 ## The experience to preserve
 

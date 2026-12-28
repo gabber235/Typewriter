@@ -11,7 +11,7 @@ This page shows each primitive once and how they fit together. Product intent li
 | Event and Source | Something happened; a source delivers it, only where demanded. | [events-and-handlers.md](events-and-handlers.md) |
 | Handler | A function whose parameter types decide when and where it runs. | [events-and-handlers.md](events-and-handlers.md) |
 | Identity and Stored | Saved data by its keys, removed when an identity among them ends. A creator makes it with one kind of entry, the Variable. | [stored-data.md](stored-data.md) |
-| Derive | A pure function whose result type decides what it maintains: `Stored`, `Hold`, or `Live`. | [stored-data.md](stored-data.md), [interactions.md](interactions.md), [live-data.md](live-data.md) |
+| Derive | A pure function whose result type decides what it maintains: `Stored` or `Live`. | [stored-data.md](stored-data.md), [live-data.md](live-data.md) |
 | Runtime | Local values never saved: `Runtime` objects and `Live` mirrors. | [live-data.md](live-data.md), [interactions.md](interactions.md) |
 | Formula | Creator and extension expressions with their own typed language. | [formula-language.md](formula-language.md) |
 | Chain | Entries linked to entries. An entry asks for inputs, and each link into it fills them in and can have a condition. | [events-and-handlers.md](events-and-handlers.md) |
@@ -75,7 +75,6 @@ A derive is a pure function over tracked inputs. Its result type decides what th
 | Result | Meaning | Details |
 | --- | --- | --- |
 | `Stored` | Saved; an equal result writes nothing. | [stored-data.md](stored-data.md) |
-| `Hold` | Live view state with priority, grace, and a stored snapshot to restore. | [interactions.md](interactions.md) |
 | `Live` | A computed mirror, demand driven, never saved. | [live-data.md](live-data.md) |
 
 ```kotlin
@@ -97,7 +96,9 @@ data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 fun Tick<EveryTick>.health(player: PaperPlayerState): Health = Health(player.protagonist, player.health)
 ```
 
-See [live-data.md](live-data.md) for mirrors, sessions, and routing, and [interactions.md](interactions.md) for `Runtime` objects tied to holds.
+See [live-data.md](live-data.md) for mirrors, sessions, and routing, and [interactions.md](interactions.md#runtime-objects) for `Runtime` objects.
+
+A variable or a thing of the game, such as a sidebar, can read as something else for a while. That is an **Override**: an entry with a formula that says how long, and layers that say who wins. It is a way to read the primitives above and no primitive of its own. See [overrides.md](overrides.md).
 
 ## Formula
 
@@ -129,23 +130,23 @@ An action's handler ends with `complete()`: apply the changes, then follow the l
 
 ## How they fit together
 
-A typical dialogue, end to end. Steps, interactions and Holds are not built. Interactions are designed again as a whole and Holds in their own topic, so read this for how the primitives meet and do not build from it:
+A typical dialogue, end to end. Steps and interactions are not built and are designed again as a whole, so read this for how the primitives meet and do not build from it:
 
 1. A **source** delivers `NpcClicked`. A trigger **handler** with a `Candidate<E>` parameter matches the entry and fires its links.
 2. The **chain** fires into a `StepEntry`. Core starts it: a step inside an **interaction**, stored as a `Running<SpokenDialogueEntry>` row (a **stored** value keyed by the step).
-3. A **derive** over `Running` returns a `ChatHold`, which blocks other chat. Another returns a `Live` view, and handlers on `Added` and `Changed` of that view draw it.
+3. While the step runs, the chat is taken, which blocks other chat ([overrides.md](overrides.md#things-of-the-game)). A **derive** over `Running` returns a `Live` view, and handlers on `Added` and `Changed` of that view draw it.
 4. The dialogue text is a **formula** that the view derive reads in its body, which is a tracked read, so it stays live through value changes and hot publish.
 5. A `Confirm` event reaches `fun Confirm.advance(running: Running<SpokenDialogueEntry>)`, which calls `running.complete()`: it ends the step and then runs `entry.complete()`: the option's `Changes` commit in one transaction and the next links fire.
-6. The derive stops returning the hold; once the chain has settled and a short grace passed, `Removed<ChatHold>` restores the chat, unless the next step adopts the same hold.
+6. The step no longer takes the chat. When the next step takes it at once the player sees one update, and otherwise the ordinary chat is back.
 
-Interactions, steps, and holds are covered in [interactions.md](interactions.md); chat and input in [dialogue.md](dialogue.md). Changing content that existing data depends on goes through [migrations.md](migrations.md). Every type and term is listed in [glossary.md](glossary.md).
+Interactions and steps are covered in [interactions.md](interactions.md); chat and input in [dialogue.md](dialogue.md). Changing content that existing data depends on goes through [migrations.md](migrations.md). Every type and term is listed in [glossary.md](glossary.md).
 
 ## Where things run
 
 | Data | Lives on | Saved |
 | --- | --- | --- |
 | Stored values, `Due` | The realm; every write is a transaction, also for a running step | Yes |
-| `Hold` | The engine holding the protagonist's session | Snapshot only |
+| What an override makes of a value | Every engine that reads it, from the same formulas; the realm is told what its events need | No |
 | `Live` mirrors | The engine that produces them; values demanded across engines are published to the `observations` KV bucket | No |
 | `Runtime` objects | One server | No |
 

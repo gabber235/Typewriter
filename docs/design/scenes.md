@@ -2,7 +2,7 @@
 
 How a scene plays: the step that starts it, the shared playhead, tracks on the timeline, the camera and its rig, landing after a scene, preparation waits, skip, cues, and the key way out. Layer 18 rough design of 2026-11-07. Only the authoring model of a scene page is built (next section).
 
-**To be designed again (2026-12-28).** A scene is part of the new design of [interactions](interactions.md) as a whole, and holds are being designed in another topic (node 15). So the step, the playhead, the tracks, waits, skip, cues and ways out below are input and not a plan to build. Settled is only how a scene behaves for several players ([interactions.md](interactions.md#several-players-in-one-interaction)).
+**To be designed again (2026-12-28).** A scene is part of the new design of [interactions](interactions.md) as a whole, and Holds are replaced by [overrides](overrides.md#what-replaces-a-hold) (node 15). So the step, the playhead, the tracks, waits, skip, cues and ways out below are input and not a plan to build. Settled is only how a scene behaves for several players ([interactions.md](interactions.md#several-players-in-one-interaction)).
 
 A scene is a step ([interactions.md](interactions.md#steps)) that plays a scene page. Everything a viewer sees is a Hold derived from the page's tracks at the current frame, so the scene reuses Holds, snapshots, grace, clashes, key offers, and ways out as they are.
 
@@ -106,7 +106,7 @@ fun ScenePage.lastFrame(): Int = ...   // the last frame of any cue its tracks o
 
 ### 2. A track derives a Hold that exists
 
-A track is the conformance pattern (`SyntheticCues.kt:17`, `SyntheticEntry.kt:92`) plus one derive over `ScenePlaying`. The potion track returns layer 15's `PotionHold`, so applying, snapshot, and restore are that display's own handlers. The effect sits in the segment, so one track plays several effects at once.
+A track is the conformance pattern (`SyntheticCues.kt:17`, `SyntheticEntry.kt:92`) plus one derive over `ScenePlaying`. The potion track returns a `PotionHold`, which is now a [thing of the game](overrides.md#things-of-the-game) that this layer adds, so applying, snapshot, and restore are that display's own handlers. The effect sits in the segment, so one track plays several effects at once.
 
 ```kotlin
 @ReferenceContract(POTION_TRACK_SEGMENTS_ID)
@@ -359,7 +359,7 @@ Paper's `teleportAsync` loads the chunks off thread and then runs the ordinary t
 
 ### 6. Landing
 
-The camera Hold still exists while the Teleport linked after `arrival` runs, because the grace of a Hold from a step starts only when its chain has settled ([interactions.md](interactions.md#grace-and-adoption)). One handler holds the decision and the reaction: a deny follow up runs only when the final outcome is denied ([events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel)).
+The camera Hold still exists while the Teleport linked after `arrival` runs, because the grace of a Hold from a step starts only when its chain has settled ([not answered yet](overrides.md#what-replaces-a-hold), overrides do not wait for a chain). One handler holds the decision and the reaction: a deny follow up runs only when the final outcome is denied ([events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel)).
 
 ```kotlin
 @Rule
@@ -600,7 +600,7 @@ A track's derive is on the track entry, not on `Running<E>`, so the clash rule n
 | --- | --- |
 | Camera, Skip, TriggerSequence | The camera, skip, and cue tracks above |
 | PotionEffect, Blinding | The potion track |
-| Title, ActionBarMessage, Message | Tracks over layer 15's and 16's displays |
+| Title, ActionBarMessage, Message | Tracks over displays of this layer (title) and layer 16 |
 | Sound, Particle, BlockCommand, CinematicCommand | Cue keyframes firing actions |
 | SetFakeBlock | A fake block Hold, designed with its track in the plan |
 | SpokenDialogue, ActionBarDialogue, SubtitleDialogue, DisplayDialogue | Dialogue views as tracks, designed in the plan |

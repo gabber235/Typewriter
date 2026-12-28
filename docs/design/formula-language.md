@@ -151,7 +151,7 @@ reward: context(protagonist: Protagonist) () -> Int
 // instance B: protagonist.level * 10
 ```
 
-The book then reads `book.reward`. Dot calls fill the first context parameter: `energy.current` is `current(energy)`.
+The book then reads `book.reward`. Dot calls fill the first context parameter: `club.members` is `members(club)`. Right behind a variable, `saved`, `current` and `overridden` are [taken](overrides.md#reading).
 
 ### One way to call
 

@@ -13,10 +13,10 @@ An identity is something stored data can be about, and that can end. A creator m
 | `Protagonist` | The engine neutral person: a Minecraft player, also the panel user. Owns stored data. Its id is the account it comes from, `Protagonist(PrincipalId("minecraft", <uuid>))` or `Protagonist(PrincipalId("user", <user id>))`, so an engine knows it at join without asking the realm. |
 | `Step` | One running step of an interaction. |
 | `Interaction` | The running group of steps (see [interactions.md](interactions.md)). |
-| `Holder` | An identity that can run a step or hold a Hold: `Protagonist`, `Session`, or `Engine`. How an interaction behaves for several players is [settled](interactions.md#several-players-in-one-interaction). How that is built, also what its holder is, is part of the new design. |
+| `Holder` | An identity that can run a step: `Protagonist`, `Session`, or `Engine`. How an interaction behaves for several players is [settled](interactions.md#several-players-in-one-interaction). How that is built, also what its holder is, is part of the new design. |
 | `Session` | One connection of a protagonist (see [live-data.md](live-data.md)). |
 | `Engine` | One engine, by its stable topology engine id; survives restarts and ends when the engine leaves the topology (see [live-data.md](live-data.md#session)). |
-| An entry type (`NpcEntry`) | A published entry: a `ResourceIdentity<NpcEntry>` field in a runtime value (stored data, holds, live values, events) is that entry's identity, stored as its `ResourceId` plus its instance path, read as the current published version, and ended when the entry is unpublished. Authored fields keep `Ref<Contract.Side, T>`; KSP rejects a `Resource` typed field in an authored type. |
+| An entry type (`NpcEntry`) | A published entry: a `ResourceIdentity<NpcEntry>` field in a runtime value (stored data, live values, events) is that entry's identity, stored as its `ResourceId` plus its instance path, read as the current published version, and ended when the entry is unpublished. Authored fields keep `Ref<Contract.Side, T>`; KSP rejects a `Resource` typed field in an authored type. |
 | `BoundPath<T>` | A place in authored content: an entry plus a path through fields, list items, and map rows, in its portable `value_location` form. Reads the current published value. Only the location is its identity. |
 | A variable's own type (`Party`, `Expedition`) | One thing a variable with fields holds, by the variable and its keys. It ends when it is [dropped](#drop), or with a thing in its keys. |
 | An extension's own (`Island`) | Something an extension owns, such as an island of another plugin: `data class Island(val id: UUID) : Identity`. Only the extension can end it. |
@@ -383,6 +383,10 @@ A thing without an `Id` that is dropped itself does not leave, since it starts a
 
 A line in the same `Changes` that uses the thing after its drop is an error. When that only shows while running, because two names meant the same party, the whole change is refused. Keep what is still needed with a [`let`](formula-language.md#changes-fields), then drop. An extension's entry says what it takes away, next to what it gives.
 
+### Reading as something else for a while
+
+An [Override](overrides.md) makes a variable read as another value while a formula is true, without saving anything. `coins.saved`, `coins.current` and `coins.overridden` give each side. Just `coins` is the current value, except in `Changes` and requirements, where it is the saved one. Designed, not built.
+
 ### Variables: not built
 
 What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, also what this list does not name: **fields**, **a `let` that goes on to the links**, **what is dropped leaves the chain**, **`follow`**, and **requirements that read keys and other variables**. The largest parts first:
@@ -417,6 +421,7 @@ triggers   Praise
 - **Other values** are read as they are when it runs, not as they were at the change.
 - **The book** decides for the player when it runs. A variable without a player has nobody to ask, so its event runs whatever the book says. With two players among the keys, such as `debt(from, to)`, the protagonist that each link fills in decides for the entry behind it, as in [any chain](events-and-handlers.md#firing-and-triggered).
 - **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. Without a player among the keys the links start once, on the [server the event names](#which-server), and that start is stored together with the change. The links give a `protagonist` only when the variable is kept for a player. Each change starts them on its own, also when several come in one tick (decided 2026-12-28, being built). A refusal starts the refused links.
+- **What starts it** will be a choice, [Runs When](overrides.md#events): it reads differently, a save changes it, an override begins, or an override ends. For a save, `value` and `previous` are the saved value. For the other three they are what the variable reads as, and a save that reads the same as before does not start the first. Designed, not built. Today it follows saves, as described here.
 
 A creator is told while writing when an event cannot work: the variable has no player among its keys but the event uses a player's values, or its changes lead back to the variable they follow.
 
@@ -619,7 +624,7 @@ Rules:
 - A cycle between derives is a realm check error.
 - A stored derive that reads a mirror keeps its last result when that input vanished by `Tracking` (a quit or server move). A warning in the realm that such a derive cannot run offline is designed and not built.
 
-The same `@Rule` shape with a `Hold` result is live and never saved (see [interactions.md](interactions.md)); with a `Live` result it is a computed mirror (see [live-data.md](live-data.md)).
+The same `@Rule` shape with a `Live` result is a computed mirror (see [live-data.md](live-data.md)).
 
 ## Offline changes
 
@@ -632,7 +637,7 @@ Stored data can change while its protagonist is offline, for example through a p
 - Firing links needs an engine (decided 2026-11-04). For a player that is the engine that holds the player, so the links do not start while the player is offline. An event without a player starts its links once, on [one server](#which-server), and can wait until that server is on. Firing from the realm is an error, not a silent no-op. This matches legacy, which watches facts only for online players.
 - Live reactions to a moment can be missed, and missed events are never replayed. The guideline is **store what is owed, not what happened**: a derive produces owed state, and a live handler acts on it whenever the protagonist is online.
 
-The handler asks for a live trait, so it runs only while the protagonist is online. Like a hold's `Added<H>`, it fires per live connection while the value exists: when `SwordOwed` appears (`because = Value`), and again at each join or server move (`because = Tracking`). So it must be safe to repeat. A stored only handler fires once, on the realm.
+The handler asks for a live trait, so it runs only while the protagonist is online. It fires per live connection while the value exists: when `SwordOwed` appears (`because = Value`), and again at each join or server move (`because = Tracking`). So it must be safe to repeat. A stored only handler fires once, on the realm.
 
 A derive owns its result, so a handler cannot remove `SwordOwed`: the next input change would derive it again. The derive reads what was already given, and a guarded transaction picks one winner:
 
