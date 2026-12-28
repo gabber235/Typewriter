@@ -32,10 +32,11 @@ class XRayLight extends PanelEffect {
       _program ??= await ui.FragmentProgram.fromAsset("shaders/x_ray.frag");
 
   @override
-  Duration get takes => Duration(milliseconds: on ? 720 : 680);
+  Duration get takes => Duration(milliseconds: on ? 2500 : 480);
 
-  /// Where the wave is at [way]. On its way out it first gathers in the card
-  /// and is at the far corner halfway. On its way back it takes its time there.
+  /// Where the wave is at [way]. On its way out it gathers in the card, leaves
+  /// it slowly, rushes over the page and slows down at the far corner. On its
+  /// way back it only gets faster, as if the card draws it in.
   ({double front, double back, double shows, double spark, double pull}) _at(
     double way,
   ) {
@@ -45,11 +46,11 @@ class XRayLight extends PanelEffect {
 
     if (on) {
       return (
-        front: 1 - pow(1 - part(0.11, 0.56), 1.5).toDouble(),
-        back: smooth(part(0.3, 1)),
-        shows: smooth(part(0.1, 0.16)),
-        spark: 1 - smooth(part(0.6, 0.95)),
-        pull: smooth(part(0, 0.1)) * (1 - smooth(part(0.1, 0.24))),
+        front: smooth(part(0.08, 0.74)),
+        back: smooth(part(0.36, 1)),
+        shows: smooth(part(0.08, 0.14)),
+        spark: 1 - smooth(part(0.72, 0.95)),
+        pull: smooth(part(0, 0.1)) * (1 - smooth(part(0.1, 0.26))),
       );
     }
     // The first of it would only pass outside of the panel.
