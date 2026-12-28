@@ -83,6 +83,9 @@ abstract class GraphMarks with _$GraphMarks {
 
     /// The corners of a line that a person draws.
     List<Offset>? draft,
+
+    /// The element a person looks at, which has its whole name from afar.
+    GraphIdentifier? pointed,
   }) = _GraphMarks;
 
   static const none = GraphMarks();
@@ -380,6 +383,7 @@ class RenderGraphSurface extends RenderBox
   }
 
   final _words = <Object, TextPainter>{};
+  final _labels = GraphLabels();
   final _children = LayerHandle<OpacityLayer>();
 
   /// Edges attached to currently mounted nodes, exposed for render tests.

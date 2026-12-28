@@ -14,5 +14,6 @@ export "graph_modes.dart";
 export "graph_neighbor.dart";
 export "graph_router.dart";
 export "graph_routes.dart";
+export "graph_spread.dart";
 export "graph_tidy.dart";
 export "graph_viewport_controller.dart";

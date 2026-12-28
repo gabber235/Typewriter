@@ -110,11 +110,45 @@ final class AuthoredGraphLinking implements GraphLinking {
     if (ref.context.mounted) result.report(ref.context);
   }
 
+  /// Everything new that [field] can lead to and that can stand on the page, by
+  /// name.
+  List<CreationChoice> _whatFits(LinkOutletField field) {
+    final document = _editing.document;
+    final catalog = document.catalog;
+    final type = switch (field.target) {
+      skir.ResourceMatch_definitionWrapper(:final value) => value,
+      skir.ResourceMatch_typeWrapper(:final value) => value.definition,
+      _ => null,
+    };
+    if (type == null) return const [];
+    final owner = document.resource(page.resource);
+    final member = owner == null
+        ? null
+        : catalog.owningFieldAt(owner.configuration, page.path)?.memberType;
+    return catalog
+        .concreteCreationChoices(catalog.beginSelection(type))
+        .where(
+          (choice) =>
+              (member == null ||
+                  catalog
+                      .nominalDefinitions(choice.configuration)
+                      .contains(member)) &&
+              catalog.resourceCreationTemplate(
+                    choice.configuration.definition,
+                  ) !=
+                  null &&
+              catalog.fits(choice.configuration, field.target) !=
+                  ResourceFit.no,
+        )
+        .sortedBy((choice) => choice.label.toLowerCase());
+  }
+
   @override
   Future<void> Function(
     BuildContext context,
     GraphOutlet outlet,
     Offset at, {
+    required Offset pointer,
     GraphEdge? into,
   })
   get create => _create;
@@ -123,26 +157,52 @@ final class AuthoredGraphLinking implements GraphLinking {
     BuildContext context,
     GraphOutlet outlet,
     Offset at, {
+    required Offset pointer,
     GraphEdge? into,
   }) async {
     final field = _field(outlet);
     if (field == null || !canMutate()) return;
-    final document = _editing.document;
-    final type = switch (field.target) {
-      skir.ResourceMatch_definitionWrapper(:final value) => value,
-      skir.ResourceMatch_typeWrapper(:final value) => value.definition,
-      _ => null,
-    };
-    if (type == null ||
-        document.catalog.resourceCreationTemplate(type) == null) {
-      return;
-    }
+    final choices = _whatFits(field);
+    final choice = choices.length == 1
+        ? choices.single
+        : await showMenuAt<CreationChoice>(
+            context,
+            pointer,
+            label: "Add nothing",
+            builder: (context) => ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 360),
+              child: ChoiceMenu(
+                searchable: true,
+                searchHint: "What comes next?",
+                emptyMessage: "Nothing can follow here",
+                sections: [
+                  ChoiceMenuSection(
+                    entries: [
+                      for (final choice in choices)
+                        ChoiceMenuEntry(
+                          label: choice.label,
+                          icon: ResourceIcon(
+                            icon: choice.display?.icon,
+                            color: choice.display?.color.toFlutterColor(),
+                            size: 18,
+                          ),
+                          onSelected: () => Navigator.of(context).pop(choice),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+    // What the person pointed at may be gone by now.
+    if (choice == null || !canMutate() || !ref.context.mounted) return;
     final before = into == null ? null : edges[into.id];
     await ref
         .read(resourceCreationProvider(scope))
         .createOwnedResource(
-          context: context,
-          type: type,
+          context: ref.context,
+          type: choice.configuration.definition,
+          configuration: choice.configuration,
           owner: page,
           also: (edit, created) {
             edit.placeNear(created, at);

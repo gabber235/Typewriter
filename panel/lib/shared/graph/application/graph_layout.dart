@@ -252,6 +252,13 @@ class GraphLayoutResult {
     );
   }
 
+  /// Every line, whether it shows or not. It stays the same list as long as
+  /// nothing changes.
+  List<GraphPlacedEdge> get edges => _placedEdges;
+
+  /// Whether it is on its way to another layout.
+  bool get glides => _movingEdges != null;
+
   /// Resolves unique edges attached to [elementIds] for painting.
   ///
   /// Edges with an unresolved endpoint are omitted because no connection point

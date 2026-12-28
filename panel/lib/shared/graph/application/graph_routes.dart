@@ -52,7 +52,7 @@ final class GraphRoutes {
     }
     final still = {for (final placed in edges) placed.edge.id};
     _known.removeWhere((id, _) => !still.contains(id));
-    return edges;
+    return graphSpread(edges);
   }
 
   /// The lines of [layout], which only differs from the one with [lines] in what

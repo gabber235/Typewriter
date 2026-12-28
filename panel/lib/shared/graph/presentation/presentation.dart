@@ -7,11 +7,13 @@ library;
 
 export "clearing.dart";
 export "graph.dart";
+export "graph_corner.dart";
 export "graph_drag.dart";
 export "graph_drag_target_surface.dart";
 export "graph_glide.dart";
 export "graph_guides.dart";
 export "graph_intents.dart";
+export "graph_labels.dart";
 export "graph_link_tools.dart";
 export "graph_minimap.dart";
 export "graph_shortcuts.dart";

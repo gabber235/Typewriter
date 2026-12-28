@@ -78,6 +78,29 @@ void main() {
     expect(detail(), 1);
   });
 
+  testWidgets("the card under the pointer has its whole name from afar", (
+    tester,
+  ) async {
+    final panel = await pumpCanvas(tester, [
+      graphNode("a"),
+      graphNode("b", x: 6, y: 4),
+    ]);
+    GraphIdentifier? pointed() => tester
+        .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
+        .marks
+        .pointed;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(panel.graph.rectOf("b").center);
+    await panel.settle();
+    expect(pointed(), const GraphIdentifier("b"));
+
+    await mouse.moveTo(Offset.zero);
+    await panel.settle();
+    expect(pointed(), isNull);
+  });
+
   testWidgets("two fingers on a trackpad move the view", (tester) async {
     final panel = await pumpCanvas(tester, [graphNode("a")]);
     final before = panel.graph.rectOf("a");
@@ -353,10 +376,11 @@ final class _Linking implements GraphLinking {
     BuildContext context,
     GraphOutlet outlet,
     Offset at, {
+    required Offset pointer,
     GraphEdge? into,
   })?
   get create =>
-      (context, outlet, at, {into}) async => did.add(
+      (context, outlet, at, {required pointer, into}) async => did.add(
         "create after ${outlet.element.id} at ${at.dx.round()}, "
         "${at.dy.round()}${into == null ? "" : " into ${into.id}"}",
       );

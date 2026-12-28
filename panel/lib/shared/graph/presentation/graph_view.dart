@@ -224,6 +224,7 @@ class _GraphView extends HookConsumerWidget {
         line: line,
         targets: targets,
         pointer: at,
+        global: global,
         target: _elementAt(baseLayout, at, among: targets)?.id,
       );
     }
@@ -244,7 +245,18 @@ class _GraphView extends HookConsumerWidget {
       if (_elementAt(baseLayout, drawn.pointer) != null) return;
       if (taken != null) return linking.cut(taken);
       if (linking.create case final create?) {
-        unawaited(create(context, drawn.outlet, drawn.pointer / data.cellSize));
+        // The line stays until it is known what comes at its end.
+        draft.value = drawn;
+        unawaited(
+          create(
+            context,
+            drawn.outlet,
+            drawn.pointer / data.cellSize,
+            pointer: drawn.global,
+          ).whenComplete(() {
+            if (context.mounted && draft.value == drawn) draft.value = null;
+          }),
+        );
       }
     }
 
@@ -396,6 +408,7 @@ class _GraphView extends HookConsumerWidget {
     }
 
     final marks = GraphMarks(
+      pointed: hovered.value ?? (selected.length == 1 ? selected.first : null),
       box: box.value,
       draft: switch (draft.value) {
         final draft? => _draftPath(baseLayout, draft),
@@ -594,6 +607,19 @@ class _GraphView extends HookConsumerWidget {
       [viewport, editable, selected.length > 1, size.width],
     );
 
+    final worksWith = [
+      for (final id in holds ? interaction.movingIds : selected)
+        ?baseLayout.placementsById[id]?.bounds,
+    ];
+    Widget corner(Size area, Widget child) => GraphCorner(
+      viewport: viewport,
+      size: size,
+      area: area,
+      cards: worksWith,
+      hand: holds ? interaction.hand : null,
+      child: child,
+    );
+
     return ManagedActionSet(
       shortcuts: buildGraphShortcuts(
         canMove: editable,
@@ -646,13 +672,17 @@ class _GraphView extends HookConsumerWidget {
               onDraft: drawLine,
               onRelease: releaseLine,
             ),
-          GraphMinimap(
-            layout: layout,
-            viewport: viewport,
-            size: size,
-            above: overview ? 0 : GraphToolbar.height,
+          corner(
+            GraphCorner.map,
+            GraphMinimap(
+              layout: layout,
+              viewport: viewport,
+              size: size,
+              above: overview ? 0 : GraphToolbar.height,
+            ),
           ),
-          if (!overview && data.elements.isNotEmpty) toolbar,
+          if (!overview && data.elements.isNotEmpty)
+            corner(GraphCorner.bar, toolbar),
         ],
       ),
     );
@@ -1025,13 +1055,21 @@ class _GraphView extends HookConsumerWidget {
       duration: const Duration(milliseconds: 160),
       initialValue: 1,
     );
-    final turned = useAnimation(clock);
     final now = useRef(light);
+    // Light that goes out waits a moment. After a drop it takes a few frames
+    // until the pointer is on a card again, and nothing may blink in between.
+    final goesOut = now.value.elements.isEmpty && now.value.edge == null;
+    final passed = useAnimation(clock);
+    final turned = goesOut ? const Interval(0.45, 1).transform(passed) : passed;
     final before = useRef(light);
     final starts = useRef(false);
     if (now.value != light) {
-      before.value = now.value;
+      // What hardly shows yet is not what the next light comes from.
+      if (turned > 0.5) before.value = now.value;
       now.value = light;
+      clock.duration = Duration(
+        milliseconds: light.elements.isEmpty && light.edge == null ? 290 : 160,
+      );
       if (!still && !starts.value) {
         starts.value = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {

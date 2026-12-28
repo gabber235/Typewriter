@@ -186,4 +186,33 @@ void main() {
     expect(panel.graph.rectOf("One"), isNot(before));
     expect(calls, isEmpty);
   });
+
+  testWidgets("the bar in the corner steps aside for the selected card, and "
+      "comes back when it is gone", (tester) async {
+    final (:panel, focusNodes: _, calls: _) = await tester.pumpMovableGraph(
+      ids: ["One", "Two"],
+      selection: (nodes) => [nodes["One"]!],
+    );
+    double bar() => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byType(GraphToolbar),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+    expect(bar(), 1);
+
+    final place = tester.getRect(find.byType(Graph));
+    final way = place.bottomLeft + const Offset(60, -30);
+    await panel.graph.pan(way - panel.graph.rectOf("One").center);
+    expect(panel.graph.rectOf("One").center, offsetMoreOrLessEquals(way));
+    expect(bar(), 0);
+
+    panel.container.read(selectionProvider.notifier).clear();
+    await panel.settle();
+    expect(bar(), 1);
+  });
 }
