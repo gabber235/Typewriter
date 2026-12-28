@@ -30,8 +30,10 @@ Sources live in [version layers](engines.md#version-layers). Those are not built
 
 ```kotlin
 @Rule
-fun ActionBarSent.block(hold: ActionBarHold): Verdict = deny()
+fun ActionBarSent.block(bar: ActionBar): Verdict = deny()
 ```
+
+`ActionBar` is the [thing of the game](overrides.md#things-of-the-game) that says which text is shown. While nobody wants one it has no value, and the handler does not run.
 
 It runs inline on the network thread, so it may only read [network safe data](events-and-handlers.md#threads).
 

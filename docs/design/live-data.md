@@ -21,11 +21,10 @@ data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 | Kind | Saved | Lifetime | Mutable |
 | --- | --- | --- | --- |
 | `Stored` | yes | until a key identity ends | through `Changes` |
-| `Hold` | no | while a derive returns it, plus grace | no |
 | `Live` | no | while demanded | no (a new value replaces it) |
 | `Runtime` | no | with whatever created it | yes |
 
-`Runtime` objects (mutable, local, such as an NPC activity) are covered in [interactions.md](interactions.md). Holds are covered there too.
+`Runtime` objects (mutable, local, such as an NPC activity) are covered in [interactions.md](interactions.md#runtime-objects).
 
 ### Generic mirrors
 
@@ -82,11 +81,11 @@ A tick writer also gives the first value (decided 2026-11-04): when a key become
 
 ### Added, Changed, Removed and Because
 
-Mirrors, holds, stored values, and watched formulas all emit the same lifecycle events: `Added<T>`, `Changed<T>(old, new)`, `Removed<T>` (decided 2026-11-04). `Added` and `Removed` carry `because: Because`, and `Changed` is always a real change:
+Mirrors, stored values, and watched formulas all emit the same lifecycle events: `Added<T>`, `Changed<T>(old, new)`, `Removed<T>` (decided 2026-11-04). `Added` and `Removed` carry `because: Because`, and `Changed` is always a real change:
 
 | `Because` | Meaning | Examples |
 | --- | --- | --- |
-| `Value` | the value really appeared or vanished | the player entered or left a region; a derive started or stopped returning a hold; a stored value was written or cleared |
+| `Value` | the value really appeared or vanished | the player entered or left a region; a derive started or stopped returning a value; a stored value was written or cleared |
 | `Tracking` | tracking started or stopped | join, quit, server move, connection closed, first or last reader |
 
 A handler sees both, and `because` lets it filter. Owed state reacts to both on purpose, so it also acts at join. Stored only handlers run on the realm and only ever see `Value`.
@@ -237,7 +236,7 @@ A parameter that exists only in code uses one wider mirror, and the handler filt
 
 ## Derives with a Live result
 
-A maintained `@Rule` uses its result type to select a policy. `Stored` is saved, `Hold` is live with priority and grace, and `Live` is a computed mirror (demand driven, never saved). The `Stored` and `Hold` forms are in [stored-data.md](stored-data.md) and [interactions.md](interactions.md).
+A maintained `@Rule` uses its result type to select a policy. `Stored` is saved, and `Live` is a computed mirror (demand driven, never saved). The `Stored` form is in [stored-data.md](stored-data.md). A value that several entries want at once, such as a sidebar, has layers: see [overrides.md](overrides.md#things-of-the-game).
 
 Derive inputs are tracked; incrementality comes from read tracking and early cutoff (an unchanged result stops propagation).
 
@@ -259,7 +258,7 @@ Formulas read mirrors like any other input. On the engine, evaluation records it
 A formula is evaluated in one of two ways (decided 2026-11-04):
 
 - **Inline.** A chain field, a `Changes` prediction, or a verdict field walks the formula once on the thread that asked, over committed values, and keeps nothing. It never changes the graph, so it needs no lock; where a published result exists for a part's key, it reads that instead of walking. A demand it creates is posted to the next recheck.
-- **On change.** Watched formulas and `Live` and `Hold` derives live in the graph. Step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline) hands the changed values over, and the worker marks what depends on them, recomputes only that, and stops where a result is unchanged. Results become visible together as one revision, then lifecycle events queue chains. If it is still running when the next tick ends, those changes merge into the following one, so a slow formula delays derived values and never the game. A derived value then skips the ticks in between, and its lifecycle events tell only the values it settled at. A handler that reads meanwhile does see the newest samples. Where it needs a criterion that is not worked out for them, a second worker works it out once for everyone who asks at that moment, and the handler suspends. A slow criterion there delays other handlers that need one that is not current, and nobody else. A handler that waited decides on samples of one tick, and starts over when the publication, a session or stored data changed meanwhile. A key without a value yet is the exception: it is written at once, since a reader may wait for it. An engine without a game tick rechecks when inputs change; the plan decides how often.
+- **On change.** Watched formulas and `Live` derives live in the graph. Step 2 of the [tick pipeline](events-and-handlers.md#tick-pipeline) hands the changed values over, and the worker marks what depends on them, recomputes only that, and stops where a result is unchanged. Results become visible together as one revision, then lifecycle events queue chains. If it is still running when the next tick ends, those changes merge into the following one, so a slow formula delays derived values and never the game. A derived value then skips the ticks in between, and its lifecycle events tell only the values it settled at. A handler that reads meanwhile does see the newest samples. Where it needs a criterion that is not worked out for them, a second worker works it out once for everyone who asks at that moment, and the handler suspends. A slow criterion there delays other handlers that need one that is not current, and nobody else. A handler that waited decides on samples of one tick, and starts over when the publication, a session or stored data changed meanwhile. A key without a value yet is the exception: it is written at once, since a reader may wait for it. An engine without a game tick rechecks when inputs change; the plan decides how often.
 
 A watched formula is a mirror (decided 2026-11-04), so it needs no event of its own. Demand, equality, seeding, and `Because` all come from mirrors:
 
@@ -368,7 +367,7 @@ spawn.contains(it.protagonist)                                                  
 
 Enter and exit triggers stay separate entries: `TriggerAudienceEntry(onEnter, onExit, fireOnJoin = true)`. Both are lists of the same [links](events-and-handlers.md#starts-and-what-can-be-linked-to) a chain has, with a condition and values (built and not merged; in V1 they are plain references), and they give the player as `protagonist`. No link leads to such an entry. Like legacy, enter fires on every join by default. Exit fires only on `because == Value`, so quitting or moving servers does not count as leaving.
 
-Displays derive from membership: a `SidebarHold` is derived from `InAudience` with its text as a tracked parameter, and a handler on `Changed<SidebarHold>` updates the game. Competing displays of the same hold type are settled by hold priority ([interactions.md](interactions.md#holds)).
+An [Override](overrides.md#by-itself-or-under-an-audience) can hang under an audience, and is then in force for who is inside. A sidebar works the same way. When several want the same thing, the priority decides.
 
 ### Demand across engines
 
@@ -458,7 +457,7 @@ Game verification runs every requirement on a warm player and wipes that player 
 
 Typewriter's Paper engine owes two things on that event:
 
-- It clears its live state for the protagonist as if the player had never joined: mirrors keyed by the protagonist, holds and their snapshots, running steps, queued chain starts, and session values.
+- It clears its live state for the protagonist as if the player had never joined: mirrors keyed by the protagonist, running steps, queued chain starts, and session values.
 - It asks the realm to [purge the subject](stored-data.md#purging-a-subject), so stored values go too.
 
 The framework starts the next requirement once every listener returned, and Paper fires the event on its main thread, so the listener cannot wait there for the realm. It hands the event a future with `await` and completes it once the purge committed. The harness starts the requirement after that, and Paper's main thread never waits. The listener lives in the game bridge, an extension that only the test Paper loads.
@@ -469,7 +468,7 @@ An engine runs published content through extensions ([../vision/engines.md](../v
 
 - `Tick` is a capability, not core.
 - Tracked inputs for formulas and derives are an extensible set of sources (the panel engine tracks draft content).
-- A hold handler that asks for a trait runs per live connection of the holder (a Minecraft session, a browser tab), not per server ([interactions.md](interactions.md#lifecycle)).
+- A lifecycle handler that asks for a trait runs per live connection of the player (a Minecraft session, a browser tab), not per server.
 - Engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a (see Routing); interactions do not span engines.
 
 ### Live capability traits
@@ -588,11 +587,11 @@ A server move is a leave and a rejoin. There is no separate continue or follow s
 | Part | On a server move |
 | --- | --- |
 | Session | kept (the Minecraft session id is the player UUID) |
-| Live effects in flight | A completed effect stays completed. Never replay it at the next holder. What a rule was still going to start is dropped. An uncertain attempt reports `Unknown`. Stored state can reapply Holds on the new connection. |
+| Live effects in flight | A completed effect stays completed. Never replay it at the next holder. What a rule was still going to start is dropped. An uncertain attempt reports `Unknown`. Overrides are worked out again on the new connection. |
 | Mirrors | `Removed` then `Added` with `because = Tracking`; tracking restarts on the new engine |
 | Stored derives over mirrors | keep their last result |
-| Holds | `Removed` on the old connection, `Added` on the new one; derives rerun |
-| `Runtime` objects | closed with their creator, re-created through `Added<H>` |
+| Overrides | worked out again on the new engine, from the same formulas |
+| `Runtime` objects | closed with their creator, re-created with it |
 | Running steps | follow the step entry's `onRejoin` ([interactions.md](interactions.md)) |
 
 While a protagonist is away, live handlers simply do not apply because their parameters cannot be resolved.
@@ -625,7 +624,7 @@ All checks form one list. Errors block publication; warnings and info never bloc
 | error | failing migration dry runs |
 | warning or error | a key such as a world or an item that a server running the book does not have: an error when that server reported and lacks it, a warning when it never reported, cannot tell, or the key is of an open kind |
 | warning | tied allow and deny priorities |
-| warning | tied hold priorities for the same hold type, holder, and key |
+| warning | tied priorities of two overrides on the same variable or thing of the game |
 | warning | live handlers on `Changed<T>` when T can change offline |
 | warning | stored derives reading mirrors |
 | info | mirrors always tracked because of a handler |
