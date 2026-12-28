@@ -232,13 +232,17 @@ function resolveFlow(
   }
 }
 
+/** The most one message may hold: the broker's `max_payload` of 1 MiB, which counts headers too, less room for those. */
+const MESSAGE_MAX_BYTES = 1024 * 1024 - 16 * 1024;
+
 /**
  * The manifest limits with the ceilings a request route raises and whether its replies wait for
  * credit. Granting credit is a NATS response, and panel connections hold no response permission, so
  * a route's replies wait for credit only when no caller runs on the panel, and a panel role never
  * serves a request. Backend components cannot assemble a framed request: each invocation is
- * stateless and its subscriptions are static ConfigMaps. Their replies are framed by one shared
- * ceiling, so a route they serve keeps the manifest ceilings.
+ * stateless and its subscriptions are static ConfigMaps. A route they serve that raises its request
+ * ceiling therefore raises its chunk with it, so the request stays one message. Their replies are
+ * framed by one shared ceiling, so those keep the manifest's.
  */
 function routeLimits(route: Route, roles: RoleDeclarations, defaults: TransportLimits, at: RouteAt): TransportLimits {
   if (route.flow.kind === "event" || !("server" in route)) return defaults;
@@ -257,10 +261,10 @@ function routeLimits(route: Route, roles: RoleDeclarations, defaults: TransportL
     replyCredit: !route.callers.some(panel),
   };
   if ("component" in route.server) {
-    if (limits.requestMaxBytes > limits.chunkBytes) {
+    if (limits.requestMaxBytes > MESSAGE_MAX_BYTES) {
       throw routeError(
         within(at, "flow.request_max_bytes"),
-        "a backend component cannot receive framed requests; remove request_max_bytes",
+        `a backend component receives a request as one message, which holds at most ${MESSAGE_MAX_BYTES} bytes`,
       );
     }
     if (unary?.reply_max_bytes !== undefined) {
@@ -269,6 +273,7 @@ function routeLimits(route: Route, roles: RoleDeclarations, defaults: TransportL
         "a backend component frames every reply by the manifest reply_max_bytes; remove the route ceiling",
       );
     }
+    return { ...limits, chunkBytes: Math.max(limits.chunkBytes, limits.requestMaxBytes) };
   }
   return limits;
 }
