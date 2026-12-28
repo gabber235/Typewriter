@@ -102,7 +102,7 @@ across them. Adding a live listener must never alter whether a stored change hap
   Check root replacement in Changes and Kotlin, including a transaction which
   reconstructs the same record twice. Defer direct nested assignment syntax.
   The accepted [variable with fields](stored-data.md#variables) needs it, since
-  `club.bank += 50` writes one field. That is designed and not built.
+  `club.bank += 50` writes one field. That is built and not merged.
 - Reuse the common [ledger](../../services/runtime/formula/src/main/kotlin/com/typewritermc/formula/execution/StoredEvaluation.kt)
   for prediction and realm execution. Preserve ordinary assignment syntax.
   Keep Kotlin raiseTo and lowerTo as SDK conveniences. Formula max and min from 7a
