@@ -18,6 +18,39 @@ void main() {
     }
   });
 
+  test("the large content has the sizes of a server built for years", () {
+    final document = ExampleRealm.large.document;
+    List<skir.ResourceId> ofType(String name) => [
+      for (final entry in document.entries.values)
+        if (document.catalog.typeDefinitionName(
+              entry.content.configuration.definition,
+            ) ==
+            name)
+          entry.id,
+    ];
+    int holds(skir.ResourceId id) => document.relations.ownedBy(id).length;
+
+    final pages = ofType("Sequence");
+    expect(ofType("Book").map(holds).max, greaterThan(200));
+    expect(pages.map(holds), containsAll([5, 40, 300]));
+    expect(
+      [
+        for (final page in pages)
+          for (final field in document.resource(page)!.fields)
+            if ((field.name, field.value) case (
+              "chapter",
+              skir.DataValue_namedWrapper(
+                value: skir.NamedValue(
+                  payload: skir.DataValue_stringValueWrapper(:final value),
+                ),
+              ),
+            ))
+              value.split(".").length,
+      ].max,
+      inInclusiveRange(8, 10),
+    );
+  });
+
   test("a new resource starts as the Realm starts its type", () async {
     final double = testWorld([
       signedIn(ada, organization: acme),
@@ -74,7 +107,7 @@ void main() {
               in ExampleRealm.answers.drops[id]!.entries)
             (key, value),
         ]),
-        reason: ExampleRealm.nameOf(id),
+        reason: ExampleRealm.content.nameOf(id),
       );
     }
   });
@@ -291,7 +324,9 @@ RealmOperation _operation(String name) => ExampleRealm.operations.firstWhere(
 /// The formula in the variable [field] of the element named [element].
 skir.ValueLocation _field(String element, String field) => skir.ValueLocation(
   resource: ExampleRealm.document.entries.values
-      .firstWhere((it) => ExampleRealm.nameOf(it.id).endsWith(": $element"))
+      .firstWhere(
+        (it) => ExampleRealm.content.nameOf(it.id).endsWith(": $element"),
+      )
       .id,
   path: editorRootPath.field(field).field("formula"),
 );

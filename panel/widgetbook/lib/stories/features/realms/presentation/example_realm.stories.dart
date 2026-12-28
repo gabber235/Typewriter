@@ -1,3 +1,5 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
@@ -13,28 +15,64 @@ import "package:widgetbook_workspace/support/story.dart";
   type: ResourceSurface,
   path: "Library and pages/Realm",
 )
-Widget exampleRealmUseCase(BuildContext context) {
-  final document = ExampleRealm.document;
-  final resources = {
-    for (final (name, resource) in ExampleRealm.named) name: resource,
-  };
-  final shown = context.knobs.object.dropdown(
-    label: "Opens",
-    options: ["Realm home", ...resources.keys],
-  );
-  final opened = resources[shown];
-  return Story(
-    [
-      signedIn(ada, organization: acme),
-      exampleRealm(),
-      if (opened != null)
-        selected([AuthoringResourceIdentifier.inScope(showcaseScope, opened)]),
-    ],
-    at: PanelLocation.route(
-      const RealmRouteTree().surface(
-        showcaseScope,
-        opened == null ? const SurfaceTarget.home() : document.open(opened),
+Widget exampleRealmUseCase(BuildContext context) => _ExampleRealm(
+  ExampleRealm.content,
+  {for (final (name, resource) in ExampleRealm.named) name: resource},
+).story(context);
+
+/// The same definitions on a server a team has built for years. What can be
+/// opened is what strains the panel most, since a list of a thousand names helps
+/// nobody.
+@widgetbook.UseCase(
+  name: "Years of work",
+  type: ResourceSurface,
+  path: "Library and pages/Realm",
+)
+Widget largeExampleRealmUseCase(BuildContext context) {
+  final content = ExampleRealm.large;
+  final relations = content.document.relations;
+  List<skir.ResourceId> fullest(Iterable<skir.ResourceId> ids) =>
+      ids.sortedBy<num>((it) => -relations.ownedBy(it).length);
+  final book = fullest(content.document.entries.keys)
+      .firstWhere((it) => content.nameOf(it).startsWith("Book: "));
+  final pages = fullest(relations.ownedBy(book)).take(3);
+  String holding(skir.ResourceId id, String things) =>
+      "${relations.ownedBy(id).length} $things";
+  return _ExampleRealm(content, {
+    "Book of ${holding(book, "pages")}": book,
+    for (final page in pages) "Page of ${holding(page, "elements")}": page,
+  }).story(context);
+}
+
+final class _ExampleRealm {
+  const _ExampleRealm(this.content, this.places);
+
+  final ExampleContent content;
+  final Map<String, skir.ResourceId> places;
+
+  Widget story(BuildContext context) {
+    final shown = context.knobs.object.dropdown(
+      label: "Opens",
+      options: ["Realm home", ...places.keys],
+    );
+    final opened = places[shown];
+    return Story(
+      [
+        signedIn(ada, organization: acme),
+        exampleRealm(content: content.document),
+        if (opened != null)
+          selected([
+            AuthoringResourceIdentifier.inScope(showcaseScope, opened),
+          ]),
+      ],
+      at: PanelLocation.route(
+        const RealmRouteTree().surface(
+          showcaseScope,
+          opened == null
+              ? const SurfaceTarget.home()
+              : content.document.open(opened),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

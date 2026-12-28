@@ -6,6 +6,42 @@ import "package:typewriter_testkit/src/authoring/realm_answers.dart";
 import "package:typewriter_testkit/src/authoring/realm_edits.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
 
+/// Saved content on the definitions of [ExampleRealm].
+final class ExampleContent {
+  ExampleContent._(String state)
+    : document = AuthoringDocument.fromState(
+        skir.AuthoringState.serializer.fromBytes(base64Decode(state)),
+        catalog: ExampleRealm.catalog,
+      );
+
+  final AuthoringDocument document;
+
+  /// Every resource below the realm root by its type and name, such as
+  /// `Book: Market days`, in that order. Two that read the same are numbered.
+  late final List<(String, skir.ResourceId)> named = () {
+    final counts = <String, int>{};
+    return [
+      for (final (name, id) in [
+        for (final entry in document.entries.values)
+          if (entry.id != document.realmRoot) (nameOf(entry.id), entry.id),
+      ].sortedBy((it) => it.$1))
+        switch (counts[name] = (counts[name] ?? 0) + 1) {
+          1 => (name, id),
+          final count => ("$name ($count)", id),
+        },
+    ];
+  }();
+
+  /// The type and name of [resource].
+  String nameOf(skir.ResourceId resource) {
+    final content = document.entry(resource)!.content;
+    final catalog = document.catalog;
+    final type = catalog.typeDefinitionName(content.configuration.definition);
+    final label = catalog.appearanceOf(content).label;
+    return label.isEmpty ? type : "$type: $label";
+  }
+}
+
 /// What a Realm on the real extensions told the panel about its example
 /// content, written by the Kotlin definitions themselves (see
 /// `services/testing/example-realm`). Change the content there; a definition
@@ -16,38 +52,19 @@ abstract final class ExampleRealm {
     skir.EditorCatalog.serializer.fromBytes(base64Decode(exampleRealmCatalog)),
   );
 
-  /// The saved content.
-  static final AuthoringDocument document = AuthoringDocument.fromState(
-    skir.AuthoringState.serializer.fromBytes(base64Decode(exampleRealmState)),
-    catalog: catalog,
-  );
+  /// A harbour town someone is building: a little of everything.
+  static final ExampleContent content = ExampleContent._(exampleRealmState);
 
-  /// Every resource below the realm root by its type and name, such as
-  /// `Book: Market days`, in that order. Two that read the same are numbered.
-  static final List<(String, skir.ResourceId)> named = () {
-    final counts = <String, int>{};
-    return [
-      for (final (name, id) in [
-        for (final entry in document.entries.values)
-          if (entry.id != document.realmRoot) (_nameOf(entry), entry.id),
-      ].sortedBy((it) => it.$1))
-        switch (counts[name] = (counts[name] ?? 0) + 1) {
-          1 => (name, id),
-          final count => ("$name ($count)", id),
-        },
-    ];
-  }();
+  /// A server a team has built for years: a book of hundreds of pages in
+  /// chapters up to eight deep, with pages of 5, 40 and 300 elements, beside two
+  /// dozen smaller books. Read when something first asks for it.
+  static final ExampleContent large = ExampleContent._(exampleRealmLargeState);
 
-  /// How [resource] reads in [named].
-  static String nameOf(skir.ResourceId resource) =>
-      _nameOf(document.entry(resource)!);
+  /// The saved resources of [content].
+  static AuthoringDocument get document => content.document;
 
-  static String _nameOf(skir.AuthoringResource resource) {
-    final content = resource.content;
-    final type = catalog.typeDefinitionName(content.configuration.definition);
-    final label = catalog.appearanceOf(content).label;
-    return label.isEmpty ? type : "$type: $label";
-  }
+  /// The resources of [content] by name, see [ExampleContent.named].
+  static List<(String, skir.ResourceId)> get named => content.named;
 
   /// How the Realm starts a record of each type that needs no choice of type
   /// arguments first.

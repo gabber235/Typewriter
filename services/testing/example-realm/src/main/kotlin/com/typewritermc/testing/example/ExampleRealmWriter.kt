@@ -27,13 +27,16 @@ import kotlin.io.path.writeText
  * Writes the example realm into the directory of the first argument, from the packed artifacts the others name:
  * `catalog.bin` and `state.bin` as the panel receives them, `starts.bin`, how each type starts, and `answers.json`, what
  * the Realm answered to a panel at work in the content. The answers are lists by the name of their method, each holding
- * pairs of an answer and the questions it was given to.
+ * pairs of an answer and the questions it was given to. `large-state.bin` holds the large content on the same catalog.
  */
 fun main(args: Array<String>) {
     val directory = Path.of(args.first()).createDirectories()
-    val realm = runBlocking { exampleRealm(args.drop(1).map(Path::of)) }
+    val artifacts = args.drop(1).map(Path::of)
+    val realm = runBlocking { exampleRealm(artifacts) }
+    val large = runBlocking { exampleState(artifacts, largeContent) }
     directory.resolve("catalog.bin").writeBytes(EditorCatalog.serializer.toBytes(realm.catalog).toByteArray())
     directory.resolve("state.bin").writeBytes(AuthoringState.serializer.toBytes(realm.state).toByteArray())
+    directory.resolve("large-state.bin").writeBytes(AuthoringState.serializer.toBytes(large).toByteArray())
     directory.resolve("starts.bin").writeBytes(Serializers.list(PreparationDraft.serializer).toBytes(realm.starts).toByteArray())
     directory.resolve("answers.json").writeText(realm.answers.toJson())
 }

@@ -38,7 +38,19 @@ class ExampleRealm(
 suspend fun exampleRealm(
     artifacts: List<Path>,
     content: Setup<*> = exampleContent,
-): ExampleRealm =
+): ExampleRealm = written(artifacts, content) { state -> ExampleRealm(panelCatalog(), state, panelStarts(), panelAnswers()) }
+
+/** What the panel receives of [content] once a Realm on the packed [artifacts] saved it, refused as in [exampleRealm]. */
+suspend fun exampleState(
+    artifacts: List<Path>,
+    content: Setup<*>,
+): AuthoringState = written(artifacts, content) { it }
+
+private suspend fun <T> written(
+    artifacts: List<Path>,
+    content: Setup<*>,
+    read: suspend RealmFixture.(AuthoringState) -> T,
+): T =
     RealmFixture.core(catalog = RealmCatalog(realm = realmProviderArtifactsOf(hosted(artifacts)))).use { realm ->
         realm.withSetup(content)
         val state = realm.panelState()
@@ -54,7 +66,7 @@ suspend fun exampleRealm(
                 "  $place: ${problem.code}: ${problem.message}"
             }
         }
-        ExampleRealm(realm.panelCatalog(), state, realm.panelStarts(), realm.panelAnswers())
+        realm.read(state)
     }
 
 private fun hosted(artifacts: List<Path>): HostedArtifactPackage {

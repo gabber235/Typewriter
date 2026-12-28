@@ -99,16 +99,18 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 /// extensions, holding the example content the Kotlin side wrote: created
 /// resources start as the Realm starts them, its operations work, and its
 /// formulas are completed and explained as the Realm answered. Everything a
-/// story or test finds in it comes from [ExampleRealm].
-Trait exampleRealm({String name = "Main"}) => _Realm(
-  RealmSeed(
-    name: name,
-    saved: ExampleRealm.document,
-    starts: ExampleRealm.starts,
-    operations: ExampleRealm.operations,
-    answers: ExampleRealm.answers,
-  ),
-);
+/// story or test finds in it comes from [ExampleRealm]. [content] is
+/// [ExampleRealm.document] unless given.
+Trait exampleRealm({String name = "Main", AuthoringDocument? content}) =>
+    _Realm(
+      RealmSeed(
+        name: name,
+        saved: content ?? ExampleRealm.document,
+        starts: ExampleRealm.starts,
+        operations: ExampleRealm.operations,
+        answers: ExampleRealm.answers,
+      ),
+    );
 
 /// The worlds an [AuthoredDraft] is edited in.
 extension AuthoredDraftWorlds on AuthoredDraft {

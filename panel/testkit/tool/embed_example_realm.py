@@ -16,6 +16,7 @@ lines = [
 for name, file_name in [
     ("exampleRealmCatalog", "catalog.bin"),
     ("exampleRealmState", "state.bin"),
+    ("exampleRealmLargeState", "large-state.bin"),
     ("exampleRealmStarts", "starts.bin"),
     ("exampleRealmAnswers", "answers.json"),
 ]:
