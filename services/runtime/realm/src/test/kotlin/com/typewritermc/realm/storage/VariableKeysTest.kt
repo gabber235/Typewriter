@@ -36,6 +36,7 @@ import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.declares
+import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.publishToEngine
@@ -56,6 +57,8 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.testing.routes.FixtureHappening
 import com.typewritermc.testing.routes.FixtureHappeningDefinition
+import com.typewritermc.testing.routes.fixtureStaticEntry
+import com.typewritermc.testing.routes.name
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
@@ -65,6 +68,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
+import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -72,6 +77,7 @@ import skirout.kernel.v1.resource_id.ResourceId
 import java.time.Instant
 
 private val ALICE = Protagonist(PrincipalId("minecraft", "alice"))
+private val BOB = Protagonist(PrincipalId("minecraft", "bob"))
 private val player = ProtagonistDefinition.id.use()
 
 /** A published page of whole number variables, each with its keys, and of changes to them, each called by its name. */
@@ -89,18 +95,27 @@ private class Kept(
         published = realm.publishToEngine().execution
     }
 
-    /** Runs the changes [name] for Alice. */
-    suspend fun act(name: String): Decision {
+    /** Runs the changes [name] for [who]. */
+    suspend fun act(
+        name: String,
+        who: Protagonist = ALICE,
+    ): Decision {
         val values = checkNotNull(published)
         val at = ValueLocation(resource = named(name), path = EventEntryFields.changes.path)
-        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(ALICE)
+        val event = OutputName(at.resource.toResourceId(), "event").slot to FixtureHappening(who)
         val codec = StoredCodec(values.catalog, values.bindings)
-        val alice = codec.encode(ALICE).ownerKey()
-        store.admit(alice)
+        val owner = codec.encode(who).ownerKey()
+        store.admit(owner)
         val seen = store.follow("engine", emptyList(), emptySet()).sequence
-        val view = store.view("first", mapOf(alice to checkNotNull(store.lifetime(alice))), seen = seen)
+        val view = store.view("first", mapOf(owner to checkNotNull(store.lifetime(owner))), seen = seen)
         view.execute(codec, codec.encode(values.read(at, mapOf(event)) as Changes), WriteRun("write:${++writes}", Instant.EPOCH), values)
         return (store.commit(StoredSubmission("engine", writes), view.result()) as StoredCommit.Decided).decision
+    }
+
+    /** Resets [who], which ends every row that is theirs. */
+    fun reset(who: Protagonist) {
+        val values = checkNotNull(published)
+        store.purge(StoredCodec(values.catalog, values.bindings).encode(who).ownerKey(), forget = false) shouldBe true
     }
 
     /** What the variable [name] keeps for [key], or null when nothing is stored for it. */
@@ -120,6 +135,7 @@ private suspend fun keeping(
     variables: Map<String, List<Parameter>>,
     acts: Map<String, String>,
     moods: ContentTypes? = null,
+    entries: List<String> = emptyList(),
     body: suspend RealmFixture.(Kept) -> Unit,
 ) {
     val named = linkedMapOf<String, ResourceId>()
@@ -128,6 +144,7 @@ private suspend fun keeping(
             library {
                 books.book("town") {
                     pages.staticPage("ledger") {
+                        for (entry in entries) named[entry] = elements.fixtureStaticEntry(entry) { this.name(entry) }.id.toSkir()
                         moods?.let {
                             val id = elements.idOf("mood").toSkir()
                             named["mood"] = id
@@ -213,19 +230,22 @@ private val ODD_TEXTS =
 /** [text] as a formula writes it, with every character spelled out. */
 private fun quoted(text: String) = text.map { "\\u" + it.code.toString(16).padStart(4, '0') }.joinToString("", "\"", "\"")
 
+private val KEYS = ValuePath.root.field("keys")
+
+/** The keys of the variable [resource] as saved, each with the id it keeps. */
+private fun RealmFixture.keysOf(resource: ResourceId): List<ListItem> =
+    (record(resource).valueAt(KEYS)?.unwrapNamed() as DataValue.ListValueWrapper).value.items
+
 /** Gives the key at [index] of the variable [resource] the name [name]. */
 private fun RealmFixture.renameKey(
     resource: ResourceId,
     index: Int,
     name: String,
-): EditIntent {
-    val keys = ValuePath.root.field("keys")
-    val item = (record(resource).valueAt(keys)?.unwrapNamed() as DataValue.ListValueWrapper).value.items[index]
-    return EditIntent.createSetValue(
-        at = ValueLocation.of(resource, keys.item(item.id).field("name")),
+): EditIntent =
+    EditIntent.createSetValue(
+        at = ValueLocation.of(resource, KEYS.item(keysOf(resource)[index].id).field("name")),
         value = DataValue.StringValueWrapper(name),
     )
-}
 
 /** What is stored for each set of keys of a variable, whichever way a formula or Kotlin names it. */
 val VariableKeysTest by testSuite {
@@ -301,6 +321,95 @@ val VariableKeysTest by testSuite {
             kept.held("seen") shouldBe 27
         }
     }
+
+    test("a reset of a player ends the rows that have them as one of their keys, and no others") {
+        val variables =
+            mapOf(
+                "founded" to keyed("name" to textUse),
+                "rank" to keyed("clan" to textUse, "member" to player),
+                "seen" to emptyList(),
+            )
+        val acts =
+            mapOf(
+                "join" to "founded(\"Red\") = 5\nrank(\"Red\", protagonist) = 2",
+                "look" to "seen = 10 + rank(\"Red\", protagonist)",
+            )
+        keeping("keys-reset", variables, acts) { kept ->
+            for (who in listOf(ALICE, BOB)) kept.act("join", who) shouldBe Committed
+            kept.reset(ALICE)
+            kept.act("look", ALICE) shouldBe Committed
+            kept.held("seen") shouldBe 10
+            kept.act("look", BOB) shouldBe Committed
+            kept.held("seen") shouldBe 12
+            kept.held("founded", "Red") shouldBe 5
+        }
+    }
+
+    test("an entry is a key that finds its row again after a new publication, also by a new name") {
+        val variables = mapOf("mood" to keyed("npc" to entryRef, "protagonist" to player), "seen" to emptyList())
+        val acts =
+            mapOf(
+                "cheer" to "smith.mood = 3\nbaker.mood = 4",
+                "look" to "seen = mood(smith, protagonist) * 10 + baker.mood",
+            )
+        keeping("keys-entry", variables, acts, entries = listOf("smith", "baker")) { kept ->
+            kept.act("cheer") shouldBe Committed
+            commit(rename(kept.named("smith"), "blacksmith")).shouldBeCommitted()
+            settle()
+            kept.publish()
+            kept.act("look") shouldBe Committed
+            kept.held("seen") shouldBe 34
+        }
+    }
+
+    test("rows stay when keys change places, and are found again when an added or a removed key is undone") {
+        val both = "(clan = \"Red\", season = 1)"
+        val alone = "(clan = \"Red\")"
+        val variables =
+            mapOf(
+                "rank" to keyed("clan" to textUse, "season" to intUse),
+                "founded" to keyed("clan" to textUse),
+                "seen" to emptyList(),
+            )
+        val acts =
+            mapOf(
+                "fill" to "rank$both = 2\nfounded$alone = 5",
+                "rankOfBoth" to "seen = 10 + rank$both",
+                "rankAlone" to "seen = 10 + rank$alone",
+                "foundedByBoth" to "seen = 10 + founded$both",
+                "foundedAlone" to "seen = 10 + founded$alone",
+            )
+        keeping("keys-changed", variables, acts) { kept ->
+            val rank = ValueLocation.of(kept.named("rank"), KEYS)
+            val founded = ValueLocation.of(kept.named("founded"), KEYS)
+            val (clan, season) = keysOf(rank.resource)
+            val again = season.copy(id = ItemId(value = "again"))
+
+            suspend fun after(
+                edit: EditIntent,
+                act: String,
+            ): Any? {
+                commit(edit).shouldBeCommitted()
+                settle()
+                kept.publish()
+                kept.act(act) shouldBe Committed
+                return kept.held("seen")
+            }
+            kept.act("fill") shouldBe Committed
+            after(EditIntent.createMove(at = rank, item = clan.id, after = season.id), "rankOfBoth") shouldBe 12
+
+            after(EditIntent.createRemove(at = rank, item = season.id), "rankAlone") shouldBe 10
+            after(EditIntent.createInsert(at = rank, after = clan.id, item = season), "rankOfBoth") shouldBe 12
+
+            after(EditIntent.createInsert(at = founded, after = null, item = again), "foundedByBoth") shouldBe 10
+            after(EditIntent.createRemove(at = founded, item = again.id), "foundedAlone") shouldBe 15
+
+            // One of several keys that is made anew is another key, although it looks the same.
+            after(EditIntent.createRemove(at = rank, item = season.id), "rankAlone") shouldBe 10
+            after(EditIntent.createInsert(at = rank, after = clan.id, item = again), "rankOfBoth") shouldBe 10
+        }
+    }
+
     test("a renamed choice keeps what is stored, as a value and as a key") {
         val acts =
             mapOf(

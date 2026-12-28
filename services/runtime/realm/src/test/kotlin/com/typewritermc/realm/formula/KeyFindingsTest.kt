@@ -1,11 +1,13 @@
 package com.typewritermc.realm.formula
 
 import com.typewritermc.formula.Parameter
+import com.typewritermc.identity.SessionDefinition
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.declares
 import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.errorsOn
+import com.typewritermc.realm.testing.fieldKey
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
@@ -33,7 +35,6 @@ private val spot =
     declares {
         record {
             field("x", intUse)
-            field("owner", player)
             field("sign", textUse)
         }
     }
@@ -42,6 +43,14 @@ private val rank =
         union {
             case("Member")
             case("Officer") { field("since", intUse) }
+        }
+    }
+private val home = declares { record { field("owner", player) } }
+private val claim =
+    declares {
+        union {
+            case("Free")
+            case("Taken") { field("by", player) }
         }
     }
 private val place = declares { record { field("x", fraction) } }
@@ -105,6 +114,34 @@ val KeyFindingsTest by testSuite {
             settle()
             expected.keys.associateWith { name -> errorsOn(demo.named("by_$name")).map { it.code to it.message } } shouldBe
                 expected.mapValues { (_, message) -> listOf("key_type" to message) }
+        }
+    }
+
+    test("a record or a choice that holds a player is no key, because nothing would find its rows when that player is reset") {
+        val page =
+            setup("keys-holding") {
+                formulaPage {
+                    customType("home", home)
+                    customType("claim", claim)
+                    customType("street") { field("first", home.on(named("home")).use) }
+                    alias("owner", player)
+                    customType("shop") { field("owner", fieldKey(named("owner"))) }
+                    customType("visit") { field("session", SessionDefinition.id.use()) }
+                    variable("by_player", kept = keyed("first" to fieldKey(named("owner"))))
+                    for (type in listOf("home", "claim", "street", "shop", "visit")) {
+                        variable("by_$type", kept = keyed("first" to fieldKey(named(type))))
+                    }
+                }
+            }
+        val message = "A key cannot be a type that holds a player. Make the player a key of its own."
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            errorsOn(demo.named("by_player")).shouldBeEmpty()
+            for (type in listOf("home", "claim", "street", "shop")) {
+                errorsOn(demo.named("by_$type")).map { it.code to it.message } shouldBe listOf("key_type" to message)
+            }
+            errorsOn(demo.named("by_visit")).map { it.message } shouldBe
+                listOf("A key cannot be a type that holds an identity. Make the identity a key of its own.")
         }
     }
 

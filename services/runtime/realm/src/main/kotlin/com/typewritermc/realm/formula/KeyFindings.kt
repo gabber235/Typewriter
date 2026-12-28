@@ -8,6 +8,7 @@ import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.valuesOf
 import com.typewritermc.identity.IdentityDefinition
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.tracked
@@ -63,7 +64,7 @@ internal data class KeyFindings(
     private fun typeFinding(at: ValueLocation): ContentFinding? {
         val type = (read(at) as? DataValue.TypeUseWrapper)?.value ?: return null
         val unfit = valuesOf(reads).catalog.unfitForKey(type) ?: return null
-        val message = if (unfit.inside) "A key cannot be a type that holds ${unfit.what}." else "A key cannot be ${unfit.what}."
+        val message = "A key cannot be ${if (unfit.inside) "a type that holds " else ""}${unfit.what}.${unfit.advice}"
         return ContentFinding(KEY_TYPE, message, at)
     }
 
@@ -71,10 +72,11 @@ internal data class KeyFindings(
     private fun read(at: ValueLocation): DataValue? = (tracked().authoredValue(at) as? Availability.Available)?.value
 }
 
-/** [what] keeps a type from being a key, in words. It is the type itself, or [inside] a value of it. */
+/** [what] keeps a type from being a key, in words, and [advice] is what to do. It is the type itself, or [inside] a value of it. */
 private data class UnfitForKey(
     val what: String,
     val inside: Boolean,
+    val advice: String = "",
 )
 
 /**
@@ -114,7 +116,7 @@ private fun CheckedCatalog.unfitShape(
             // An open record says too little by itself: an item has only its amount, and what a plugin gives it is in its forms.
             (sequenceOf(type) + concreteForms(type))
                 .flatMap { it.schema.fields }
-                .firstNotNullOfOrNull { unfitForKey(it.type, seen) }
+                .firstNotNullOfOrNull { heldIdentity(it.type) ?: unfitForKey(it.type, seen) }
                 ?.copy(inside = true)
         }
 
@@ -124,6 +126,17 @@ private fun CheckedCatalog.unfitShape(
     }
 
 private fun itself(what: String) = UnfitForKey(what, inside = false)
+
+/**
+ * That a key holds the identity [type], or null when it is none. A row is found by the identities that are its keys when
+ * one of them ends, so one inside a key would leave it behind.
+ */
+private fun CheckedCatalog.heldIdentity(type: TypeUse): UnfitForKey? {
+    if (!isIdentity(type)) return null
+    val isPlayer = type.named?.definition == ProtagonistDefinition.id
+    val (what, called) = if (isPlayer) "a player" to "player" else "an identity" to "identity"
+    return UnfitForKey(what, inside = true, advice = " Make the $called a key of its own.")
+}
 
 private fun CheckedCatalog.isIdentity(type: TypeUse): Boolean =
     type.named?.let { isNominalSubtype(it.definition, IdentityDefinition.id) } == true
