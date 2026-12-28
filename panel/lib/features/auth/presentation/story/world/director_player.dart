@@ -1,4 +1,4 @@
-part of "director.dart";
+part of "../story.dart";
 
 /// What the player does.
 extension _PlayerActs on Director {

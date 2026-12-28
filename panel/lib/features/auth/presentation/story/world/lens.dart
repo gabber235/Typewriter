@@ -1,7 +1,4 @@
-import "dart:ui" as ui;
-
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/typewriter_panel.dart" hide Box;
+part of "../story.dart";
 
 /// Where the camera is and what it sees.
 class Shot {

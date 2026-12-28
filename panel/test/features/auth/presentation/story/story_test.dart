@@ -1,5 +1,4 @@
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_panel/features/auth/presentation/story/beats.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 
 const _frame = Duration(milliseconds: 16);

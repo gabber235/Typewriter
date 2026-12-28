@@ -1,7 +1,4 @@
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/lens.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/light.dart";
-import "package:typewriter_panel/typewriter_panel.dart" hide Box;
+part of "../story.dart";
 
 /// A box at its place, with its corners in the world. The first bit of the
 /// number of a corner tells right from left, the second top from bottom, and

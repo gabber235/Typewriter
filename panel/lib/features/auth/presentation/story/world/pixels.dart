@@ -1,22 +1,19 @@
-import "dart:ui" as ui;
-
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/typewriter_panel.dart" hide Box;
+part of "../story.dart";
 
 /// The one picture with the pixels of every box, and where each is in it.
 class Pixels {
   Pixels._(this._image, this._places);
 
   static Future<Pixels> painted() async {
-    final sheet = _Sheet();
+    final sheet = _PixelSheet();
     _paintRock(sheet);
     _paintThings(sheet);
     _paintCast(sheet);
     final done = Completer<ui.Image>();
     ui.decodeImageFromPixels(
       sheet.bytes,
-      _Sheet.side,
-      _Sheet.side,
+      _PixelSheet.side,
+      _PixelSheet.side,
       ui.PixelFormat.rgba8888,
       done.complete,
     );
@@ -53,7 +50,7 @@ class Pixels {
 }
 
 /// The sheet while it is painted. It places the paintings in rows.
-class _Sheet {
+class _PixelSheet {
   static const side = 256;
 
   final bytes = Uint8List(side * side * 4);
@@ -127,7 +124,7 @@ int _shade(int color, double by) {
 int _pick(List<int> colors, double at) =>
     colors[(at * colors.length).floor().clamp(0, colors.length - 1)];
 
-void _paintRock(_Sheet sheet) {
+void _paintRock(_PixelSheet sheet) {
   const rock = [0x7F749D, 0x897EA6, 0x9389AF, 0x9D93B7, 0xA89FC1];
   for (var kind = 0; kind < 4; kind++) {
     sheet.paint("rock $kind", 16, 16, (x, y) {
@@ -211,7 +208,7 @@ void _paintRock(_Sheet sheet) {
     });
 }
 
-void _paintThings(_Sheet sheet) {
+void _paintThings(_PixelSheet sheet) {
   sheet
     ..paint("white", 4, 4, (_, _) => 0xFFFFFF)
     ..paint("dark", 4, 4, (_, _) => 0x1D1830)
@@ -282,7 +279,7 @@ int Function(int x, int y) _cloth(int color, int high, int seed, {int? hem}) =>
       return _shade(color, 1.05 - 0.16 * y / high + worn);
     };
 
-void _paintCast(_Sheet sheet) {
+void _paintCast(_PixelSheet sheet) {
   void cloth(String name, int color, {int? hem}) =>
       sheet.paint(name, 8, 8, _cloth(color, 8, name.length * 13, hem: hem));
 

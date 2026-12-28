@@ -1,7 +1,4 @@
-import "package:typewriter_panel/features/auth/presentation/story/world/lens.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/light.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/pixels.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
+part of "../story.dart";
 
 /// One visible side of a block of the mine, with the light that can reach its
 /// corners. Only how strong each light is changes while the story goes on.

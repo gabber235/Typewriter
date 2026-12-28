@@ -1,7 +1,4 @@
-import "package:typewriter_panel/features/auth/presentation/story/story_colors.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/lens.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
+part of "../story.dart";
 
 /// The light in the mine: a lantern on the floor, what shines out of the gate,
 /// the emerald in its door, and a little that is everywhere.

@@ -1,6 +1,4 @@
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/pixels.dart";
-import "package:typewriter_panel/typewriter_panel.dart" hide Box;
+part of "../story.dart";
 
 /// The eyes, brows and mouth on the front of a head. They tell what somebody
 /// feels, so they can do more than the rest of the head.

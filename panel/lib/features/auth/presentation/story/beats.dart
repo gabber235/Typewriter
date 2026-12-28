@@ -1,4 +1,4 @@
-import "package:typewriter_panel/typewriter_panel.dart";
+part of "story.dart";
 
 /// When everything in the story happens, in seconds. The world, the words and
 /// the editor all read it here, so they always tell the same at one moment.

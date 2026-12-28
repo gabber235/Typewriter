@@ -1,4 +1,4 @@
-part of "story_stage.dart";
+part of "story.dart";
 
 /// Text that comes letter by letter. Every letter has its place from the start,
 /// so nothing moves while it is typed.

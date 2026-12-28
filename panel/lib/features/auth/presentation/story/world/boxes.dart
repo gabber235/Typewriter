@@ -1,6 +1,4 @@
-import "dart:ui" show Rect;
-
-import "package:typewriter_panel/typewriter_panel.dart" show cos, sin;
+part of "../story.dart";
 
 /// Where something is in the world: turned, scaled and then moved.
 ///

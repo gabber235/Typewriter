@@ -1,4 +1,4 @@
-import "package:typewriter_panel/typewriter_panel.dart";
+part of "story.dart";
 
 /// The colors of the story's world and of what is said in it. They are the same
 /// in both themes, for the mine is as dark in both.

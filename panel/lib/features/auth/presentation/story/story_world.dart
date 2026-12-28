@@ -1,9 +1,4 @@
-import "package:typewriter_panel/features/auth/presentation/story/world/director.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/pixels.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/world_painter.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
-
-part "story_world.g.dart";
+part of "story.dart";
 
 /// Everything the story draws its world with. It is painted once.
 @riverpod

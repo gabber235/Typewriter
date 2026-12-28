@@ -1,14 +1,4 @@
-import "package:typewriter_panel/features/auth/presentation/story/beats.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/cast.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/lens.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/light.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/pixels.dart";
-import "package:typewriter_panel/typewriter_panel.dart" hide Box;
-
-part "director_player.dart";
-part "director_things.dart";
-part "director_zombies.dart";
+part of "../story.dart";
 
 const _soft = Curves.easeInOutCubic;
 const _out = Curves.easeOutCubic;

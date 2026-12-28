@@ -1,4 +1,4 @@
-part of "story_stage.dart";
+part of "story.dart";
 
 /// One piece of the editor, large enough to read: the same entries, options,
 /// formula and timeline a person builds with. It changes at the same moment as

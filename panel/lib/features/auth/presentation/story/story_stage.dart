@@ -1,12 +1,4 @@
-import "package:typewriter_panel/features/auth/presentation/story/beats.dart";
-import "package:typewriter_panel/features/auth/presentation/story/story_colors.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/director.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/lens.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
-
-part "story_card.dart";
-part "story_words.dart";
+part of "story.dart";
 
 /// The typewriter builds a small story in the editor next to it, and it happens
 /// in a Minecraft world behind them. It shows what Typewriter does, over and

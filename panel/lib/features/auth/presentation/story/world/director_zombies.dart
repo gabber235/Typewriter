@@ -1,4 +1,4 @@
-part of "director.dart";
+part of "../story.dart";
 
 /// What Pip, Mum and the chicken do.
 extension _ZombiesAct on Director {

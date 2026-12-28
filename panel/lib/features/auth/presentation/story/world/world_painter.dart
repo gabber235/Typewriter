@@ -1,15 +1,4 @@
-import "dart:ui" as ui;
-
-import "package:typewriter_panel/features/auth/presentation/story/beats.dart";
-import "package:typewriter_panel/features/auth/presentation/story/story_colors.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/director.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/lens.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/light.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/mine.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/pixels.dart";
-import "package:typewriter_panel/features/auth/presentation/story/world/troupe.dart";
-import "package:typewriter_panel/typewriter_panel.dart";
+part of "../story.dart";
 
 /// Draws the mine with everybody in it, at one moment of the story.
 class WorldPicture {

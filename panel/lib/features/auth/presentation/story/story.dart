@@ -1,7 +1,27 @@
-import "package:typewriter_panel/features/auth/presentation/story/beats.dart";
+import "dart:ui" as ui;
+
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "beats.dart";
+part "story_card.dart";
+part "story_colors.dart";
+part "story_stage.dart";
+part "story_words.dart";
+part "story_world.dart";
+part "world/boxes.dart";
+part "world/cast.dart";
+part "world/director.dart";
+part "world/director_player.dart";
+part "world/director_things.dart";
+part "world/director_zombies.dart";
+part "world/lens.dart";
+part "world/light.dart";
+part "world/mine.dart";
+part "world/pixels.dart";
+part "world/troupe.dart";
+part "world/world_painter.dart";
 part "story.freezed.dart";
+part "story.g.dart";
 
 /// The piece of the editor next to the typewriter, in the order they come. Each
 /// shows how what happens in the world at that time is made.
@@ -118,7 +138,7 @@ StoryMoment storyAt(double at, {required int chosen}) {
       < Beats.boo + 0.4 => TypewriterAct.writing,
       < Beats.whisper => TypewriterAct.idle,
       < Beats.asks => TypewriterAct.writing,
-      < Beats.chosen => TypewriterAct.pointing,
+      < Beats.chosen => TypewriterAct.pointingRight,
       < Beats.scare => TypewriterAct.writing,
       < Beats.ticks => TypewriterAct.idle,
       < Beats.glows - 0.4 => TypewriterAct.succeeded,

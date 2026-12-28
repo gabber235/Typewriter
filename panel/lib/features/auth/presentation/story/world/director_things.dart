@@ -1,4 +1,4 @@
-part of "director.dart";
+part of "../story.dart";
 
 /// What stands in the mine, and what falls, lands and glows in it.
 extension _Things on Director {
