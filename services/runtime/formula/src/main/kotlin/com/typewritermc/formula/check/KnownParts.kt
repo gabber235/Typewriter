@@ -20,6 +20,9 @@ data class ReadPart(
                 is Root.Kept -> root.keys.values.flatMapTo(hashSetOf()) { it.names }
             }
 
+    /** What this keeps in its field [name]. */
+    internal fun below(name: String) = copy(fields = fields + name)
+
     sealed interface Root {
         /** What is bound in the formula or given to it as [name]. */
         data class Given(
@@ -51,12 +54,12 @@ internal fun Checker.partOf(read: CheckedExpression): ReadPart? =
 
         is FieldRead -> {
             val followed = schema(read.target.type.nonNull())?.representation is ResolvedRepresentation.LinkWrapper
-            if (followed) null else partOf(read.target)?.let { it.copy(fields = it.fields + read.field) }
+            if (followed) null else partOf(read.target)?.below(read.field)
         }
 
         is ThingRead -> {
             // A change can write the field of any thing, whatever that thing is called there.
-            if (!read.isKey && writable != null) null else partOf(read.target)?.let { it.copy(fields = it.fields + read.name) }
+            if (!read.isKey && writable != null) null else partOf(read.target)?.below(read.name)
         }
 
         is ResourceRead -> {
