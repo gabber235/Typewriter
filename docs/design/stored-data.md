@@ -89,7 +89,11 @@ A key is a name and a type. It is one of:
 | `Id` | `id: Id` | Never by itself. Typewriter fills it, see [Making one](#making-one) |
 | Text, a whole number, a world, or a choice from a list the creator made | `name: String`, `world: World` | Never |
 
-A key must stay the same value for ever, so a number with a fraction, a list, an item, or a record that holds one of those is refused. KSP refuses such a Kotlin type at build time, and the realm reports it on a variable. Today KSP accepts identities only, and a variable with any other key has no finding and fails when it is read.
+A key must stay the same value for ever, so a number with a fraction, a list, an item, or a record that holds one of those is refused. KSP refuses such a Kotlin type at build time, and the realm reports it on a variable. A record or a choice that holds an identity is refused too, since nothing would find its rows when that identity ends: make the identity a key of its own. KSP accepts identities only, so the other keys are for variables.
+
+- **Text** is kept exactly, so `Red` and `red` are two keys. More than 256 characters is refused.
+- **Names are never stored.** A row knows its only key by a fixed role, each of several by the id of its list item, and a choice by its id. So renaming a variable, a key or a choice keeps what is stored, and so does changing the order of the keys.
+- **Adding or removing a key**, or giving it another type, reads other rows. The old rows stay, and are found again when the same keys return.
 
 ### Owners and lifetime
 
@@ -134,7 +138,7 @@ Formulas read a creator variable by its name. Designed and not built: reading a 
 reputation(protagonist, npc): Settable<Reputation>
 ```
 
-In formula text a key that is left out is filled by name and type, so a dialogue line reads `reputation` and a changes field writes `reputation += 5`. Giving one is the dot or a call: `alice.reputation(smith)`, `reputation(alice, smith)` ([formula-language.md](formula-language.md#one-way-to-call)). The dot with one key, as in `victim.coins`, is built and not merged. Writing keys between brackets is not built, so until then a variable with two keys of the same type cannot be read with a dot. When a key cannot be filled from scope, the realm reports it on the field.
+In formula text a key that is left out is filled by name and type, so a dialogue line reads `reputation` and a changes field writes `reputation += 5`. Giving one is the dot or a call: `alice.reputation(smith)`, `reputation(alice, smith)` ([formula-language.md](formula-language.md#one-way-to-call)). Both are built and not merged for a variable. When a key cannot be filled from scope, the realm reports it on the field.
 
 Stored values are indexed per type, so finding every value of a type, or every value for one key, costs about the number of values found.
 
@@ -354,7 +358,7 @@ Party.all.filter { it.bank > 100 }                              // with fields, 
 
 - A `filter` with `==` on a key or the value fetches only those rows. Any other reads them all, and the editor says so.
 - With an `Id`, a row exists from when it is made until it is dropped. Without one, from its first write until it is emptied or dropped.
-- Something between two players, such as a friendship, can be a variable with an `Id` and the fields `first` and `second`. V1 also accepts a set of identities as one key, as Kotlin has it. Whether a creator keeps that key is open.
+- Something between two players, such as a friendship, can be a variable with an `Id` and the fields `first` and `second`. A set of identities as one key is for Kotlin only: on a variable it is a finding. Whether a creator gets that key is open.
 - One party per player follows from the keys: one value cannot be two parties. Several guilds per player is `rank`, with both as keys.
 
 ### `drop`
@@ -407,7 +411,7 @@ A book can use a variable of another book only when it imports that book (decide
 
 What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, also what this list does not name: **fields**, **a `let` that goes on to the links**, **what is dropped leaves the chain**, **`follow`**, and **requirements that read keys and other variables**. The largest parts first:
 
-- **`Id`, text, whole number, world and choice keys**, writing keys in a call such as `rank(guild, alice)`, and a call that makes a new one inside a change.
+- **`Id`**, and a call that makes a new one inside a change.
 - **`drop` inside a change.** The [purge](#purging-a-subject) is a transaction of its own today.
 - **Emptying what points to a thing** needs an index of the things inside each stored value. With very many values it has to be cleaned up in parts and read as empty at once.
 - **Writing one field.** Today a change writes the whole value.
@@ -415,9 +419,9 @@ What is merged and what waits in a pull request is told in [build-graph.md](buil
 - **Events for every variable**, with its keys by name.
 - **The variable as a type.** It must not look at the fields, so a guild can point to a guild.
 - **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
-- **An editor for keys and fields** in the panel.
+- **An editor for fields** in the panel. Keys are a list with a name and a type, as inputs are.
 
-Built and not merged: a change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
+Built and not merged: text, whole number, world and choice keys, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
 
 ### Reacting to a variable
 
@@ -700,5 +704,5 @@ Errors block publication; warnings never do.
 ## Open
 
 - **Deleting a fast schedule, to improve after node 11.** Publishing the delete of a Calendar Event is refused while one of its moments runs ([Running on a schedule](#running-on-a-schedule)). In a game run on 2026-12-28 a schedule of one second was busy for about half of each second, so about half of such deletes would be refused and the creator has to publish again. Wanted: the creator publishes once, the moment that runs finishes, no new one starts, and then the event goes. How is not designed.
-- How the panel edits a variable's keys and fields.
+- How the panel edits a variable's fields.
 - Stored reads as query graph inputs (type plus partial key), so a stored commit reruns the realm checks and searches that read it (layer 10, [closed-beta-roadmap.md](closed-beta-roadmap.md)).

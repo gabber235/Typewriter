@@ -413,7 +413,7 @@ Accepted 2026-12-27. Conditions, link records, inputs, values on a link and chai
 ```kotlin
 /** An entry a link may lead to. */
 interface Triggerable : SequenceEntry {
-    val inputs: List<EntryInput>                    // what the creator adds, such as amount: Int
+    val inputs: List<Parameter>                     // what the creator adds, such as amount: Int
     val condition: Var<Boolean, InteractionContext>
 }
 
@@ -430,8 +430,8 @@ data class Link(
     val values: List<FilledInput>,                  // at most one per input of `to`, `protagonist` included
 )
 
-/** Links and formulas remember an input by its place in the list, so a rename changes nothing else that is stored. */
-data class EntryInput(val name: String, val type: Type)
+/** An input of an entry or a key of a variable. What is stored remembers it by the id of its list item, so a rename changes nothing else. */
+data class Parameter(val name: String, val type: Type)
 
 abstract class FilledInput { abstract val input: String }   // the id of the input it is for
 data class InputValue<T>(override val input: String, val value: Var<T, InteractionContext>) : FilledInput()

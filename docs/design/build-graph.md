@@ -31,7 +31,8 @@ This is the one place that tells the state of node 11. Other records only say "b
 
 - **Built, not merged:** the first half. It was built in #688, #691, #695 to #701 and #708, and is gathered in #702. That is links with conditions and values, inputs, `protagonist` as an ordinary value, `victim.coins`, an error for a value that only some ways bring, a step on another server, the table of incoming links, and links of shared events that start once. Equal starts count once only straight from an event the player caused. A condition proves something for the values of its link, such as `killer != null`. The panel puts an entry on a link, and tells what a link into the middle of a chain does not bring and what a delete breaks.
 - **Not built in the first half:** `ContinueForEachMember`, and copying a part of a chain, since the panel cannot copy entries yet.
-- **Designed, not built:** the whole variables half. That is keys other than an identity, fields, a variable as a type, `Id`, `drop`, `.all` on variables, `follow`, a variable called with its keys such as `coins(alice)`, a dot that fills the first ordinary parameter, requirements that read keys and other variables, events for every variable, and a `let` that goes on to the links.
+- **Built, not merged, of the variables half:** keys. A variable has a list of keys, which are identities, text, whole numbers, worlds or choices. A formula calls it with them, as in `rank(guild, alice)`, and a dot always fills the first one. It was built in #714 and is in #702.
+- **Designed, not built:** the rest of the variables half. That is fields, a variable as a type, `Id`, `drop`, `.all` on variables, `follow`, a dot that fills the first ordinary parameter, requirements that read keys and other variables, events for every variable, and a `let` that goes on to the links.
 
 ### What landed together
 
