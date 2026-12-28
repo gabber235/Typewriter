@@ -76,6 +76,13 @@ final class FormulaAdvice {
       final closer = match[1]!;
       return missing(closer, "A `$closer` is missing here", end);
     }
+    if (message == "Expected `(` and the condition") {
+      return FormulaAdvice(
+        at: at,
+        message: "The condition of an `if` stands in brackets",
+        fix: _bracketed(reading, problem),
+      );
+    }
     if (message.startsWith("This text is never closed")) {
       return missing(
         source.startsWith('"""', problem.start) ? '"""' : '"',
@@ -130,6 +137,31 @@ final class FormulaAdvice {
                 "${what.split(", found ").last}"
           : "${_capital(what)} is missing here",
     );
+  }
+
+  /// Puts brackets around what stands between an `if` and its `{`.
+  static FormulaFix? _bracketed(
+    FormulaReading reading,
+    FormulaSyntaxProblem problem,
+  ) {
+    final word = reading.tokens.lastWhereOrNull(
+      (token) =>
+          token.kind == FormulaTokenKind.ifWord && token.start <= problem.start,
+    );
+    if (word == null) return null;
+    final open = reading.tokens.firstWhereOrNull(
+      (token) =>
+          token.start >= word.end && token.kind == FormulaTokenKind.leftBrace,
+    );
+    if (open == null) return null;
+    final condition = reading.source.substring(word.end, open.start);
+    return condition.trim().isEmpty || condition.contains("\n")
+        ? null
+        : FormulaFix(
+            "Add the brackets",
+            at: TextRange(start: word.end, end: open.start),
+            insert: " (${condition.trim()}) ",
+          );
   }
 
   static FormulaAdvice _ofMeaning(

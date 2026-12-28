@@ -10,6 +10,7 @@ export "formula_explanation.dart";
 export "formula_help.dart";
 export "formula_history.dart";
 export "formula_language/formula_language.dart";
+export "formula_literal.dart";
 export "formula_meaning.dart";
 export "formula_snippet.dart";
 export "formula_type_name.dart";

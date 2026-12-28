@@ -385,7 +385,10 @@ final class _Names {
     switch (node.kind) {
       case FormulaNodeKind.name:
         final declared = scope.find(node.text);
-        if (declared == null) return;
+        if (declared == null) {
+          if (_capital.hasMatch(node.text)) _mark(node, FormulaInk.type);
+          return;
+        }
         _mark(node, FormulaInk.local);
         if (declared >= 0) reading._declarations[node.start] = declared;
       case FormulaNodeKind.member:

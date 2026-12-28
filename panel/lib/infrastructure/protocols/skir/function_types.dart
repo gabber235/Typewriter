@@ -36,6 +36,13 @@ final formulaUse = skir.NamedTypeUse(
   arguments: const [],
 );
 
+/// What a formula gives whose lines change stored values. Its id is that of
+/// `Changes` in typewriter-api.
+final changesDefinition = skir.TypeDefinitionId(
+  typeId: skir.TypeId.createDeclared(value: "f0700a76e77d403e89e986445f22dcfb"),
+  revision: 1,
+);
+
 extension TypeUseVar on skir.TypeUse {
   /// This use as a `Var`, through the nullable around it, or null when it is
   /// another type.

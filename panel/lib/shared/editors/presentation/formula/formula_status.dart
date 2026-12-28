@@ -1,0 +1,146 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// The line below a formula: what is wrong with it and how to fix that, or else
+/// what it gives.
+///
+/// It is always there, so nothing below it moves when a person starts to write
+/// or makes a mistake.
+class FormulaStatus extends HookWidget {
+  const FormulaStatus({
+    required this.session,
+    this.wanted,
+    this.findings = const [],
+    super.key,
+  });
+
+  final FormulaSession session;
+
+  /// The type the formula must give, or null when any will do.
+  final String? wanted;
+
+  /// What the Realm found wrong when the formula was saved last.
+  final List<String> findings;
+
+  @override
+  Widget build(BuildContext context) {
+    useListenable(session);
+    final advice = session.advice.firstOrNull;
+    final more = session.advice.length - 1;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final finding = advice == null && session.text.text == session.saved
+        ? findings.firstOrNull
+        : null;
+    final Widget line;
+    if (advice != null || finding != null) {
+      line = _Problem(
+        key: ValueKey(advice?.message ?? finding),
+        message: advice?.message ?? finding!,
+        more: advice == null ? 0 : more,
+        fix: session.canWrite ? advice?.fix : null,
+        onFix: session.take,
+      );
+    } else {
+      final empty = session.text.text.trim().isEmpty;
+      final type = empty ? wanted : session.gives ?? wanted;
+      line = type == null
+          ? const SizedBox(width: double.infinity)
+          : _Says(switch (session.grammar) {
+              FormulaGrammar.changes => "Changes stored values when it runs",
+              _ => "${empty ? "Must give" : "Gives"} `$type`",
+            }, key: ValueKey(empty));
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 20),
+        child: ChangingSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topLeft,
+          child: AnimatedSwitcher(
+            duration: still ? Duration.zero : const Duration(milliseconds: 160),
+            layoutBuilder: (current, previous) => Stack(
+              children: [
+                // What leaves gives no size, so what is below moves once.
+                for (final child in previous)
+                  Positioned(top: 0, left: 0, right: 0, child: child),
+                ?current,
+              ],
+            ),
+            child: line,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Says extends StatelessWidget {
+  const _Says(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: FormulaWords(
+      text,
+      style: helperTextStyleOf(context).resolve({}),
+      maxLines: 2,
+    ),
+  );
+}
+
+class _Problem extends StatelessWidget {
+  const _Problem({
+    required this.message,
+    required this.more,
+    required this.fix,
+    required this.onFix,
+    super.key,
+  });
+
+  final String message;
+  final int more;
+  final FormulaFix? fix;
+  final ValueChanged<FormulaFix> onFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.contentDanger.readableOn(
+      Surface.colorOf(context),
+    );
+    final said = switch (more) {
+      0 => message,
+      1 => "$message, and 1 more problem",
+      _ => "$message, and $more more problems",
+    };
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: context.spacing.space2,
+        runSpacing: context.spacing.space1,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: FormulaWords(
+              said,
+              style: helperTextStyleOf(context)
+                  .resolve({})
+                  .copyWith(color: color),
+            ),
+          ),
+          if (fix case final fix?)
+            Button(
+              label: fix.does,
+              size: ButtonSize.small,
+              command: FieldCommands.fixFormula,
+              icon: const Icon(Icons.auto_fix_high_rounded),
+              onPressed: () => onFix(fix),
+            ),
+        ],
+      ),
+    );
+  }
+}

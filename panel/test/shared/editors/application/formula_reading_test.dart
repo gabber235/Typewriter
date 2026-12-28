@@ -138,9 +138,13 @@ void main() {
         ("[a, b ", "[a, b] "),
         ('"abc', '"abc"'),
         ("a ? b", "a ? b : "),
+        ("if a > 1 { b } else { c }", "if (a > 1) { b } else { c }"),
       ]) {
         final only = advice(source).single;
-        expect(only.message, contains(RegExp("missing|no closing|comes")));
+        expect(
+          only.message,
+          contains(RegExp("missing|no closing|comes|brackets")),
+        );
         expect(fixed(source, only), after);
       }
     });
