@@ -3,25 +3,58 @@ part of "connect_server_guide.dart";
 /// What a person sees on their own server during [step], with the typewriter
 /// that lives on top of it. It says nothing that the steps do not say.
 class _ServerScene extends HookWidget {
-  const _ServerScene({required this.step});
+  const _ServerScene({required this.step, required this.token});
 
   final ConnectServerStep step;
+  final _TokenMoment token;
+
+  /// How long finding the token and celebrating last.
+  static const _finds = Duration(milliseconds: 2600);
+  static const _celebrates = Duration(seconds: 7);
 
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     final folder = step == ConnectServerStep.install;
-    final told = useAnimationController(
-      duration: Duration(milliseconds: folder ? 900 : 2600),
+    final dropping = useAnimationController(
+      duration: const Duration(milliseconds: 900),
     );
+    final printing = useAnimationController(
+      duration: const Duration(milliseconds: 2600),
+    );
+    // Each happens once. Who comes back to a step finds it done.
     useEffect(() {
-      if (still) {
-        told.value = 1;
-      } else {
-        unawaited(told.forward(from: 0));
-      }
+      unawaited((folder ? dropping : printing).forward());
       return null;
-    }, [folder, still]);
+    }, [folder]);
+
+    // The console has the line with the token, and then a moment passed.
+    final printed = useListenableSelector(
+      printing,
+      () => still || printing.value >= _ServerConsole.tokenPrinted,
+    );
+    final console = !folder && printed;
+    final pointed = _useAfter(_finds, at: console, still: still);
+    final connected = step == ConnectServerStep.connected;
+    final partied = _useAfter(_celebrates, at: connected);
+    final points = pointed
+        ? TypewriterAct.pointingDown
+        : printed
+        ? TypewriterAct.found
+        : TypewriterAct.searching;
+    final act = switch (step) {
+      ConnectServerStep.install => TypewriterAct.pointingDown,
+      ConnectServerStep.start => points,
+      ConnectServerStep.token => switch (token) {
+        _TokenMoment.aside => points,
+        _TokenMoment.entering => TypewriterAct.coveringEyes,
+        _TokenMoment.checking => TypewriterAct.loading,
+        _TokenMoment.unfinished => TypewriterAct.confused,
+        _TokenMoment.refused => TypewriterAct.failed,
+      },
+      ConnectServerStep.connected =>
+        partied ? TypewriterAct.proud : TypewriterAct.celebrating,
+    };
 
     final spacing = context.spacing;
     return ExcludeSemantics(
@@ -31,35 +64,37 @@ class _ServerScene extends HookWidget {
         children: [
           SizedBox(
             height: 150,
-            child: Center(
-              child: TypewriterCharacter(
-                doing: switch (step) {
-                  ConnectServerStep.connected => TypewriterAct.succeeded,
-                  ConnectServerStep.start => TypewriterAct.loading,
-                  _ => TypewriterAct.idle,
-                },
-              ),
+            child: Align(
+              // Its arrow comes down on the token and on the new file.
+              alignment: const Alignment(-0.5, 0),
+              child: TypewriterCharacter(doing: act),
             ),
           ),
           SurfaceContainer(
             duration: const Duration(milliseconds: 220),
             height: 216,
-            padding: EdgeInsets.all(spacing.space4),
             decoration: BoxDecoration(
               color: context.colors.surfaceEmphasized,
               borderRadius: context.shapes.largeBorderRadius,
             ),
             child: ClipRect(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                layoutBuilder: (current, leaving) =>
-                    Stack(children: [...leaving, ?current]),
-                child: folder
-                    ? _PluginsFolder(told: told)
-                    : _ServerConsole(
-                        told: told,
-                        connected: step == ConnectServerStep.connected,
-                      ),
+              child: Padding(
+                padding: EdgeInsets.all(spacing.space4),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  layoutBuilder: (current, leaving) =>
+                      Stack(children: [...leaving, ?current]),
+                  child: folder
+                      ? _PluginsFolder(
+                          told: still ? kAlwaysCompleteAnimation : dropping,
+                        )
+                      : _ServerConsole(
+                          told: still ? kAlwaysCompleteAnimation : printing,
+                          pointedAt:
+                              console && act == TypewriterAct.pointingDown,
+                          connected: connected,
+                        ),
+                ),
               ),
             ),
           ),
@@ -67,6 +102,21 @@ class _ServerScene extends HookWidget {
       ),
     );
   }
+}
+
+/// Whether [time] has passed for as long as [at] holds. With [still] it has at
+/// once.
+bool _useAfter(Duration time, {required bool at, bool still = false}) {
+  final passed = useMemoized(() => ValueNotifier(false), [at]);
+  useEffect(() {
+    final timer = at ? Timer(time, () => passed.value = true) : null;
+    return () {
+      timer?.cancel();
+      passed.dispose();
+    };
+  }, [passed]);
+  final over = useValueListenable(passed);
+  return at && (still || over);
 }
 
 /// A part of the scene that comes in once [told] has reached [from].
@@ -147,9 +197,21 @@ class _PluginsFolder extends StatelessWidget {
 /// The console of a server that starts, in the words Typewriter prints there.
 /// The token is covered, so nobody copies one that does not exist.
 class _ServerConsole extends StatelessWidget {
-  const _ServerConsole({required this.told, required this.connected});
+  const _ServerConsole({
+    required this.told,
+    required this.pointedAt,
+    required this.connected,
+  });
+
+  /// How far the console is when the line with the token is there.
+  static const tokenPrinted = _tokenLine * _pace + 0.14;
+  static const _tokenLine = 4;
+  static const _pace = 0.16;
 
   final Animation<double> told;
+
+  /// Whether the typewriter points at the line with the token.
+  final bool pointedAt;
   final bool connected;
 
   @override
@@ -176,11 +238,14 @@ class _ServerConsole extends StatelessWidget {
         for (final (index, line) in lines.indexed)
           _Told(
             told: told,
-            from: index * 0.16,
-            child: Text.rich(
-              line,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            from: index * _pace,
+            child: _Marked(
+              marked: pointedAt && index == _tokenLine,
+              child: Text.rich(
+                line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         if (connected)
@@ -191,4 +256,36 @@ class _ServerConsole extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A line that lights up while it is [marked], without moving.
+class _Marked extends StatelessWidget {
+  const _Marked({required this.marked, required this.child});
+
+  final bool marked;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Positioned.fill(
+        left: -6,
+        right: -6,
+        top: -2,
+        bottom: -2,
+        child: AnimatedOpacity(
+          opacity: marked ? 1 : 0,
+          duration: const Duration(milliseconds: 260),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: context.colors.contentBrand.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+        ),
+      ),
+      child,
+    ],
+  );
 }

@@ -122,7 +122,7 @@ Widget connectServerUseCase(BuildContext context) {
     ],
     at: PanelLocation.route(organizationPage(const ServicesRoute())),
     presses: [
-      if (step != "The first step") Press.on("I already have a token"),
+      if (step != "The first step") Press.on("Enter the token"),
       if (step == "Connected") Press.typing("ABCDE12345"),
     ],
   );
