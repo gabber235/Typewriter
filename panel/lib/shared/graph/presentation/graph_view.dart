@@ -1,0 +1,1089 @@
+part of "graph.dart";
+
+/// How many elements with a sketch are built in one frame. The sketch stands
+/// for the others until they are, so a large graph opens and moves at once.
+const _builtAtOnce = 24;
+
+/// So near to the edge a held element moves the view.
+const _edge = 48.0;
+
+class _GraphView extends HookConsumerWidget {
+  const _GraphView({required this.graph, required this.size});
+
+  final Graph graph;
+  final Size size;
+
+  GraphData get data => graph.data;
+
+  static (int, int) _delta(TraversalDirection direction) => switch (direction) {
+    TraversalDirection.left => (-1, 0),
+    TraversalDirection.right => (1, 0),
+    TraversalDirection.up => (0, -1),
+    TraversalDirection.down => (0, 1),
+  };
+
+  /// What the keyboard works on: the selection, or the one element with the
+  /// keyboard when it is not part of it.
+  Set<GraphIdentifier> _selectedIds(WidgetRef ref) {
+    final primary = SelectableScope.primaryFocusedId();
+    final selectedIds = ref
+        .read(selectionProvider)
+        .map((identifier) => identifier.id)
+        .toSet();
+    final targetIds = <String>{
+      if (primary == null || selectedIds.contains(primary.id)) ...selectedIds,
+      if (primary != null) primary.id,
+    };
+    return {
+      for (final element in data.elements)
+        if (targetIds.contains(element.id.id)) element.id,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final overview = graph.framing == GraphFraming.overview;
+    final routes = useMemoized(GraphRoutes.new);
+    final baseLayout = useMemoized(
+      () => const GraphLayoutEngine().build(data: data, routes: routes),
+      [data],
+    );
+    Matrix4 opening() => switch (baseLayout.bounds) {
+      null => Matrix4.translationValues(size.width / 2, size.height / 2, 0),
+      final bounds when overview => GraphViewportController.framing(
+        bounds,
+        size,
+        smallest: Graph.kGraphReadableScale,
+      ),
+      _ => GraphViewportController.opening([
+        for (final placed in baseLayout.placementsById.values) placed.bounds,
+      ], size),
+    };
+    final viewport = useGraphViewportController(
+      tickerProvider: useSingleTickerProvider(),
+      initialTransform: opening(),
+    )..still = MediaQuery.disableAnimationsOf(context);
+    final interaction = useGraphInteractionController();
+    final mode = ref.watch(currentInteractionModeProvider);
+    useEffect(() {
+      if (mode is! GraphMoveMode) interaction.resetKeyboardMovement();
+      return null;
+    }, [mode, interaction]);
+
+    final holds =
+        interaction.movingIds.isNotEmpty || interaction.resize != null;
+    final target = useMemoized(
+      () => const GraphLayoutEngine().build(
+        data: data,
+        preview: interaction.preview,
+        routes: routes,
+      ),
+      [data, interaction.movingIds, interaction.moveOffset, interaction.resize],
+    );
+    final layout = useGraphGlide(
+      target,
+      active: !holds,
+      duration: Duration(milliseconds: overview ? 520 : 340),
+    );
+
+    final viewerKey = useGlobalKey();
+    final graphKey = useGlobalKey();
+    final graphFocus = useFocusNode(
+      debugLabel: "Graph",
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
+
+    RenderBox? boxOf(GlobalKey key) =>
+        switch (key.currentContext?.findRenderObject()) {
+          final RenderBox box when box.attached && box.hasSize => box,
+          _ => null,
+        };
+    Offset? toScene(Offset global) => boxOf(graphKey)?.globalToLocal(global);
+    bool contains(Offset global) => switch (boxOf(viewerKey)) {
+      final box? => (Offset.zero & box.size).contains(
+        box.globalToLocal(global),
+      ),
+      null => false,
+    };
+
+    void showAll() {
+      if (baseLayout.bounds case final bounds?) viewport.showAll(bounds, size);
+    }
+
+    Rect? focusedBounds() {
+      if (SelectableScope.primaryFocusedId() case final id?) {
+        return baseLayout.placementsById[GraphIdentifier(id.id)]?.bounds;
+      }
+      // What cannot be selected may still take the keyboard.
+      final graph = boxOf(graphKey);
+      final focused = FocusManager.instance.primaryFocus?.context
+          ?.findRenderObject();
+      if (graph == null || focused is! RenderBox) return null;
+      final at = graph.globalToLocal(focused.localToGlobal(Offset.zero));
+      return baseLayout.placementsById.values
+          .map((placed) => placed.bounds)
+          .firstWhereOrNull(
+            (bounds) => bounds.contains(at + focused.size.center(Offset.zero)),
+          );
+    }
+
+    final latestFocused = useRef(focusedBounds)..value = focusedBounds;
+    final latestSize = useRef(size);
+    void followFocused() => WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      final focused = latestFocused.value();
+      if (focused == null) return;
+      overview
+          ? viewport.reveal(focused, latestSize.value)
+          : viewport.lookAt(focused.center, latestSize.value, animate: true);
+    });
+
+    _useSize(context, viewport, latestSize, latestFocused);
+    _useCenterReport(context, viewport);
+    _useDragContainment(interaction, contains);
+
+    // It is built first when it was too far away.
+    final goal = useState<GraphIdentifier?>(null);
+    void stepTo(GraphIdentifier id) {
+      goal.value = id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || goal.value != id) return;
+        SelectableScope.focusWithin(graphFocus, id.id);
+        goal.value = null;
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+
+    final latestStep = useRef(stepTo)..value = stepTo;
+    useEffect(() {
+      final guide = graph.guide;
+      if (guide == null) return null;
+      void go() => latestStep.value(guide._goal);
+
+      guide.addListener(go);
+      return () => guide.removeListener(go);
+    }, [graph.guide]);
+
+    // What a person clicks stays where it is.
+    final ignoreCentering = useRef(<FocusNode>{});
+    useEffect(() {
+      void onFocusChange() {
+        final primaryFocus = FocusManager.instance.primaryFocus;
+        if (primaryFocus == null) return;
+        if (ignoreCentering.value.remove(primaryFocus)) return;
+        followFocused();
+      }
+
+      FocusManager.instance.addListener(onFocusChange);
+      return () => FocusManager.instance.removeListener(onFocusChange);
+    }, [viewport]);
+
+    final hovered = useState<GraphIdentifier?>(null);
+    final selected = {
+      for (final id in ref.watch(selectionProvider)) GraphIdentifier(id.id),
+    };
+    final linking = holds ? null : graph.linking;
+    final line = useState<String?>(null);
+    final draft = useState<GraphLinkDraft?>(null);
+    final light = _useLight(
+      context,
+      GraphLight(
+        elements: switch (draft.value) {
+          _? => const {},
+          _ when holds => interaction.movingIds,
+          _ => {?hovered.value, if (hovered.value == null) ...selected},
+        },
+        edge: draft.value?.line?.id ?? line.value,
+        selected: selected,
+        open: switch (draft.value) {
+          final draft? => {draft.outlet.element, ...draft.targets},
+          null => holds ? null : graph.trail?.elements,
+        },
+        trail: draft.value == null ? graph.trail?.lines ?? const {} : const {},
+      ),
+    );
+
+    void drawLine(GraphOutlet outlet, Offset global, {GraphEdge? line}) {
+      final at = toScene(global);
+      final linking = graph.linking;
+      if (at == null || linking == null) return;
+      final targets = draft.value?.targets ?? linking.targetsOf(outlet);
+      draft.value = GraphLinkDraft(
+        outlet: outlet,
+        line: line,
+        targets: targets,
+        pointer: at,
+        target: _elementAt(baseLayout, at, among: targets)?.id,
+      );
+    }
+
+    void releaseLine({required bool cancelled}) {
+      final drawn = draft.value;
+      draft.value = null;
+      line.value = null;
+      final linking = graph.linking;
+      if (cancelled || drawn == null || linking == null) return;
+      final taken = drawn.line;
+      if (drawn.target case final target?) {
+        if (taken == null) return linking.connect(drawn.outlet, target);
+        if (taken.target != target) linking.reroute(taken, target);
+        return;
+      }
+      // On an element that does not take it, letting go changes nothing.
+      if (_elementAt(baseLayout, drawn.pointer) != null) return;
+      if (taken != null) return linking.cut(taken);
+      if (linking.create case final create?) {
+        unawaited(create(context, drawn.outlet, drawn.pointer / data.cellSize));
+      }
+    }
+
+    GraphPlacedEdge? lineAt(Offset global) {
+      final at = toScene(global);
+      if (at == null || linking == null) return null;
+      if (viewport.scale < GraphLinkTools.smallest) return null;
+      final near = 9 / viewport.scale;
+      return layout
+          .edgesFor(
+            const [],
+            viewport: Rect.fromCircle(center: at, radius: near),
+          )
+          .where((it) => it.distanceTo(at) <= near)
+          .sortedBy<num>((it) => it.distanceTo(at))
+          .firstOrNull;
+    }
+
+    // It stays a moment, so a hand can go from the line to its tools.
+    final leaving = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => leaving.value?.cancel(),
+      const [],
+    );
+    void pointAtLine(String? id) {
+      leaving.value?.cancel();
+      if (id != null) {
+        line.value = id;
+      } else if (line.value != null) {
+        leaving.value = Timer(const Duration(milliseconds: 260), () {
+          if (context.mounted) line.value = null;
+        });
+      }
+    }
+
+    // Where a pointer is down, and where it was put down when what it does is
+    // the graph's. A recognizer of its own for the click would hold back every
+    // drag of the ground until it is sure.
+    final held = useRef<Offset?>(null);
+    final pressed = useRef<Offset?>(null);
+    final wheelHeld = useRef(false);
+    final box = useState<Rect?>(null);
+    final boxStart = useRef<Offset?>(null);
+    final boxing = box.value != null;
+    List<GraphPlacedElement> boxed() => switch (box.value) {
+      final area? => [
+        for (final placed in baseLayout.placementsById.values)
+          if (placed.element.takesFocus && placed.bounds.overlaps(area)) placed,
+      ],
+      null => const [],
+    };
+
+    void pressGround(Offset at) {
+      // A finger has no pointer that shows the tools of a line.
+      if (lineAt(at) case final touched?) return pointAtLine(touched.edge.id);
+      if (line.value != null) line.value = null;
+      if (ref.read(selectionProvider).isEmpty) return showAll();
+      ref.read(selectionProvider.notifier).clear();
+    }
+
+    void finishBox() {
+      final selectableFor = graph.selectableFor;
+      final touched = boxed();
+      box.value = null;
+      boxStart.value = null;
+      if (selectableFor == null || touched.isEmpty) return;
+      ref
+          .read(selectionProvider.notifier)
+          .selectAll(
+            {
+              ...ref.read(selectionProvider),
+              for (final placed in touched) selectableFor(placed.id),
+            }.toList(),
+          );
+    }
+
+    void onSignal(PointerSignalEvent signal) {
+      final viewer = boxOf(viewerKey);
+      if (viewer == null || signal is! PointerScrollEvent) return;
+      // A trackpad moves the view itself.
+      if (signal.kind == PointerDeviceKind.trackpad &&
+          !HeldCommands.zoomWithWheel.isHeld) {
+        return;
+      }
+      GestureBinding.instance.pointerSignalResolver.register(signal, (_) {
+        final by = signal.scrollDelta;
+        if (HeldCommands.biggerSteps.isHeld || by.dy == 0) {
+          return viewport.pan(Offset(-(by.dx == 0 ? by.dy : by.dx), 0));
+        }
+        viewport.zoomAt(
+          viewer.globalToLocal(signal.position),
+          exp(-clampDouble(by.dy, -160, 160) / 340),
+          duration: const Duration(milliseconds: 130),
+        );
+      });
+    }
+
+    final dragStart = useRef<Offset?>(null);
+    final lastDrag = useRef<Offset?>(null);
+    void followDrag() {
+      final at = lastDrag.value;
+      final start = dragStart.value;
+      if (at == null || start == null) return;
+      if (toScene(at) case final scene?) interaction.updateMove(scene - start);
+    }
+
+    _usePanAtEdge(
+      viewport,
+      boxOf,
+      viewerKey,
+      // A source can take its drag back without ever leaving the graph.
+      () => interaction.movingIds.isEmpty ? null : lastDrag.value,
+      followDrag,
+    );
+    void leaveDrag() => dragStart.value = lastDrag.value = null;
+
+    bool updateDrag(
+      DragTargetDetails<GraphDragPayload<GraphDragData>> details,
+    ) {
+      final offered = details.data;
+      if (!interaction.ownsDrag(offered)) return false;
+      final placed = target.placementsById[offered.value.graphId];
+      if (placed == null || boxOf(graphKey) == null) {
+        leaveDrag();
+        interaction.cancelMove();
+        return false;
+      }
+      if (interaction.movingIds.isEmpty) {
+        dragStart.value = placed.position + offered.grabbedAt;
+        interaction.beginMove(
+          data: data,
+          origin: placed.id,
+          selectedIds: selected,
+        );
+      }
+      lastDrag.value = details.offset + offered.grabbedAt;
+      followDrag();
+      return true;
+    }
+
+    void tidy() {
+      final chosen = _selectedIds(ref);
+      final changes = graphTidied(
+        data,
+        only: chosen.length > 1 ? chosen : null,
+      );
+      if (changes.isNotEmpty) graph.onElementsMoved!(changes);
+    }
+
+    final marks = GraphMarks(
+      slots: interaction.movingIds.isEmpty
+          ? const []
+          : _slots(interaction.landing(data), interaction.movingIds),
+      guides: interaction.movingIds.length != 1
+          ? const []
+          : graphGuides(
+              baseLayout,
+              _slots(interaction.landing(data), interaction.movingIds).single,
+              except: interaction.movingIds,
+            ),
+      box: box.value,
+      draft: switch (draft.value) {
+        final draft? => _draftPath(baseLayout, draft),
+        null => null,
+      },
+      rings: [for (final placed in boxed()) placed.bounds],
+    );
+
+    final built = _useBuilt();
+    final style = GraphSurfaceStyle(
+      dot: Color.alphaBlend(
+        // Somebody works along the dots of a canvas. In an overview they only
+        // show that it moves.
+        Colors.grey.withValues(alpha: overview ? 0.22 : 0.4),
+        Surface.colorOf(context),
+      ),
+      ground: Surface.colorOf(context),
+      light: context.colors.selection,
+      shadow: context.colors.shadow,
+      label: context.theme.textTheme.labelMedium!.copyWith(
+        color: context.colors.contentPrimary,
+      ),
+    );
+
+    Widget canvas = InteractiveViewer.builder(
+      key: viewerKey,
+      boundaryMargin: const EdgeInsets.all(double.infinity),
+      alignment: Alignment.center,
+      minScale: Graph.kGraphMinScale,
+      maxScale: Graph.kGraphMaxScale,
+      // The wheel is answered here, where its steps run into each other.
+      scaleFactor: double.infinity,
+      panEnabled: !boxing,
+      scaleEnabled: !boxing,
+      transformationController: viewport.transformation,
+      onInteractionStart: (_) {
+        viewport.hold();
+        pressed.value = held.value;
+        final at = held.value;
+        if (at == null ||
+            graph.selectableFor == null ||
+            !HeldCommands.selectBox.isHeld) {
+          return;
+        }
+        boxStart.value = toScene(at);
+        if (boxStart.value case final start?) box.value = start & Size.zero;
+      },
+      onInteractionEnd: (_) {
+        if (boxStart.value != null) return finishBox();
+        final at = pressed.value;
+        if (at == null) return;
+        pressed.value = null;
+        pressGround(at);
+      },
+      builder: (context, quad) {
+        final area = Rect.fromLTRB(
+          quad.point0.x,
+          quad.point0.y,
+          quad.point2.x,
+          quad.point2.y,
+        );
+        return GraphDragTargetSurface(
+          viewport: area,
+          enabled: graph.onElementsMoved != null,
+          dragState: interaction.dragState,
+          onSignal: onSignal,
+          graph: GraphDrag(
+            controller: interaction,
+            containsGlobalPosition: contains,
+            child: Actions(
+              actions: _actions(
+                context,
+                ref,
+                interaction,
+                baseLayout,
+                stepTo,
+                followFocused,
+                ignoreCentering.value,
+              ),
+              child: Focus(
+                focusNode: graphFocus,
+                includeSemantics: false,
+                child: GraphSurface(
+                  key: graphKey,
+                  layout: layout,
+                  viewport: area,
+                  scale: viewport.scale,
+                  style: style,
+                  light: light.now,
+                  lightBefore: light.before,
+                  turned: light.turned,
+                  marks: marks,
+                  visibleElements: built.visible(
+                    layout,
+                    area,
+                    retained: {
+                      ?SelectableScope.primaryFocusedId()?.id,
+                      ?goal.value?.id,
+                      for (final id in interaction.movingIds) id.id,
+                    },
+                  ),
+                  buildChild: (placed) => built.widget(
+                    placed,
+                    // A new graph can answer in another way.
+                    [data, interaction.movingIds.contains(placed.id)],
+                    () => _item(placed, interaction, hovered),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          dragTarget: DragTarget<GraphDragPayload<GraphDragData>>(
+            // Flutter asks this before onDragStarted. Ready admission has no
+            // effects.
+            onWillAcceptWithDetails: (details) =>
+                details.data.canHover &&
+                layout.placementsById.containsKey(details.data.value.graphId),
+            onMove: updateDrag,
+            onLeave: (offered) {
+              if (offered == null || !interaction.ownsDrag(offered)) return;
+              leaveDrag();
+              interaction.cancelMove();
+            },
+            onAcceptWithDetails: (details) {
+              if (!updateDrag(details) || !details.data.claim()) return;
+              leaveDrag();
+              final changes = interaction.finishMove(data);
+              if (changes.isNotEmpty) graph.onElementsMoved!(changes);
+            },
+            builder: (_, _, _) => const SizedBox.expand(),
+          ),
+        );
+      },
+    );
+
+    canvas = Listener(
+      onPointerHover: (hover) => pointAtLine(
+        hovered.value == null ? lineAt(hover.position)?.edge.id : null,
+      ),
+      onPointerDown: (down) {
+        held.value = down.position;
+        wheelHeld.value = down.buttons == kMiddleMouseButton;
+      },
+      onPointerMove: (move) {
+        if (wheelHeld.value) return viewport.pan(move.delta);
+        if (boxStart.value case final start?) {
+          if (toScene(move.position) case final at?) {
+            box.value = Rect.fromPoints(start, at);
+          }
+          return;
+        }
+        final from = pressed.value;
+        if (from == null) return;
+        if ((move.position - from).distance > kTouchSlop / 2) {
+          pressed.value = null;
+        }
+      },
+      onPointerUp: (_) {
+        held.value = null;
+        wheelHeld.value = false;
+      },
+      onPointerCancel: (_) {
+        held.value = pressed.value = boxStart.value = null;
+        box.value = null;
+        wheelHeld.value = false;
+      },
+      child: canvas,
+    );
+
+    Offset? toGrid(Offset global) => switch (toScene(global)) {
+      final at? => at / data.cellSize,
+      null => null,
+    };
+    final middle = size.center(Offset.zero);
+    void zoom(double by) => viewport.zoomAt(middle, by);
+    final editable = graph.onElementsMoved != null;
+
+    return ManagedActionSet(
+      shortcuts: buildGraphShortcuts(
+        canMove: editable,
+        canResize: graph.onElementsResized != null,
+        currentMode: mode,
+        activateMoveMode: () {
+          ref
+              .read(currentInteractionModeProvider.notifier)
+              .setMode(GraphMoveMode());
+          followFocused();
+        },
+        activateResizeMode: () {
+          ref
+              .read(currentInteractionModeProvider.notifier)
+              .setMode(GraphResizeMode());
+          followFocused();
+        },
+        zoomIn: () => zoom(1.25),
+        zoomOut: () => zoom(1 / 1.25),
+        showAll: showAll,
+        showSelection: () {
+          final chosen = [
+            for (final id in _selectedIds(ref))
+              ?baseLayout.placementsById[id]?.bounds,
+          ];
+          if (chosen.isEmpty) return showAll();
+          viewport.showAll(
+            chosen.reduce((all, one) => all.expandToInclude(one)),
+            size,
+          );
+        },
+        tidyUp: editable ? tidy : null,
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          graph.canvasBuilder?.call(context, toGrid, canvas) ?? canvas,
+          if (linking != null)
+            GraphLinkTools(
+              viewport: viewport,
+              layout: layout,
+              linking: linking,
+              element:
+                  hovered.value ??
+                  (selected.length == 1 ? selected.single : null),
+              line: line.value,
+              draft: draft.value,
+              onHoverElement: (id) => hovered.value = id,
+              onHoverLine: pointAtLine,
+              onDraft: drawLine,
+              onRelease: releaseLine,
+            ),
+          GraphMinimap(
+            layout: layout,
+            viewport: viewport,
+            size: size,
+            above: overview ? 0 : GraphToolbar.height,
+          ),
+          if (!overview && data.elements.isNotEmpty)
+            GraphToolbar(
+              viewport: viewport,
+              onZoom: zoom,
+              onShowAll: showAll,
+              onTidyUp: editable ? tidy : null,
+              tidiesSelection: selected.length > 1,
+              room: size.width,
+            ),
+        ],
+      ),
+    );
+  }
+
+  static GraphPlacedElement? _elementAt(
+    GraphLayoutResult layout,
+    Offset at, {
+    Set<GraphIdentifier>? among,
+  }) => layout.paintOrder.reversed.firstWhereOrNull(
+    (placed) =>
+        placed.element.takesFocus &&
+        // A line only has to come near, but it must not cover its own start.
+        placed.bounds.inflate(among == null ? 0 : 14).contains(at) &&
+        (among?.contains(placed.id) ?? true),
+  );
+
+  /// The line to where the pointer is, or into what it would lead to.
+  static List<Offset> _draftPath(
+    GraphLayoutResult layout,
+    GraphLinkDraft draft,
+  ) {
+    final from = layout.placementsById[draft.outlet.element];
+    if (from == null) return const [];
+    final start = Offset(
+      from.bounds.right,
+      from.bounds.top + from.bounds.height * draft.outlet.at,
+    );
+    final to = layout.placementsById[draft.target]?.bounds;
+    return GraphRouter(clearance: layout.data.cellSize / 2).route(
+      from: GraphLineEnd(start, EdgeSide.right),
+      to: GraphLineEnd(to?.centerLeft ?? draft.pointer, EdgeSide.left),
+      obstacles: [from.bounds, ?to],
+    );
+  }
+
+  List<Rect> _slots((int, int) delta, Set<GraphIdentifier> moving) => [
+    for (final id in moving)
+      if (data.keyedElements[id] case final element? when element.takesFocus)
+        Rect.fromLTWH(
+          (element.x + delta.$1) * data.cellSize,
+          (element.y + delta.$2) * data.cellSize,
+          element.width * data.cellSize,
+          element.height * data.cellSize,
+        ),
+  ];
+
+  Widget _item(
+    GraphPlacedElement placed,
+    GraphInteractionController interaction,
+    ValueNotifier<GraphIdentifier?> hovered,
+  ) {
+    final element = placed.element;
+    Widget child = Builder(builder: element.builder);
+    if (graph.onElementsResized case final commit?) {
+      child = ResizableElement(
+        element: element,
+        cellSize: data.cellSize,
+        onResizeStart: interaction.beginResize,
+        onResizeUpdate: interaction.updateResize,
+        onResizeEnd: (id, width, height) {
+          interaction.updateResize(id, width, height);
+          final change = interaction.finishResize();
+          if (change != null) commit([change]);
+        },
+        onResizeCancel: interaction.cancelResize,
+        child: child,
+      );
+    }
+    return IgnorePointer(
+      ignoring:
+          interaction.movingIds.contains(element.id) ||
+          !data.keyedElements.containsKey(element.id),
+      child: MouseRegion(
+        opaque: false,
+        hitTestBehavior: HitTestBehavior.deferToChild,
+        onEnter: (_) {
+          if (element.takesFocus) hovered.value = element.id;
+        },
+        onExit: (_) {
+          if (hovered.value == element.id) hovered.value = null;
+        },
+        // The ground of the graph takes what no item does, and an item is one
+        // up to its edge.
+        child: GestureDetector(
+          excludeFromSemantics: true,
+          onTap: element.takesFocus ? () {} : null,
+          child: RepaintBoundary(
+            child: Opacity(opacity: placed.presence, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Map<Type, Action<Intent>> _actions(
+    BuildContext context,
+    WidgetRef ref,
+    GraphInteractionController interaction,
+    GraphLayoutResult layout,
+    void Function(GraphIdentifier id) stepTo,
+    VoidCallback followFocused,
+    Set<FocusNode> ignoreCentering,
+  ) => {
+    DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
+      onInvoke: (intent) => _step(context, intent, layout, stepTo),
+    ),
+    SelectedSelectorIntent: CallbackAction<SelectedSelectorIntent>(
+      onInvoke: (intent) {
+        if (intent.throughTap) ignoreCentering.add(intent.focusNode);
+        return null;
+      },
+    ),
+    GraphMoveIntent: CallbackAction<GraphMoveIntent>(
+      onInvoke: (intent) {
+        final (dx, dy) = _delta(intent.direction);
+        final changes = interaction.moveSelection(
+          data: data,
+          ids: _selectedIds(ref),
+          dx: dx,
+          dy: dy,
+        );
+        if (changes.isEmpty) return null;
+        graph.onElementsMoved!(changes);
+        followFocused();
+        return null;
+      },
+    ),
+    GraphResizeIntent: CallbackAction<GraphResizeIntent>(
+      onInvoke: (intent) {
+        final (dw, dh) = _delta(intent.direction);
+        final changes = interaction.resizeSelection(
+          data: data,
+          ids: _selectedIds(ref),
+          dw: dw,
+          dh: dh,
+        );
+        if (changes.isEmpty) return null;
+        graph.onElementsResized!(changes);
+        followFocused();
+        return null;
+      },
+    ),
+  };
+
+  /// Goes to the neighbour in the graph, or leaves it where it ends.
+  Object? _step(
+    BuildContext context,
+    DirectionalFocusIntent intent,
+    GraphLayoutResult layout,
+    void Function(GraphIdentifier id) stepTo,
+  ) {
+    final from = SelectableScope.primaryFocusedId();
+    final next = from == null
+        ? null
+        : graphNeighbor(layout, GraphIdentifier(from.id), intent.direction);
+    if (next == null) return Actions.maybeInvoke(context, intent);
+    stepTo(next);
+    return null;
+  }
+
+  /// Keeps what a person looks at when the place of the graph changes.
+  void _useSize(
+    BuildContext context,
+    GraphViewportController viewport,
+    ObjectRef<Size> latest,
+    ObjectRef<Rect? Function()> focused,
+  ) {
+    if (latest.value == size) return;
+    final change = Offset(
+      size.width - latest.value.width,
+      size.height - latest.value.height,
+    );
+    latest.value = size;
+    // The controller notifies the viewer, which cannot rebuild during this
+    // layout.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      if (graph.framing == GraphFraming.centered) {
+        viewport.keepCenter(sizeChange: change);
+      } else if (focused.value() case final focused?) {
+        // The edge that comes in pushes it along.
+        viewport.reveal(focused, latest.value, animate: false);
+      }
+    });
+  }
+
+  void _useCenterReport(
+    BuildContext context,
+    GraphViewportController viewport,
+  ) {
+    final latest = useRef(graph.onViewportCenterChanged)
+      ..value = graph.onViewportCenterChanged;
+    final latestSize = useRef(size)..value = size;
+    final cellSize = useRef(data.cellSize)..value = data.cellSize;
+    final reported = useRef<Offset?>(null);
+    useEffect(() {
+      var scheduled = false;
+      var gone = false;
+      void report() {
+        if (latest.value == null || scheduled) return;
+        scheduled = true;
+        WidgetsBinding.instance
+          ..addPostFrameCallback((_) {
+            scheduled = false;
+            if (gone) return;
+            final center =
+                viewport.visible(latestSize.value).center / cellSize.value;
+            if (!center.dx.isFinite || !center.dy.isFinite) return;
+            final before = reported.value;
+            if (before != null && (before - center).distanceSquared < 1e-12) {
+              return;
+            }
+            reported.value = center;
+            latest.value?.call(center);
+          })
+          ..ensureVisualUpdate();
+      }
+
+      viewport.transformation.addListener(report);
+      report();
+      return () {
+        gone = true;
+        viewport.transformation.removeListener(report);
+        latest.value?.call(null);
+      };
+    }, [viewport]);
+    useEffect(() {
+      if (reported.value == null) return null;
+      // Another size moves the middle, also when the scene stays in place.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        final center = viewport.visible(size).center / data.cellSize;
+        if (center == reported.value) return;
+        reported.value = center;
+        latest.value?.call(center);
+      });
+      return null;
+    }, [size]);
+  }
+
+  void _useDragContainment(
+    GraphInteractionController interaction,
+    bool Function(Offset global) contains,
+  ) {
+    final latest = useRef(contains)..value = contains;
+    useEffect(() {
+      var mounted = true;
+      var pending = false;
+      void scheduleCheck() {
+        if (!mounted || pending || interaction.value == null) return;
+        pending = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          pending = false;
+          if (!mounted) return;
+          interaction.refreshDragContainment(latest.value);
+          scheduleCheck();
+        });
+      }
+
+      interaction.addListener(scheduleCheck);
+      scheduleCheck();
+      return () {
+        mounted = false;
+        interaction.removeListener(scheduleCheck);
+      };
+    }, [interaction]);
+  }
+
+  /// Moves the view while a person holds an element at its edge, faster the
+  /// nearer it is.
+  void _usePanAtEdge(
+    GraphViewportController viewport,
+    RenderBox? Function(GlobalKey key) boxOf,
+    GlobalKey viewerKey,
+    ValueGetter<Offset?> pointer,
+    VoidCallback onMoved,
+  ) {
+    final latest = useRef(onMoved)..value = onMoved;
+    final held = useRef(pointer)..value = pointer;
+    final before = useRef(Duration.zero);
+    final provider = useSingleTickerProvider();
+    late final Ticker ticker;
+    ticker = useMemoized(
+      () => provider.createTicker((elapsed) {
+        final passed = (elapsed - before.value).inMicroseconds / 1e6;
+        before.value = elapsed;
+        final viewer = boxOf(viewerKey);
+        final at = held.value();
+        // A drag can end without a build.
+        if (at == null) return ticker.stop();
+        if (viewer == null) return;
+        final local = viewer.globalToLocal(at);
+        double push(double at, double room) => at < _edge
+            ? clampDouble(1 - at / _edge, 0, 1)
+            : -clampDouble(1 - (room - at) / _edge, 0, 1);
+        final by = Offset(
+          push(local.dx, viewer.size.width),
+          push(local.dy, viewer.size.height),
+        );
+        if (by == Offset.zero || passed <= 0) return;
+        viewport.pan(by * 620 * min(passed, 0.05));
+        latest.value();
+      }),
+      [provider],
+    );
+    useEffect(() => ticker.dispose, [ticker]);
+    final near = pointer() != null;
+    useEffect(() {
+      if (near && !ticker.isActive) {
+        before.value = Duration.zero;
+        unawaited(ticker.start());
+      } else if (!near && ticker.isActive) {
+        ticker.stop();
+      }
+      return null;
+    });
+  }
+
+  ({GraphLight before, GraphLight now, double turned}) _useLight(
+    BuildContext context,
+    GraphLight light,
+  ) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final clock = useAnimationController(
+      duration: const Duration(milliseconds: 160),
+      initialValue: 1,
+    );
+    final turned = useAnimation(clock);
+    final now = useRef(light);
+    final before = useRef(light);
+    final starts = useRef(false);
+    if (now.value != light) {
+      before.value = now.value;
+      now.value = light;
+      if (!still && !starts.value) {
+        starts.value = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          starts.value = false;
+          if (context.mounted) unawaited(clock.forward(from: 0));
+        });
+      }
+    }
+    return (
+      before: before.value,
+      now: light,
+      turned: still ? 1 : (starts.value ? 0 : turned),
+    );
+  }
+
+  _Built _useBuilt() {
+    final revision = useState(0);
+    final context = useContext();
+    return useMemoized(
+      () => _Built(() {
+        if (context.mounted) revision.value++;
+      }),
+    );
+  }
+}
+
+/// The elements of a graph that are built, and their widgets.
+///
+/// A widget stays the same one while its element does, so moving the view or
+/// one element builds none of the others again.
+class _Built {
+  _Built(this._again);
+
+  final VoidCallback _again;
+  final _widgets =
+      <
+        GraphIdentifier,
+        ({GraphPlacedElement placed, List<Object> by, Widget widget})
+      >{};
+  bool _waits = false;
+
+  List<GraphPlacedElement> visible(
+    GraphLayoutResult layout,
+    Rect viewport, {
+    required Set<String> retained,
+  }) {
+    final wanted = layout.visibleElements(
+      viewport,
+      overscan: Graph.kGraphViewportOverscan,
+      retainedIds: retained,
+    );
+    // What is built stays a while when it leaves, for a person who comes back.
+    final near = viewport.inflate(Graph.kGraphViewportOverscan * 3);
+    bool has(GraphPlacedElement it) => _widgets.containsKey(it.id);
+    final missing = [
+      for (final placed in wanted)
+        if (placed.element.sketch != null &&
+            !has(placed) &&
+            !retained.contains(placed.id.id))
+          placed,
+    ];
+    final late = missing.length <= _builtAtOnce
+        ? const <GraphIdentifier>{}
+        : {
+            for (final placed
+                in missing
+                    .sortedBy<num>(
+                      (it) =>
+                          (it.bounds.center - viewport.center).distanceSquared,
+                    )
+                    .skip(_builtAtOnce))
+              placed.id,
+          };
+    if (late.isNotEmpty && !_waits) {
+      _waits = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _waits = false;
+        _again();
+      });
+    }
+    final wantedIds = {for (final placed in wanted) placed.id};
+    final shown = [
+      for (final placed in layout.paintOrder)
+        if (wantedIds.contains(placed.id)
+            ? !late.contains(placed.id)
+            : has(placed) &&
+                  placed.element.sketch != null &&
+                  placed.isVisibleIn(near))
+          placed,
+    ];
+    final ids = {for (final placed in shown) placed.id};
+    _widgets.removeWhere((id, _) => !ids.contains(id));
+    return shown;
+  }
+
+  Widget widget(
+    GraphPlacedElement placed,
+    List<Object> by,
+    Widget Function() build,
+  ) {
+    final known = _widgets[placed.id];
+    if (known != null &&
+        identical(known.placed.element, placed.element) &&
+        known.placed.presence == placed.presence &&
+        listEquals(known.by, by)) {
+      return known.widget;
+    }
+    final widget = build();
+    _widgets[placed.id] = (placed: placed, by: by, widget: widget);
+    return widget;
+  }
+}

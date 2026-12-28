@@ -109,10 +109,13 @@ const commandGroups = [
         BoardCommands.zoomIn,
         BoardCommands.zoomOut,
         BoardCommands.showAll,
+        BoardCommands.showSelection,
       ], title: "Changing the view"),
       CommandSection([
         BoardCommands.move,
         BoardCommands.moveItems,
+        BoardCommands.tidyUp,
+        HeldCommands.selectBox,
       ], title: "Moving items"),
       CommandSection([
         BoardCommands.resize,
@@ -415,6 +418,22 @@ abstract final class BoardCommands {
       [KeyChord(LogicalKeyboardKey.digit0)],
       alsoWith: {HeldKey.primary},
     ),
+    reach: CommandReach.page,
+  );
+  static const showSelection = ItemCommand(
+    id: "show_selection",
+    label: "Show the selection",
+    description: "Go to the selected items and make them fit on screen.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyS)]),
+    reach: CommandReach.page,
+  );
+  static const tidyUp = ItemCommand(
+    id: "tidy_up",
+    label: "Tidy up",
+    description:
+        "Put the selected items, or all of the graph, in the order of their "
+        "lines.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyT)]),
     reach: CommandReach.page,
   );
 }
@@ -799,6 +818,14 @@ abstract final class HeldCommands {
     id: "select_one",
     label: "Add or remove one with a click",
     description: "Hold this key and click to keep the rest of your selection.",
+  );
+  static const selectBox = HeldCommand(
+    key: HeldKey.shift,
+    id: "select_box",
+    label: "Select with a box",
+    description:
+        "Hold this key and drag over the ground of a graph to select what the "
+        "box touches.",
   );
   static const zoomWithWheel = HeldCommand(
     key: HeldKey.primary,

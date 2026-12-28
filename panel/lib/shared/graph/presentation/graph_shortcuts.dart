@@ -14,6 +14,8 @@ List<ActionShortcut> buildGraphShortcuts({
   required VoidCallback zoomIn,
   required VoidCallback zoomOut,
   required VoidCallback showAll,
+  required VoidCallback showSelection,
+  required VoidCallback? tidyUp,
 }) {
   return [
     if (canMove && currentMode is! GraphMoveMode)
@@ -45,5 +47,18 @@ List<ActionShortcut> buildGraphShortcuts({
       priority: -2,
       onInvoke: (_) => showAll(),
     ),
+    ActionShortcut(
+      command: BoardCommands.showSelection,
+      priority: -2,
+      show: false,
+      onInvoke: (_) => showSelection(),
+    ),
+    if (tidyUp != null)
+      ActionShortcut(
+        command: BoardCommands.tidyUp,
+        priority: -2,
+        show: false,
+        onInvoke: (_) => tidyUp(),
+      ),
   ];
 }

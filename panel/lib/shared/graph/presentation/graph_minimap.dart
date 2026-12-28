@@ -12,6 +12,7 @@ class GraphMinimap extends HookWidget {
     required this.layout,
     required this.viewport,
     required this.size,
+    this.above = 0,
     super.key,
   });
 
@@ -20,6 +21,9 @@ class GraphMinimap extends HookWidget {
 
   /// The place of the graph on the page.
   final Size size;
+
+  /// The room below it that something else takes.
+  final double above;
 
   static const _largest = Size(168, 112);
 
@@ -61,7 +65,8 @@ class GraphMinimap extends HookWidget {
     return Align(
       alignment: Alignment.bottomLeft,
       child: Padding(
-        padding: EdgeInsets.all(context.spacing.space4),
+        padding: EdgeInsets.all(context.spacing.space4)
+            .copyWith(bottom: context.spacing.space4 + above),
         child: IgnorePointer(
           ignoring: !shown,
           child: AnimatedOpacity(
