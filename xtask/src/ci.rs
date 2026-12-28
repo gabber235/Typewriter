@@ -42,6 +42,60 @@ fn only_a_seeding_job_of_the_default_branch_saves_the_tool_caches() {
     assert!(saves("workflow_dispatch", "refs/heads/develop"));
 }
 
+/// What `.github/actions/devenv/builds-stack.sh` answers: whether jobs of their own build the
+/// stack's Rust, in a ready pull request with suites whose plan holds the checks `jobs`.
+fn builds_stack_apart(jobs: &[&str], has_sccache: bool, has_finished_builds: bool) -> bool {
+    let jobs: Vec<_> = jobs
+        .iter()
+        .map(|job| serde_json::json!({ "job": job, "areas": [job] }))
+        .collect();
+    builds_stack(&[
+        ("RUNS_SUITES", "true"),
+        ("SUITES", r#"[{"name":"game"}]"#),
+        ("JOBS", &serde_json::json!(jobs).to_string()),
+        ("HAS_SCCACHE", &has_sccache.to_string()),
+        ("HAS_FINISHED_BUILDS", &has_finished_builds.to_string()),
+    ])
+}
+
+fn builds_stack(env: &[(&str, &str)]) -> bool {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let output = Command::new("bash")
+        .arg(root.join(".github/actions/devenv/builds-stack.sh"))
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    match String::from_utf8(output.stdout).unwrap().trim() {
+        "true" => true,
+        "false" => false,
+        other => panic!("not an answer: {other}"),
+    }
+}
+
+/// A suite that builds the stack's Rust beside its Gradle build runs into its step limit.
+#[test]
+fn the_stack_is_built_apart_unless_the_suites_find_it_finished() {
+    assert!(!builds_stack_apart(&["services", "panel"], true, true));
+
+    assert!(builds_stack_apart(&["services", "components"], true, true));
+    assert!(builds_stack_apart(&["services"], true, false));
+    assert!(builds_stack_apart(&["services"], false, true));
+}
+
+#[test]
+fn no_stack_is_built_apart_for_a_run_without_suites() {
+    for (runs, suites) in [("false", r#"[{"name":"game"}]"#), ("true", "[]")] {
+        assert!(!builds_stack(&[
+            ("RUNS_SUITES", runs),
+            ("SUITES", suites),
+            ("JOBS", r#"[{"job":"components"}]"#),
+            ("HAS_SCCACHE", "false"),
+            ("HAS_FINISHED_BUILDS", "false"),
+        ]));
+    }
+}
+
 fn devenv_package(checkout: &Path) -> Output {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     Command::new("bash")
