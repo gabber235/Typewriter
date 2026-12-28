@@ -380,8 +380,9 @@ void main() {
     ) async {
       bool? seen;
       await act();
+      // Longer than the light takes.
       for (var frame = 0; frame < 60; frame++) {
-        await tester.pump(const Duration(milliseconds: 25));
+        await tester.pump(const Duration(milliseconds: 50));
         final playing = tester
             .widgetList<SnapshotWidget>(find.byType(SnapshotWidget))
             .map((widget) => widget.painter)
