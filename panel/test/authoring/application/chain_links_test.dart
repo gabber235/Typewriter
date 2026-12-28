@@ -63,6 +63,53 @@ void main() {
     );
   });
 
+  test("a delete tells the links that go with it and the formulas that stay "
+      "without what they read", () {
+    final chain = ChainFixture({
+      "Start": const [ChainLink("Take")],
+      "Take": const [
+        ChainLink("Check", condition: "Take.removed", reads: "Take"),
+      ],
+      "Check": const [
+        ChainLink("Pay", condition: "Take.removed", reads: "Take"),
+        ChainLink("Take", condition: "Take.removed", reads: "Take"),
+      ],
+      "Pay": const [],
+    });
+    final before = chain.document;
+
+    DeletionLosses losses(List<String> deleted) {
+      final edit = AuthoringEdit.fromDocument(before);
+      for (final entry in deleted) {
+        edit.delete(chain.entry(entry));
+      }
+      return before.lossesIn(edit.toDocument());
+    }
+
+    expect(
+      losses(["Take"]),
+      const DeletionLosses(
+        links: [
+          "Link from Check to Take, with a condition",
+          "Link from Start to Take",
+          "Link from Take to Check, with a condition",
+        ],
+        formulas: ["Link from Check to Pay, with a condition"],
+      ),
+    );
+    expect(
+      losses(["Take", "Check"]),
+      const DeletionLosses(
+        links: [
+          "Link from Check to Pay, with a condition",
+          "Link from Start to Take",
+        ],
+        formulas: [],
+      ),
+    );
+    expect(losses(const []).isEmpty, isTrue);
+  });
+
   test("an entry a formula names is no link of that formula", () {
     final document = reading.document;
 

@@ -3,7 +3,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The handle on one link of a graph: selecting it opens the link in the
-/// inspector. It shows whether the link has a condition.
+/// inspector, and an entry dropped on it goes between the two ends. It shows
+/// whether the link has a condition.
 class AuthoredGraphLink extends HookConsumerWidget {
   const AuthoredGraphLink({
     required this.scope,
@@ -25,12 +26,19 @@ class AuthoredGraphLink extends HookConsumerWidget {
     return Selector(
       selectableId: AuthoringLinkIdentifier(scope: scope, location: location),
       focusNode: focus,
-      builder: (selected, focused, hovered) => GraphLinkHandle(
-        label: document.labelOf(link),
-        conditional: link.conditional,
-        selected: selected,
-        focused: focused,
-        hovered: hovered,
+      builder: (selected, focused, hovered) => ResourceDropTarget.at(
+        scope: scope,
+        destination: DropDestination.chainLink(location),
+        builder: (context, hover) => ResourceDropHighlight(
+          hover: hover,
+          child: GraphLinkHandle(
+            label: document.labelOf(link),
+            conditional: link.conditional,
+            selected: selected,
+            focused: focused,
+            hovered: hovered,
+          ),
+        ),
       ),
     );
   }

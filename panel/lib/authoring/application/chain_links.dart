@@ -27,6 +27,19 @@ abstract class StoredLink with _$StoredLink {
   /// What the link is stored in: the innermost item that holds it, or the link
   /// itself when it is in none.
   skir.ValuePath get stored => location.path.innermostItem ?? location.path;
+
+  /// Whether the value at [other] is a part of what this link stores.
+  bool holds(skir.ValueLocation other) =>
+      other.resource == source && other.path.isAtOrBelow(stored);
+}
+
+extension StoredEnd on skir.LinkProjection {
+  /// Where one of the two resources stores this link, the first when both do.
+  skir.ValueLocation? get storedAt => switch ((firstLocation, secondLocation)) {
+    (final path?, _) => skir.ValueLocation(resource: first, path: path),
+    (_, final path?) => skir.ValueLocation(resource: second, path: path),
+    _ => null,
+  };
 }
 
 extension StoredLinks on AuthoringDocument {
@@ -44,6 +57,17 @@ extension StoredLinks on AuthoringDocument {
       for (final entry in stored.entries)
         if (entry.value == target) _storedLink(entry.key, stored)!,
     ].sortedBy((link) => nameOf(link.source));
+  }
+
+  /// Every link [source] stores.
+  List<StoredLink> storedLinksFrom(skir.ResourceId source) {
+    final stored = _targetsOf(
+      _drawn.where((link) => link.first == source || link.second == source),
+    );
+    return [
+      for (final location in stored.keys)
+        if (location.resource == source) _storedLink(location, stored)!,
+    ];
   }
 
   /// The links people make between resources.

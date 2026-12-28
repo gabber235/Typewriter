@@ -8,6 +8,7 @@ export "authored_type_argument_editor.dart";
 export "authored_type_picker.dart";
 export "authoring_conflict_comparison.dart";
 export "authoring_conflict_notice.dart";
+export "deletion_losses_list.dart";
 export "engine_actions.dart";
 export "engine_live_views.dart";
 export "incoming_links_table.dart";

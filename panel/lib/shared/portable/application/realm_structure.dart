@@ -38,8 +38,10 @@ extension ResourceOwnershipRelation on skir.RelationContract {
 
   /// Whether a person links two resources with this relation: it owns nothing,
   /// and it is no name in content.
-  bool get linksResources =>
-      !ownsResources && !families.contains(skir.contentReferenceFamily);
+  bool get linksResources => !ownsResources && !namesContent;
+
+  /// Whether this relation tells of what a formula or a text names.
+  bool get namesContent => families.contains(skir.contentReferenceFamily);
 }
 
 /// One thing a person can create. An entry about an event is created as that
