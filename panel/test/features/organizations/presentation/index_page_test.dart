@@ -118,6 +118,40 @@ void main() {
     );
   });
 
+  testWidgets("a request that could not be taken back is there again, and a "
+      "notice tells why", (tester) async {
+    final service = FakeUserService(joinRequests: [userJoinRequest("globex")])
+      ..commandFailure = Exception("connection reset");
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(service),
+    ], at: const PanelLocation.route(IndexRoute()));
+    await panel.eventually(
+      () => expect(panel.shows("You asked Globex"), isTrue),
+    );
+
+    final button = tester.widget<Button>(
+      find.byWidgetPredicate(
+        (it) => it is Button && it.label == "Take back your request",
+      ),
+    );
+    Object? failure;
+    unawaited(
+      Future.sync(button.onPressed!)
+          .then<void>((_) {}, onError: (Object error) => failure = error),
+    );
+    await panel.eventually(() => expect(failure, isA<ToldFailure>()));
+    await panel.settle();
+
+    final container = panel.world.container;
+    expect(panel.shows("You asked Globex"), isTrue);
+    expect(
+      container.read(noticesProvider).single.message,
+      "No answer came. Globex may still have your request.",
+    );
+    expect(container.read(localWorkProvider).submissions, isEmpty);
+  });
+
   testWidgets("the arrows and Enter open an organization", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada),

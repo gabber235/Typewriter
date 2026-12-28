@@ -115,10 +115,18 @@ class _DraftForm extends HookConsumerWidget {
 
     Future<void> create() async {
       final organizations = ref.read(organizationsProvider.notifier);
-      final picture = await draft.picture.store(ref.read(ownPicturesProvider));
-      final id = await organizations.createOrganization(
-        name: draft.name.text,
-        logoUrl: picture,
+      final pictures = ref.read(ownPicturesProvider);
+      final name = draft.name.text;
+      final id = await tellingFailures(
+        context,
+        (told) async => organizations.createOrganization(
+          name: name,
+          logoUrl: await draft.picture.store(pictures),
+          told: told,
+        ),
+        unsure:
+            "No answer came. Look whether ${name.formatted} is there before "
+            "you create it again.",
       );
       if (context.mounted) onCreated(id);
     }

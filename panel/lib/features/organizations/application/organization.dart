@@ -41,6 +41,7 @@ class Organizations extends _$Organizations {
   Future<skir.RecordId> createOrganization({
     required String name,
     required String logoUrl,
+    ToldFailures? told,
   }) async {
     state.ensureReady();
 
@@ -61,6 +62,7 @@ class Organizations extends _$Organizations {
     final response = await ref.mutateSkir(
       request.operation(userId: userId),
       label: "Create organization",
+      told: told,
     );
 
     switch (response) {

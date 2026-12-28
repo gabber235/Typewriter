@@ -110,6 +110,25 @@ void main() {
     expect(panel.shows("Go to Globex"), isTrue);
   });
 
+  testWidgets("an invite that ran out is told on the page and nowhere else", (
+    tester,
+  ) async {
+    final panel = await openInvite(
+      tester,
+      FakeUserService(invited: (_) => null),
+    );
+
+    await panel.tapOn(find.text("Accept the invite"));
+    await panel.eventually(
+      () => expect(panel.shows("This invite no longer works"), isTrue),
+    );
+    await panel.settle();
+
+    final container = panel.world.container;
+    expect(container.read(localWorkProvider).submissions, isEmpty);
+    expect(container.read(noticesProvider), isEmpty);
+  });
+
   testWidgets("another link on the same page is another invite", (
     tester,
   ) async {

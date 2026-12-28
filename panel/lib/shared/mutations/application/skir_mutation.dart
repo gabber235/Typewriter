@@ -29,13 +29,15 @@ extension RefSkirMutation on Ref {
   /// Prepares and immediately submits one mutation through local work control.
   ///
   /// Unlike [prepareSkir], this operation transfers the prepared commit to the
-  /// current work owner before returning its decoded response.
+  /// current work owner before returning its decoded response. With [told], a
+  /// failure is only for the caller, see [LocalWorkCommands.execute].
   Future<TResponse> mutateSkir<TResponse>(
     SkirRouteOperation<TResponse> operation, {
     required String label,
+    ToldFailures? told,
   }) =>
       read(localWorkControllerProvider)
-          .execute(prepareSkir(operation, label: label));
+          .execute(prepareSkir(operation, label: label), told: told);
 }
 
 /// Bridges typed Skir mutations to the shared submission owner.

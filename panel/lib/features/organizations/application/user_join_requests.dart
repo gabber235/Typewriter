@@ -104,7 +104,7 @@ class UserJoinRequests extends _$UserJoinRequests {
 
   /// Uses the invite with [code], see [joinCodeIn]. It throws a [JoinRefusal]
   /// when the invite does nothing for this person.
-  Future<JoinAnswer> requestToJoin(String code) async {
+  Future<JoinAnswer> requestToJoin(String code, {ToldFailures? told}) async {
     final userId = await ref.read(userIdProvider.future);
     if (userId == null) {
       throw ApiException.notAuthenticated();
@@ -118,6 +118,7 @@ class UserJoinRequests extends _$UserJoinRequests {
     final response = await ref.mutateSkir(
       request.operation(userId: userId),
       label: "Request membership",
+      told: told,
     );
 
     switch (response) {
@@ -151,7 +152,10 @@ class UserJoinRequests extends _$UserJoinRequests {
   ///
   /// The prior projection is restored when the mutation fails, then the stream is
   /// invalidated to reconcile any concurrent server decision.
-  Future<void> cancelRequest(skir.RecordId requestId) async {
+  Future<void> cancelRequest(
+    skir.RecordId requestId, {
+    ToldFailures? told,
+  }) async {
     final userId = await ref.read(userIdProvider.future);
     if (userId == null) {
       throw ApiException.notAuthenticated();
@@ -170,6 +174,7 @@ class UserJoinRequests extends _$UserJoinRequests {
       final response = await ref.mutateSkir(
         request.operation(userId: userId),
         label: "Cancel membership request",
+        told: told,
       );
 
       switch (response) {

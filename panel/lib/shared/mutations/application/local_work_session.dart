@@ -26,7 +26,10 @@ abstract interface class LocalWorkCommands {
 
   /// Starts [commit] and returns its feature response, throwing when delivery
   /// remains uncertain.
-  Future<T> execute<T>(PreparedCommit<T> commit);
+  ///
+  /// A failure stays in the unsaved work until a person dealt with it. With
+  /// [told] it leaves no trace there, since the caller tells it.
+  Future<T> execute<T>(PreparedCommit<T> commit, {ToldFailures? told});
 
   /// Adds an externally created submission to the activity journal.
   void track<T>(MutationSubmission<T> submission);
@@ -152,9 +155,15 @@ final class ScopedWorkSession implements LocalWorkCommands {
   /// uncertain result becomes [SubmissionException], preserving replay policy
   /// and the original cause for an explicit recovery decision.
   @override
-  Future<T> execute<T>(PreparedCommit<T> commit) async {
+  Future<T> execute<T>(PreparedCommit<T> commit, {ToldFailures? told}) async {
     final submission = start(commit);
-    return switch (await submission.run()) {
+    final result = await submission.run();
+    if (told != null &&
+        result is! SubmissionConfirmed &&
+        submission.integrationError == null) {
+      dismiss(submission.id);
+    }
+    return switch (result) {
       SubmissionConfirmed(:final value) => value,
       SubmissionRejected(response: final T response) => response,
       _ => throw SubmissionException(submission),

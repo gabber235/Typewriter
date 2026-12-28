@@ -44,11 +44,16 @@ class InvitePage extends HookConsumerWidget {
     }
 
     Future<void> open() async {
+      final requests = ref.read(userJoinRequestsProvider.notifier);
       final slow = Timer(_slow, () => opening.value = true);
       _Opened next;
       try {
         next = _Opened.of(
-          await ref.read(userJoinRequestsProvider.notifier).requestToJoin(code),
+          await tellingFailures(
+            context,
+            (told) => requests.requestToJoin(code, told: told),
+            unsure: _unsureWhetherAsked,
+          ),
         );
       } on JoinRefusal catch (refusal) {
         next = _Opened.refused(refusal);

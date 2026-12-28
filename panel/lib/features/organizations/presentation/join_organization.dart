@@ -31,7 +31,12 @@ class _JoinField extends HookConsumerWidget {
         : _codeWorks;
 
     Future<void> ask() async {
-      await ref.read(userJoinRequestsProvider.notifier).requestToJoin(code!);
+      final requests = ref.read(userJoinRequestsProvider.notifier);
+      await tellingFailures(
+        context,
+        (told) => requests.requestToJoin(code!, told: told),
+        unsure: _unsureWhetherAsked,
+      );
       if (!context.mounted) return;
       invite.clear();
       onUsed?.call();
@@ -73,6 +78,10 @@ class _JoinField extends HookConsumerWidget {
     );
   }
 }
+
+const _unsureWhetherAsked =
+    "No answer came. Use the link again to be sure that they have your "
+    "request.";
 
 /// The same in a popup or sheet.
 class _JoinCard extends StatelessWidget {

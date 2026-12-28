@@ -374,7 +374,13 @@ class _WaitingPlace extends HookConsumerWidget {
       command: ItemCommands.delete,
       hold: ButtonHold.light("You can always ask $name again."),
       controller: takingBack,
-      onPressed: () => requests.cancelRequest(request.requestId),
+      // The request leaves at once, and this button with it.
+      onPressed: () => tellingFailures(
+        context,
+        (told) => requests.cancelRequest(request.requestId, told: told),
+        unsure: "No answer came. $name may still have your request.",
+        placeStays: false,
+      ),
     );
     Widget words(CrossAxisAlignment align) => Column(
       mainAxisSize: MainAxisSize.min,

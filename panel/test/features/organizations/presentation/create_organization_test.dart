@@ -1,4 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -47,6 +49,68 @@ void main() {
 
     expect(find.text("Night Market"), findsOneWidget);
     await panel.settle();
+  });
+
+  group("a creation that gets no answer", () {
+    const unsure =
+        "No answer came. Look whether Night Market is there before you create "
+        "it again.";
+
+    /// Types a name and presses Create while nothing answers.
+    Future<({PanelDriver panel, Completer<Uint8List> answer})> create(
+      WidgetTester tester,
+    ) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada),
+        userService(FakeUserService()),
+      ]);
+      final answers = panel.world.nats.holdRequests(
+        skir.CreateOrganizationRequest.defaultInstance
+            .operation(userId: ada.id)
+            .subject,
+      );
+      await panel.eventually(
+        () => expect(panel.shows("New organization"), isTrue),
+      );
+      await panel.press(LogicalKeyboardKey.keyN);
+      await panel.eventually(() => expect(panel.field("Name").exists, isTrue));
+      await panel.field("Name").type("night market");
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await panel.eventually(() => expect(answers, hasLength(1)));
+      return (panel: panel, answer: answers.single);
+    }
+
+    testWidgets("is told at the button only, and does not hold them there", (
+      tester,
+    ) async {
+      final (:panel, :answer) = await create(tester);
+
+      answer.completeError(Exception("connection reset"));
+      await panel.eventually(() => expect(find.text(unsure), findsOne));
+
+      final container = panel.world.container;
+      expect(container.read(localWorkProvider).submissions, isEmpty);
+      expect(container.read(noticesProvider), isEmpty);
+      expect(container.read(localWorkProvider).blocksNavigation, isFalse);
+      await panel.activateWithScreenReader("Back");
+      await panel.eventually(() => expect(panel.field("Name").exists, isFalse));
+    });
+
+    testWidgets("is told in a notice when they went back before", (
+      tester,
+    ) async {
+      final (:panel, :answer) = await create(tester);
+      await panel.activateWithScreenReader("Back", settle: false);
+      await panel.eventually(() => expect(panel.field("Name").exists, isFalse));
+
+      answer.completeError(Exception("connection reset"));
+      await panel.eventually(
+        () => expect(
+          panel.world.container.read(noticesProvider).map((it) => it.message),
+          [unsure],
+        ),
+      );
+    });
   });
 
   testWidgets("a name that is too short cannot be created", (tester) async {
