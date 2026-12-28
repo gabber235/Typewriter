@@ -595,7 +595,10 @@ class _DropdownField extends HookWidget {
       WidgetsBinding.instance
         ..addPostFrameCallback((_) {
           if (!context.mounted) return;
-          forward ? node.nextFocus() : node.previousFocus();
+          Actions.invoke(
+            context,
+            forward ? const NextFocusIntent() : const PreviousFocusIntent(),
+          );
         })
         ..ensureVisualUpdate();
     }

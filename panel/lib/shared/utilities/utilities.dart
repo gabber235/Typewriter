@@ -13,6 +13,7 @@ export "context.dart";
 export "error_titles.dart";
 export "globals.dart";
 export "identifier_input_formatter.dart";
+export "nearest_in_direction.dart";
 export "object.dart";
 export "panel_mutation.dart";
 export "relative_time.dart";
