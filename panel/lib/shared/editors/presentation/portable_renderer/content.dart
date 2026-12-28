@@ -764,7 +764,71 @@ extension _PortableParagraphRendering on TextSpan {
         locale: locale,
       ),
     };
-    return paragraph.selectable ? SelectionArea(child: widget) : widget;
+    final whole = _WholeLines(most: paragraph.maxLines, child: widget);
+    return paragraph.selectable ? SelectionArea(child: whole) : whole;
+  }
+}
+
+/// Ends a text in a short space after the last line that fits completely,
+/// instead of cutting through the next one. Large text sizes come here first.
+class _WholeLines extends SingleChildRenderObjectWidget {
+  const _WholeLines({required this.most, required super.child});
+
+  /// The most lines the text may have in a large space.
+  final int? most;
+
+  @override
+  _RenderWholeLines createRenderObject(BuildContext context) =>
+      _RenderWholeLines(most);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderWholeLines renderObject,
+  ) => renderObject.allow(most);
+}
+
+class _RenderWholeLines extends RenderProxyBox {
+  _RenderWholeLines(this._most);
+
+  int? _most;
+
+  void allow(int? most) {
+    if (most == _most) return;
+    _most = most;
+    markNeedsLayout();
+  }
+
+  /// The text in [from], which may stand in a selection or a fitter.
+  static RenderParagraph? _textIn(RenderObject? from) {
+    if (from == null || from is RenderParagraph) {
+      return from as RenderParagraph?;
+    }
+    RenderParagraph? found;
+    from.visitChildren((child) => found ??= _textIn(child));
+    return found;
+  }
+
+  void _layOutWith(RenderParagraph? text, int? lines) {
+    if (text != null && text.maxLines != lines) {
+      invokeLayoutCallback<BoxConstraints>((_) => text.maxLines = lines);
+    }
+    child!.layout(constraints, parentUsesSize: true);
+    size = child!.size;
+  }
+
+  @override
+  void performLayout() {
+    if (child == null) return super.performLayout();
+    _layOutWith(_textIn(child), _most);
+    final text = _textIn(child);
+    if (text == null || !text.softWrap) return;
+    final room = text.constraints.maxHeight + 0.5;
+    if (!room.isFinite || text.textSize.height <= room) return;
+    _layOutWith(text, 1);
+    final line = text.textSize.height;
+    if (line <= 0) return;
+    _layOutWith(text, max(1, room ~/ line));
   }
 }
 

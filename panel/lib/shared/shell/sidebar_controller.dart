@@ -46,11 +46,13 @@ _SidebarController _useSidebarController(BuildContext context, WidgetRef ref) {
     ActionShortcut(
       command: SidePanelCommands.moveEdgeLeft,
       priority: -1,
+      show: false,
       onInvoke: (_) => moveEdge(-1),
     ),
     ActionShortcut(
       command: SidePanelCommands.moveEdgeRight,
       priority: -1,
+      show: false,
       onInvoke: (_) => moveEdge(1),
     ),
     ActionShortcut(

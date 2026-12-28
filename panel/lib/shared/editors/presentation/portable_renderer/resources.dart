@@ -353,7 +353,9 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
           GridView.builder(
             shrinkWrap: !bounded,
             physics: bounded ? null : const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.all(spacing),
+            padding: EdgeInsets.all(spacing).copyWith(
+              bottom: max(spacing, MediaQuery.paddingOf(context).bottom),
+            ),
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: extent,
               childAspectRatio: ratio,

@@ -19,6 +19,7 @@ void main() {
       ),
     );
 
+    await panel.settle();
     text.value = "59s";
     for (var frame = 0; frame < 24; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
@@ -35,5 +36,30 @@ void main() {
     }
     await panel.settle();
     expect(find.text("59s"), findsOneWidget);
+  });
+
+  testWidgets("a label nobody could read yet is not erased letter by letter", (
+    tester,
+  ) async {
+    final text = ValueNotifier<String?>(null);
+    addTearDown(text.dispose);
+    await tester.showComponent(
+      ValueListenableBuilder(
+        valueListenable: text,
+        builder: (_, text, _) => text == null
+            ? const SizedBox()
+            : ButtonLabel(
+                text: text,
+                style: const TextStyle(fontSize: 14),
+                rippling: false,
+              ),
+      ),
+    );
+
+    text.value = "Looking who is online";
+    await tester.pump();
+    text.value = "Nobody is online";
+    await tester.pump();
+    expect(find.text("Nobody is online"), findsOneWidget);
   });
 }

@@ -73,6 +73,7 @@ const commandGroups = [
         ItemCommands.openMenu,
         ItemCommands.create,
         ItemCommands.copy,
+        ItemCommands.duplicate,
         ItemCommands.delete,
         ItemCommands.unlink,
       ]),
@@ -291,6 +292,13 @@ abstract final class ItemCommands {
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyN)]),
     repeats: false,
     reach: CommandReach.page,
+  );
+  static const duplicate = ItemCommand(
+    id: "duplicate",
+    label: "Duplicate",
+    description: "Make a copy of the item or your selection in the same place.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyD, shift: true)]),
+    repeats: false,
   );
   static const delete = ItemCommand(
     id: "delete",
