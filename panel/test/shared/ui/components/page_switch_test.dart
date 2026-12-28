@@ -91,50 +91,52 @@ void main() {
     expect(find.text("Harbor"), findsNothing);
   });
 
-  testWidgets("going back brings the page before in like any other", (
-    tester,
-  ) async {
-    final route = AnimationController(
-      vsync: tester,
-      duration: PageArrival.takes,
-    );
-    addTearDown(route.dispose);
-    await tester.pumpPanel(
-      const [],
-      at: PanelLocation.component(
-        Stack(
-          children: [
-            PageArrival(
-              arriving: kAlwaysCompleteAnimation,
-              leaving: route,
-              child: const Rises(child: Text("Library")),
-            ),
-            PageArrival(
-              arriving: route,
-              leaving: kAlwaysDismissedAnimation,
-              child: const Text("Village"),
-            ),
-          ],
-        ),
-      ),
-    );
-    unawaited(route.forward());
-    await tester.pumpAndSettle();
-
-    unawaited(route.reverse());
-    await tester.pump();
-    var rises = false;
-    for (var frame = 0; frame < 6; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      rises |= tester.layers.whereType<TransformLayer>().any(
-        (layer) => (layer.transform?.getTranslation().y ?? 0) > 1,
+  testWidgets(
+    "going back brings the page before with the light, but nothing on it "
+    "rises a second time",
+    (tester) async {
+      final route = AnimationController(
+        vsync: tester,
+        duration: PageArrival.takes,
       );
-    }
+      addTearDown(route.dispose);
+      await tester.pumpPanel(
+        const [],
+        at: PanelLocation.component(
+          Stack(
+            children: [
+              PageArrival(
+                arriving: kAlwaysCompleteAnimation,
+                leaving: route,
+                child: const Rises(child: Text("Library")),
+              ),
+              PageArrival(
+                arriving: route,
+                leaving: kAlwaysDismissedAnimation,
+                child: const Text("Village"),
+              ),
+            ],
+          ),
+        ),
+      );
+      unawaited(route.forward());
+      await tester.pumpAndSettle();
 
-    expect(rises, isTrue);
-    // It has begun right away, on both pages.
-    expect(tester.layers.whereType<ShaderMaskLayer>(), hasLength(2));
-    await tester.pumpAndSettle();
-    expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
-  });
+      unawaited(route.reverse());
+      await tester.pump();
+      var rises = false;
+      for (var frame = 0; frame < 6; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        rises |= tester.layers.whereType<TransformLayer>().any(
+          (layer) => (layer.transform?.getTranslation().y ?? 0) > 1,
+        );
+      }
+
+      expect(rises, isFalse);
+      // It has begun right away, on both pages.
+      expect(tester.layers.whereType<ShaderMaskLayer>(), hasLength(2));
+      await tester.pumpAndSettle();
+      expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+    },
+  );
 }

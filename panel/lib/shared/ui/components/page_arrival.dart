@@ -4,8 +4,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// what loaded, and takes the one before it away. What [Rises] on the page
 /// comes to rest a moment after the light has passed.
 ///
-/// Going back looks the same as going on: the page that comes back arrives, and
-/// the one on top of it leaves.
+/// A page that comes back does so in the light alone. A person has seen it, so
+/// nothing on it rises again.
 class PageArrival extends StatelessWidget {
   const PageArrival({
     required this.arriving,
@@ -15,11 +15,11 @@ class PageArrival extends StatelessWidget {
   });
 
   /// Short, since a person goes between pages all day.
-  static const takes = Duration(milliseconds: 400);
+  static const takes = Duration(milliseconds: 640);
 
   /// When the front of light is on its way in that time. The rest is for the
-  /// last things that rise.
-  static const front = Interval(0, 0.7);
+  /// wave of what rises.
+  static const front = Interval(0, 0.44);
 
   /// How much of the page is there, and how much of the next one.
   final Animation<double> arriving;
@@ -29,6 +29,7 @@ class PageArrival extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Passing(
     presence: ReverseAnimation(leaving),
+    seen: true,
     child: _Passing(presence: arriving, child: child),
   );
 }
@@ -36,10 +37,17 @@ class PageArrival extends StatelessWidget {
 /// Lets a front of light bring [child] as its [presence] grows, and another one
 /// take it as that shrinks. One that turns around on its way goes back.
 class _Passing extends StatefulWidget {
-  const _Passing({required this.presence, required this.child});
+  const _Passing({
+    required this.presence,
+    required this.child,
+    this.seen = false,
+  });
 
   final Animation<double> presence;
   final Widget child;
+
+  /// Whether a person saw [child] before this brings it.
+  final bool seen;
 
   @override
   State<_Passing> createState() => _PassingState();
@@ -48,7 +56,7 @@ class _Passing extends StatefulWidget {
 class _PassingState extends State<_Passing> {
   /// What is still in time from 1 back to 0 as [PageArrival.front] is on the
   /// way up, so what leaves goes along with what comes.
-  static const _leaves = Interval(0.3, 1);
+  static const _leaves = Interval(0.56, 1);
 
   late LightSide _side = _sideOf(widget.presence.status) ?? LightSide.behind;
 
@@ -108,6 +116,7 @@ class _PassingState extends State<_Passing> {
     ),
     rising: widget.presence,
     side: _side,
+    inPlace: widget.seen,
     child: widget.child,
   );
 }

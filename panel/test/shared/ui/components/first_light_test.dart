@@ -27,7 +27,11 @@ void main() {
   );
 
   /// Puts [child] on a page that already stands.
-  Future<void> show(WidgetTester tester, Widget child) async {
+  Future<void> show(
+    WidgetTester tester,
+    Widget child, {
+    double height = 100,
+  }) async {
     final there = ValueNotifier(false);
     addTearDown(there.dispose);
     await tester.pumpPanel(
@@ -37,7 +41,7 @@ void main() {
           key: _picture,
           child: SizedBox(
             width: 200,
-            height: 100,
+            height: height,
             child: ValueListenableBuilder(
               valueListenable: there,
               builder: (context, there, _) =>
@@ -56,7 +60,7 @@ void main() {
     final place = tester.getRect(find.byType(Rises));
     var before = 1000;
     var moved = false;
-    for (var passed = 0; passed < 30; passed++) {
+    for (var passed = 0; passed < 45; passed++) {
       await tester.pump(_frame);
       expect(tester.getRect(find.byType(Rises)), place, reason: "its place");
       final now = await _topOf(tester);
@@ -79,15 +83,16 @@ void main() {
         child: Column(
           children: [
             for (var row = 0; row < 6; row++)
-              const Rises(child: SizedBox(width: 20, height: 10)),
+              const Rises(child: SizedBox(width: 20, height: 60)),
           ],
         ),
       ),
+      height: 360,
     );
     final onTheirWay = <int>[];
     var frames = 0;
     for (; tester.hasRunningAnimations; frames++) {
-      expect(frames, lessThan(30));
+      expect(frames, lessThan(45));
       await tester.pump(_frame);
       onTheirWay.add(_risingIn(tester).where((up) => up > 1).length);
     }
@@ -98,6 +103,30 @@ void main() {
     final rest = onTheirWay.sublist(from);
     expect(rest.toSet(), {6, 5, 4, 3, 2, 1, 0});
     expect(rest, orderedEquals([...rest]..sort((a, b) => b - a)));
+  });
+
+  testWidgets("a grid comes in along its diagonal", (tester) async {
+    await show(
+      tester,
+      FirstLight(
+        child: Wrap(
+          children: [
+            for (var cell = 0; cell < 4; cell++)
+              const Rises(child: SizedBox(width: 100, height: 60)),
+          ],
+        ),
+      ),
+      height: 120,
+    );
+    // The cell beside the first is as near as the one below it.
+    final onTheirWay = <int>[];
+    for (var frame = 0; frame < 45; frame++) {
+      await tester.pump(_frame);
+      onTheirWay.add(_risingIn(tester).where((up) => up > 1).length);
+    }
+    final from = onTheirWay.indexOf(4);
+    expect(from, isNonNegative);
+    expect(onTheirWay.sublist(from).toSet(), {4, 3, 1, 0});
   });
 
   testWidgets("what belongs together comes up as one", (tester) async {
@@ -113,7 +142,7 @@ void main() {
       ),
     );
     var together = 0;
-    for (var passed = 0; passed < 30; passed++) {
+    for (var passed = 0; passed < 45; passed++) {
       await tester.pump(_frame);
       final up = _risingIn(tester);
       if (up.length < 2) continue;

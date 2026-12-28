@@ -147,11 +147,13 @@ class _FirstLightState extends State<FirstLight>
 }
 
 /// One of the things a page is there for, such as a book of the library or a
-/// row of a list. It comes up out of the page as the light reaches it, shortly
-/// after the one before it, so the eye goes to what matters first.
+/// row of a list. It comes up out of the page in one wave with the others, from
+/// the top left to the bottom right. The wave finds its order from where they
+/// stand, so nothing has to be counted.
 ///
-/// Everything around it only comes with the light: headings, the sidebar, bars
-/// and small print. When all of a page moves, nothing of it stands out.
+/// A small text that belongs to them, such as the heading of a group, is part
+/// of the wave as well. What stays the same from page to page, such as the
+/// sidebar and bars, only comes with the light.
 ///
 /// It moves only along with a [LightSweep] around it. What a list builds as it
 /// scrolls, what comes back and what changes in place stay still, and nothing
@@ -217,38 +219,49 @@ class _Light extends ChangeNotifier {
   final _waiting = <_RenderRising>{};
 
   /// How long one part is on its way, as a share of the whole.
-  static const _each = 0.58;
+  static const _each = 0.47;
 
-  /// The time between two parts, until there are so many that the last would
-  /// start after [_lastStart].
-  static const _step = 0.1;
-  static const _lastStart = 0.4;
+  /// The last part starts so that it still comes to rest in time.
+  static const _lastStart = 1 - _each;
+
+  /// The time the wave takes for one pixel down. The rows of a list come one
+  /// clearly after the other.
+  static const _perPixel = 0.0009;
+
+  /// How much of that it takes for one pixel to the right, so that a grid comes
+  /// along its diagonal.
+  static const _across = 0.6;
+
+  /// Where the wave starts, and how fast it goes. All of one arrival share it.
+  ({double from, double pace})? _wave;
 
   void _takeTurns() {
     if (_waiting.isEmpty) return;
-    final places = [
-      for (final part in _waiting)
-        if (part.attached)
-          (part.turn, part.localToGlobal(Offset.zero, ancestor: _sweep)),
-    ];
+    final places = <Object, double>{};
+    for (final part in _waiting) {
+      if (!part.attached) continue;
+      final at = part.localToGlobal(Offset.zero, ancestor: _sweep);
+      final along = at.dy + at.dx * _across;
+      places.update(part.turn, (it) => min(it, along), ifAbsent: () => along);
+    }
     _waiting.clear();
-    // The order in which a page is read.
-    mergeSort(
-      places,
-      compare: (a, b) => switch (a.$2.dy.round().compareTo(b.$2.dy.round())) {
-        0 => a.$2.dx.compareTo(b.$2.dx),
-        final order => order,
-      },
-    );
-    final turns = {
-      for (final (turn, _) in places)
-        if (!_starts.containsKey(turn)) turn,
-    };
-    final step = min(_step, _lastStart / max(1, turns.length - 1));
-    // What shows up later comes at the end.
-    final first = _starts.isEmpty ? 0.0 : _lastStart;
-    for (final (index, turn) in turns.indexed) {
-      _starts[turn] = min(_lastStart, first + index * step);
+    if (places.isEmpty) return;
+    // A long page comes in the same time, only faster.
+    final wave = _wave ??= () {
+      final from = places.values.min;
+      final way = places.values.max - from;
+      return (from: from, pace: min(_perPixel, _lastStart / max(1, way)));
+    }();
+    for (final MapEntry(key: turn, value: along) in places.entries) {
+      _starts.putIfAbsent(
+        turn,
+        // What shows up on the way joins in, and never starts halfway.
+        () => clampDouble(
+          (along - wave.from) * wave.pace,
+          min(_rising, _lastStart),
+          _lastStart,
+        ),
+      );
     }
   }
 
@@ -280,6 +293,7 @@ class _Light extends ChangeNotifier {
     } else {
       _starts.clear();
       _waiting.clear();
+      _wave = null;
     }
     notifyListeners();
   }

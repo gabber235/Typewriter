@@ -144,18 +144,20 @@ class ReviewSection<T> extends StatelessWidget {
       SliverAnimatedContent(
         child: items.isEmpty
             ? null
-            : Container(
-                width: double.infinity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space2,
-                  vertical: context.spacing.space1,
-                ),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: context.theme.textTheme.labelMedium?.copyWith(
-                      color: context.colors.contentSecondary,
+            : Rises(
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.spacing.space2,
+                    vertical: context.spacing.space1,
+                  ),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      style: context.theme.textTheme.labelMedium?.copyWith(
+                        color: context.colors.contentSecondary,
+                      ),
                     ),
                   ),
                 ),
