@@ -159,9 +159,8 @@ abstract class ConnectionProblem with _$ConnectionProblem {
         ConnectionCause.credentialsBroken,
         "HTTP $code",
       ),
-      ClientException() ||
-      SocketException() ||
-      TimeoutException() => switch (step) {
+      // A request that reaches nobody is this on every platform.
+      ClientException() || TimeoutException() => switch (step) {
         .tracing => (ConnectionCause.tracingUnknown, null),
         .credentials => (ConnectionCause.credentialsUnavailable, null),
         .session => (ConnectionCause.signInUnavailable, null),

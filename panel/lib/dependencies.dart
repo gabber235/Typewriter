@@ -19,7 +19,6 @@ import "package:responsive_framework/responsive_framework.dart" show Breakpoint;
 export "dart:async" hide AsyncError;
 export "dart:collection";
 export "dart:convert";
-export "dart:io" if (dart.library.js_interop) "dependencies_io_stub.dart";
 export "dart:math";
 export "dart:typed_data";
 export "dart:ui"

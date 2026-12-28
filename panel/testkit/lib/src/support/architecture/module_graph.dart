@@ -132,11 +132,7 @@ final class PanelModuleGraph {
 
 /// The files directly below lib/ that belong to a module. Any other root file
 /// belongs to no module, so the architecture test reports it.
-const _rootFiles = {
-  "main.dart": "app",
-  "dependencies.dart": "dependencies",
-  "dependencies_io_stub.dart": "dependencies",
-};
+const _rootFiles = {"main.dart": "app", "dependencies.dart": "dependencies"};
 
 PanelModule moduleOf(String libraryPath) =>
     panelModules.tryModuleOf(libraryPath) ??
