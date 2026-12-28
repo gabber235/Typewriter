@@ -39,7 +39,7 @@ class StepsReached(
     val names: MutableList<String> = CopyOnWriteArrayList()
 
     /** Each step reached with the subject it ran for, in order. */
-    val runs: MutableList<Pair<String, Identity>> = CopyOnWriteArrayList()
+    val runs: MutableList<Pair<String, Identity?>> = CopyOnWriteArrayList()
 
     val handler =
         after(TriggeredEvent::class, Param.Triggered(StepEntry::class.ruleType())) { _, values ->

@@ -1,9 +1,22 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.events.WhenServerOff
+import com.typewritermc.expression.literal
 import com.typewritermc.formula.EntryInputDefinition
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EnginePresentationScope
+import com.typewritermc.presentation.EnumControl
+import com.typewritermc.presentation.NullableControl
+import com.typewritermc.presentation.PresentedField
+import com.typewritermc.presentation.ResourceExpr
+import com.typewritermc.presentation.hasArgument
+import com.typewritermc.presentation.resource
 import com.typewritermc.stored.Changes
+import com.typewritermc.types.use
+import skirout.editor.v1.type_catalog.ScalarKind
 
 /** What a creator starts from when adding an entry. A constructor default is not visible to the editor. */
 object EventEntryAuthoring : Authoring {
@@ -55,7 +68,56 @@ object EventEntryAuthoring : Authoring {
         DeadlineEventEntryDefinition.rules {
             deadline { initialize { null } }
         }
+
+    val variableEventView =
+        VariableEventEntryDefinition.presentation {
+            name()
+            remainingFields {
+                exclude(server)
+                exclude(whenOff)
+            }
+            showIf({ isShared(variable.resource) }) {
+                chooseServer(server)
+                chooseWhenOff(whenOff)
+            }
+            placement(using = PlacementSdkProvider)
+        }
+
+    val deadlineEventView =
+        DeadlineEventEntryDefinition.presentation {
+            name()
+            remainingFields {
+                exclude(server)
+                exclude(whenOff)
+            }
+            showIf({ isShared(variable.resource) }) {
+                chooseServer(server)
+                chooseWhenOff(whenOff)
+            }
+            placement(using = PlacementSdkProvider)
+        }
 }
 
 /** The panel puts a row here for each input of the entry a link leads to. */
 private const val LINK_INPUTS = "chain.link.inputs"
+
+internal fun chooseServer(field: PresentedField<Engine?, NullableControl<EnginePresentationScope>>) =
+    field {
+        label("Server")
+        description(literal("Which server runs the links. Leave it empty for any server that is on. They run once, not for each player."))
+    }
+
+internal fun chooseWhenOff(field: PresentedField<WhenServerOff, EnumControl<WhenServerOff>>) =
+    field {
+        label("When it is off")
+        description(
+            literal(
+                "What happens to the links when that server is off, or when no server is on if you left it empty. " +
+                    "Skip leaves them out. Run once runs them when it starts, one time, also when it missed several. " +
+                    "The changes always happen.",
+            ),
+        )
+    }
+
+/** Whether everyone shares the variable [followed], so an event about it has no player whose server runs the links. */
+private fun isShared(followed: ResourceExpr<*>) = followed.configuration.hasArgument(parameter = 0, ScalarKind.UNIT.use)

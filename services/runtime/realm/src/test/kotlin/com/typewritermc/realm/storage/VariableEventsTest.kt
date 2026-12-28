@@ -125,6 +125,9 @@ private class HuntingRealm(
         by: Protagonist = HUNTER,
     ): Any? = stored(variableValue(ResourceIdentity<Variable<Protagonist, Int>>(hunt.named(name).toResourceId()), by).place)
 
+    /** The events whose links wait for a server. */
+    fun waiting() = store.waiting(codec).map { it.event.toSkir() }
+
     fun shared(name: String): Any? =
         stored(variableValue(ResourceIdentity<Variable<Unit, Int>>(hunt.named(name).toResourceId()), Unit).place)
 
@@ -222,7 +225,7 @@ private suspend fun hunting(
                         }
                         named["hundred"] =
                             elements
-                                .variableEventEntry<Int>("hundred", intUse) {
+                                .variableEventEntry<Protagonist, Int>("hundred", ProtagonistDefinition.id.use(), intUse) {
                                     this.name("hundred")
                                     variable = stored.first
                                     condition(Var.Computed(Formula(rewarded)))
@@ -231,7 +234,7 @@ private suspend fun hunting(
                                 .toSkir()
                         named["round"] =
                             elements
-                                .variableEventEntry<Int>("round", intUse) {
+                                .variableEventEntry<Unit, Int>("round", skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, intUse) {
                                     this.name("round")
                                     variable = stored.second
                                     changes(Var.Computed(Formula("rounds += value - previous")))
@@ -297,6 +300,21 @@ val VariableEventsTest by testSuite {
                 act("praise")
                 held("trophies", CHAMPION) shouldBe 45
                 held("trophies") shouldBe null
+            }
+        }
+    }
+
+    test("the links of a change everyone shares wait for a server, once for each change, and those of a player's change never do") {
+        hunting("shared-links") { hunt ->
+            hunt.onRealm {
+                act("cheer")
+                drain()
+                waiting() shouldBe listOf(hunt.named("round"))
+                // The event of the hunter runs and changes what everyone shares.
+                act("hunt")
+                drain()
+                held("trophies") shouldBe 1
+                waiting() shouldBe List(2) { hunt.named("round") }
             }
         }
     }

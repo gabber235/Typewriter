@@ -6,8 +6,10 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.named
 import com.typewritermc.types.toUse
+import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.FieldValue
 import skirout.editor.v1.type_catalog.NamedTypeUse
+import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
@@ -40,7 +42,10 @@ class DeclaredChains(
         field: String,
     ): Set<DeclaredOutput> = outputs(type) { it == field }
 
-    /** What the links of a resource of [type] supply, whichever of its [fields] they are in. */
+    /**
+     * What the links of a resource of [type] supply, whichever of its [fields] they are in. An output of the type of
+     * nothing is none, as for an event of what everyone shares, which happens for nobody.
+     */
     fun outputs(
         type: CheckedType,
         fields: (String) -> Boolean = { true },
@@ -51,6 +56,7 @@ class DeclaredChains(
                 .filter { it.definition == applied.definition && fields(it.field) }
                 .flatMap { it.outputs }
                 .map { DeclaredOutput(it.name, it.type.appliedIn(applied)) }
+                .filter { it.type != NOTHING }
         }
     }
 
@@ -131,4 +137,8 @@ class DeclaredChains(
         checkNotNull(toUse { key -> applied.arguments.getOrNull(key.index).takeIf { key.owner == applied.definition } }) {
             "An output of ${applied.definition} has a type parameter that is not its own."
         }
+
+    private companion object {
+        val NOTHING = ScalarKind.UNIT.use
+    }
 }

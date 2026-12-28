@@ -82,7 +82,7 @@ internal class VariableEvents(
                     null
                 }
             } ?: return
-        view.follow(StoredEvent(entry.value, address.owners.singleOrNull()))
+        view.followed(entry, address.owners.singleOrNull(), run, published)
         view.make(changes, run, published)
     }
 

@@ -131,6 +131,10 @@ private fun keyOf(resource: ResourceId): TypeUse? =
         ?.arguments
         ?.firstOrNull()
 
+/** Whether everyone shares the variable [resource]. */
+context(reads: RealmReads)
+internal fun isShared(resource: ResourceId): Boolean = keyOf(resource) == SHARED
+
 context(reads: RealmReads)
 internal fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
 

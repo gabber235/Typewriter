@@ -39,8 +39,17 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeUse
 import skirout.kernel.v1.resource_id.ResourceId
 import kotlin.time.Instant
+
+/** What [variable] is kept for. */
+private fun keyOf(variable: String): TypeUse =
+    when (variable) {
+        "visit" -> SessionDefinition.id.use()
+        "fair" -> ScalarKind.UNIT.use
+        else -> ProtagonistDefinition.id.use()
+    }
 
 /** The problems of an event for each of [events], which gives its variable, its deadline and its changes. */
 private suspend fun problemsOf(
@@ -93,7 +102,7 @@ private suspend fun problemsOf(
                             val (variable, deadline, changes) = event
                             entries[key] =
                                 elements
-                                    .deadlineEventEntry<Instant>(key, moment) {
+                                    .deadlineEventEntry<Any, Instant>(key, keyOf(variable), moment) {
                                         this.name(key)
                                         this.variable = variables.getValue(variable)
                                         deadline(Var.Computed(Formula(deadline)))

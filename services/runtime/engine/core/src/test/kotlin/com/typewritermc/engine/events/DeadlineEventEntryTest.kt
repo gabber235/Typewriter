@@ -10,6 +10,8 @@ import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.int
 import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.identity.Protagonist
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.use
@@ -20,7 +22,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 val DeadlineEventEntryTest by testSuite {
     test("the links of a deadline event start by what the realm made of its changes") {
         val event =
-            DeadlineEventEntry<Int>(
+            DeadlineEventEntry<Protagonist, Int>(
                 page = Ref(ResourceId("sequence")),
                 name = "finished",
                 placement = GraphPlacement(),
@@ -34,7 +36,7 @@ val DeadlineEventEntryTest by testSuite {
             events.publish(
                 FormulaPublication(
                     // The type argument is the one the realm worked out from the variable.
-                    PublishedResource("finished", DeadlineEventEntryDefinition.id.use(listOf(int)), event),
+                    PublishedResource("finished", DeadlineEventEntryDefinition.id.use(listOf(ProtagonistDefinition.id.use(), int)), event),
                     stepEntry("ready"),
                     stepEntry("stuck"),
                 ).content(),

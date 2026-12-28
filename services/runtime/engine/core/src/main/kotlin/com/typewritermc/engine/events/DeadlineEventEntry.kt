@@ -9,12 +9,15 @@ import com.typewritermc.events.DeadlineLinks
 import com.typewritermc.events.DeadlineScope
 import com.typewritermc.events.DeadlineSubscriber
 import com.typewritermc.events.Rule
+import com.typewritermc.events.StartsOnServer
 import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.SubscribedEvent
+import com.typewritermc.events.WhenServerOff
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.TypewriterDynamicProvider
 import com.typewritermc.formula.Var
+import com.typewritermc.identity.Engine
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
@@ -27,12 +30,12 @@ import kotlin.time.Instant
 
 /**
  * Runs its changes on the realm once the [deadline] a value of [variable] says has passed, also while no server runs. A
- * write that moves the deadline postpones it, and one that takes it away cancels it. Afterwards it starts its links for
- * whoever is there to see them.
+ * write that moves the deadline postpones it, and one that takes it away cancels it. Afterwards it starts its
+ * links: for the player the variable is kept for, or once on one server when everyone shares it.
  */
 @TypewriterType(id = "b86d2c0f4a7e4915a3d8e6f1709b5c24")
 @TypewriterDisplay(name = "Deadline Event", description = "Finishes something later, when a variable says so.", icon = "mdi:timer-check")
-data class DeadlineEventEntry<T>(
+data class DeadlineEventEntry<K, T>(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
@@ -41,13 +44,20 @@ data class DeadlineEventEntry<T>(
     override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, DeadlineContext<T>> = Var.Value(Changes.NONE),
     override val refused: List<Link> = emptyList(),
+    override val server: Engine? = null,
+    override val whenOff: WhenServerOff = WhenServerOff.Skip,
 ) : Linking,
+    StartsOnServer,
     DeadlineSubscriber<T>
 
-/** An event's value type is the one its variable holds, so `value` reads as that. */
+/** An event's value and key are those of its variable, so `value` reads as that and its links run for that key. */
 @TypewriterDynamicProvider
 object DeadlineEventDynamic : DynamicProvider {
     override fun Dynamics.register() {
+        bind(DeadlineEventEntryBind.K) { entry ->
+            val variable = entry.variable.orNull() ?: return@bind
+            answer(variable.typeArgument(0))
+        }
         bind(DeadlineEventEntryBind.T) { entry ->
             val variable = entry.variable.orNull() ?: return@bind
             answer(variable.typeArgument(1))
@@ -55,16 +65,19 @@ object DeadlineEventDynamic : DynamicProvider {
     }
 }
 
-/** The realm ran the entry [subscription] because a deadline of its variable passed, as [protagonist] sees it. */
+/**
+ * The realm ran the entry [subscription] because a deadline of its variable passed, which is kept for [protagonist], or
+ * for everyone when null.
+ */
 @TypewriterType(id = "0e5b7c93d1f84a62b7a4c8d20f69e135")
 data class DeadlinePassed<S : Any>(
     override val subscription: S,
-    val protagonist: Protagonist,
+    val protagonist: Protagonist?,
     /** Why the realm refused the changes, or null when it made them. */
     val refused: String? = null,
 ) : SubscribedEvent<S>
 
 @Rule
-suspend fun DeadlinePassed<DeadlineEventEntry<*>>.start(entry: Candidate<DeadlineEventEntry<*>>) {
-    entry.follow(refused?.let(::Refused) ?: Committed, protagonistOutput.of(protagonist))
+suspend fun DeadlinePassed<DeadlineEventEntry<*, *>>.start(entry: Candidate<DeadlineEventEntry<*, *>>) {
+    entry.follow(refused?.let(::Refused) ?: Committed, *startedFor(protagonist))
 }

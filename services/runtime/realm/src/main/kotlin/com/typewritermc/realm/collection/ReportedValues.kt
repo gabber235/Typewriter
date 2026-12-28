@@ -3,6 +3,9 @@ package com.typewritermc.realm.collection
 import com.typewritermc.discovery.ReportedChoice
 import com.typewritermc.discovery.ReportedLimit
 import com.typewritermc.discovery.runExtension
+import com.typewritermc.identity.Engine
+import com.typewritermc.identity.EngineDefinition
+import com.typewritermc.identity.EngineId
 import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.ReportingServer
@@ -10,6 +13,7 @@ import com.typewritermc.realm.authoring.SearchMatch
 import com.typewritermc.realm.authoring.SearchQuery
 import com.typewritermc.realm.authoring.SearchText
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.realmServers
 import com.typewritermc.realm.authoring.reportingServers
 import com.typewritermc.realm.authoring.storedCodec
 import com.typewritermc.types.canonicalValueKey
@@ -25,7 +29,8 @@ import skirout.editor.v1.type_catalog.DataValue
 /**
  * Reads what the servers of the realm report of the type [source] names, each value once, or those of its `only` that a
  * creator can find here. A type can also hold a reported value, and then the servers say what to pick of it. What a creator
- * wrote out as [search] is offered too when no server lists it and none that reported would refuse it.
+ * wrote out as [search] is offered too when no server lists it and none that reported would refuse it. For the type of a
+ * server it reads the servers themselves.
  */
 internal fun AuthoringView.readReported(
     source: ReportedCollection,
@@ -39,6 +44,7 @@ internal fun AuthoringView.readReported(
     return read { reads ->
         with(reads) {
             val type = source.type.requireValid()
+            if (type == EngineDefinition.id) return@read listedServers(only, search, from, limit)
             val choice = requireNotNull(extensions.reported.choice(type)) { "Servers report nothing about this type." }
             val asked =
                 only?.mapTo(linkedSetOf()) { value ->
@@ -56,6 +62,45 @@ internal fun AuthoringView.readReported(
             )
         }
     }
+}
+
+/** The servers of the realm by name, or those of [only], that [search] finds. */
+context(reads: RealmReads)
+private fun listedServers(
+    only: List<DataValue>?,
+    search: String,
+    from: Int,
+    limit: Int,
+): ReportedRows {
+    val servers = realmServers()
+    val rows =
+        servers
+            .orEmpty()
+            .map { (engine, name) ->
+                ReportedRow(
+                    key = storedCodec.encode(EngineDefinition.id, Engine(EngineId(engine))),
+                    label = name,
+                    servers = emptyList(),
+                    refusal = null,
+                )
+            }.filter { only == null || it.key in only }
+    val query = SearchQuery.of(search)
+    val found =
+        if (query == null) {
+            rows
+        } else {
+            rows
+                .mapNotNull { row -> query.match(SearchText.named(row.label))?.let { it to row } }
+                .sortedWith(compareBy { it.first })
+                .map { it.second }
+        }
+    val guidance =
+        when {
+            servers == null -> "Typewriter is still reading which servers there are."
+            servers.isEmpty() -> "This realm has no game servers."
+            else -> null
+        }
+    return ReportedRows(rows = found.drop(from).take(limit), total = found.size, guidance = guidance)
 }
 
 /** One [value] as creators write it, with how it is stored. */

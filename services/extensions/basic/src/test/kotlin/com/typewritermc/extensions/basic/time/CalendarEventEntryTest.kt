@@ -8,7 +8,6 @@ import com.typewritermc.engine.events.CalendarMomentCalendarEventEntry_startHand
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.TestSource
-import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
@@ -46,7 +45,7 @@ val CalendarEventEntryTest by testSuite {
             )
 
             for (refused in listOf(null, "The shelf is full")) {
-                came.fire(CalendarMoment(event, protagonist("alex"), refused))
+                came.fire(CalendarMoment(event, refused))
                 events.tick()
                 events.tick()
             }

@@ -1140,7 +1140,7 @@ class EventRuntime(
             ways: List<Way>,
             pick: Pick = ALL,
         ) {
-            val subject = step.subject ?: return
+            val subject = step.subject
             val leaving = step as? GoingOn ?: GoingOn(step)
             val possible =
                 ways.whoseConditionIsMet(EvidenceReasons.LINK_CONDITION_NOT_MET) { way ->
@@ -1157,7 +1157,7 @@ class EventRuntime(
          */
         private suspend fun List<Way>.filledIn(
             leaving: GoingOn,
-            subject: Identity,
+            subject: Identity?,
         ): List<Arrival> {
             val cells =
                 map { way ->
@@ -1181,7 +1181,7 @@ class EventRuntime(
                     val context = leaving.context.arrivingAt(way.to, values as Map<String, Any?>)
                     val player = inputs.firstOrNull { it.name == PROTAGONIST }?.let { values[it.key] as? Protagonist }
                     return@mapIndexedNotNull player
-                        ?.takeIf { it != subject.protagonist }
+                        ?.takeIf { it != subject?.protagonist }
                         ?.let { Arrival(way.to, context, it, isAnother = true) }
                         ?: Arrival(way.to, context, subject)
                 }
@@ -1204,9 +1204,9 @@ class EventRuntime(
             val started = lineage.copy(origin = null)
             val repeats = HashMap<ResourceIdentity<*>, Int>()
             val (elsewhere, here) =
-                arrivals.partition {
-                    it.isAnother && delivery != null &&
-                        holding.select(it.subject, lineage.claimsOf(it.subject))?.isEmpty() == true
+                arrivals.partition { arrival ->
+                    val player = arrival.subject.takeIf { arrival.isAnother && delivery != null }
+                    player != null && holding.select(player, lineage.claimsOf(player))?.isEmpty() == true
                 }
 
             fun List<Arrival>.starts() =
@@ -1227,7 +1227,7 @@ class EventRuntime(
             thoseThatRun(here.starts()).forEach { start(it.event, it.context, it.repeat, started, raised(it.event, started)) }
             elsewhere.starts().forEach { step ->
                 val arriving = Arriving(step.context, published)
-                forward(step.event, step.event.identity, started, ranFor = emptySet(), raised(step.event, started), arriving)
+                forward(step.event, checkNotNull(step.event.identity), started, ranFor = emptySet(), raised(step.event, started), arriving)
             }
         }
 
@@ -1288,15 +1288,15 @@ class EventRuntime(
         private fun skipped(
             target: ResourceId,
             why: String,
-            subject: Identity,
+            subject: Identity?,
         ) = evidence.record(EvidenceStep.Skipped, why, entry = target, subject = subject)
     }
 
-    /** A chain about to go on [at] an entry for [subject], with all it carries, what is filled in for that entry included. */
+    /** A chain about to go on [at] an entry for [subject], or for nobody, with all it carries and what is filled in there. */
     internal class Arrival(
         val at: ResourceIdentity<Entry>,
         val context: Context,
-        val subject: Identity,
+        val subject: Identity?,
         /** Whether the link brings the chain to another player than the one it ran for. */
         val isAnother: Boolean = false,
     )
@@ -1396,7 +1396,8 @@ class EventRuntime(
         return layout
             .contexts(
                 subjectOf(handling.event),
-                graph.read(HeldSubjects),
+                // A step runs for the player its link filled in, so one for nobody never runs for whoever is here.
+                if (handling.event is TriggeredEvent<*>) emptySet() else graph.read(HeldSubjects),
                 graph.state.engine,
                 runReads(),
                 handling.event,

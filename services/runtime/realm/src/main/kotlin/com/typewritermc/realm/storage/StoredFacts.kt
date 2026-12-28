@@ -130,11 +130,24 @@ internal data class StoredSubscription(
     val default: JsonElement? = null,
 )
 
-/** The entry this work ran for a change of a variable kept for [owner], or for everyone when null. */
-internal data class StoredEvent(
-    val entry: String,
-    val owner: String?,
-)
+/** The [entry] some work ran, whose links start once its outcome is known. */
+internal sealed interface StoredEvent {
+    val entry: String
+
+    /** The engines that hold [owner] are told. */
+    data class ForPlayer(
+        override val entry: String,
+        val owner: String,
+    ) : StoredEvent
+
+    /** Nobody is there to tell, so the start waits in the row at [waits] until a server takes it. */
+    class ForServer(
+        override val entry: String,
+        val waits: StoredAddress,
+        /** That row once this start is in it, given the row before and why the changes were refused. */
+        val added: (row: JsonElement?, refusal: String?) -> JsonElement,
+    ) : StoredEvent
+}
 
 internal data class StoredProduction(
     val key: String,
@@ -331,7 +344,7 @@ internal class StoredView(
     @Synchronized
     fun armed(address: StoredAddress): Map<String, Instant?>? = deadlines[address]
 
-    /** The outcome of this work is one players can see. */
+    /** The links of [event] start once this work is done, whatever comes of its changes. */
     @Synchronized
     fun follow(event: StoredEvent) {
         this.event = event

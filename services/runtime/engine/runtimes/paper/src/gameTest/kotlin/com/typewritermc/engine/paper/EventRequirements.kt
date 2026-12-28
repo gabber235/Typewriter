@@ -1,5 +1,13 @@
 package com.typewritermc.engine.paper
 
+import com.typewritermc.engine.audiences.children
+import com.typewritermc.engine.audiences.criterion
+import com.typewritermc.engine.audiences.fireOnJoin
+import com.typewritermc.engine.audiences.formulaAudienceEntry
+import com.typewritermc.engine.audiences.name
+import com.typewritermc.engine.audiences.onEnter
+import com.typewritermc.engine.audiences.onExit
+import com.typewritermc.engine.audiences.triggerAudienceEntry
 import com.typewritermc.engine.events.calendarEventEntry
 import com.typewritermc.engine.events.cancel
 import com.typewritermc.engine.events.cancelableEventEntry
@@ -15,6 +23,7 @@ import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -451,7 +460,11 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                             condition(Var.Computed(Formula("event.message == \"hunt\"")))
                             changes(Var.Computed(boundFormula("kills += 60", names)))
                         }
-                        elements.variableEventEntry<Int>("hundred", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
+                        elements.variableEventEntry<Protagonist, Int>(
+                            "hundred",
+                            ProtagonistDefinition.id.use(),
+                            integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                        ) {
                             name("hundred")
                             variable = stored.getValue("kills")
                             condition(Var.Computed(Formula("previous < 100 and value >= 100")))
@@ -463,7 +476,11 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 name("tally")
                                 message(Var.Computed(boundFormula("\"Kills on the board: ${'$'}{kills}\"", names)))
                             }
-                        elements.variableEventEntry<Int>("counted", integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
+                        elements.variableEventEntry<Protagonist, Int>(
+                            "counted",
+                            ProtagonistDefinition.id.use(),
+                            integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
+                        ) {
                             name("counted")
                             variable = stored.getValue("kills")
                             triggers(listOf(linkTo(tally)))
@@ -524,7 +541,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 name("done")
                                 message(Var.Computed(boundFormula("\"Waiting on the shelf: ${'$'}{shelf}\"", names)))
                             }
-                        elements.deadlineEventEntry<Any?>("finished", moment) {
+                        elements.deadlineEventEntry<Protagonist, Any?>("finished", ProtagonistDefinition.id.use(), moment) {
                             name("finished")
                             variable = forging
                             deadline(Var.Computed(Formula("value")))
@@ -574,25 +591,49 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         content =
             listOf(
                 content("s5-market") {
-                    val offer =
+                    val names =
                         pages.staticPage("market") {
-                            elements.variable<Unit, String>("offer", ScalarKind.UNIT.use, ScalarKind.TEXT.use) {
-                                name("offer")
-                                default(Var.Value("bow"))
+                            listOf("offer", "sign").associateWith { variable ->
+                                elements
+                                    .variable<Unit, String>(variable, ScalarKind.UNIT.use, ScalarKind.TEXT.use) {
+                                        name(variable)
+                                        default(Var.Value("bow"))
+                                    }.id
+                                    .toSkir()
                             }
                         }
-                    val names = mapOf("offer" to offer.id.toSkir())
-                    pages.sequencePage("rotation") {
-                        val told =
+                    val told =
+                        pages.sequencePage("rotation") {
+                            // The schedule is about no player, so its links only pass the offer on to the sign.
+                            val written =
+                                elements.simpleActionEntry("written") {
+                                    name("written")
+                                    changes(Var.Computed(boundFormula("sign = offer", names)))
+                                }
+                            elements.calendarEventEntry("rotate") {
+                                name("rotate")
+                                schedule(FixedInterval(1.seconds))
+                                changes(Var.Computed(boundFormula("offer = if (offer == \"bow\") \"sword\" else \"bow\"", names)))
+                                triggers(listOf(linkTo(written)))
+                            }
                             elements.simpleMessageActionEntry("told") {
                                 name("told")
-                                message(Var.Computed(boundFormula("\"On sale now: ${'$'}{offer}\"", names)))
+                                message(Var.Computed(boundFormula("\"On sale now: ${'$'}{sign}\"", names)))
                             }
-                        elements.calendarEventEntry("rotate") {
-                            name("rotate")
-                            schedule(FixedInterval(1.seconds))
-                            changes(Var.Computed(boundFormula("offer = if (offer == \"bow\") \"sword\" else \"bow\"", names)))
-                            triggers(listOf(linkTo(told)))
+                        }
+                    pages.manifestPage("customers") {
+                        val reader =
+                            elements.triggerAudienceEntry("reader") {
+                                name("reader")
+                                children = emptySet()
+                                onEnter(listOf(linkTo(told)))
+                                onExit(listOf(linkTo(told)))
+                                fireOnJoin(false)
+                            }
+                        elements.formulaAudienceEntry("swords") {
+                            name("swords")
+                            children = setOf(reader)
+                            criterion(Var.Computed(boundFormula("sign == \"sword\"", names)))
                         }
                     }
                 },

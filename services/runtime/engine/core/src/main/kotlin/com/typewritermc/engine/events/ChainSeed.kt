@@ -29,12 +29,12 @@ internal data class ChainSeed(
     }
 
     companion object {
-        /** The seed of the chain that [occurrence] starts for [subject], through [entry] when one started it. */
+        /** The seed of the chain that [occurrence] starts for [subject], or for nobody, through [entry] when one started it. */
         fun of(
             occurrence: OccurrenceId,
             entry: ResourceIdentity<*>?,
-            subject: Identity,
-        ) = ChainSeed(stableId(occurrence.seed, entry?.toString().orEmpty(), subject.toString()))
+            subject: Identity?,
+        ) = ChainSeed(stableId(occurrence.seed, entry?.toString().orEmpty(), subject?.toString().orEmpty()))
     }
 }
 

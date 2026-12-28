@@ -89,10 +89,10 @@ internal data class StoredRefusal(
     val at: Instant,
 )
 
-/** What the change numbered [change] came to in [event], for whoever is there to see it. Nothing keeps it. */
+/** What the change numbered [change] came to in [event], for its player when they are there to see it. Nothing keeps it. */
 internal data class StoredOutcome(
     val change: Long,
-    val event: StoredEvent,
+    val event: StoredEvent.ForPlayer,
     val refusal: String?,
 )
 
@@ -900,7 +900,31 @@ internal class StoredRepository(
         if (refusal == null) delete("stored_refusal", work.key) else keepRefusal(work, evaluation, refusal.message)
         delete("stored_dependency", work.key)
         delete("stored_work", work.key)
-        return evaluation.event?.let { StoredOutcome(work.earliest, it, refusal?.message) }
+        return when (val event = evaluation.event) {
+            null -> {
+                null
+            }
+
+            is StoredEvent.ForPlayer -> {
+                StoredOutcome(work.earliest, event, refusal?.message)
+            }
+
+            is StoredEvent.ForServer -> {
+                wait(event, refusal)
+                null
+            }
+        }
+    }
+
+    /** Keeps the start of [event] with the end of its work, so it is there once for each run, also when it was refused. */
+    private fun Transaction.wait(
+        event: StoredEvent.ForServer,
+        refusal: Refused?,
+    ) {
+        val before = get(event.waits)
+        val after = event.added(before, refusal?.message)
+        put(event.waits, after)
+        journal(ChangedRows(mapOf(event.waits to after), mapOf(event.waits to before), emptyMap(), emptySet()))
     }
 
     /** A delayed occurrence may discover a recipient, but cannot borrow a lifetime begun after the event. */
@@ -1280,18 +1304,7 @@ internal class StoredRepository(
             if (value == null) {
                 delete("stored_value", address.encoded)
             } else {
-                put(
-                    "stored_value",
-                    address.encoded,
-                    mapOf(
-                        "address" to address.encoded,
-                        "declaration" to address.declaration,
-                        "path" to address.path,
-                        "owners" to address.owners.toList(),
-                        "bindings" to address.bindings,
-                        "value" to value.toString(),
-                    ),
-                )
+                put(address, value)
             }
         }
         val change =
@@ -1351,6 +1364,22 @@ internal class StoredRepository(
 
 private fun Transaction.get(address: StoredAddress): JsonElement? =
     record("stored_value", address.encoded).string("value")?.let(Json::parseToJsonElement)
+
+private fun Transaction.put(
+    address: StoredAddress,
+    value: JsonElement,
+) = put(
+    "stored_value",
+    address.encoded,
+    mapOf(
+        "address" to address.encoded,
+        "declaration" to address.declaration,
+        "path" to address.path,
+        "owners" to address.owners.toList(),
+        "bindings" to address.bindings,
+        "value" to value.toString(),
+    ),
+)
 
 private fun Transaction.addressRecords(
     table: String,

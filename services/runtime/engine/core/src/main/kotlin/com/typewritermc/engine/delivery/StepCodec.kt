@@ -52,7 +52,7 @@ internal class StepCodec(
             }
         return ChainStep(
             entry = codec.encode(event.resource as Identity),
-            subject = codec.encode(event.identity),
+            subject = codec.encode(checkNotNull(event.identity) { "A step goes to another engine for the player it holds." }),
             outputs = context.outputs.toWire(),
             filled = context.filled.toWire(),
             chainSeed = seed.chain,

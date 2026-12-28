@@ -6,6 +6,7 @@ import com.typewritermc.engine.audiences.TriggerAudienceEntryFields
 import com.typewritermc.engine.pages.SequenceTriggers
 import com.typewritermc.engine.values.PROTAGONIST
 import com.typewritermc.events.Output
+import com.typewritermc.events.Supplied
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.TypewriterDynamicProvider
@@ -41,15 +42,16 @@ object SequenceChains : DynamicProvider {
         listOf(
             FormulaEventEntryFields.triggers,
             FormulaEventEntryFields.refused,
-            VariableEventEntryFields.triggers,
-            VariableEventEntryFields.refused,
-            DeadlineEventEntryFields.triggers,
-            DeadlineEventEntryFields.refused,
-            CalendarEventEntryFields.triggers,
-            CalendarEventEntryFields.refused,
             TriggerAudienceEntryFields.onEnter,
             TriggerAudienceEntryFields.onExit,
         ).forEach { runsForPlayer(it) }
+        // What everyone shares is kept for nobody, and then the links give nothing.
+        listOf(VariableEventEntryFields.triggers, VariableEventEntryFields.refused).forEach { links ->
+            produces(links) { field(protagonistOutput.name, VariableEventEntryBind.K) }
+        }
+        listOf(DeadlineEventEntryFields.triggers, DeadlineEventEntryFields.refused).forEach { links ->
+            produces(links) { field(protagonistOutput.name, DeadlineEventEntryBind.K) }
+        }
     }
 }
 
@@ -58,6 +60,9 @@ object SequenceChains : DynamicProvider {
  * event with one player gives them.
  */
 val protagonistOutput: Output<Protagonist> = Output(PROTAGONIST, typeOf<Protagonist>())
+
+/** What the links of an event give that happened for [player], or for nobody when null. */
+internal fun startedFor(player: Protagonist?): Array<Supplied<*>> = listOfNotNull(player?.let { protagonistOutput.of(it) }).toTypedArray()
 
 /** Declares that following a link in the field [links] gives the player the chain begins for, as [protagonistOutput]. */
 fun Dynamics.runsForPlayer(links: FieldPath) = produces(links) { field(protagonistOutput.name, ProtagonistDefinition.id.use()) }

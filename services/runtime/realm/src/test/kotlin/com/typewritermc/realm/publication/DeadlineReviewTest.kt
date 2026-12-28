@@ -248,7 +248,7 @@ private fun smithy(
             pages.sequencePage("events") {
                 named["arrive"] =
                     elements
-                        .variableEventEntry<Int>("arrive", intUse) {
+                        .variableEventEntry<Protagonist, Int>("arrive", ProtagonistDefinition.id.use(), intUse) {
                             this.name("arrive")
                             variable = variables.getValue("visits")
                             changes(Var.Computed(Formula("ready = now + 10.minutes")))
@@ -257,7 +257,7 @@ private fun smithy(
                 if (waits.variable != null) {
                     named["finished"] =
                         elements
-                            .deadlineEventEntry<Instant>("finished", moment) {
+                            .deadlineEventEntry<Protagonist, Instant>("finished", ProtagonistDefinition.id.use(), moment) {
                                 this.name("finished")
                                 variable = variables.getValue(waits.variable)
                                 deadline(Var.Computed(Formula(waits.deadline)))

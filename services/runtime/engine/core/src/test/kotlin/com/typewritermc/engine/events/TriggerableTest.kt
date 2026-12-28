@@ -1,5 +1,6 @@
 package com.typewritermc.engine.events
 
+import com.typewritermc.engine.events.testing.Duel
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.StepsReached
@@ -24,12 +25,15 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.engine.values.testing.text
 import com.typewritermc.events.Context
+import com.typewritermc.events.HasChat
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Output
+import com.typewritermc.events.Param
 import com.typewritermc.events.RecordScope
 import com.typewritermc.events.Triggered
 import com.typewritermc.events.TriggeredEvent
 import com.typewritermc.events.emit
+import com.typewritermc.events.ruleType
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
 import com.typewritermc.formula.FormulaFunction
@@ -62,6 +66,7 @@ import kotlin.reflect.typeOf
 /** How an entry's links lead a chain on to the entries they point at. */
 val TriggerableTest by testSuite {
     val alex = protagonist("alex")
+    val steve = protagonist("steve")
 
     test("an advanced local chain never reopens and only a synchronous refusal selects the alternative") {
         val history = mutableListOf<String>()
@@ -449,6 +454,30 @@ val TriggerableTest by testSuite {
         }
     }
 
+    test("a chain about nobody runs its steps once, and none of the actions that need a player") {
+        val duel = plainSource(Duel::class)
+        val greeted = CopyOnWriteArrayList<String>()
+        val reached = StepsReached { it.complete() }
+        EventHarness(
+            duel,
+            after(Duel::class) { _, _ -> startAt("restock", subject = null) },
+            reached.handler,
+            after(TriggeredEvent::class, Param.Triggered(StepEntry::class.ruleType()), Param.Value("chat", typeOf<HasChat>())) { event, _ ->
+                greeted += event.entry.name
+            },
+            LivePlayers(alex, steve),
+            held = setOf(alex, steve),
+        ).use { events ->
+            events.publish(FormulaPublication(stepEntry("restock", next = listOf("announce")), stepEntry("announce")).content())
+
+            duel.fire(Duel(alex, steve))
+            repeat(3) { events.tick() }
+
+            reached.runs shouldContainExactly listOf("restock" to null, "announce" to null)
+            greeted shouldBe emptyList()
+        }
+    }
+
     test("going one way three times in one call starts its entry three times") {
         val said = plainSource(Said::class)
         val reached = StepsReached()
@@ -552,7 +581,7 @@ private object StepOutputs : DynamicProvider {
 /** Starts the entries [ids] for [subject] with [context], as a chain that arrives at them does. */
 internal suspend fun startAt(
     vararg ids: String,
-    subject: Identity,
+    subject: Identity?,
     context: Context = Context.EMPTY,
 ) = chain().start(ids.map { EventRuntime.Arrival(ResourceIdentity(ResourceId(it)), context, subject) })
 
