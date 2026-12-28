@@ -32,7 +32,36 @@ class XRayLight extends PanelEffect {
       _program ??= await ui.FragmentProgram.fromAsset("shaders/x_ray.frag");
 
   @override
-  Duration get takes => Duration(milliseconds: on ? 1000 : 680);
+  Duration get takes => Duration(milliseconds: on ? 720 : 680);
+
+  /// Where the wave is at [way]. On its way out it first gathers in the card
+  /// and is at the far corner halfway. On its way back it takes its time there.
+  ({double front, double back, double shows, double spark, double pull}) _at(
+    double way,
+  ) {
+    double part(double from, double to, [double? at]) =>
+        clampDouble(((at ?? way) - from) / (to - from), 0, 1);
+    double smooth(double x) => x * x * (3 - 2 * x);
+
+    if (on) {
+      return (
+        front: 1 - pow(1 - part(0.11, 0.56), 1.5).toDouble(),
+        back: smooth(part(0.3, 1)),
+        shows: smooth(part(0.1, 0.16)),
+        spark: 1 - smooth(part(0.6, 0.95)),
+        pull: smooth(part(0, 0.1)) * (1 - smooth(part(0.1, 0.24))),
+      );
+    }
+    // The first of it would only pass outside of the panel.
+    final left = (1 - way) * 0.92;
+    return (
+      front: 1 - pow(1 - part(0, 0.8, left), 1.7).toDouble(),
+      back: smooth(part(0.2, 1, left)),
+      shows: smooth(part(0, 0.07, left)),
+      spark: 1 - smooth(part(0.82, 1, left)),
+      pull: 0,
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size, ui.Image page, Rect from, double way) {
@@ -44,10 +73,15 @@ class XRayLight extends PanelEffect {
         .set(from.left, from.top, from.right, from.bottom);
     shader.getUniformVec3("uGlow").set(glow.r, glow.g, glow.b);
     shader.getUniformVec3("uGround").set(ground.r, ground.g, ground.b);
+    final at = _at(way);
     for (final (name, value) in [
       ("uCorner", corner),
-      // On its way back the first of it would only pass outside of the panel.
-      ("uWay", on ? way : (1 - way) * 0.92),
+      ("uFront", at.front),
+      ("uBack", at.back),
+      ("uShows", at.shows),
+      ("uSpark", at.spark),
+      ("uPull", at.pull),
+      ("uTime", way * takes.inMilliseconds / 1000),
       ("uDark", brightness == Brightness.dark ? 1.0 : 0.0),
     ]) {
       shader.getUniformFloat(name).set(value);
