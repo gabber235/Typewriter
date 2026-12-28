@@ -3,6 +3,7 @@ package com.typewritermc.configurations
 import com.typewritermc.authoring.defaultLabel
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.expression.shortcuts.orIfBlank
+import com.typewritermc.library.ImportsSdkProvider
 import skirout.editor.v1.catalog.PresentationRole
 
 /** Preserve section order so the first applicable set is visible first. */
@@ -23,5 +24,6 @@ object ConfigurationInspector : Authoring {
         ConfigurationSetDefinition.presentation {
             name { textInput() }
             scope { polymorphicInput() }
+            imports(using = ImportsSdkProvider)
         }
 }

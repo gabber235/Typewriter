@@ -32,10 +32,10 @@ inputs:
       The devenv profile the job's steps enter (`devenv --profile <profile> shell`), such as
       `e2e` for the end to end suites' display, recorder and browser; empty for the base shell.
     default: ""
-  finds-sccache:
+  finds-builds:
     description: >-
-      `true` for a job that only asks whether the compiler cache `sccache-of` names exists (the
-      output `has-sccache`).
+      `true` for a job that only asks whether the compiler cache `sccache-of` names and xtask's
+      finished Cargo builds exist (the outputs `has-sccache` and `has-finished-builds`).
     default: "false"
   sccache-of:
     description: >-
@@ -46,8 +46,11 @@ inputs:
 outputs:
   has-sccache:
     description: >-
-      Whether `finds-sccache` found a compiler cache of this toolchain, `true` or `false`.
+      Whether `finds-builds` found a compiler cache of this toolchain, `true` or `false`.
     value: ${{ steps.find-sccache.outputs.cache-matched-key != '' }}
+  has-finished-builds:
+    description: Whether `finds-builds` found finished Cargo builds, `true` or `false`.
+    value: ${{ steps.find-finished-builds.outputs.cache-matched-key != '' }}
 
 runs:
   using: composite
@@ -222,7 +225,7 @@ runs:
         restore-keys: sccache-${{ runner.os }}-${{ inputs.sccache-of }}-${{ hashFiles('devenv.nix', 'devenv.lock', '.cargo/config.toml') }}-
     # `lookup-only` downloads nothing. The keys are the ones above.
     - id: find-sccache
-      if: inputs.finds-sccache == 'true'
+      if: inputs.finds-builds == 'true'
       uses: actions/cache/restore@v6
       with:
         lookup-only: true
@@ -280,6 +283,15 @@ runs:
     - if: contains(inputs.caches, 'cargo-builds')
       uses: actions/cache/restore@v6
       with:
+        path: .xtask/builds
+        key: finished-builds-${{ runner.os }}-
+        restore-keys: finished-builds-${{ runner.os }}-
+    # `lookup-only` downloads nothing. The keys are the ones above.
+    - id: find-finished-builds
+      if: inputs.finds-builds == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        lookup-only: true
         path: .xtask/builds
         key: finished-builds-${{ runner.os }}-
         restore-keys: finished-builds-${{ runner.os }}-

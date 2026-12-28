@@ -64,7 +64,7 @@ jobs:
       - id: devenv
         uses: ./.github/actions/devenv
         with:
-          finds-sccache: true
+          finds-builds: true
           op-service-account-token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           seeds-caches: ${{ env.SEEDS }}
       # The last line only: the shell may print its own messages before the JSON. A called run needs
@@ -74,6 +74,7 @@ jobs:
           CALLED: ${{ inputs.ref != '' }}
           RUNS_SUITES: ${{ github.event_name != 'push' && !github.event.pull_request.draft }}
           HAS_SCCACHE: ${{ steps.devenv.outputs.has-sccache }}
+          HAS_FINISHED_BUILDS: ${{ steps.devenv.outputs.has-finished-builds }}
         run: |
           if [[ $CALLED == true ]]; then
             jobs=$(devenv shell -- cargo xtask check --list | tail -n 1 | jq -c 'map(select(.seeds))')
@@ -84,10 +85,8 @@ jobs:
           fi
           echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
-          # Without a compiler cache each suite spends most of its limit building the stack's Rust.
-          if [[ $RUNS_SUITES == true && $suites != '[]' && $HAS_SCCACHE != true ]]; then
-            echo "build-stack=true" >> "$GITHUB_OUTPUT"
-          fi
+          build_stack=$(JOBS=$jobs SUITES=$suites .github/actions/devenv/builds-stack.sh)
+          echo "build-stack=$build_stack" >> "$GITHUB_OUTPUT"
       - if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
@@ -143,9 +142,9 @@ jobs:
       - if: always()
         uses: ./.github/actions/devenv-save
 
-  # The stack's own Rust builds, once for every suite, in a run that finds no compiler cache, such as
-  # one that changes the toolchain. Beside each other and a Gradle build on one runner they took 28
-  # of a suite's 30 minutes. Every other run skips this, so its suites wait for nothing.
+  # The stack's own Rust builds, once for every suite, in a run whose suites cannot take them from the
+  # cache (.github/actions/devenv/builds-stack.sh), such as one that changes the backend, the protocol
+  # or the toolchain. Every other run skips this, so its suites wait for nothing.
   stack:
     name: stack (${{ matrix.part }})
     needs: plan

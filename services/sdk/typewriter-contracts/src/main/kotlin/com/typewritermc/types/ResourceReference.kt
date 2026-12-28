@@ -175,9 +175,21 @@ fun Iterable<SkirResourceId>.toResourceIds(): List<ResourceId> = map(SkirResourc
 /** The author facing forms of these generated ids, in order; rejects a blank id. */
 fun Sequence<SkirResourceId>.toResourceIds(): Sequence<ResourceId> = map(SkirResourceId::toResourceId)
 
+/** What deleting the resource at one end of a link does to the resource at the other end. */
 @Serializable
 enum class RelationDeletePolicy {
+    /** The delete is refused. */
     RESTRICT,
+
+    /** The other resource is deleted too. */
     CASCADE,
+
+    /** The other resource loses its link. */
     CLEAR,
+
+    /**
+     * The other resource loses the whole list item its link sits in, or only the link when no item holds it. For an item
+     * that says nothing without its link; anything else an author wrote in the item is lost.
+     */
+    REMOVE_ITEM,
 }
