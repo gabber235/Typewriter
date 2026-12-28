@@ -104,6 +104,21 @@ void main() {
     expect(holds(tester, panel, "First"), isTrue, reason: "no ground click");
   });
 
+  testWidgets("a double click on the map shows all", (tester) async {
+    final panel = await show(tester, far);
+    final last = tester.getRect(map).bottomRight - const Offset(14, 14);
+    await tester.tapAt(last);
+    await tester.pump(const Duration(milliseconds: 120));
+    final second = await tester.startGesture(last);
+    await tester.pump(const Duration(milliseconds: 16));
+    // A hand is never quite still.
+    await second.moveBy(const Offset(1, 1));
+    await second.up();
+    await panel.settle();
+    expect(holds(tester, panel, "First"), isTrue);
+    expect(holds(tester, panel, "Last"), isTrue);
+  });
+
   testWidgets("grabbing the lit part does not move it", (tester) async {
     final panel = await show(tester, far);
     final before = panel.graph.rectOf("First");
