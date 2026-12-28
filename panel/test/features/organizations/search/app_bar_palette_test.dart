@@ -1,4 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -138,14 +140,40 @@ void main() {
   group("in a Realm with books", () {
     final story = book("Story");
     final intro = page("Village", book: story);
-    Future<PanelDriver> open(WidgetTester tester) async {
+    Future<PanelDriver> open(
+      WidgetTester tester, {
+      skir.ResourceId? from,
+    }) async {
       final panel = await tester.pumpPanel([
         signedIn(ada, organization: acme),
         realm(books: [story], pages: [intro], tags: [tag("Village")]),
       ]);
+      if (from != null) await panel.openSurface(from);
       await panel.pressPrimary(LogicalKeyboardKey.keyK);
       return panel;
     }
+
+    testWidgets("a page starts the search in its book, and what is elsewhere "
+        "is one step away", (tester) async {
+      final panel = await open(tester, from: intro.pageId);
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+      expect(panel.queryBar.filters, ["Book: Story"]);
+      expect(panel.queryBar.text, "");
+      expect(panel.search.result("Village").isShown, isTrue);
+      expect(panel.search.result(acme.name).isShown, isFalse);
+
+      await panel.queryBar.type("acme");
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+      expect(panel.shows("Nothing found with these filters."), isTrue);
+      await panel.press(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+      expect(panel.queryBar.filters, isEmpty);
+      expect(panel.queryBar.text, "acme");
+      expect(panel.search.result(acme.name).isShown, isTrue);
+    });
 
     testWidgets("a type picked from the filters narrows the resources, and "
         "opening one goes there", (tester) async {
@@ -155,12 +183,15 @@ void main() {
       await panel.settle();
       expect(panel.search.result("Village").lines, isNotEmpty);
 
-      await tester.tap(find.text("type:"), kind: PointerDeviceKind.mouse);
+      await tester.tap(find.text("Type"), kind: PointerDeviceKind.mouse);
       await panel.settle();
-      expect(panel.queryBar.text, "village type:");
-      await tester.tap(find.text("page"), kind: PointerDeviceKind.mouse);
+      expect(panel.queryBar.text, "");
+      await tester.pump(const Duration(milliseconds: 200));
       await panel.settle();
-      expect(panel.queryBar.text, "village type:page ");
+      await tester.tap(find.text("page").first, kind: PointerDeviceKind.mouse);
+      await panel.settle();
+      expect(panel.queryBar.filters, ["Type: page"]);
+      expect(panel.queryBar.text, "village ");
       expect(panel.queryBar.isFocused, isTrue);
       await tester.pump(const Duration(milliseconds: 200));
       await panel.settle();
@@ -187,7 +218,7 @@ void main() {
       expect(panel.search.result("Story").isShown, isTrue);
 
       await panel.press(LogicalKeyboardKey.escape);
-      expect(panel.queryBar.text, "type:page");
+      expect(panel.queryBar.filters, ["Type: page"]);
       expect(panel.queryBar.isFocused, isTrue);
       expect(panel.world.requireRealm.saves, isEmpty);
     });

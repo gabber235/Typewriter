@@ -341,9 +341,13 @@ skir.TypeDefinitionId libraryType(String kind) => _definition(kind);
 /// and a tags section, Books owning pages, and Tags with parents. Pages have a
 /// workspace and Books a chapter tree navigator, so surfaces resolve as they
 /// do against Realm.
+///
+/// With [pageKinds], from their names to what they are for, a page has to be
+/// one of those kinds, so the seeded realm holds none yet.
 CheckedEditorCatalog libraryCatalog({
   skir.CatalogGeneration? generation,
   skir.ResourcesLayout? booksLayout,
+  Map<String, String> pageKinds = const {},
 }) {
   final text = skir.TypeTemplate.wrapScalar(skir.ScalarKind.text);
   final integer = skir.TypeTemplate.wrapScalar(
@@ -436,7 +440,9 @@ CheckedEditorCatalog libraryCatalog({
       _published(
         type.key,
         skir.RepresentationTemplate.createRecord(
-          form: skir.RecordForm.concrete,
+          form: type.key == "page" && pageKinds.isNotEmpty
+              ? skir.RecordForm.open
+              : skir.RecordForm.concrete,
           fields: [
             for (final field in type.value.entries)
               skir.FieldDeclaration(
@@ -454,6 +460,24 @@ CheckedEditorCatalog libraryCatalog({
         ancestors: sectionKinds.contains(type.key) ? ["section"] : const [],
         searchKey: resourceKinds.contains(type.key) ? type.key : null,
         display: _sectionDisplays[type.key],
+      ),
+    for (final MapEntry(key: name, value: purpose) in pageKinds.entries)
+      _published(
+        name,
+        skir.RepresentationTemplate.createRecord(
+          form: skir.RecordForm.concrete,
+          fields: const [],
+        ),
+        fields: fields["page"]!,
+        fieldsOf: "page",
+        ancestors: const ["page"],
+        searchKey: name,
+        display: skir.TypeDisplay(
+          name: name,
+          description: purpose,
+          icon: skir.Icon.wrapIconify("material-symbols:description"),
+          color: skir.Color(argb: 0xFF607D8B),
+        ),
       ),
   ];
   final relations = <skir.RelationContract>[];
@@ -895,6 +919,7 @@ skir.PublishedType _published(
   String name,
   skir.RepresentationTemplate representation, {
   Map<String, skir.TypeTemplate> fields = const {},
+  String? fieldsOf,
   List<String> ancestors = const [],
   String? searchKey,
   skir.TypeDisplay? display,
@@ -908,7 +933,10 @@ skir.PublishedType _published(
     for (final field in fields.entries)
       skir.EffectiveFieldTemplate(
         key: field.key,
-        owner: skir.FieldOwner(definition: _definition(name), name: field.key),
+        owner: skir.FieldOwner(
+          definition: _definition(fieldsOf ?? name),
+          name: field.key,
+        ),
         type: field.value,
         rules: const [],
       ),

@@ -149,17 +149,23 @@ final class RealmAuthoringSearchSource
   @override
   Stream<SearchSourceSnapshot> get snapshots => _snapshots.stream;
 
+  /// Read once, when the search opens.
   @override
-  List<QuerySelectorDefinition> get selectors => const [authoringTypeSelector];
+  late final List<QuerySelectorDefinition> selectors =
+      _document?.catalog.filterSelectors ?? const [authoringTypeSelector];
 
-  /// The types this panel's resources have, which are the values `type:` can
-  /// find something for.
   @override
   Future<SearchSelectorCompletionResult> completeSelector(
     SearchSelectorCompletionRequest request,
   ) async => switch (_document) {
     final document? => authoringFilterCompletion(
-      _typeNames(document).values,
+      document.resourceFilterValues(
+        request.selectorId,
+        SearchQueryContext(
+          normalizedQuery: "",
+          selectors: request.scope?.selectors ?? const [],
+        ),
+      ),
       request.partial,
     ),
     null => const SearchSelectorCompletionResult(),
@@ -271,8 +277,10 @@ final class RealmAuthoringSearchSource
         if (_found?.capture.sees(capture) ?? false) _found = found;
         _publish();
         final types = _types(query, capture.document);
-        if (types != null && types.isEmpty) {
-          // To the Realm no types mean every type.
+        final owners = capture.document.filteredOwners(query);
+        if (types != null && types.isEmpty ||
+            owners != null && owners.isEmpty) {
+          // To the Realm no types mean every type, and no owners everything.
           found = found.answered(
             next,
             skir.CollectionReadRows(rows: const [], total: 0),
@@ -281,7 +289,15 @@ final class RealmAuthoringSearchSource
         }
         final response = await ref
             .read(authoredResourceCommandsProvider(_scope))
-            .readCollection(_request(query, capture, next, types ?? const {}));
+            .readCollection(
+              _request(
+                query,
+                capture,
+                next,
+                types: types ?? const {},
+                owners: owners ?? const {},
+              ),
+            );
         if (turn != _turn) return;
         switch (response) {
           case skir.ReadCollectionResponse_rowsWrapper(:final value):
@@ -349,13 +365,14 @@ final class RealmAuthoringSearchSource
   skir.ReadCollectionRequest _request(
     SearchQueryContext query,
     OperationWorkspaceCapture capture,
-    LiveSearchRead<skir.ResourceId> read,
-    Set<skir.TypeDefinitionId> types,
-  ) => skir.ReadCollectionRequest(
+    LiveSearchRead<skir.ResourceId> read, {
+    required Set<skir.TypeDefinitionId> types,
+    required Set<skir.ResourceId> owners,
+  }) => skir.ReadCollectionRequest(
     generation: capture.document.generation,
     context: capture.context,
     source: skir.CollectionReadSource.createResources(
-      contexts: const [],
+      contexts: owners,
       roots: types,
       target: null,
     ),

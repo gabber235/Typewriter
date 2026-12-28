@@ -52,6 +52,44 @@ class SearchSelectorCompletionRequest {
   int get hashCode => Object.hash(selectorId, partial, scope);
 }
 
+/// One value a filter can have, with what it stands for.
+@immutable
+final class SearchFilterValue {
+  const SearchFilterValue(
+    this.text, {
+    this.kind,
+    this.detail,
+    this.icon,
+    this.color,
+  });
+
+  /// The name to show, which is also what the query holds.
+  final String text;
+
+  /// What sort of thing it is, such as "Book" or "Page type".
+  final String? kind;
+
+  /// What tells it from others of its kind.
+  final String? detail;
+  final IconValue? icon;
+  final Color? color;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SearchFilterValue &&
+      other.text == text &&
+      other.kind == kind &&
+      other.detail == detail &&
+      other.icon == icon &&
+      other.color == color;
+
+  @override
+  int get hashCode => Object.hash(text, kind, detail, icon, color);
+
+  @override
+  String toString() => "SearchFilterValue($text, kind: $kind)";
+}
+
 @immutable
 class SearchSelectorCompletionResult {
   const SearchSelectorCompletionResult({
@@ -60,7 +98,7 @@ class SearchSelectorCompletionResult {
     this.warning,
   });
 
-  final List<String> values;
+  final List<SearchFilterValue> values;
   final bool exhaustive;
   final String? warning;
 }

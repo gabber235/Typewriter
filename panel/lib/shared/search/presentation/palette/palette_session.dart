@@ -19,8 +19,7 @@ final class PaletteStep<T> {
     // A search that cannot start reports its own error here.
     container.read(searchProvider);
     controller.addListener(() => session._controllerChanged(this));
-    value = _ending(controller.query);
-    _query = controller.query;
+    _read();
   }
 
   final PaletteRequest<T> request;
@@ -29,11 +28,22 @@ final class PaletteStep<T> {
   SearchController<T>? _controller;
   SearchController<T> get controller => _controller!;
 
-  /// The query with its cursor, while something else is in the field.
+  /// The query as the person edits it.
+  late FilteredQuery query;
+
+  /// What the field holds of [query] with its cursor, while something else is
+  /// in the field.
   late TextEditingValue value;
 
   /// The query the controller had last.
   late String _query;
+
+  /// Takes over the query of the controller.
+  void _read() {
+    _query = controller.query;
+    query = FilteredQuery.parse(_query, controller.selectors);
+    value = _ending(query.field);
+  }
 
   PaletteMenu? _menu;
   late final _suggestions = QuerySuggestionSession(
@@ -127,8 +137,6 @@ final class PaletteSession extends ChangeNotifier {
   var _open = true;
   var _disposed = false;
 
-  var _reading = SearchQueryReading.parse("", definitions: const []);
-
   var _active = 0;
   int get activeChoice => _active;
 
@@ -180,15 +188,12 @@ final class PaletteSession extends ChangeNotifier {
   /// leaves the menu, or else the step.
   void back() {
     if (step._menu != null) return closeMenu();
-    if (unfinishedFilter case final filter?) {
-      return edit(field.value.dropFilter(filter));
-    }
+    if (draft != null) return _edit(step.query.withoutDraft());
     end(step);
   }
 
   /// Whether [back] stays in the palette.
-  bool get canGoBack =>
-      isNested || step._menu != null || unfinishedFilter != null;
+  bool get canGoBack => isNested || step._menu != null || draft != null;
 
   // The query.
 
@@ -203,8 +208,8 @@ final class PaletteSession extends ChangeNotifier {
   }
 
   /// Changes the query from a control and returns the keyboard to it.
-  void edit(TextEditingValue value) {
-    field.value = value;
+  void _edit(FilteredQuery query) {
+    _change(query);
     focusQuery();
   }
 
@@ -214,11 +219,17 @@ final class PaletteSession extends ChangeNotifier {
 
   void _show(TextEditingValue value) {
     _active = 0;
+    _fill(value);
+    if (step._menu == null) _ask();
+    notifyListeners();
+  }
+
+  /// Puts [value] in the field without reading it as typed.
+  void _fill(TextEditingValue value) {
     field.removeListener(_fieldChanged);
     field.value = value;
     field.addListener(_fieldChanged);
-    _read();
-    notifyListeners();
+    _cursor = _cursorPlace;
   }
 
   void _fieldChanged() {
@@ -228,32 +239,75 @@ final class PaletteSession extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final previous = _reading.open;
     final typed = field.text != step.value.text;
     step.value = field.value;
-    _read();
+    final cursor = _cursor;
+    _cursor = _cursorPlace;
     if (typed) {
-      _active = 0;
-      step.controller
-        ..preview(null)
-        ..updateQuery(field.text);
-      _controllerChanged(step);
+      _change(step.query.typed(field.text, step.controller.selectors));
+    } else if (cursor != _cursor) {
+      notifyListeners();
     }
-    if (typed || previous != _reading.open) notifyListeners();
   }
 
-  void _read() {
-    if (step._menu != null) return;
+  /// Where the cursor stands, as far as the keys depend on it.
+  late var _cursor = _cursorPlace;
+  ({bool atStart, bool atEnd}) get _cursorPlace {
+    final selection = field.selection;
+    return (
+      atStart: selection.isCollapsed && selection.extentOffset <= 0,
+      atEnd:
+          !selection.isValid ||
+          selection.isCollapsed && selection.extentOffset == field.text.length,
+    );
+  }
+
+  void _change(FilteredQuery next) {
+    step.query = next;
+    _active = 0;
+    _ask();
+    if (_settled case (:final value, :final rest)?) {
+      step.query = next = next.complete(value, rest: rest);
+      _ask();
+    }
+    if (field.text != next.field) _fill(_ending(next.field));
+    step.value = field.value;
+    if (next.text != step.controller.query) {
+      step.controller
+        ..preview(null)
+        ..updateQuery(next.text);
+      _controllerChanged(step);
+    }
+    notifyListeners();
+  }
+
+  /// The value that the text of the [draft] already names in full.
+  ({SearchFilterValue value, String rest})? get _settled => switch (draft) {
+    final draft? when !_awaitsValues => draft.settle(_valuesOf(draft)),
+    _ => null,
+  };
+
+  /// Asks for the values of the [draft].
+  void _ask() {
     final step_ = step;
-    _reading = field.value.readQuery(step_.controller.selectors);
-    final request = _reading.open?.completionRequest;
+    final request = step_.query.completionRequest;
     if (request == step_._asked) return;
     step_._asked = request;
     step_._answers ??= step_._suggestions.results.listen((_) {
-      if (identical(step_, _steps.lastOrNull)) notifyListeners();
+      if (!identical(step_, _steps.lastOrNull)) return;
+      if (step_._menu == null && _settled != null) {
+        _change(step_.query);
+      } else {
+        notifyListeners();
+      }
     });
     step_._suggestions.update(request);
   }
+
+  bool get _awaitsValues => switch (step._asked) {
+    final request? => step._suggestions.isWaitingFor(request),
+    null => false,
+  };
 
   void _controllerChanged(PaletteStep<dynamic> changed) {
     if (_disposed) return;
@@ -261,8 +315,8 @@ final class PaletteSession extends ChangeNotifier {
     if (query != changed._query) {
       changed._query = query;
       // A command can write another query.
-      if (query != changed.value.text) {
-        changed.value = _ending(query);
+      if (query != changed.query.text) {
+        changed._read();
         if (identical(changed, step) && changed._menu == null) {
           _show(changed.value);
         }
@@ -274,32 +328,57 @@ final class PaletteSession extends ChangeNotifier {
 
   // The filters.
 
-  /// The filter that still needs a value.
-  OpenSearchFilter? get unfinishedFilter {
-    final open = _reading.open;
-    if (open == null || step._menu != null) return null;
-    return switch (open.definition.value) {
-      FreeTextSelectorValue() => open.partial.isEmpty ? open : null,
-      _ => _valuesOf(open) == null ? null : open,
-    };
-  }
+  /// The filter that still needs its value.
+  SearchFilterDraft? get draft => step._menu == null ? step.query.draft : null;
 
-  /// The filters that are not in the query yet.
-  List<KeyValueSelectorDefinition> get filters {
-    if (step._menu != null) return const [];
-    final open = _reading.open?.definition.id;
-    final unfinished = unfinishedFilter?.definition.id;
-    return [
-      for (final filter
-          in step.controller.selectors.whereType<KeyValueSelectorDefinition>())
-        if (!_reading.used.contains(filter.id) &&
-            (filter.id != open || filter.id == unfinished))
-          filter,
-    ];
-  }
+  /// The finished filters of the query, without one that gets another value.
+  List<SearchFilter> get applied =>
+      step._menu == null ? step.query.kept : const [];
+
+  /// Every filter that can narrow the results. Used ones stay in the list, so
+  /// the others keep their places.
+  List<KeyValueSelectorDefinition> get filters => step._menu != null
+      ? const []
+      : [...step.controller.selectors.whereType<KeyValueSelectorDefinition>()];
+
+  /// The filter whose name is being typed, with the letters still missing.
+  ({KeyValueSelectorDefinition definition, String missing})? get completion =>
+      step._menu == null && _cursor.atEnd
+      ? step.query.completion(step.controller.selectors)
+      : null;
 
   void startFilter(KeyValueSelectorDefinition filter) =>
-      edit(field.value.startFilter(filter, open: unfinishedFilter));
+      _edit(step.query.start(filter));
+
+  /// Starts the filter whose name is being typed.
+  void completeName() {
+    if (completion case (:final definition, missing: _)?) {
+      _edit(step.query.startNamed(definition));
+    }
+  }
+
+  void removeFilter(SearchFilter filter) => _edit(step.query.without(filter));
+
+  /// What Backspace takes out before the text, null when it has text to erase.
+  VoidCallback? get removeBefore {
+    if (step._menu != null || !_cursor.atStart) return null;
+    if (draft != null) {
+      return field.text.isEmpty ? () => _edit(step.query.withoutDraft()) : null;
+    }
+    final last = applied.lastOrNull;
+    return last == null ? null : () => removeFilter(last);
+  }
+
+  /// Whether the filters may be what keeps the results empty.
+  bool get filteredAway {
+    final controller = step.controller;
+    return choices == null &&
+        applied.isNotEmpty &&
+        controller.shownNodes.isEmpty &&
+        controller.snapshot.status == SearchSourceStatus.ready;
+  }
+
+  void searchEverywhere() => _edit(step.query.everywhere());
 
   void showFilters() {
     final offered = filters;
@@ -310,9 +389,9 @@ final class PaletteSession extends ChangeNotifier {
         choices: [
           for (final filter in offered)
             PaletteChoice(
-              title: filter.key,
+              title: filter.label,
               detail: filter.description,
-              icon: MaterialSymbols.filter_list,
+              icon: filter.shownIcon,
               verb: "Choose",
               onChoose: () {
                 closeMenu();
@@ -336,11 +415,7 @@ final class PaletteSession extends ChangeNotifier {
           if (controller.activationState(result) is SearchActivationEnabled)
             PaletteChoice(
               title: controller.verbFor(result),
-              icon: controller
-                  .primaryCommandFor(result)
-                  ?.command
-                  .presentation
-                  .icon,
+              icon: _iconOf(controller.primaryCommandFor(result)),
               verb: "Run",
               onChoose: () {
                 closeMenu();
@@ -350,7 +425,7 @@ final class PaletteSession extends ChangeNotifier {
           for (final resolved in controller.secondaryCommandsFor(result))
             PaletteChoice(
               title: resolved.command.presentation.label,
-              icon: resolved.command.presentation.icon,
+              icon: _iconOf(resolved),
               detail: switch (resolved.state) {
                 SearchCommandDisabled(:final reason) => reason,
                 _ => null,
@@ -400,54 +475,60 @@ final class PaletteSession extends ChangeNotifier {
         message: "No matches. Press Escape to return to your search.",
       );
     }
-    final open = _reading.open;
-    return open == null ? null : _valuesOf(open);
+    final draft = this.draft;
+    return draft == null ? null : _choicesOf(draft);
   }
 
-  /// The values [open] can take, or null when its value is complete or can be
-  /// any text.
-  PaletteChoices? _valuesOf(OpenSearchFilter open) {
-    final OpenSearchFilter(:definition, :partial, :closed, :completionRequest) =
-        open;
-    final title = definition.description ?? definition.key;
-    final List<String> values;
-    String? warning;
-    switch (definition.value) {
-      case FreeTextSelectorValue():
-        return null;
-      case EnumSelectorValue(:final possibleValues):
-        values = _matching(possibleValues, partial);
-      case SourceBackedSelectorValue():
-        if (step._suggestions.isWaitingFor(completionRequest!)) {
-          return PaletteChoices(
-            title: title,
-            items: const [],
-            message: "Finding values…",
-            waiting: true,
-          );
-        }
-        final answer = step._suggestions.value;
-        values = _matching(answer.values, partial);
-        warning = answer.warning;
+  /// The values [draft] can have, or null when it can have any.
+  List<SearchFilterValue>? _valuesOf(SearchFilterDraft draft) =>
+      switch (draft.definition.value) {
+        FreeTextSelectorValue() => null,
+        EnumSelectorValue(:final possibleValues) => [
+          ...possibleValues.map(SearchFilterValue.new),
+        ],
+        SourceBackedSelectorValue() => step._suggestions.value.values,
+      };
+
+  ({SearchFilterDraft draft, Object answer, PaletteChoices choices})? _listed;
+
+  PaletteChoices _choicesOf(SearchFilterDraft draft) {
+    final answer = step._suggestions.value;
+    if (_listed case final listed?
+        when listed.draft == draft && identical(listed.answer, answer)) {
+      return listed.choices;
     }
-    final exact = values.any(
-      (value) => value.toLowerCase() == partial.toLowerCase(),
-    );
-    if (exact && (closed || values.length == 1)) return null;
-    return PaletteChoices(
-      title: title,
+    final SearchFilterDraft(:definition, :partial) = draft;
+    final waiting = _awaitsValues;
+    final typed = partial.trim();
+    final listed = _valuesOf(draft);
+    // A filter also works while its values cannot be looked up.
+    final values = listed == null || answer.warning != null && listed.isEmpty
+        ? [if (typed.isNotEmpty) SearchFilterValue(typed)]
+        : _matching(listed, partial.trimLeft());
+    final choices = PaletteChoices(
+      title: "Filter by ${definition.label.toLowerCase()}",
       items: [
         for (final value in values)
           PaletteChoice(
-            title: value,
+            title: value.text,
+            kind: value.kind ?? definition.label,
+            detail: value.detail,
+            icon: value.icon ?? definition.shownIcon,
+            color: value.color,
             verb: "Apply",
-            onChoose: () => edit(field.value.completeFilter(open, value)),
+            onChoose: () => _edit(step.query.complete(value)),
           ),
       ],
-      message:
-          warning ??
-          "No matching values. Try another name, or press Escape to go back.",
+      message: waiting
+          ? "Finding values…"
+          : answer.warning ??
+                (listed == null
+                    ? "Type what to look for."
+                    : "Nothing has that name. Try another one."),
+      waiting: waiting,
     );
+    if (!waiting) _listed = (draft: draft, answer: answer, choices: choices);
+    return choices;
   }
 
   // The keys.
@@ -470,7 +551,13 @@ final class PaletteSession extends ChangeNotifier {
       choices.items.elementAtOrNull(_active)?.onChoose?.call();
       return;
     }
-    if (target case final result?) unawaited(step.controller.activate(result));
+    if (target case final result?) {
+      unawaited(step.controller.activate(result));
+    } else if (completion != null) {
+      completeName();
+    } else if (filteredAway) {
+      searchEverywhere();
+    }
   }
 
   @override
@@ -493,11 +580,28 @@ TextEditingValue _ending(String text) => TextEditingValue(
 );
 
 /// The [values] that contain [partial], those that start with it first.
-List<String> _matching(List<String> values, String partial) {
+List<SearchFilterValue> _matching(
+  List<SearchFilterValue> values,
+  String partial,
+) {
   final text = partial.toLowerCase();
-  final matching = values.where((value) => value.toLowerCase().contains(text));
-  bool starts(String value) => value.toLowerCase().startsWith(text);
+  final matching = values.where(
+    (value) => value.text.toLowerCase().contains(text),
+  );
+  bool starts(SearchFilterValue value) =>
+      value.text.toLowerCase().startsWith(text);
   return [...matching.where(starts), ...matching.whereNot(starts)];
+}
+
+IconValue? _iconOf(ResolvedSearchCommand? resolved) =>
+    switch (resolved?.command.presentation.icon) {
+      final icon? => IconValue.from(icon),
+      null => null,
+    };
+
+extension ShownFilter on KeyValueSelectorDefinition {
+  IconValue get shownIcon =>
+      icon ?? const IconValue.iconify(MaterialSymbols.filter_list);
 }
 
 /// Finds the palette a widget is in, so that a question asked there becomes its

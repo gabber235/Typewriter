@@ -10,7 +10,7 @@ import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The palette in a window of its own, over a source in each state it can
-/// have, with as many filters as the source offers.
+/// have, and at each step of narrowing the results with a filter.
 @widgetbook.UseCase(
   name: "Search window",
   type: PaletteContent,
@@ -26,7 +26,10 @@ Widget paletteUseCase(BuildContext context) {
     label: "In use",
     options: const [
       "Just opened",
-      "Choosing another filter",
+      "Typing the name of a filter",
+      "Choosing its value",
+      "Two filters and a word",
+      "Filters that leave nothing",
       "Running an action",
     ],
   );
@@ -34,8 +37,24 @@ Widget paletteUseCase(BuildContext context) {
   return Story(
     const [],
     presses: [
-      if (action == "Choosing another filter") Press.on("More"),
-      if (action == "Running an action") Press.on("Copy name"),
+      ...switch (action) {
+        "Typing the name of a filter" => [Press.typing("ferry b")],
+        "Choosing its value" => [Press.typing("map type:")],
+        "Two filters and a word" => [
+          Press.typing("book:"),
+          Press.on("Story book"),
+          Press.typing("type:"),
+          Press.on("Dialogue"),
+          Press.typing("map"),
+        ],
+        "Filters that leave nothing" => [
+          Press.typing("page:"),
+          Press.on("Market"),
+          Press.typing("ferry"),
+        ],
+        "Running an action" => [Press.on("Copy name")],
+        _ => const [],
+      },
     ],
     at: PanelLocation.component(
       _OpenPalette(
@@ -187,12 +206,6 @@ _SearchStoryConfig _configFromKnobs(BuildContext context) {
     hasData: hasData,
     hasHint: hasHint,
     searchDelay: searchDelay,
-    filters: context.knobs.int.slider(
-      label: "Filters",
-      initialValue: mockSampleSelectors.length,
-      min: 0,
-      max: mockSampleSelectors.length,
-    ),
   );
 }
 
@@ -204,7 +217,6 @@ SearchSession<void> _sessionFromConfig(
     state: config.state,
     hasData: config.hasData,
     includeGuidance: config.hasHint,
-    selectors: mockSampleSelectors.take(config.filters).toList(),
     searchDelay: config.searchDelay,
   );
   return mockSearchSession(
@@ -219,12 +231,10 @@ class _SearchStoryConfig {
     required this.hasData,
     required this.hasHint,
     required this.searchDelay,
-    required this.filters,
   });
 
   final MockSearchDisplayState state;
   final bool hasData;
   final bool hasHint;
   final Duration searchDelay;
-  final int filters;
 }

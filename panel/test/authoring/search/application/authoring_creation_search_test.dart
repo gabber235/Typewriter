@@ -199,7 +199,7 @@ void main() {
     final types = await controller.completeSelector(
       const SearchSelectorCompletionRequest(selectorId: "type", partial: "qu"),
     );
-    expect(types.values, ["Quest Book"]);
+    expect(types.values.map((value) => value.text), ["Quest Book"]);
     expect(types.exhaustive, isTrue);
   });
 

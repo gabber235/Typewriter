@@ -6,6 +6,7 @@
 library;
 
 export "controller/controller.dart";
+export "filtered_query.dart";
 export "models.dart";
 export "search_access.dart";
 export "search_controller.dart";

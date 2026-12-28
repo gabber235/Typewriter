@@ -77,14 +77,33 @@ void main() {
       final types = await search.controller.completeSelector(
         const SearchSelectorCompletionRequest(selectorId: "type", partial: ""),
       );
-      expect(types.values, containsAll(["tag", "book", "page"]));
+      expect(
+        types.values.map((value) => value.text),
+        containsAll(["tag", "book", "page"]),
+      );
       final some = await search.controller.completeSelector(
         const SearchSelectorCompletionRequest(
           selectorId: "type",
           partial: "boo",
         ),
       );
-      expect(some.values, ["book"]);
+      expect(some.values.map((value) => value.text), ["book"]);
+    });
+
+    test("goes with the owner a resource is in", () async {
+      final search = await open("book:Story");
+      expect(search.titles, ["Intro", "Story"]);
+
+      search.controller.updateQuery("book:Story type:page");
+      await pumpEventQueue();
+      expect(search.titles, ["Intro"]);
+    });
+
+    test("and an owner that does not exist find nothing", () async {
+      final search = await open("book:Missing");
+      expect(search.titles, isEmpty);
+      expect(search.controller.snapshot.status, SearchSourceStatus.ready);
+      expect(search.reads, isEmpty);
     });
   });
 

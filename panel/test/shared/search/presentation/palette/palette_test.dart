@@ -150,12 +150,14 @@ void main() {
     const kind = KeyValueSelectorDefinition(
       id: "kind",
       key: "kind:",
+      multiplicity: QueryMultiplicity.single,
       description: "What you want to find",
       value: QuerySelectorValue.enumValue(["page", "book"]),
     );
     const owner = KeyValueSelectorDefinition(
       id: "owner",
       key: "in:",
+      multiplicity: QueryMultiplicity.single,
       value: QuerySelectorValue.sourceBacked(),
     );
     final many = [
@@ -171,14 +173,16 @@ void main() {
         selectors: const [kind],
       );
       await panel.queryBar.type("the");
-      await panel.tapOn(find.text("kind:"));
-      expect(panel.queryBar.text, "the kind:");
+      await panel.tapOn(find.text("Kind"));
+      expect(panel.queryBar.text, "");
+      expect(panel.shows("the"), isTrue);
       expect(panel.shows("page"), isTrue);
 
       await panel.press(LogicalKeyboardKey.arrowDown);
       await panel.press(LogicalKeyboardKey.enter);
 
-      expect(panel.queryBar.text, "the kind:book ");
+      expect(panel.queryBar.filters, ["Kind: book"]);
+      expect(panel.queryBar.text, "the ");
       expect(panel.queryBar.isFocused, isTrue);
       source.expectLastSearchContext(
         normalizedQuery: "the",
@@ -186,17 +190,136 @@ void main() {
           SearchParsedSelector(selectorId: "kind", key: "kind:", value: "book"),
         ],
       );
-      expect(find.byType(PaletteFilters), findsNothing);
     });
 
-    testWidgets("ask the source for values it knows, and say when that fails", (
+    testWidgets("are completed with Tab from their first letter, and so are "
+        "their values", (tester) async {
+      final (:panel, :source, outcome: _) = await tester._openPalette(
+        selectors: const [kind],
+        commands: [
+          for (final label in ["Open", "Rename"])
+            SearchCommand.single<String>(
+              id: SearchCommandId(label),
+              presentation: SearchCommandPresentation(label: label),
+              matcher: const SearchResultMatcher(testResultType),
+              execute: (_, _, _) async => const SearchCommandResult.cancelled(),
+            ),
+        ],
+      );
+      await panel.search.show(source, [resultNode("alpha")]);
+      await panel.queryBar.type("the k");
+      expect(find.text("the kind:", findRichText: true), findsOne);
+
+      await panel.press(LogicalKeyboardKey.tab);
+      await panel.queryBar.type("b");
+      await panel.press(LogicalKeyboardKey.tab);
+
+      expect(panel.queryBar.filters, ["Kind: book"]);
+      expect(panel.queryBar.text, "the ");
+      expect(panel.queryBar.isFocused, isTrue);
+    });
+
+    testWidgets("that are typed out become the same filters", (tester) async {
+      final (:panel, :source, outcome: _) = await tester._openPalette(
+        selectors: const [kind],
+      );
+      await panel.queryBar.type("the kind:");
+      expect(panel.queryBar.text, "");
+      await panel.queryBar.type("book");
+      expect(panel.queryBar.filters, isEmpty);
+      await panel.queryBar.type("book ");
+      await panel.settle();
+
+      expect(panel.queryBar.filters, ["Kind: book"]);
+      expect(source.lastSearchContext.normalizedQuery, "the");
+    });
+
+    testWidgets("are taken out with a click, and with Backspace once nothing "
+        "stands before the cursor", (tester) async {
+      final (:panel, source: _, outcome: _) = await tester._openPalette(
+        selectors: const [kind, owner],
+      );
+      await panel.queryBar.type("kind:page in:Atlas the");
+      await panel.settle();
+      expect(panel.queryBar.filters, ["Kind: page", "In: Atlas"]);
+
+      await panel.queryBar.type("", cursor: 0);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.backspace);
+      await tester.pump();
+      for (var held = 0; held < 5; held++) {
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.backspace);
+        await tester.pump();
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.backspace);
+      await panel.settle();
+      expect(panel.queryBar.filters, ["Kind: page"], reason: "one per press");
+
+      await panel.queryBar.removeFilter("Kind: page");
+      expect(panel.queryBar.filters, isEmpty);
+      expect(panel.queryBar.isFocused, isTrue);
+    });
+
+    testWidgets("keep their value until another one is chosen", (tester) async {
+      final (:panel, source: _, outcome: _) = await tester._openPalette(
+        selectors: const [kind],
+      );
+      await panel.queryBar.type("kind:page the");
+      await panel.settle();
+      final place = tester.getRect(find.text("Kind").last);
+      await panel.tapOn(find.text("Kind").last);
+      expect(panel.queryBar.filters, isEmpty);
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(panel.queryBar.filters, ["Kind: page"]);
+      expect(tester.getRect(find.text("Kind").last), place);
+
+      await panel.tapOn(find.text("Kind").last);
+      await panel.queryBar.type("book");
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(panel.queryBar.filters, ["Kind: book"]);
+    });
+
+    testWidgets("uncover results that are in their place already", (
       tester,
     ) async {
+      final (:panel, :source, outcome: _) = await tester._openPalette(
+        selectors: const [kind],
+      );
+      await panel.search.show(source, [
+        for (var i = 1; i <= 5; i++) resultNode("item$i"),
+      ]);
+      await panel.queryBar.type("kind:");
+      await panel.search.show(source, [resultNode("item5")]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      final row = panel.search.result("Result item5");
+      final place = row.rect;
+      await panel.settle();
+
+      expect(row.rect, place);
+    });
+
+    testWidgets("can be left behind when they find nothing", (tester) async {
+      final (:panel, :source, outcome: _) = await tester._openPalette(
+        selectors: const [kind],
+      );
+      await panel.queryBar.type("kind:page the");
+      await panel.search.show(source, []);
+      await panel.tapOn(find.widgetWithText(Button, "Search everywhere").first);
+      expect(panel.queryBar.filters, isEmpty);
+      expect(source.lastSearchContext.normalizedQuery, "the");
+    });
+
+    testWidgets("ask the source for values it knows, which say what they are, "
+        "and say when that fails", (tester) async {
       final (:panel, :source, outcome: _) = await tester._openPalette(
         selectors: const [kind, owner],
       );
       source.completionResult = const SearchSelectorCompletionResult(
-        values: ["Coastal Tales", "Atlas"],
+        values: [
+          SearchFilterValue("Coastal Tales", kind: "Book", detail: "12 pages"),
+          SearchFilterValue("Atlas"),
+        ],
       );
       await panel.queryBar.type("kind:page in:");
       expect(panel.shows("Finding values…"), isTrue);
@@ -204,17 +327,18 @@ void main() {
       await panel.settle();
       expect(source.completionRequests.single.selectorId, "owner");
       expect(source.completionRequests.single.scope, isNotNull);
+      expect(panel.shows("Book"), isTrue);
+      expect(panel.shows("12 pages"), isTrue);
       await panel.press(LogicalKeyboardKey.enter);
-      expect(panel.queryBar.text, 'kind:page in:"Coastal Tales" ');
+      expect(panel.queryBar.filters, ["Kind: page", "In: Coastal Tales"]);
 
       source.completionError = StateError("offline");
-      await panel.queryBar.type("in:a");
+      await panel.queryBar.type("in:");
+      await panel.queryBar.type("other");
       await tester.pump(_answered);
       await panel.settle();
-      expect(
-        panel.shows("Selector suggestions are temporarily unavailable"),
-        isTrue,
-      );
+      await panel.press(LogicalKeyboardKey.enter);
+      expect(panel.queryBar.filters, ["Kind: page", "In: other"]);
     });
 
     testWidgets("that do not fit are found through More with the keyboard, "
@@ -229,13 +353,14 @@ void main() {
       await panel.queryBar.type("more10");
       await panel.settle();
       await panel.press(LogicalKeyboardKey.enter);
-      expect(panel.queryBar.text, "village more10:");
+      expect(panel.queryBar.text, "");
+      expect(panel.shows("More10:"), isTrue);
 
       await panel.press(LogicalKeyboardKey.escape);
-      expect(panel.queryBar.text, "village ");
+      expect(panel.queryBar.text, "village");
       await panel.tapOn(find.text("More"));
       await panel.press(LogicalKeyboardKey.escape);
-      expect(panel.queryBar.text, "village ");
+      expect(panel.queryBar.text, "village");
       expect(panel.queryBar.isFocused, isTrue);
     });
 
@@ -271,27 +396,27 @@ void main() {
 
       await panel.press(LogicalKeyboardKey.tab);
       expect(panel.search.result("Result alpha").isFocused, isTrue);
-      for (final control in ["Close", "kind:", "in:"]) {
+      for (final control in ["Close", "Kind", "In"]) {
         await panel.press(LogicalKeyboardKey.tab);
         expect(panel.hasFocusOn(control), isTrue, reason: control);
       }
       await panel.press(LogicalKeyboardKey.tab);
       expect(panel.queryBar.isFocused, isTrue);
 
-      for (final control in ["in:", "kind:", "Close"]) {
+      for (final control in ["In", "Kind", "Close"]) {
         await panel.pressShifted(LogicalKeyboardKey.tab);
         expect(panel.hasFocusOn(control), isTrue, reason: control);
       }
     });
 
-    testWidgets("Tab goes round a short list too", (tester) async {
+    testWidgets("Tab goes round the list behind More too", (tester) async {
       final (:panel, source: _, outcome: _) = await tester._openPalette(
-        selectors: const [kind],
+        selectors: many,
       );
-      await panel.queryBar.type("kind:");
+      await panel.tapOn(find.text("More"));
       for (var round = 0; round < 2; round++) {
-        await panel.tabTo("book");
-        for (var tabs = 0; tabs < 6 && !panel.queryBar.isFocused; tabs++) {
+        await panel.tabTo("More2", limit: 20);
+        for (var tabs = 0; tabs < 20 && !panel.queryBar.isFocused; tabs++) {
           await panel.press(LogicalKeyboardKey.tab);
         }
         expect(panel.queryBar.isFocused, isTrue);
@@ -572,7 +697,6 @@ extension on WidgetTester {
                 .copyWith(textScaler: TextScaler.linear(textScale)),
             child: PaletteFilters(
               filters: filters,
-              open: null,
               onFilter: (_) {},
               onMore: onMore ?? () {},
             ),

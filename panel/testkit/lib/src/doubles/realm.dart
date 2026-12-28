@@ -160,6 +160,11 @@ final class FakeRealm {
        _observation = AsyncData(
          _withWindow(_withCapabilities(document, operations)),
        ) {
+    // The Realm names every state it saves, and the panel refuses to read from
+    // one without a name.
+    if (this.document.confirmedObservation == null) {
+      _observation = AsyncData(_withObservation(this.document));
+    }
     publication = TestPublicationRepository(
       scope,
       initial: PublicationObservation.available(
@@ -379,8 +384,8 @@ final class FakeRealm {
 
   /// Reads the resources whose name holds the search text, ordered by name and
   /// ID, from the saved document with the caller's unsaved edits over it, and
-  /// only those asked for by name or type when any are. For a link it reads what the
-  /// panel itself plans as targets. It applies no other restriction and ranks
+  /// only those asked for by name, type or saved owner when any are. For a link it
+  /// reads what the panel itself plans as targets. It applies no other restriction and ranks
   /// nothing; the Realm's own tests prove those.
   skir.ReadCollectionResponse readCollection(
     skir.ReadCollectionRequest request,
@@ -401,15 +406,19 @@ final class FakeRealm {
     final offered = switch (request.source) {
       skir.CollectionReadSource_linkTargetsWrapper(:final value) =>
         _linkTargets(value, saved.catalog, working),
-      skir.CollectionReadSource_resourcesWrapper(:final value)
-          when value.roots.isNotEmpty =>
-        {
-          for (final MapEntry(key: id, value: record) in working.entries)
-            if (saved.catalog
-                .nominalDefinitions(record.configuration)
-                .any(value.roots.contains))
-              id,
-        },
+      skir.CollectionReadSource_resourcesWrapper(:final value) => {
+        for (final MapEntry(key: id, value: record) in working.entries)
+          if ((value.roots.isEmpty ||
+                  saved.catalog
+                      .nominalDefinitions(record.configuration)
+                      .any(value.roots.contains)) &&
+              (value.contexts.isEmpty ||
+                  [
+                    id,
+                    ...saved.relations.ownerPath(id).owners,
+                  ].any(value.contexts.contains)))
+            id,
+      },
       _ => working.keys.toSet(),
     };
     final found =

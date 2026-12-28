@@ -27,7 +27,7 @@ Widget realmSearchResultItemUseCase(BuildContext context) {
     const [],
     at: PanelLocation.component(
       SizedBox(
-        width: 560,
+        width: 860,
         child: RealmSearchResultItem.realm(
           realm: realm,
           focused: row == "Focused",

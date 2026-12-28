@@ -278,12 +278,12 @@ void main() {
     test("unions suggestions from every owner", () async {
       final first = FakeSearchSource(selectors: [sourceBackedSelector("page")])
         ..completionResult = const SearchSelectorCompletionResult(
-          values: ["Intro", "Shared"],
+          values: [SearchFilterValue("Intro"), SearchFilterValue("Shared")],
           exhaustive: true,
         );
       final second = FakeSearchSource(selectors: [sourceBackedSelector("page")])
         ..completionResult = const SearchSelectorCompletionResult(
-          values: ["shared", "Finale"],
+          values: [SearchFilterValue("shared"), SearchFilterValue("Finale")],
           exhaustive: true,
         );
       final source = [first, second].merged();
@@ -297,7 +297,11 @@ void main() {
             ),
           );
 
-      expect(result.values, ["Intro", "Shared", "Finale"]);
+      expect(result.values.map((value) => value.text), [
+        "Intro",
+        "Shared",
+        "Finale",
+      ]);
       expect(result.exhaustive, isTrue);
     });
 
@@ -360,7 +364,7 @@ void main() {
       final available =
           FakeSearchSource(selectors: [sourceBackedSelector("page")])
             ..completionResult = const SearchSelectorCompletionResult(
-              values: ["Arrival"],
+              values: [SearchFilterValue("Arrival")],
               exhaustive: true,
             );
       final unavailable = FakeSearchSource(
@@ -377,7 +381,7 @@ void main() {
             ),
           );
 
-      expect(result.values, ["Arrival"]);
+      expect(result.values.single.text, "Arrival");
       expect(
         result.warning,
         "Some selector suggestions are temporarily unavailable",

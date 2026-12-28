@@ -37,8 +37,8 @@ const mockTagSearchResultType = SearchResultType(
 
 enum MockSearchDisplayState { ready, loading, error }
 
-/// What a sample result is about: its [name], and by the ID of each filter that
-/// applies to it the value it has.
+/// What a sample result is about: its [name], and the value it has for each
+/// filter that applies to it, by the ID of the filter.
 @immutable
 final class MockSample {
   const MockSample(this.name, this.facts);
@@ -248,7 +248,9 @@ final class MockSearchSource
         .where((value) => value.toLowerCase().contains(partial.toLowerCase()))
         .toSet();
     return SearchSelectorCompletionResult(
-      values: values.sorted(),
+      values: [
+        for (final value in values.sorted()) _filterValue(selectorId, value),
+      ],
       exhaustive: true,
     );
   }
@@ -294,37 +296,64 @@ SearchSession<void> mockSearchSession(
   commands: commands,
 );
 
-/// The filters of the sample data. The values of each depend on the rest of the
-/// query.
-final List<QuerySelectorDefinition> mockSampleSelectors = [
-  for (final (id, description) in const [
-    ("kind", "What you want to find"),
-    ("in", "Pages and entries in a book"),
-    ("page", "Entries on a page"),
-    ("type", "The type of an entry"),
-    ("category", "What a group of entry types is about"),
-    ("tag", "Entries with a tag"),
-    ("name", "One page, book, tag or entry by its full name"),
-    ("speaker", "Entries spoken by a character"),
-    ("chapter", "Pages in a chapter"),
-  ])
-    KeyValueSelectorDefinition(
-      id: id,
-      key: "$id:",
-      description: description,
-      value: const QuerySelectorValue.sourceBacked(),
-    ),
+/// The filters of the sample data, which are the ones a Realm has. The values
+/// of each depend on the rest of the query.
+const mockSampleSelectors = <QuerySelectorDefinition>[
+  KeyValueSelectorDefinition(
+    id: "book",
+    key: "book:",
+    name: "Book",
+    icon: IconValue.iconify("material-symbols:book"),
+    description: "Only show what is in one book",
+    multiplicity: QueryMultiplicity.single,
+    value: QuerySelectorValue.sourceBacked(),
+  ),
+  KeyValueSelectorDefinition(
+    id: "page",
+    key: "page:",
+    name: "Page",
+    icon: IconValue.iconify("material-symbols:description"),
+    description: "Only show what is in one page",
+    multiplicity: QueryMultiplicity.single,
+    value: QuerySelectorValue.sourceBacked(),
+  ),
+  authoringTypeSelector,
 ];
+
+/// The value [name] of the filter [selectorId], as a Realm would tell it.
+SearchFilterValue _filterValue(String selectorId, String name) =>
+    switch (selectorId) {
+      "book" => SearchFilterValue(
+        name,
+        kind: "Book",
+        icon: const IconValue.iconify("material-symbols:book"),
+        color: const Color(0xff3f51b5),
+      ),
+      "page" => SearchFilterValue(
+        name,
+        kind: "Page",
+        detail: "In ${_bookOf(name)}",
+        icon: const IconValue.iconify("material-symbols:description"),
+        color: const Color(0xff009688),
+      ),
+      _ => SearchFilterValue(
+        name,
+        kind: switch (name) {
+          "Book" || "Tag" || "Page" => "Type",
+          _ => "Entry type",
+        },
+        icon: const IconValue.iconify("material-symbols:category-outline"),
+      ),
+    };
 
 MockSearchSource mockMixedGlobalSearchSource({
   MockSearchDisplayState state = MockSearchDisplayState.ready,
   bool hasData = true,
   bool includeGuidance = false,
-  List<QuerySelectorDefinition> selectors = const [],
   Duration searchDelay = Duration.zero,
 }) => MockSearchSource(
   state: state,
-  sourceSelectors: selectors,
+  sourceSelectors: mockSampleSelectors,
   searchDelay: searchDelay,
   guidance: includeGuidance
       ? const [
@@ -338,7 +367,7 @@ MockSearchSource mockMixedGlobalSearchSource({
       ? [
           _section("Books", [
             for (final name in ["Story book", "Coastal Tales"])
-              _sample(mockBookSearchResultType, name, "Book"),
+              _sample(mockBookSearchResultType, name, "Book", {"book": name}),
           ]),
           _section("Tags", [
             for (final name in ["Quest", "Main story"])
@@ -485,111 +514,50 @@ SearchResult _sample(
   SearchResultType type,
   String name,
   String subtitle, [
-  Map<String, String?> facts = const {},
+  Map<String, String> facts = const {},
 ]) => SearchResult(
   id: "${type.id}:$name",
   type: type,
-  payload: MockSample(name, {
-    "kind": type.id,
-    "name": name,
-    for (final MapEntry(:key, :value) in facts.entries) key: ?value,
-  }),
+  payload: MockSample(name, {"type": type.label!, ...facts}),
   title: name,
   subtitle: subtitle,
 );
 
+const _bookOfPage = {
+  "Arrival": "Story book",
+  "Market": "Story book",
+  "Quest journal": "Story book",
+  "Nightfall": "Story book",
+  "The lighthouse": "Coastal Tales",
+};
+
+String _bookOf(String page) => _bookOfPage[page]!;
+
 final _samplePages = {
-  for (final (name, book, chapter) in const [
-    ("Arrival", "Story book", "harbour"),
-    ("Market", "Story book", "harbour"),
-    ("Quest journal", "Story book", "quests"),
-    ("Nightfall", "Story book", null),
-    ("The lighthouse", "Coastal Tales", null),
-  ])
+  for (final MapEntry(key: name, value: book) in _bookOfPage.entries)
     name: _sample(mockPageSearchResultType, name, "Page in $book", {
-      "in": book,
-      "chapter": chapter,
+      "book": book,
+      "page": name,
     }),
 };
 
 final _sampleEntries = [
-  for (final (type, name, page, category, tag, speaker) in const [
-    (
-      "Dialogue",
-      "Welcome to the village",
-      "Arrival",
-      "Dialogue",
-      "Main story",
-      "Mira",
-    ),
-    (
-      "Dialogue",
-      "A missing map",
-      "Quest journal",
-      "Dialogue",
-      "Quest",
-      "Jonas",
-    ),
-    (
-      "Dialogue",
-      "A light in the fog",
-      "The lighthouse",
-      "Dialogue",
-      "Main story",
-      "Mira",
-    ),
-    (
-      "Dialogue choice",
-      "Follow the trail",
-      "Arrival",
-      "Dialogue",
-      "Quest",
-      "Mira",
-    ),
-    (
-      "Quest objective",
-      "Find the bronze key",
-      "Market",
-      "Quest",
-      "Quest",
-      null,
-    ),
-    (
-      "Quest reward",
-      "The cartographer’s compass",
-      "Quest journal",
-      "Quest",
-      "Quest",
-      null,
-    ),
-    ("Play sound", "Ferry bell", "Nightfall", "World", null, null),
-    ("Teleport", "Return to the pier", "Market", "Player", null, null),
-    ("Give item", "A weathered map", "Arrival", "Player", null, null),
-    (
-      "Timed dialogue",
-      "Before the last ferry",
-      "Nightfall",
-      "Dialogue",
-      null,
-      "Jonas",
-    ),
-    ("Random dialogue", "Market chatter", "Market", "Dialogue", null, "Mira"),
-    (
-      "Start quest",
-      "A strange arrival",
-      "Arrival",
-      "Quest",
-      "Main story",
-      null,
-    ),
+  for (final (type, name, page) in const [
+    ("Dialogue", "Welcome to the village", "Arrival"),
+    ("Dialogue", "A missing map", "Quest journal"),
+    ("Dialogue", "A light in the fog", "The lighthouse"),
+    ("Dialogue choice", "Follow the trail", "Arrival"),
+    ("Quest objective", "Find the bronze key", "Market"),
+    ("Quest reward", "The cartographer’s compass", "Quest journal"),
+    ("Play sound", "Ferry bell", "Nightfall"),
+    ("Teleport", "Return to the pier", "Market"),
+    ("Give item", "A weathered map", "Arrival"),
+    ("Timed dialogue", "Before the last ferry", "Nightfall"),
+    ("Random dialogue", "Market chatter", "Market"),
+    ("Start quest", "A strange arrival", "Arrival"),
   ])
     _onPage(
-      _sample(mockEntrySearchResultType, name, type, {
-        "type": type,
-        "category": category,
-        "tag": tag,
-        "speaker": speaker,
-      }),
+      _sample(mockEntrySearchResultType, name, type, {"type": type}),
       page,
     ),
 ];
@@ -597,9 +565,8 @@ final _sampleEntries = [
 /// [entry] with [page] as the page it is on, and the book of that page.
 SearchResult _onPage(SearchResult entry, String page) {
   final MockSample(:name, :facts) = entry.payload as MockSample;
-  final book = (_samplePages[page]!.payload as MockSample).facts["in"]!;
   return entry.copyWith(
-    payload: MockSample(name, {...facts, "page": page, "in": book}),
+    payload: MockSample(name, {...facts, "page": page, "book": _bookOf(page)}),
     subtitle: "${facts["type"]} on $page",
   );
 }

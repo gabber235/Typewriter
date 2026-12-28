@@ -7,34 +7,37 @@ const _textSize = 13.0;
 const _gap = 6.0;
 const _padding = 10.0;
 const _iconSize = 15.0;
+const _iconGap = 5.0;
 const _moreGap = 2.0;
 
-/// The filters that can narrow the results now, on one line.
+/// The filters that can narrow the results, on one line.
 ///
-/// It offers as many as fit, and the rest are behind "More".
+/// It offers as many as fit, and the rest are behind "More". A filter keeps its
+/// place while it is used, so the row never moves under the pointer.
 class PaletteFilters extends StatelessWidget {
   const PaletteFilters({
     required this.filters,
-    required this.open,
     required this.onFilter,
     required this.onMore,
+    this.used = const {},
+    this.open,
     super.key,
   });
 
   final List<KeyValueSelectorDefinition> filters;
 
-  /// The ID of the filter that is being filled in.
+  /// The IDs of the filters that narrow the results now.
+  final Set<String> used;
+
+  /// The ID of the filter that is being filled in or typed.
   final String? open;
   final ValueChanged<KeyValueSelectorDefinition> onFilter;
   final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
-    final quiet = context.colors.contentSecondary;
     final text = Theme.of(context).textTheme.labelMedium
         ?.copyWith(fontSize: _textSize);
-    final labelled =
-        MediaQuery.sizeOf(context).width >= searchControlsNarrowWidth;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         context.spacing.space3,
@@ -44,40 +47,29 @@ class PaletteFilters extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final shown = _fitting(
-            context,
-            text,
-            constraints.maxWidth,
-            labelled: labelled,
-          );
+          final shown = _fitting(context, text, constraints.maxWidth);
           return Row(
             spacing: _gap,
             children: [
-              if (labelled)
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.spacing.space1,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: _gap,
-                    children: [
-                      Icones(
-                        MaterialSymbols.filter_list,
-                        size: _iconSize,
-                        color: quiet,
-                      ),
-                      Text("Filters", style: text?.copyWith(color: quiet)),
-                    ],
-                  ),
-                ),
               for (final filter in filters.take(shown))
                 _FilterChip(
                   onPressed: () => onFilter(filter),
-                  tooltip: filter.description ?? "Filter by ${filter.key}",
-                  pressed: filter.id == open,
-                  filled: true,
-                  child: Text(filter.key, style: text),
+                  tooltip:
+                      filter.description ??
+                      "Filter by ${filter.label.toLowerCase()}",
+                  look: filter.id == open
+                      ? _ChipLook.open
+                      : used.contains(filter.id)
+                      ? _ChipLook.used
+                      : _ChipLook.idle,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: _iconGap,
+                    children: [
+                      Icones.value(filter.shownIcon, size: _iconSize),
+                      Text(filter.label, style: text),
+                    ],
+                  ),
                 ),
               if (shown < filters.length)
                 _FilterChip(
@@ -103,12 +95,7 @@ class PaletteFilters extends StatelessWidget {
   }
 
   /// How many of [filters] fit in [width], beside "More" when some do not.
-  int _fitting(
-    BuildContext context,
-    TextStyle? style,
-    double width, {
-    required bool labelled,
-  }) {
+  int _fitting(BuildContext context, TextStyle? style, double width) {
     final scaler = MediaQuery.textScalerOf(context);
     double measure(String text) {
       final painter = TextPainter(
@@ -126,14 +113,16 @@ class PaletteFilters extends StatelessWidget {
     }
 
     // Every part but the last has a gap behind it, so one more gap fits.
-    final room =
-        width +
-        _gap -
-        (labelled ? 8 + _iconSize + 2 * _gap + measure("Filters") : 0);
+    final room = width + _gap;
     final ends = <double>[];
     for (final filter in filters.take(_mostFilters)) {
       ends.add(
-        (ends.lastOrNull ?? 0) + measure(filter.key) + 2 * _padding + _gap,
+        (ends.lastOrNull ?? 0) +
+            _iconSize +
+            _iconGap +
+            measure(filter.label) +
+            2 * _padding +
+            _gap,
       );
     }
     if (ends.length == filters.length && (ends.lastOrNull ?? 0) <= room) {
@@ -144,36 +133,34 @@ class PaletteFilters extends StatelessWidget {
   }
 }
 
+enum _ChipLook { idle, used, open }
+
 class _FilterChip extends StatelessWidget {
   const _FilterChip({
     required this.onPressed,
     required this.tooltip,
     required this.child,
-    this.pressed = false,
-    this.filled = false,
+    this.look = _ChipLook.idle,
   });
 
   final VoidCallback onPressed;
   final String tooltip;
+  final _ChipLook look;
   final Widget child;
-  final bool pressed;
-  final bool filled;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Pressable(
       tooltip: tooltip,
-      selected: pressed,
+      selected: look != _ChipLook.idle,
       radius: 8,
-      fill: pressed
-          ? colors.infoContainer
-          : filled
-          ? colors.contentSecondary.withValues(alpha: 0.09)
-          : null,
-      color: pressed
-          ? colors.contentInfo.readableOn(colors.infoContainer)
-          : null,
+      fill: look == _ChipLook.open ? colors.infoContainer : null,
+      color: switch (look) {
+        _ChipLook.idle => colors.contentSecondary,
+        _ChipLook.used => colors.contentInfo,
+        _ChipLook.open => colors.contentInfo.readableOn(colors.infoContainer),
+      },
       onPressed: onPressed,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: _padding),

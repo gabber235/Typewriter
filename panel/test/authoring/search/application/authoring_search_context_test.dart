@@ -89,9 +89,7 @@ void main() {
       expect(selectors.single.key, "act");
       expect(selectors.single.route.ownerRoot, _act);
       expect(
-        catalog.creationSelectors.whereType<KeyValueSelectorDefinition>().map(
-          (selector) => selector.key,
-        ),
+        catalog.filterSelectors.map((selector) => selector.key),
         containsAll(["book:", "page:", "act:", "folder:", "type:"]),
       );
     });
@@ -184,23 +182,84 @@ void main() {
     });
   });
 
+  test("the filters go from the outside in, and end with the type", () {
+    final keys = _document.catalog.filterSelectors
+        .map((selector) => selector.id)
+        .toList();
+    expect(keys.indexOf("book"), lessThan(keys.indexOf("page")));
+    expect(keys.last, "type");
+  });
+
+  group("the filter for a place", () {
+    test("is its outermost owner that a filter can name", () {
+      for (final place in [_mainStory.bookId, _mainIntro.pageId]) {
+        expect(_document.placeFilter(place)!.text, 'book:"Main story"');
+      }
+      expect(_document.placeFilter(libraryId), isNull);
+    });
+
+    test("says what it is", () {
+      final value = _document.ownerFilterValue(_mainIntro.pageId);
+      expect(value.text, "Intro");
+      expect(value.kind, "page");
+      expect(value.detail, "In Main story");
+      expect(value.icon, isNotNull);
+    });
+  });
+
+  test("owner filters leave what meets all of them", () {
+    Set<skir.ResourceId>? owners(Map<String, String> filters) =>
+        _document.filteredOwners(_filtered(filters));
+
+    expect(owners({}), isNull);
+    expect(owners({"type": "page"}), isNull);
+    expect(owners({"book": "main story"}), {_mainStory.bookId});
+    expect(owners({"page": "Intro"}), {_mainIntro.pageId, _otherIntro.pageId});
+    expect(owners({"book": "Other", "page": "Intro"}), {_otherIntro.pageId});
+    expect(owners({"book": "Intro", "page": "Intro"}), isEmpty);
+    expect(owners({"book": "Missing"}), isEmpty);
+  });
+
+  test("the values of a resource filter find something with the others", () {
+    Iterable<String> values(String filter, Map<String, String> others) =>
+        _document
+            .resourceFilterValues(filter, _filtered(others))
+            .map((value) => value.text);
+
+    expect(values("page", {"book": "Other"}), ["Intro"]);
+    expect(values("page", {"book": "Intro"}), isEmpty);
+    expect(values("book", {"page": "Intro"}), {"Main story", "Other"});
+    expect(values("type", {"book": "Other"}), containsAll(["book", "page"]));
+    expect(values("type", {"book": "Intro"}), isNot(contains("page")));
+  });
+
+  test("the types are the ones a creator knows, with what they are", () {
+    final catalog = CheckedEditorCatalog(compiledSdkControlCatalog);
+    final values = catalog.typeFilterValues([
+      for (final type in catalog.creatableTypes) catalog.beginSelection(type),
+    ]);
+    final kinds = {for (final value in values) value.text: value.kind};
+
+    expect(kinds["Message action"], "Element type");
+    expect(kinds, containsPair("Book", "Type"));
+    expect(kinds.keys, isNot(contains("Resource")));
+    expect(kinds.keys, isNot(contains("Compilation unit")));
+  });
+
   group("the values of a creation filter", () {
-    Iterable<String> values(
+    Set<String> values(
       String filter, [
       Map<String, String> others = const {},
-    ]) => _document.creationFilterValues(
-      filter,
-      SearchQueryContext(
-        normalizedQuery: "",
-        selectors: [
-          for (final MapEntry(:key, :value) in others.entries)
-            SearchParsedSelector(selectorId: key, key: "$key:", value: value),
-        ],
-      ),
-    );
+    ]) => {
+      for (final value in _document.creationFilterValues(
+        filter,
+        _filtered(others),
+      ))
+        value.text,
+    };
 
-    test("are the names of the owners, each one once", () {
-      expect(values("book"), ["Intro", "Main story", "Other"]);
+    test("are the names of the owners", () {
+      expect(values("book"), {"Intro", "Main story", "Other"});
       expect(values("page"), ["Intro"]);
       expect(values("act"), isEmpty);
     });
@@ -234,6 +293,14 @@ void main() {
     expect(query.selectorValues.containsKey("page"), isFalse);
   });
 }
+
+SearchQueryContext _filtered(Map<String, String> filters) => SearchQueryContext(
+  normalizedQuery: "",
+  selectors: [
+    for (final MapEntry(:key, :value) in filters.entries)
+      SearchParsedSelector(selectorId: key, key: "$key:", value: value),
+  ],
+);
 
 final _element = testTypeId("Element");
 final _folder = testTypeId("Folder");

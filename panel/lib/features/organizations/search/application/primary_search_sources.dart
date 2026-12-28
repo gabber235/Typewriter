@@ -60,6 +60,7 @@ SearchContribution<void> _builder(Ref ref) {
   final organizationId = ref.read(organizationIdProvider);
   final realmId = ref.read(realmIdProvider);
   final sources = <SearchSource>[];
+  var initialQuery = "";
   final commands = <SearchCommand>[
     openOrganizationCommand(),
     createOrganizationCommand(),
@@ -81,15 +82,18 @@ SearchContribution<void> _builder(Ref ref) {
         organizationId: organizationId,
         realmId: realmId,
       );
+      final place = ref.read(routedResourceProvider(scope));
+      final document = ref.read(selectedWorkingAuthoringDocumentProvider).value;
+      if (place != null && document != null) {
+        initialQuery = document.placeFilter(place)?.text ?? "";
+      }
       sources.addAll([
         AuthoringCreationSearchSource(ref),
         RealmAuthoringSearchSource(
               ref: ref,
               organizationId: organizationId,
               realmId: realmId,
-              hostContext: HostContext(
-                activeResource: ref.read(routedResourceProvider(scope)),
-              ),
+              hostContext: HostContext(activeResource: place),
             )
             .debounced(100.ms)
             .inSection(id: "resources", title: (_) => "Resources"),
@@ -113,7 +117,7 @@ SearchContribution<void> _builder(Ref ref) {
         selectionMode: SearchSelectionMode.single,
         commands: commands,
       ),
-      initialQuery: "",
+      initialQuery: initialQuery,
     ),
     hostEffectExecutors: _buildHostEffectExecutors(ref),
   );

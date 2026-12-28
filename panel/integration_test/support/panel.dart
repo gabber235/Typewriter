@@ -262,11 +262,12 @@ final class Panel {
   /// reads it.
   Future<void> command(String name) => search(name, choose: name);
 
-  /// Opens Search, types [query] and, when given, activates the result that
-  /// reads [choose].
+  /// Opens Search, lets it look everywhere, types [query] and, when given,
+  /// activates the result that reads [choose].
   Future<void> search(String query, {String? choose}) =>
       _step("search for \"$query\"", () async {
         await _tap(await _control("Search"));
+        await _removeFilters();
         await _typeInChooser(query);
         if (choose == null) return;
         final result = await _row(choose);
@@ -284,8 +285,20 @@ final class Panel {
     await _tap(await _row(name));
   });
 
-  /// A chooser opens with its search field focused; [text] goes there.
-  Future<void> _typeInChooser(String text) async {
+  /// Takes out the filters Search starts with inside of a book.
+  Future<void> _removeFilters() async {
+    await _chooserField();
+    Iterable<SemanticsNode> filters() => _tappable(
+      (spoken) => spoken.startsWith("Remove ") && spoken.contains(": "),
+    );
+    for (var left = filters().length; left > 0; left = filters().length) {
+      await _tap(filters().last);
+      await until("a filter is gone", () => filters().length < left);
+    }
+  }
+
+  /// The search field of the chooser on screen, which opens focused.
+  Future<SemanticsNode> _chooserField() async {
     SemanticsNode? focused;
     await until("a search field holds the focus", () {
       focused = visibleTextFields().firstWhereOrNull(
@@ -293,9 +306,15 @@ final class Panel {
       );
       return focused != null;
     });
+    return focused!;
+  }
+
+  /// Types [text] in the search field of the chooser on screen.
+  Future<void> _typeInChooser(String text) async {
+    final focused = await _chooserField();
     await until(
       "the search field takes text",
-      () => focused!.getSemanticsData().hasAction(SemanticsAction.setText),
+      () => focused.getSemanticsData().hasAction(SemanticsAction.setText),
     );
     tester.semantics.setText(
       find.semantics.byPredicate((node) => identical(node, focused)),

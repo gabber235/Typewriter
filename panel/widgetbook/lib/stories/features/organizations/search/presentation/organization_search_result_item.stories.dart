@@ -31,7 +31,7 @@ Widget organizationSearchResultItemUseCase(BuildContext context) {
     const [],
     at: PanelLocation.component(
       SizedBox(
-        width: 560,
+        width: 860,
         child: switch (result) {
           "Create" => CreateOrganizationSearchResultItem(
             focused: focused,

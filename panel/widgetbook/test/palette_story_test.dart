@@ -81,57 +81,17 @@ void main() {
     Future<void> answer(WidgetTester tester) =>
         tester.runStory(duration: const Duration(seconds: 2));
 
-    testWidgets("shows eight filters, and finds the ninth by typing in "
-        "More", (tester) async {
-      final panel = await tester.pumpStory(paletteUseCase);
-      for (final shown in [
-        "kind:",
-        "in:",
-        "page:",
-        "type:",
-        "category:",
-        "tag:",
-        "name:",
-        "speaker:",
-        "More",
-      ]) {
-        expect(
-          find.descendant(
-            of: find.byType(PaletteFilters),
-            matching: find.text(shown),
-          ),
-          findsOne,
-          reason: shown,
-        );
-      }
-      expect(find.text("chapter:"), findsNothing);
-
-      await tester.tapInStory(find.text("More"));
-      await panel.queryBar.type("chap");
-      await tester.runStory();
-      await tester.pressInStory(LogicalKeyboardKey.enter);
-      await answer(tester);
-
-      expect(panel.queryBar.text, "chapter:");
-      expect(choices(tester), ["harbour", "quests"]);
-    });
-
     for (final (key, value, found, hidden) in [
-      ("kind:", "book", "Story book", "Quest"),
-      ("in:", "Coastal Tales", "The lighthouse", "Arrival"),
+      ("book:", "Coastal Tales", "The lighthouse", "Arrival"),
       ("page:", "Market", "Market chatter", "Ferry bell"),
       ("type:", "Teleport", "Return to the pier", "Ferry bell"),
-      ("category:", "World", "Ferry bell", "Return to the pier"),
-      ("tag:", "Quest", "A missing map", "Welcome to the village"),
-      ("name:", "Ferry bell", "Ferry bell", "Before the last ferry"),
-      ("speaker:", "Jonas", "A missing map", "Follow the trail"),
-      ("chapter:", "harbour", "Arrival", "Nightfall"),
     ]) {
       testWidgets("$key suggests $value, which narrows the results", (
         tester,
       ) async {
         final panel = await tester.pumpStory(paletteUseCase);
-        await panel.queryBar.type("$key${value.substring(0, 3)}");
+        await panel.queryBar.type(key);
+        await panel.queryBar.type(value.substring(0, 3));
         await answer(tester);
         expect(choices(tester), contains(value));
 
@@ -143,7 +103,7 @@ void main() {
         );
         await answer(tester);
 
-        expect(panel.queryBar.text, startsWith(key));
+        expect(panel.queryBar.filters.single, endsWith(value));
         expect(panel.search.result(found).isShown, isTrue);
         expect(panel.search.result(hidden).isShown, isFalse);
       });
@@ -153,10 +113,10 @@ void main() {
       tester,
     ) async {
       final panel = await tester.pumpStory(paletteUseCase);
-      await panel.queryBar.type("speaker:Jonas page:");
+      await panel.queryBar.type("type:Teleport page:");
       await answer(tester);
 
-      expect(choices(tester), ["Nightfall", "Quest journal"]);
+      expect(choices(tester), ["Market"]);
     });
 
     testWidgets("is narrowed by the initial query at once", (tester) async {
@@ -206,25 +166,14 @@ void main() {
     ) async {
       final panel = await tester.pumpStory(paletteUseCase);
 
-      for (final filter in [
-        "More",
-        "speaker:",
-        "name:",
-        "tag:",
-        "category:",
-        "type:",
-        "page:",
-        "in:",
-        "kind:",
-        "Close",
-      ]) {
+      for (final filter in ["Type", "Page", "Book", "Close"]) {
         await tab(tester, back: true);
         expect(panel.hasFocusOn(filter), isTrue, reason: filter);
       }
-      for (var step = 0; step < 9; step++) {
+      for (var step = 0; step < 3; step++) {
         await tab(tester);
       }
-      expect(panel.hasFocusOn("More"), isTrue);
+      expect(panel.hasFocusOn("Type"), isTrue);
       await tab(tester);
       expect(panel.queryBar.isFocused, isTrue);
 
@@ -233,38 +182,6 @@ void main() {
       await tester.pressInStory(LogicalKeyboardKey.escape);
       expect(find.byType(PaletteChoiceList), findsNothing);
       expect(panel.queryBar.isFocused, isTrue);
-    });
-
-    testWidgets("stay in reach when the window becomes small", (tester) async {
-      final panel = await tester.pumpStory(paletteUseCase);
-      tester.view.physicalSize = const Size(340, 600);
-      await tester.runStory();
-      expect(panel.queryBar.isFocused, isTrue);
-
-      for (final filter in ["More", "page:", "in:", "kind:", "Close"]) {
-        await tab(tester, back: true);
-        expect(panel.hasFocusOn(filter), isTrue, reason: filter);
-      }
-      for (var step = 0; step < 5; step++) {
-        await tab(tester);
-      }
-      expect(panel.queryBar.isFocused, isTrue);
-    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
-
-    testWidgets("pick one from More and return to the query", (tester) async {
-      final panel = await tester.pumpStory(paletteUseCase);
-      await tab(tester, back: true);
-      await tester.pressInStory(LogicalKeyboardKey.enter);
-      expect(panel.queryBar.isFocused, isTrue);
-      await panel.queryBar.type("chap");
-      await tester.runStory();
-      await tester.pressInStory(LogicalKeyboardKey.enter);
-
-      expect(panel.queryBar.text, "chapter:");
-      expect(panel.queryBar.isFocused, isTrue);
-      await tester.runStory(duration: const Duration(seconds: 2));
-      await tester.pressInStory(LogicalKeyboardKey.enter);
-      expect(panel.queryBar.text, "chapter:harbour ");
     });
 
     testWidgets("return to the query with Escape before it closes", (
@@ -289,7 +206,7 @@ void main() {
       await tester.pressInStory(LogicalKeyboardKey.keyK, primary: true);
       await tester.runStory();
       await tab(tester, back: true);
-      expect(panel.hasFocusOn("track:"), isTrue);
+      expect(panel.hasFocusOn("Type"), isTrue);
       await tab(tester);
       expect(panel.queryBar.isFocused, isTrue);
 
@@ -310,12 +227,13 @@ void main() {
       );
       await tester.pressInStory(LogicalKeyboardKey.keyK, primary: true);
       expect(find.byType(PaletteContent), findsOne);
-      for (final query in ["e", "type:", "zzz"]) {
+      for (final query in ["e", "zzz", "type:"]) {
         await panel.queryBar.type(query);
         await tester.runStory();
         expect(tester.takeException(), isNull, reason: query);
-        expect(panel.queryBar.text, query);
       }
+      await tester.pressInStory(LogicalKeyboardKey.escape);
+      expect(find.byType(PaletteContent), findsOne, reason: "one step back");
       await tester.pressInStory(LogicalKeyboardKey.escape);
       expect(find.byType(PaletteContent), findsNothing);
     });

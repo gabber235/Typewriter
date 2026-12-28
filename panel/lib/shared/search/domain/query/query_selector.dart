@@ -67,12 +67,27 @@ final class KeyValueSelectorDefinition extends QuerySelectorDefinition {
     super.color,
     this.value = const QuerySelectorValue.freeText(),
     this.description,
+    this.name,
+    this.icon,
   });
   final String key;
+
+  /// The word a person knows it by, instead of the one in [key].
+  final String? name;
+  final IconValue? icon;
 
   /// What the selector narrows a search by, for a person choosing one.
   final String? description;
   final QuerySelectorValue value;
+
+  /// The word in [key], such as `book` of `book:`; empty for a lone sign.
+  String get word => RegExp(r"^\w+").stringMatch(key) ?? "";
+
+  /// What to call it on screen.
+  String get label {
+    final name = this.name ?? (word.isEmpty ? key : word);
+    return "${name[0].toUpperCase()}${name.substring(1)}";
+  }
 
   @override
   Parser<QueryLexerKeyValueSelectorToken> parser() {
@@ -206,6 +221,8 @@ final class KeyValueSelectorDefinition extends QuerySelectorDefinition {
       color: color,
       value: value.merge(other.value),
       description: description ?? other.description,
+      name: name ?? other.name,
+      icon: icon ?? other.icon,
     );
   }
 }

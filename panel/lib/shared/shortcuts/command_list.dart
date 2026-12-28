@@ -48,6 +48,10 @@ const commandGroups = [
         SearchCommands.selectResult,
         SearchCommands.showNewOrder,
       ], title: "Search results"),
+      CommandSection([
+        SearchCommands.completeFilter,
+        SearchCommands.removeFilter,
+      ], title: "Filters"),
     ],
   ),
   CommandGroup(
@@ -601,6 +605,21 @@ abstract final class SearchCommands {
     label: "Show more actions",
     description: "See what else you can do with the highlighted result.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.tab)]),
+  );
+  static const completeFilter = ItemCommand(
+    place: CommandPlace.search,
+    id: "complete_filter",
+    label: "Complete filter",
+    description: "Finish the filter name or the value you are typing.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.tab)]),
+  );
+  static const removeFilter = ModeCommand(
+    mode: CommandMode.typing,
+    id: "remove_filter",
+    label: "Remove filter",
+    description: "Take out the filter right before the text you type.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.backspace)]),
+    repeats: false,
   );
   static const showNewOrder = ItemCommand(
     place: CommandPlace.search,

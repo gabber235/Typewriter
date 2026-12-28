@@ -162,11 +162,13 @@ final class MergedSearchSource
     final definition = selectors
         .whereType<KeyValueSelectorDefinition>()
         .firstWhere((item) => item.id == request.selectorId);
-    final values = <String>[];
+    final values = <SearchFilterValue>[];
     final seen = <String>{};
     for (final result in successful) {
       for (final value in result.values) {
-        final key = definition.caseSensitive ? value : value.toLowerCase();
+        final key = definition.caseSensitive
+            ? value.text
+            : value.text.toLowerCase();
         if (seen.add(key)) values.add(value);
       }
     }

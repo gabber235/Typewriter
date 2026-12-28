@@ -6,13 +6,21 @@ final class PaletteChoice {
     required this.title,
     required this.verb,
     required this.onChoose,
+    this.kind,
     this.detail,
     this.icon,
+    this.color,
   });
 
   final String title;
+
+  /// What sort of thing it is, such as "Book".
+  final String? kind;
   final String? detail;
-  final String? icon;
+  final IconValue? icon;
+
+  /// The color of the thing itself, instead of the one of the palette.
+  final Color? color;
   final String verb;
 
   /// Null while it cannot be chosen.
@@ -145,16 +153,17 @@ class _PaletteChoiceRowState extends State<_PaletteChoiceRow> {
         actions: const [],
         onMore: null,
         child: SearchResultCard(
-          color: Theme.of(context).colorScheme.primary,
+          color: choice.color ?? Theme.of(context).colorScheme.primary,
           density: SearchResultDensity.row,
           focused: widget.active,
           onTap: choice.onChoose,
-          prefix: choice.icon == null
-              ? null
-              : SearchResultIconTile(icon: Icones(choice.icon)),
+          prefix: switch (choice.icon) {
+            null => null,
+            final icon => SearchResultIconTile(icon: Icones.value(icon)),
+          },
           content: SearchResultSummary(
             name: SearchResultTitle(title: choice.title),
-            kindLabel: "",
+            kindLabel: choice.kind ?? "",
             details: [
               if (choice.detail case final detail?)
                 Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis),

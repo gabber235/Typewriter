@@ -46,7 +46,9 @@ void main() {
         selectors: _sourceBackedSelectors,
         completeSelector: (request) async {
           requests.add(request);
-          return const SearchSelectorCompletionResult(values: ["arrival"]);
+          return const SearchSelectorCompletionResult(
+            values: [SearchFilterValue("arrival")],
+          );
         },
       );
       await bar.type("page:a");
@@ -80,13 +82,17 @@ void main() {
       expect(completions, hasLength(2));
 
       completions.first.complete(
-        const SearchSelectorCompletionResult(values: ["arrival"]),
+        const SearchSelectorCompletionResult(
+          values: [SearchFilterValue("arrival")],
+        ),
       );
       await tester.pump();
       expect(bar.suggestions, isNot(contains("arrival")));
 
       completions.last.complete(
-        const SearchSelectorCompletionResult(values: ["bravo"]),
+        const SearchSelectorCompletionResult(
+          values: [SearchFilterValue("bravo")],
+        ),
       );
       await tester.pumpAndSettle();
       expect(bar.suggestions, ["bravo"]);

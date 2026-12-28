@@ -107,7 +107,7 @@ _QueryBarController _useQueryBarController(QueryBar bar) {
     () => suggestionEngine.suggest(
       parseResult,
       maxItems: 100,
-      dynamicValues: completion.values,
+      dynamicValues: [for (final value in completion.values) value.text],
     ),
     [suggestionEngine, parseResult, completion],
   );

@@ -50,17 +50,38 @@ extension ShowQueryBar on WidgetTester {
 final class QueryBarDriver extends ComponentDriver {
   QueryBarDriver(super.tester);
 
-  SemanticsNode get _field =>
-      find.semantics
-          .byPredicate(
-            (node) => node.getSemanticsData().flagsCollection.isTextField,
-          )
-          .evaluate()
-          .lastOrNull ??
-      (throw TestFailure("No query bar is shown"));
+  /// The field with the keyboard, since the page behind a search has fields too.
+  SemanticsNode get _field {
+    final fields = find.semantics
+        .byPredicate(
+          (node) => node.getSemanticsData().flagsCollection.isTextField,
+        )
+        .evaluate();
+    return fields.firstWhereOrNull((field) => field.isFocused) ??
+        fields.lastOrNull ??
+        (throw TestFailure("No query bar is shown"));
+  }
 
   /// The text in the field.
   String get text => _field.getSemanticsData().value;
+
+  /// The filters before the text, such as `Type: Page`, left to right.
+  List<String> get filters => [
+    for (final node
+        in find.semantics
+            .byPredicate((node) => _filter.hasMatch(node.spoken))
+            .evaluate())
+      _filter.firstMatch(node.spoken)!.group(1)!,
+  ];
+
+  static final _filter = RegExp(r"^Remove (.+: .+)$");
+
+  /// Takes the filter that reads [filter] out with a click.
+  Future<void> removeFilter(String filter) async {
+    final node = semanticsLabeled("Remove $filter").single;
+    await tester.tapAt(node.screenRect.center);
+    await settle();
+  }
 
   /// The selected stretch of the text, or the cursor when collapsed.
   TextSelection? get selection => _field.getSemanticsData().textSelection;

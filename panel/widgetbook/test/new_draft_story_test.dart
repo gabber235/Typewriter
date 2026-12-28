@@ -15,21 +15,24 @@ void main() {
     final panel = await tester.pumpStory(authoredTypePickerUseCase);
 
     for (final type in ["Sequence", "Static", "Scene", "Manifest"]) {
-      expect(panel.shows(type), isTrue, reason: type);
+      expect(panel.search.result(type).isShown, isTrue, reason: type);
     }
-    expect(panel.shows("Page"), isFalse);
+    expect(panel.search.result("page").isShown, isFalse);
   });
 
-  testWidgets("searching narrows the page types and a choice closes the "
-      "picker", (tester) async {
+  testWidgets("searching narrows the page types and a choice creates the "
+      "page", (tester) async {
     final panel = await tester.pumpStory(authoredTypePickerUseCase);
 
-    await panel.field("Search resource types").enter("Sta");
-    expect(panel.shows("Static"), isTrue);
-    expect(panel.shows("Sequence"), isFalse);
+    await panel.queryBar.type("Sta");
+    await tester.runStory();
+    expect(panel.search.result("Static").isShown, isTrue);
+    expect(panel.search.result("Sequence").isShown, isFalse);
 
-    await panel.tapOn(find.text("Static"));
-    expect(panel.shows("Static"), isFalse);
+    await tester.pressInStory(LogicalKeyboardKey.enter);
+    await panel.eventually(
+      () => expect(panel.world.requireRealm.saves, hasLength(1)),
+    );
   });
 
   testWidgets("an unfinished title is filled through the inspector", (

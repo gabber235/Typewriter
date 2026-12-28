@@ -28,13 +28,13 @@ Widget searchResultRowUseCase(BuildContext context) {
     label: "Other actions in the palette",
     initialValue: 2,
     min: 0,
-    max: 4,
+    max: 2,
   );
   final width = context.knobs.double.slider(
     label: "Width",
-    initialValue: 360,
+    initialValue: 860,
     min: 240,
-    max: 760,
+    max: 860,
   );
   final scale = context.knobs.double.slider(
     label: "Text scale",
@@ -104,7 +104,7 @@ class _InPalette extends StatelessWidget {
     required this.child,
   });
 
-  static const _names = ["Rename", "Move", "Duplicate", "Delete"];
+  static const _names = ["Move to page", "Copy name"];
 
   final bool when;
   final int actions;

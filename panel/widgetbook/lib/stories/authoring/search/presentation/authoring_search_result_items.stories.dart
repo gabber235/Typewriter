@@ -53,7 +53,7 @@ Widget authoringSearchResultUseCase(BuildContext context) {
   final focused = context.knobs.boolean(label: "Focused");
   final width = context.knobs.double.slider(
     label: "Width",
-    initialValue: 520,
+    initialValue: 860,
     min: 240,
     max: 900,
   );
@@ -111,7 +111,7 @@ Widget authoringCreationResultUseCase(BuildContext context) {
     const [],
     at: PanelLocation.component(
       SizedBox(
-        width: 520,
+        width: 860,
         child: _Selectable(
           focused: focused,
           builder: (row) => buildAuthoringCreationSearchResultItem(

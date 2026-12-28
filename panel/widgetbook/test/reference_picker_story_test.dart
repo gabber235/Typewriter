@@ -1,37 +1,28 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/shared/editors/presentation/reference_picker.stories.dart";
 
 import "support/stories.dart";
 
 void main() {
-  testWidgets("reference choices explain why a page cannot be chosen", (
+  testWidgets("a new page asks for its book, one there is or a new one", (
     tester,
   ) async {
     final panel = await tester.pumpStory(referencePickerUseCase);
 
-    await panel.tapOn(find.text("Choose a reference"));
+    for (final book in ["The Lost Village", "Atlas of Echoes", "Create book"]) {
+      expect(panel.search.result(book).isShown, isTrue, reason: book);
+    }
+    expect(panel.search.result("Quest").isShown, isFalse);
 
-    expect(panel.search.result("Welcome").isShown, isTrue);
-    expect(panel.search.result("Create Sequence").isShown, isTrue);
-    expect(panel.shows("This page does not accept a sequence entry"), isTrue);
-  });
-
-  testWidgets("without an incompatible page or creation only the compatible "
-      "page is offered", (tester) async {
-    final panel = await tester.pumpStory(
-      referencePickerUseCase,
-      knobs: {
-        "Incompatible destination": "false",
-        "Allow target creation": "false",
-      },
+    await tester.tapInStory(
+      find.descendant(
+        of: find.byType(PaletteContent),
+        matching: find.widgetWithText(SearchResultRow, "Atlas of Echoes"),
+      ),
     );
-
-    await panel.tapOn(find.text("Choose a reference"));
-
-    expect(panel.search.result("Welcome").isShown, isTrue);
-    expect(panel.search.result("Overview").isShown, isFalse);
-    expect(panel.search.result("Create Sequence").isShown, isFalse);
+    expect(panel.world.requireRealm.saves, hasLength(1));
   });
 
   testWidgets("an Entry joins the compatible current page without asking", (

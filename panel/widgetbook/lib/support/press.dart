@@ -28,8 +28,8 @@ List<Press> pressesInSidebar(BuildContext context, List<Press> presses) => [
 /// It is a real click on the real control: the story waits until the control
 /// is there and holds still, and then presses it.
 final class Press {
-  /// Presses the control that reads [label], as its text, its tooltip or its
-  /// spoken name.
+  /// Presses the control that reads [label], as its text, its title, its
+  /// tooltip or its spoken name.
   Press.on(String label, {this.right = false})
     : name = label,
       _skipped = 0,
@@ -39,6 +39,8 @@ final class Press {
       _rest = null,
       _matches = ((widget) => switch (widget) {
         Text(:final data) => data == label,
+        // The whole row takes the click, not the text in it.
+        SearchResultRow(:final title) => title == label,
         Tooltip(:final message) => message == label,
         Semantics(:final properties) => properties.label == label,
         _ => false,

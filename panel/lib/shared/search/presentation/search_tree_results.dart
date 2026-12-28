@@ -297,7 +297,10 @@ class SearchTreeResults extends HookConsumerWidget {
 /// when it is not [active].
 RowGlide? _useRowGlide(List<String> keys, {required bool active}) {
   final context = useContext();
-  final still = MediaQuery.disableAnimationsOf(context);
+  // Results that change behind something else are in place when it goes away.
+  final still =
+      MediaQuery.disableAnimationsOf(context) ||
+      !TickerMode.valuesOf(context).enabled;
   final vsync = useSingleTickerProvider();
   final glide = useMemoized(() => RowGlide(vsync: SteadyTickers(vsync)));
   useEffect(() => glide.dispose, [glide]);

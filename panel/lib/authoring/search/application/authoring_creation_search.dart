@@ -43,7 +43,7 @@ final class AuthoringCreationSearchSource
                 .read(selectedWorkingAuthoringDocumentProvider)
                 .value
                 ?.catalog
-                .creationSelectors ??
+                .filterSelectors ??
             const [authoringTypeSelector],
       );
 

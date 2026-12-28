@@ -66,7 +66,9 @@ class _SearchTreeAnimatedBodyState extends State<SearchTreeAnimatedBody>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _disableAnimations = MediaQuery.disableAnimationsOf(context);
+    _disableAnimations =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
     _layout = SearchResultLayout.of(context);
   }
 
