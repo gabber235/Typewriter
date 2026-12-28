@@ -1,254 +1,195 @@
+import "package:typewriter_panel/features/auth/presentation/story/beats.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 
 part "story.freezed.dart";
 
-/// What the world does. Each is a part with the same name in the file that
-/// `tools/story_world` makes, and starts where the one before it ends.
-enum StoryScene { waiting, asking, giving, lighting, night, evening }
+/// The piece of the editor next to the typewriter, in the order they come. Each
+/// shows how what happens in the world at that time is made.
+enum StoryCard { rule, dialogue, options, action, quest, formula, scene }
 
-/// The kinds of things a person builds with Typewriter, in the order they are
-/// told.
-enum StoryPiece { conversation, quest, cutscene }
+/// Who says something in the world.
+enum StorySpeaker { pip, mum }
 
-/// One page as it comes out of the typewriter.
-@freezed
-abstract class StoryPage with _$StoryPage {
-  const factory StoryPage({
-    required StoryPiece piece,
+/// The moments of the story a person can start from.
+enum StoryMoments {
+  opening(0),
+  boo(Beats.boo - 0.4),
+  answers(Beats.asks + 0.4),
+  escape(Beats.scare - 0.5),
+  quest(Beats.ticks - 0.5),
+  gate(Beats.glows),
+  chicken(Beats.rises),
+  title(Beats.title + 1.3),
+  charge(Beats.charge - 0.3);
 
-    /// Who says it, or what it is.
-    required String heading,
-    required String text,
+  const StoryMoments(this.at);
 
-    /// What the player can answer.
-    @Default(<String>[]) List<String> choices,
-  }) = _StoryPage;
-
-  const StoryPage._();
-
-  /// How many letters there are to type.
-  int get letters =>
-      choices.fold(text.length, (sum, choice) => sum + choice.length);
+  final double at;
 }
 
-/// What the page and the game show at one moment.
+/// What somebody says, and how many of its letters are said.
+@freezed
+abstract class StoryLine with _$StoryLine {
+  const factory StoryLine({
+    required StorySpeaker by,
+    required String text,
+    required int letters,
+
+    /// Whether it is shouted.
+    @Default(false) bool loud,
+  }) = _StoryLine;
+}
+
+/// What the words in the world and the editor show at one moment.
 @freezed
 abstract class StoryMoment with _$StoryMoment {
   const factory StoryMoment({
-    StoryPage? page,
+    required StoryCard card,
+    StoryLine? says,
 
-    /// How many letters of the page are typed.
-    @Default(0) int written,
-
-    /// Whether the typewriter types right now.
-    @Default(false) bool typing,
-
-    /// Whether the player can choose.
+    /// Whether the player can answer.
     @Default(false) bool asks,
 
-    /// The choice that was made.
+    /// The answer that was given.
     int? chosen,
 
-    /// How many lamps burn.
-    @Default(0) int lamps,
+    /// How often the little one scared somebody, while that shows.
+    int? scared,
 
-    /// Whether the cutscene plays.
-    @Default(false) bool plays,
+    /// What the typewriter does.
+    @Default(TypewriterAct.idle) TypewriterAct doing,
   }) = _StoryMoment;
 }
 
-/// How long after the start of [StoryScene.lighting] each lamp burns.
-const lampsLitAfter = [
-  Duration(milliseconds: 1733),
-  Duration(milliseconds: 3533),
-  Duration(milliseconds: 5100),
-];
+/// What the player can answer.
+const storyAnswers = ["Hide in the cart!", "Build straight up!"];
 
-const _letter = Duration(milliseconds: 60);
+/// The lines of the dialogue.
+const pipSays = "boo.";
+const mumSays = "It's his first day.";
 
-/// How long a choice shows as made before it is answered.
-const _choiceShows = Duration(milliseconds: 600);
+const _letter = 0.055;
 
-const _asked = StoryPage(
-  piece: StoryPiece.conversation,
-  heading: "Old Tobin",
-  text: "The lamps went out.\nWill you light them?",
-  choices: ["I will", "What if I trip?"],
-);
-const _answers = [
-  StoryPage(
-    piece: StoryPiece.conversation,
-    heading: "Old Tobin",
-    text: "Good. Take my torch.",
-  ),
-  StoryPage(
-    piece: StoryPiece.conversation,
-    heading: "Old Tobin",
-    text: "Then you need my torch.",
-  ),
-];
-const _quest = StoryPage(
-  piece: StoryPiece.quest,
-  heading: "Quest",
-  text: "Light the three lamps",
-);
-const _cutscene = StoryPage(
-  piece: StoryPiece.cutscene,
-  heading: "Cutscene",
-  text: "Night falls. The village glows again.",
-);
-
-/// A stretch of the story in which one thing is typed or happens.
-enum _Beat {
-  arrives(900, StoryScene.waiting),
-  asks(3000, StoryScene.asking),
-  chooses(4600, StoryScene.asking),
-  answers(1900, StoryScene.asking),
-  gives(2300, StoryScene.giving),
-  sendsOff(1900, StoryScene.giving),
-  lights(7200, StoryScene.lighting),
-  setsScene(2900, StoryScene.lighting),
-  nightFalls(9500, StoryScene.night),
-  startsAgain(2200, StoryScene.evening);
-
-  const _Beat(this._lasts, this.scene);
-
-  final int _lasts;
-  final StoryScene scene;
-
-  Duration get lasts => Duration(milliseconds: _lasts);
-}
-
-/// How long the story takes before it starts again.
-final storyLasts = _startOf(_Beat.values.length);
-
-Duration _startOf(int beat) => _Beat.values
-    .take(beat)
-    .fold(Duration.zero, (sum, beat) => sum + beat.lasts);
-
-/// The same moment of the first time through.
-Duration _within(Duration at) =>
-    Duration(microseconds: at.inMicroseconds % storyLasts.inMicroseconds);
-
-({_Beat beat, Duration time}) _beatAt(Duration at) {
-  var time = _within(at);
-  for (final beat in _Beat.values) {
-    if (time < beat.lasts) return (beat: beat, time: time);
-    time -= beat.lasts;
-  }
-  throw StateError("The story has no beat at $at");
-}
-
-/// What the world does [at] this time, and for how long already.
-({StoryScene scene, Duration time}) worldAt(Duration at) {
-  final (:beat, :time) = _beatAt(at);
-  final before = _Beat.values
-      .take(beat.index)
-      .where((other) => other.scene == beat.scene);
-  return (
-    scene: beat.scene,
-    time: before.fold(time, (sum, other) => sum + other.lasts),
+StoryLine? _saysAt(double at, {required bool answered}) {
+  StoryLine line(StorySpeaker by, String text, double from) => StoryLine(
+    by: by,
+    text: text,
+    letters: ((at - from) / _letter).floor().clamp(0, text.length),
   );
+  if (at >= Beats.scare && at < Beats.scare + 1.7) {
+    return const StoryLine(
+      by: StorySpeaker.pip,
+      text: "BOO!",
+      letters: 4,
+      loud: true,
+    );
+  }
+  if (at >= Beats.boo && at < Beats.whisper) {
+    return line(StorySpeaker.pip, pipSays, Beats.boo);
+  }
+  if (at >= Beats.whisper + 0.25 && !answered) {
+    return line(StorySpeaker.mum, mumSays, Beats.whisper + 0.25);
+  }
+  return null;
 }
 
-/// When everything a piece shows is there: the player can answer, the first
-/// lamp burns, or the night falls.
-Duration inFullView(StoryPiece piece) => switch (piece) {
-  StoryPiece.conversation =>
-    _startOf(_Beat.chooses.index) +
-        _letter * (_asked.letters - _asked.text.length + 1),
-  StoryPiece.quest => _startOf(_Beat.lights.index) + lampsLitAfter.first,
-  StoryPiece.cutscene =>
-    _startOf(_Beat.nightFalls.index) + const Duration(seconds: 1),
-};
-
-/// What shows [at] this time, when a person [chosen] an answer or nobody did.
-StoryMoment storyAt(Duration at, {int? chosen}) {
-  final (:beat, :time) = _beatAt(at);
-  final page = switch (beat) {
-    _Beat.arrives || _Beat.startsAgain => null,
-    // The choices are there from the start, only not typed yet.
-    _Beat.asks || _Beat.chooses => _asked,
-    _Beat.answers || _Beat.gives => _answers[chosen ?? 0],
-    _Beat.sendsOff || _Beat.lights => _quest,
-    _Beat.setsScene || _Beat.nightFalls => _cutscene,
-  };
-  if (page == null) return const StoryMoment();
-  final typed = time.inMicroseconds ~/ _letter.inMicroseconds;
-  final (from, to) = switch (beat) {
-    _Beat.asks => (0, page.text.length),
-    _Beat.chooses => (page.text.length, page.letters),
-    _Beat.answers || _Beat.sendsOff || _Beat.setsScene => (0, page.letters),
-    _ => (page.letters, page.letters),
-  };
-  final written = min(to, from + typed);
-  final made = beat == _Beat.chooses && time >= beat.lasts - _choiceShows;
+/// What shows [at] this time, when the answer is [chosen].
+StoryMoment storyAt(double at, {required int chosen}) {
+  final answered = at >= Beats.chosen;
   return StoryMoment(
-    page: page,
-    written: written,
-    typing: written < to,
-    asks: beat == _Beat.chooses && !made && written == to,
-    chosen: made ? chosen ?? 0 : null,
-    lamps: switch (beat) {
-      _Beat.lights => lampsLitAfter.where((lit) => time >= lit).length,
-      _Beat.setsScene || _Beat.nightFalls => lampsLitAfter.length,
-      _ => 0,
+    card: switch (at) {
+      < Beats.boo - 0.6 => StoryCard.rule,
+      < Beats.whisper - 0.1 => StoryCard.dialogue,
+      < Beats.chosen + 0.5 => StoryCard.options,
+      < Beats.ticks - 0.6 => StoryCard.action,
+      < Beats.glows - 0.4 => StoryCard.quest,
+      < Beats.cutscene => StoryCard.formula,
+      _ => StoryCard.scene,
     },
-    plays: beat == _Beat.nightFalls,
+    says: _saysAt(at, answered: answered),
+    asks: at >= Beats.asks && !answered,
+    chosen: answered ? chosen : null,
+    scared: at < Beats.ticks - 0.6 || at >= Beats.cutscene - 0.4
+        ? null
+        : (at < Beats.ticks ? 0 : 1),
+    doing: switch (at) {
+      < Beats.shadow => TypewriterAct.writing,
+      < Beats.pipComes + 0.3 => TypewriterAct.surprised,
+      < Beats.boo + 0.4 => TypewriterAct.writing,
+      < Beats.whisper => TypewriterAct.idle,
+      < Beats.asks => TypewriterAct.writing,
+      < Beats.chosen => TypewriterAct.pointing,
+      < Beats.scare => TypewriterAct.writing,
+      < Beats.ticks => TypewriterAct.idle,
+      < Beats.glows - 0.4 => TypewriterAct.succeeded,
+      < Beats.opens => TypewriterAct.thinking,
+      < Beats.cutscene => TypewriterAct.idle,
+      < Beats.rises => TypewriterAct.writing,
+      < Beats.mounts => TypewriterAct.idle,
+      < Beats.title + 0.6 => TypewriterAct.surprised,
+      < Beats.charge + 0.2 => TypewriterAct.proud,
+      _ => TypewriterAct.hiding,
+    },
   );
 }
 
-/// The one clock of the story. The page and the world both ask it what shows.
+/// The one clock of the story. The world, the words and the editor all ask it
+/// what time it is.
 class StoryClock extends ChangeNotifier {
-  StoryClock({this._at = Duration.zero});
+  StoryClock({this._at = 0, this._chosen = 0});
 
-  Duration _at;
-  int? _chosen;
+  double _at;
+  double _life = 0;
+  int _chosen;
+  bool _rests = false;
 
-  /// How much longer than told the world is in its scene.
-  Duration _held = Duration.zero;
+  /// Lets the story wait for an answer, while somebody points at one.
+  bool lingers = false;
 
-  /// Changes only when something else shows.
-  late final moment = ValueNotifier(storyAt(_at));
+  /// Changes only when something else shows in the words or the editor.
+  late final moment = ValueNotifier(storyAt(_at, chosen: _chosen));
 
-  ({StoryScene scene, Duration time}) get world {
-    final (:scene, :time) = worldAt(_at);
-    return (scene: scene, time: time + _held);
-  }
+  /// How many seconds into the story it is.
+  double get at => _at;
 
-  /// Lets [time] pass. While the story is [held] it finishes what it does, and
-  /// goes no further; the world lives on.
-  void advance(Duration time, {bool held = false}) {
-    final (:beat, time: gone) = _beatAt(_at);
-    final left = beat.lasts - gone - const Duration(microseconds: 1);
-    final step = held && time > left ? left : time;
-    _held += time - step;
-    final scene = beat.scene;
-    _show(_at + step);
-    if (_beatAt(_at).beat.scene != scene) _held = Duration.zero;
-    notifyListeners();
+  /// The time that never stops, for what goes on all the time.
+  double get life => _life;
+
+  /// The answer that is given, or that it gives by itself.
+  int get chosen => _chosen;
+
+  void advance(Duration time) {
+    final seconds = time.inMicroseconds / Duration.microsecondsPerSecond;
+    _life += seconds;
+    if (!(lingers && moment.value.asks)) _at += seconds;
+    if (_at >= Beats.ends) {
+      _at %= Beats.ends;
+      _chosen = 1 - _chosen;
+    }
+    _show();
   }
 
   /// Answers for the player, as long as the story asks.
-  void choose(int choice) {
+  void choose(int answer) {
     if (!moment.value.asks) return;
-    _chosen = choice;
-    _show(_startOf(_Beat.chooses.index) + _Beat.chooses.lasts - _choiceShows);
-    notifyListeners();
+    _chosen = answer;
+    if (!_rests) _at = Beats.chosen;
+    lingers = false;
+    _show();
   }
 
-  /// Stands still at the moment that tells the most: a question is asked, and
-  /// the player can answer.
+  /// Stands still at the moment that tells the most: how it ended. An answer
+  /// goes to its own ending.
   void rest() {
-    _held = Duration.zero;
-    _show(inFullView(StoryPiece.conversation));
-    notifyListeners();
+    _rests = true;
+    _at = StoryMoments.title.at;
+    _show();
   }
 
-  void _show(Duration at) {
-    if (at >= storyLasts) _chosen = null;
-    _at = _within(at);
-    moment.value = storyAt(_at, chosen: _chosen);
+  void _show() {
+    final now = storyAt(_at, chosen: _chosen);
+    moment.value = _rests ? now.copyWith(asks: true) : now;
+    notifyListeners();
   }
 
   @override

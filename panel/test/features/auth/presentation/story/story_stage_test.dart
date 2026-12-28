@@ -3,23 +3,39 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  const question = "The lamps went out.\nWill you light them?";
+  const place = Rect.fromLTWH(20, 20, 760, 560);
 
-  Future<PanelDriver> show(WidgetTester tester, {bool shown = true}) async {
+  Future<PanelDriver> show(
+    WidgetTester tester, {
+    StoryMoments at = StoryMoments.opening,
+    bool shown = true,
+  }) async {
     final panel = await tester.pumpPanel(
       const [livelyCharacter],
       at: PanelLocation.component(
-        TickerMode(enabled: shown, child: const StoryStage()),
+        TickerMode(
+          enabled: shown,
+          child: const StoryStage(
+            place: place,
+            world: place,
+            words: AxisDirection.left,
+          ),
+        ),
       ),
       settle: false,
     );
-    await tester.eventually(
-      () => expect(
-        panel.container.read(storyWorldFileProvider).hasValue &&
+    await tester.eventually(() async {
+      // The engine reads the picture of the world outside of the test's time.
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      expect(
+        panel.container.read(storyPixelsProvider).hasValue &&
             panel.container.read(characterFileProvider).hasValue,
         isTrue,
-      ),
-    );
+      );
+    });
+    panel.container
+        .read(storyClockProvider)
+        .advance(Duration(microseconds: (at.at * 1e6).round()));
     return panel;
   }
 
@@ -30,33 +46,51 @@ void main() {
     }
   }
 
-  testWidgets("what is typed is said in the game, and an answer is taken", (
-    tester,
-  ) async {
-    await show(tester);
-    expect(find.text(question), findsNothing);
-    await run(tester, const Duration(seconds: 7));
-    // On the page and in the game.
-    expect(find.text(question), findsNWidgets(2));
-    await tester.tap(find.text("What if I trip?"));
+  Finder answering(int answer) =>
+      find.widgetWithText(Pressable, storyAnswers[answer]);
+
+  testWidgets("an answer of the person is what happens", (tester) async {
+    final panel = await show(tester, at: StoryMoments.answers);
     await run(tester, const Duration(seconds: 1));
-    expect(find.text("Then you need my torch."), findsNWidgets(2));
+    await tester.tap(answering(1));
+    await run(tester, const Duration(seconds: 1));
+    expect(find.text("Dirt tower"), findsOneWidget);
+    expect(panel.container.read(storyClockProvider).chosen, 1);
+  });
+
+  testWidgets("it waits for somebody who points at an answer", (tester) async {
+    final panel = await show(tester, at: StoryMoments.answers);
+    await run(tester, const Duration(seconds: 1));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(answering(0)));
+    await run(tester, const Duration(seconds: 7));
+    final clock = panel.container.read(storyClockProvider);
+    expect(clock.moment.value.asks, isTrue);
+    await mouse.moveTo(Offset.zero);
+    await run(tester, const Duration(seconds: 6));
+    expect(clock.moment.value.asks, isFalse);
   });
 
   testWidgets("it waits while something covers it", (tester) async {
-    await show(tester, shown: false);
-    await run(tester, const Duration(seconds: 7));
-    expect(find.text(question), findsNothing);
+    final panel = await show(tester, shown: false);
+    await run(tester, const Duration(seconds: 2));
+    expect(panel.container.read(storyClockProvider).at, 0);
   });
 
-  testWidgets("without motion it is one picture that says it all", (
+  testWidgets("without motion it is one picture, with both endings", (
     tester,
   ) async {
     tester.reduceMotion();
     final panel = await show(tester);
     await panel.settle();
-    expect(find.text(question), findsNWidgets(2));
-    expect(find.text("What if I trip?"), findsOneWidget);
+    final clock = panel.container.read(storyClockProvider);
+    expect(clock.at, StoryMoments.title.at);
+    for (final index in [0, 1]) {
+      await tester.tap(answering(index));
+      await panel.settle();
+      expect((clock.at, clock.chosen), (StoryMoments.title.at, index));
+    }
     expect(tester.binding.transientCallbackCount, 0);
   });
 }

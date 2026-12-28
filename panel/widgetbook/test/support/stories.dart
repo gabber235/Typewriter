@@ -84,6 +84,8 @@ extension StoryTester on WidgetTester {
     Duration duration = const Duration(seconds: 1),
     Duration frame = const Duration(milliseconds: 100),
   }) async {
+    // The engine reads pictures outside of the test's time.
+    await runAsync(() => Future<void>.delayed(Duration.zero));
     for (var waited = Duration.zero; waited < duration; waited += frame) {
       await pump(frame);
     }

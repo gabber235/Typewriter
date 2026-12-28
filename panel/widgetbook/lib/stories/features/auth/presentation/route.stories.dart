@@ -15,14 +15,19 @@ enum _Comes {
 
 enum _Tells {
   beginning("The beginning", null),
-  conversation("Conversation", StoryPiece.conversation),
-  quest("Quest", StoryPiece.quest),
-  cutscene("Cutscene", StoryPiece.cutscene);
+  boo("Boo", StoryMoments.boo),
+  answers("The answers", StoryMoments.answers),
+  escape("The escape", StoryMoments.escape),
+  quest("Quest done", StoryMoments.quest),
+  gate("The gate", StoryMoments.gate),
+  chicken("The chicken", StoryMoments.chicken),
+  title("The title", StoryMoments.title),
+  charge("The charge", StoryMoments.charge);
 
-  const _Tells(this.label, this.piece);
+  const _Tells(this.label, this.moment);
 
   final String label;
-  final StoryPiece? piece;
+  final StoryMoments? moment;
 }
 
 /// The page everyone who is signed out lands on. The story in it tells what
@@ -40,16 +45,23 @@ Widget authPageUseCase(BuildContext context) {
     initialOption: _Comes.arriving,
     labelBuilder: (comes) => comes.label,
   );
-  final tells = context.knobs.object.segmented(
+  final tells = context.knobs.object.dropdown(
     label: "The story is at",
     options: _Tells.values,
     initialOption: _Tells.beginning,
     labelBuilder: (tells) => tells.label,
   );
+  final answer = context.knobs.object.segmented(
+    label: "The player answers",
+    options: storyAnswers,
+    initialOption: storyAnswers.first,
+    labelBuilder: (answer) => answer,
+  );
   final fails = context.knobs.boolean(label: "Signing in fails");
   return Story([
     _SignsIn(signedOut: comes == _Comes.signedOut, fails: fails),
-    if (tells.piece case final piece?) _StoryIsAt(piece),
+    if (tells.moment case final moment?)
+      _StoryIsAt(moment, answer: storyAnswers.indexOf(answer)),
   ], at: const PanelLocation.route(AuthRoute()));
 }
 
@@ -87,22 +99,25 @@ final class _JustLeft extends SignedOutHere {
   bool build() => true;
 }
 
-/// The story goes on from one of its pieces, so nobody has to wait for it.
+/// The story goes on from one of its moments, so nobody has to wait for it.
 final class _StoryIsAt extends Trait {
-  const _StoryIsAt(this.piece);
+  const _StoryIsAt(this.moment, {required this.answer});
 
-  final StoryPiece piece;
+  final StoryMoments moment;
+
+  /// Which of the answers was given, once there is one.
+  final int answer;
 
   @override
   Slot get slot => const Slot("story of the sign in page");
 
   @override
-  String get description => "the story is at the ${piece.name}";
+  String get description => "the story is at the ${moment.name}";
 
   @override
   void applyTo(WorldBuilder world) => world.overrides.add(
     storyClockProvider.overrideWith((ref) {
-      final clock = StoryClock(at: inFullView(piece));
+      final clock = StoryClock(at: moment.at, chosen: answer);
       ref.onDispose(clock.dispose);
       return clock;
     }),

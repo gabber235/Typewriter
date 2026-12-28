@@ -1,50 +1,49 @@
+import "package:typewriter_panel/features/auth/presentation/story/beats.dart";
+import "package:typewriter_panel/features/auth/presentation/story/story_colors.dart";
+import "package:typewriter_panel/features/auth/presentation/story/world/boxes.dart";
+import "package:typewriter_panel/features/auth/presentation/story/world/director.dart";
+import "package:typewriter_panel/features/auth/presentation/story/world/lens.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 
-part "story_colors.dart";
-part "story_game_view.dart";
-part "story_page_view.dart";
+part "story_card.dart";
+part "story_words.dart";
 
-/// The typewriter writes a small story, and it happens in a Minecraft world
-/// above it. It shows what Typewriter does, over and over.
+/// The typewriter builds a small story in the editor next to it, and it happens
+/// in a Minecraft world behind them. It shows what Typewriter does, over and
+/// over.
 ///
-/// While the typewriter is [doing] something else the story waits. A screen
-/// reader skips all of it, so what it shows must also be told in words.
+/// The world has no edge, so this fills the page, and everything that matters is
+/// inside [place]. A screen reader only gets the answers a person can give, so
+/// what it shows must also be told in words.
 class StoryStage extends HookConsumerWidget {
-  const StoryStage({this.doing, super.key});
+  const StoryStage({
+    required this.place,
+    required this.world,
+    required this.words,
+    this.doing,
+    super.key,
+  });
 
-  /// What the typewriter does instead of telling the story.
+  /// Where the story is told.
+  final Rect place;
+
+  /// How far the world around it goes.
+  final Rect world;
+
+  /// On which side of it the words of the page are.
+  final AxisDirection words;
+
+  /// What the typewriter does instead of its part in the story, which goes on
+  /// without it.
   final TypewriterAct? doing;
-
-  /// How wide the typewriter is next to the game. On a small screen it takes
-  /// more of it, so the page stays readable.
-  static double _share(double width) => width < 480 ? 0.92 : 0.72;
-
-  /// The height of the typewriter compared to its width.
-  static const _typewriter = 640 / 700;
-
-  /// How much of its own width the typewriter stands over the game.
-  static const _overlaps = 0.24;
-
-  /// How wide the game is [within] a place.
-  static double _gameWidth(Size within) {
-    double fits(double share) => min(
-      within.width,
-      within.height /
-          (1 / StoryWorldPainter.aspectRatio +
-              share * (_typewriter - _overlaps)),
-    );
-    final wide = fits(_share(within.width));
-    return wide < 480 ? fits(_share(wide)) : wide;
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final world = ref.watch(storyWorldFileProvider).value;
+    final pixels = ref.watch(storyPixelsProvider).value;
     final ready =
-        world != null && ref.watch(characterFileProvider).value != null;
+        pixels != null && ref.watch(characterFileProvider).value != null;
     final clock = ref.watch(storyClockProvider);
-    final held = useRef(false)..value = doing != null;
     final tickers = useSingleTickerProvider();
     useEffect(() {
       if (still) {
@@ -55,66 +54,124 @@ class StoryStage extends HookConsumerWidget {
       var before = Duration.zero;
       // It waits by itself while the page is covered or the window is hidden.
       final ticker = SteadyTickers(tickers).createTicker((now) {
-        clock.advance(now - before, held: held.value);
+        clock.advance(now - before);
         before = now;
       });
       unawaited(ticker.start());
       return ticker.dispose;
     }, [clock, still, ready]);
 
-    return ExcludeSemantics(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final game = _gameWidth(constraints.biggest);
-          final typewriter = game * _share(game);
-          return Center(
-            heightFactor: 1,
-            child: SizedBox(
-              width: game,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Align(
-                    heightFactor:
-                        1 -
-                        typewriter *
-                            _overlaps /
-                            (game / StoryWorldPainter.aspectRatio),
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
-                      width: game,
-                      height: game / StoryWorldPainter.aspectRatio,
-                      child: _StoryGame(clock: clock, world: world),
-                    ),
+    final plan = _StoryPlan(place);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          child: AnimatedOpacity(
+            opacity: pixels == null ? 0 : 1,
+            duration: const Duration(milliseconds: 500),
+            child: pixels == null
+                ? const SizedBox.expand()
+                : StoryWorld(
+                    pixels: pixels,
+                    clock: clock,
+                    stage: plan.stage,
+                    world: world,
+                    words: words,
                   ),
-                  SizedBox(
-                    width: typewriter,
-                    child: _Teller(clock: clock, doing: doing),
-                  ),
-                ],
+          ),
+        ),
+        if (ready) ...[
+          ExcludeSemantics(
+            child: _WorldWords(clock: clock, stage: plan.stage),
+          ),
+          _Answers(clock: clock, stage: plan.stage, resting: still),
+        ],
+        if (plan.card case final card? when ready)
+          Positioned.fromRect(
+            rect: card,
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: FittedBox(child: _EditorCard(clock: clock)),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        Positioned.fromRect(
+          rect: plan.typewriter,
+          child: ValueListenableBuilder(
+            valueListenable: clock.moment,
+            builder: (context, moment, _) =>
+                TypewriterCharacter(doing: doing ?? moment.doing),
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// The typewriter, which types while the story does.
-class _Teller extends StatelessWidget {
-  const _Teller({required this.clock, required this.doing});
+/// Where everything of the story is in the place it gets: the world, and below
+/// it the typewriter with the editor to its right.
+class _StoryPlan {
+  factory _StoryPlan(Rect place) {
+    const card = _EditorCard.size;
+    // How high the typewriter is, next to the card if that can be read.
+    final high = (place.height * 0.3).clamp(_leastHigh, 216.0);
+    final beside = TypewriterCharacter.within(
+      Size((place.width - card.width * _leastScale) / 1.1, high),
+    );
+    final reads = beside.height >= _leastHigh;
+    final wide = reads
+        ? beside
+        : TypewriterCharacter.within(Size(place.width, high));
+    final gap = wide.width * 0.1;
+    final scale = min(
+      1.18,
+      min(
+        (place.width - wide.width - gap) / card.width,
+        max(high / card.height, _leastScale),
+      ),
+    );
+    final whole = wide.width + (reads ? gap + card.width * scale : 0);
+    final left = place.left + (place.width - whole) / 2;
+    final typewriter = Rect.fromLTWH(
+      left,
+      place.bottom - wide.height,
+      wide.width,
+      wide.height,
+    );
+    return _StoryPlan._(
+      stage: Rect.fromLTRB(
+        place.left,
+        place.top,
+        place.right,
+        place.bottom - wide.height * 0.78,
+      ),
+      typewriter: typewriter,
+      card: reads
+          ? Rect.fromLTWH(
+              typewriter.right + gap,
+              min(
+                typewriter.center.dy - card.height * scale * 0.42,
+                place.bottom - card.height * scale,
+              ),
+              card.width * scale,
+              card.height * scale,
+            )
+          : null,
+    );
+  }
 
-  final StoryClock clock;
-  final TypewriterAct? doing;
+  const _StoryPlan._({
+    required this.stage,
+    required this.typewriter,
+    required this.card,
+  });
 
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: clock.moment,
-    builder: (context, moment, _) => TypewriterCharacter(
-      doing:
-          doing ?? (moment.typing ? TypewriterAct.writing : TypewriterAct.idle),
-      page: doing == null ? _StoryPaper(clock: clock) : null,
-    ),
-  );
+  static const _leastHigh = 84.0;
+
+  /// Smaller than this the card cannot be read, and is left out.
+  static const _leastScale = 0.76;
+
+  final Rect stage;
+  final Rect typewriter;
+  final Rect? card;
 }

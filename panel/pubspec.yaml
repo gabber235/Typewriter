@@ -118,7 +118,6 @@ icons_launcher:
 flutter:
   uses-material-design: true
   assets:
-    - assets/story_world.json
     - assets/typewriter_character.json
   shaders:
     - shaders/x_ray.frag

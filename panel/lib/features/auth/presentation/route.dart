@@ -9,9 +9,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class AuthPage extends HookConsumerWidget {
   const AuthPage({super.key});
 
-  /// The largest the story gets, on a window with room to spare.
-  static const _largestStory = Size(760, 860);
-  static const _widestWords = 500.0;
+  static const _widestWords = 412.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -55,10 +53,6 @@ class AuthPage extends HookConsumerWidget {
       }
     }
 
-    final story = ConstrainedBox(
-      constraints: BoxConstraints.loose(_largestStory),
-      child: StoryStage(doing: doing.value),
-    );
     final space = context.spacing;
     return ManagedActionSet(
       shortcuts: [
@@ -88,44 +82,67 @@ class AuthPage extends HookConsumerWidget {
               onPressed: signIn,
             ),
           );
+          final page = Offset.zero & constraints.biggest;
           if (wide) {
             final edge = constraints.maxWidth >= 1100
                 ? space.space12
                 : space.space6;
-            return Padding(
-              padding: EdgeInsets.all(edge),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: edge,
-                children: [
-                  Flexible(
-                    flex: 4,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: _widestWords),
-                      child: SingleChildScrollView(child: words),
-                    ),
+            final left = min(_widestWords, page.width * 0.36);
+            return Stack(
+              children: [
+                StoryStage(
+                  doing: doing.value,
+                  words: AxisDirection.left,
+                  world: Rect.fromLTRB(
+                    edge + left * 0.82,
+                    0,
+                    page.right,
+                    page.bottom,
                   ),
-                  Flexible(flex: 6, child: story),
-                ],
-              ),
+                  place: Rect.fromLTRB(
+                    edge + left + edge / 2,
+                    page.height * 0.05,
+                    page.right - edge / 2,
+                    page.bottom - edge / 2,
+                  ),
+                ),
+                Positioned(
+                  left: edge,
+                  top: edge,
+                  bottom: edge,
+                  width: left,
+                  child: Align(alignment: Alignment.centerLeft, child: words),
+                ),
+              ],
             );
           }
           // The words take the room they need, and the story what is left.
-          return Padding(
-            padding: EdgeInsets.all(space.space4),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Flexible(child: story),
-                SizedBox(height: space.space5),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: _widestWords,
-                    maxHeight: max(0, constraints.maxHeight - space.space12),
-                  ),
-                  child: SingleChildScrollView(child: words),
+          return _StoryAbove(
+            words: Padding(
+              padding: EdgeInsets.all(space.space4),
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: _widestWords),
+                  child: words,
                 ),
-              ],
+              ),
+            ),
+            story: LayoutBuilder(
+              builder: (context, constraints) {
+                final place = Offset.zero & constraints.biggest;
+                return StoryStage(
+                  doing: doing.value,
+                  words: AxisDirection.down,
+                  world: place,
+                  place: Rect.fromLTRB(
+                    8,
+                    place.height * 0.05,
+                    place.right - 8,
+                    place.bottom - 8,
+                  ),
+                );
+              },
             ),
           );
         },
@@ -157,21 +174,33 @@ class _Pitch extends StatelessWidget {
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            "Give your Minecraft server a story",
-            textAlign: align,
-            style: large ? texts.displayLarge : texts.headlineSmall,
-          ),
-        ),
-        SizedBox(height: large ? space.space4 : space.space2),
-        Text(
-          "Build quests, conversations and cutscenes in a visual editor, "
-          "together with your team.",
-          textAlign: align,
-          style: (large ? texts.bodyLarge : texts.bodyMedium)!.copyWith(
-            color: Surface.secondaryForegroundOf(context),
+        // Large text scrolls, so the way in is always there.
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: centered
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    "Give your Minecraft server a story",
+                    textAlign: align,
+                    style: large ? texts.displayLarge : texts.headlineSmall,
+                  ),
+                ),
+                SizedBox(height: large ? space.space4 : space.space2),
+                Text(
+                  "Build quests, conversations and cutscenes in a visual editor, "
+                  "together with your team.",
+                  textAlign: align,
+                  style: (large ? texts.bodyLarge : texts.bodyMedium)!.copyWith(
+                    color: Surface.secondaryForegroundOf(context),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         SizedBox(height: large ? space.space8 : space.space4),
@@ -179,4 +208,30 @@ class _Pitch extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The story above the words. The words get the height they need, as long as
+/// something is left of the story.
+class _StoryAbove extends StatelessWidget {
+  const _StoryAbove({required this.words, required this.story});
+
+  final Widget words;
+  final Widget story;
+
+  static const _leastStory = 96.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Column(
+      children: [
+        Expanded(child: story),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: max(0, constraints.maxHeight - _leastStory),
+          ),
+          child: words,
+        ),
+      ],
+    ),
+  );
 }
