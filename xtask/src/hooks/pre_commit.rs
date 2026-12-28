@@ -29,18 +29,23 @@ pub fn check(ctx: &Context) -> Result<()> {
         ignored.join(", ")
     );
 
+    let of_the_commit = repository_variables(ctx)?;
     let unformatted = Mutex::new(Vec::new());
     let failures = Mutex::new(Vec::new());
-    let next = Mutex::new(staged.iter().filter(|path| formatter(ctx, path).is_some()));
+    let next = Mutex::new(
+        staged
+            .iter()
+            .filter_map(|path| Some((path, formatter(ctx, path, &of_the_commit)?))),
+    );
     let workers = thread::available_parallelism().map_or(4, usize::from);
     thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
                 loop {
-                    let Some(path) = next.lock().unwrap().next() else {
+                    let Some((path, formatter)) = next.lock().unwrap().next() else {
                         break;
                     };
-                    match is_formatted(ctx, path) {
+                    match is_formatted(ctx, path, formatter) {
                         Ok(true) => {}
                         Ok(false) => unformatted.lock().unwrap().push(path.clone()),
                         Err(error) => failures.lock().unwrap().push(format!("{path}: {error:#}")),
@@ -114,9 +119,20 @@ fn ignored_files(ctx: &Context, paths: &[String]) -> Result<Vec<String>> {
         .collect())
 }
 
-/// The formatter for a path that reads source on standard input and prints it formatted.
-fn formatter(ctx: &Context, path: &str) -> Option<Command> {
-    match Path::new(path).extension()?.to_str()? {
+/// The environment variables that tell Git which repository it works on. Git sets them for a hook,
+/// and a tool that asks Git about a repository of its own would get answers about this one.
+fn repository_variables(ctx: &Context) -> Result<Vec<String>> {
+    let names = ctx
+        .tool(".", "git", &["rev-parse", "--local-env-vars"])
+        .output_text()?;
+    Ok(names.lines().map(str::to_owned).collect())
+}
+
+/// The formatter for a path that reads source on standard input and prints it formatted. It runs
+/// without `of_the_commit`, the [`repository_variables`]: `dart` compares the revision of its own
+/// Flutter checkout on every start, and drops the version file of the SDK when that changed.
+fn formatter(ctx: &Context, path: &str, of_the_commit: &[String]) -> Option<Command> {
+    let mut command = match Path::new(path).extension()?.to_str()? {
         "rs" => {
             // The toolchain's rustfmt sits next to the cargo running this hook, so commits from an
             // IDE outside the shell use the pinned formatter too.
@@ -133,28 +149,31 @@ fn formatter(ctx: &Context, path: &str) -> Option<Command> {
             }
             // rustfmt finds `rustfmt.toml` from its working directory when reading stdin.
             command.current_dir(file.parent()?);
-            Some(command)
+            command
         }
         "dart" => {
             // `--stdin-name` lets dart find the package's language version and page width.
             let mut command = ctx.tool(".", "dart", &["format", "--output=show"]);
             command.arg(format!("--stdin-name={path}"));
-            Some(command)
+            command
         }
-        _ => None,
+        _ => return None,
+    };
+    for name in of_the_commit {
+        command.env_remove(name);
     }
+    Some(command)
 }
 
-fn is_formatted(ctx: &Context, path: &str) -> Result<bool> {
+fn is_formatted(ctx: &Context, path: &str, mut formatter: Command) -> Result<bool> {
     let staged = ctx
         .tool(".", "git", &["cat-file", "blob", &format!(":{path}")])
         .output_text()?;
-    let mut command = formatter(ctx, path).expect("only formattable paths are queued");
-    let output = piped(&mut command, staged.clone().into_bytes())?;
+    let output = piped(&mut formatter, staged.clone().into_bytes())?;
     ensure!(
         output.status.success(),
         "{} failed with {}: {}",
-        display(&command),
+        display(&formatter),
         output.status,
         String::from_utf8_lossy(&output.stderr).trim()
     );
@@ -223,6 +242,25 @@ mod tests {
         root.write("legacy/app/model.g.dart", "void  main( ){}\n");
         root.git(&["add", "--force", ".gitignore", "legacy/app/model.g.dart"]);
         assert!(check(&root.ctx).is_ok());
+    }
+
+    /// Flutter reads its own revision from Git, and drops its version file when that changed.
+    #[test]
+    fn a_formatter_does_not_see_the_repository_of_the_commit() {
+        let root = TempRoot::new();
+        let repository = repository_variables(&root.ctx).unwrap();
+        let of_a_commit = ["GIT_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_WORK_TREE"];
+        for path in ["main.rs", "main.dart"] {
+            let command = formatter(&root.ctx, path, &repository).unwrap();
+            let withheld: Vec<_> = command
+                .get_envs()
+                .filter(|(_, value)| value.is_none())
+                .filter_map(|(name, _)| name.to_str())
+                .collect();
+            for name in of_a_commit {
+                assert!(withheld.contains(&name), "{path} is formatted with {name}");
+            }
+        }
     }
 
     #[test]
