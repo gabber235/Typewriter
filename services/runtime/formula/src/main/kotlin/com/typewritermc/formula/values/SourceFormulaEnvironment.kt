@@ -12,6 +12,7 @@ import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaEnvironment
 import com.typewritermc.formula.check.FormulaOutput
+import com.typewritermc.formula.check.ReadPart
 import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.execution.variableContext
@@ -82,6 +83,8 @@ class SourceFormulaEnvironment(
     override fun typeValue(target: AuthorResourceId): TypeUse? = if (at == null) null else reads.read(TypeValueOf(target.toSkir()))
 
     override fun outputs(): List<FormulaOutput> = if (at == null) emptyList() else values.outputs(at.resource, place)
+
+    override fun known(): Map<ReadPart, TypeUse> = if (at == null) emptyMap() else reads.read(KnownAt(at))
 
     override fun outputNames(producer: AuthorResourceId): Set<String> =
         if (at == null) emptySet() else values.outputNames(producer.toSkir())

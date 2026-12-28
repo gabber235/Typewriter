@@ -42,9 +42,8 @@ internal fun Checker.keyHere(
     reader: Name,
     scope: Scope,
 ): CheckedExpression {
-    val near = scope.find(key.text)
-    near.bound?.let { bound ->
-        val held = near.narrowed ?: bound.type
+    scope.find(key.text)?.let { bound ->
+        val held = scope.known(ReadPart.given(bound.name)) ?: bound.type
         if (held != null && fits(held, type)) {
             if (bound.isContext) trace.context += bound.name
             return LocalRead(bound.name, held, key.span)
@@ -52,11 +51,11 @@ internal fun Checker.keyHere(
     }
     val stored = keyAt[key.span to key.text]
     if (stored != null) {
-        val read = rememberedKey(key, stored) ?: return Invalid(ERROR, key.span)
+        val read = rememberedKey(key, stored)?.let { asKnown(it, scope) } ?: return Invalid(ERROR, key.span)
         if (fits(read.type, type)) return read
     } else {
-        eventField(key, scope)?.takeIf { fits(it.type, type) }?.let { return it }
-        val offered = outputsNamed(key.text, fields = true).filter { fits(typeOf(it, key), type) }
+        eventField(key, scope)?.let { asKnown(it, scope) }?.takeIf { fits(it.type, type) }?.let { return it }
+        val offered = outputsNamed(key.text, fields = true).filter { fits(typeOf(it, key, scope), type) }
         answer(key, NameMeaning.Unknown, emptyList(), offered, key = key.text)
         if (offered.isNotEmpty()) {
             unknown(key, emptyList(), offered)
@@ -79,7 +78,7 @@ private fun Checker.rememberedKey(
     val producer = stored.target
     val output = stored.output
     if (producer != null && output != null) {
-        return (storedOutput(key, OutputName(producer, output), narrowed = null, key = key.text) as? Named.Value)?.node
+        return (storedOutput(key, OutputName(producer, output), key = key.text) as? Named.Value)?.node
     }
     answer(key, NameMeaning.Deleted(key.text, output), emptyList(), key = key.text)
     return null

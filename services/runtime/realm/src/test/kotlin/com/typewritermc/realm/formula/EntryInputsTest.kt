@@ -1,8 +1,10 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
+import com.typewritermc.authoring.root
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.variable
@@ -31,14 +33,17 @@ import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.types.Type
 import com.typewritermc.types.nullable
 import com.typewritermc.types.toSkir
+import com.typewritermc.types.unwrapNamed
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.PathSegment
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 import skirout.kernel.v1.resource_id.ResourceId
 
 /** The inputs an entry asks for: how formulas read them, what a link fills in for them, and what is wrong with either. */
@@ -253,6 +258,79 @@ val EntryInputsTest by testSuite {
         }
     }
 
+    test("what a link fills in may use a value that can be missing once the condition of that link says it is there") {
+        val content =
+            chain("inputs-maybe") {
+                val revenge = step("revenge", inputs = mapOf("killer" to player))
+                val ways = listOf(linkTo(revenge, reading("killer != null")), linkTo(revenge))
+                mapOf("kill" to step("kill", inputs = mapOf("killer" to player), next = ways))
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            val kill = entries.getValue("kill")
+
+            suspend fun wrongLinks(): List<Pair<String, PathSegment>> {
+                settle()
+                return errorsOn(kill).map {
+                    it.code to
+                        checkNotNull(it.primary)
+                            .path.segments
+                            .filterIsInstance<PathSegment.ItemWrapper>()
+                            .first()
+                }
+            }
+            val sites = readNow(FormulasOf(kill))
+            val condition = sites.single { it.formula.source == "killer != null" }
+            val (checked, unchecked) =
+                sites.filter { it != condition }.map {
+                    it.at.path.segments
+                        .filterIsInstance<PathSegment.ItemWrapper>()
+                        .first()
+                }
+            errorCodesOn(kill) shouldBe emptyList()
+
+            commit(retypeInput(kill, player.nullable())).shouldBeCommitted()
+
+            wrongLinks() shouldBe listOf("formula_type_mismatch" to unchecked)
+
+            commit(setFormula(condition.at, "killer == null")).shouldBeCommitted()
+
+            wrongLinks() shouldBe listOf("formula_type_mismatch" to checked, "formula_type_mismatch" to unchecked)
+        }
+    }
+
+    test("a link into the middle of a chain says what the entries further on then miss") {
+        val content =
+            chain("inputs-middle") {
+                val last = step("last", condition = reading("amount > 5"))
+                val other = step("other", condition = reading("amount > 1"))
+                val second = step("second", next = listOf(linkTo(last), linkTo(other)))
+                mapOf(
+                    "first" to step("first", inputs = mapOf("amount" to intUse), next = listOf(linkTo(second))),
+                    "aside" to step("aside", next = listOf(linkTo(second))),
+                    "second" to second,
+                    "last" to last,
+                    "other" to other,
+                )
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            fun missed(entry: String) =
+                readNow(ContentFindings(entries.getValue(entry))).filter { it.severity == DiagnosticSeverity.WARNING }.map { it.message }
+            val said = "`last` and `other` use `amount` of `first`, which this link does not bring."
+            missed("aside") shouldBe listOf(said)
+            missed("first") shouldBe emptyList()
+            missed("second") shouldBe emptyList()
+
+            commit(setFormula(entries.getValue("other"), "true")).shouldBeCommitted()
+
+            missed("aside") shouldBe listOf("`last` uses `amount` of `first`, which this link does not bring.")
+
+            commit(ask(entries.getValue("second"), "amount" to intUse)).shouldBeCommitted()
+            commit(setFormula(entries.getValue("last"), "true")).shouldBeCommitted()
+
+            missed("aside") shouldBe emptyList()
+        }
+    }
+
     test("a value stays with its input when that changes: it no longer fits, or it fills in nothing") {
         val content =
             chain("inputs-changed") {
@@ -274,6 +352,35 @@ val EntryInputsTest by testSuite {
             errorCodesOn(first) shouldBe emptyList()
             readNow(ContentFindings(first)).map { it.code to it.severity } shouldBe
                 listOf("link_input_unknown" to DiagnosticSeverity.WARNING)
+        }
+    }
+
+    test("what a link fills in keeps what it reads when it moves to a link of another entry") {
+        val content =
+            chain("inputs-moved") {
+                val reward = step("reward", inputs = mapOf("amount" to intUse))
+                val between = step("between")
+                val second = step("second", next = listOf(linkTo(reward), linkTo(between)))
+                mapOf(
+                    "first" to step("first", inputs = mapOf("amount" to intUse), next = listOf(linkTo(second))),
+                    "second" to second,
+                    "between" to between,
+                    "reward" to reward,
+                )
+            }
+        withSetup(content, catalog = chainCatalog) { entries ->
+            val (first, second, between) = listOf("first", "second", "between").map(entries::getValue)
+            settle()
+            commit(ask(second, "amount" to intUse)).shouldBeCommitted()
+            val links = record(second).valueAt(LINKS)?.unwrapNamed() as DataValue.ListValueWrapper
+
+            commit(
+                EditIntent.createInsert(at = ValueLocation.of(between, LINKS), after = null, item = links.value.items.first()),
+            ).shouldBeCommitted()
+
+            errorCodesOn(between) shouldBe emptyList()
+            references(between) shouldBe listOf(TextSpan(0, 6) to first)
+            displayOf(between) shouldBe "first.amount"
         }
     }
 
@@ -299,6 +406,8 @@ val EntryInputsTest by testSuite {
         }
     }
 }
+
+private val LINKS = ValuePath.root.field("triggers")
 
 private fun RealmFixture.inputsOf(entry: ResourceId): List<DeclaredOutput> = readNow(InputsOf(entry)).toList()
 

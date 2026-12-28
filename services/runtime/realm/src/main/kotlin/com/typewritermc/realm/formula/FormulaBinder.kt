@@ -121,7 +121,7 @@ private sealed interface BindingReason {
         val kept: KeptNames?,
     ) : BindingReason
 
-    /** A name has no target on saved state, or in a new resource that came with others bound; only such names bind. */
+    /** A name has no target on saved state, or in a new formula that came with others bound; only such names bind. */
     data object Broken : BindingReason
 
     /** A delete just emptied a reference: the formula is sealed to the text the creator last saw. */
@@ -213,8 +213,8 @@ private fun Displayed.within(view: AuthoringView): Displayed {
 
 /**
  * What an edit did to the formulas of [changed]: those whose text it set, or stated anew, with their saved form where one was
- * there, and those a delete emptied, with theirs. The [partlyBound] ones came with a new resource that says what some of
- * their names are, such as a copied one.
+ * there, and those a delete emptied, with theirs. The [partlyBound] ones are new where they are and say what
+ * some of their names are, such as those of a copied resource, or one that moved to another link.
  */
 private data class TouchedFormulas(
     val edited: Map<ValueLocation, StoredFormula?>,
@@ -237,9 +237,9 @@ private fun touchedFormulas(
         record.formulaSites(id, proposed.catalog.checked).forEach { site ->
             val old = savedFormulas[site.at]
             when {
-                before == null && site.formula.references.isNotEmpty() -> partlyBound += site.at
-                before == null -> edited[site.at] = null
-                old == null || old.source != site.formula.source || site.at in changed.stated -> edited[site.at] = old
+                old == null && site.formula.references.isNotEmpty() -> partlyBound += site.at
+                old == null -> edited[site.at] = null
+                old.source != site.formula.source || site.at in changed.stated -> edited[site.at] = old
                 site.formula.emptiedFrom(old) -> emptied[site.at] = old
             }
         }

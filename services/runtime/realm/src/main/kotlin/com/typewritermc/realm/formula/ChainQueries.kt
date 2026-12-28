@@ -13,6 +13,7 @@ import com.typewritermc.formula.chain.DeclaredChains
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.JoinedInputs
+import com.typewritermc.formula.chain.ValueOrigin
 import com.typewritermc.formula.chain.askedInputs
 import com.typewritermc.formula.chain.chainLink
 import com.typewritermc.formula.chain.chained
@@ -20,8 +21,11 @@ import com.typewritermc.formula.chain.readable
 import com.typewritermc.formula.chain.sequencesOf
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.check.OutputName
+import com.typewritermc.formula.check.uncertainValues
 import com.typewritermc.formula.graph.Fold
 import com.typewritermc.formula.graph.Table
+import com.typewritermc.formula.values.CheckFormula
+import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.identity.ResourceIdentity
 import com.typewritermc.realm.authoring.EvidenceEntry
@@ -31,6 +35,7 @@ import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.chainEvidence
 import com.typewritermc.realm.authoring.extensions
+import com.typewritermc.realm.authoring.missedEvidence
 import com.typewritermc.realm.authoring.relations
 import com.typewritermc.realm.authoring.tracked
 import com.typewritermc.types.catalog.ResourceType
@@ -80,6 +85,66 @@ internal fun joinedInputs(
     val produced =
         carried.all.keys.singleOrNull { it.producer.resource == output.producer && it.output.key == output.output } ?: return null
     return reads.read(SequenceOutputs(sequence)).joining(produced, reader.chained) { asking(it.resource.toSkir()) }
+}
+
+/** The [output] that a formula of [reader] reads and [link] does not bring, though other ways to [reader] do. */
+internal data class MissedValue(
+    val link: ChainLink,
+    val reader: ResourceId,
+    val output: OutputName,
+    val called: String,
+)
+
+/**
+ * What each link of [resource] into a chain does not bring, though an entry further on reads it.
+ * The firewall between a sequence and what its links are told, as [ReadableOutputs] is for its formulas.
+ */
+internal data class MissedAlong(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<List<MissedValue>>,
+    EvidenceEntry {
+    context(reads: RealmReads)
+    override fun compute(): List<MissedValue> {
+        val sequence = reads.read(SequenceOf(resource)) ?: return emptyList()
+        return reads.read(SequenceMisses(sequence))[resource.chained].orEmpty()
+    }
+
+    context(reads: RealmReads)
+    override fun entry(): CheckEvidence = missedEvidence(resource, reads.read(this))
+}
+
+/** What the links of the sequence named [sequence] do not bring, by the entry each starts from. */
+private data class SequenceMisses(
+    val sequence: ResourceId,
+) : RealmQuery<Map<ResourceIdentity<*>, List<MissedValue>>> {
+    context(reads: RealmReads)
+    override fun compute(): Map<ResourceIdentity<*>, List<MissedValue>> =
+        reads
+            .read(SequenceLinks(sequence))
+            .mapTo(sortedSetOf(compareBy { it.value })) { it.target.resource.toSkir() }
+            .flatMap { reader ->
+                reads.read(UncertainReadsOf(reader)).flatMap { (output, called) ->
+                    joinedInputs(reader, output) { false }?.unfilled().orEmpty().map { MissedValue(it, reader, output, called) }
+                }
+            }.groupBy { it.link.source }
+
+    private fun JoinedInputs.unfilled(): List<ChainLink> =
+        asked.values.flatMap { filled -> filled.filterValues { it == ValueOrigin.Nowhere }.keys }
+}
+
+/** The outputs the formulas of [resource] read that only some ways bring, each with what its entry calls it. */
+private data class UncertainReadsOf(
+    override val resource: ResourceId,
+) : ResourceKey(),
+    RealmQuery<Map<OutputName, String>> {
+    context(reads: RealmReads)
+    override fun compute(): Map<OutputName, String> =
+        reads
+            .read(FormulasOf(resource))
+            .filterNot { it.computedAtFunction }
+            .flatMap { site -> reads.read(CheckFormula(site.at))?.uncertainValues(site.formula.source).orEmpty() }
+            .associate { it.value.output to it.output.called }
 }
 
 /**

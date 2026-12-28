@@ -36,7 +36,10 @@ internal fun Checker.binary(
     val operator = binary.operator
     return when {
         operator == BinaryOperator.And || operator == BinaryOperator.Or -> {
-            Logic(operator, condition(binary.left, scope), condition(binary.right, scope), BOOLEAN, binary.span)
+            val left = condition(binary.left, scope)
+            // The right side is only asked when the left one did not decide yet.
+            val right = condition(binary.right, scope.knowing(knownWhen(left, holds = operator == BinaryOperator.And)))
+            Logic(operator, left, right, BOOLEAN, binary.span)
         }
 
         operator == BinaryOperator.Equal || operator == BinaryOperator.NotEqual -> {
@@ -201,7 +204,6 @@ internal fun Checker.typeTest(
 ): CheckedExpression {
     val value = synthOnce(node.value, scope)
     val tested = lower(node.type, scope, value.type)
-    typeTests[node] = tested
     return TypeTest(value, tested, node.negated, BOOLEAN, node.span)
 }
 

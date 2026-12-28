@@ -15,6 +15,9 @@ data class EntryInput(
     val type: Type,
 )
 
+/** The field of a link that says when a chain goes along it. What the link fills in is worked out only then. */
+const val LINK_CONDITION = "condition"
+
 /** What a link fills in for one input of the entry it leads to. [input] is the id of that input in the list of the entry. */
 @TypewriterType(id = "f95390b1563c4aebb36f02f3460ade41")
 abstract class FilledInput {

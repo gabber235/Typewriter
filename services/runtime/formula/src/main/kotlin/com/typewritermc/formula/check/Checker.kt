@@ -96,8 +96,6 @@ internal class Checker(
     var trace = Trace()
     val schemas = mutableMapOf<TypeUse, AppliedSchema?>()
 
-    /** The type each `is` test named, so an `if` can narrow its subject in the branch where the test holds. */
-    val typeTests = IdentityHashMap<TypeTestNode, TypeUse>()
     private val once = IdentityHashMap<Expression, IdentityHashMap<Scope, Shared>>()
     private var depth = 0
 
@@ -109,7 +107,7 @@ internal class Checker(
         // A position whose content type is gone has the error type, so its body adds nothing to that type's finding.
         val result = expected?.let { normalize(it) }
         val slots = context.map { it.copy(type = normalize(it.type)) }.filterNot { it.isEngine }
-        val scope = Scope.root(slots, parameters.map { it.copy(type = normalize(it.type)) })
+        val scope = Scope.root(slots, parameters.map { it.copy(type = normalize(it.type)) }, environment.known())
         val tree = infer(parsed.root, result, scope)
         if (result != null) expect(tree, result)
         val all = Trace()
@@ -131,6 +129,7 @@ internal class Checker(
                     all.reported,
                 ),
             names = all.names.distinctBy { it.span to it.key }.sortedBy { it.span.start },
+            known = if (type == BOOLEAN) knownWhen(tree).filterKeys { it.root is ReadPart.Root.Given } else emptyMap(),
         )
     }
 
@@ -255,7 +254,7 @@ internal class Checker(
         when (expression) {
             is Literal -> writtenText(expression, expected, scope) ?: literal(expression.value, expression.span, expected, negative = false)
             is Name -> name(expression, expected, scope)
-            is Member -> writtenOut(expression, expected, scope) ?: memberRead(expression, expected, scope)
+            is Member -> writtenOut(expression, expected, scope) ?: asKnown(memberRead(expression, expected, scope), scope)
             is Call -> call(expression, expected, scope)
             is Index -> index(expression, expected, scope)
             is StringTemplate -> template(expression, expected, scope)

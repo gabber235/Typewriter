@@ -80,14 +80,17 @@ private fun Checker.hasField(
     name: String,
 ): Boolean = !output.isConflicting && schema(recordBehind(normalize(output.type.nonNull())))?.fields.orEmpty().any { it.key == name }
 
-/** The type [name] reads of [output], which is called that or has a field that is. */
+/** The type [name] reads of [output] in [scope], which is called that or has a field that is. */
 internal fun Checker.typeOf(
     output: OutputName,
     name: Name,
+    scope: Scope,
 ): TypeUse {
     val given = outputs.first { it.name == output }
-    val whole = normalize(given.slot.type)
+    val part = ReadPart.given(output.slot)
+    val whole = scope.known(part) ?: normalize(given.slot.type)
     if (given.called == name.text) return whole
+    scope.known(part.copy(fields = listOf(name.text)))?.let { return it }
     val field = fieldType(whole.nonNull(), name.text, name.span) ?: return ERROR
     return if (whole.isNullable) field.orNull() else field
 }
@@ -100,7 +103,7 @@ internal fun Checker.eventField(
     name: Name,
     scope: Scope,
 ): FieldRead? {
-    val event = scope.find(EVENT_SLOT).bound?.takeIf { it.isContext } ?: return null
+    val event = scope.find(EVENT_SLOT)?.takeIf { it.isContext } ?: return null
     val type = event.type?.takeIf { it != ERROR } ?: return null
     val field = eventFields(type)[name.text] ?: return null
     trace.context += event.name
@@ -115,7 +118,6 @@ internal fun Checker.eventFields(type: TypeUse): Map<String, TypeUse> =
 internal fun Checker.storedOutput(
     name: Name,
     target: OutputName,
-    narrowed: TypeUse?,
     key: String? = null,
 ): Named {
     answer(name, NameMeaning.Output(target), emptyList(), key = key)
@@ -129,8 +131,8 @@ internal fun Checker.storedOutput(
         return Named.Nothing
     }
     val whole = readOutput(output, name)
-    if (output.isInput || name.text == target.output) return Named.Value(if (narrowed == null) whole else whole.copy(type = narrowed))
-    return outputField(whole, name)?.let { Named.Value(if (narrowed == null) it else it.copy(type = narrowed)) } ?: Named.Nothing
+    if (output.isInput || name.text == target.output) return Named.Value(whole)
+    return outputField(whole, name)?.let { Named.Value(it) } ?: Named.Nothing
 }
 
 /**
@@ -143,7 +145,7 @@ internal fun Checker.outputMember(
     name: Name,
 ): CheckedExpression? {
     referenceAt[name.span]?.output?.let { stored ->
-        val read = storedOutput(name, OutputName(producer, stored), narrowed = null)
+        val read = storedOutput(name, OutputName(producer, stored))
         return (read as? Named.Value)?.node ?: Invalid(ERROR, name.span)
     }
     val given = outputs.filter { it.name.producer == producer }

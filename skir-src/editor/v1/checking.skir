@@ -83,10 +83,27 @@ enum CheckEvidence(84080005) {
     key: PortableValue = 0;
     expected: [ServerAnswer]? = 1;
   } = 6;
+  /// What the links of `entry` into a chain do not bring, though an entry further on reads it. One
+  /// entry stands for every formula and link of the sequence the answer followed.
+  missed: struct {
+    entry: ResourceId = 0;
+    expected: [MissedOutput] = 1;
+  } = 7;
+}
+
+/// The output `name` of `producer`, which `reader` reads and the links in `field` to `target` do not
+/// bring. `called` is what `producer` calls it.
+struct MissedOutput(84080006) {
+  field: string? = 0;
+  target: ResourceId = 1;
+  reader: ResourceId = 2;
+  producer: ResourceId = 3;
+  name: string = 4;
+  called: string = 5;
 }
 
 /// Where in its entry a formula sits, which decides what the entry itself gave by the time it runs.
-enum FormulaPlace(84080006) {
+enum FormulaPlace(84080007) {
   /// In changes, which are made once the action is done.
   changes = 1;
   /// In this field. A formula on a link reads what the links of its field give.
@@ -98,7 +115,7 @@ enum FormulaPlace(84080006) {
 /// and then no formula can read it. Formulas write it as `called`, which for what a link filled in
 /// can change while `name` stays. A `covered` one is read only through `producer`, since a later
 /// input has the same name.
-struct ChainOutput(84080007) {
+struct ChainOutput(84080008) {
   producer: ResourceId = 0;
   name: string = 1;
   type: TypeUse = 2;
@@ -109,7 +126,7 @@ struct ChainOutput(84080007) {
 }
 
 /// What the server that runs `engine` says about one value. `name` is what creators call it.
-struct ServerAnswer(84080008) {
+struct ServerAnswer(84080009) {
   engine: string = 0;
   name: string = 1;
   says: ServerFact = 2;
@@ -117,7 +134,7 @@ struct ServerAnswer(84080008) {
 
 /// What a server's last report says about a value. A report outlives its server's connection, so a
 /// server that is offline still answers with it.
-enum ServerFact(84080009) {
+enum ServerFact(84080010) {
   /// The server is connected and never reported, or its report cannot be read any more.
   unreported = 1;
   /// The server never reported and is offline.
@@ -132,7 +149,7 @@ enum ServerFact(84080009) {
 
 /// Findings with the run and original facts they describe. Status records freshness;
 /// consumers retain the evidence needed to compare them with saved or local working values.
-struct FindingSet(84080010) {
+struct FindingSet(84080011) {
   ticket: CheckTicket = 0;
   evidence: [CheckEvidence] = 1;
   outcome: CheckOutcome = 2;
@@ -140,7 +157,7 @@ struct FindingSet(84080010) {
   status: FindingStatus = 4;
 }
 
-struct CheckResult(84080011) {
+struct CheckResult(84080012) {
   ticket: CheckTicket = 0;
   outcome: CheckOutcome = 1;
   evidence: [CheckEvidence] = 2;

@@ -137,7 +137,7 @@ private fun localOrigins(
         else -> locals[name] ?: scope.originsOfName(name)
     }
 
-private fun Scope.originsOfName(name: String): Origins = find(name).bound?.origins?.value ?: Origins.UNKNOWN
+private fun Scope.originsOfName(name: String): Origins = find(name)?.origins?.value ?: Origins.UNKNOWN
 
 private fun Checker.whenOrigins(
     node: When,

@@ -55,6 +55,9 @@ interface FormulaEnvironment {
      */
     fun outputs(): List<FormulaOutput> = emptyList()
 
+    /** What is already known where the formula runs, since the condition it runs behind found it out. */
+    fun known(): Map<ReadPart, TypeUse> = emptyMap()
+
     /** The name of every output [producer] declares, whether or not a chain brings it along to where the formula runs. */
     fun outputNames(producer: ResourceId): Set<String> = emptySet()
 
@@ -164,7 +167,10 @@ data class NameAnswer(
                 .singleOrNull()
 }
 
-/** A checked formula: the tree the interpreter runs, its type, its problems, what it reads and what its names mean. */
+/**
+ * A checked formula: the tree the interpreter runs, its type, its problems, what it reads and what its names mean. What
+ * is given to it is [known] to be of these types once it was a condition and was met.
+ */
 data class CheckedFormula(
     val tree: CheckedExpression,
     /** Null when the formula has an error. */
@@ -172,6 +178,7 @@ data class CheckedFormula(
     val problems: List<FormulaProblem>,
     val reads: FormulaReads,
     val names: List<NameAnswer>,
+    val known: Map<ReadPart, TypeUse> = emptyMap(),
 )
 
 /**

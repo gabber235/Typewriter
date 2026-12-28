@@ -154,7 +154,6 @@ private class ValueOffers(
     private val eventFields =
         scope
             .find(EVENT_SLOT)
-            .bound
             ?.takeIf { it.isContext }
             ?.type
             ?.let(checker::eventFields)
@@ -168,9 +167,8 @@ private class ValueOffers(
 
     private fun localOffers(): List<Offer> =
         locals.mapNotNull { name ->
-            val found = scope.find(name)
-            val bound = found.bound ?: return@mapNotNull null
-            val type = found.narrowed ?: bound.type
+            val bound = scope.find(name) ?: return@mapNotNull null
+            val type = scope.known(ReadPart.given(name)) ?: bound.type
             Offer(name, if (bound.meaning == NameMeaning.Local) CompletionKind.Local else CompletionKind.Value, type)
         }
 
