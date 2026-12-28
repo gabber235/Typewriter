@@ -165,9 +165,14 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
   /// What opens the popup may only be appearing itself, and until it stands
   /// there nothing below it may have the keyboard. So this asks again in the
   /// frames that bring it in.
-  void _takeFocus(Duration _) {
+  ///
+  /// Something inside that asks for the keyboard itself gets it after the
+  /// frame, so it goes first.
+  void _takeFocus(Duration _) => scheduleMicrotask(_takeFocusNow);
+
+  void _takeFocusNow() {
     if (!mounted || _presentation != PopupPresentation.focused) return;
-    if (_focus.hasFocus) return;
+    if (_focus.hasFocus && _focus.focusedChild != null) return;
     if (!_focus.canRequestFocus) {
       WidgetsBinding.instance.addPostFrameCallback(_takeFocus);
       return;

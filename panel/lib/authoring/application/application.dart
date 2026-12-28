@@ -59,3 +59,4 @@ export "resource_issues.dart";
 export "resource_operation_runner.dart";
 export "resource_operations.dart";
 export "surface_navigator.dart";
+export "text_difference.dart";

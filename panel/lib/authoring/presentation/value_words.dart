@@ -14,6 +14,10 @@ extension DataValueWords on skir.DataValue {
     skir.DataValue_decimalWrapper(:final value) => value,
     skir.DataValue_booleanWrapper(:final value) => value ? "Yes" : "No",
     skir.DataValue_timestampWrapper(:final value) => value.toString(),
+    // The type of a single value says nothing its field does not.
+    skir.DataValue_namedWrapper(:final value)
+        when value.payload is! skir.DataValue_recordWrapper =>
+      value.payload.describe(document),
     skir.DataValue_namedWrapper(:final value) =>
       "${document.catalog.typeUseName(skir.TypeUse.wrapNamed(value.actualType))}: ${value.payload.describe(document)}",
     skir.DataValue_recordWrapper(:final value) =>

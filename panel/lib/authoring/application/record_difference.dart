@@ -41,6 +41,72 @@ List<FieldDifference> differencesBetween(
   return found;
 }
 
+/// Every field [record] has, as something that was not there before. Fields
+/// nobody filled in tell nothing about it.
+List<FieldDifference> fieldsAdded(skir.AuthoringRecord record) => [
+  for (final (:names, :path, :value) in _filled(record.fields))
+    FieldDifference(names: names, path: path, after: value),
+];
+
+/// Every field [record] had before it was removed.
+List<FieldDifference> fieldsRemoved(skir.AuthoringRecord record) => [
+  for (final (:names, :path, :value) in _filled(record.fields))
+    FieldDifference(names: names, path: path, before: value),
+];
+
+/// What is filled in somewhere in [fields], each as deep down as it goes.
+Iterable<({List<String> names, skir.ValuePath path, skir.DataValue value})>
+_filled(
+  Iterable<skir.FieldValue> fields, [
+  List<String> names = const [],
+  List<skir.PathSegment> path = const [],
+]) sync* {
+  for (final field in fields) {
+    yield* _filledValue(
+      field.value,
+      [...names, field.name.titleCase()],
+      [...path, skir.PathSegment.createField(name: field.name)],
+    );
+  }
+}
+
+Iterable<({List<String> names, skir.ValuePath path, skir.DataValue value})>
+_filledValue(
+  skir.DataValue value,
+  List<String> names,
+  List<skir.PathSegment> path,
+) sync* {
+  if (value.isEmptyValue) return;
+  final payload = value.authoredPayload;
+  if (payload case skir.DataValue_recordWrapper(:final value)) {
+    yield* _filled(value.fields, names, path);
+    return;
+  }
+  final items = value.authoredItems;
+  if (items == null) {
+    yield (names: names, path: skir.ValuePath(segments: path), value: value);
+    return;
+  }
+  for (final (index, item) in items.indexed) {
+    yield* _filledValue(
+      item.value,
+      [...names.take(names.length - 1), "${names.last} ${index + 1}"],
+      [...path, skir.PathSegment.createItem(id: item.id)],
+    );
+  }
+}
+
+extension on skir.DataValue {
+  bool get isEmptyValue =>
+      this == skir.DataValue.unfilled ||
+      this == skir.DataValue.null_ ||
+      switch (this) {
+        skir.DataValue_stringValueWrapper(:final value) => value.isEmpty,
+        skir.DataValue_namedWrapper(:final value) => value.payload.isEmptyValue,
+        _ => authoredItems?.isEmpty ?? false,
+      };
+}
+
 void _compareFields(
   Iterable<skir.FieldValue> before,
   Iterable<skir.FieldValue> now,

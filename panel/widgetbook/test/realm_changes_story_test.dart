@@ -15,6 +15,7 @@ void main() {
   for (final (review, publishes) in [
     ("Ready", true),
     ("Warnings", true),
+    ("Large review", true),
     ("Blocked", false),
     ("Everything published", false),
     ("Unavailable", false),
@@ -32,29 +33,6 @@ void main() {
       },
     );
   }
-
-  testWidgets("a large review offers Publish below its changes", (
-    tester,
-  ) async {
-    await tester.pumpStory(
-      realmChangesButtonUseCase,
-      knobs: {"Review": "Large review"},
-    );
-
-    await tester.scrollUntilVisible(
-      _publish,
-      300,
-      scrollable: find
-          .descendant(
-            of: find.byType(RealmChangesContent),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.runStory();
-
-    expect(_publish, findsOne);
-  });
 
   testWidgets("a blocked review names the blocker", (tester) async {
     final panel = await tester.pumpStory(

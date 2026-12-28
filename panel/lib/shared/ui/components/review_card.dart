@@ -11,7 +11,8 @@ class ReviewCard extends StatelessWidget {
     super.key,
   });
 
-  final ReviewHeading heading;
+  /// Usually a [ReviewHeading].
+  final Widget heading;
 
   /// Filters [slivers], for more of them than fit at once.
   final Widget? search;

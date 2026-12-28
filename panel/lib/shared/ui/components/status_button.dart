@@ -12,6 +12,7 @@ class StatusButton extends StatelessWidget {
     required this.color,
     required this.onPressed,
     this.tooltip,
+    this.command,
     this.working = false,
     super.key,
   });
@@ -23,6 +24,9 @@ class StatusButton extends StatelessWidget {
 
   /// Says what opens. The label stands in for it.
   final String? tooltip;
+
+  /// Does the same as pressing it. The tooltip shows its keys.
+  final Command? command;
 
   /// Whether what the label names still runs.
   final bool working;
@@ -38,6 +42,7 @@ class StatusButton extends StatelessWidget {
       liveRegion: true,
       child: AppBarControl(
         tooltip: tooltip ?? label,
+        command: command,
         semanticLabel: label,
         fill: fill,
         color: content,

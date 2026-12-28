@@ -11,6 +11,7 @@ class Pressable extends HookWidget {
     required this.onPressed,
     this.label,
     this.tooltip,
+    this.command,
     this.selected,
     this.fill,
     this.color,
@@ -28,6 +29,9 @@ class Pressable extends HookWidget {
   /// Replaces what a screen reader makes of [child].
   final String? label;
   final String? tooltip;
+
+  /// Does the same as pressing it. The [tooltip] shows its keys.
+  final Command? command;
 
   /// Whether what it switches is on, or null when it switches nothing.
   final bool? selected;
@@ -119,7 +123,7 @@ class Pressable extends HookWidget {
       container: true,
       child: tooltip == null
           ? pressable
-          : Tooltip(message: tooltip!, child: pressable),
+          : Tooltip(message: tooltip!, command: command, child: pressable),
     );
   }
 }

@@ -40,12 +40,8 @@ final _mainStory = Tag(
 );
 
 /// A Realm named [name] with a few Books, a chaptered Book and placed tags:
-/// enough to show every place of the realm shell. [morePages] stand in act two,
-/// for a realm with a lot going on.
-Trait showcaseRealm({
-  String name = "Main",
-  List<String> morePages = const [],
-}) => realm(
+/// enough to show every place of the realm shell.
+Trait showcaseRealm({String name = "Main"}) => realm(
   name: name,
   tags: [_quest, _mainStory],
   books: [
@@ -76,12 +72,5 @@ Trait showcaseRealm({
       name: "Finale",
       chapter: "act2",
     ),
-    for (final page in morePages)
-      Page(
-        pageId: showcasePageId(page),
-        bookId: showcaseBook.bookId,
-        name: page,
-        chapter: "act2",
-      ),
   ],
 );

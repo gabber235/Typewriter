@@ -119,6 +119,39 @@ void main() {
     expect(find.text("Publish"), findsWidgets);
   });
 
+  testWidgets("the changes button tells its key", (tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      realm(books: [first]),
+    ]);
+    await panel.reportPublication(readyPublicationStatus());
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byType(StatusButton)));
+    await tester.eventually(
+      () => expect(find.text("See what changed"), findsOne),
+    );
+
+    expect(
+      tester
+          .widget<CommandKeysDisplay>(
+            find.descendant(
+              of: find
+                  .ancestor(
+                    of: find.text("See what changed"),
+                    matching: find.byType(Row),
+                  )
+                  .first,
+              matching: find.byType(CommandKeysDisplay),
+            ),
+          )
+          .command,
+      GeneralCommands.realmChanges,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets("a removed resource is named as it was published", (
     tester,
   ) async {

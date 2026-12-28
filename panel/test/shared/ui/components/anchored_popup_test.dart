@@ -564,6 +564,36 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, "Inside");
   });
 
+  testWidgets("the keyboard goes to what asks for it in a popup, not to what "
+      "comes first", (tester) async {
+    final popup = AnchoredPopupController();
+    addTearDown(popup.dispose);
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Scaffold(
+          body: AnchoredPopup(
+            controller: popup,
+            targetAnchor: Alignment.bottomLeft,
+            popupAnchor: Alignment.topLeft,
+            builder: (context, show) => const Text("Target"),
+            popupBuilder: (context, close) => const Column(
+              children: [
+                Focus(debugLabel: "First", child: Text("First")),
+                Focus(debugLabel: "Asks", autofocus: true, child: Text("Asks")),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    popup.openFocused();
+    await panel.settle();
+
+    expect(FocusManager.instance.primaryFocus?.debugLabel, "Asks");
+  });
+
   testWidgets("a pane shows no ring while the keyboard is in a popup of it", (
     tester,
   ) async {

@@ -85,4 +85,29 @@ void main() {
       ("Gone", text("x"), null),
     ]);
   });
+
+  test("what is new or gone tells every field that is filled in", () {
+    final whole = resource({
+      "title": text("Arrival"),
+      "note": text(""),
+      "place": record({"x": text("1"), "note": text("")}),
+      "lines": list({
+        "a": record({"text": text("Hello")}),
+        "b": text("Bye"),
+      }),
+    });
+    final told = [
+      ("Title", text("Arrival")),
+      ("Place, X", text("1")),
+      ("Lines 1, Text", text("Hello")),
+      ("Lines 2", text("Bye")),
+    ];
+
+    expect([
+      for (final it in fieldsAdded(whole)) (it.names.join(", "), it.after!),
+    ], told);
+    expect([
+      for (final it in fieldsRemoved(whole)) (it.names.join(", "), it.before!),
+    ], told);
+  });
 }

@@ -11,6 +11,7 @@ class AppBarControl extends StatelessWidget {
     required this.onPressed,
     required this.tooltip,
     required this.semanticLabel,
+    this.command,
     this.focusNode,
     this.fill,
     this.color,
@@ -23,6 +24,9 @@ class AppBarControl extends StatelessWidget {
   final Widget Function(BuildContext context, bool compact) contentBuilder;
   final VoidCallback onPressed;
   final String tooltip;
+
+  /// Does the same as pressing it. The tooltip shows its keys.
+  final Command? command;
   final String semanticLabel;
   final FocusNode? focusNode;
   final Color? fill;
@@ -47,6 +51,7 @@ class AppBarControl extends StatelessWidget {
         child: Pressable(
           label: semanticLabel,
           tooltip: tooltip,
+          command: command,
           fill: fill,
           color: color,
           focusNode: focusNode,

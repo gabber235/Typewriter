@@ -2,6 +2,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook_workspace/data/authoring/large_realm.dart";
 import "package:widgetbook_workspace/data/authoring/showcase.dart";
 
 /// The publication states the Realm reports for the showcase content, by
@@ -51,13 +52,18 @@ Map<String, List<Trait>> get storyPublications => {
     ),
   ],
   "Large review": [
-    showcaseRealm(morePages: _manyPages),
+    realmServing(largeRealm.document),
     _PublishingLive(
       _ready(
-        added: _manyPages,
+        delta: skir.PublicationDelta(
+          first: largeRealm.changes.first,
+          additional: largeRealm.changes.skip(1),
+        ),
         notices: [
-          for (final page in _manyPages.take(4))
-            _warning(showcasePageId(page).value, "Nobody can reach this page"),
+          _warning("dialogue:21", "No player can reach this dialogue"),
+          _warning("task:43", "Nothing ever completes this task"),
+          _warning("character:128", "Two characters stand in the same place"),
+          _warning("dialogue:201", "The speaker does not exist any more"),
         ],
       ),
     ),
@@ -74,7 +80,7 @@ Map<String, List<Trait>> get storyPublications => {
               additional: const [],
             ),
             notices: const [],
-            confirmedChanges: _delta().additional,
+            confirmedChanges: _delta.additional,
             pendingRoots: [_root("page:arrival")],
           ),
         ),
@@ -151,44 +157,23 @@ skir.PublicationChange _updated(skir.ResourceId resource) =>
       ),
     );
 
-/// Enough pages to have to search through.
-const _manyPages = [
-  "Harbour at dawn",
-  "The locked chapel",
-  "Letters from home",
-  "Smugglers",
-  "A stranger arrives",
-  "The mayor lies",
-  "Lantern night",
-  "Below the mill",
-  "What Grace saw",
-  "The long way round",
-  "An old map",
-  "Storm warning",
-];
-
-skir.PublicationDelta _delta({List<String> added = const []}) =>
-    skir.PublicationDelta(
-      first: _updated(showcasePage.pageId),
-      additional: [
-        _updated(skir.ResourceId(value: "page:market")),
-        _updated(showcaseBook.bookId),
-        skir.PublicationChange.wrapRootAdded(_root("page:prologue")),
-        for (final page in added)
-          skir.PublicationChange.wrapRootAdded(
-            _root(showcasePageId(page).value),
-          ),
-      ],
-    );
+final _delta = skir.PublicationDelta(
+  first: _updated(showcasePage.pageId),
+  additional: [
+    _updated(skir.ResourceId(value: "page:market")),
+    _updated(showcaseBook.bookId),
+    skir.PublicationChange.wrapRootAdded(_root("page:prologue")),
+  ],
+);
 
 skir.PublicationStatus _ready({
   List<skir.PublicationNotice> notices = const [],
-  List<String> added = const [],
+  skir.PublicationDelta? delta,
 }) => skir.PublicationStatus.wrapReady(
   skir.PublicationStatus_Ready(
     candidate: skir.PublicationCandidateId(value: "reviewed"),
     baseline: skir.PublicationBaseline.wrapSelected(_selected),
-    changes: _delta(added: added),
+    changes: delta ?? _delta,
     notices: notices,
   ),
 );
@@ -278,7 +263,7 @@ skir.PublicationStatus _publishing(skir.PublicationActivationPhase phase) =>
       skir.PublicationStatus_Publishing(
         publication: skir.PublicationId(value: "publishing"),
         phase: phase,
-        releasing: _delta(),
+        releasing: _delta,
         next: skir.PublicationPendingReview(
           findings: const [],
           confirmedChanges: const [],

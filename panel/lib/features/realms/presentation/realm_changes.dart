@@ -107,6 +107,7 @@ class RealmChangesButton extends HookConsumerWidget {
                   : status.color(context),
               working: working,
               tooltip: "See what changed",
+              command: GeneralCommands.realmChanges,
               onPressed: popup.openFocused,
             ),
     );
@@ -122,8 +123,9 @@ class RealmChangesButton extends HookConsumerWidget {
         targetAnchor: Alignment.bottomRight,
         popupAnchor: Alignment.topRight,
         offset: Offset(0, context.spacing.space2),
-        maxWidth: 420,
-        maxHeight: min(MediaQuery.sizeOf(context).height * .8, 640),
+        // The review takes what it needs.
+        maxWidth: double.infinity,
+        maxHeight: MediaQuery.sizeOf(context).height * .88,
         builder: (context, _) => trigger(),
         popupBuilder: card,
       ),
@@ -159,7 +161,7 @@ class RealmChangesButton extends HookConsumerWidget {
 }
 
 /// Provider boundary for the same live content on desktop and mobile.
-class RealmChangesContent extends ConsumerWidget {
+class RealmChangesContent extends HookConsumerWidget {
   const RealmChangesContent({
     required this.scope,
     required this.onClose,
@@ -170,10 +172,17 @@ class RealmChangesContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    final state = ref.watch(realmChangesProvider(scope));
+    final look = realmReviewViewProvider(scope);
     return RealmChangesView(
-      state: ref.watch(realmChangesProvider(scope)),
+      state: state,
+      review: useMemoized(
+        () => RealmReview(resources: state.resources, document: document),
+        [state, document],
+      ),
+      view: ref.watch(look),
+      look: ref.read(look.notifier),
       work: ref.read(localWorkControllerProvider),
-      document: document,
       onClose: onClose,
       openLocation: (location) async {
         ref
