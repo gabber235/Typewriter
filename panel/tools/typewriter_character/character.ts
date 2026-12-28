@@ -4,7 +4,7 @@
 //
 // `typewriter.ts` draws it, `props.ts` what it is seen with, `moves.ts` has the moves they share, and
 // each file of `acts/` puts those together. To add an act, write it there and give `TypewriterAct` in
-// panel/lib/shared/ui/components/typewriter_character/character_play.dart a value of the same name.
+// panel/lib/shared/ui/components/typewriter_character/typewriter_act.dart a value of the same name.
 //
 // The panel eases every moving layer from any act into any other. It can only do that for how a layer
 // moves, turns, scales and fades, so nothing inside a shape may move.
@@ -15,7 +15,7 @@ import './acts/working';
 import './acts/good';
 import './acts/trouble';
 import { ripple } from './moves';
-import { extra, file } from './writer';
+import { extra, file } from '../lottie/writer';
 
 // a press, on top of whatever it does: it hops with its eyes shut
 const squeezed = (by: number) => ({ fade: [[0, 0, 'lin'], [4, by, 'hold'], [44, by, 'lin'], [50, 0, 'hold']] as any });

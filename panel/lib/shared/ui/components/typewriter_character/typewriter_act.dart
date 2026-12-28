@@ -45,6 +45,10 @@ enum TypewriterAct {
   /// has no better act of its own below.
   loading,
 
+  /// Strikes its keys and looks up at a page that stays where it is, and goes
+  /// on. For a page of your own, see [TypewriterCharacter.page].
+  writing,
+
   /// Looks at a thought cloud, and goes on. For working something out, such as
   /// comparing versions or checking a story for mistakes.
   thinking,

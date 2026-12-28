@@ -1,0 +1,216 @@
+import "package:typewriter_panel/typewriter_panel.dart";
+
+/// Draws a file of `tools/lottie`, which has named parts that move its layers.
+///
+/// Another part may cut in at any moment, see [cut]. Everything that moves then
+/// leaves from where it was last drawn, so nothing ever jumps, whichever two
+/// parts meet. It knows nothing about time: who draws it says at which frame of
+/// which part it is.
+class LottieParts {
+  /// The [joints] get their place from the panel instead of from the file.
+  LottieParts(
+    LottieComposition file, {
+    List<ValueDelegate<Object>> joints = const [],
+  }) : frameRate = file.frameRate,
+       _parts = {
+         for (final marker in file.markers)
+           marker.name: (
+             from: marker.startFrame,
+             frames: marker.durationFrames,
+           ),
+       },
+       _drawing = LottieDrawable(file, frameRate: FrameRate.max) {
+    final values = [...joints];
+    for (final layer in file.layers) {
+      final path = [layer.name];
+      final moves = layer.transform;
+      final place = _track([
+        for (final key in moves.position?.keyframes ?? const [])
+          _Key(
+            key.startFrame,
+            key.endFrame,
+            key.startValue,
+            key.endValue,
+            key.interpolator,
+          ),
+      ]);
+      final size = _track([
+        for (final key in moves.scale?.keyframes ?? const [])
+          _Key(
+            key.startFrame,
+            key.endFrame,
+            key.startValue,
+            key.endValue,
+            key.interpolator,
+          ),
+      ]);
+      final turn = _track([
+        for (final key in moves.rotation?.keyframes ?? const [])
+          _Key(
+            key.startFrame,
+            key.endFrame,
+            key.startValue,
+            key.endValue,
+            key.interpolator,
+          ),
+      ]);
+      final strength = _track([
+        for (final key in moves.opacity?.keyframes ?? const [])
+          _Key(
+            key.startFrame,
+            key.endFrame,
+            key.startValue,
+            key.endValue,
+            key.interpolator,
+          ),
+      ]);
+      values.addAll([
+        // The drawing itself stays on its first frame, and does not ask where a
+        // layer is while it holds still. A joint of its own takes it from there.
+        if (place != null)
+          ValueDelegate.transformPosition([
+            "carry ${layer.name}",
+          ], callback: (_) => place.drawn - place.first),
+        if (size != null)
+          ValueDelegate.transformScale(path, callback: (_) => size.drawn),
+        if (turn != null)
+          ValueDelegate.transformRotation(path, callback: (_) => turn.drawn.dx),
+        if (strength != null)
+          ValueDelegate.transformOpacity(
+            path,
+            callback: (_) => strength.drawn.dx.round().clamp(0, 100),
+          ),
+      ]);
+    }
+    _drawing.delegates = LottieDelegates(values: values);
+  }
+
+  /// How long a part that cuts in takes to let go of the one before, in seconds.
+  static const easesFor = 0.28;
+
+  final double frameRate;
+  final Map<String, ({double from, double frames})> _parts;
+  final LottieDrawable _drawing;
+  final _moving = <_Moving>[];
+
+  bool has(String part) => _parts.containsKey(part);
+
+  /// The frame of the file a part starts at.
+  double startOf(String part) => _parts[part]!.from;
+
+  /// How many frames a part lasts.
+  double framesOf(String part) => _parts[part]!.frames;
+
+  /// Lets everything leave from where it was last drawn.
+  void cut() => _cutting(true);
+
+  /// Takes everything to its own place at once.
+  void settle() => _cutting(false);
+
+  void _cutting(bool cut) {
+    for (final moving in _moving) {
+      moving.cut = cut;
+    }
+  }
+
+  /// Draws [frame] of [part], [since] seconds after the last [cut].
+  ///
+  /// The [extra] part adds how far it moves everything from how that rests at
+  /// its first frame.
+  void draw(
+    Canvas canvas,
+    Size size, {
+    required String part,
+    required double frame,
+    required double since,
+    ({String part, double frame})? extra,
+  }) {
+    final left = 1 - Curves.easeOutCubic.transform(min(1, since / easesFor));
+    final at = startOf(part) + frame;
+    final rest = extra == null ? 0.0 : startOf(extra.part);
+    for (final moving in _moving) {
+      moving.go(
+        at,
+        left,
+        extra: extra == null ? null : (rest: rest, frame: rest + extra.frame),
+      );
+    }
+    _drawing.draw(canvas, Offset.zero & size, fit: BoxFit.contain);
+  }
+
+  /// Null for what holds still all the time.
+  _Moving? _track(List<_Key> keys) {
+    if (keys.length < 2) return null;
+    final moving = _Moving(keys);
+    _moving.add(moving);
+    return moving;
+  }
+}
+
+/// A stretch of the timeline of one thing that moves.
+class _Key {
+  _Key(this.from, this._to, Object? start, Object? end, this._curve)
+    : _start = _read(start),
+      _end = _read(end ?? start);
+
+  final double from;
+  final double? _to;
+  final Offset _start;
+  final Offset _end;
+  final Curve? _curve;
+
+  /// A single number becomes the first of two.
+  static Offset _read(Object? value) => switch (value) {
+    final Offset both => both,
+    final num one => Offset(one.toDouble(), 0),
+    _ => throw ArgumentError.value(value, "value", "cannot move"),
+  };
+
+  Offset at(double frame) {
+    final (to, curve) = (_to, _curve);
+    if (to == null || curve == null || _start == _end) return _start;
+    final along = ((frame - from) / (to - from)).clamp(0.0, 1.0);
+    return Offset.lerp(_start, _end, curve.transform(along))!;
+  }
+}
+
+/// One thing that moves. When another part cuts in, it leaves from where it was
+/// drawn last and lets go of that distance bit by bit.
+class _Moving {
+  _Moving(this._keys);
+
+  final List<_Key> _keys;
+  bool cut = false;
+
+  /// Where it is drawn now. What only moves in one direction uses the first of
+  /// the two.
+  Offset drawn = Offset.zero;
+
+  /// Where it is on the first frame of the file.
+  late final Offset first = _at(0);
+
+  Offset? _eased;
+  Offset _distance = Offset.zero;
+
+  /// Goes to [frame] with [left] of the distance to go, from 1 to 0, and adds
+  /// how far [extra] moves it from where that rests.
+  void go(double frame, double left, {({double rest, double frame})? extra}) {
+    final place = _at(frame);
+    if (cut) {
+      _distance = (_eased ?? place) - place;
+      cut = false;
+    }
+    final eased = _eased = place + _distance * left;
+    drawn = extra == null ? eased : eased + _at(extra.frame) - _at(extra.rest);
+  }
+
+  /// Where the file wants it at [frame].
+  Offset _at(double frame) {
+    var (low, high) = (0, _keys.length - 1);
+    while (low < high) {
+      final middle = (low + high + 1) >> 1;
+      _keys[middle].from <= frame ? low = middle : high = middle - 1;
+    }
+    return _keys[low].at(frame);
+  }
+}

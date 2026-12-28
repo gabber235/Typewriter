@@ -73,6 +73,9 @@ export const act = (name: string, { once, loop, still }: { once?: Scene; loop?: 
 /** What it does on top of anything else, counted from how it rests. */
 export const extra = (name: string, frames: number, ...motions: Motion[]) => part(name, frames, mix(...motions));
 
+/** Names a frame of a part that plays once, for what has to happen at that moment. */
+export const mark = (name: string, during: string, frame: number) => { markers.push({ cm: name, tm: parts.find((p) => p.name === during)!.from + frame, dr: 0 }); };
+
 /** The value of one property over all parts. */
 const value = (layer: Drawn, property: Property) => {
   const rest = layer.rest[property], at = (v: Num) => (property === 'move' ? [v].flat().map((x, i) => x + layer.at[i]) : [v].flat());

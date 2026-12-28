@@ -27,6 +27,11 @@ final exemptions = <Exemption>[
       "protocol or state supplied text styling",
     ),
   Exemption(
+    "lib/features/auth/presentation/story/story_colors.dart",
+    RegExp(r"Color\(0x"),
+    "colors of a drawing that is the same in both themes",
+  ),
+  Exemption(
     "lib/shared/editors/presentation/components/color_picker/color_picker_surface.dart",
     RegExp(r"Color\(0x"),
     "intrinsic color spectrum",

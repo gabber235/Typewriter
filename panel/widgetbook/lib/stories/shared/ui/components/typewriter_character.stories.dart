@@ -34,6 +34,7 @@ const _acts = {
   },
   "Busy": {
     TypewriterAct.loading: "Loading",
+    TypewriterAct.writing: "Writing",
     TypewriterAct.thinking: "Thinking",
     TypewriterAct.searching: "Searching",
     TypewriterAct.saving: "Saving",

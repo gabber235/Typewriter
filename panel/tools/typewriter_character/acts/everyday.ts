@@ -2,7 +2,7 @@
 import { SNORES } from '../props';
 import { again, blink, breathe, cheeks, each, eyes, eyesFor, gather, holding, hop, look, mix, mouth, mouthFor, pageAt, pop, ripple, wave } from '../moves';
 import { SIDES } from '../typewriter';
-import { act, Motion } from '../writer';
+import { act, Motion } from '../../lottie/writer';
 
 act('idle', {
   loop: [290, breathe(290), blink(96, 222, 231), { page: { turn: [[0, -0.7], [145, 0.9], [290, -0.7]] } }],

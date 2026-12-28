@@ -89,6 +89,18 @@ OidcStore oidcStore(Ref ref) => OidcDefaultStore();
 Future<void> Function(OidcUserManager manager) providerSessionEnd(Ref ref) =>
     (manager) => manager.logout();
 
+/// Whether somebody signed out here and nobody signed in since, so the sign in
+/// page can say goodbye.
+@Riverpod(keepAlive: true)
+class SignedOutHere extends _$SignedOutHere {
+  @override
+  bool build() => false;
+
+  void signedOut() => state = true;
+
+  void signedIn() => state = false;
+}
+
 /// Owns the panel's identity provider session for the application lifetime.
 ///
 /// Construction selects the redirect flow required by the current platform,
@@ -188,6 +200,7 @@ class Auth extends _$Auth {
   /// makes the signed out state observable to routes and transport clients.
   Future<void> signOut() async {
     debugPrint("Signing out");
+    final signedOutHere = ref.read(signedOutHereProvider.notifier);
     final manager = await future;
     if (manager == null) {
       return;
@@ -206,6 +219,7 @@ class Auth extends _$Auth {
       operation: PanelMutationOperation.signOut,
       mutation: manager.forgetUser,
     );
+    signedOutHere.signedOut();
     ref.invalidateSelf();
   }
 }

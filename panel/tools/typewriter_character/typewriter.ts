@@ -1,7 +1,7 @@
 // The typewriter itself, back to front: what it is made of, where that hangs and how it rests. The
 // joints whose name starts with `look` follow the pointer; each depth moves by its own amount.
 import { readFileSync } from 'node:fs';
-import { across, curves, ellipse, fill, layer, lin, poly, rad, rect, seenThrough, shape, stroke } from './writer';
+import { across, curves, ellipse, fill, layer, lin, poly, rad, rect, seenThrough, shape, stroke } from '../lottie/writer';
 
 const G = JSON.parse(readFileSync(new URL('./glyphs.json', import.meta.url), 'utf8'));
 export const line = (pts: [number, number, number?][]) => poly(pts, false);

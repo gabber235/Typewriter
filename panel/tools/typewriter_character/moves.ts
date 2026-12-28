@@ -1,7 +1,7 @@
 // The moves that the acts are put together from. Each gives a motion to `mix`; times are in frames of the
 // part it goes in, at 60 a second.
 import { EYES, KEYS, LINES, MOUTHS, SIDES } from './typewriter';
-import { Key, mix, Motion } from './writer';
+import { Key, mix, Motion } from '../lottie/writer';
 
 export { mix };
 type Beat<V = number> = Key<V>[];

@@ -2,7 +2,7 @@
 import { CONFETTI, SPARKLES } from '../props';
 import { BURST } from '../typewriter';
 import { again, cheeks, each, eyes, gather, holding, hop, look, mix, mouth, mouthFor, eyesFor, pageAt, pop, popFor, ripple, written } from '../moves';
-import { act, Motion } from '../writer';
+import { act, Motion } from '../../lottie/writer';
 
 /** Letters fly out of its page and fall. */
 const burst = (at: number): Motion => each(BURST.map((c) => `burst ${c}`), (i) => {

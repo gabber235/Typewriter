@@ -2,7 +2,7 @@
 // it together with everything that hangs from it, which fading would not do. A prop that stands on the
 // ground or floats hangs from the root; what it wears hangs from its body.
 import { body, glyph, HUES, INK, lean, line, page, root, WRITTEN } from './typewriter';
-import { curves, ellipse, fill, layer, lin, poly, rad, rect, shape, stroke } from './writer';
+import { curves, ellipse, fill, layer, lin, poly, rad, rect, shape, stroke } from '../lottie/writer';
 
 const away = { scale: [0, 0] };
 const AMBER = (from: number, to: number) => lin(from, to, [0, '#FFD68A'], [0.5, '#FFB84D'], [1, '#E88A1A']);

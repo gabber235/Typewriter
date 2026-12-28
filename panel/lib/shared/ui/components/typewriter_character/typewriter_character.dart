@@ -27,6 +27,7 @@ class TypewriterCharacter extends ConsumerWidget {
   const TypewriterCharacter({
     this.doing = TypewriterAct.idle,
     this.comesFrom = const Offset(0, 0.14),
+    this.page,
     super.key,
   });
 
@@ -35,6 +36,11 @@ class TypewriterCharacter extends ConsumerWidget {
   /// Where it comes from and goes back to when there is no other one, in shares
   /// of its own size.
   final Offset comesFrom;
+
+  /// A page of your own in its roller, instead of its small one with lines. It
+  /// is as wide as the roller, as high as it wants to be, and it moves up when it
+  /// comes and down when it goes.
+  final Widget? page;
 
   /// The width of the drawing compared to its height.
   static const _aspectRatio = 700 / 640;
@@ -53,15 +59,64 @@ class TypewriterCharacter extends ConsumerWidget {
         aspectRatio: _aspectRatio,
         child: file == null
             ? null
-            : _Performer(
-                file: file,
-                doing: doing,
-                comesFrom: comesFrom,
-                stage: ref.watch(characterStageProvider),
+            : Stack(
+                clipBehavior: Clip.none,
+                fit: StackFit.expand,
+                children: [
+                  _RollerPage(page: page),
+                  _Performer(
+                    file: file,
+                    doing: doing,
+                    comesFrom: comesFrom,
+                    ownPage: page == null,
+                    stage: ref.watch(characterStageProvider),
+                  ),
+                ],
               ),
       ),
     );
   }
+}
+
+/// The place behind the roller that a page comes out of.
+class _RollerPage extends StatelessWidget {
+  const _RollerPage({required this.page});
+
+  final Widget? page;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      // Where the roller is in the drawing.
+      final scale = constraints.maxWidth / 700;
+      final below = constraints.maxHeight - 326 * scale;
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 204 * scale,
+            width: 292 * scale,
+            bottom: below,
+            child: ClipRect(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 420),
+                reverseDuration: const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, up) => Slide(
+                  position: up.drive(
+                    Tween(begin: const Offset(0, 1), end: Offset.zero),
+                  ),
+                  child: child,
+                ),
+                child: page ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _Performer extends HookWidget {
@@ -69,12 +124,14 @@ class _Performer extends HookWidget {
     required this.file,
     required this.doing,
     required this.comesFrom,
+    required this.ownPage,
     required this.stage,
   });
 
   final LottieComposition file;
   final TypewriterAct doing;
   final Offset comesFrom;
+  final bool ownPage;
   final CharacterStage stage;
 
   /// Where its eyes are, as a part of its height.
@@ -95,10 +152,11 @@ class _Performer extends HookWidget {
     part.comesFrom = comesFrom;
     useEffect(() {
       part
+        ..ownPage = ownPage
         ..still = still
         ..act = doing;
       return null;
-    }, [part, still, doing]);
+    }, [part, still, doing, ownPage]);
     useEffect(() {
       Rect? place() => scope?.place;
       leaving ? part.leave(place) : part.arrive(place);

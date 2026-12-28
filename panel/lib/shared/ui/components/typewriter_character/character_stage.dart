@@ -76,6 +76,13 @@ class CharacterPart extends ChangeNotifier {
     if (!_goes) _play?.perform(act);
   }
 
+  bool _ownPage = true;
+  bool get ownPage => _ownPage;
+  set ownPage(bool ownPage) {
+    _ownPage = ownPage;
+    if (!_goes) _play?.ownPage = ownPage;
+  }
+
   bool _still = false;
   bool get still => _still;
   set still(bool still) {
@@ -112,6 +119,7 @@ class CharacterPart extends ChangeNotifier {
     _play?.dispose();
     _play = play
       ..addListener(notifyListeners)
+      ..ownPage = _ownPage
       ..still = _still
       ..perform(_act);
     _strength = 1;

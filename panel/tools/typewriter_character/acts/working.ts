@@ -2,7 +2,7 @@
 import { DOTS, TRAILS } from '../props';
 import { KEYS, LINES, TYPED } from '../typewriter';
 import { again, blink, both, brows, each, gather, holding, jolt, later, look, mix, mouth, pageAt, pop, written } from '../moves';
-import { act, Key, Motion } from '../writer';
+import { act, Key, Motion } from '../../lottie/writer';
 
 // ---------- timing of a typed line, shared by the carriage, keys, ink and eyes ----------
 const LINE = 64, TYPING = 312, letters = 'DKESYAUFQGWJTSRKAEFYDUGQ';
@@ -44,6 +44,15 @@ act('loading', {
       };
     })],
   still: 166,
+});
+
+// The same strokes without a pause, while the page keeps its place: the panel shows what is on it.
+const WRITING = letters.length * 8;
+act('writing', {
+  loop: [WRITING, blink(100),
+    { body: { move: again(letters.length, 8, [[0, [0, 0], 'out'], [2, [0, 2.4]], [7, [0, 0], 'hold']]) }, eyes: { move: [[0, [-7, -9]], [82, [7, -9]], [96, [-7, -9]], [178, [7, -9]], [WRITING, [-7, -9]]] } },
+    Object.fromEntries([...new Set(letters)].map((c) => [`cap ${c}`, { move: [...letters].flatMap((l, i): Key<number[]>[] => (l === c ? later(i * 8, [[i ? 0 : 1, [0, 0], 'in'], [3, [0, 5.5], 'over'], [8, [0, 0], 'hold']]) : [])) }]))],
+  still: 3,
 });
 
 const wonder = mix(holding('bubble'), brows(0, 1, 14, -2), mouth('flat mouth'), { 'flat mouth': { move: [9, 0], turn: -10 } });

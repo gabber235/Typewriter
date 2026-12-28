@@ -1,7 +1,7 @@
 // When something needs attention, or went wrong.
 import { DROPS, SPARKS } from '../props';
 import { again, blink, both, brows, cheeks, each, eyes, eyesFor, gather, holding, jolt, later, look, mix, mouth, mouthFor, pageAt, pop, popFor, ripple } from '../moves';
-import { act, Key, Motion, settle } from '../writer';
+import { act, Key, Motion, settle } from '../../lottie/writer';
 
 act('surprised', {
   once: [130, ripple(10), blink(86, 100), mouthFor('oh', 5, 92, 125), popFor(8, 90, 'exclamation'),
