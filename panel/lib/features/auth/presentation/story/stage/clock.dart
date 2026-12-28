@@ -11,7 +11,8 @@ const storyTales = <Tale>[
 /// The one clock of the stage. The world, the words and the editor all ask it
 /// which story it is and how far it is.
 ///
-/// It begins with any of its [tales], and after each goes on with another one.
+/// It begins with any of its [tales], and tells all of them in any order before
+/// it tells one again.
 class StoryClock extends ChangeNotifier {
   StoryClock({
     this.tales = storyTales,
@@ -21,10 +22,14 @@ class StoryClock extends ChangeNotifier {
     Random? random,
   }) : _random = random ?? Random() {
     _tale = tale ?? tales[_random.nextInt(tales.length)];
+    _told.add(_tale);
   }
 
   final List<Tale> tales;
   final Random _random;
+
+  /// What it told of this round.
+  final _told = <Tale>{};
   late Tale _tale;
   Tale? _before;
   double _at;
@@ -68,11 +73,14 @@ class StoryClock extends ChangeNotifier {
 
   void _next() {
     _before = _tale;
-    final others = [
+    if (_told.containsAll(tales)) _told.clear();
+    final left = [
       for (final tale in tales)
-        if (tale != _tale) tale,
+        // The last one of a round never opens the next.
+        if (tale != _tale && !_told.contains(tale)) tale,
     ];
-    if (others.isNotEmpty) _tale = others[_random.nextInt(others.length)];
+    if (left.isNotEmpty) _tale = left[_random.nextInt(left.length)];
+    _told.add(_tale);
     final answers = _tale.question?.answers.length ?? 1;
     // Somebody who sees a story again without answering sees its other end.
     _chosen = (_chosen + 1) % answers;
