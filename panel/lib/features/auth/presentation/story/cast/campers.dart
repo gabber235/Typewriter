@@ -7,8 +7,8 @@ Actor sleeper(Pixels pixels) => _grown(pixels, "toby");
 class Sorter {
   Sorter(Pixels pixels) {
     dirt = Joint(
-      y: -11,
-      z: 3,
+      y: -10,
+      z: 6,
       boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
     );
     // What a snowball leaves behind, and what she would never let go of.

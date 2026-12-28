@@ -22,22 +22,45 @@ class Water {
   final Color shade;
 }
 
-/// A square ring that goes out over the water from one place.
+/// A ring that goes out over the water from one place.
 class Ring {
   const Ring({required this.at, required this.wide, required this.seen});
+
+  /// What a splash at [since] leaves after it: two rings, one behind the other.
+  static Iterable<Ring> after(
+    double at,
+    double since,
+    Spot from, {
+    double wide = 1.3,
+    double lasts = 1.3,
+  }) sync* {
+    for (final (late, share) in const [(0.0, 1.0), (0.16, 0.72)]) {
+      final k = (at - since - late) / lasts;
+      if (k <= 0 || k >= 1) continue;
+      yield Ring(
+        at: from,
+        wide: 0.2 + _out.transform(k) * wide * share,
+        seen: 0.8 * (1 - k),
+      );
+    }
+  }
 
   final Spot at;
   final double wide;
   final double seen;
 }
 
+/// How many drawings of water there are.
+const _waters = 4;
+
 extension WaterOnEasel on Easel {
   /// Draws it, but for the places in [dry], where something else is now.
   void water(Water water, double life, {Set<(int, int)> dry = const {}}) {
-    final pixels = this.pixels["water"];
     final color = Float64List(3);
-    // It moves a whole pixel at a time.
-    final shift = (life * 5).floor() % 16;
+    // The waves come and go where they are, for the water itself stands still.
+    const turns = _waters * 2 - 2;
+    final turn = (life * 2.6).floor() % turns;
+    final pixels = this.pixels["water ${turn < _waters ? turn : turns - turn}"];
     final y = water.level;
     for (final (cx, cz) in water.cells) {
       if (dry.contains((cx, cz))) continue;
@@ -60,7 +83,7 @@ extension WaterOnEasel on Easel {
           lens.up(x, y, z),
           lens.away(x, y, z),
           dx == 0 ? pixels.left + 0.02 : pixels.right - 0.02,
-          pixels.top + shift + (dz == 0 ? 0.02 : 15.98),
+          dz == 0 ? pixels.top + 0.02 : pixels.bottom - 0.02,
           color[0] * water.shade.r,
           color[1] * water.shade.g,
           color[2] * water.shade.b,
@@ -86,9 +109,13 @@ extension WaterOnEasel on Easel {
     final paint = Paint()..blendMode = BlendMode.plus;
     for (var i = 0; i < 90; i++) {
       final z = from + (to - from) * i / 90;
-      final beat = (life * 1.6 + _dice(i, 1, 221) * 9).floor();
-      final seen = _dice(i, beat, 222);
-      if (seen < 0.42) continue;
+      final time = life * 1.1 + _dice(i, 1, 221) * 9;
+      final beat = time.floor();
+      final bright = _dice(i, beat, 222);
+      if (bright < 0.42) continue;
+      // Each comes and goes at its own place.
+      final part = time - beat;
+      final seen = bright * min(1, min(part, 1 - part) / 0.18);
       final off = (_dice(i, beat, 223) - 0.5) * (1.2 + (i / 90) * 2.4);
       final spot = Spot(x: x + off, y: level, z: z);
       if (!lens.sees(spot)) continue;
@@ -104,23 +131,59 @@ extension WaterOnEasel on Easel {
     }
   }
 
+  /// Draws each as a row of pixels that lie on the water, and breaks up as it
+  /// goes.
   void rings(Iterable<Ring> rings) {
-    for (final Ring(:at, :wide, :seen) in rings) {
+    for (final (index, Ring(:at, :wide, :seen)) in rings.indexed) {
       if (seen <= 0) continue;
-      final corners = [
-        for (final (dx, dz) in const [(-1, -1), (1, -1), (1, 1), (-1, 1)])
-          Spot(x: at.x + dx * wide, y: at.y, z: at.z + dz * wide),
-      ];
-      if (!corners.every(lens.sees)) continue;
-      _canvas.drawPath(
-        Path()
-          ..addPolygon([for (final corner in corners) lens.of(corner)], true),
-        Paint()
-          ..color = StoryColors.foam.withValues(alpha: seen)
-          ..style = PaintingStyle.stroke
-          ..strokeJoin = StrokeJoin.miter
-          ..strokeWidth = max(1, lens.sizeAt(at) / 16),
-      );
+      final paint = Paint()
+        ..color = StoryColors.foam.withValues(alpha: min(1, seen));
+      const pixel = 1 / 16;
+      final half = (wide * 16).round();
+      // Without its corners, for a wave goes out in a round.
+      final flat = half - (half * 0.35).round();
+      final path = Path();
+      for (var along = -flat; along < flat; along++) {
+        for (var side = 0; side < 4; side++) {
+          if (_dice(along ~/ 2 + 40, side + index * 4, 225) > 0.35 + seen) {
+            continue;
+          }
+          final a = along * pixel;
+          final b = (half - 1) * pixel;
+          final (x, z) = switch (side) {
+            0 => (a, b),
+            1 => (a, -b),
+            2 => (b, a),
+            _ => (-b, a),
+          };
+          _pixelAt(path, at.x + x, at.y, at.z + z, pixel);
+        }
+      }
+      // The corners go in steps.
+      for (var step = 0; step < half - flat; step++) {
+        if (_dice(step ~/ 2, index, 226) > 0.35 + seen) continue;
+        for (final (sx, sz) in const [(-1, -1), (1, -1), (1, 1), (-1, 1)]) {
+          _pixelAt(
+            path,
+            at.x + sx * (flat + step) * pixel,
+            at.y,
+            at.z + sz * (half - 1 - step) * pixel,
+            pixel,
+          );
+        }
+      }
+      _canvas.drawPath(path, paint);
     }
+  }
+
+  void _pixelAt(Path path, double x, double y, double z, double side) {
+    final corners = [
+      Spot(x: x, y: y, z: z),
+      Spot(x: x + side, y: y, z: z),
+      Spot(x: x + side, y: y, z: z + side),
+      Spot(x: x, y: y, z: z + side),
+    ];
+    if (!corners.every(lens.sees)) return;
+    path.addPolygon([for (final corner in corners) lens.of(corner)], true);
   }
 }

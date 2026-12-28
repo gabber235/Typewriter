@@ -84,14 +84,15 @@ class Easel {
     _flush();
   }
 
-  /// A shadow on the floor under everybody, longer away from each lamp.
+  /// A shadow on the floor under everybody, longer away from each lamp, and
+  /// smaller the higher they are over it.
   void shadows(Iterable<Thing> things) {
     final white = pixels["white"].center;
     for (final thing in things) {
       if (!thing.shown || thing.round <= 0) continue;
-      final wide = thing.round;
       final near = (1 - (thing.y - thing.floor) * 0.55).clamp(0.0, 1.0);
       if (near <= 0) continue;
+      final wide = thing.round * (0.55 + 0.45 * near);
       final y = thing.floor + 0.075;
       _blob(white, thing.x, y, thing.z, wide, wide, 0, 0.5 * near);
       for (final (index, lamp) in light.lamps.indexed) {
@@ -283,7 +284,9 @@ class Easel {
     );
   }
 
-  /// Pixels of dust that hang in the light around a place.
+  /// Pixels of dust that hang in the light around a place. They come before who
+  /// plays, for over a face they would read as a part of it. The closest to the
+  /// camera would be large squares, so there are none.
   void motes(
     double life,
     Spot around,
@@ -304,8 +307,9 @@ class Easel {
             sin(life * 0.33 + i) * 0.3,
         z: around.z + sin(angle) * far * 0.6,
       );
-      final seen = strength * (0.3 + 0.3 * sin(life * 0.9 + i * 1.7));
-      if (seen <= 0.02 || lens.away(spot.x, spot.y, spot.z) < 1) continue;
+      final clears = (lens.away(spot.x, spot.y, spot.z) - 3).clamp(0.0, 1.0);
+      final seen = strength * clears * (0.3 + 0.3 * sin(life * 0.9 + i * 1.7));
+      if (seen <= 0.02) continue;
       final side = lens.sizeAt(spot) / 16;
       _canvas.drawRect(
         Rect.fromCenter(center: lens.of(spot), width: side, height: side),
@@ -374,8 +378,10 @@ class Easel {
     if (at < from || at > until) return;
     final seen =
         during(at, from, from + 0.12) * (1 - during(at, until - 0.4, until));
-    // It lands from closer by, as a stamp.
-    final near = 1 + 0.5 * (1 - during(at, from, from + 0.16, _in));
+    // It lands from closer by, as a stamp, but never wider than the stage. For
+    // a moment it is as bright as what it was struck from.
+    final near = 1 + 0.2 * (1 - during(at, from, from + 0.16, _in));
+    final struck = bump(at, from + 0.1, from + 0.34);
     final wide = text.pixelsWide;
     final pixel = max(
       1,
@@ -395,7 +401,13 @@ class Easel {
         seen,
       );
     }
-    _letters(text, Offset(0, -pixel * 2), pixel.toDouble(), color, seen);
+    _letters(
+      text,
+      Offset(0, -pixel * 2),
+      pixel.toDouble(),
+      Color.lerp(color, StoryColors.words, struck)!,
+      seen,
+    );
     _canvas.restore();
   }
 }

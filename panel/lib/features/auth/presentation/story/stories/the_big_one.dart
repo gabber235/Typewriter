@@ -287,6 +287,8 @@ class LakeScene extends Scene {
   late final rival = Fisher.withBoots(pixels);
   late final _hat = Thing(Joint(boxes: strawHat(pixels)), round: 0);
   late final _bobber = bobber(pixels);
+  late final _yourLine = Cord(pixels);
+  late final _hisLine = Cord(pixels);
   late final _stool = stool(pixels);
   late final _bucket = bucket(pixels);
   late final _splashes = [
@@ -313,6 +315,8 @@ class LakeScene extends Scene {
     _stool,
     _bucket,
     _bobber,
+    _yourLine,
+    _hisLine,
     ..._reeds,
     you.actor,
     rival.actor,
@@ -613,6 +617,10 @@ class LakeScene extends Scene {
         ..y -= apart * 0.9
         ..z += apart * (front ? 1.3 : -0.9);
     }
+    _yourLine.hang(you.tip, _yourHook, slack: t < _Lake.bites ? 0.35 : 0);
+    _hisLine
+      ..hang(rival.tip, you.trousers)
+      ..shown = t > _Lake.parts - 0.5;
     // What is on the hook hides in the reeds, until the camera is among them.
     final hides = t < _Lake.parts - 0.9;
     rival.actor.shown = !hides;
@@ -724,7 +732,6 @@ class LakeScene extends Scene {
 
   @override
   void paint(Easel easel, Take take) {
-    final t = take.at;
     easel
       ..sky(_sky, take.life)
       ..blocks(blocks, layer: _shore)
@@ -743,18 +750,15 @@ class LakeScene extends Scene {
       ..rings(_rings)
       ..blocks(blocks, layer: _piers)
       ..shadows([you.actor, rival.actor, _stool, _bucket])
+      ..motes(
+        take.life,
+        const Spot(x: 0, y: -0.8, z: 0.5),
+        StoryColors.warmMote,
+        0.7,
+        wide: 7,
+        count: 24,
+      )
       ..players(things);
-    final slack = t < _Lake.bites ? 0.35 : 0.0;
-    easel.cord(you.tip, _yourHook, slack: slack);
-    if (t > _Lake.parts - 0.5) easel.cord(rival.tip, you.trousers);
-    easel.motes(
-      take.life,
-      const Spot(x: 0, y: -0.8, z: 0.5),
-      StoryColors.warmMote,
-      0.7,
-      wide: 7,
-      count: 24,
-    );
   }
 
   @override

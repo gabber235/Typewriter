@@ -145,6 +145,7 @@ class LittlestGatekeeper extends Tale {
         name: builds ? "Blocks" : "Vehicle",
         value: (at) => builds ? "${GateScene.blocksAt(at)} / 3" : "Minecart",
         runs: scare,
+        done: scare + 1.2,
       );
     }),
     From(
@@ -416,7 +417,7 @@ class GateScene extends Scene {
       ..feel(_Beats.shadow + 0.15, Mood.scared)
       ..move(_Beats.recoil, _Beats.recoil + 0.3, _playerHome, _out)
       ..hop(_Beats.recoil, _Beats.recoil + 0.3, 0.4)
-      ..turnTo(_Beats.recoil, _Beats.recoil + 0.25, _toPip, _out)
+      ..turnTo(_Beats.recoil, _Beats.recoil + 0.25, _toPip)
       ..pose(_Beats.recoil, _Beats.recoil + 0.16, Pose.guards, _out)
       ..pose(
         _Beats.recoil,
@@ -813,7 +814,7 @@ class GateScene extends Scene {
       (_Beats.rises + 1.5, Spot(x: 0, y: 3.9, z: 0.1), 1.6),
       (_Beats.recoil + 0.3, _playerHome, 0.2),
     ].indexed) {
-      _dust[i].fly(t, since, from, wide: wide);
+      _dust[i].puff(t, since, from, gap: wide);
     }
   }
 

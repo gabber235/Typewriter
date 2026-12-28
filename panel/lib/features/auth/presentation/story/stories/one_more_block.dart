@@ -141,6 +141,7 @@ class OneMoreBlock extends Tale {
         name: "Item",
         value: (at) => clock.chosen == 0 ? "Snowball" : "Diamond",
         runs: throws,
+        done: lands,
       ),
     ),
     From(inBed - 0.1, _dawn),
@@ -657,6 +658,7 @@ class HillScene extends Scene {
     final there = hit ? t < _Hill.lands : t < _Hill.inBed - 0.1;
     if (t > _Hill.throws && there) {
       thing
+        ..shown = true
         ..stand(
           Spot(x: at.x, y: at.y + 4 * 0.9 * flies * (1 - flies), z: at.z),
           turn: hit ? 0 : t * 7,
@@ -665,10 +667,12 @@ class HillScene extends Scene {
     }
     if (!hit && t > _Hill.morning && t < _Hill.hops) {
       // Still hers.
-      _diamond.stand(
-        Spot(x: 0.0, y: 1.25 + sin(take.life * 2) * 0.05, z: 1.0),
-        turn: take.life * 2,
-      );
+      _diamond
+        ..shown = true
+        ..stand(
+          Spot(x: 0.0, y: 1.25 + sin(take.life * 2) * 0.05, z: 1.0),
+          turn: take.life * 2,
+        );
     }
     if (hit) {
       _snow.fly(t, _Hill.lands, const Spot(x: 2.9, y: 1.7, z: 1.1), up: 2.2);
@@ -730,7 +734,7 @@ class HillScene extends Scene {
       ..whole.nod = 0.35 * comes * (1 - frozen)
       ..shown = (t < _Hill.burns + 0.42 || t > _Hill.night + 0.2);
     for (final (i, late) in const [0.0, 0.15, 0.34].indexed) {
-      _smoke[i].fly(
+      _smoke[i].rise(
         t,
         _Hill.burns + late,
         Spot(x: nose.x + late, y: nose.y + late * 2.5, z: nose.z - late),
