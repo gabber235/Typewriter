@@ -82,6 +82,7 @@ skir.CompleteFormulaResponse _answer(
               start: start,
               end: next < 0 ? request.source.length : next,
             ),
+            about: null,
           ),
     ],
   );

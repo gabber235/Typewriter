@@ -172,6 +172,7 @@ class _FadesBelow extends HookWidget {
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (moved) => measured(moved.metrics),
         child: Stack(
+          clipBehavior: Clip.none,
           children: [
             child,
             Positioned(

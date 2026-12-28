@@ -43,6 +43,7 @@ Future<List<skir.FormulaCompletion>> _complete(String source, int caret) async {
           detail: detail,
           insert: name,
           replace: _span(word.start, caret),
+          about: name == "round" ? "The nearest number with `digits`" : null,
         ),
   ];
 }
@@ -239,6 +240,7 @@ void main() {
     FormulaCallHint? hint() =>
         tester.widget<FormulaPopup>(find.byType(FormulaPopup)).pointing.hint;
     expect(hint()?.current, 0);
+    expect(hint()?.about, "The nearest number with `digits`");
     await formula.edit("round(2, )", 9);
     expect(hint()?.current, 1);
     // The help says what comes now, so nothing is wrong yet.

@@ -19,11 +19,13 @@ import java.time.DayOfWeek as JavaDayOfWeek
 /** Days and local time. Whatever asks for local time takes a zone, and uses UTC without one. */
 @TypewriterFormulaProvider
 object CalendarFormulas {
+    /** The day it is now. */
     fun today(
         zone: TimeZone = TimeZone.UTC,
         @EvaluationTime now: Instant,
     ): Date = now.date(zone)
 
+    /** The day after today. */
     fun tomorrow(
         zone: TimeZone = TimeZone.UTC,
         @EvaluationTime now: Instant,
@@ -35,6 +37,7 @@ object CalendarFormulas {
     /** The hour of the day, from 0 to 23. */
     fun Instant.hour(zone: TimeZone = TimeZone.UTC): Int = local(zone).hour
 
+    /** The day of the week, such as `Monday`. */
     fun Instant.dayOfWeek(zone: TimeZone = TimeZone.UTC): DayOfWeek = local(zone).toLocalDate().weekday
 
     /** The month, from 1 to 12. */
@@ -52,12 +55,14 @@ object CalendarFormulas {
         return portableInstant(next.toInstant().toEpochMilli().toBigInteger())
     }
 
+    /** The day of the week, such as `Monday`. */
     @TypewriterFormulaName("dayOfWeek")
     val Date.weekday: DayOfWeek get() = java.weekday
 
     /** The Monday of its week. */
     val Date.startOfWeek: Date get() = java.with(TemporalAdjusters.previousOrSame(JavaDayOfWeek.MONDAY)).toDate()
 
+    /** The first day of its month. */
     val Date.startOfMonth: Date get() = copy(day = 1)
 
     /** The day this many days later, or earlier when it is below zero. */

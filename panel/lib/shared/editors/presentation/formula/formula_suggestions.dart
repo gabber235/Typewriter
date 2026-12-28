@@ -41,7 +41,7 @@ final class FormulaSuggestion {
       insert: calls ? "${entry.insert}()" : entry.insert,
       caret: calls ? entry.insert.length + 1 : null,
       type: detail,
-      about: formulaWords[entry.label],
+      about: entry.about ?? formulaWords[entry.label],
     );
   }
 
@@ -69,6 +69,17 @@ final class FormulaSuggestion {
   final String? type;
   final String? about;
   final String? example;
+
+  /// Whether it is something to call, so [type] says what it takes.
+  bool get isCall => type?.startsWith("(") ?? false;
+
+  /// What a row of the list has no room for: all a function takes, or the whole
+  /// of a long name. Null when the row says it all.
+  String? get headline => isCall
+      ? "$label$type"
+      : label.length > 20
+      ? label
+      : null;
 
   /// Where the caret goes in [insert], or null for its end.
   final int? caret;

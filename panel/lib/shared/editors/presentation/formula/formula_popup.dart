@@ -55,7 +55,16 @@ class FormulaPopup extends StatelessWidget {
                 : hint != null
                 ? Padding(
                     padding: EdgeInsets.all(context.spacing.space3),
-                    child: _Hint(hint),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: context.spacing.space1,
+                      children: [
+                        _Hint(hint),
+                        if (hint.about case final about?)
+                          FormulaWords(about, style: _said(context)),
+                      ],
+                    ),
                   )
                 : const SizedBox.shrink(),
           ),
@@ -174,7 +183,8 @@ class _Suggestions extends StatelessWidget {
             ),
           ),
         ),
-        if (chosen != null) _About(chosen),
+        if (chosen != null)
+          _About(chosen, roomy: offered.any((entry) => entry.headline != null)),
       ],
     );
   }
@@ -355,12 +365,14 @@ class _Kind extends StatelessWidget {
   }
 }
 
-/// What the highlighted entry is for. It has room for a line at least, so the
-/// list above it keeps its place while a person goes through it.
+/// What the highlighted entry is for. When it is [roomy] there is always room
+/// for a headline and a sentence, so the popup keeps its size while a person
+/// goes through the list.
 class _About extends StatelessWidget {
-  const _About(this.entry);
+  const _About(this.entry, {required this.roomy});
 
   final FormulaSuggestion entry;
+  final bool roomy;
 
   @override
   Widget build(BuildContext context) {
@@ -369,16 +381,16 @@ class _About extends StatelessWidget {
       background: FormulaGround.maybeOf(context),
     );
     final type = entry.type;
-    final signature = type != null && type.startsWith("(")
-        ? "${entry.label}$type"
-        : null;
+    final headline = entry.headline;
     final about =
-        entry.about ??
-        (signature == null && type != null ? "Gives `$type`" : null);
+        entry.about ?? (type != null && !entry.isCall ? "Gives `$type`" : null);
     return ColoredBox(
       color: context.colors.contentPrimary.withValues(alpha: 0.04),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 36),
+        constraints: BoxConstraints(
+          minHeight:
+              18 + MediaQuery.textScalerOf(context).scale(roomy ? 40 : 18),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
           child: Column(
@@ -386,9 +398,9 @@ class _About extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: context.spacing.space1,
             children: [
-              if (signature != null)
+              if (headline != null)
                 Text(
-                  signature,
+                  headline,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: _code(context).copyWith(fontSize: 12.5),
@@ -450,7 +462,8 @@ class _Remark extends StatelessWidget {
                   onPressed: () => onFix(fix),
                 ),
             ],
-            if (meaning != null) _Meaning(meaning, now: remark.now),
+            if (meaning != null)
+              _Meaning(meaning, about: remark.about, now: remark.now),
           ],
         ),
       ),
@@ -459,9 +472,10 @@ class _Remark extends StatelessWidget {
 }
 
 class _Meaning extends StatelessWidget {
-  const _Meaning(this.meaning, {required this.now});
+  const _Meaning(this.meaning, {required this.about, required this.now});
 
   final FormulaMeaning meaning;
+  final String? about;
   final String? now;
 
   @override
@@ -470,7 +484,7 @@ class _Meaning extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: context.spacing.space1,
     children: [
-      if (meaning.about case final about?)
+      if (meaning.about ?? about case final about?)
         FormulaWords(about, style: Theme.of(context).textTheme.bodyMedium),
       if (meaning.type case final type?)
         Text.rich(

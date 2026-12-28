@@ -27,7 +27,7 @@ if (coins >= 100) {
 } else if (known) {
   base + bonus
 } else {
-  round(base * 0.8)
+  base * 8 / 10
 }""";
 
   static const _names = {
@@ -41,18 +41,24 @@ if (coins >= 100) {
     "max": _Named(
       "(first: Int, second: Int) -> Int",
       kind: skir.FormulaCompletionKind.function,
+      about: "The larger of two values.",
     ),
     "min": _Named(
       "(first: Int, second: Int) -> Int",
       kind: skir.FormulaCompletionKind.function,
+      about: "The smaller of two values.",
     ),
     "random": _Named(
-      "(from: Int, to: Int) -> Int",
+      "(min: Int, max: Int) -> Int",
       kind: skir.FormulaCompletionKind.function,
+      about: "A whole number from `min` to `max`, both included.",
     ),
-    "round": _Named(
-      "(value: Decimal, places: Int) -> Decimal",
+    "chance": _Named(
+      "(probability: Double) -> Boolean",
       kind: skir.FormulaCompletionKind.function,
+      about:
+          "True this often: never for 0, always for 1, half of the time for "
+          "0.5.",
     ),
     "if": _Named(null, kind: skir.FormulaCompletionKind.keyword),
     "let": _Named(null, kind: skir.FormulaCompletionKind.keyword),
@@ -91,19 +97,26 @@ if (coins >= 100) {
             ..._names,
           }
         : _members[owner] ?? const <String, _Named>{};
+    bool begins(String name) => name.toLowerCase().startsWith(word);
+    final found = [
+      ...offers.entries.where((offer) => begins(offer.key)),
+      ...offers.entries.where(
+        (offer) => !begins(offer.key) && offer.key.toLowerCase().contains(word),
+      ),
+    ];
     return [
-      for (final MapEntry(key: name, value: named) in offers.entries)
-        if (name.toLowerCase().contains(word))
-          skir.FormulaCompletion(
-            label: name,
-            kind: named.kind,
-            detail: named.detail,
-            insert: name,
-            replace: skir.FormulaTextSpan(
-              start: caret - before[2]!.length,
-              end: caret,
-            ),
+      for (final MapEntry(key: name, value: named) in found)
+        skir.FormulaCompletion(
+          label: name,
+          kind: named.kind,
+          detail: named.detail,
+          insert: name,
+          replace: skir.FormulaTextSpan(
+            start: caret - before[2]!.length,
+            end: caret,
           ),
+          about: named.about,
+        ),
     ];
   }
 
@@ -172,12 +185,14 @@ final class _Named {
     this.kind = skir.FormulaCompletionKind.value,
     this.from,
     this.now,
+    this.about,
   });
 
   final String? detail;
   final skir.FormulaCompletionKind kind;
   final String? from;
   final String? now;
+  final String? about;
 
   String? get type => kind == skir.FormulaCompletionKind.function
       ? detail?.split("-> ").last

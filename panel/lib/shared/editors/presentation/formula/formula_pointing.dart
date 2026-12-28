@@ -9,12 +9,16 @@ final class FormulaRemark {
     required this.at,
     this.advice = const [],
     this.meaning,
+    this.about,
     this.now,
   });
 
   final TextRange at;
   final List<FormulaAdvice> advice;
   final FormulaMeaning? meaning;
+
+  /// What the function that stands there gives, in the words of its author.
+  final String? about;
 
   /// Its value for the player who is followed.
   final String? now;
@@ -27,6 +31,7 @@ final class FormulaCallHint {
     required this.parameters,
     required this.gives,
     required this.current,
+    this.about,
   });
 
   /// Reads the [detail] of the completion called [name], such as
@@ -34,8 +39,9 @@ final class FormulaCallHint {
   static FormulaCallHint? read(
     String name,
     String? detail,
-    FormulaCallPlace place,
-  ) {
+    FormulaCallPlace place, {
+    String? about,
+  }) {
     if (detail == null || !detail.startsWith("(")) return null;
     final parameters = <String>[];
     var depth = 0;
@@ -66,6 +72,7 @@ final class FormulaCallHint {
         parameters: parameters,
         gives: detail.substring(at + 1).replaceFirst("->", "").trim(),
         current: named >= 0 ? named : place.argument,
+        about: about,
       );
     }
     return null;
@@ -78,6 +85,9 @@ final class FormulaCallHint {
   /// The parameter that is being written, past the last one when there are too
   /// many.
   final int current;
+
+  /// What the function gives, in the words of its author.
+  final String? about;
 }
 
 /// Follows what a person points at in one field, with the caret or the mouse,
@@ -103,7 +113,9 @@ final class FormulaPointing extends ChangeNotifier {
   ({int at, bool caret})? _place;
   ({String source, TextRange at})? _watched;
   ({String source, TextRange at, String? value})? _now;
-  ({String source, FormulaCallPlace place, String? detail})? _call;
+  ({String source, TextRange at, String? about})? _described;
+  ({String source, FormulaCallPlace place, skir.FormulaCompletion? function})?
+  _call;
   var _hintClosed = true;
   var _disposed = false;
 
@@ -124,14 +136,22 @@ final class FormulaPointing extends ChangeNotifier {
       parts: session.parts,
     );
     if (meaning == null) return null;
-    final now = _now;
+    final asked = (source: session.text.text, at: meaning.at);
     return FormulaRemark(
       at: meaning.at,
       meaning: meaning,
-      now:
-          now != null && now.source == session.text.text && now.at == meaning.at
-          ? now.value
-          : null,
+      about: switch (_described) {
+        (:final source, :final at, :final about)
+            when (source: source, at: at) == asked =>
+          about,
+        _ => null,
+      },
+      now: switch (_now) {
+        (:final source, :final at, :final value)
+            when (source: source, at: at) == asked =>
+          value,
+        _ => null,
+      },
     );
   }
 
@@ -143,8 +163,9 @@ final class FormulaPointing extends ChangeNotifier {
     if (place == null || place.callee != call.place.callee) return null;
     return FormulaCallHint.read(
       place.callee.textInside(session.text.text),
-      call.detail,
+      call.function?.detail,
       place,
+      about: call.function?.about,
     );
   }
 
@@ -169,7 +190,44 @@ final class FormulaPointing extends ChangeNotifier {
     _place = place;
     session.ask(after: Duration.zero);
     unawaited(_watch());
+    unawaited(_describe());
     notifyListeners();
+  }
+
+  /// Asks what the function gives that is pointed at.
+  Future<void> _describe() async {
+    final meaning = remark?.meaning;
+    if (meaning == null || meaning.ink != FormulaInk.function) return;
+    final source = session.text.text;
+    final at = meaning.at;
+    final known = _described;
+    if (known != null && known.source == source && known.at == at) return;
+    _described = (source: source, at: at, about: null);
+    final asked = _described;
+    final function = await _functionAt(source, at);
+    if (_disposed || _described != asked || function == null) return;
+    _described = (source: source, at: at, about: function.about);
+    notifyListeners();
+  }
+
+  /// What the Realm offers for the function whose name stands at [at], or null
+  /// when it knows none.
+  Future<skir.FormulaCompletion?> _functionAt(
+    String source,
+    TextRange at,
+  ) async {
+    try {
+      final offers = await session.help.complete?.call(source, at.end);
+      final name = at.textInside(source);
+      return offers?.firstWhereOrNull(
+        (offer) =>
+            offer.label == name &&
+            offer.kind == skir.FormulaCompletionKind.function,
+      );
+    } on Object {
+      // A formula can be read and written without it.
+      return null;
+    }
   }
 
   Future<void> _watch() async {
@@ -230,6 +288,7 @@ final class FormulaPointing extends ChangeNotifier {
     }
     // What stands there can be known only now.
     unawaited(_watch());
+    unawaited(_describe());
     unawaited(_readCall());
     notifyListeners();
   }
@@ -250,28 +309,12 @@ final class FormulaPointing extends ChangeNotifier {
         known.source.startsWith(source.substring(0, place.callee.end))) {
       return;
     }
-    _call = (source: source, place: place, detail: null);
+    _call = (source: source, place: place, function: null);
     final asked = _call;
-    try {
-      final offers = await session.help.complete?.call(
-        source,
-        place.callee.end,
-      );
-      if (_disposed || _call != asked || offers == null) return;
-      final name = place.callee.textInside(source);
-      final detail = offers
-          .firstWhereOrNull(
-            (offer) =>
-                offer.label == name &&
-                offer.kind == skir.FormulaCompletionKind.function,
-          )
-          ?.detail;
-      _call = (source: source, place: place, detail: detail);
-      notifyListeners();
-    } on Object {
-      // A call can be written without help.
-      return;
-    }
+    final function = await _functionAt(source, place.callee);
+    if (_disposed || _call != asked || function == null) return;
+    _call = (source: source, place: place, function: function);
+    notifyListeners();
   }
 
   void _focusChanged() {

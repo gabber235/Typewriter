@@ -251,6 +251,8 @@ class _Anchored extends HookWidget {
     final rect = place.value;
     return Stack(
       fit: StackFit.passthrough,
+      // The focus ring lies outside the field.
+      clipBehavior: Clip.none,
       children: [
         child,
         Positioned.fromRect(
@@ -262,11 +264,12 @@ class _Anchored extends HookWidget {
             container: true,
             child: AnchoredOverlayPortal(
               visible: at != null && rect != null,
-              config: const AnchoredOverlayConfig(
+              config: AnchoredOverlayConfig(
                 sharedAxisConstraintMode: SharedAxisConstraintMode.none,
                 maxWidth: FormulaPopup.width,
                 maxHeight: 420,
-                spacing: 6,
+                // Clear of the focus ring of a field of one line.
+                spacing: context.spacing.space3,
               ),
               overlayBuilder: (context, _) => popup,
               child: const SizedBox.expand(),

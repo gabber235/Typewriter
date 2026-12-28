@@ -77,7 +77,7 @@ enum _Shown {
     mistake => [Press.first<EditableText>()],
     suggesting => [
       Press.first<EditableText>(),
-      Press.typing("keeper_reward + pl"),
+      Press.typing("keeper_reward + m"),
     ],
     calling => [Press.first<EditableText>(), Press.typing("max(coins, ")],
     explained => [Press.resting<EditableText>(from: 40)],
