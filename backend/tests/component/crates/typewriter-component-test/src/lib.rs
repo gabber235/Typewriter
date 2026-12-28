@@ -4,7 +4,8 @@
 //! Everything test files share lives here; a test file keeps its fixture, its cases and small
 //! helpers of its own (see the typewriter-testing skill). The prelude holds what every case uses.
 //! Each domain module holds the requests, doubles, builders and expectations of one area:
-//! [`access`], [`binder`], [`broker`], [`callout`], [`identity`], [`organization`] and [`service`].
+//! [`access`], [`binder`], [`broker`], [`callout`], [`identity`], [`organization`], [`pictures`] and
+//! [`service`].
 
 #![forbid(unsafe_code)]
 
@@ -15,6 +16,7 @@ pub mod callout;
 mod database;
 pub mod identity;
 pub mod organization;
+pub mod pictures;
 mod record;
 mod seed;
 pub mod service;

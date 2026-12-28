@@ -141,3 +141,37 @@ method DeleteOrganization(
   /// Only the founder can do this.
   not_founder_error: struct {};
 } = 920404;
+
+// Tells whether this server stores own pictures of organizations. One that does not answers nothing at all, since the
+// component that would is not there.
+method CheckOrganizationPictures(
+  struct {}
+): enum {
+  internal_error: InternalError;
+
+  success: struct {};
+} = 920405;
+
+// Stores a picture somebody cut out for an organization they change or are about to create, and answers with the
+// address to save as its logo.
+// The picture is written anew as a WebP of 512 pixels, so nothing else of the file is kept. The address ends in
+// /512.webp, and the same picture of 256 pixels is beside it as /256.webp. A picture no organization uses goes away
+// after a week.
+method StoreOrganizationPicture(
+  struct {
+    // A square PNG of 512 pixels and at most 1,000,000 bytes.
+    png: bytes;
+  }
+): enum {
+  internal_error: InternalError;
+
+  success: struct {
+    logo_url: string;
+  };
+
+  /// This is not a square PNG of 512 pixels.
+  picture_invalid_error: struct {};
+
+  /// User stored too many pictures today.
+  picture_limit_error: struct {};
+} = 920406;

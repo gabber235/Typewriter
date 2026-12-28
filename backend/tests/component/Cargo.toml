@@ -39,6 +39,7 @@ opentelemetry_sdk = "0.32"
 tracing = "0.1"
 tracing-opentelemetry = "0.33"
 tracing-subscriber = "0.3"
+png = "0.18.1"
 proc-macro2 = "1"
 quote = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
@@ -81,6 +82,7 @@ nats-broker = { path = "../../testing/nats-broker" }
 
 wash-runtime = { git = "https://github.com/gabber235/wasmCloud", rev = "67e9e198742e6061dcc6fc8b378d02daa9b3a2a7", default-features = false, features = [
     "wasmcloud-nats",
+    "wasi-blobstore",
     "wasi-config",
     "wasi-logging",
     "wasi-otel",

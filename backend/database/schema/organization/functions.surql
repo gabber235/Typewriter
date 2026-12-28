@@ -372,6 +372,11 @@ DEFINE FUNCTION OVERWRITE fn::organization::update(
     IF $logo_url != NONE AND !fn::is_http_url($logo_url) {
         THROW 'logo-url-invalid-error'
     };
+    -- Its files are being deleted.
+    IF $logo_url != $current.logo_url AND (SELECT VALUE id FROM organization_picture
+        WHERE address = $logo_url AND leaving_at != NONE) != [] {
+        THROW 'logo-url-invalid-error'
+    };
     IF (SELECT VALUE id FROM organization WHERE name = $name AND id != $org) != [] {
         THROW 'name-taken-error'
     };

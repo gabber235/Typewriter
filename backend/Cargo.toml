@@ -7,6 +7,7 @@ members = [
     "access/nats-permissions",
     "database/schema",
     "organization/organization-members",
+    "organization/organization-pictures",
     "organization/organization-roles",
     "organization/user-organization",
     "service/service-identity",
@@ -34,6 +35,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 url = "2"
+# Pictures people upload: read as PNG and written anew as WebP, both without unsafe code or C.
+image-webp = "0.2.5"
+png = "0.18.1"
 uuid = { version = "1", features = ["v4"] }
 
 skir-client = "0.1"

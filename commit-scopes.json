@@ -7,6 +7,7 @@
     "backend/clusters",
     "backend/database",
     "backend/organization/organization-members",
+    "backend/organization/organization-pictures",
     "backend/organization/organization-roles",
     "backend/organization/user-organization",
     "backend/tests",
