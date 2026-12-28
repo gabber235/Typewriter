@@ -199,26 +199,22 @@ class RenderTimelinePlane extends RenderBox
   }
 
   void _paintGrid(Canvas canvas, Offset offset) {
-    final minorStep = _tickStep(
-      _viewport.pixelsPerFrame,
-      _style.gridMinorMinSpacing,
-    );
+    // The ruler has the steps between them.
     final majorStep = _tickStep(
       _viewport.pixelsPerFrame,
       _style.gridMajorMinSpacing,
     );
-    final startMinor = (_viewport.visibleStartFrame ~/ minorStep) * minorStep;
+    final start = (_viewport.visibleStartFrame ~/ majorStep) * majorStep;
+    final paint = Paint()
+      ..color = _style.palette.gridMinor
+      ..strokeWidth = 1;
     for (
-      var frame = startMinor;
+      var frame = start;
       frame <= _viewport.visibleEndFrame + majorStep;
-      frame += minorStep
+      frame += majorStep
     ) {
       final x =
           offset.dx + _viewport.frameToPixel(frame) - viewport.horizontalOffset;
-      final isMajor = frame % majorStep == 0;
-      final paint = Paint()
-        ..color = isMajor ? _style.palette.gridMajor : _style.palette.gridMinor
-        ..strokeWidth = isMajor ? 1.2 : 1;
       canvas.drawLine(
         Offset(x, offset.dy),
         Offset(x, offset.dy + size.height),

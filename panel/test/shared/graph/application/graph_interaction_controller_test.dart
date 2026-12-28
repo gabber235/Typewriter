@@ -65,7 +65,7 @@ void main() {
         ..endDrag(old);
       expect(controller.value?.payload, same(replacement));
       expect(controller.value?.globalPosition, const Offset(40, 50));
-      expect(controller.preview(50).moveDelta, (1, 0));
+      expect(controller.moveDelta(50), (1, 0));
       expect(controller.ownsDrag(replacement), isTrue);
     });
 
@@ -155,7 +155,7 @@ void main() {
         )
         ..updateMove(const Offset(75, 24));
 
-      expect(controller.preview(data.cellSize).moveDelta, (2, 0));
+      expect(controller.moveDelta(data.cellSize), (2, 0));
       expect(controller.finishMove(data), const [
         GraphMoveCommitPayload(id: GraphIdentifier("group"), x: 3, y: 1),
         GraphMoveCommitPayload(id: GraphIdentifier("child"), x: 4, y: 2),

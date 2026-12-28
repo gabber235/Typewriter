@@ -16,6 +16,11 @@ extension CheckedReferenceDiscovery on CheckedEditorCatalog {
     ),
   );
 
+  /// The link that a value of [type] is, or null for anything else.
+  ({skir.EndpointId endpoint, skir.ResourceMatch target})? referenceOf(
+    skir.TypeUse? type,
+  ) => _referenceForUse(namedUse(type));
+
   ({skir.EndpointId endpoint, skir.ResourceMatch target})? _referenceForUse(
     skir.NamedTypeUse? use,
   ) {

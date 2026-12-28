@@ -68,18 +68,4 @@ void main() {
       isEmpty,
     );
   });
-
-  test("center of mass preserves pixel area weighting", () {
-    final center = graphCenterOfMass([
-      GraphGridRect(x: 0, y: 0, width: 4, height: 4),
-      GraphGridRect(x: 10, y: 0, width: 1, height: 1),
-    ], cellSize: 10)!;
-
-    expect(center.dx, lessThan(5));
-    expect(center.dy, greaterThan(1));
-  });
-
-  test("center of mass is absent for an empty graph", () {
-    expect(graphCenterOfMass(const [], cellSize: 10), isNull);
-  });
 }

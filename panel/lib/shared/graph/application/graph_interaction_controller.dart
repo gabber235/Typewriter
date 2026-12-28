@@ -24,16 +24,65 @@ class GraphInteractionController extends ChangeNotifier
   Offset get moveOffset => _moveOffset;
   GraphResizePreview? get resize => _resize;
 
-  /// Projects the current transient state into grid deltas and resize data.
-  GraphInteractionPreview preview(double cellSize) {
-    return GraphInteractionPreview(
-      movingIds: _movingIds,
-      moveDelta: (
-        (_moveOffset.dx / cellSize).round(),
-        (_moveOffset.dy / cellSize).round(),
-      ),
-      resize: _resize,
-    );
+  /// What the graph shows of the current transient state.
+  GraphInteractionPreview get preview => GraphInteractionPreview(
+    movingIds: _movingIds,
+    moveOffset: _moveOffset,
+    resize: _resize,
+  );
+
+  /// The whole cells that what moves is from its place. It is what a drop
+  /// commits.
+  (int, int) moveDelta(double cellSize) => (
+    (_moveOffset.dx / cellSize).round(),
+    (_moveOffset.dy / cellSize).round(),
+  );
+
+  /// The whole cells to go to a place where what moves covers nothing. It is
+  /// where a drop puts it: the nearest free place, or right under the pointer
+  /// when there is none near.
+  (int, int) landing(GraphData data) {
+    final wanted = moveDelta(data.cellSize);
+    if (_movingIds.isEmpty) return wanted;
+    GraphGridRect gridOf(GraphElement it) =>
+        GraphGridRect(x: it.x, y: it.y, width: it.width, height: it.height);
+    final moving = [
+      for (final id in _movingIds)
+        if (data.keyedElements[id] case final element? when element.takesFocus)
+          gridOf(element),
+    ];
+    final others = [
+      for (final element in data.elements)
+        if (element.takesFocus && !_movingIds.contains(element.id))
+          gridOf(element),
+    ];
+    // One element may stand inside another, but not over its edge.
+    bool holds(GraphGridRect outer, GraphGridRect inner) =>
+        inner.x >= outer.x &&
+        inner.y >= outer.y &&
+        inner.right <= outer.right &&
+        inner.bottom <= outer.bottom &&
+        outer != inner;
+    bool free(int dx, int dy) => moving.every((card) {
+      final there = card.translate(dx, dy);
+      return !others.any(
+        (other) =>
+            there.overlaps(other) &&
+            !holds(other, there) &&
+            !holds(there, other),
+      );
+    });
+    if (free(wanted.$1, wanted.$2)) return wanted;
+    final near = [
+      for (var dx = -4; dx <= 4; dx++)
+        for (var dy = -3; dy <= 3; dy++) (dx, dy),
+    ].sortedBy<num>((it) => it.$1.abs() + it.$2.abs());
+    for (final (dx, dy) in near) {
+      if (free(wanted.$1 + dx, wanted.$2 + dy)) {
+        return (wanted.$1 + dx, wanted.$2 + dy);
+      }
+    }
+    return wanted;
   }
 
   /// Starts moving [origin], selected elements, and elements contained by them.
@@ -74,8 +123,7 @@ class GraphInteractionController extends ChangeNotifier
   /// Returns no changes when no move is active.
   List<GraphMoveCommitPayload> finishMove(GraphData data) {
     if (_movingIds.isEmpty) return const [];
-    final preview = this.preview(data.cellSize);
-    final (dx, dy) = preview.moveDelta;
+    final (dx, dy) = landing(data);
     final changes = _movingIds
         .map((id) {
           final element = data.keyedElements[id];

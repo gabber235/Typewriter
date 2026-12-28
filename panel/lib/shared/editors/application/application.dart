@@ -23,6 +23,7 @@ export "portable_link_targets.dart";
 export "portable_presentation_host.dart";
 export "portable_projected_rows.dart";
 export "portable_reported_rows.dart";
+export "resource_fact.dart";
 export "search/portable_json_decoding.dart";
 export "search/portable_search_compiler.dart";
 export "search/portable_search_environment.dart";

@@ -123,17 +123,18 @@ final class Track {
   final List<Cue> cues;
 }
 
-/// A cue placed on a [Track] from [startFrame] to [endFrame].
+/// A cue placed on a [Track] from [startFrame] to [endFrame], or a moment at
+/// [startFrame] when it has no end.
 final class Cue {
   const Cue({
     required this.cueId,
     required this.name,
     required this.startFrame,
-    required this.endFrame,
+    this.endFrame,
   });
 
   final skir.ResourceId cueId;
   final String name;
   final int startFrame;
-  final int endFrame;
+  final int? endFrame;
 }

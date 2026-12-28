@@ -68,7 +68,7 @@ class _TimelineRulerPainter extends CustomPainter {
       final linePaint = Paint()
         ..color = isMajor ? style.palette.gridMajor : style.palette.gridMinor
         ..strokeWidth = isMajor ? 1.2 : 1;
-      final top = isMajor ? 0.0 : size.height * 0.5;
+      final top = size.height - (isMajor ? 14 : 7);
       canvas.drawLine(Offset(x, top), Offset(x, size.height), linePaint);
 
       if (!isMajor) continue;
@@ -80,7 +80,7 @@ class _TimelineRulerPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )
         ..layout()
-        ..paint(canvas, Offset(x + 4, 6));
+        ..paint(canvas, Offset(x + 6, 8));
     }
   }
 

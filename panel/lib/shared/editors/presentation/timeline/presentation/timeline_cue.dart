@@ -54,22 +54,48 @@ class TimelineCue extends HookConsumerWidget {
   Widget _cue(BuildContext context, bool highlighted) {
     final color = data.element.color;
     final strong = data.isPrimaryPreview || highlighted;
-    final outlineColor = strong
-        ? color
-        : color.withValues(alpha: data.isPreview ? 0.7 : 0.4);
-    final outlineWidth = strong ? 2.0 : 1.0;
+    final ground = context.colors.surfaceRaised;
+    // Only what is selected or held has a ring. The bar at its start tells
+    // where a cue begins, also when cues follow each other at once.
+    final outlineColor = strong ? context.colors.selection : color;
+    final outlineWidth = strong ? 2.0 : 0.0;
+    final text = context.theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      fontVariations: const [.weight(600)],
+      color: context.colors.contentPrimary,
+    );
     final surface = switch (data.element) {
       TimelineSegment() => TimelineSegmentSurface(
         data: data,
-        fillColor: color.withValues(alpha: 0.2),
+        fillColor: Color.alphaBlend(
+          color.withValues(alpha: data.isPreview ? 0.34 : 0.22),
+          ground,
+        ),
         outlineColor: outlineColor,
         outlineWidth: outlineWidth,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(label, overflow: TextOverflow.ellipsis),
-          ),
+        child: Row(
+          children: [
+            Container(
+              width: 4,
+              margin: const EdgeInsetsDirectional.fromSTEB(4, 5, 0, 5),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8, end: 6),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: text,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       TimelineKeyframe() => TimelineKeyframeSurface(

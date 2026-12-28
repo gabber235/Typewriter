@@ -61,7 +61,9 @@ class TimelineKeyframeSurface extends HookConsumerWidget {
             transform: Matrix4.rotationZ(pi / 4),
             decoration: BoxDecoration(
               color: fillColor,
-              border: Border.all(color: outlineColor, width: outlineWidth),
+              border: outlineWidth == 0
+                  ? null
+                  : Border.all(color: outlineColor, width: outlineWidth),
               borderRadius: BorderRadius.circular(2),
             ),
             child: Transform.rotate(

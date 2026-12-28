@@ -2,6 +2,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "graph_element.freezed.dart";
 
+/// The few strokes an element keeps seen from far away.
+@freezed
+abstract class GraphSketch with _$GraphSketch {
+  const factory GraphSketch({
+    required String label,
+    required Color ground,
+    required Color accent,
+  }) = _GraphSketch;
+}
+
 /// Renderable node in a [GraphData] snapshot.
 ///
 /// Coordinates and dimensions are expressed in grid cells. [builder] creates
@@ -26,6 +36,10 @@ abstract class GraphElement
     /// How it is known on the [GraphMinimap], or null for one without a color
     /// of its own.
     Color? color,
+
+    /// What stands for it when it is too small to read. Without one, the
+    /// element itself shows at every size.
+    GraphSketch? sketch,
   }) = _GraphElement;
 
   const GraphElement._();

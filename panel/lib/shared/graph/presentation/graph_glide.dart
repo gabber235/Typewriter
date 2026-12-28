@@ -7,6 +7,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 GraphLayoutResult useGraphGlide(
   GraphLayoutResult target, {
   required bool active,
+  Duration duration = const Duration(milliseconds: 520),
 }) {
   final still = !active || MediaQuery.disableAnimationsOf(useContext());
   final clock = useAnimationController(initialValue: 1);
@@ -37,7 +38,7 @@ GraphLayoutResult useGraphGlide(
         WidgetsBinding.instance.addPostFrameCallback((_) {
           starts.value = false;
           if (from.value == null) return;
-          unawaited(clock.animateWith(_calm));
+          unawaited(clock.animateWith(_calm(duration)));
         });
       }
     }
@@ -46,10 +47,8 @@ GraphLayoutResult useGraphGlide(
   return shown();
 }
 
-final _calm = SpringSimulation(
-  SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 520),
-  ),
+SpringSimulation _calm(Duration duration) => SpringSimulation(
+  SpringDescription.withDurationAndBounce(duration: duration),
   0,
   1,
   0,

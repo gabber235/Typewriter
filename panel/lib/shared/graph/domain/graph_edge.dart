@@ -16,9 +16,16 @@ abstract class GraphEdge with _$GraphEdge {
     @Default(EdgeSide.right) EdgeSide sourceSide,
     @Default(EdgeSide.left) EdgeSide targetSide,
 
+    /// How far along [sourceSide] the line leaves, from 0 to 1, for an element
+    /// with more than one outlet.
+    @Default(0.5) double sourceAt,
+
+    /// What tells this line from the others of its element.
+    String? label,
+
     /// The corners of the line in grid cells, from end to end, for a layout that
-    /// leads its lines around the elements. Without it an arrow goes straight
-    /// from [sourceSide] to [targetSide].
+    /// leads its own lines. Without it the graph leads an arrow around the
+    /// elements, from [sourceSide] to [targetSide].
     List<Offset>? path,
   }) = _GraphEdge;
 

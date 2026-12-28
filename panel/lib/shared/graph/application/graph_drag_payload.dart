@@ -17,6 +17,9 @@ final class GraphDragPayload<T extends GraphDragData> extends ChangeNotifier {
   /// grab point.
   Offset? pointer;
 
+  /// Where a person took hold of the element, from its top left corner.
+  Offset grabbedAt = Offset.zero;
+
   GraphDragPhase get phase => _phase;
   bool get canHover => _phase == GraphDragPhase.ready || isDragging;
   bool get isDragging => _phase == GraphDragPhase.dragging;
