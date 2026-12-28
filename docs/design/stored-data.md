@@ -699,5 +699,6 @@ Errors block publication; warnings never do.
 
 ## Open
 
+- **Deleting a fast schedule, to improve after node 11.** Publishing the delete of a Calendar Event is refused while one of its moments runs ([Running on a schedule](#running-on-a-schedule)). In a game run on 2026-12-28 a schedule of one second was busy for about half of each second, so about half of such deletes would be refused and the creator has to publish again. Wanted: the creator publishes once, the moment that runs finishes, no new one starts, and then the event goes. How is not designed.
 - How the panel edits a variable's keys and fields.
 - Stored reads as query graph inputs (type plus partial key), so a stored commit reruns the realm checks and searches that read it (layer 10, [closed-beta-roadmap.md](closed-beta-roadmap.md)).
