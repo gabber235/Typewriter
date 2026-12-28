@@ -44,7 +44,7 @@ data class OverrideEntry<K, T>(
 - **No links.** An override starts nothing by itself. A [Variable Event](#events) does.
 - **No priority field.** The priority comes from a [configuration](#priority).
 - **It cannot stay on by accident.** It is in force because a formula is true, not because something started it. So it ends with a crash, with a player who leaves and with the entry.
-- **Any number** of overrides can change one variable, from any book.
+- **Any number** of overrides can change one variable, from its own book and from every book that [imports](#other-books) that book.
 - **Saving goes on.** A save during an override lands underneath it and shows when the override ends.
 
 ### By itself or under an audience
@@ -53,6 +53,7 @@ An Override can stand by itself, or hang under an audience. Under an audience it
 
 - Under an audience, only a variable with a player among its keys can be chosen. `gate` has none, so it is not in the list, and a link from the audience to such an override is refused.
 - Nothing hangs under an override.
+- The audience is one of the same book, since hanging under it is a link that the audience owns, and links that hang or start something [stay in their book](formula-language.md#copies-at-publish). Naming an entry of an imported book, as Variable and For do, is fine. For an audience of an imported book, the Override stands by itself and asks in During: `spawn.contains(protagonist)`.
 
 ### For
 
@@ -75,7 +76,28 @@ An Override can stand by itself, or hang under an audience. Under an audience it
 
 ### The book
 
-The `protagonist` decides whether the book applies, as for [any entry](events-and-handlers.md#firing-and-triggered). When it does not, the override does nothing for them. Without a `protagonist` nobody is asked. Under an audience the book of the audience counts too, since it decides who is inside.
+The `protagonist` decides whether the book applies, as for [any entry](events-and-handlers.md#firing-and-triggered). When it does not, the override does nothing for them. Without a `protagonist` nobody is asked.
+
+### Other books
+
+**Nothing from another book can be used unless this book imports it** (decided 2026-12-28, for every use and not only for names in formulas). For an Override that is:
+
+| Use | From |
+| --- | --- |
+| **Variable** | This book or an imported one. The list shows no others |
+| An entry named in **For**, such as `npc = smith` | The same |
+| Names in **During** and **Value**, also an audience or a Definition | The same |
+| The audience it [hangs under](#by-itself-or-under-an-audience) | This book |
+| **Override** on a Variable Event | This book or an imported one |
+
+- **The book of the override imports the book of the variable**, never the other way round. The economy does not know which stories change its prices.
+- **A key left alone names nothing**, so it needs no import. `shop_open(npc)` for every one also covers a smith of a book that this one does not import.
+- **A thing of the game is in no book**, so the weather needs no import, and two books that do not know each other can both change it.
+- **Following any override needs no import.** An event in the book of the variable with Override left empty also hears overrides of the books that import it. An event about one certain override is best kept in the book of that override, which already imports the variable.
+- **Some things look the other way**, from the variable to the books that import its book: working out what it reads as, an event that follows any override, the layers in the inspector, the note in `Changes`, and the warning about the same priority. They tell about an override of another book and do not make it usable.
+- **The check against circles does too.** Two books that both import `gate` and `lever` can make a circle together without knowing each other. The error stands on the override that closes it and names the other book.
+
+What imports have to offer for this is under [Not proven](#not-proven). Imports are designed in node 13 and do not exist yet, so until then all of this stays inside one book.
 
 ## Combining
 
@@ -241,11 +263,11 @@ Not answered here, and left to the new design of interactions (16):
 
 Each part works by itself and can be shown to a creator.
 
-1. **An override on a variable**, by itself or under an audience. The entry with its four fields, the one place in the engine that reads a variable, the list that shows only fitting variables, and the check against circles.
+1. **An override on a variable**, by itself or under an audience. The entry with its four fields, the one place in the engine that reads a variable, the list that shows only fitting variables of this book, and the check against circles. Variables of [other books](#other-books) follow with the imports of node 13.
 2. **Three values:** `saved`, `current` and `overridden`, the note in `Changes`, and taking the current value along with a change.
 3. **The priority as a configuration**, for events too.
 4. **Events:** Runs When on the Variable Event, and a Deadline Event that sees overrides. Servers tell the realm what an overridden variable reads as.
-5. **Why is it so:** the inspector of a variable lists its layers, from the saved value up.
+5. **Why is it so:** the inspector of a variable lists its layers, from the saved value up, with the book of each one.
 6. **The first things of the game:** weather, time and walk speed in the list, the tab list with its own entry, the wait in what is shown, and Kotlin that hears a change without a player. The sidebar and the action bar need the wire and are 15w.
 7. **Things that are given back:** game mode, a hotbar slot, being locked in place.
 8. **Keep Longer:** a fifth field on the Override, a duration for which it stays in force after During became false. An override ends after it.
@@ -275,7 +297,12 @@ It took one place: `SourceEvaluationEnvironment.exported` reads a variable for e
 - Runs When, and a server that tells the realm. Today the Variable Event hears of saves only.
 - `For` with an NPC, with two players, and with one field.
 - `.saved`, `.current` and `.overridden` in the formula language.
-- More than one server. Each works out the overrides from the same information, so they agree. A During that reads something that differs per server breaks that, and the editor has to warn.
+- More than one server. Servers with the same books work out the overrides from the same information, so they agree. A During that reads something that differs per server breaks that, and the editor has to warn.
 - The wait in what is shown, and giving back an item or a game mode on a real server.
 - How fast many overrides are, and overrides that change all the time.
 - How an extension declares that a `Live` value has layers, and which entries make it.
+- **Imports (13).** Overrides need these from them, whatever shape they get:
+  - Variables with their fields, Definitions, audiences, overrides and entries that can be a key, such as an NPC, can be used by a book that imports theirs.
+  - A quick answer to the question which books import this one, in the editor and on a server. Then only the overrides of those books are looked at, not every entry of every book.
+  - An answer to which overrides count on a server that reads a variable. When a story goes to one server only, another server that reads `gate` would work out a different value, and the realm would be told two. Either the overrides go along to every server that reads the variable, or they count only where their book is. Not decided.
+  - If a book can still have several instances, a way to name one of them in Variable, For and Override.
