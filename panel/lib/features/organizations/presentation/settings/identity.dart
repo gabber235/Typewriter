@@ -10,26 +10,32 @@ class _LookStage extends StatelessWidget {
   static const _widest = 336.0;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: context.colors.canvas,
-      borderRadius: context.shapes.largeBorderRadius,
-    ),
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(
-        context.spacing.space6,
-        context.spacing.space8,
-        context.spacing.space6,
-        context.spacing.space6,
+  Widget build(BuildContext context) {
+    // The picture field needs the width of a phone.
+    final side = context.isMobile
+        ? context.spacing.space3
+        : context.spacing.space6;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colors.canvas,
+        borderRadius: context.shapes.largeBorderRadius,
       ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _widest),
-          child: child,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          side,
+          context.spacing.space8,
+          side,
+          context.spacing.space6,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _widest),
+            child: child,
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _NameField extends HookConsumerWidget {

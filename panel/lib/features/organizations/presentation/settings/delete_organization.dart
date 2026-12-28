@@ -42,7 +42,7 @@ class DeleteOrganizationCard extends HookConsumerWidget {
 
     // Losing the organization takes the panel to the others, and everything
     // that is open over the page goes along. The goodbye comes after that.
-    Future<void> delete() => _tellingHere(context, () async {
+    Future<void> delete() => tellingFailures(context, (_) async {
       final router = ref.read(navigationRouterProvider);
       final root = PanelRoot.navigatorOf(context);
       await ProviderScope.containerOf(
@@ -50,15 +50,14 @@ class DeleteOrganizationCard extends HookConsumerWidget {
         listen: false,
       ).deleteOrganization(organization.organizationId);
       await router.leaves("/organization/${organization.organizationId.id}");
-      if (!root.mounted) return null;
+      if (!root.mounted) return;
       await showAdvancedDialog<void>(
         context: root.context,
         builder: (_) => _LastingDialog(
           child: OrganizationGoodbye(organization.name.formatted),
         ),
       );
-      return null;
-    });
+    }, unsure: "It is not sure that ${name.formatted} is deleted. Try again.");
 
     return Column(
       mainAxisSize: MainAxisSize.min,

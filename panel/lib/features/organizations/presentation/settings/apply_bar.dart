@@ -21,13 +21,18 @@ class _ApplyBar extends HookConsumerWidget {
         organizationNameNeeds(draft.nameOf(organization)) == null;
     useListenable(applying);
 
-    Future<void> apply() => _tellingHere(
-      context,
-      () => ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).applyDraft(organization),
-    );
+    Future<void> apply() async {
+      final founder = ProviderScope.containerOf(context, listen: false);
+      try {
+        await tellingFailures(
+          context,
+          (_) => founder.applyDraft(organization),
+          unsure: "It is not sure that this was applied. Try again.",
+        );
+      } on DraftRefusal {
+        // The fields on the page tell it.
+      }
+    }
 
     final still = MediaQuery.disableAnimationsOf(context);
     final colors = context.colors;

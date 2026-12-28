@@ -10,7 +10,10 @@ class PictureDraft extends ChangeNotifier {
     : _first = address,
       _address = address ?? _anotherDrawn();
 
-  final String? _first;
+  /// Nobody knows yet which picture is saved, see [begin].
+  PictureDraft.unknown() : _address = "";
+
+  String? _first;
 
   /// The picture that shows without one of the person's own.
   String get address => _address;
@@ -40,8 +43,37 @@ class PictureDraft extends ChangeNotifier {
   String? _stored;
   bool _gone = false;
 
-  /// Whether it is another picture than it began with.
-  bool get changed => own != null || address != _first;
+  /// Whether it is another picture than the one that is saved.
+  bool get changed => switch ((own, _stored)) {
+    (null, _) => address != _first,
+    (_, null) => true,
+    (_, final stored) => stored != _first,
+  };
+
+  /// Takes the picture at [saved] as the first one, unless it has one. Nothing
+  /// showed it before, so nobody hears of it.
+  void begin(String saved) {
+    _first ??= _address = saved;
+  }
+
+  /// Hears that the picture at [saved] is the saved one now, after a save here
+  /// or elsewhere. What a person changed and did not save yet stays.
+  void follow(String saved) {
+    if (saved == _first) return;
+    final untouched = !changed;
+    _first = saved;
+    if (untouched) {
+      _show(null);
+      _address = saved;
+    }
+    notifyListeners();
+  }
+
+  /// Goes back to the saved picture.
+  void discard() {
+    _address = _first ?? _address;
+    removeOwn();
+  }
 
   static String _anotherDrawn() =>
       generateOrganizationIconUrl(Random().nextInt(1000000).toString());

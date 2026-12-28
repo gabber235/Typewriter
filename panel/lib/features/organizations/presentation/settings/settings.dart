@@ -72,28 +72,6 @@ class OrganizationSettingsPage extends HookConsumerWidget {
   );
 }
 
-/// Runs what a person asked for with a button. It fails at that button, or in a
-/// notice once a person no longer sees the button, and nowhere else.
-///
-/// [action] returns what a person must still hear, if it already stands on the
-/// page. The choice for the same at any action replaces this once it is there.
-Future<void> _tellingHere(
-  BuildContext context,
-  Future<String?> Function() action,
-) async {
-  final teller = Notices.of(context);
-  // Another page lies over this one, which stays as it was below.
-  final route = ModalRoute.of(context);
-  bool seen() => context.mounted && (route?.isCurrent ?? true);
-  try {
-    final refusal = await action();
-    if (refusal != null && !seen()) teller.problem(refusal);
-  } on Exception catch (error) {
-    if (seen()) rethrow;
-    teller.problem(ButtonFault(error).message);
-  }
-}
-
 Future<void> _toPeople(BuildContext context) =>
     context.router.navigate(const PeopleRoute());
 
@@ -119,12 +97,22 @@ class _Settings extends HookConsumerWidget {
     final draft = live
         ? ref.watch(organizationDraftingProvider)
         : const OrganizationDraft();
-    final drafting = ref.read(organizationDraftingProvider.notifier);
+    final shape = usePictureDraft(address: "");
+    final picture = live ? ref.watch(draftedPictureProvider) : shape;
+    final saved = organization.logoUrl;
+    useMemoized(() => picture.begin(saved), [picture]);
+    useEffect(() {
+      // Somebody may have changed it elsewhere. The page builds now, so it
+      // hears it after that.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) picture.follow(saved);
+      });
+      return null;
+    }, [picture, saved]);
     final applying = useButtonController();
     useListenable(applying);
     final spacing = context.spacing;
     final name = draft.nameOf(organization);
-    final picture = draft.pictureOf(organization);
     final editable = live && !applying.running;
 
     final look = _LookStage(
@@ -132,7 +120,7 @@ class _Settings extends HookConsumerWidget {
         identity: organization.organizationId.id,
         name: name.isEmpty ? "Your organization" : name.formatted,
         picture: picture,
-        onPicture: editable ? drafting.choosePicture : null,
+        enabled: editable,
       ),
     );
     final words = Column(

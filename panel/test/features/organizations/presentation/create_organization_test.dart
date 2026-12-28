@@ -219,7 +219,7 @@ void main() {
     testWidgets("that is no picture is refused with its reason", (
       tester,
     ) async {
-      final pictures = _Pictures("notes.txt", utf8.encode("Hello"));
+      final pictures = FakeOwnPictures("notes.txt", utf8.encode("Hello"));
       final panel = await pumpWith(tester, [ownPicturesFrom(pictures)]);
 
       await panel.tapOn(find.text("Choose a picture"));
@@ -240,7 +240,7 @@ void main() {
       tester,
     ) async {
       final panel = await pumpWith(tester, [
-        ownPicturesFrom(_Pictures("none", const [])),
+        ownPicturesFrom(FakeOwnPictures("none", const [])),
       ]);
 
       await system(tester, "entered", [30.0, 40.0]);
@@ -265,7 +265,7 @@ void main() {
       tester,
     ) async {
       final service = FakeUserService();
-      final pictures = _Pictures("logo.png", _onePixel)..failures = 1;
+      final pictures = FakeOwnPictures("logo.png", onePixelPng)..failures = 1;
       final panel = await pumpWith(tester, [
         ownPicturesFrom(pictures),
       ], service: service);
@@ -304,29 +304,5 @@ void main() {
     test("an organization called \"$name\" needs ${needs ?? "nothing"}", () {
       expect(organizationNameNeeds(name), needs);
     });
-  }
-}
-
-final _onePixel = base64Decode(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-);
-
-/// Always chooses the same file, and stores under one [address].
-final class _Pictures implements OwnPictures {
-  _Pictures(this.name, List<int> bytes) : bytes = Uint8List.fromList(bytes);
-
-  final String name;
-  final Uint8List bytes;
-  final address = "https://api.dicebear.com/own";
-  int failures = 0;
-
-  @override
-  Future<PickedFile?> choose() async =>
-      PickedFile(name: name, read: () async => bytes);
-
-  @override
-  Future<String> store(Uint8List png) async {
-    if (failures-- > 0) throw StateError("Nothing stores it");
-    return address;
   }
 }

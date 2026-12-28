@@ -55,30 +55,20 @@ class _CreateCard extends HookWidget {
 }
 
 /// The card the organization is going to have.
-class _DraftCard extends ConsumerWidget {
+class _DraftCard extends StatelessWidget {
   const _DraftCard(this.draft);
 
   final _Draft draft;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListenableBuilder(
-    listenable: draft.changes,
-    builder: (context, _) => ExcludeSemantics(
-      child: _TiltedCard(
-        identity: "new",
-        builder: (context, settled) => _OrganizationFace(
-          identity: "new",
-          name: draft.name.text.isEmpty
-              ? "Your organization"
-              : draft.name.text.formatted,
-          color: switch (draft.picture.own) {
-            final own? => AsyncData(own.color),
-            null => ref.watch(logoColorProvider(draft.picture.address)),
-          },
-          logo: (size) => DraftLogo(draft.picture, size: size),
-          settled: settled,
-        ),
-      ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: draft.name,
+    builder: (context, _) => _LookCard(
+      identity: "new",
+      name: draft.name.text.isEmpty
+          ? "Your organization"
+          : draft.name.text.formatted,
+      picture: draft.picture,
     ),
   );
 }
@@ -166,7 +156,7 @@ class _DraftForm extends HookConsumerWidget {
     );
   }
 
-  static const _nameStays = "You cannot rename it later yet.";
+  static const _nameStays = "You can change it later in Settings.";
 }
 
 /// The help below a field, with the room that the longest of it and [others]

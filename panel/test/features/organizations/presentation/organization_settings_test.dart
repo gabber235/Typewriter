@@ -26,6 +26,7 @@ void main() {
     List<skir.OrganizationMember>? members,
     Set<String> taken = const {},
     Duration answersAfter = Duration.zero,
+    OwnPictures? pictures,
   }) {
     final open = organization ?? acme;
     membership = FakeMembershipService(
@@ -43,6 +44,7 @@ void main() {
       membershipOf(membership),
       userService(service, services: FakeServicesService()),
       latency(answersAfter),
+      if (pictures != null) ownPicturesFrom(pictures),
     ], at: organizationSettings());
   }
 
@@ -218,7 +220,8 @@ void main() {
         () => expect(
           tester
               .widget<OrganizationLook>(find.byType(OrganizationLook))
-              .picture,
+              .picture
+              .address,
           isNotEmpty,
         ),
       );
@@ -229,6 +232,100 @@ void main() {
       await panel.eventually(
         () => expect(service.organizations.single.logoUrl, isNotEmpty),
       );
+    });
+  });
+
+  testWidgets("a picture that is changed elsewhere shows at once", (
+    tester,
+  ) async {
+    final panel = await open(tester);
+    const next = "https://api.dicebear.com/elsewhere";
+
+    final now = service.organizations.single;
+    service.become(
+      skir.Organization(
+        organizationId: now.organizationId,
+        name: now.name,
+        logoUrl: next,
+        founderId: now.founderId,
+        createdAt: now.createdAt,
+        revision: now.revision + 1,
+      ),
+    );
+
+    await panel.eventually(
+      () => expect(
+        tester
+            .widget<OrganizationLook>(find.byType(OrganizationLook))
+            .picture
+            .address,
+        next,
+      ),
+    );
+    final container = panel.world.container;
+    expect(container.read(organizationDraftingProvider).picture, isFalse);
+  });
+
+  group("a picture of their own", () {
+    /// The engine reads and draws pictures outside of the test's time.
+    Future<void> until(WidgetTester tester, bool Function() happened) async {
+      for (var turn = 0; turn < 100 && !happened(); turn++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(happened(), isTrue);
+    }
+
+    testWidgets("is only sent with Apply, waits while they look at another "
+        "page, and stays once it is saved", (tester) async {
+      final pictures = FakeOwnPictures("logo.png", onePixelPng);
+      final panel = await open(tester, pictures: pictures);
+      await tester.tap(button("Choose a picture"));
+      await until(tester, () => panel.shows("Remove yours"));
+      await panel.settle();
+      await panel.tapOn(find.widgetWithText(SidebarLink, "People"));
+      await panel.eventually(
+        () => expect(find.byType(OrganizationSettingsPage), findsNothing),
+      );
+      await panel.tapOn(find.widgetWithText(SidebarLink, "Settings"));
+      await panel.eventually(() => expect(panel.shows("Remove yours"), isTrue));
+      expect(pictures.stored, 0);
+
+      await tester.tap(button("Apply"));
+      await until(
+        tester,
+        () => service.organizations.single.logoUrl == pictures.address,
+      );
+      await panel.settle();
+
+      expect(pictures.stored, 1);
+      expect(panel.shows("Remove yours"), isTrue);
+      final container = panel.world.container;
+      expect(container.read(organizationDraftingProvider).picture, isFalse);
+    });
+
+    testWidgets("that does not upload is told at Apply and nothing changes", (
+      tester,
+    ) async {
+      final pictures = FakeOwnPictures("logo.png", onePixelPng)..failures = 1;
+      final panel = await open(tester, pictures: pictures);
+      await tester.tap(button("Choose a picture"));
+      await until(tester, () => panel.shows("Remove yours"));
+      await panel.settle();
+
+      await tester.tap(button("Apply"));
+      await until(
+        tester,
+        () => panel.shows(
+          "Your picture did not upload. Try again, or remove it.",
+        ),
+      );
+      await panel.settle();
+
+      expect(service.organizations.single.logoUrl, isEmpty);
+      expect(panel.shows("Remove yours"), isTrue);
     });
   });
 

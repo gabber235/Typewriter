@@ -7,6 +7,14 @@ part "founder_commands.g.dart";
 /// What the server says to someone who handed the organization over meanwhile.
 const notFounderAnymore = "You are no longer the founder, so nothing changed.";
 
+/// The server refused the name or the picture of the draft. The fields tell it.
+final class DraftRefusal implements ToldFailure {
+  const DraftRefusal(this.message);
+
+  @override
+  final String message;
+}
+
 /// What only the founder does.
 ///
 /// Whoever calls these tells how it went, in the place where a person asked for
@@ -14,44 +22,46 @@ const notFounderAnymore = "You are no longer the founder, so nothing changed.";
 extension FounderCommands on ProviderContainer {
   /// Gives [organization] the name and the picture of the draft.
   ///
-  /// Returns why the name or the picture was refused, which the draft then
-  /// tells as well, or null once it is applied.
-  Future<String?> applyDraft(skir.Organization organization) async {
+  /// Throws a [DraftRefusal] when the name or the picture was refused, which
+  /// the draft then tells as well.
+  Future<void> applyDraft(skir.Organization organization) async {
     final drafting = read(organizationDraftingProvider.notifier);
     final draft = read(organizationDraftingProvider);
     final name = draft.nameOf(organization);
+    final logoUrl = draft.picture
+        ? await read(draftedPictureProvider).store(read(ownPicturesProvider))
+        : organization.logoUrl;
     final response = await _ask(
       (user) => skir.UpdateOrganizationRequest(
         expectedRevision: organization.revision,
         name: name,
-        logoUrl: draft.pictureOf(organization).nullIfEmpty,
+        logoUrl: logoUrl.nullIfEmpty,
       ).operation(userId: user, organizationId: organization.organizationId),
     );
     // A draft of another organization has nothing to do with this answer.
     final here = read(organizationIdProvider) == organization.organizationId;
-    String refuseName(String refusal) {
+    Never refuseName(String refusal) {
       if (here) drafting.refuse(name: refusal);
-      return refusal;
+      throw DraftRefusal(refusal);
     }
 
     switch (response) {
       case skir.UpdateOrganizationResponse_successWrapper(:final value):
         read(organizationsProvider.notifier).accept(value.event);
-        if (here) drafting.discard();
-        return null;
+        if (here) drafting.applied(logoUrl: logoUrl);
       case skir.UpdateOrganizationResponse_nameTakenErrorWrapper():
-        return refuseName(
+        refuseName(
           "Another organization is called ${name.formatted}. Choose another "
           "name.",
         );
       case skir.UpdateOrganizationResponse_validationErrorWrapper(
         value: skir.OrganizationUpdateValidationError.nameInvalid,
       ):
-        return refuseName(organizationNameRule);
+        refuseName(organizationNameRule);
       case skir.UpdateOrganizationResponse_validationErrorWrapper():
         const refusal = "This picture cannot be used. Choose another one.";
         if (here) drafting.refuse(picture: refusal);
-        return refusal;
+        throw const DraftRefusal(refusal);
       case skir.UpdateOrganizationResponse_conflictErrorWrapper():
         throw const ToldFailure(
           "It was changed elsewhere meanwhile. Look at it and apply again.",

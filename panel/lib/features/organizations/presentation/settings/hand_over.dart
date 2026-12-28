@@ -82,15 +82,14 @@ class HandOverCard extends HookConsumerWidget {
     final name = organization.name.formatted;
     final spacing = context.spacing;
 
-    Future<void> handOver() => _tellingHere(context, () async {
+    Future<void> handOver() => tellingFailures(context, (_) async {
       final navigator = Navigator.of(context);
       await ProviderScope.containerOf(
         context,
         listen: false,
       ).handOver(organization.organizationId, next!);
       if (navigator.mounted && context.mounted) navigator.pop();
-      return null;
-    });
+    }, unsure: "It is not sure that $name was handed over. Try again.");
 
     return Column(
       mainAxisSize: MainAxisSize.min,

@@ -519,12 +519,6 @@ class _Stage extends HookWidget {
           priority: 2,
           onInvoke: (_) => draft.zoomBy(1 / _closer),
         ),
-        ActionShortcut(
-          command: BoardCommands.zoomReset,
-          label: "Fill the square",
-          priority: 2,
-          onInvoke: (_) => draft.zoomTo(1),
-        ),
       ],
       child: LayoutBuilder(
         builder: (context, place) => Focus(

@@ -19,6 +19,7 @@ export "src/doubles/telemetry.dart";
 export "src/doubles/unsaved_work.dart";
 export "src/doubles/user_service.dart";
 export "src/doubles/work_destination.dart";
+export "src/doubles/own_pictures.dart";
 export "src/doubles/presentation_host.dart";
 export "src/doubles/http_client.dart";
 export "src/doubles/search_history.dart";

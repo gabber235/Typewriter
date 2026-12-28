@@ -11,7 +11,9 @@ part "organization_draft.g.dart";
 abstract class OrganizationDraft with _$OrganizationDraft {
   const factory OrganizationDraft({
     String? name,
-    String? picture,
+
+    /// Whether [draftedPicture] is another one.
+    @Default(false) bool picture,
 
     /// Why the server refused the name or the picture, until that changes.
     String? nameRefusal,
@@ -20,13 +22,19 @@ abstract class OrganizationDraft with _$OrganizationDraft {
   const OrganizationDraft._();
 
   bool changes(skir.Organization organization) =>
-      nameOf(organization) != organization.name ||
-      pictureOf(organization) != organization.logoUrl;
+      nameOf(organization) != organization.name || picture;
 
   String nameOf(skir.Organization organization) => name ?? organization.name;
+}
 
-  String pictureOf(skir.Organization organization) =>
-      picture ?? organization.logoUrl;
+/// The picture of the open organization as the founder has it now. It only goes
+/// to the server when the draft is applied.
+@Riverpod(keepAlive: true)
+Raw<PictureDraft> draftedPicture(Ref ref) {
+  ref.watch(organizationIdProvider);
+  final picture = PictureDraft.unknown();
+  ref.onDispose(picture.dispose);
+  return picture;
 }
 
 /// The draft of the open organization.
@@ -40,18 +48,29 @@ class OrganizationDrafting extends _$OrganizationDrafting {
   @override
   OrganizationDraft build() {
     ref.watch(organizationIdProvider);
+    final picture = ref.watch(draftedPictureProvider);
+    void changed() =>
+        state = state.copyWith(picture: picture.changed, pictureRefusal: null);
+    picture.addListener(changed);
+    ref.onDispose(() => picture.removeListener(changed));
     return const OrganizationDraft();
   }
 
   void rename(String name) =>
       state = state.copyWith(name: name, nameRefusal: null);
 
-  void choosePicture(String picture) =>
-      state = state.copyWith(picture: picture, pictureRefusal: null);
-
   /// The server refused the [name] or the [picture] and said why.
   void refuse({String? name, String? picture}) =>
       state = state.copyWith(nameRefusal: name, pictureRefusal: picture);
 
-  void discard() => state = const OrganizationDraft();
+  void discard() {
+    ref.read(draftedPictureProvider).discard();
+    state = const OrganizationDraft();
+  }
+
+  /// The server took it, with the picture at [logoUrl].
+  void applied({required String logoUrl}) {
+    state = const OrganizationDraft();
+    ref.read(draftedPictureProvider).follow(logoUrl);
+  }
 }
