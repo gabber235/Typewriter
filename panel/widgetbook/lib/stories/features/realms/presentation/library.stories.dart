@@ -5,6 +5,7 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/libraries.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/press.dart";
+import "package:widgetbook_workspace/support/story.dart";
 
 /// The library on the first day, with a few books and after years. Search,
 /// sort, pick a tag, open a book and come back.
@@ -84,6 +85,31 @@ Widget insideBookUseCase(BuildContext context) {
     ),
   );
 }
+
+/// The tree that an extension puts among its own content, such as the chapters of
+/// a book in an overview. The tree beside an open book is the one above.
+@widgetbook.UseCase(
+  name: "A tree in other content",
+  type: AuthoredResourceNavigator,
+  path: "Library and pages/Realm",
+)
+Widget treeInContentUseCase(BuildContext context) => Story(
+  [signedIn(ada, organization: acme), everydayBook],
+  at: PanelLocation.component(
+    Center(
+      child: SizedBox(
+        width: 320,
+        child: SingleChildScrollView(
+          child: AuthoredResourceNavigator(
+            scope: showcaseScope,
+            resource: openBook,
+            routedResource: openPage,
+          ),
+        ),
+      ),
+    ),
+  ),
+);
 
 final _books = {
   "Everyday": everydayBook,
