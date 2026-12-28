@@ -118,7 +118,7 @@ internal class StoredValuesRules(
         suspend fun output(values: Map<String, Any?>): StoredAddress {
             val keys = checkNotNull(outputKeys.resolve(values)) { "Stored result keys must resolve before invocation" }
             val shape = output
-            return codec.wire(shape.address(shape.inputs.zip(keys).associate { (input, value) -> input.name to owner(value) })).address()
+            return codec.wire(shape.address(shape.inputs.zip(keys).associate { (input, value) -> input.name to Owner.of(value) })).address()
         }
 
         val declarations =
@@ -385,13 +385,6 @@ internal class StoredValuesRules(
                 JsonPrimitive(event),
             ),
         ).toString()
-
-    private fun owner(value: Any?): Owner =
-        when (value) {
-            is Identity -> Owner.One(value)
-            is Set<*> -> Owner.Group(value.map { it as Identity }.toSet())
-            else -> error("A stored key must be an identity")
-        }
 
     private fun List<String>.encoded() = JsonArray(map(::JsonPrimitive)).toString()
 

@@ -3,7 +3,6 @@ package com.typewritermc.expression
 import build.skir.JsonFlavor
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.of
-import com.typewritermc.presentation.hasArgument
 import com.typewritermc.presentation.literal
 import com.typewritermc.testkit.repositoryFixture
 import com.typewritermc.types.ColorDefinition
@@ -11,7 +10,6 @@ import com.typewritermc.types.actualType
 import com.typewritermc.types.fields
 import com.typewritermc.types.namedUse
 import com.typewritermc.types.payload
-import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
@@ -109,18 +107,6 @@ val CanonicalReadModelsTest by testSuite {
         record.value.actualType.definition shouldBe readId("editor/v1/type_catalog.skir:TypeSelection")
         ((record.value.payload as DataValue.RecordWrapper).value.fields.map(FieldValue::name)).toSet() shouldBe
             setOf("definition", "arguments")
-    }
-
-    test("a selection tells which type was chosen for a parameter, and none for one still open") {
-        val selection = TypeSelection.of(readId("example:Book"), mapOf(1 to ScalarKind.UNIT.use))
-
-        fun chose(
-            parameter: Int,
-            type: TypeUse,
-        ) = literal(selection).hasArgument(parameter, type).evaluate()
-        chose(1, ScalarKind.UNIT.use) shouldBe Availability.Available(DataValue.BooleanWrapper(true))
-        chose(1, ScalarKind.TEXT.use) shouldBe Availability.Available(DataValue.BooleanWrapper(false))
-        chose(0, ScalarKind.UNIT.use) shouldBe Availability.Available(DataValue.BooleanWrapper(false))
     }
 }
 

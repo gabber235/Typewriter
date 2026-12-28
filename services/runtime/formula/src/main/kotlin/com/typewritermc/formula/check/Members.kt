@@ -5,13 +5,14 @@ import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.syntax.Member
 import com.typewritermc.formula.syntax.Name
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.called
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.closedCases
 import com.typewritermc.types.function
 import com.typewritermc.types.isInstantiable
 import com.typewritermc.types.isUnit
-import com.typewritermc.types.memberName
+import com.typewritermc.types.listedCases
 import com.typewritermc.types.named
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.AppliedSchema
@@ -147,9 +148,9 @@ internal fun Checker.caseNamed(
     expected: TypeUse?,
 ): TypeUse? {
     val owner = expected?.nonNull()?.takeUnless { it == ERROR } ?: return null
-    val cases = schema(owner)?.representation?.closedCases() ?: return null
+    val cases = schema(owner)?.representation?.listedCases() ?: return null
     val named = environment.catalogTypeNamed(name).map { it.type }
-    return cases.firstOrNull { it.definition.memberName == name || it.use in named }?.use
+    return cases.firstOrNull { it.called == name || it.type.use in named }?.type?.use
 }
 
 /** The cases of a closed record, or null for any other type. */
@@ -194,7 +195,8 @@ internal fun Checker.member(
         readsNull(target)
         return Invalid(ERROR, span)
     }
-    boundKeyedRead(target, name, safe, scope, span)?.let { return it }
+    val site = CallSite(emptyList(), expected, span, scope, safe, name)
+    boundKeyedRead(target, name, site)?.let { return it }
     val field = fieldType(target.type.nonNull(), name.text, name.span)
     if (field != null) {
         val type = if (safe && target.type.isNullable) field.orNull() else field
@@ -205,7 +207,7 @@ internal fun Checker.member(
         )
     }
     engineMember(target, name, scope, span)?.let { return it }
-    return providerMember(target, name, CallSite(emptyList(), expected, span, scope, safe, name))
+    return providerMember(target, name, site)
 }
 
 /** [read] itself where a function is wanted or it is none, else what calling the [function] it gives with no arguments gives. */

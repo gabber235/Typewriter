@@ -23,6 +23,7 @@ import com.typewritermc.types.IconSvgDefinition
 import com.typewritermc.types.SVG_ICON_TYPE_ID
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.actualType
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.field
 import com.typewritermc.types.fields
@@ -574,7 +575,7 @@ open class CanonicalReadModelRegistry(
         )
 
         fun closed(cases: List<TypeDefinitionId>): RecordForm =
-            RecordForm.createClosed(cases = cases.map { NamedTypeTemplate(definition = it, arguments = emptyList()) })
+            RecordForm.createClosed(cases = cases.map { NamedTypeTemplate(definition = it, arguments = emptyList()).asCase() })
 
         fun scalar(type: PrimitiveType): ScalarKind =
             when (type) {

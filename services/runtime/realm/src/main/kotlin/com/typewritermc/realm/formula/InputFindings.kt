@@ -5,7 +5,7 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.events.StoredVariableDefinition
-import com.typewritermc.formula.EntryInput
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.chain.filledIn
 import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.shown
@@ -44,7 +44,7 @@ private fun nameFindings(resource: ResourceId): List<ContentFinding> {
     return inputListsOf(resource, type).flatMap { (list, value) ->
         val seen = needed.toHashSet()
         (value.unwrapNamed() as? DataValue.ListValueWrapper)?.value?.items.orEmpty().mapNotNull { item ->
-            val at = list.copy(path = list.path.item(item.id).field(EntryInput::name.name))
+            val at = list.copy(path = list.path.item(item.id).field(Parameter::name.name))
             val name = ((tracked().authoredValue(at) as? Availability.Available)?.value as? DataValue.StringValueWrapper)?.value
             val message =
                 when {

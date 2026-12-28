@@ -29,6 +29,7 @@ import com.typewritermc.engine.pages.DefinitionDraftType
 import com.typewritermc.engine.pages.StaticEntry
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.staticPage
@@ -40,6 +41,7 @@ import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.RecordValue
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
@@ -53,6 +55,7 @@ import com.typewritermc.formula.values.FormulaSite
 import com.typewritermc.formula.values.FormulasOf
 import com.typewritermc.formula.values.SourceEvaluationEnvironment
 import com.typewritermc.formula.values.path
+import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.imprint.ArtifactId
 import com.typewritermc.library.book
 import com.typewritermc.library.library
@@ -416,17 +419,19 @@ class FormulaPageBuilder internal constructor(
             .toSkir()
             .also { named[name] = it }
 
-    /** A Variable named [name] with one whole number for everyone, starting at [default] and held to [requirements]. */
+    /** A Variable named [name] with a whole number for each of [kept], starting at [default] and held to [requirements]. */
     fun variable(
         name: String,
         default: Var<Int, DefinitionScope> = Var.Value(0),
         requirements: List<Requirement<Int>> = emptyList(),
+        kept: List<Parameter> = emptyList(),
     ): ResourceId =
         elements
-            .variable<Unit, Int>(name, ScalarKind.UNIT.use, intUse) {
+            .variable<Any, Int>(name, ScalarKind.UNIT.use, intUse) {
                 this.name(name)
                 this.default(default)
                 this.requirements(requirements)
+                keys(kept)
             }.id
             .toSkir()
             .also { named[name] = it }
@@ -903,3 +908,9 @@ fun changingCodeCatalog(withSilver: Boolean): RealmCatalog =
             )
         },
     )
+
+/** The keys of a variable, by name and type in the order a call gives them. */
+fun keyed(vararg keys: Pair<String, TypeUse>): List<Parameter> = keys.map { (name, type) -> Parameter(name, Type(type)) }
+
+/** What a variable has as its keys when it keeps something for each player. */
+val perPlayer: List<Parameter> = keyed("protagonist" to ProtagonistDefinition.id.use())

@@ -73,7 +73,7 @@ private fun number(
 ) = PublishedResource(
     id,
     VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, int)),
-    Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, Var.Value(default), requirements.toList()),
+    Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, default = Var.Value(default), requirements = requirements.toList()),
     export = VariableFields.default.path,
 )
 
@@ -240,8 +240,8 @@ val RequirementsTest by testSuite {
                     Ref(ResourceId("page")),
                     GraphPlacement(),
                     "last",
-                    Var.Value(null),
-                    listOf(Requirement(Var.Computed(Formula("previous == null or value != previous")))),
+                    default = Var.Value(null),
+                    requirements = listOf(Requirement(Var.Computed(Formula("previous == null or value != previous")))),
                 ),
                 export = VariableFields.default.path,
             )
@@ -260,8 +260,8 @@ val RequirementsTest by testSuite {
                     Ref(ResourceId("page")),
                     GraphPlacement(),
                     "finances",
-                    Var.Value(GraphPlacement(x = 10, y = 0)),
-                    listOf(Requirement(Var.Computed(Formula("value.y >= 0 - value.x")), Var.Value("Beyond your limit"))),
+                    default = Var.Value(GraphPlacement(x = 10, y = 0)),
+                    requirements = listOf(Requirement(Var.Computed(Formula("value.y >= 0 - value.x")), Var.Value("Beyond your limit"))),
                 ),
                 export = VariableFields.default.path,
             )

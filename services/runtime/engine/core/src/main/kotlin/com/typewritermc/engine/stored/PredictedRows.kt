@@ -12,10 +12,10 @@ import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.stored.owners
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.KeptCall
 import skirout.editor.v1.stored.StoredLifetime
-import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.stored.SubmittedCall
@@ -54,14 +54,8 @@ internal fun StoredCodec.capture(
     val owners =
         identities(call) +
             result.expected.keys
-                .flatMap { wire(it).keys }
-                .flatMap { key ->
-                    when (val owner = key.owner) {
-                        is StoredOwner.OneWrapper -> listOf(owner.value)
-                        is StoredOwner.GroupWrapper -> owner.value
-                        is StoredOwner.Unknown -> error("Unknown owner")
-                    }
-                }.distinct()
+                .flatMap { wire(it).owners }
+                .distinct()
     val lifetimes = owners.map { owner -> StoredLifetime(owner = owner, token = view.lifetimes.getValue(owner)) }
 
     fun payload(submitted: SubmittedCall): ByteArray {

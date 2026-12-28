@@ -10,6 +10,7 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -39,6 +40,7 @@ import com.typewritermc.realm.testing.declares
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.fieldKey
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.plain
 import com.typewritermc.realm.testing.publishToEngine
 import com.typewritermc.realm.testing.setVar
@@ -257,6 +259,7 @@ private suspend fun smithy(
                         named["tired"] =
                             elements
                                 .variable<Protagonist, Int>("tired", ProtagonistDefinition.id.use(), intUse) {
+                                    keys(perPlayer)
                                     this.name("tired")
                                     default(Var.Value(0))
                                 }.id
@@ -306,6 +309,7 @@ private suspend fun smithy(
                         ) {
                             variables[key] =
                                 elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
+                                    keys(perPlayer)
                                     this.name(key)
                                     default(Var.Value(0))
                                     requirements(rules)
@@ -315,6 +319,7 @@ private suspend fun smithy(
                         fun orders(key: String) {
                             variables[key] =
                                 elements.variable<Protagonist, Any>(key, ProtagonistDefinition.id.use(), fieldKey(order)) {
+                                    keys(perPlayer)
                                     this.name(key)
                                     default(Var.Computed(Formula("Order(epoch, epoch, Idle)")))
                                 }
@@ -326,6 +331,7 @@ private suspend fun smithy(
                         orders("delivery")
                         variables["last_free"] =
                             elements.variable<Protagonist, Any?>("last_free", ProtagonistDefinition.id.use(), date.nullable()) {
+                                keys(perPlayer)
                                 this.name("last_free")
                                 default(Var.Value(null))
                             }

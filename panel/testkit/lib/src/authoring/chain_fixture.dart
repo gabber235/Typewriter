@@ -153,7 +153,7 @@ final class ChainFixture {
                     id: inputId(input),
                     value: namedRecordOf(
                       skir.NamedTypeUse(
-                        definition: entryInputDefinition,
+                        definition: parameterDefinition,
                         arguments: const [],
                       ),
                       {
@@ -341,9 +341,9 @@ final class ChainFixture {
                     ),
                   },
                 ),
-                declaredCollection("Inputs", entryInputDefinition),
+                declaredCollection("Inputs", parameterDefinition),
                 declaredRecord(
-                  entryInputDefinition,
+                  parameterDefinition,
                   fields: {
                     "name": skir.ScalarKind.text,
                     "type": skir.ScalarKind.type,

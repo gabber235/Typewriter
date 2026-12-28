@@ -9,15 +9,12 @@ import com.typewritermc.expression.configuration
 import com.typewritermc.expression.declaration
 import com.typewritermc.expression.eq
 import com.typewritermc.expression.field
-import com.typewritermc.expression.filter
 import com.typewritermc.expression.identity
 import com.typewritermc.expression.isNull
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.not
 import com.typewritermc.expression.orElse
 import com.typewritermc.expression.resourceValue
-import com.typewritermc.expression.shortcuts.any
-import com.typewritermc.expression.shortcuts.lift
 import com.typewritermc.expression.value
 import com.typewritermc.types.Ref
 import com.typewritermc.types.RelationshipEndpoint
@@ -27,11 +24,9 @@ import com.typewritermc.types.namedUse
 import com.typewritermc.types.use
 import skirout.editor.v1.catalog.PublishedType
 import skirout.editor.v1.expression.ExpressionNode
-import skirout.editor.v1.type_catalog.ChosenArgument
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NamedTypeUse
 import skirout.editor.v1.type_catalog.TypeSelection
-import skirout.editor.v1.type_catalog.TypeUse
 import kotlin.reflect.KClass
 
 internal sealed interface ResourceReadSource {
@@ -116,19 +111,6 @@ internal class RuntimePresentationQueries(
         require(template.arguments.isEmpty()) { "Explicit class queries require a closed resource type." }
         return ResourceExpr(ResourceReadSource.Identity(id, template.definition.namedUse()))
     }
-}
-
-/** Whether [type] was chosen for the type parameter [parameter]; not so while nothing is, or while there is no such type. */
-fun Expr<TypeSelection, MissingPolicy>.hasArgument(
-    parameter: Int,
-    type: TypeUse,
-): Expr<Boolean, Handled> {
-    val encoded = CanonicalReadModels.typeUse.encode(type)
-    val asked = Expr<TypeUse, MayBeMissing> { ExpressionNode.LiteralWrapper(encoded) }
-    return field<List<ChosenArgument>>("arguments")
-        .filter { field<Int>("parameter") eq literal(parameter).lift() }
-        .any { field<TypeUse>("type") eq asked }
-        .orElse(literal(false))
 }
 
 fun literal(value: TypeSelection): Expr<TypeSelection, Handled> {

@@ -19,8 +19,8 @@ internal class StoredAddress(
     keys: Map<String, Set<String>> = emptyMap(),
     val path: String = "[]",
 ) {
-    val keys = keys.toSortedMap().mapValues { (_, owners) -> owners.toSortedSet().toSet() }
-    val owners: Set<String> get() = keys.values.flatten().toSet()
+    val keys = keys.toSortedMap().mapValues { (_, values) -> values.toSortedSet().toSet() }
+    val owners: Set<String> get() = keys.owners()
     val bindings: List<String> get() =
         buildList {
             addAll(keys.bindings())
@@ -41,7 +41,7 @@ internal class StoredAddress(
     companion object {
         fun decode(encoded: String): StoredAddress {
             val parts = Json.parseToJsonElement(encoded).jsonArray
-            return StoredAddress(parts[0].jsonPrimitive.content, parts[1].owners(), parts[2].jsonPrimitive.content)
+            return StoredAddress(parts[0].jsonPrimitive.content, parts[1].keys(), parts[2].jsonPrimitive.content)
         }
     }
 }
@@ -73,7 +73,7 @@ internal data class StoredQuery(
             val parts = Json.parseToJsonElement(encoded).jsonArray
             return StoredQuery(
                 parts[0].jsonPrimitive.content,
-                parts[1].owners(),
+                parts[1].keys(),
                 parts[2]
                     .takeUnless {
                         it ==
@@ -288,7 +288,7 @@ internal class StoredView(
     @Synchronized
     fun query(query: StoredQuery): Map<StoredAddress, JsonElement> {
         directMembership += query
-        observeOwners(query.partial.values.flatten())
+        observeOwners(query.partial.owners())
         if (query !in membership) {
             val rows =
                 try {
@@ -475,15 +475,20 @@ internal class StoredView(
 }
 
 private fun Map<String, Set<String>>.json() =
-    JsonObject(toSortedMap().mapValues { (_, owners) -> JsonArray(owners.sorted().map(::JsonPrimitive)) })
+    JsonObject(toSortedMap().mapValues { (_, values) -> JsonArray(values.sorted().map(::JsonPrimitive)) })
 
-private fun Map<String, Set<String>>.bindings() = toSortedMap().map { (role, owners) -> binding(role, owners) }
+/** The first letter of a role whose key owns nothing. */
+internal const val PLAIN = 'p'
+
+private fun Map<String, Set<String>>.owners(): Set<String> = filterKeys { !it.startsWith(PLAIN) }.values.flatten().toSet()
+
+private fun Map<String, Set<String>>.bindings() = toSortedMap().map { (role, values) -> binding(role, values) }
 
 private fun binding(
     role: String,
-    owners: Set<String>,
+    values: Set<String>,
 ) = JsonArray(
-    listOf(JsonPrimitive(role), JsonArray(owners.sorted().map(::JsonPrimitive))),
+    listOf(JsonPrimitive(role), JsonArray(values.sorted().map(::JsonPrimitive))),
 ).toString()
 
-private fun JsonElement.owners() = jsonObject.mapValues { (_, value) -> value.jsonArray.map { it.jsonPrimitive.content }.toSet() }
+private fun JsonElement.keys() = jsonObject.mapValues { (_, value) -> value.jsonArray.map { it.jsonPrimitive.content }.toSet() }

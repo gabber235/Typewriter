@@ -7,6 +7,7 @@ import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.TypewriterKotlinOnly
 import com.typewritermc.types.TypewriterType
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.resolve
@@ -61,20 +62,20 @@ interface Shape
 
 fun main(args: Array<String>) {
     val door = DoorDefinition.declaration.representation as RepresentationTemplate.RecordWrapper
-    check(door.value.form == RecordForm.createClosed(cases = listOf(DoorDefinition.id.member("OPEN").namedTemplate(), DoorDefinition.id.member("shut").namedTemplate())))
+    check(door.value.form == RecordForm.createClosed(cases = listOf(DoorDefinition.id.member("OPEN").namedTemplate().asCase(), DoorDefinition.id.member("shut").namedTemplate().asCase())))
     check(DoorDefinition.cases.map { it.id } == listOf(DoorDefinition.id.member("OPEN"), DoorDefinition.id.member("shut")))
     check(DoorDefinition.cases.all { it.representation == RepresentationTemplate.createScalar(kind = ScalarKind.UNIT) })
     check(DoorDefinition.cases.all { it.parents == listOf(DoorDefinition.id.namedTemplate()) })
 
     val location = NpcLocationDefinition.declaration.representation as RepresentationTemplate.RecordWrapper
-    val cases = (location.value.form as RecordForm.ClosedWrapper).value.cases.map { it.definition }
+    val cases = (location.value.form as RecordForm.ClosedWrapper).value.cases.map { it.type.definition }
     check(cases.toSet() == setOf(NpcLocationDefinition.id.member("Spawned"), NpcLocationDefinition.id.member("NotSpawned")))
     check(NpcLocationSpawnedDefinition.id == NpcLocationDefinition.id.member("Spawned"))
     check(NpcLocationNotSpawnedDefinition.declaration.representation == RepresentationTemplate.createScalar(kind = ScalarKind.UNIT))
     check(NpcLocationSpawnedDefinition.declaration.parents == listOf(NpcLocationDefinition.id.namedTemplate()))
 
     val weather = (WeatherDefinition.declaration.representation as RepresentationTemplate.RecordWrapper).value.form
-    check(weather == RecordForm.createClosed(cases = listOf(SunnyDefinition.id.namedTemplate(), RainyDefinition.id.namedTemplate(), CloudyDefinition.id.namedTemplate()))) { "$weather" }
+    check(weather == RecordForm.createClosed(cases = listOf(SunnyDefinition.id.namedTemplate().asCase(), RainyDefinition.id.namedTemplate().asCase(), CloudyDefinition.id.namedTemplate().asCase()))) { "$weather" }
 
     check((ShapeDefinition.declaration.representation as RepresentationTemplate.RecordWrapper).value.form == RecordForm.OPEN)
 

@@ -23,6 +23,7 @@ import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
@@ -71,6 +72,8 @@ import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.requirement
 import com.typewritermc.playtest.ticks
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.stored.Requirement
 import com.typewritermc.stored.RequirementScope
 import com.typewritermc.types.integerScalar
@@ -338,33 +341,34 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
 
     requirement(
         "GAME-S1",
-        "two block breaks add one coin each before the linked message reads the balance",
+        "two block breaks add one coin each, and count the kind of block, before the linked message reads both",
         content =
             listOf(
                 content("s1-coins") {
-                    val coins =
+                    val kept = mapOf("coins" to perPlayer, "dug" to keyed("kind" to ScalarKind.TEXT.use) + perPlayer)
+                    val names =
                         pages.staticPage("wallet") {
-                            elements.variable<Protagonist, Int>(
-                                "coins",
-                                ProtagonistDefinition.id.use(),
-                                integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
-                            ) {
-                                name("coins")
-                                default(Var.Value(0))
+                            kept.mapValues { (name, kept) ->
+                                elements
+                                    .variable<Any, Int>(name, ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use) {
+                                        this.name(name)
+                                        keys(kept)
+                                        default(Var.Value(0))
+                                    }.id
+                                    .toSkir()
                             }
                         }
-                    val names = mapOf("coins" to coins.id.toSkir())
                     pages.sequencePage("mining") {
                         val balance =
                             elements.simpleMessageActionEntry("balance") {
                                 name("balance")
-                                message(Var.Computed(boundFormula("\"Coins: \${coins}\"", names)))
+                                message(Var.Computed(boundFormula("\"Coins: \${coins}, hay: \${dug(\"hay\", protagonist)}\"", names)))
                             }
                         elements.cancelableEventEntry<BlockBreak>("mine", BlockBreakDefinition.id.use()) {
                             name("mine")
                             condition(Var.Computed(Formula("event.block.type == minecraft.block.hay_block")))
                             cancel(Var.Value(false))
-                            changes(Var.Computed(boundFormula("coins += 1", names)))
+                            changes(Var.Computed(boundFormula("coins += 1\n\"hay\".dug += 1", names)))
                             triggers(listOf(linkTo(balance)))
                         }
                     }
@@ -378,7 +382,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
             val hay = probe.block(BlockPos(0, 101, total + 1), "hay_block")
             player.aimAt(hay)
             player.hold(Button.LEFT, 30.ticks)
-            eventually(5.seconds) { player sees chat("Coins: $total") }
+            eventually(5.seconds) { player sees chat("Coins: $total, hay: $total") }
         }
     }
 
@@ -395,6 +399,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                 ProtagonistDefinition.id.use(),
                                 integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                             ) {
+                                keys(perPlayer)
                                 name("purse")
                                 default(Var.Value(30))
                                 requirements(listOf(Requirement(Var.Computed(Formula("value >= 0")), Var.Value("Insufficient funds"))))
@@ -444,6 +449,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                         ProtagonistDefinition.id.use(),
                                         integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                                     ) {
+                                        keys(perPlayer)
                                         this.name(name)
                                         default(Var.Value(start))
                                     }
@@ -520,12 +526,14 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                             ProtagonistDefinition.id.use(),
                                             integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                                         ) {
+                                            keys(perPlayer)
                                             this.name(name)
                                             default(Var.Value(0))
                                         }.id
                                         .toSkir()
                             }
                             elements.variable<Protagonist, Any?>("forging", ProtagonistDefinition.id.use(), moment) {
+                                keys(perPlayer)
                                 name("forging")
                                 default(Var.Value(null))
                             }
@@ -668,6 +676,7 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
                                             ProtagonistDefinition.id.use(),
                                             integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                                         ) {
+                                            keys(perPlayer)
                                             this.name(name)
                                             default(Var.Value(start))
                                             requirements(listOf(Requirement(affordable, Var.Value("Insufficient funds"))))

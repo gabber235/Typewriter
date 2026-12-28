@@ -235,7 +235,7 @@ fun closedRecord(
         representation =
             RepresentationTemplate.createRecord(
                 fields = emptyList(),
-                form = RecordForm.createClosed(cases = cases.map { it.namedTemplate() }),
+                form = RecordForm.createClosed(cases = cases.map { it.namedTemplate().asCase() }),
             ),
     )
 

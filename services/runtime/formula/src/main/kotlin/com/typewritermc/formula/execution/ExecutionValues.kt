@@ -17,6 +17,7 @@ import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
+import com.typewritermc.formula.chain.parameters
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.CheckedChanges
 import com.typewritermc.formula.check.CheckedFormula
@@ -52,6 +53,8 @@ import com.typewritermc.identity.InstancePath
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.GuardedTransaction
+import com.typewritermc.stored.KeyValue
+import com.typewritermc.stored.ONLY_KEY
 import com.typewritermc.stored.Owner
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ServerReport
@@ -75,7 +78,6 @@ import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.PathSegment
-import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -536,51 +538,49 @@ class PublishedSchedule(
     val written: String,
 )
 
-/** Both prediction and ordinary formula reads resolve the declaration's K from the same lexical inputs. */
+/** One key of a variable: what a formula calls it and gives it, and what the rows call it, which stays when it is renamed. */
+internal data class VariableKey(
+    val role: String,
+    val name: String,
+    val type: TypeUse,
+)
+
+/** The keys of the variable [id] in the order a call gives them, or none when everyone shares its value. */
+internal fun ValueReads.variableKeys(id: com.typewritermc.types.ResourceId): List<VariableKey> {
+    val export = exportOf(id.toSkir()) as? CompiledExport.StoredWrapper ?: return emptyList()
+    val path = export.value.keys ?: return emptyList()
+    val list = value(ValueLocation(resource = id.toSkir(), path = path)) as? Availability.Available
+    val listed = list?.value.parameters()
+    return listed.map { VariableKey(if (listed.size == 1) ONLY_KEY else it.id, it.name, it.type) }
+}
+
+/** The row [inputs], by the name of each key, mean of the variable [id]. Prediction and every formula find a row by this. */
 internal fun ValueReads.variablePlace(
     id: com.typewritermc.types.ResourceId,
     path: ValuePath,
     inputs: Map<String, Any?>,
     environment: SourceEvaluationEnvironment,
 ): Place {
-    val keys =
-        variableContext(id).mapValues { (role, expected) ->
-            val binding = bindings.bind((catalog.resolve(expected) as Resolution.Ready).value)
-            val value = requireNotNull(inputs[role]) { "Missing variable key $role" }
-            variableOwner(binding.fromValueAny(value, environment))
-        }
+    val keys = variableKeys(id).associate { key -> key.role to keyValue(key, inputs[key.name], environment) }
     return Place(Declaration.Content(id, path), keys, ValuePath.root)
 }
 
-/** The same typed key roles drive source checking and runtime address construction. */
-internal fun ValueReads.variableContext(id: com.typewritermc.types.ResourceId): Map<String, TypeUse> {
-    val type =
-        requireNotNull(record(id.toSkir()))
-            .configuration.arguments
-            .single { it.parameter == 0 }
-            .type
-    if (type == ScalarKind.UNIT.use) return emptyMap()
-    val resolved = (catalog.resolve(type) as Resolution.Ready).value
-    val native = bindings.bind(resolved).nativeClass
-    return when {
-        native != null && (Identity::class.java.isAssignableFrom(native.java) || native == Set::class) -> {
-            mapOf(requireNotNull(native.simpleName).replaceFirstChar { it.lowercase() } to type)
-        }
+private fun ValueReads.keyValue(
+    key: VariableKey,
+    given: Any?,
+    environment: SourceEvaluationEnvironment,
+): KeyValue {
+    val type = (catalog.resolve(key.type) as Resolution.Ready).value
 
-        else -> {
-            resolved.schema.fields.associate { it.key to it.type }.also {
-                require(it.isNotEmpty()) { "Invalid variable key type" }
-            }
-        }
-    }
+    @Suppress("UNCHECKED_CAST")
+    val binding = bindings.bind(type) as NativeBinding<Any>
+    val value = binding.fromValueAny(requireNotNull(given) { "Missing variable key ${key.name}" }, environment)
+    if (value is Identity || value is Set<*>) return Owner.of(value)
+    val complete = type.complete(binding.encode(checkNotNull(value))) as? CompletenessResult.Complete
+    val stored = requireNotNull(complete) { "The key ${key.name} is incomplete" }.value.value
+    KeyValue.Plain.problem(stored)?.let(environment::fail)
+    return KeyValue.Plain(stored)
 }
-
-private fun variableOwner(value: Any?): Owner =
-    when (value) {
-        is Identity -> Owner.One(value)
-        is Set<*> -> Owner.Group(value.mapTo(linkedSetOf()) { it as Identity })
-        else -> error("A variable key must be an identity or set of identities")
-    }
 
 /**
  * Whether a value captured as a [saved] type can be read through this slot. A publication made in between can have changed

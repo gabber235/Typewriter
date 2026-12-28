@@ -11,6 +11,7 @@ import com.typewritermc.engine.events.refused
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.SequenceEntry
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
@@ -22,9 +23,9 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.inputs
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
-import com.typewritermc.formula.EntryInput
-import com.typewritermc.formula.EntryInputDefinition
 import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Parameter
+import com.typewritermc.formula.ParameterDefinition
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -34,6 +35,7 @@ import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.SetupList
@@ -67,6 +69,7 @@ internal fun chain(
                 pages.staticPage("score") {
                     variables.forEach { variable ->
                         elements.variable<Protagonist, Int>(variable, ProtagonistDefinition.id.use(), intUse) {
+                            keys(perPlayer)
                             this.name(variable)
                             default(Var.Value(0))
                         }
@@ -87,7 +90,7 @@ internal fun Steps.step(
 ): SetupHandle<SimpleActionEntry> =
     simpleActionEntry(key) {
         name(key)
-        inputs(inputs.map { (name, type) -> EntryInput(name, Type(type)) })
+        inputs(inputs.map { (name, type) -> Parameter(name, Type(type)) })
         triggers(next)
         condition(condition)
     }
@@ -110,10 +113,10 @@ internal fun RealmFixture.ask(
     entry: ResourceId,
     vararg inputs: Pair<String, TypeUse>,
 ): EditIntent {
-    val list = StandardTypes.list.namedUse(listOf(EntryInputDefinition.id.use())).use
+    val list = StandardTypes.list.namedUse(listOf(ParameterDefinition.id.use())).use
     return EditIntent.createSetValue(
         at = ValueLocation.of(entry, INPUTS),
-        value = encoder.encode(list, inputs.map { (name, type) -> EntryInput(name, Type(type)) }),
+        value = encoder.encode(list, inputs.map { (name, type) -> Parameter(name, Type(type)) }),
     )
 }
 

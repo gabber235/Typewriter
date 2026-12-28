@@ -9,6 +9,7 @@ import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.SequenceEntryDefinition
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -32,6 +33,7 @@ import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.boundFormula
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.publishToEngine
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
@@ -154,6 +156,7 @@ private suspend fun hunting(
                         named["tired"] =
                             elements
                                 .variable<Protagonist, Int>("tired", ProtagonistDefinition.id.use(), intUse) {
+                                    keys(perPlayer)
                                     this.name("tired")
                                     default(Var.Value(0))
                                 }.id
@@ -166,6 +169,7 @@ private suspend fun hunting(
                         pages.staticPage("score") {
                             val kills =
                                 elements.variable<Protagonist, Int>("kills", ProtagonistDefinition.id.use(), intUse) {
+                                    keys(perPlayer)
                                     this.name("kills")
                                     default(start)
                                 }
@@ -173,6 +177,7 @@ private suspend fun hunting(
                             named["trophies"] =
                                 elements
                                     .variable<Protagonist, Int>("trophies", ProtagonistDefinition.id.use(), intUse) {
+                                        keys(perPlayer)
                                         this.name("trophies")
                                         default(Var.Value(0))
                                         requirements(trophies)

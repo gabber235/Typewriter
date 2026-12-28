@@ -117,12 +117,15 @@ val FormulaCompletionsTest by testSuite {
     test("a member completes to the variables kept for what stands before it") {
         val coins = WorldResource("coins", int, keys = mapOf("protagonist" to player))
         val friendship = WorldResource("friendship", int, keys = mapOf("from" to player, "to" to player))
-        val kept = CompletionWorld(CheckerWorld(checkerResources + coins + friendship), emptyList())
+        val rank = WorldResource("rank", int, keys = mapOf("npc" to npc, "protagonist" to player))
+        val kept = CompletionWorld(CheckerWorld(checkerResources + coins + friendship + rank), emptyList())
         val running = function(context = listOf("victim" to player), result = int)
 
         offered("victim.co|", running, kept).single() shouldBe
             FormulaCompletion("coins", CompletionKind.Value, "Int", "coins", TextSpan(7, 9))
-        labels("victim.fri|", running, kept).shouldBeEmpty()
+        labels("victim.fri|", running, kept) shouldBe listOf("friendship")
+        labels("victim.ra|", running, kept) shouldNotContain "rank"
+        labels("npc.ra|", running, kept) shouldContain "rank"
         labels("npc.co|", running, kept) shouldNotContain "coins"
     }
 

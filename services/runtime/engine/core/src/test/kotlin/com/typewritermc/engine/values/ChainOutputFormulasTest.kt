@@ -155,7 +155,7 @@ val ChainOutputFormulasTest by testSuite {
             PublishedResource(
                 "last",
                 VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, text)),
-                Variable<Unit, String>(Ref(ResourceId("page")), GraphPlacement(), "last", Var.Value("")),
+                Variable<Unit, String>(Ref(ResourceId("page")), GraphPlacement(), "last", default = Var.Value("")),
                 export = VariableFields.default.path,
             )
         val publication = FormulaPublication(start.copy(value = entry), last).content()
@@ -208,7 +208,7 @@ val ChainOutputFormulasTest by testSuite {
             PublishedResource(
                 "last",
                 VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, int)),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "last", Var.Value(0)),
+                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "last", default = Var.Value(0)),
                 export = VariableFields.default.path,
             )
         val publication =

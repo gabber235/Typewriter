@@ -4,8 +4,8 @@ import com.typewritermc.authoring.edit.AuthoringFacts
 import com.typewritermc.authoring.edit.requiredExpectations
 import com.typewritermc.authoring.edit.toDataValue
 import com.typewritermc.authoring.of
-import com.typewritermc.formula.EntryInput
-import com.typewritermc.formula.EntryInputDefinition
+import com.typewritermc.formula.Parameter
+import com.typewritermc.formula.ParameterDefinition
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.chain.ChainLink
 import com.typewritermc.formula.chain.DeclaredOutput
@@ -251,10 +251,10 @@ private fun asking(
 ): EditIntent {
     val value =
         DataValue.record(
-            EntryInput::name.name to DataValue.StringValueWrapper(input.name),
-            EntryInput::type.name to DataValue.TypeUseWrapper(input.type),
+            Parameter::name.name to DataValue.StringValueWrapper(input.name),
+            Parameter::type.name to DataValue.TypeUseWrapper(input.type),
         )
-    val item = ListItem(id = ItemId(value = input.key), value = DataValue.named(EntryInputDefinition.id.namedUse(), value))
+    val item = ListItem(id = ItemId(value = input.key), value = DataValue.named(ParameterDefinition.id.namedUse(), value))
     return EditIntent.createInsert(at = list, after = null, item = item)
 }
 

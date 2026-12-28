@@ -17,8 +17,8 @@ import com.typewritermc.events.Values
 import com.typewritermc.events.pathOf
 import com.typewritermc.events.readAt
 import com.typewritermc.evidence.OccurrenceId
-import com.typewritermc.formula.EntryInput
 import com.typewritermc.formula.FilledInput
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Produces
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.chain.ownField
@@ -59,7 +59,7 @@ interface Changing : Refusable {
  */
 interface Triggerable : SequenceEntry {
     /** What every link into this entry fills in. The condition, the action, the changes and all behind it can read it. */
-    val inputs: List<EntryInput>
+    val inputs: List<Parameter>
     val condition: Var<Boolean, InteractionContext>
 }
 

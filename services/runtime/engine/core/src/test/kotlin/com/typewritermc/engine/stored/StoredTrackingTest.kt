@@ -12,6 +12,7 @@ import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredSubscription
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.type_catalog.DataValue
 
 val StoredTrackingTest by testSuite {
@@ -33,11 +34,7 @@ val StoredTrackingTest by testSuite {
         val member = one.keys.single()
         val second = member.copy(role = "other")
         val group =
-            member.copy(
-                owner =
-                    skirout.editor.v1.stored.StoredOwner
-                        .GroupWrapper(listOf(codec.encode(player))),
-            )
+            member.copy(value = StoredKeyValue.GroupWrapper(listOf(codec.encode(player))))
         val pair = one.copy(keys = listOf(group, second))
         covers(one, pair) shouldBe true
         val queries = setOf(one, one.copy(keys = listOf(second)))

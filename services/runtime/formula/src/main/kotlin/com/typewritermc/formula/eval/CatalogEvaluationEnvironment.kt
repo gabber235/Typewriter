@@ -13,6 +13,7 @@ import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.Type
+import com.typewritermc.types.caseName
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
@@ -20,7 +21,6 @@ import com.typewritermc.types.catalog.contentOwner
 import com.typewritermc.types.floatScalar
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.isUnit
-import com.typewritermc.types.memberName
 import com.typewritermc.types.toResourceId
 import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.IntegerWidth
@@ -173,13 +173,16 @@ abstract class CatalogEvaluationEnvironment(
             is Resolution.Invalid -> error("A checked formula names a type that does not resolve: ${resolved.diagnostics}")
         }
 
-    private fun caseText(type: TypeUse): String = type.definition?.memberName ?: typeText(type)
+    private fun caseText(type: TypeUse): String = type.definition?.let(::caseName) ?: typeText(type)
+
+    private fun caseName(id: TypeDefinitionId): String? =
+        id.caseName { (catalog.resolve(it) as? Resolution.Ready)?.value?.schema?.representation }
 
     private fun typeText(type: TypeUse): String {
         val id = type.definition ?: return shown(type)
         return typeName(id)
             ?: id.contentOwner()?.let { resourceName(it.toResourceId()) }
-            ?: id.memberName
+            ?: caseName(id)
             ?: (id.typeId as? TypeId.QualifiedWrapper)?.value?.name?.substringAfterLast('.')
             ?: shown(type)
     }

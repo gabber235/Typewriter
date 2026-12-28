@@ -26,6 +26,7 @@ import com.typewritermc.events.Context
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaReference
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.execution.encodeRow
@@ -43,6 +44,7 @@ import com.typewritermc.types.NativeBinding
 import com.typewritermc.types.Ref
 import com.typewritermc.types.Resource
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.Type
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.use
@@ -83,7 +85,7 @@ val ChangesFieldTest by testSuite {
                 PublishedResource(
                     "saved",
                     VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
-                    Variable<Unit, Any>(Ref(ResourceId("page")), GraphPlacement(), "saved", Var.Value(native)),
+                    Variable<Unit, Any>(Ref(ResourceId("page")), GraphPlacement(), "saved", default = Var.Value(native)),
                     export = VariableFields.default.path,
                 )
             val publication = FormulaPublication(fixture.copy(value = entry), variable).content()
@@ -137,7 +139,7 @@ val ChangesFieldTest by testSuite {
         ) = PublishedResource(
             id,
             VariableDefinition.id.use(listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, type)),
-            Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, Var.Value(default)),
+            Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), id, default = Var.Value(default)),
             export = VariableFields.default.path,
         )
         val shop =
@@ -193,7 +195,7 @@ val ChangesFieldTest by testSuite {
                 VariableDefinition.id.use(
                     listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use),
                 ),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", Var.Value(10)),
+                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", default = Var.Value(10)),
                 export = VariableFields.default.path,
             )
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
@@ -232,7 +234,13 @@ val ChangesFieldTest by testSuite {
             PublishedResource(
                 "coins",
                 VariableDefinition.id.use(listOf(ProtagonistDefinition.id.use(), integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use)),
-                Variable<Protagonist, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", Var.Value(10)),
+                Variable<Protagonist, Int>(
+                    Ref(ResourceId("page")),
+                    GraphPlacement(),
+                    "coins",
+                    keys = listOf(Parameter("protagonist", Type(ProtagonistDefinition.id.use()))),
+                    default = Var.Value(10),
+                ),
                 export = VariableFields.default.path,
             )
         val publication = FormulaPublication(fixture.copy(value = entry), coins).content()
@@ -284,7 +292,7 @@ val ChangesFieldTest by testSuite {
                 VariableDefinition.id.use(
                     listOf(skirout.editor.v1.type_catalog.ScalarKind.UNIT.use, integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use),
                 ),
-                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", Var.Value(10)),
+                Variable<Unit, Int>(Ref(ResourceId("page")), GraphPlacement(), "coins", default = Var.Value(10)),
                 export = VariableFields.default.path,
             )
         val total =

@@ -16,7 +16,6 @@ import com.typewritermc.events.RuleUse
 import com.typewritermc.events.StoredRuleHost
 import com.typewritermc.events.suppliesRuleInput
 import com.typewritermc.formula.execution.ExecutionValues
-import com.typewritermc.identity.Identity
 import com.typewritermc.realm.catalog.RealmCatalogLease
 import com.typewritermc.stored.Keys
 import com.typewritermc.stored.Owner
@@ -31,6 +30,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValuePath
 import java.time.Clock
@@ -207,10 +207,10 @@ internal class StoredRuleRuntime private constructor(
             val values =
                 address.wire().keys.associate { key ->
                     key.role to
-                        when (val owner = key.owner) {
-                            is skirout.editor.v1.stored.StoredOwner.OneWrapper -> codec.identity(owner.value)
-                            is skirout.editor.v1.stored.StoredOwner.GroupWrapper -> owner.value.map(codec::identity).toSet()
-                            else -> error("Unknown stored owner")
+                        when (val value = key.value) {
+                            is StoredKeyValue.OneWrapper -> codec.identity(value.value)
+                            is StoredKeyValue.GroupWrapper -> value.value.map(codec::identity).toSet()
+                            else -> error("A stored record is owned by its keys")
                         }
                 }
             val output = setOf(outputAddress(values))
@@ -220,7 +220,7 @@ internal class StoredRuleRuntime private constructor(
         suspend fun outputAddress(values: Map<String, Any?>): StoredAddress {
             val supplied = checkNotNull(outputKeys.resolve(values)) { "Stored result keys must resolve before invocation" }
             val shape = output
-            val keys = shape.inputs.zip(supplied).associate { (input, value) -> input.name to owner(value) }
+            val keys = shape.inputs.zip(supplied).associate { (input, value) -> input.name to Owner.of(value) }
             return codec.wire(shape.address(keys)).address()
         }
     }
@@ -255,13 +255,7 @@ internal class StoredRuleRuntime private constructor(
         }
         val keys = rule.receiver.keys(receiver)
         val values: MutableMap<String, Any?> =
-            keys
-                .mapValues { (_, owner) ->
-                    when (owner) {
-                        is Owner.One -> owner.identity
-                        is Owner.Group -> owner.identities
-                    }
-                }.toMutableMap()
+            keys.mapValues { (_, key) -> (key as Owner).held }.toMutableMap()
         values[StoredReads.slot.name] =
             object : StoredReads {
                 // Pending is availability, not a failed extension invocation.
@@ -318,7 +312,7 @@ internal class StoredRuleRuntime private constructor(
                     val joined =
                         input.shape.inputs
                             .zip(supplied)
-                            .associate { (parameter, value) -> parameter.name to owner(value) }
+                            .associate { (parameter, value) -> parameter.name to Owner.of(value) }
                     val place = codec.wire(input.shape.address(joined)).address()
                     view.get(place)?.let { codec.record(DataValue.serializer.fromJson(it)) }
                 }
@@ -327,13 +321,6 @@ internal class StoredRuleRuntime private constructor(
     }
 
     private fun declaration(shape: StoredShape<*>) = codec.wire(Place(shape.declaration, emptyMap(), ValuePath.root)).address().declaration
-
-    private fun owner(value: Any?): Owner =
-        when (value) {
-            is Identity -> Owner.One(value)
-            is Set<*> -> Owner.Group(value.map { checkNotNull(it as? Identity) { "A stored key must contain identities" } }.toSet())
-            else -> error("A stored key must be an identity")
-        }
 
     private fun validateCycles() {
         val edges =

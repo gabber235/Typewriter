@@ -47,7 +47,9 @@ extension RepresentationTemplateForms on skir.RepresentationTemplate {
   List<skir.NamedTypeTemplate>? get closedCases => switch (this) {
     skir.RepresentationTemplate_recordWrapper(:final value) =>
       switch (value.form) {
-        skir.RecordForm_closedWrapper(:final value) => value.cases.toList(),
+        skir.RecordForm_closedWrapper(:final value) => [
+          for (final listed in value.cases) listed.type,
+        ],
         _ => null,
       },
     _ => null,
@@ -92,6 +94,27 @@ extension TypeDefinitionForms on skir.TypeDefinition {
         ]
       : null;
 }
+
+extension ClosedRecordNames on skir.RepresentationTemplate {
+  /// What the creator of this closed record called the case [id], or null when
+  /// its id says its name, as in code.
+  String? givenCaseName(skir.TypeDefinitionId id) => switch (this) {
+    skir.RepresentationTemplate_recordWrapper(:final value) =>
+      switch (value.form) {
+        skir.RecordForm_closedWrapper(:final value) =>
+          value.cases
+              .where((listed) => listed.type.definition == id)
+              .firstOrNull
+              ?.name,
+        _ => null,
+      },
+    _ => null,
+  };
+}
+
+/// This record listed as a case of a closed one, by the name its id says.
+skir.ClosedCase listedCase(skir.NamedTypeTemplate type) =>
+    skir.ClosedCase(type: type, name: null);
 
 extension DataValueCases on skir.DataValue {
   /// The case name of this value when it is a unit case of a closed record,

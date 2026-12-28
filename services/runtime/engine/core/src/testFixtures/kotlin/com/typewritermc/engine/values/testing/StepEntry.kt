@@ -17,10 +17,10 @@ import com.typewritermc.engine.events.Link
 import com.typewritermc.engine.events.TriggerableDefinition
 import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
-import com.typewritermc.formula.EntryInput
 import com.typewritermc.formula.FilledInputDefinition
 import com.typewritermc.formula.InputValue
 import com.typewritermc.formula.InputValueDefinition
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.EngineDefinition
 import com.typewritermc.library.PageElements
@@ -61,7 +61,7 @@ data class StepEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val inputs: List<EntryInput> = emptyList(),
+    override val inputs: List<Parameter> = emptyList(),
     override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
     override val triggers: List<Link> = emptyList(),
     override val changes: Var<Changes, InteractionContext> = Var.Value(Changes.NONE),
@@ -145,7 +145,7 @@ object StepEntryNativeBindingFactory : NativeBindingFactory {
                     page = fields["page"] as Ref<PageElements.Element, SequencePage>,
                     name = fields["name"] as String,
                     placement = fields["placement"] as GraphPlacement,
-                    inputs = fields["inputs"] as List<EntryInput>,
+                    inputs = fields["inputs"] as List<Parameter>,
                     condition = fields["condition"] as Var<Boolean, InteractionContext>,
                     triggers = fields["triggers"] as List<Link>,
                     changes = fields["changes"] as Var<Changes, InteractionContext>,
@@ -218,7 +218,7 @@ fun stepEntry(
             Ref(ResourceId(page)),
             id,
             GraphPlacement(),
-            inputs.map { (name, type) -> EntryInput(name, Type(type)) },
+            inputs.map { (name, type) -> Parameter(name, Type(type)) },
             condition,
             triggers,
             changes,

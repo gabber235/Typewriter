@@ -84,7 +84,7 @@ interface Dynamics {
     fun afterChanges(links: FieldPath)
 
     /**
-     * The field [inputs], a list of [EntryInput], says what every link into a resource of the type that field belongs to
+     * The field [inputs], a list of [Parameter], says what every link into a resource of the type that field belongs to
      * fills in. The formulas of that resource and of the entries after it read each input by name. Only the artifact that
      * declares the type may say this.
      */
@@ -230,12 +230,14 @@ interface BindBuilder : AuthoredReads {
 @TypewriterDsl
 interface DynamicBuilder : AuthoredReads {
     /**
-     * Declares a writable export with the key type of the first resource argument. [requirements] is a field holding
-     * the list of [com.typewritermc.stored.Requirement] every written value must meet.
+     * Declares a writable export that reads as [default] where nothing is stored. [requirements] is a field holding the
+     * list of [com.typewritermc.stored.Requirement] every written value must meet, and [keys] one holding the list of
+     * [Parameter] that say which value is meant. Without keys there is one value.
      */
     fun stored(
         default: FieldPath,
         requirements: FieldPath? = null,
+        keys: FieldPath? = null,
     )
 
     /** What the formulas of one own field can see. It wins over every container's contents. */

@@ -9,7 +9,7 @@ import com.typewritermc.engine.pages.SequencePage
 import com.typewritermc.events.InteractionContext
 import com.typewritermc.events.Rule
 import com.typewritermc.events.Triggered
-import com.typewritermc.formula.EntryInput
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.stored.Changes
@@ -33,7 +33,7 @@ class TeleportActionEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val inputs: List<EntryInput> = emptyList(),
+    override val inputs: List<Parameter> = emptyList(),
     override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
     override val triggers: List<Link> = emptyList(),
     val to: Var<WorldPoint, InteractionContext>,

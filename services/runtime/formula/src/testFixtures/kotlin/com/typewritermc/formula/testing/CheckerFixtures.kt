@@ -30,6 +30,7 @@ import com.typewritermc.formula.stdlib.TimeFormulasGeneratedFormulaProvider
 import com.typewritermc.types.ResourceDefinition
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.StandardTypes
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.DefaultCheckedCatalog
 import com.typewritermc.types.catalog.Resolution
@@ -158,7 +159,7 @@ private fun unitCase(id: TypeDefinitionId): TypeDefinition =
 private fun closed(
     id: TypeDefinitionId,
     vararg cases: String,
-): TypeDefinition = record(id, form = RecordForm.createClosed(cases = cases.map { id.member(it).namedTemplate() }))
+): TypeDefinition = record(id, form = RecordForm.createClosed(cases = cases.map { id.member(it).namedTemplate().asCase() }))
 
 private val entityId = typeId("Entity")
 private val namedId = typeId("Named")

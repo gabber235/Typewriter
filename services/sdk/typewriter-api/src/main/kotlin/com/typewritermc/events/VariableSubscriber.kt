@@ -3,6 +3,7 @@ package com.typewritermc.events
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
 import com.typewritermc.elements.Entry
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.stored.Changes
 import com.typewritermc.types.Many
@@ -10,8 +11,11 @@ import com.typewritermc.types.One
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
 
-/** An entry holding a stored value that formulas read and changes write. */
-interface StoredVariable : Entry
+/** An entry holding stored values that formulas read and changes write, one for each set of its [keys]. */
+interface StoredVariable : Entry {
+    /** What says which value is meant, in the order a call gives them. Without any, everyone shares one. */
+    val keys: List<Parameter>
+}
 
 /**
  * An entry the realm runs once for every change of [variable], which holds a [T], whether or not a player is there to
