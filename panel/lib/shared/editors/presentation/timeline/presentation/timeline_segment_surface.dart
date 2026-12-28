@@ -66,19 +66,19 @@ class TimelineSegmentSurface extends HookConsumerWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: fillColor,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 3,
-                      vertical: 3,
-                    ),
+                  position: DecorationPosition.background,
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
                     decoration: BoxDecoration(
-                      border: Border.all(
-                        color: outlineColor,
-                        width: outlineWidth,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
+                      border: outlineWidth == 0
+                          ? null
+                          : Border.all(
+                              color: outlineColor,
+                              width: outlineWidth,
+                            ),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: IgnorePointer(child: child),
                   ),

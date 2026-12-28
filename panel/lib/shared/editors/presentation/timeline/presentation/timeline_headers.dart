@@ -21,7 +21,12 @@ class TimelineTopLeftHeader extends StatelessWidget {
         color: style.palette.headerBackground,
         border: Border(bottom: BorderSide(color: style.palette.headerDivider)),
       ),
-      child: Center(child: Text("Timeline", style: textTheme.titleSmall)),
+      alignment: AlignmentDirectional.centerEnd,
+      // What the numbers beside it count.
+      child: Text(
+        "Frames",
+        style: textTheme.bodySmall?.copyWith(color: style.palette.textMuted),
+      ),
     );
   }
 }
