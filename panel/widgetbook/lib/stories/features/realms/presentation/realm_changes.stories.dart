@@ -12,11 +12,18 @@ import "realm_story.dart";
 const _noRealm = "No realm open";
 
 /// Where nothing asks for attention, so there is no button.
-const _quiet = {_noRealm, "Everything published", "Nothing published yet"};
+const _quiet = {
+  _noRealm,
+  "Everything published",
+  "Nothing published yet",
+  // It opens by itself, as the shortcut does before there is a button.
+  "Still comparing",
+};
 
-/// What changed in the showcase realm and publishing it. Publish, and the
-/// button says so for a moment and leaves: it is only there while the changes
-/// ask for something.
+/// What changed in a realm since the players got it. Press a change to see what
+/// it was and what it is now, and publish to send it out: the button says so for
+/// a moment and leaves, since it is only there while the changes ask for
+/// something.
 @widgetbook.UseCase(
   name: "Changes",
   type: RealmChangesButton,
@@ -28,15 +35,24 @@ Widget realmChangesButtonUseCase(BuildContext context) {
     options: [...storyPublications.keys, _noRealm],
     initialOption: "Ready",
   );
+  final asked = context.knobs.boolean(label: "Details open");
+  final details = switch (review) {
+    "Ready" => asked,
+    // Two things are wrong with one page, which only shows once it is open.
+    "Warnings" => true,
+    _ => false,
+  };
   final open = _quiet.contains(review)
       ? const <Press>[]
-      : context.knobs.startsOpen([Press.first<RealmChangesButton>()]);
+      : context.knobs.startsOpen([
+          Press.first<RealmChangesButton>(),
+          if (details) Press.on("Arrival"),
+        ]);
   return Story(
     presses: open,
     [
       signedIn(ada, organization: acme),
-      showcaseRealm(),
-      ...?storyPublications[review],
+      ...storyPublications[review] ?? [showcaseRealm()],
     ],
     at: PanelLocation.route(
       review == _noRealm

@@ -190,7 +190,7 @@ List<ActionShortcut> _completionActions(
     ),
     if (highlights) ...[
       ActionShortcut(
-        command: FieldCommands.useResult,
+        command: SearchCommands.useResult,
         label: "Accept suggestion",
         priority: 2000,
         onInvoke: (_) => session.acceptHighlighted(),
@@ -208,7 +208,7 @@ List<ActionShortcut> _completionActions(
     ],
     if (open) ...[
       ActionShortcut.direction(
-        command: FieldCommands.highlightResult,
+        command: SearchCommands.highlightResult,
         label: "Switch suggestions",
         priority: 1999,
         onDirection: (_, direction) => switch (direction) {

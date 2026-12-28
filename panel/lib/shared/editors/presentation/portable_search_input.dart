@@ -654,7 +654,7 @@ final class _PortableSearchSurface extends HookConsumerWidget {
               selectAllOnFocus: true,
               textFieldActions: [
                 ActionShortcut.direction(
-                  command: FieldCommands.highlightResult,
+                  command: SearchCommands.highlightResult,
                   priority: 100,
                   show: false,
                   onDirection: (_, direction) =>

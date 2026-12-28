@@ -25,14 +25,14 @@ typedef SearchResultRowBuilder = Widget Function(
   SearchResultRowContext context,
 );
 
-/// Returns the key of [FieldCommands.openResult] for visible result positions one
+/// Returns the key of [SearchCommands.openResult] for visible result positions one
 /// through nine. Other positions have no shortcut.
 ShortcutActivator? searchResultShortcutActivator(int? shortcutNumber) {
   if (shortcutNumber == null || shortcutNumber < 1 || shortcutNumber > 9) {
     return null;
   }
   return const KeyBindings()
-      .chordsOf(FieldCommands.openResult)[shortcutNumber - 1]
+      .chordsOf(SearchCommands.openResult)[shortcutNumber - 1]
       .shown;
 }
 

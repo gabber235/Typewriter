@@ -7,21 +7,65 @@ Future<void> showKeyboardShortcuts(BuildContext context) =>
       builder: (context) => const KeyboardShortcutsDialog(),
     );
 
-/// Every command of the panel with the keys it has right now.
+/// Every command of the panel with the keys it has right now, one group at a
+/// time. Searching looks through all of them, by name, by what they do and by
+/// key.
 ///
 /// It only reads [commandGroups] and the key bindings that also install the
-/// keys, so it cannot show a key that does something else. An opened command
-/// explains itself and lets the user change its keys.
-class KeyboardShortcutsDialog extends ConsumerWidget {
+/// keys, so it cannot show a key that does something else.
+class KeyboardShortcutsDialog extends HookConsumerWidget {
   const KeyboardShortcutsDialog({super.key});
 
-  /// The narrowest content that fits two columns of groups.
-  static const _twoColumns = 720.0;
+  static const _size = Size(820, 600);
+
+  /// The narrowest dialog that fits the groups beside their commands.
+  static const _groupsBeside = 640.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void close() => Navigator.of(context).pop();
+    final query = useTextEditingController();
+    final typed = useValueListenable(query).text.trim();
+    final chosen = useState(commandGroups.first);
+    final bindings = ref.watch(keyBindingsProvider);
     final hasCustomKeys = ref.watch(customKeysProvider).isNotEmpty;
+    final reset = hasCustomKeys
+        ? Button(
+            label: "Reset all keys",
+            icon: const Icon(Icons.restart_alt_rounded),
+            strength: ButtonStrength.plain,
+            hold: const ButtonHold.light(
+              "Every shortcut gets its default keys again.",
+            ),
+            onPressed: ref.read(customKeysProvider.notifier).resetAll,
+          )
+        : null;
+    final title = Semantics(
+      header: true,
+      child: Text(
+        "Keyboard shortcuts",
+        style: context.theme.textTheme.titleMedium,
+      ),
+    );
+    final search = Row(
+      children: [
+        Expanded(
+          child: FilterField(
+            controller: query,
+            hint: "Search by name or key",
+            autofocus: true,
+          ),
+        ),
+        Button.icon(
+          label: "Close",
+          command: NavigationCommands.dismiss,
+          icon: const Icon(Icons.close_rounded),
+          onPressed: close,
+        ),
+      ],
+    );
+    final space = context.spacing;
+
     return ManagedActionSet(
       shortcuts: [
         ActionShortcut(
@@ -38,236 +82,223 @@ class KeyboardShortcutsDialog extends ConsumerWidget {
           show: false,
         ),
       ],
-      child: AlertDialog(
-        title: Row(
-          children: [
-            const Expanded(child: Text("Keyboard shortcuts")),
-            Button.icon(
-              label: "Close",
-              command: NavigationCommands.dismiss,
-              icon: const Icon(Icons.close_rounded),
-              onPressed: close,
-            ),
-          ],
-        ),
-        actions: [
-          if (hasCustomKeys)
-            Button(
-              label: "Reset all keys",
-              icon: const Icon(Icons.restart_alt_rounded),
-              strength: ButtonStrength.plain,
-              hold: const ButtonHold.light(
-                "Every shortcut gets its default keys again.",
-              ),
-              onPressed: ref.read(customKeysProvider.notifier).resetAll,
-            ),
-        ],
-        content: SizedBox(
-          width: 920,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final split = constraints.maxWidth >= _twoColumns
-                  ? _balancedSplit()
-                  : commandGroups.length;
-              Widget column(Iterable<CommandGroup> groups) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: context.spacing.space5,
-                children: [
-                  for (final group in groups)
-                    _CommandGroupSection(
-                      group,
-                      autofocus: group == commandGroups.first,
-                    ),
-                ],
-              );
-              return SingleChildScrollView(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: context.spacing.space6,
+      child: Dialog(
+        insetPadding: EdgeInsets.all(space.space4),
+        child: ConstrainedBox(
+          constraints: BoxConstraints.loose(_size),
+          child: Surface(
+            color: context.colors.surfaceRaised,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final beside = constraints.maxWidth >= _groupsBeside;
+                final commands = _Commands(
+                  // Another group is another page, which starts at its top.
+                  key: ValueKey(typed.isEmpty ? chosen.value : "found"),
+                  groups: typed.isNotEmpty
+                      ? _found(bindings, typed)
+                      : beside
+                      ? [chosen.value]
+                      : commandGroups,
+                  typed: typed,
+                );
+                if (!beside) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          space.space5,
+                          space.space4,
+                          space.space4,
+                          0,
+                        ),
+                        child: title,
+                      ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          space.space2,
+                          space.space2,
+                          space.space3,
+                          0,
+                        ),
+                        child: search,
+                      ),
+                      Expanded(child: commands),
+                      if (reset != null)
+                        Padding(
+                          padding: EdgeInsets.all(space.space3),
+                          child: reset,
+                        ),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(child: column(commandGroups.take(split))),
-                    if (split < commandGroups.length)
-                      Expanded(child: column(commandGroups.skip(split))),
+                    SizedBox(
+                      width: 232,
+                      child: Padding(
+                        padding: EdgeInsets.all(space.space3),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                space.space3,
+                                space.space2,
+                                0,
+                                space.space4,
+                              ),
+                              child: title,
+                            ),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                child: _Groups(
+                                  chosen: typed.isEmpty ? chosen.value : null,
+                                  onChosen: (group) {
+                                    query.clear();
+                                    chosen.value = group;
+                                  },
+                                ),
+                              ),
+                            ),
+                            ?reset,
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              0,
+                              space.space3,
+                              space.space3,
+                              0,
+                            ),
+                            child: search,
+                          ),
+                          Expanded(child: commands),
+                        ],
+                      ),
+                    ),
                   ],
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// How many groups the first column gets for columns of about equal length.
-  static int _balancedSplit() {
-    var best = commandGroups.length;
-    var bestDifference = allCommands.length;
-    var rows = 0;
-    for (final (index, group) in commandGroups.indexed) {
-      rows += group.commands.length;
-      final difference = (allCommands.length - 2 * rows).abs();
-      if (difference < bestDifference) {
-        best = index + 1;
-        bestDifference = difference;
-      }
+  /// The commands [typed] is about, still in their groups.
+  static List<CommandGroup> _found(KeyBindings bindings, String typed) {
+    final words = typed.toLowerCase().split(RegExp(r"\s+"));
+    bool about(CommandGroup group, Command command) {
+      final text = [
+        group.label,
+        command.label,
+        command.description,
+        ?command.limitLabel,
+        for (final chord in bindings.chordsOf(command)) "$chord",
+      ].join(" ").toLowerCase();
+      return words.every(text.contains);
     }
-    return best;
+
+    return [
+      for (final group in commandGroups)
+        if (group.commands.where((it) => about(group, it)).toList()
+            case final commands when commands.isNotEmpty)
+          CommandGroup(group.label, group.icon, commands),
+    ];
   }
 }
 
-class _CommandGroupSection extends StatelessWidget {
-  const _CommandGroupSection(this.group, {required this.autofocus});
+/// The groups to choose from. While searching none is chosen.
+class _Groups extends StatelessWidget {
+  const _Groups({required this.chosen, required this.onChosen});
 
-  final CommandGroup group;
+  final CommandGroup? chosen;
+  final ValueChanged<CommandGroup> onChosen;
 
-  /// Whether the first command takes the focus when the overview opens.
-  final bool autofocus;
+  @override
+  Widget build(BuildContext context) => GlidingSelection(
+    child: Column(
+      spacing: context.spacing.space1,
+      children: [
+        for (final group in commandGroups)
+          NavigationRow(
+            icon: Icon(group.icon),
+            label: group.label,
+            selected: group == chosen,
+            onPressed: () => onChosen(group),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Commands extends StatelessWidget {
+  const _Commands({required this.groups, required this.typed, super.key});
+
+  final List<CommandGroup> groups;
+  final String typed;
 
   @override
   Widget build(BuildContext context) {
-    final entered = {
-      for (final command in group.commands)
-        if (command is EnterModeCommand) command.mode,
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.spacing.space2,
-            vertical: context.spacing.space1,
-          ),
-          child: Semantics(
-            header: true,
-            child: Text(
-              group.label,
-              style: Theme.of(context).textTheme.titleSmall,
+    final space = context.spacing;
+    if (groups.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(space.space6),
+          child: Text(
+            "Nothing matches “$typed”",
+            textAlign: TextAlign.center,
+            style: context.theme.textTheme.bodyMedium?.copyWith(
+              color: context.colors.contentSecondary,
             ),
           ),
         ),
-        for (final (index, command) in group.commands.indexed)
-          _CommandRow(
-            command,
-            autofocus: autofocus && index == 0,
-            // The keys inside a mode belong to the command that starts it.
-            nested: command is ModeCommand && entered.contains(command.mode),
-          ),
-      ],
-    );
-  }
-}
-
-/// One command. Pressing it shows or hides what the command does and the
-/// controls to change its keys.
-class _CommandRow extends HookWidget {
-  const _CommandRow(
-    this.command, {
-    required this.nested,
-    required this.autofocus,
-  });
-
-  final Command command;
-  final bool nested;
-  final bool autofocus;
-
-  /// The narrowest row that fits the keys beside the name.
-  static const _keysBeside = 320.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final explained = useState(false);
-    final texts = Theme.of(context).textTheme;
-    final quiet = context.colors.contentSecondary;
-    final limit = nested ? null : command.limitLabel;
-    final header = Semantics(
-      expanded: explained.value,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          autofocus: autofocus,
-          borderRadius: context.shapes.mediumBorderRadius,
-          onTap: () => explained.value = !explained.value,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              context.spacing.space2 + (nested ? context.spacing.space5 : 0),
-              context.spacing.space2,
-              context.spacing.space2,
-              context.spacing.space2,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: context.spacing.space1,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final name = Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: context.spacing.space2,
-                      children: [
-                        Flexible(child: Text(command.label)),
-                        Icon(
-                          Icons.help_outline_rounded,
-                          size: 14,
-                          color: explained.value
-                              ? Theme.of(context).colorScheme.primary
-                              : quiet,
-                        ),
-                      ],
-                    );
-                    final keys = CommandKeysList(command);
-                    if (constraints.maxWidth < _keysBeside) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: context.spacing.space2,
-                        children: [name, keys],
-                      );
-                    }
-                    return Row(
-                      spacing: context.spacing.space3,
-                      children: [
-                        Expanded(child: name),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: constraints.maxWidth * 0.6,
-                          ),
-                          child: keys,
-                        ),
-                      ],
-                    );
-                  },
+      );
+    }
+    return CustomScrollView(
+      primary: false,
+      slivers: [
+        for (final group in groups)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(space.space2, 0, space.space3, 0),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      space.space3,
+                      space.space4,
+                      space.space3,
+                      space.space2,
+                    ),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        group.label,
+                        style: context.theme.textTheme.titleSmall,
+                      ),
+                    ),
+                  ),
                 ),
-                if (limit != null)
-                  Text(limit, style: texts.labelSmall?.copyWith(color: quiet)),
+                SliverList.list(
+                  children: [
+                    for (final command in group.commands)
+                      CommandRow(command, key: ValueKey(command.id)),
+                  ],
+                ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-    if (!explained.value) return header;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        header,
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.spacing.space2 + (nested ? context.spacing.space5 : 0),
-            0,
-            context.spacing.space2,
-            context.spacing.space3,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: context.spacing.space2,
-            children: [
-              Text(
-                command.description,
-                style: texts.bodySmall?.copyWith(color: quiet),
-              ),
-              CommandKeysEditor(command),
-            ],
-          ),
-        ),
+        SliverGap(space.space4),
       ],
     );
   }

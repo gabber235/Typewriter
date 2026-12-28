@@ -7,6 +7,44 @@ import "package:typewriter_testkit/testing.dart";
 void main() {
   final library = [book("First")];
 
+  test("is not lost while the services still load", () async {
+    final realm = skir.RealmInstance(
+      realmId: skir.recordId("realm_instance:main"),
+      ownerHost: skir.OwnerHost(
+        id: skir.recordId("service_host:main"),
+        name: "Main",
+      ),
+      revision: 1,
+      targetEngine: skir.EngineTarget.defaultInstance,
+      state: skir.ChildRuntimeState(
+        status: skir.ChildRuntimeStatus.active,
+        activeArtifactVersion: null,
+        message: null,
+        updatedAt: DateTime.utc(2026),
+      ),
+    );
+    final services = Completer<List<skir.Service>>();
+    final container = ProviderContainer.test(
+      overrides: [
+        realmIdProvider.overrideWithValue(realm.realmId),
+        selectedRealmProvider.overrideWith((_) => realm),
+        canonicalServicesProvider.overrideWith((_) => services.future),
+        hostConnectedProvider(
+          realm.ownerHost.id,
+        ).overrideWith((ref) => ref.watch(canonicalServicesProvider).hasValue),
+      ],
+    );
+    final connection = container.listen(realmConnectionProvider, (_, _) {});
+
+    expect(connection.read().isLoading, isTrue);
+    expect(connection.read().value, isNull);
+
+    services.complete(const []);
+    await container.pump();
+    await container.pump();
+    expect(connection.read().value, RealmConnectionState.online);
+  });
+
   group("a Realm served by a reporting host", () {
     testWidgets("opens from its route and turns online once checked", (
       tester,

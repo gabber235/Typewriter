@@ -13,13 +13,13 @@ List<ActionShortcut> _useQueryBarShortcuts({
     () => [
       if (popupSuggestionsVisible) ...[
         ActionShortcut(
-          command: FieldCommands.useResult,
+          command: SearchCommands.useResult,
           label: "Accept suggestion",
           priority: 2000,
           onInvoke: (_) => acceptSuggestion(),
         ),
         ActionShortcut.direction(
-          command: FieldCommands.highlightResult,
+          command: SearchCommands.highlightResult,
           label: "Switch suggestions",
           priority: 1999,
           onDirection: (_, direction) => switch (direction) {

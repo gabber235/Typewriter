@@ -61,6 +61,85 @@ abstract class RealmChangesState with _$RealmChangesState {
   }) = _RealmChangesState;
 }
 
+/// What happened to a resource since the players last got it.
+enum ReviewedKind {
+  added,
+  changed,
+  removed,
+
+  /// Changed too, but it cannot go out before something is fixed.
+  waiting,
+
+  /// It only has findings.
+  same,
+}
+
+/// Everything a review says about one resource.
+@freezed
+abstract class ReviewedResource with _$ReviewedResource {
+  const factory ReviewedResource({
+    required skir.ResourceId id,
+    @Default(ReviewedKind.same) ReviewedKind kind,
+
+    /// How the players have it. Null for something they do not have yet.
+    skir.PublishedRoot? published,
+    @Default([]) List<RealmChangesFinding> findings,
+  }) = _ReviewedResource;
+}
+
+extension ReviewedResources on RealmChangesState {
+  /// What is reviewed by resource, so each shows once however much there is to
+  /// say about it. Findings stand in the order of their severity.
+  List<ReviewedResource> get resources {
+    final found = <skir.ResourceId, ReviewedResource>{};
+    void add(
+      skir.ResourceId id, {
+      ReviewedKind? kind,
+      skir.PublishedRoot? published,
+      RealmChangesFinding? finding,
+    }) => found.update(
+      id,
+      (known) => known.copyWith(
+        kind: kind ?? known.kind,
+        published: published ?? known.published,
+        findings: [...known.findings, ?finding],
+      ),
+      ifAbsent: () => ReviewedResource(
+        id: id,
+        kind: kind ?? ReviewedKind.same,
+        published: published,
+        findings: [?finding],
+      ),
+    );
+    for (final issue in issues.whereType<RealmChangesFinding>()) {
+      if (issue.primary case final at?) add(at.resource, finding: issue);
+    }
+    for (final change in changes) {
+      switch (change) {
+        case skir.PublicationChange_rootAddedWrapper(:final value):
+          add(value.resource, kind: ReviewedKind.added);
+        case skir.PublicationChange_rootUpdatedWrapper(:final value):
+          add(
+            value.root.resource,
+            kind: ReviewedKind.changed,
+            published: value,
+          );
+        case skir.PublicationChange_rootRemovedWrapper(:final value):
+          add(
+            value.root.resource,
+            kind: ReviewedKind.removed,
+            published: value,
+          );
+        default:
+      }
+    }
+    for (final root in pendingRoots) {
+      add(root.resource, kind: ReviewedKind.waiting);
+    }
+    return found.values.toList();
+  }
+}
+
 bool realmOwnsWork(AuthoringScope scope, WorkDriverId driver) =>
     driver.scope == scope ||
     (driver.scope is EditorResourceKey &&

@@ -51,6 +51,7 @@ export "realm_publication_view.dart";
 export "realm_routes.dart";
 export "realm_surface_navigation.dart";
 export "realm_undo.dart";
+export "record_difference.dart";
 export "resource_appearance_provider.dart";
 export "resource_creation.dart";
 export "resource_drop.dart";

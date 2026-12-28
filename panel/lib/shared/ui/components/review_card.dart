@@ -5,12 +5,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class ReviewCard extends StatelessWidget {
   const ReviewCard({
     required this.heading,
+    this.search,
     this.slivers = const [],
     this.action,
     super.key,
   });
 
   final ReviewHeading heading;
+
+  /// Filters [slivers], for more of them than fit at once.
+  final Widget? search;
 
   /// What the heading is about, usually a [ReviewSection] for each kind.
   final List<Widget> slivers;
@@ -31,6 +35,11 @@ class ReviewCard extends StatelessWidget {
           padding: EdgeInsets.all(context.spacing.space4),
           child: heading,
         ),
+        if (search case final search?)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+            child: search,
+          ),
         Flexible(
           child: CustomScrollView(
             shrinkWrap: true,
@@ -169,14 +178,16 @@ class ReviewSection<T> extends StatelessWidget {
   );
 }
 
-/// One thing in a [ReviewSection]. With [onPressed] it leads to it.
-class ReviewRow extends StatelessWidget {
+/// One thing in a [ReviewSection]. With [onPressed] it leads to it, and with
+/// [unfolds] it opens in place.
+class ReviewRow extends HookWidget {
   const ReviewRow({
     required this.icon,
     required this.title,
     this.detail,
     this.trailing,
-    this.below,
+    this.action,
+    this.unfolds,
     this.onPressed,
     super.key,
   });
@@ -186,8 +197,11 @@ class ReviewRow extends StatelessWidget {
   final String? detail;
   final Widget? trailing;
 
-  /// What a person can do about it, in line with the text.
-  final Widget? below;
+  /// The one thing to do about it, beside the row.
+  final Widget? action;
+
+  /// Everything else about it, shown below once a person opens the row.
+  final Widget? unfolds;
   final VoidCallback? onPressed;
 
   static const _icon = 20.0;
@@ -195,12 +209,13 @@ class ReviewRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = context.theme.textTheme;
+    final open = useState(false);
+    final unfolds = this.unfolds;
+    final opened = open.value && unfolds != null;
+    final still = MediaQuery.disableAnimationsOf(context);
     final face = Padding(
       padding: EdgeInsets.all(context.spacing.space2),
       child: Row(
-        crossAxisAlignment: detail == null && below == null
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
         children: [
           IconTheme.merge(
             data: const IconThemeData(size: _icon),
@@ -220,11 +235,12 @@ class ReviewRow extends StatelessWidget {
                 if (detail case final detail?)
                   Text(
                     detail,
+                    maxLines: opened ? null : 4,
+                    overflow: opened ? null : TextOverflow.ellipsis,
                     style: texts.bodySmall?.copyWith(
                       color: context.colors.contentSecondary,
                     ),
                   ),
-                ?below,
               ],
             ),
           ),
@@ -232,14 +248,65 @@ class ReviewRow extends StatelessWidget {
             SizedBox(width: context.spacing.space3),
             trailing,
           ],
+          if (unfolds != null || onPressed != null) ...[
+            SizedBox(width: context.spacing.space2),
+            AnimatedRotation(
+              turns: opened ? 0.5 : 0,
+              duration: still
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+              curve: Curves.easeInOutCubic,
+              child: Icon(
+                unfolds == null
+                    ? Icons.chevron_right_rounded
+                    : Icons.expand_more_rounded,
+                size: _icon,
+                color: context.colors.contentSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );
-    if (onPressed == null) return face;
-    return Pressable(
-      radius: context.shapes.medium,
-      onPressed: onPressed,
-      child: face,
+    final press = unfolds == null ? onPressed : () => open.value = !opened;
+    final pressed = press == null
+        ? face
+        : Semantics(
+            expanded: unfolds == null ? null : opened,
+            child: Pressable(
+              radius: context.shapes.medium,
+              onPressed: press,
+              child: face,
+            ),
+          );
+    final row = action == null
+        ? pressed
+        : Row(
+            spacing: context.spacing.space2,
+            children: [
+              Expanded(child: pressed),
+              action!,
+            ],
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        ElasticMessageSwitcher(
+          child: opened
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    // In line with the title.
+                    context.spacing.space2 + _icon + context.spacing.space3,
+                    context.spacing.space1,
+                    context.spacing.space2,
+                    context.spacing.space3,
+                  ),
+                  child: SizedBox(width: double.infinity, child: unfolds),
+                )
+              : null,
+        ),
+      ],
     );
   }
 }

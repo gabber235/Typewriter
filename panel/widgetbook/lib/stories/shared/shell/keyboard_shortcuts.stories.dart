@@ -3,8 +3,8 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The overview of all commands with the keys they have right now. Pressing a
-/// command shows what it does.
+/// All commands with the keys they have right now, one group at a time. Search
+/// by name, by what it does or by key, and press a key to change it.
 @widgetbook.UseCase(
   name: "Shortcut overview",
   type: KeyboardShortcutsDialog,

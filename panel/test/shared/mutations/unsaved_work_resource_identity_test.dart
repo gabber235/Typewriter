@@ -41,7 +41,7 @@ void main() {
       isTrue,
     );
     expect(
-      panel.unsaved.entry("Uncertain configuration").hasDetails,
+      panel.unsaved.entry("Uncertain configuration").opens,
       isFalse,
       reason: "an uncertain outcome has no diagnostics to disclose",
     );

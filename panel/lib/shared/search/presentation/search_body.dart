@@ -103,7 +103,7 @@ class SearchBody extends HookConsumerWidget {
                       textFieldActions: [
                         ...?textFieldActions,
                         ActionShortcut(
-                          command: FieldCommands.useResult,
+                          command: SearchCommands.useResult,
                           priority: 1500,
                           show: false,
                           onInvoke: (_) => submit(),

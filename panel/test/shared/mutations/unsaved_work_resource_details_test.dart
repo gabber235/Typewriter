@@ -24,18 +24,15 @@ void main() {
       ], at: unsavedWorkOf(work));
       await panel.unsaved.open("1 not saved");
       final entry = panel.unsaved.entry("Paper Host configuration");
-      expect(entry.hasDetails, isTrue);
-      expect(entry.isExpanded, isFalse);
+      expect(entry.opens, isTrue);
       expect(panel.shows("Code"), isFalse);
 
-      await entry.toggleDetails();
-      expect(entry.isExpanded, isTrue);
+      await entry.toggle();
       expect(panel.shows("invalidValue"), isTrue);
       expect(panel.shows("Diagnostic path"), isTrue);
       expect(panel.shows("unsupported"), isFalse, reason: "drafts stay out");
 
-      await entry.toggleDetails();
-      expect(entry.isExpanded, isFalse);
+      await entry.toggle();
       expect(panel.shows("Code"), isFalse);
     });
 
@@ -55,9 +52,8 @@ void main() {
 
       final width = mobile ? phone.width : desktopWindow.width;
       for (final action in [
-        find.text("Details"),
         find.text("Try again"),
-        find.text("Discard"),
+        find.byIcon(Icons.delete_outline_rounded),
       ]) {
         final rect = tester.getRect(action);
         expect(rect.left, greaterThanOrEqualTo(0));
@@ -96,7 +92,9 @@ void main() {
     final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
     await panel.unsaved.open("1 not saved");
 
-    await panel.unsaved.entry("Paper Host configuration").copyReport();
+    final entry = panel.unsaved.entry("Paper Host configuration");
+    await entry.toggle();
+    await entry.copyReport();
 
     expect(panel.shows("Copied"), isTrue);
     expect(
@@ -144,7 +142,7 @@ void main() {
       ),
       isTrue,
     );
-    await entry.toggleDetails();
+    await entry.toggle();
     for (final fact in [
       "Contention",
       "versionMismatch",
@@ -174,7 +172,7 @@ void main() {
 
     expect(panel.shows("Changes await applying"), isTrue);
     final entry = panel.unsaved.entry("Draft configuration");
-    expect(entry.hasDetails, isFalse);
+    expect(entry.opens, isFalse);
     await panel.tapOn(find.text("Changes await applying"));
     expect(panel.shows("Code"), isFalse);
     expect(find.text("Copy report"), findsNothing);

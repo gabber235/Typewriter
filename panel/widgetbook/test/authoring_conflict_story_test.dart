@@ -76,14 +76,16 @@ void main() {
     expect(panel.working.resource(questTag.tagId), isNull);
   });
 
-  testWidgets("a name cleared elsewhere compares as Unfilled", (tester) async {
+  testWidgets("a name cleared elsewhere compares as not filled in", (
+    tester,
+  ) async {
     final panel = await tester.pumpStory(
       realmEditingReviewUseCase,
       knobs: {"Saved Realm": "Name cleared elsewhere"},
       run: const Duration(seconds: 2),
     );
 
-    expect(panel.shows("Unfilled"), isTrue);
+    expect(panel.shows("Not filled in"), isTrue);
     expect(panel.shows("Main quest"), isTrue);
   });
 

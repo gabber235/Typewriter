@@ -78,7 +78,10 @@ class RealmSuspensionInline extends StatelessWidget {
 }
 
 /// Accessible blocking surface describing the current connection outcome.
-class _RealmSuspensionVeil extends StatelessWidget {
+///
+/// A check is usually over before anybody could read that there is one, and the
+/// content below shows itself that it loads. Only one that takes long is told.
+class _RealmSuspensionVeil extends HookWidget {
   const _RealmSuspensionVeil({
     required this.connectionState,
     required this.realm,
@@ -90,8 +93,15 @@ class _RealmSuspensionVeil extends StatelessWidget {
   final skir.RealmInstance? realm;
   final VoidCallback? onRetry;
 
+  static const _worthTelling = Duration(seconds: 2);
+
   @override
   Widget build(BuildContext context) {
+    final long = useState(false);
+    useTimer(_worthTelling, (_) => long.value = true, repeat: false);
+    if (connectionState == RealmConnectionState.checking && !long.value) {
+      return const SizedBox.expand();
+    }
     return Semantics(
       container: true,
       liveRegion: true,

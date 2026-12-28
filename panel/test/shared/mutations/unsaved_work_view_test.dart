@@ -76,12 +76,29 @@ void main() {
 
     await panel.unsaved.open("1 not saved");
 
-    final heading = tester.getRect(find.text("Some work is not saved"));
+    final heading = tester.getRect(find.text("One change is not saved"));
     expect(heading.left, greaterThan(16));
     expect(heading.right, lessThanOrEqualTo(phone.width - 16));
     expect(panel.shows("Host configuration"), isTrue);
     await panel.unsaved.close();
     expect(panel.unsaved.isOpen, isFalse);
+  });
+
+  testWidgets("several drafts are saved at once, and the button leaves", (
+    tester,
+  ) async {
+    final work = testWorkSession();
+    textDraft(work, "lobby", label: "Name of the lobby", draft: "Hall");
+    textDraft(work, "event", label: "Name of the event", draft: "Fair");
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.unsaved.open("2 drafts");
+    expect(panel.shows("You left 2 drafts open"), isTrue);
+
+    await panel.tapOn(find.text("Save all 2"));
+
+    expect(work.state.entries.values.any((entry) => entry.hasWork), isFalse);
+    expect(panel.unsaved.isOpen, isFalse);
+    expect(find.byType(StatusButton), findsNothing);
   });
 
   testWidgets("a failed save stays until it is dismissed", (tester) async {

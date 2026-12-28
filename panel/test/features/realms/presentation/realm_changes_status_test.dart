@@ -175,7 +175,7 @@ void main() {
 
       await tester.tap(find.text("3 problems"));
       await panel.settle();
-      expect(panel.shows("Missing color"), isTrue);
+      expect(find.textContaining("Missing color"), findsOneWidget);
     });
   }
 
@@ -201,14 +201,14 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(panel.shows("Missing title"), isTrue);
-    expect(panel.shows("Missing icon"), isTrue);
+    expect(find.textContaining("Missing title"), findsOneWidget);
+    expect(find.textContaining("Missing icon"), findsOneWidget);
     expect(panel.shows("1 problem"), isTrue);
 
     await tester.pump(_deadline);
     await panel.settle();
     expect(panel.shows("2 problems"), isTrue);
-    expect(panel.shows("Missing icon"), isTrue);
+    expect(find.textContaining("Missing icon"), findsOneWidget);
   });
 
   testWidgets("once everything went out the button says so and leaves", (

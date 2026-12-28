@@ -87,6 +87,7 @@ class _RealmMenuContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => ChoiceMenu(
     searchHint: "Search realms",
+    width: 340,
     emptyMessage: "There are no realms yet",
     sections: [
       ChoiceMenuSection(
@@ -95,7 +96,7 @@ class _RealmMenuContent extends ConsumerWidget {
             ChoiceMenuEntry(
               label: realm.ownerHost.name.formatted,
               icon: Icon(Icons.cloud, color: realmServiceRoleColor),
-              detail: ConnectionIndicator(
+              below: ConnectionIndicator(
                 isOnline:
                     realm.state.status == skir.ChildRuntimeStatus.active &&
                     ref.watch(hostConnectedProvider(realm.ownerHost.id)),

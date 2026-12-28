@@ -8,8 +8,7 @@ class RealmChangesView extends HookWidget {
   const RealmChangesView({
     required this.state,
     required this.work,
-    required this.appearanceOf,
-    required this.removedAppearanceOf,
+    required this.document,
     required this.openLocation,
     required this.onClose,
     super.key,
@@ -18,30 +17,60 @@ class RealmChangesView extends HookWidget {
   final RealmChangesState state;
   final LocalWorkCommands work;
 
-  /// Null while the content still loads, or when it no longer has the resource.
-  final skir.ResourceAppearance? Function(skir.ResourceId) appearanceOf;
-
-  /// How a removed root looked when it was published, since saved content no
-  /// longer holds it.
-  final skir.ResourceAppearance? Function(skir.PublishedRoot)
-  removedAppearanceOf;
+  /// The realm as it is now, or null while that still loads.
+  final AuthoringDocument? document;
   final Future<void> Function(skir.ValueLocation) openLocation;
   final VoidCallback onClose;
+
+  /// The most resources a person takes in without searching.
+  static const _glance = 8;
 
   @override
   Widget build(BuildContext context) {
     final publish = useMemoized(ButtonController.new);
     useEffect(() => publish.dispose, [publish]);
+    final query = useTextEditingController();
+    final typed = useValueListenable(query).text.trim().toLowerCase();
     final ready = switch (state.publication) {
       ReadyRealmPublication(:final command) => command,
       _ => null,
     };
+    final act = _useCharacter(state.status);
     final unsaved = state.issues.whereNot(
       (issue) => issue is RealmChangesFinding,
     );
     final drafts = state.localWork.whereNot(
       (entry) => entry.needsAttention || entry.needsInput,
     );
+    final all = state.resources;
+    final shown = act != null
+        ? const <ReviewedResource>[]
+        : [
+            for (final reviewed in all)
+              if (typed.isEmpty || _reads(reviewed, typed)) reviewed,
+          ];
+    bool broken(ReviewedResource it) =>
+        it.kind == .waiting ||
+        it.findings.any(
+          (finding) => finding.severity == skir.DiagnosticSeverity.error,
+        );
+    bool doubtful(ReviewedResource it) => !broken(it) && it.findings.isNotEmpty;
+    Widget resources(String title, bool Function(ReviewedResource) belongs) {
+      final items = shown.where(belongs).toList();
+      return ReviewSection<ReviewedResource>(
+        title: all.length > _glance ? "$title, ${items.length}" : title,
+        items: items,
+        identity: (reviewed) => reviewed.id,
+        itemBuilder: (context, reviewed) => ReviewedResourceRow(
+          reviewed: reviewed,
+          document: document,
+          openLocation: openLocation,
+        ),
+      );
+    }
+
+    final loading =
+        all.isEmpty && state.publication is CheckingRealmPublication;
     return ManagedActionSet(
       shortcuts: [
         if (ready != null)
@@ -54,31 +83,78 @@ class RealmChangesView extends HookWidget {
       ],
       child: ReviewCard(
         heading: _heading(context),
+        search: act == null && all.length > _glance
+            ? FilterField(controller: query, hint: "Find a change")
+            : null,
         slivers: [
+          SliverAnimatedContent(
+            child: act == null
+                ? null
+                : Center(
+                    child: SizedBox(
+                      height: 150,
+                      child: TypewriterCharacter(doing: act),
+                    ),
+                  ),
+          ),
+          SliverAnimatedContent(child: loading ? const _LoadingRows() : null),
           ReviewSection<RealmChangesIssue>(
             title: "Not saved",
             items: unsaved.toList(),
             identity: (issue) => issue.identity,
             itemBuilder: _unsaved,
           ),
-          ReviewSection<RealmChangesIssue>(
+          ReviewSection<RealmChangesFinding>(
             title: "Problems",
-            items: state.issues.whereType<RealmChangesFinding>().toList(),
+            items: [
+              for (final issue in state.issues)
+                if (issue is RealmChangesFinding && issue.primary == null)
+                  issue,
+            ],
             identity: (issue) => issue.identity,
-            itemBuilder: _problem,
+            itemBuilder: (context, issue) => ReviewRow(
+              icon: Icon(
+                Icons.error_outline_rounded,
+                color: issue.severity == skir.DiagnosticSeverity.error
+                    ? context.colors.danger
+                    : context.colors.warning,
+              ),
+              title: issue.message,
+            ),
           ),
+          resources("Fix before you publish", broken),
+          resources("Look at these", doubtful),
+          resources("Changed", (it) => it.findings.isEmpty && !broken(it)),
           ReviewSection<skir.PublicationChange>(
-            title: "Changed since you last published",
-            items: state.changes,
+            title: "The server",
+            items: [
+              if (act == null)
+                for (final change in state.changes)
+                  if (change == skir.PublicationChange.requirementsChanged)
+                    change,
+            ],
             identity: (change) => change,
-            itemBuilder: _change,
+            itemBuilder: (context, _) => ReviewRow(
+              icon: Icon(
+                Icons.memory_rounded,
+                color: context.colors.contentSecondary,
+              ),
+              title: "What the server needs changed",
+            ),
           ),
-          ReviewSection<skir.CompilationRoot>(
-            title: "Waits for a fix",
-            items: state.pendingRoots,
-            identity: (root) => root,
-            itemBuilder: (context, root) =>
-                _resource(context, root.resource, null),
+          SliverAnimatedContent(
+            child: typed.isEmpty || shown.isNotEmpty || act != null
+                ? null
+                : Padding(
+                    padding: EdgeInsets.all(context.spacing.space4),
+                    child: Text(
+                      "Nothing matches “${query.text.trim()}”",
+                      textAlign: TextAlign.center,
+                      style: context.theme.textTheme.bodySmall?.copyWith(
+                        color: context.colors.contentSecondary,
+                      ),
+                    ),
+                  ),
           ),
           ReviewSection<WorkEntryState>(
             title: "Not saved yet",
@@ -108,6 +184,36 @@ class RealmChangesView extends HookWidget {
               ),
       ),
     );
+  }
+
+  /// It types the new version for as long as publishing takes, and celebrates
+  /// once the players have it. Before anything is published nobody is there.
+  static TypewriterAct? _useCharacter(RealmChangesStatus? status) {
+    final went = useRef(false);
+    if (status is PublishingRealmChanges) {
+      went.value = true;
+      return TypewriterAct.loading;
+    }
+    if (status == null || status is QuietRealmChanges) {
+      return went.value
+          ? (status == null ? TypewriterAct.loading : TypewriterAct.succeeded)
+          : null;
+    }
+    went.value = false;
+    return null;
+  }
+
+  bool _reads(ReviewedResource reviewed, String typed) {
+    final document = this.document;
+    if (document == null) return true;
+    final published = reviewed.published?.record;
+    final appearance =
+        resourceAppearanceIn(document.catalog, document, reviewed.id) ??
+        (published == null ? null : document.catalog.appearanceOf(published));
+    return [
+      ?appearance?.label,
+      for (final finding in reviewed.findings) finding.message,
+    ].any((text) => text.toLowerCase().contains(typed));
   }
 
   ReviewHeading _heading(BuildContext context) {
@@ -191,128 +297,29 @@ class RealmChangesView extends HookWidget {
         ),
         RealmChangesFinding() => const SizedBox.shrink(),
       };
+}
 
-  Widget _problem(BuildContext context, RealmChangesIssue issue) {
-    final primary = issue.primary;
-    final (icon, color) = switch (issue.severity) {
-      skir.DiagnosticSeverity.error => (
-        Icons.error_outline_rounded,
-        context.colors.danger,
-      ),
-      skir.DiagnosticSeverity.warning => (
-        Icons.warning_amber_rounded,
-        context.colors.warning,
-      ),
-      _ => (Icons.info_outline_rounded, context.colors.contentSecondary),
-    };
-    return ReviewRow(
-      icon: Icon(icon, color: color),
-      title: issue.message,
-      detail: primary == null
-          ? issue.provenance
-          : "${_label(primary.resource)}, ${primary.path.issueLabel}",
-      trailing: primary == null ? null : const _Leads(),
-      onPressed: primary == null ? null : () => openLocation(primary),
-      below: issue.related.isEmpty
-          ? null
-          : Wrap(
-              children: [
-                for (final location in issue.related)
-                  Button(
-                    label: "Also in ${_label(location.resource)}",
-                    strength: ButtonStrength.plain,
-                    size: ButtonSize.small,
-                    onPressed: () => openLocation(location),
-                  ),
-              ],
-            ),
-    );
-  }
+/// The shape of a few changes, while the realm still compares.
+class _LoadingRows extends StatelessWidget {
+  const _LoadingRows();
 
-  Widget _change(BuildContext context, skir.PublicationChange change) =>
-      switch (change) {
-        skir.PublicationChange_rootAddedWrapper(:final value) => _resource(
-          context,
-          value.resource,
-          _Kind("New", context.colors.contentSuccess),
-        ),
-        skir.PublicationChange_rootUpdatedWrapper(:final value) => _resource(
-          context,
-          value.resource,
-          _Kind("Changed", context.colors.contentSecondary),
-        ),
-        skir.PublicationChange_rootRemovedWrapper(:final value) => ReviewRow(
-          icon: _icon(context, removedAppearanceOf(value)),
-          title: removedAppearanceOf(value)?.label ?? _loading,
-          trailing: _Kind("Removed", context.colors.contentDanger),
-        ),
-        skir.PublicationChange.requirementsChanged => ReviewRow(
-          icon: Icon(
-            Icons.memory_rounded,
-            color: context.colors.contentSecondary,
+  @override
+  Widget build(BuildContext context) => Shimmer(
+    label: "changes",
+    child: Column(
+      children: [
+        for (final (title, detail) in const [
+          ("The arrival", "Title and dialogue"),
+          ("A market at night", "Dialogue"),
+          ("Finale", "Something it uses changed"),
+        ])
+          ReviewRow(
+            icon: const Icon(Icons.article_outlined),
+            title: title,
+            detail: detail,
+            trailing: const Text("Changed"),
           ),
-          title: "What the server needs",
-          trailing: _Kind("Changed", context.colors.contentSecondary),
-        ),
-        _ => ReviewRow(
-          icon: Icon(
-            Icons.help_outline_rounded,
-            color: context.colors.contentSecondary,
-          ),
-          title: "A change this panel does not know",
-        ),
-      };
-
-  Widget _resource(
-    BuildContext context,
-    skir.ResourceId resource,
-    Widget? trailing,
-  ) => ReviewRow(
-    icon: _icon(context, appearanceOf(resource)),
-    title: _label(resource),
-    trailing: trailing ?? const _Leads(),
-    onPressed: () => openLocation(
-      skir.ValueLocation(
-        resource: resource,
-        path: skir.ValuePath(segments: const []),
-      ),
+      ],
     ),
-  );
-
-  static const _loading = "Loading";
-
-  String _label(skir.ResourceId resource) =>
-      appearanceOf(resource)?.label ?? "Removed resource";
-
-  Widget _icon(BuildContext context, skir.ResourceAppearance? appearance) =>
-      ResourceIcon(
-        icon: appearance?.icon,
-        color: context.colors.contentSecondary,
-      );
-}
-
-/// What happened to a resource, in one word.
-class _Kind extends StatelessWidget {
-  const _Kind(this.word, this.color);
-
-  final String word;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    word,
-    style: context.theme.textTheme.labelMedium?.copyWith(color: color),
-  );
-}
-
-/// Shows that a line opens the place it is about.
-class _Leads extends StatelessWidget {
-  const _Leads();
-
-  @override
-  Widget build(BuildContext context) => Icon(
-    Icons.chevron_right_rounded,
-    size: 20,
-    color: context.colors.contentSecondary,
   );
 }

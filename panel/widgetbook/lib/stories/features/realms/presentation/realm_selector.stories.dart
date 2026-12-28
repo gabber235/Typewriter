@@ -25,15 +25,7 @@ Widget realmSelectorUseCase(BuildContext context) {
     [
       signedIn(ada, organization: acme),
       showcaseRealm(),
-      ...context.knobs.traits("Realms", {
-        "Every runtime state": [
-          servicesService(
-            services: scenario.services,
-            topology: scenario.topology,
-          ),
-        ],
-        "Only this one": const [],
-      }),
+      servicesService(services: scenario.services, topology: scenario.topology),
     ],
     at: PanelLocation.route(const RealmRouteTree().realm(showcaseScope)),
   );

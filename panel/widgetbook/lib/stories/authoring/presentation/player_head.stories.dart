@@ -4,8 +4,8 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The faces players get. Each is drawn from the name, so a player always has
-/// the same one. Type a name to see its face.
+/// The faces of players, from the skins they wear. Type the name of a player to
+/// see theirs. The last one is nobody.
 @widgetbook.UseCase(
   name: "Player faces",
   type: PlayerHead,
@@ -30,12 +30,9 @@ Widget playerHeadUseCase(BuildContext context) {
                 for (final name in const [
                   "Alex",
                   "Notch",
-                  "Herobrine",
-                  "Ferryman",
-                  "Lantern",
-                  "Harbor",
-                  "Miner",
-                  "Dawn",
+                  "jeb_",
+                  "Dinnerbone",
+                  "Grumm",
                 ])
                   PlayerHead(name: name),
                 const PlayerHead(name: null),

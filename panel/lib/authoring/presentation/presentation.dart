@@ -18,4 +18,5 @@ export "resource_creation_action.dart";
 export "resource_drop_target.dart";
 export "resource_issue_badge.dart";
 export "resource_operation_button.dart";
+export "value_words.dart";
 export "xray_card.dart";

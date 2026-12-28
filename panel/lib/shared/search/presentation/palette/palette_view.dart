@@ -190,7 +190,7 @@ class PaletteQueryBar extends StatelessWidget {
         : null;
     return [
       ActionShortcut.direction(
-        command: FieldCommands.highlightResult,
+        command: SearchCommands.highlightResult,
         label: "Navigate",
         description: "Select another result",
         priority: 2002,
@@ -200,14 +200,14 @@ class PaletteQueryBar extends StatelessWidget {
       ),
       if (target != null && controller.secondaryCommandsFor(target).isNotEmpty)
         ActionShortcut(
-          command: FieldCommands.showActions,
+          command: SearchCommands.showActions,
           label: "Actions",
           priority: 2003,
           onInvoke: (_) => session.showActions(target),
         ),
       if (verb != null)
         ActionShortcut(
-          command: FieldCommands.useResult,
+          command: SearchCommands.useResult,
           label: verb,
           description: "Open the marked result",
           priority: 2004,

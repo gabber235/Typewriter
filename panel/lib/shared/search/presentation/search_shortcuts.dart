@@ -27,7 +27,7 @@ ActionShortcut searchSelectShortcut(
   SearchController<dynamic> controller,
   SearchResult result,
 ) => ActionShortcut(
-  command: FieldCommands.selectResult,
+  command: SearchCommands.selectResult,
   label: controller.isSelected(result.id) ? "Deselect" : "Select",
   priority: 0,
   onInvoke: (_) => controller.toggleSelected(result.id),
@@ -46,14 +46,14 @@ List<ActionShortcut> searchListShortcuts(SearchController<dynamic> controller) {
   return [
     if (controller.newOrderNotice != null)
       ActionShortcut(
-        command: FieldCommands.showNewOrder,
+        command: SearchCommands.showNewOrder,
         label: searchNewOrderLabel,
         priority: 0,
         onInvoke: (_) => controller.showNewOrder(),
       ),
     if (!controller.isBusy)
       ActionShortcut.number(
-        command: FieldCommands.openResult,
+        command: SearchCommands.openResult,
         priority: 0,
         show: false,
         count: results.length,

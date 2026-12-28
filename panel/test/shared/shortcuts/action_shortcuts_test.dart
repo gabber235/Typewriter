@@ -34,14 +34,14 @@ void main() {
       at: PanelLocation.component(
         ActionSurface([
           answering(ItemCommands.activate, 1),
-          answering(FieldCommands.useResult, 2),
+          answering(SearchCommands.useResult, 2),
         ]),
       ),
     );
 
     await panel.press(LogicalKeyboardKey.enter);
 
-    expect(ran, [FieldCommands.useResult.id]);
+    expect(ran, [SearchCommands.useResult.id]);
   });
 
   testWidgets("a removed action leaves the row and its key does nothing", (

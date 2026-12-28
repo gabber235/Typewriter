@@ -65,13 +65,10 @@ class ResourceSurface extends HookConsumerWidget {
     final routed = ref.watch(routedResourceProvider(scope)) == resource;
     final active = routed && layout != null;
     final owner = ref.watch(followPaneProvider(scope).notifier);
-    // A previous player's invitation or pick must not outlive the choice.
-    // Keep the registration across a temporary loss of the online list.
     final pane = useMemoized(() => const Uuid().v4(), [
       scope,
       resource,
       active,
-      ref.watch(chosenPlayerProvider(scope)),
     ]);
     useEffect(() {
       if (!active) return null;

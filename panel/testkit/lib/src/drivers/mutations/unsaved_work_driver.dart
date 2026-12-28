@@ -40,21 +40,17 @@ final class UnsavedEntryDriver extends ComponentDriver {
     matching: find.text(text),
   );
 
-  /// Whether the entry offers details.
-  bool get hasDetails => _within("Details").evaluate().isNotEmpty || isExpanded;
+  Finder get _row =>
+      find.ancestor(of: find.text(title), matching: find.byType(ReviewRow));
 
-  /// Whether the entry shows its details.
-  bool get isExpanded => _within("Hide details").evaluate().isNotEmpty;
+  /// Whether the entry opens to more about it.
+  bool get opens => tester.widget<ReviewRow>(_row.first).unfolds != null;
 
-  /// Shows or hides the details.
-  Future<void> toggleDetails() =>
-      tapOn(_within(isExpanded ? "Hide details" : "Details"));
+  /// Opens or closes the entry.
+  Future<void> toggle() => tapOn(find.text(title));
 
-  /// Copies the entry's problem report, which stands below its details.
-  Future<void> copyReport() async {
-    if (!isExpanded) await toggleDetails();
-    await tapOn(_within("Copy report"));
-  }
+  /// Copies the problem report of the open entry.
+  Future<void> copyReport() => tapOn(_within("Copy report"));
 }
 
 /// The unsaved work of [session] in an app bar, for work that lives in a

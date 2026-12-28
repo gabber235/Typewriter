@@ -697,7 +697,7 @@ class _SearchTreeResultRow extends HookConsumerWidget {
           child: ManagedActionSet(
             shortcuts: [
               ActionShortcut(
-                command: FieldCommands.useResult,
+                command: SearchCommands.useResult,
                 label: verb,
                 priority: 0,
                 show: inPalette && verb != null,

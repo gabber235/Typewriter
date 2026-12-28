@@ -3,8 +3,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The player a person works with, and the X-ray: while it is on, whatever that
-/// player selects in the game opens in this tab. The player has to accept that
-/// in the game first, and either side can end it.
+/// player selects in the game opens in this tab. It is on for every player a
+/// person chooses, until they stop it.
 class XRayCard extends HookConsumerWidget {
   const XRayCard({required this.scope, super.key});
 
@@ -58,8 +58,7 @@ class XRayCard extends HookConsumerWidget {
                             ),
                             ButtonLabel(
                               text: line,
-                              rippling:
-                                  follow.status == PlayerFollowStatus.invited,
+                              rippling: false,
                               style: context.theme.textTheme.bodySmall!
                                   .copyWith(color: tone),
                             ),
@@ -81,8 +80,8 @@ class XRayCard extends HookConsumerWidget {
                 command: GeneralCommands.followPlayer,
                 icon: Icon(switch (follow.status) {
                   PlayerFollowStatus.idle => Icons.visibility_outlined,
-                  PlayerFollowStatus.invited => Icons.close_rounded,
                   PlayerFollowStatus.following => Icons.visibility_rounded,
+                  PlayerFollowStatus.ended ||
                   PlayerFollowStatus.denied => Icons.visibility_off_outlined,
                 }),
                 selected: on,
@@ -95,7 +94,6 @@ class XRayCard extends HookConsumerWidget {
   }
 
   static String _action(PlayerFollow follow) => switch (follow.status) {
-    PlayerFollowStatus.invited => "Cancel the X-ray",
     PlayerFollowStatus.following => "Turn the X-ray off",
     _ => "Turn the X-ray on",
   };
@@ -140,13 +138,13 @@ class XRayCard extends HookConsumerWidget {
     }
     return switch (follow.status) {
       PlayerFollowStatus.idle => (line: "In the game", tone: quiet),
-      PlayerFollowStatus.invited => (
-        line: "Has to accept in the game",
-        tone: quiet,
-      ),
       PlayerFollowStatus.following => (
         line: seen == null ? "X-ray is on" : "Selected $seen",
         tone: context.colors.contentBrand,
+      ),
+      PlayerFollowStatus.ended => (
+        line: "X-ray does not work here",
+        tone: context.colors.contentWarning,
       ),
       PlayerFollowStatus.denied => (
         line: "X-ray is not allowed",
@@ -156,8 +154,9 @@ class XRayCard extends HookConsumerWidget {
   }
 }
 
-/// The plate of the card. While [on], a light runs across it and shows what is
-/// below the surface, and a new [flash] lights all of it up once.
+/// The plate of the card. When it turns [on], and while the mouse rests on it, a
+/// light runs across it and shows what is below the surface. A new [flash]
+/// lights all of it up once and sends the light across again.
 class _Scanner extends HookWidget {
   const _Scanner({
     required this.on,
@@ -193,18 +192,27 @@ class _Scanner extends HookWidget {
       duration: const Duration(milliseconds: 900),
       initialValue: 1,
     );
+    final hovered = useState(false);
     useEffect(() {
       on ? power.forward() : power.reverse();
-      if (on && !still) {
-        unawaited(scan.repeat());
-      } else {
-        scan.stop();
-      }
       return null;
-    }, [on, still]);
+    }, [on]);
     final before = usePrevious(flash);
     useEffect(() {
-      if (flash != null && flash != before && !still) burst.forward(from: 0);
+      if (still) {
+        scan.value = 1;
+      } else if (on && hovered.value) {
+        unawaited(scan.repeat());
+      } else if (on) {
+        // A light that is on its way crosses the card before it rests.
+        unawaited(scan.forward(from: scan.isAnimating ? scan.value : 0));
+      }
+      return null;
+    }, [on, still, hovered.value]);
+    useEffect(() {
+      if (flash == null || flash == before || still) return null;
+      unawaited(burst.forward(from: 0));
+      if (!hovered.value) unawaited(scan.forward(from: 0));
       return null;
     }, [flash]);
     final width = useRef<double>(0);
@@ -218,22 +226,27 @@ class _Scanner extends HookWidget {
     );
     useEffect(() => band.dispose, [band]);
 
-    return LayoutBuilder(
-      builder: (context, place) {
-        width.value = place.maxWidth;
-        return CustomPaint(
-          painter: _PlatePainter(
-            scan: scan,
-            power: power,
-            burst: burst,
-            plate: GlidingSelection.colorOf(context),
-            glow: context.colors.brand,
-            radius: borderRadius.topLeft.x,
-            lights: !still,
-          ),
-          child: builder(context, on && !still ? band : null),
-        );
-      },
+    return MouseRegion(
+      opaque: false,
+      onEnter: (_) => hovered.value = true,
+      onExit: (_) => hovered.value = false,
+      child: LayoutBuilder(
+        builder: (context, place) {
+          width.value = place.maxWidth;
+          return CustomPaint(
+            painter: _PlatePainter(
+              scan: scan,
+              power: power,
+              burst: burst,
+              plate: GlidingSelection.colorOf(context),
+              glow: context.colors.brand,
+              radius: borderRadius.topLeft.x,
+              lights: !still,
+            ),
+            child: builder(context, on && !still ? band : null),
+          );
+        },
+      ),
     );
   }
 

@@ -8,7 +8,8 @@ import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The mood of the chosen player, which the inspector of a message reads from
-/// the running game.
+/// the running game. The button below follows that player, and opens what they
+/// select there.
 @widgetbook.UseCase(
   name: "Value from the game",
   type: EngineLiveViews,
@@ -108,6 +109,7 @@ final _steve = skir.PrincipalId(kind: "minecraft", id: "steve");
 AuthoredDraft _message() {
   final player = skir.ExpressionBindingId(value: "context:host.target");
   final mood = skir.ExpressionBindingId(value: "live.mood");
+  final picked = skir.ExpressionBindingId(value: "live.picked");
   final protagonist = skir.TypeTemplate.createNamed(
     definition: EnginePrincipalValue.protagonistType.definition,
     arguments: const [],
@@ -146,6 +148,28 @@ AuthoredDraft _message() {
             unavailable: null,
           ),
         ),
+        presentationText("picks.label", textLiteral("Opens what they select")),
+        presentationNode(
+          "picks",
+          skir.PresentationElement.createPicks(
+            handlers: [
+              skir.PickHandler(
+                event: PlayerFollow.picked,
+                eventBinding: declareBinding(
+                  picked,
+                  skir.TypeTemplate.createNamed(
+                    definition: PlayerFollow.picked,
+                    arguments: const [],
+                  ),
+                ),
+                reaction: skir.PickReaction.createNavigate(
+                  resource: inputExpression(picked, field: "resource"),
+                  mode: skir.ResourceNavigationMode.open,
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
       layout: skir.AxisChildrenLayout(
         clipOverflow: false,
@@ -167,6 +191,10 @@ AuthoredDraft _message() {
       declaredRecord(
         _mood,
         fields: {"player": protagonist, "word": skir.ScalarKind.text},
+      ),
+      declaredRecord(
+        PlayerFollow.picked,
+        fields: {"resource": skir.ScalarKind.text},
       ),
     ],
   );

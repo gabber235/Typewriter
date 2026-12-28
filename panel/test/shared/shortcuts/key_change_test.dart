@@ -47,10 +47,13 @@ void main() {
   });
 
   test("a new key for an edge still takes bigger steps with Shift", () {
-    final change = possible(defaults.change(FieldCommands.moveEdgeLeft, g));
+    final change = possible(defaults.change(SidePanelCommands.moveEdgeLeft, g));
 
     expect(
-      change.bindings.chordsOf(FieldCommands.moveEdgeLeft).last.optionalShift,
+      change.bindings
+          .chordsOf(SidePanelCommands.moveEdgeLeft)
+          .last
+          .optionalShift,
       isTrue,
     );
   });
@@ -91,7 +94,7 @@ void main() {
   test("a key of a place inside another place is taken", () {
     final change = possible(
       defaults.change(
-        FieldCommands.moveEdgeLeft,
+        SidePanelCommands.moveEdgeLeft,
         const KeyChord(LogicalKeyboardKey.keyF),
       ),
     );
@@ -265,7 +268,7 @@ void main() {
     expect(
       refused(
         defaults.change(
-          FieldCommands.moveEdgeLeft,
+          SidePanelCommands.moveEdgeLeft,
           const KeyChord(LogicalKeyboardKey.exclamation, optionalShift: true),
         ),
       ),

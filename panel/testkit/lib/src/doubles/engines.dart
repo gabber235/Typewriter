@@ -4,10 +4,10 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/doubles/nats.dart";
 
 /// The running engines of a Realm as the panel hears them over NATS: who is
-/// online, and what a player who shares with a tab selects.
+/// online, and what a player selects.
 ///
 /// It keeps the views of every tab the way the panel engine does. A test plays
-/// the player: they [join], [accept] an invitation, [pick] and [leave].
+/// the player: they [join], [pick] and [leave].
 final class FakeEngines {
   FakeEngines({
     required this._nats,
@@ -54,11 +54,8 @@ final class FakeEngines {
   /// Explicit answers override the default player list from [join] and [leave].
   final _live = <skir.TypeDefinitionId, skir.WatchedState>{};
 
-  /// The player who shares with the tab, by tab.
-  final _sharing = <String, skir.Session>{};
-
-  /// The players the panel invited, oldest first.
-  final invited = <skir.Session>[];
+  /// The players the panel started to follow, oldest first.
+  final followed = <skir.Session>[];
 
   /// The player the user last chose in any tab.
   skir.PrincipalId? remembered;
@@ -122,9 +119,6 @@ final class FakeEngines {
   /// Refuses every view, as for a user who may not see the engines.
   bool refuses = false;
 
-  /// Whether every player accepts an invitation at once.
-  bool accepts = false;
-
   /// Simulates one lost transient update while renewal requests still work.
   bool loseNextChange = false;
 
@@ -170,33 +164,22 @@ final class FakeEngines {
     return player;
   }
 
-  /// Ends the last connection of the player named [name] and what it shares.
+  /// Ends the last connection of the player named [name].
   void leave(String name) {
     final session = _session(name);
     _online.removeWhere((player) => player.session == session);
-    _sharing.removeWhere((_, sharing) => sharing == session);
     for (final view in _views.values) {
       _sendValues(view, only: OnlinePlayer.type);
       if (view.follows == session) _end(view, "$name left.");
     }
   }
 
-  /// The player named [name] accepts the open invitation.
-  void accept(String name) => _accept(_session(name));
-
-  void _accept(skir.Session session) {
-    for (final view in _views.values.where((it) => it.follows == session)) {
-      _sharing[view.tab] = session;
-      _sendFollow(view, skir.FollowState.wrapFollowing(session));
-    }
-  }
-
-  /// The player named [name] stops sharing with everyone.
-  void stopSharing(String name) {
+  /// Nothing the player named [name] picks can be heard anymore, because of
+  /// [reason].
+  void silence(String name, {String reason = "Nothing can be heard."}) {
     final session = _session(name);
-    _sharing.removeWhere((_, sharing) => sharing == session);
     for (final view in _views.values.where((it) => it.follows == session)) {
-      _end(view, "$name stopped sharing.");
+      _end(view, reason);
     }
   }
 
@@ -219,11 +202,7 @@ final class FakeEngines {
     final session = _session(name);
     _picks++;
     for (final view in _views.values) {
-      if (view.follows != session ||
-          _sharing[view.tab] != session ||
-          !view.events.contains(type)) {
-        continue;
-      }
+      if (view.follows != session || !view.events.contains(type)) continue;
       _send(
         view,
         skir.ViewChanged_Change.wrapPicked(
@@ -237,7 +216,7 @@ final class FakeEngines {
     }
   }
 
-  /// Restarts the panel engine, which forgets every view and what is shared.
+  /// Restarts the panel engine, which forgets every view.
   void restart() {
     _runs++;
     for (final view in _views.values.toList()) {
@@ -252,7 +231,6 @@ final class FakeEngines {
       );
     }
     _views.clear();
-    _sharing.clear();
   }
 
   /// Runs the events the engines here know: a choice of the user, and one that
@@ -327,7 +305,6 @@ final class FakeEngines {
       return skir.WatchViewResponse.createOpened(
         gateway: "run-$_runs",
         leaseMilliseconds: 30000,
-        sharing: _sharing[view.tab],
       );
     }
     final view = _views[request.view];
@@ -360,19 +337,8 @@ final class FakeEngines {
       _sendFollow(other, skir.FollowState.none);
     }
     view.follows = player;
-    if (_sharing[view.tab] == player) {
-      _sendFollow(view, skir.FollowState.wrapFollowing(player));
-      return;
-    }
-    invited.add(player);
-    _sendFollow(
-      view,
-      skir.FollowState.createInvited(
-        player: player,
-        expires: clock.now().add(const Duration(minutes: 1)).toUtc(),
-      ),
-    );
-    if (accepts) _accept(player);
+    followed.add(player);
+    _sendFollow(view, skir.FollowState.wrapFollowing(player));
   }
 
   void _end(_View view, String message) {

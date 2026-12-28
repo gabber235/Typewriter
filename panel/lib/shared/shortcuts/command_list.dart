@@ -9,7 +9,9 @@ const commandGroups = [
   ItemCommands.group,
   BoardCommands.group,
   NavigationCommands.group,
+  SearchCommands.group,
   FieldCommands.group,
+  SidePanelCommands.group,
   HeldCommands.group,
 ];
 
@@ -81,7 +83,7 @@ abstract final class GeneralCommands {
     reach: CommandReach.page,
   );
 
-  static const group = CommandGroup("Anywhere", [
+  static const group = CommandGroup("Anywhere", Icons.public_rounded, [
     search,
     showShortcuts,
     realmChanges,
@@ -179,18 +181,22 @@ abstract final class ItemCommands {
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA, primary: true)]),
   );
 
-  static const group = CommandGroup("The item you are on", [
-    activate,
-    mainAction,
-    create,
-    delete,
-    unlink,
-    copy,
-    showDetails,
-    openMenu,
-    addToSelection,
-    selectAll,
-  ]);
+  static const group = CommandGroup(
+    "The item you are on",
+    Icons.ads_click_rounded,
+    [
+      activate,
+      mainAction,
+      create,
+      delete,
+      unlink,
+      copy,
+      showDetails,
+      openMenu,
+      addToSelection,
+      selectAll,
+    ],
+  );
 }
 
 /// Commands for pages and timelines.
@@ -272,17 +278,21 @@ abstract final class BoardCommands {
     reach: CommandReach.page,
   );
 
-  static const group = CommandGroup("Pages and timelines", [
-    move,
-    moveItems,
-    resize,
-    resizeFromStart,
-    resizeItems,
-    slideTimeline,
-    zoomIn,
-    zoomOut,
-    zoomReset,
-  ]);
+  static const group = CommandGroup(
+    "Pages and timelines",
+    Icons.view_timeline_outlined,
+    [
+      move,
+      moveItems,
+      resize,
+      resizeFromStart,
+      resizeItems,
+      slideTimeline,
+      zoomIn,
+      zoomOut,
+      zoomReset,
+    ],
+  );
 }
 
 /// Commands that move the focus.
@@ -405,7 +415,7 @@ abstract final class NavigationCommands {
     reach: CommandReach.mode,
   );
 
-  static const group = CommandGroup("Moving around", [
+  static const group = CommandGroup("Moving around", Icons.open_with_rounded, [
     goLeft,
     goDown,
     goUp,
@@ -421,36 +431,8 @@ abstract final class NavigationCommands {
   ]);
 }
 
-/// Commands for side panels, lists, search and fields.
-abstract final class FieldCommands {
-  static const suggestFormula = ModeCommand(
-    mode: CommandMode.typing,
-    id: "formula_completion_ask",
-    label: "Suggest",
-    description: "Show what the formula can use at the caret.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.space, control: true)]),
-    repeats: false,
-  );
-  static const explainFormula = ModeCommand(
-    mode: CommandMode.typing,
-    id: "formula_explain",
-    label: "Explain",
-    description: "Explain the part of the formula at the caret.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, control: true)]),
-    repeats: false,
-  );
-  static const eraseBefore = ModeCommand(
-    mode: CommandMode.typing,
-    id: "erase_before",
-    label: "Erase",
-    description:
-        "Take out the chosen item you are on or right after, or the last digit "
-        "you typed.",
-    keys: FixedKeys([
-      KeyChord(LogicalKeyboardKey.backspace),
-      KeyChord(LogicalKeyboardKey.delete),
-    ]),
-  );
+/// Commands for the edge of a side panel.
+abstract final class SidePanelCommands {
   static const moveEdgeLeft = ItemCommand(
     place: CommandPlace.sidePanel,
     id: "move_edge_left",
@@ -480,6 +462,99 @@ abstract final class FieldCommands {
     description: "Give the side panel you are in its normal size back.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.slash)]),
     reach: CommandReach.page,
+  );
+
+  static const group = CommandGroup(
+    "Side panels",
+    Icons.view_sidebar_outlined,
+    [moveEdgeLeft, moveEdgeRight, normalSize],
+  );
+}
+
+/// Commands for the results of a search.
+abstract final class SearchCommands {
+  static const highlightResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "highlight_result",
+    label: "Highlight result",
+    description: "Go up or down through the results or suggestions.",
+    keys: DirectionKeys(arrowsOnly: true, axis: Axis.vertical),
+  );
+  static const useResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "use_result",
+    label: "Use result",
+    description: "Open or fill in the highlighted result.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.enter)]),
+  );
+  static const selectResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "select_result",
+    label: "Select result",
+    description: "Select or deselect the highlighted result.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
+  );
+  static const openResult = ItemCommand(
+    place: CommandPlace.search,
+    id: "open_result",
+    label: "Open result",
+    description: "Open the first, second or a later search result.",
+    keys: NumberKeys(primary: true),
+  );
+  static const showActions = ItemCommand(
+    place: CommandPlace.search,
+    id: "show_actions",
+    label: "Show actions",
+    description: "Show what else can be done with the highlighted result.",
+    keys: FixedKeys([KeyChord(LogicalKeyboardKey.tab)]),
+  );
+  static const showNewOrder = ItemCommand(
+    place: CommandPlace.search,
+    id: "show_new_order",
+    label: "Show new order",
+    description: "Put the results in the order they have now.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.enter, shift: true)]),
+  );
+
+  static const group = CommandGroup("Search", Icons.search_rounded, [
+    highlightResult,
+    useResult,
+    selectResult,
+    openResult,
+    showActions,
+    showNewOrder,
+  ]);
+}
+
+/// Commands for fields, lists and everything else that holds a value.
+abstract final class FieldCommands {
+  static const suggestFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_completion_ask",
+    label: "Suggest",
+    description: "Show what the formula can use at the caret.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.space, control: true)]),
+    repeats: false,
+  );
+  static const explainFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_explain",
+    label: "Explain",
+    description: "Explain the part of the formula at the caret.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, control: true)]),
+    repeats: false,
+  );
+  static const eraseBefore = ModeCommand(
+    mode: CommandMode.typing,
+    id: "erase_before",
+    label: "Erase",
+    description:
+        "Take out the chosen item you are on or right after, or the last digit "
+        "you typed.",
+    keys: FixedKeys([
+      KeyChord(LogicalKeyboardKey.backspace),
+      KeyChord(LogicalKeyboardKey.delete),
+    ]),
   );
   static const togglePicker = ItemCommand(
     place: CommandPlace.picker,
@@ -593,56 +668,11 @@ abstract final class FieldCommands {
     description: "Go to the highest value or the last choice.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.end)]),
   );
-  static const openResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "open_result",
-    label: "Open result",
-    description: "Open the first, second or a later search result.",
-    keys: NumberKeys(primary: true),
-  );
-  static const highlightResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "highlight_result",
-    label: "Highlight result",
-    description: "Go up or down through the results or suggestions.",
-    keys: DirectionKeys(arrowsOnly: true, axis: Axis.vertical),
-  );
-  static const useResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "use_result",
-    label: "Use result",
-    description: "Open or fill in the highlighted result.",
-    keys: FixedKeys([KeyChord(LogicalKeyboardKey.enter)]),
-  );
-  static const selectResult = ItemCommand(
-    place: CommandPlace.search,
-    id: "select_result",
-    label: "Select result",
-    description: "Select or deselect the highlighted result.",
-    keys: FixedKeys([KeyChord(LogicalKeyboardKey.space)]),
-  );
-  static const showActions = ItemCommand(
-    place: CommandPlace.search,
-    id: "show_actions",
-    label: "Show actions",
-    description: "Show what else can be done with the highlighted result.",
-    keys: FixedKeys([KeyChord(LogicalKeyboardKey.tab)]),
-  );
-  static const showNewOrder = ItemCommand(
-    place: CommandPlace.search,
-    id: "show_new_order",
-    label: "Show new order",
-    description: "Put the results in the order they have now.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.enter, shift: true)]),
-  );
 
-  static const group = CommandGroup("Side panels, search and fields", [
+  static const group = CommandGroup("Fields and lists", Icons.edit_outlined, [
     suggestFormula,
     explainFormula,
     eraseBefore,
-    moveEdgeLeft,
-    moveEdgeRight,
-    normalSize,
     togglePicker,
     favoriteColor,
     chooseColorFormat,
@@ -658,12 +688,6 @@ abstract final class FieldCommands {
     bigStepDown,
     first,
     last,
-    highlightResult,
-    useResult,
-    selectResult,
-    openResult,
-    showActions,
-    showNewOrder,
   ]);
 }
 
@@ -689,9 +713,9 @@ abstract final class HeldCommands {
     description: "Hold it while scrolling a timeline to zoom.",
   );
 
-  static const group = CommandGroup("While you hold", [
-    biggerSteps,
-    selectMore,
-    zoomWithWheel,
-  ]);
+  static const group = CommandGroup(
+    "While you hold",
+    Icons.back_hand_outlined,
+    [biggerSteps, selectMore, zoomWithWheel],
+  );
 }

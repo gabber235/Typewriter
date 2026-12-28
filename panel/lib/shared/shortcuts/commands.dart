@@ -66,8 +66,12 @@ sealed class Command {
         _ => false,
       };
 
-  /// Where or when this command works, or null when that is everywhere.
-  String? get limitLabel => _mode?.label ?? _place?.label;
+  /// Where or when this command works, or null when that is everywhere. Outside
+  /// of typing, moving and resizing is where people are, so that says nothing.
+  String? get limitLabel => switch (_mode) {
+    null || CommandMode.normal => _place?.label,
+    final mode => mode.label,
+  };
 
   CommandMode? get _mode => switch (this) {
     ModeCommand(:final mode) => mode,
@@ -340,8 +344,9 @@ final class NumberKeys extends CommandKeys {
 
 /// Commands shown together in the overview.
 final class CommandGroup {
-  const CommandGroup(this.label, this.commands);
+  const CommandGroup(this.label, this.icon, this.commands);
 
   final String label;
+  final IconData icon;
   final List<Command> commands;
 }

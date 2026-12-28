@@ -20,6 +20,10 @@ final showcasePage = Page(
   chapter: "act1.arrival",
 );
 
+/// The id of the page called [name] in the [showcaseRealm].
+skir.ResourceId showcasePageId(String name) =>
+    skir.ResourceId(value: "page:${name.toLowerCase().replaceAll(" ", "_")}");
+
 final _quest = Tag(
   tagId: skir.ResourceId(value: "tag:quest"),
   name: "Quest",
@@ -36,8 +40,12 @@ final _mainStory = Tag(
 );
 
 /// A Realm named [name] with a few Books, a chaptered Book and placed tags:
-/// enough to show every place of the realm shell.
-Trait showcaseRealm({String name = "Main"}) => realm(
+/// enough to show every place of the realm shell. [morePages] stand in act two,
+/// for a realm with a lot going on.
+Trait showcaseRealm({
+  String name = "Main",
+  List<String> morePages = const [],
+}) => realm(
   name: name,
   tags: [_quest, _mainStory],
   books: [
@@ -68,5 +76,12 @@ Trait showcaseRealm({String name = "Main"}) => realm(
       name: "Finale",
       chapter: "act2",
     ),
+    for (final page in morePages)
+      Page(
+        pageId: showcasePageId(page),
+        bookId: showcaseBook.bookId,
+        name: page,
+        chapter: "act2",
+      ),
   ],
 );

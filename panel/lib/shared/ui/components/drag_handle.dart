@@ -225,7 +225,7 @@ class DragHandle extends HookConsumerWidget {
             },
           ),
           ActionShortcut(
-            command: FieldCommands.normalSize,
+            command: SidePanelCommands.normalSize,
             show: getSize() != normalSize,
             priority: 0,
             onInvoke: (_) => resize.to(normalSize),

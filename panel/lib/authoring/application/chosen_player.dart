@@ -5,8 +5,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 part "chosen_player.freezed.dart";
 part "chosen_player.g.dart";
 
-/// The player the user wants to act on in this tab. It asks nothing of that
-/// player and shares nothing with this tab.
+/// The player the user wants to act on in this tab.
 @freezed
 abstract class PlayerChoice with _$PlayerChoice {
   const factory PlayerChoice({

@@ -5,8 +5,8 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The player at the foot of the sidebar. Choose Steve and turn the X-ray on:
-/// what they select in the game then opens here.
+/// The player at the foot of the sidebar. Choose one, and the X-ray turns on:
+/// whatever that player selects in the game then opens here.
 @widgetbook.UseCase(
   name: "Player and X-ray",
   type: XRayCard,
@@ -23,9 +23,9 @@ Widget xrayCardUseCase(BuildContext context) => Story(
       "Several": [
         playersOnline(const ["Steve", "Alex", "Notch"]),
       ],
-      "One, who accepts": [
+      "One, already chosen": [
         playersOnline(const ["Steve"]),
-        invitationsAccepted,
+        remembersPlayer("Steve"),
       ],
       "Nobody": const [],
       "Not permitted": const [enginesRefuse],

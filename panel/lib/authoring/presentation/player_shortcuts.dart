@@ -37,9 +37,9 @@ class PlayerShortcuts extends ConsumerWidget {
       if (active && follow != null && act != null)
         ActionShortcut(
           command: GeneralCommands.followPlayer,
-          label: follow.status == PlayerFollowStatus.idle
-              ? "X-ray"
-              : "Stop the X-ray",
+          label: follow.status == PlayerFollowStatus.following
+              ? "Stop the X-ray"
+              : "X-ray",
           priority: 9,
           onInvoke: (_) => act(),
           description: follow.label,

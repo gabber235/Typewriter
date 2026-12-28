@@ -167,7 +167,7 @@ class _QueryBarHelperRow extends StatelessWidget {
                           alignment: PlaceholderAlignment.middle,
                           // The line around it already scales an inline widget.
                           child: MediaQuery.withNoTextScaling(
-                            child: CommandKeysDisplay(FieldCommands.useResult),
+                            child: CommandKeysDisplay(SearchCommands.useResult),
                           ),
                         ),
                         TextSpan(text: " to select first result."),

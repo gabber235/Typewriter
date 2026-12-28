@@ -6,8 +6,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// over instead, each letter pushing the old one out. A label that is not
 /// [typed] changes at once, since a value may change faster than that.
 ///
-/// The width does not follow the typing. It goes straight to what the new text
-/// needs, so whatever stands beside the button moves once and one way.
+/// The width goes straight to what the new text needs, so whatever stands beside
+/// the button moves once and one way. A narrower one waits for the letters that
+/// are still being erased, so text never stands outside of its button.
 class ButtonLabel extends HookWidget {
   const ButtonLabel({
     required this.text,
@@ -34,6 +35,9 @@ class ButtonLabel extends HookWidget {
 
   /// The most letters that are too few to type.
   static const _few = 5;
+
+  /// How far along a roll the old letters have left.
+  static const _gone = 0.6;
 
   static bool _rolls(String old, String now) =>
       min(old.length, now.length) <= _few &&
@@ -71,7 +75,7 @@ class ButtonLabel extends HookWidget {
       still ? typing.value = 1 : typing.forward(from: 0);
     }
 
-    final needed = _measure(context);
+    final needed = _measure(context, text);
     final move = useAnimationController(
       duration: const Duration(milliseconds: 240),
       initialValue: 1,
@@ -117,8 +121,21 @@ class ButtonLabel extends HookWidget {
         if (move.isCompleted && now == text && wave.rests && !rolling) {
           return plain;
         }
+        final room = to.value >= from.value
+            ? width()
+            : rolling
+            ? lerpDouble(
+                from.value,
+                to.value,
+                const Interval(
+                  _gone,
+                  1,
+                  curve: Curves.easeInOutCubic,
+                ).transform(typing.value),
+              )!
+            : max(width(), _measure(context, now).width);
         return SizedBox(
-          width: width(),
+          width: room,
           height: needed.height,
           child: OverflowBox(
             alignment: AlignmentDirectional.centerStart,
@@ -146,7 +163,7 @@ class ButtonLabel extends HookWidget {
     );
   }
 
-  Size _measure(BuildContext context) {
+  Size _measure(BuildContext context, String text) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
@@ -187,9 +204,15 @@ class _RollingLetters extends StatelessWidget {
           for (final (index, character) in characters.indexed)
             Builder(
               builder: (context) {
-                final late = 0.4 * index / characters.length;
+                const over = ButtonLabel._gone;
+                final late =
+                    (leaving ? 0.25 : 1 - over) * index / characters.length;
                 final moved = Curves.easeInOutCubic.transform(
-                  clampDouble((along - late) / 0.6, 0, 1),
+                  clampDouble(
+                    (along - late) / (leaving ? over - 0.25 : over),
+                    0,
+                    1,
+                  ),
                 );
                 return Slide(
                   position: AlwaysStoppedAnimation(

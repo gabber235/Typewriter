@@ -65,11 +65,9 @@ void main() {
 
         await go(LogicalKeyboardKey.enter, "Square");
         await go(down, "area 2");
-        await go(down, "area 2");
         await go(LogicalKeyboardKey.enter, "Lantern");
         await go(down, "area 3");
         await go(LogicalKeyboardKey.enter, "Kitchen");
-        await go(down, "Attic");
         await go(down, "Attic");
 
         await go(LogicalKeyboardKey.escape, "area 3");
@@ -82,6 +80,29 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
   }
+
+  testWidgets("moving past the last thing inside goes on to what is outside", (
+    tester,
+  ) async {
+    final panel = await tester.showComponent(town());
+    Future<void> go(LogicalKeyboardKey key, String to) async {
+      await panel.press(key);
+      expect(at(tester), to);
+    }
+
+    Focus.of(tester.element(find.text("Attic"))).requestFocus();
+    await panel.settle();
+    await go(LogicalKeyboardKey.arrowRight, "Attic");
+    await go(LogicalKeyboardKey.arrowDown, "After");
+    await go(LogicalKeyboardKey.arrowUp, "area 1");
+
+    Focus.of(tester.element(find.text("Kitchen"))).requestFocus();
+    await panel.settle();
+    await go(LogicalKeyboardKey.arrowUp, "Lantern");
+    await go(LogicalKeyboardKey.arrowUp, "Square");
+    await go(LogicalKeyboardKey.arrowUp, "Before");
+    await go(LogicalKeyboardKey.arrowUp, "Before");
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets("the keyboard can land deep at once, and Tab stays there", (
     tester,

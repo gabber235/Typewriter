@@ -93,14 +93,18 @@ class RealmChangesButton extends HookConsumerWidget {
     final (:status, :working) = useDeferredValue(now);
     final quiet = status is QuietRealmChanges && !published && !open;
 
+    // It is open before the realm compared for the first time.
+    final comparing = working && status is QuietRealmChanges;
     Widget trigger() => ElasticSwitcher(
       child: quiet
           ? null
           : StatusButton(
               key: const ValueKey("changes"),
-              icon: status.icon,
-              label: status.label,
-              color: status.color(context),
+              icon: comparing ? Icons.arrow_upward_rounded : status.icon,
+              label: comparing ? "Checking" : status.label,
+              color: comparing
+                  ? context.colors.contentSecondary
+                  : status.color(context),
               working: working,
               tooltip: "See what changed",
               onPressed: popup.openFocused,
@@ -118,7 +122,7 @@ class RealmChangesButton extends HookConsumerWidget {
         targetAnchor: Alignment.bottomRight,
         popupAnchor: Alignment.topRight,
         offset: Offset(0, context.spacing.space2),
-        maxWidth: 400,
+        maxWidth: 420,
         maxHeight: min(MediaQuery.sizeOf(context).height * .8, 640),
         builder: (context, _) => trigger(),
         popupBuilder: card,
@@ -169,11 +173,7 @@ class RealmChangesContent extends ConsumerWidget {
     return RealmChangesView(
       state: ref.watch(realmChangesProvider(scope)),
       work: ref.read(localWorkControllerProvider),
-      appearanceOf: (id) => document == null
-          ? null
-          : resourceAppearanceIn(document.catalog, document, id),
-      removedAppearanceOf: (removed) =>
-          document?.catalog.appearanceOf(removed.record),
+      document: document,
       onClose: onClose,
       openLocation: (location) async {
         ref

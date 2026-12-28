@@ -30,6 +30,7 @@ export "elastic_message_switcher.dart";
 export "elastic_message_transition.dart";
 export "elastic_switcher.dart";
 export "exclude_interaction.dart";
+export "filter_field.dart";
 export "focus_highlight.dart";
 export "gliding_selection.dart";
 export "grid_selectable_card.dart";

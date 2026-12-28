@@ -32,6 +32,35 @@ void main() {
     return act;
   }
 
+  test("nothing it shows is still visible when the next part begins", () {
+    final file = jsonDecode(
+      File("assets/typewriter_character.json").readAsStringSync(),
+    ) as Map<String, Object?>;
+    final parts = {
+      for (final marker in (file["markers"]! as List).cast<Map>())
+        marker["cm"]: (
+          from: marker["tm"] as num,
+          to: (marker["tm"] as num) + (marker["dr"] as num),
+        ),
+    };
+    num strength(List<Map> keys, num frame) =>
+        ((keys.lastWhere((key) => key["t"] as num <= frame)["s"]) as List).first
+            as num;
+    final jumps = [
+      for (final (part, rest) in [
+        ("success", "idle"),
+        ("poke", "idle"),
+        ("fail", "sad"),
+      ])
+        for (final layer in (file["layers"]! as List).cast<Map>())
+          if ((layer["ks"] as Map)["o"] case {"a": 1, "k": final List keys})
+            if (strength(keys.cast(), parts[part]!.to - 1) !=
+                strength(keys.cast(), parts[rest]!.from))
+              "${layer["nm"]} from $part to $rest",
+    ];
+    expect(jumps, isEmpty);
+  });
+
   testWidgets("its place is there before the file is", (tester) async {
     await tester.pumpPanel(
       const [],

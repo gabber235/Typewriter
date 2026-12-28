@@ -9,4 +9,5 @@ export "realm_sidebar.dart";
 export "realm_suspension.dart";
 export "resource_navigator.dart";
 export "resource_route.dart";
+export "reviewed_resource_row.dart";
 export "route.dart";

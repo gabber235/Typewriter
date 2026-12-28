@@ -9,6 +9,7 @@ class ChoiceMenuEntry {
     this.icon,
     this.color,
     this.detail,
+    this.below,
     this.content,
     this.checked = false,
     this.enabled = true,
@@ -23,6 +24,9 @@ class ChoiceMenuEntry {
 
   /// Tells more about the entry, such as its status, at the end of its row.
   final Widget? detail;
+
+  /// Shown below its name, for what does not fit beside it.
+  final Widget? below;
 
   /// Draws the entry instead of [label].
   final Widget? content;
@@ -289,7 +293,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       leave(forward: next);
       return KeyEventResult.handled;
     }
-    final arrow = FieldCommands.highlightResult.read(event)?.argument;
+    final arrow = SearchCommands.highlightResult.read(event)?.argument;
     // Without a search, letters do not write anything.
     bool goes(DirectionCommand command) =>
         !_searches && bindings.read(command, event) != null;
@@ -305,9 +309,10 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       _step(-1);
       return KeyEventResult.handled;
     }
-    if (FieldCommands.useResult.read(event) != null ||
+    if (SearchCommands.useResult.read(event) != null ||
         // A search never starts with a space, so until then it chooses.
-        _query.text.isEmpty && FieldCommands.selectResult.read(event) != null) {
+        _query.text.isEmpty &&
+            SearchCommands.selectResult.read(event) != null) {
       // Holding the key that opened the menu must not choose from it.
       if (event is KeyDownEvent) _choose(_highlighted);
       return KeyEventResult.handled;
@@ -371,7 +376,12 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_searches && widget.search == null) ...[
-          _buildSearch(context),
+          FilterField(
+            controller: _query,
+            focusNode: _focus,
+            autofocus: true,
+            hint: widget.searchHint,
+          ),
           SizedBox(
             height: 1,
             child: ColoredBox(color: context.colors.borderSubtle),
@@ -415,50 +425,6 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     return context.isMobile ? body : SizedBox(width: widget.width, child: body);
   }
 
-  Widget _buildSearch(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyMedium;
-    // Lines up with the icons and labels of the entries below.
-    return DefaultTextEditingShortcuts(
-      child: Row(
-        children: [
-          Padding(
-            padding: EdgeInsets.only(
-              left: menuPadding + context.spacing.space2,
-              right: 10,
-            ),
-            child: Icon(
-              Icons.search,
-              size: 18,
-              color: context.colors.contentSecondary,
-            ),
-          ),
-          Expanded(
-            child: TextField(
-              controller: _query,
-              focusNode: _focus,
-              autofocus: true,
-              style: style,
-              decoration: InputDecoration(
-                isCollapsed: true,
-                filled: false,
-                hintText: widget.searchHint,
-                hintStyle: style?.copyWith(
-                  color: context.colors.contentSecondary,
-                ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(
-                  vertical: context.spacing.space3,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// Its name, with the letters that were typed standing out.
   Widget? _matched(String label) {
     final at = _typed.isEmpty
@@ -494,7 +460,16 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     final color = entry.color ?? (picked ? context.colors.contentBrand : null);
     final row = MenuRow(
       label: entry.label,
-      content: entry.content ?? _matched(entry.label),
+      content: switch ((entry.content ?? _matched(entry.label), entry.below)) {
+        (final content, null) => content,
+        (final content, final below?) => Padding(
+          padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [content ?? Text(entry.label), below],
+          ),
+        ),
+      },
       color: enabled ? color : null,
       icon: widget.several && entry.onSelected != _typedEntry?.onSelected
           ? CheckMark(

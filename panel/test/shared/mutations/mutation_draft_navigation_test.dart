@@ -26,7 +26,7 @@ void main() {
   ) async {
     final (:panel, :draft) = await tester.openLeftDraft(host);
 
-    await panel.tapOn(panel.labeled("Open").first);
+    await panel.tapOn(find.text("Host configuration"));
 
     expect(panel.container.read(selectionProvider), [host]);
     expect(panel.unsaved.isOpen, isFalse);
@@ -39,7 +39,10 @@ void main() {
   testWidgets("discarding a draft clears it from the activity", (tester) async {
     final (:panel, :draft) = await tester.openLeftDraft(host);
 
-    await tester.hold(find.text("Discard"), weight: .light);
+    await tester.hold(
+      find.byIcon(Icons.delete_outline_rounded),
+      weight: .light,
+    );
     await panel.settle();
 
     expect(panel.shows("1 draft"), isFalse);

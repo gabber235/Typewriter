@@ -62,7 +62,7 @@ EngineViewCalls engineViewCalls(Ref ref, AuthoringScope scope) =>
 /// Each registration gets an id of its own. One that is lost, by a reconnect, a
 /// restarted engine or a missed change, is replaced by a new one and hears only
 /// what happens from then on, so no earlier pick arrives twice or in another
-/// pane. The follow continues only while the player still shares with this tab.
+/// pane.
 @riverpod
 class EngineView extends _$EngineView {
   static const _again = Duration(seconds: 2);
@@ -86,10 +86,6 @@ class EngineView extends _$EngineView {
     });
     final userId = await ref.watch(userIdProvider.future);
     if (userId == null || !ref.mounted) return;
-    final followed = switch (state.value?.follow) {
-      skir.FollowState_followingWrapper(:final value) => value,
-      _ => null,
-    };
     final updates = calls
         .about(
           view,
@@ -127,9 +123,6 @@ class EngineView extends _$EngineView {
           case EngineViewStatus.open when gateway.isEmpty:
             gateway = next.gateway;
             timer = Timer.periodic(next.lease ~/ 3, (_) => _renew(next));
-            if (followed != null && next.sharing == followed) {
-              unawaited(_follow(next, followed));
-            }
           case EngineViewStatus.open:
         }
       }
@@ -140,17 +133,27 @@ class EngineView extends _$EngineView {
     }
   }
 
-  /// Asks [player] to share what they pick with this tab and hears it in this
-  /// pane, in place of the pane that did before. The state says how it goes.
+  /// Hears in this pane what [player] picks, in place of the pane that did
+  /// before. The state says how it goes.
   Future<void> follow(skir.Session player) async {
     final open = _open;
-    if (open != null) await _follow(open, player);
+    if (open == null) return;
+    await _ask(
+      open,
+      skir.WatchViewRequest_Action.createFollow(
+        gateway: open.gateway,
+        player: player,
+      ),
+    );
   }
 
-  /// Stops hearing picks. The player still shares with this tab.
-  Future<void> unfollow() async {
+  /// Stops hearing what [player] picks, unless this follows someone else since.
+  Future<void> unfollow(skir.Session player) async {
+    if (!ref.mounted) return;
     final open = _open;
-    if (open == null) return;
+    if (open == null || open.follow != skir.FollowState.wrapFollowing(player)) {
+      return;
+    }
     await _ask(
       open,
       skir.WatchViewRequest_Action.createUnfollow(gateway: open.gateway),
@@ -161,14 +164,6 @@ class EngineView extends _$EngineView {
     final value? when value.status == EngineViewStatus.open => value,
     _ => null,
   };
-
-  Future<void> _follow(EngineViewState open, skir.Session player) => _ask(
-    open,
-    skir.WatchViewRequest_Action.createFollow(
-      gateway: open.gateway,
-      player: player,
-    ),
-  );
 
   Future<void> _renew(EngineViewState open) async {
     try {

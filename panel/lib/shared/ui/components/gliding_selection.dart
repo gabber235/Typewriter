@@ -9,9 +9,18 @@ class GlidingSelection extends StatefulWidget {
   final Widget child;
 
   /// The highlight on what [context] stands on.
-  static Color colorOf(BuildContext context) => context.isDarkMode
-      ? context.colors.surfaceRaised
-      : context.colors.surface;
+  static Color colorOf(BuildContext context) {
+    final color = context.isDarkMode
+        ? context.colors.surfaceRaised
+        : context.colors.surface;
+    // On a card of the same color it would not show.
+    return Surface.colorOf(context) == color
+        ? Color.alphaBlend(
+            context.colors.contentPrimary.withValues(alpha: 0.08),
+            color,
+          )
+        : color;
+  }
 
   @override
   State<GlidingSelection> createState() => _GlidingSelectionState();

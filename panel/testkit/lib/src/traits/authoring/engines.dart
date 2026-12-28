@@ -58,23 +58,6 @@ final class _EnginesRefuse extends Trait {
       world.onStart((started) => started.requireEngines.refuses = true);
 }
 
-/// Every player accepts an invitation at once.
-const Trait invitationsAccepted = _InvitationsAccepted();
-
-final class _InvitationsAccepted extends Trait {
-  const _InvitationsAccepted();
-
-  @override
-  Slot get slot => const Slot("invitations");
-
-  @override
-  String get description => "invitationsAccepted";
-
-  @override
-  void applyTo(WorldBuilder world) =>
-      world.onStart((started) => started.requireEngines.accepts = true);
-}
-
 /// The engines hold [values] of the live [type], the oldest first. Each value
 /// is the fields of its record.
 Trait liveValues(

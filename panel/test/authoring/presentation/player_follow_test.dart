@@ -47,18 +47,47 @@ void main() {
     await panel.tapOn(find.widgetWithText(MenuRow, player));
   }
 
-  Future<void> follow(PanelDriver panel, String player) async {
-    await choose(panel, player);
-    await panel.tapOn(followButton("Follow what $player selects"));
-  }
+  final on = followButton(RegExp("Opening what the player selects"));
 
-  testWidgets("choosing a player asks nothing of them", (tester) async {
+  testWidgets("choosing a player turns the X-ray on", (tester) async {
     final panel = await openRealm(tester);
+    final home = panel.path;
 
     await choose(panel, "Steve");
-
     expect(find.text("Steve"), findsOneWidget);
-    expect(panel.world.requireEngines.invited, isEmpty);
+    expect(on, findsOneWidget);
+
+    panel.world.requireEngines.pick("Steve", resource);
+    await panel.eventually(() => expect(panel.path, isNot(home)));
+    await panel.settle();
+    expect(on, findsOneWidget, reason: "the next page keeps following");
+  });
+
+  testWidgets("a stopped X-ray stays off until another player is chosen", (
+    tester,
+  ) async {
+    final panel = await openRealm(tester);
+    final engines = panel.world.requireEngines;
+    await choose(panel, "Steve");
+    await panel.tapOn(on);
+    expect(followButton("Follow what Steve selects"), findsOneWidget);
+
+    final scope = panel.world.requireRealm.scope;
+    final opened = panel.container
+        .read(realmSurfaceNavigationProvider)
+        .open(scope, resource);
+    await panel.settle();
+    await opened;
+    final page = panel.path;
+    engines.pick("Steve", skir.ResourceId(value: zebra.bookId.value));
+    await panel.settle();
+    expect(panel.path, page);
+
+    await panel.tapOn(followButton("Follow what Steve selects"));
+    expect(on, findsOneWidget);
+    await panel.tapOn(on);
+    await choose(panel, "Alex");
+    expect(on, findsOneWidget);
   });
 
   testWidgets("a phone chooses and follows a player from its menu", (
@@ -74,66 +103,38 @@ void main() {
     await panel.tapOn(find.byTooltip("Open navigation"));
 
     await choose(panel, "Steve");
-    await panel.tapOn(followButton("Follow what Steve selects"));
-    expect(panel.world.requireEngines.invited, hasLength(1));
-  });
-
-  testWidgets("a pane follows only once the player accepts", (tester) async {
-    final panel = await openRealm(tester);
-    final home = panel.path;
-    await follow(panel, "Steve");
-
-    expect(followButton(RegExp("Waiting until the player")), findsOneWidget);
-    panel.world.requireEngines.pick("Steve", resource);
-    await panel.settle();
-    expect(panel.path, home);
-
-    panel.world.requireEngines.accept("Steve");
-    await panel.settle();
-    panel.world.requireEngines.pick("Steve", resource);
-    await panel.eventually(() => expect(panel.path, isNot(home)));
-    await panel.settle();
+    expect(panel.world.requireEngines.followed, hasLength(1));
   });
 
   testWidgets(
     "a lost final update is recovered on renewal without another pick",
     (tester) async {
       final panel = await openRealm(tester);
-      await follow(panel, "Steve");
-      final engines = panel.world.requireEngines..accept("Steve");
-      await panel.settle();
-      engines
+      await choose(panel, "Steve");
+      final engines = panel.world.requireEngines
         ..loseNextChange = true
-        ..stopSharing("Steve");
+        ..silence("Steve");
       await panel.settle();
-      expect(followButton(RegExp("Opening what")), findsOneWidget);
+      expect(on, findsOneWidget);
+      expect(engines.followed, hasLength(1));
       await tester.pump(const Duration(seconds: 11));
-      await panel.eventually(
-        () => expect(followButton("Follow what Steve selects"), findsOneWidget),
-      );
-      expect(engines.invited, hasLength(1));
+      await panel.eventually(() => expect(engines.followed, hasLength(2)));
+      await panel.settle();
+      expect(on, findsOneWidget);
     },
   );
 
-  testWidgets("a pick cannot navigate the pane that replaces the follower", (
-    tester,
-  ) async {
+  testWidgets("only the page that is open follows", (tester) async {
     final panel = await openRealm(tester);
-    await follow(panel, "Steve");
-    final engines = panel.world.requireEngines..accept("Steve");
-    await panel.settle();
+    await choose(panel, "Steve");
+    final engines = panel.world.requireEngines;
     final scope = panel.world.requireRealm.scope;
-    final navigation = panel.container.read(realmSurfaceNavigationProvider);
-    final opened = navigation.open(scope, resource);
+    final opened = panel.container
+        .read(realmSurfaceNavigationProvider)
+        .open(scope, resource);
     await panel.settle();
     await opened;
     final replacement = panel.path;
-    engines.pick("Steve", skir.ResourceId(value: zebra.bookId.value));
-    await panel.settle();
-    expect(panel.path, replacement);
-    expect(followButton("Follow what Steve selects"), findsOneWidget);
-    await panel.tapOn(followButton("Follow what Steve selects"));
-    expect(engines.invited, hasLength(1));
     engines.pick("Steve", skir.ResourceId(value: zebra.bookId.value));
     await panel.eventually(() => expect(panel.path, isNot(replacement)));
     await panel.settle();
@@ -144,40 +145,19 @@ void main() {
   ) async {
     final panel = await openRealm(tester);
     final home = panel.path;
-    await follow(panel, "Steve");
-    final engines = panel.world.requireEngines..accept("Steve");
-    await panel.settle();
-
+    await choose(panel, "Steve");
     await choose(panel, "Alex");
-    engines.pick("Steve", resource);
+    panel.world.requireEngines.pick("Steve", resource);
     await panel.settle();
     expect(panel.path, home);
-    expect(followButton("Follow what Alex selects"), findsOneWidget);
-    await choose(panel, "Steve");
-    expect(panel.path, home);
-  });
-
-  testWidgets("changing players retires a pending invitation", (tester) async {
-    final panel = await openRealm(tester);
-    await follow(panel, "Steve");
-    await choose(panel, "Alex");
-    expect(followButton("Follow what Alex selects"), findsOneWidget);
-
-    panel.world.requireEngines.accept("Steve");
-    await panel.settle();
-    await choose(panel, "Steve");
-    expect(followButton("Follow what Steve selects"), findsOneWidget);
-    await panel.tapOn(followButton("Follow what Steve selects"));
-    expect(panel.world.requireEngines.invited, hasLength(2));
   });
 
   testWidgets("clearing the player stops following in this pane", (
     tester,
   ) async {
     final panel = await openRealm(tester);
-    await follow(panel, "Steve");
-    panel.world.requireEngines.accept("Steve");
-    await panel.settle();
+    final home = panel.path;
+    await choose(panel, "Steve");
 
     await panel.tapOn(find.byType(PlayerSelector));
     await panel.tapOn(find.widgetWithText(MenuRow, "Choose nobody"));
@@ -185,20 +165,8 @@ void main() {
       find.descendant(of: find.byType(XRayCard), matching: find.byType(Button)),
       findsNothing,
     );
-    await choose(panel, "Steve");
-    expect(followButton("Follow what Steve selects"), findsOneWidget);
-  });
-
-  testWidgets("what another player selects opens nothing", (tester) async {
-    final panel = await openRealm(tester);
-    final home = panel.path;
-    await follow(panel, "Steve");
-    panel.world.requireEngines.accept("Steve");
+    panel.world.requireEngines.pick("Steve", resource);
     await panel.settle();
-
-    panel.world.requireEngines.pick("Alex", resource);
-    await panel.settle();
-
     expect(panel.path, home);
   });
 
@@ -207,77 +175,57 @@ void main() {
     final panel = await openRealm(tester);
     final engines = panel.world.requireEngines;
     final home = panel.path;
-    await follow(panel, "Steve");
-    engines.accept("Steve");
-    await panel.settle();
+    await choose(panel, "Steve");
 
     panel.world.nats.disconnect();
     await panel.settle();
     engines.pick("Steve", resource);
     panel.world.nats.reconnect();
     await tester.pump(const Duration(seconds: 3));
-    await panel.eventually(
-      () => expect(
-        followButton(RegExp("Opening what the player selects")),
-        findsOneWidget,
-      ),
-    );
+    await panel.eventually(() => expect(on, findsOneWidget));
+    await panel.settle();
     expect(panel.path, home);
-    expect(engines.invited, hasLength(1));
 
     engines.pick("Steve", resource);
     await panel.eventually(() => expect(panel.path, isNot(home)));
     await panel.settle();
   });
 
-  testWidgets("a player who stops sharing ends the follow and says why", (
-    tester,
-  ) async {
+  testWidgets("a player nothing can be heard of says why", (tester) async {
     final panel = await openRealm(tester);
-    await follow(panel, "Steve");
-    panel.world.requireEngines
-      ..accept("Steve")
-      ..stopSharing("Steve");
+    await choose(panel, "Steve");
+    final engines = panel.world.requireEngines
+      ..silence("Steve", reason: "Their server has no tool to select with.");
     await panel.settle();
 
-    expect(
-      followButton(RegExp("Steve stopped sharing.*try again")),
-      findsOneWidget,
-    );
+    expect(find.text("X-ray does not work here"), findsOneWidget);
+    expect(engines.followed, hasLength(1), reason: "it does not keep trying");
+    await panel.tapOn(followButton(RegExp("no tool.*try again")));
+    expect(on, findsOneWidget);
   });
 
-  testWidgets(
-    "a player who reconnects is chosen again and has to be asked again",
-    (tester) async {
-      final panel = await openRealm(tester);
-      final engines = panel.world.requireEngines;
-      await follow(panel, "Steve");
-      engines
-        ..accept("Steve")
-        ..leave("Steve")
-        ..join("Steve");
-      await panel.settle();
+  testWidgets("a player who reconnects is followed again", (tester) async {
+    final panel = await openRealm(tester);
+    final home = panel.path;
+    await choose(panel, "Steve");
+    panel.world.requireEngines
+      ..leave("Steve")
+      ..join("Steve");
+    await panel.settle();
 
-      expect(find.text("Steve"), findsOneWidget);
-      expect(engines.invited, hasLength(1));
-      final home = panel.path;
-      engines.pick("Steve", resource);
-      await panel.settle();
-      expect(panel.path, home);
+    expect(on, findsOneWidget);
+    panel.world.requireEngines.pick("Steve", resource);
+    await panel.eventually(() => expect(panel.path, isNot(home)));
+    await panel.settle();
+  });
 
-      await panel.tapOn(followButton(RegExp("Steve left.*try again")));
-      expect(engines.invited, hasLength(2));
-      expect(followButton(RegExp("Waiting until the player")), findsOneWidget);
-    },
-  );
-
-  testWidgets("a new tab starts with the player the user last chose, "
-      "without asking that player anything", (tester) async {
-    final panel = await openRealm(tester, remembered: "Steve");
+  testWidgets("a new tab follows the player the user last chose", (
+    tester,
+  ) async {
+    await openRealm(tester, remembered: "Steve");
 
     expect(find.text("Steve"), findsOneWidget);
-    expect(followButton("Follow what Steve selects"), findsOneWidget);
-    expect(panel.world.requireEngines.invited, isEmpty);
+    expect(on, findsOneWidget);
   });
 
   testWidgets("a choice in another tab does not move the target of this one", (
@@ -382,11 +330,10 @@ void main() {
     await panel.settle();
     await panel.press(LogicalKeyboardKey.enter);
     expect(find.text("Alex"), findsOneWidget);
-    await panel.pressShifted(LogicalKeyboardKey.keyF);
-
-    expect(panel.world.requireEngines.invited, hasLength(1));
-    expect(followButton(RegExp("Waiting until the player")), findsOneWidget);
+    expect(on, findsOneWidget);
     await panel.pressShifted(LogicalKeyboardKey.keyF);
     expect(followButton("Follow what Alex selects"), findsOneWidget);
+    await panel.pressShifted(LogicalKeyboardKey.keyF);
+    expect(on, findsOneWidget);
   });
 }

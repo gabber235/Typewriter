@@ -2,134 +2,88 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/data/features/organization.dart";
+import "package:widgetbook_workspace/data/shared/unsaved_work.dart";
+import "package:widgetbook_workspace/stories/features/members/membership_story.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
-final _driver = WorkDriverId(domain: "members", scope: "acme");
+final _services = organizationPage(const ServicesRoute());
 
-WorkEntryState _draft(
-  String label, {
-  bool saving = false,
-  bool needsAttention = false,
-  bool needsInput = false,
-}) => WorkEntryState(
-  id: WorkEntryId(driver: _driver, identity: label),
-  label: label,
-  phase: switch ((saving, needsAttention, needsInput)) {
-    (true, _, _) => "Saving",
-    (_, true, _) => "The server refused the change",
-    (_, _, true) => "Choose a role first",
-    _ => "Unsaved",
-  },
-  hasWork: true,
-  canSave: !saving,
-  canDiscard: !saving,
-  canRetry: needsAttention,
-  saving: saving,
-  needsAttention: needsAttention,
-  needsInput: needsInput,
-  details: [
-    if (needsAttention)
-      const WorkFact(label: "Answer", value: "403: Only an owner can do this"),
+final _refused = DraftLeft(
+  "Name of the lobby server",
+  at: _services,
+  refused: "Another server already has this name.",
+  facts: const [
+    WorkFact(label: "You wrote", value: "Survival"),
+    WorkFact(label: "It still is", value: "Lobby"),
+    WorkFact(label: "The server said", value: "409: The name is taken"),
   ],
 );
 
-LocalWorkSubmissionState _submission(
-  String label,
-  LocalWorkSubmissionPhase phase,
-) => LocalWorkSubmissionState(id: label, label: label, phase: phase);
+final _drafts = [
+  DraftLeft("Name of the survival server", at: _services),
+  DraftLeft("Address of the event server", at: _services),
+];
 
-/// The work of a person outside a realm, by what is the matter with it.
-final _work = <String, LocalWorkState>{
-  "Everything saved": const LocalWorkState(),
-  "Saving": LocalWorkState(
-    submissions: [
-      _submission(
-        "Generate join code",
-        const LocalWorkSubmissionPhase.active(),
-      ),
-    ],
-  ),
-  "Drafts left open": LocalWorkState(
-    entries: {
-      for (final entry in [_draft("Roles of Grace"), _draft("Service name")])
-        entry.id: entry,
-    },
-  ),
-  "Needs input": LocalWorkState(
-    entries: {
-      for (final entry in [_draft("Approve request", needsInput: true)])
-        entry.id: entry,
-    },
-  ),
-  "Refused": LocalWorkState(
-    entries: {
-      for (final entry in [_draft("Roles of Grace", needsAttention: true)])
-        entry.id: entry,
-    },
-    submissions: [
-      _submission(
-        "Remove member Grace",
-        const LocalWorkSubmissionPhase.settled(
-          LocalWorkKnownOutcome.rejected("Grace owns this organization"),
-          LocalWorkIntegration.applied(),
-        ),
-      ),
-    ],
-  ),
-  "No answer": LocalWorkState(
-    submissions: [
-      _submission(
-        "Generate join code",
-        const LocalWorkSubmissionPhase.uncertain(
-          "No answer in time",
-          SubmissionReplay.identicalRequest,
-        ),
-      ),
-    ],
-  ),
-};
+final _unfinished = DraftLeft(
+  "Configuration of the test server",
+  at: _services,
+  needs: "Choose where it runs first.",
+);
 
-/// Work outside a realm that is not saved, such as the roles of a member. The
-/// bar shows it only while there is any: choose what is the matter and watch it
-/// come and go.
+/// What a person did not save on the other pages of an organization. The button
+/// is only there while there is something: save it, try it again, open where it
+/// was made or hold to throw it away, until it is all gone.
 @widgetbook.UseCase(
   name: "Unsaved work",
   type: UnsavedWorkButton,
   path: "Around every page/App bar",
 )
 Widget unsavedWorkUseCase(BuildContext context) {
-  final shown = context.knobs.object.dropdown(
-    label: "Work",
-    options: _work.keys.toList(),
-    initialOption: "Refused",
-  );
+  final work = <String, List<Trait>>{
+    "A bit of everything": [
+      leftDrafts([_refused, ..._drafts, _unfinished]),
+      lostAnswer,
+    ],
+    "One draft": [
+      leftDrafts([_drafts.first]),
+    ],
+    "A few drafts": [leftDrafts(_drafts)],
+    "Something to fill in": [
+      leftDrafts([_unfinished]),
+    ],
+    "Refused": [
+      leftDrafts([_refused]),
+    ],
+    "No answer": [lostAnswer],
+    "Everything saved": const [],
+  };
+  final traits = context.knobs.traits("Work", work);
   final details = context.knobs.boolean(label: "Details open");
-  final open = context.knobs.startsOpen([
-    Press.first<UnsavedWorkButton>(),
-    if (details && shown == "Refused") Press.on("Details"),
-  ]);
+  final generator = Generator(1);
   return Story(
-    // With everything saved there is no button to press.
-    presses: switch (shown) {
-      "Everything saved" || "Saving" => const [],
-      _ => open,
-    },
-    [signedIn(ada, organization: acme)],
-    at: PanelLocation.component(
-      ProviderScope(
-        key: ValueKey(shown),
-        overrides: [
-          localWorkProvider.overrideWithBuild((_, _) => _work[shown]!),
-        ],
-        child: const Align(
-          alignment: Alignment.topRight,
-          child: Padding(
-            padding: EdgeInsets.all(8),
-            child: SizedBox(height: 40, child: UnsavedWorkButton()),
-          ),
-        ),
+    presses: traits.isEmpty
+        ? const []
+        : context.knobs.startsOpen([
+            Press.first<UnsavedWorkButton>(),
+            if (details &&
+                (traits == work["Refused"] ||
+                    traits == work["A bit of everything"]))
+              Press.on(_refused.label),
+          ]),
+    [
+      signedIn(ada, organization: acme),
+      membershipService(
+        roles: storyRoles,
+        members: storyMembers(generator, 6),
+        joinCodes: storyJoinCodes(generator, 3),
+        joinRequests: storyJoinRequests(generator, 3),
       ),
+      ...traits,
+    ],
+    at: PanelLocation.route(
+      organizationPage(const MembersRoute(children: [MemberListRoute()])),
     ),
   );
 }

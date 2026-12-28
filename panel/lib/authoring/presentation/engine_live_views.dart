@@ -65,7 +65,7 @@ extension on AsyncValue<EngineViewState> {
 }
 
 /// Follows the chosen player from the pane this is in, and hands over what they
-/// pick while it is mounted. The player has to accept it in the game first.
+/// pick while it is mounted.
 class PickFollowControl extends HookConsumerWidget {
   const PickFollowControl({
     required this.scope,
@@ -82,7 +82,7 @@ class PickFollowControl extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // An invitation belongs to this pane and this choice of player.
+    // The follow belongs to this pane and this choice of player.
     final pane = useMemoized(() => const Uuid().v4(), [
       ref.watch(chosenPlayerProvider(scope)),
     ]);
@@ -97,13 +97,20 @@ class PickFollowControl extends HookConsumerWidget {
       final target = ref.read(chosenTargetProvider(scope));
       if (target?.session == pick.player) onPick(pick.event);
     });
+    final name = ref.watch(chosenTargetProvider(scope))?.name;
+    final following = follow.status == PlayerFollowStatus.following;
     return Button(
-      label: follow.label,
+      label: name == null
+          ? "Follow a player"
+          : following
+          ? "Following $name"
+          : "Follow $name",
+      tooltip: follow.label,
+      selected: following,
       icon: Icon(switch (follow.status) {
         PlayerFollowStatus.idle => Icons.add_link,
-        PlayerFollowStatus.invited => Icons.hourglass_empty,
         PlayerFollowStatus.following => Icons.link,
-        PlayerFollowStatus.denied => Icons.link_off,
+        PlayerFollowStatus.ended || PlayerFollowStatus.denied => Icons.link_off,
       }),
       onPressed: follow.act,
     );
