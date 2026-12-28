@@ -35,6 +35,7 @@ enum PageLayoutOption {
   graph("Graph"),
   timeline("Timeline"),
   list("List"),
+  tree("Tree"),
   emptyList("Empty list");
 
   const PageLayoutOption(this.label);
@@ -44,6 +45,9 @@ enum PageLayoutOption {
   /// Whether the elements lie on a canvas the user moves them on. A list only
   /// shows them, as a card or a search result does.
   bool get isCanvas => this == graph || this == timeline;
+
+  /// Whether the elements drag and drop.
+  bool get isArranged => isCanvas || this == tree;
 }
 
 /// A page laying out its elements in one of the [PageLayoutOption]s, with the
@@ -143,6 +147,16 @@ final class ResourcesWorkspaceStory extends HookConsumerWidget {
           PageLayoutOption.timeline => skir.ResourcesLayout.createTimeline(
             appearance: configured ? _timelineAppearance : null,
           ),
+          PageLayoutOption.tree => skir.ResourcesLayout.createTree(
+            path: editorRootPath.field("name"),
+            groupBinding: declareNamedBinding(
+              "resources.group",
+              skir.TypeTemplate.unknown,
+            ),
+            connectors: null,
+            initiallyExpanded: true,
+            group: null,
+          ),
           PageLayoutOption.list ||
           PageLayoutOption.emptyList => skir.ResourcesLayout.list,
         },
@@ -187,7 +201,7 @@ final class ResourcesWorkspaceStory extends HookConsumerWidget {
           Expanded(
             // The interactions a Realm surface installs, so elements drag
             // and drop as they do there.
-            child: layout.isCanvas
+            child: layout.isArranged
                 ? AuthoredResourcesInteractions(
                     authoringScope: realm.scope,
                     binding: binding,

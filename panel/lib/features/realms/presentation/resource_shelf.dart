@@ -1,0 +1,295 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+
+part "resource_shelf.g.dart";
+
+/// The members of [resource] when its workspace shows them as cards, such as
+/// the books of the library, or null when it shows something else.
+@riverpod
+skir.ValueLocation? shelfOf(
+  Ref ref,
+  AuthoringScope scope,
+  skir.ResourceId resource,
+) => ref.watch(
+  workingAuthoringDocumentProvider(scope).select((document) {
+    final value = document.value;
+    final record = value?.resource(resource);
+    if (value == null || record == null) return null;
+    final selected = value.catalog.selectPresentation(
+      record.configuration,
+      skir.PresentationRole.workspace,
+    );
+    if (selected is! SelectedEditorPresentation) return null;
+    final resources = selected.material.layout.onlyResources;
+    if (resources?.layout is! skir.ResourcesLayout_gridWrapper) return null;
+    final path = resources!.control.binding.path;
+    return value.catalog.owningFieldAt(record.configuration, path) == null
+        ? null
+        : skir.ValueLocation(resource: resource, path: path);
+  }),
+);
+
+/// How the cards of a shelf stand.
+enum ShelfOrder {
+  placed("As you placed them"),
+  opened("Opened last"),
+  named("By name"),
+  biggest("Most pages");
+
+  const ShelfOrder(this.label);
+
+  final String label;
+}
+
+/// How a person last put the cards of [resource] in order on this device.
+@riverpod
+class ShelfSort extends _$ShelfSort {
+  static String storageKey(AuthoringScope scope, skir.ResourceId resource) =>
+      "shelf_order:${scope.realmId.id}:${resource.value}";
+
+  @override
+  ShelfOrder build(AuthoringScope scope, skir.ResourceId resource) {
+    final saved = ref
+        .watch(deviceStorageProvider)
+        .getItem(storageKey(scope, resource));
+    return ShelfOrder.values.firstWhereOrNull((it) => it.name == saved) ??
+        ShelfOrder.placed;
+  }
+
+  void choose(ShelfOrder order) {
+    state = order;
+    ref
+        .read(deviceStorageProvider)
+        .setItem(storageKey(scope, resource), order.name);
+  }
+}
+
+/// Finds and sorts the cards of [cards], the workspace of [owner].
+class ResourceShelf extends HookConsumerWidget {
+  const ResourceShelf({
+    required this.scope,
+    required this.owner,
+    required this.cards,
+    super.key,
+  });
+
+  final AuthoringScope scope;
+  final skir.ValueLocation owner;
+  final Widget cards;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final query = useTextEditingController();
+    useListenable(query);
+    final tag = useState<skir.ResourceId?>(null);
+    final sort = shelfSortProvider(scope, owner.resource);
+    final order = ref.watch(sort);
+    final document = ref.watch(workingAuthoringDocumentProvider(scope)).value;
+    if (document == null) return cards;
+    final members = _targetsAt(document, owner.resource, owner.path);
+    if (members.isEmpty) return cards;
+
+    final recent = {
+      for (final place in ref.watch(recentPlacesProvider(scope)))
+        place.resource: place.at,
+    };
+    final tagged = {
+      for (final id in members) id: _targetsAt(document, id, _tags).toSet(),
+    };
+    final tags = {for (final own in tagged.values) ...own};
+    final chosen = tags.contains(tag.value) ? tag.value : null;
+    final words = outlineWords(query.text);
+    String nameOf(skir.ResourceId id) => switch (document.resource(id)) {
+      final record? => document.catalog.appearanceOf(record).label,
+      null => "",
+    };
+    bool shows(skir.ResourceId id) {
+      final name = nameOf(id).toLowerCase();
+      return words.every(name.contains) &&
+          (chosen == null || tagged[id]!.contains(chosen));
+    }
+
+    final shown = members.where(shows).toSet();
+    DateTime openedAt(skir.ResourceId id) =>
+        document.openedAt(id, recent) ?? DateTime.fromMillisecondsSinceEpoch(0);
+    final compare = switch (order) {
+      ShelfOrder.placed => null,
+      ShelfOrder.opened => (skir.ResourceId a, skir.ResourceId b) => openedAt(
+        b,
+      ).compareTo(openedAt(a)),
+      ShelfOrder.named => (skir.ResourceId a, skir.ResourceId b) => nameOf(
+        a,
+      ).toLowerCase().compareTo(nameOf(b).toLowerCase()),
+      ShelfOrder.biggest => (
+        skir.ResourceId a,
+        skir.ResourceId b,
+      ) => document.ownedBy(b).length.compareTo(document.ownedBy(a).length),
+    };
+
+    void showAll() {
+      query.clear();
+      tag.value = null;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space2,
+      children: [
+        // A few cards are found faster by looking.
+        if (members.length > 5)
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: context.spacing.space3),
+            child: Wrap(
+              spacing: context.spacing.space2,
+              runSpacing: context.spacing.space2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 240,
+                  child: EditorTextField(
+                    controller: query,
+                    semanticLabel: "Find here",
+                    look: FieldLook(
+                      hint: "Find here",
+                      leading: const Icon(Icons.search_rounded),
+                      shape: const FieldShape(compact: true),
+                      trailing: [
+                        if (query.text.isNotEmpty)
+                          Button.icon(
+                            label: "Clear",
+                            icon: const Icon(Icons.close_rounded),
+                            size: ButtonSize.small,
+                            onPressed: query.clear,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                ContextMenuRegion(
+                  enableGestures: false,
+                  items: [
+                    for (final choice in ShelfOrder.values)
+                      MenuItem(
+                        label: choice.label,
+                        checked: choice == order,
+                        onPressed: () => ref.read(sort.notifier).choose(choice),
+                      ),
+                  ],
+                  builder: (context, menu, _) => Button(
+                    label: order.label,
+                    icon: const Icon(Icons.sort_rounded),
+                    size: ButtonSize.small,
+                    onPressed: ContextMenuRegion.onPress(menu),
+                  ),
+                ),
+                for (final id in tags)
+                  ToggleChip(
+                    label: nameOf(id),
+                    selected: id == chosen,
+                    color: switch (document.resource(id)) {
+                      final record? =>
+                        document.catalog.appearanceOf(record).accentColor,
+                      null => null,
+                    },
+                    onChanged: (on) => tag.value = on ? id : null,
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: shown.isEmpty
+              ? StandIn(
+                  title: "Nothing here matches",
+                  text: "The search looks at names, and a tag at what has it.",
+                  act: TypewriterAct.nothingFound,
+                  actions: [Button(label: "Show all", onPressed: showAll)],
+                )
+              : PortableMemberArrangement(
+                  arrange: (all) {
+                    final kept = all
+                        .where((member) => shown.contains(member.resource))
+                        .toList();
+                    if (compare != null) {
+                      mergeSort(
+                        kept,
+                        compare: (a, b) => compare(a.resource, b.resource),
+                      );
+                    }
+                    return kept;
+                  },
+                  child: cards,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Teaches what belongs on an empty shelf. The main action of the page starts
+/// the first one.
+/// The name of what the section [resource] collects, such as "Book", as long
+/// as it holds none.
+@riverpod
+String? missingIn(Ref ref, AuthoringScope scope, skir.ResourceId resource) {
+  final fields = ref.watch(resourceCreationFieldsProvider(scope, resource));
+  return ref.watch(
+    workingAuthoringDocumentProvider(scope).select((document) {
+      final value = document.value;
+      return value == null ||
+              fields.length != 1 ||
+              value.ownedBy(resource).isNotEmpty
+          ? null
+          : value.catalog.typeDefinitionName(fields.single.type);
+    }),
+  );
+}
+
+/// Tells what a section is for the first time somebody comes there.
+class FirstDay extends StatelessWidget {
+  const FirstDay._({required this.title, required this.text});
+
+  /// What to tell while there is no [missing] yet, or null for what the panel
+  /// cannot explain, such as a section of an extension.
+  static FirstDay? of(String? missing) => switch (missing) {
+    "Book" => const FirstDay._(
+      title: "Every story starts with a book",
+      text:
+          "A book holds one story, such as a quest line or a town. Its pages "
+          "hold what happens, and chapters keep long stories in order.",
+    ),
+    "Tag" => const FirstDay._(
+      title: "Tags bring together what belongs together",
+      text:
+          "Give books a tag such as Quest or Winter event, and find them all "
+          "at once. A tag can stand under other tags, so a big idea can hold "
+          "smaller ones.",
+    ),
+    _ => null,
+  };
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      StandIn(title: title, text: text, act: TypewriterAct.greeting);
+}
+
+/// The field that holds the tags of a book.
+final _tags = editorRootPath.field("tags");
+
+/// What the links at [path] of [resource] lead to and still exists.
+List<skir.ResourceId> _targetsAt(
+  AuthoringDocument document,
+  skir.ResourceId resource,
+  skir.ValuePath path,
+) => switch (document.resource(resource)?.readAt(path)) {
+  PortablePathValue(:final value) => [
+    for (final item in value.authoredItems ?? const <skir.ListItem>[])
+      if (item.value.authoredLink?.target.resource case final target?
+          when document.entry(target) != null)
+        target,
+  ],
+  _ => const [],
+};

@@ -28,7 +28,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
       return _diagnostic("The resources order is unavailable");
     }
     final view = PortableResourcesView(
-      members: members,
+      members: PortableMemberArrangement.of(context, members),
       scope: childScope,
       location: childScope.location(element.control.binding),
       layout: switch (element.layout) {

@@ -9,7 +9,7 @@ import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
 @widgetbook.UseCase(
-  name: "Dragging entries onto a page",
+  name: "Moving entries to another page",
   type: ResourceDropTarget,
   path: "Library and pages/Dragging",
 )
@@ -84,145 +84,113 @@ void _moveToEvening(AuthoringEdit edit, List<skir.ResourceId> targets) {
   }
 }
 
+/// One drag from the start to the choice, held still at each step. The story
+/// above does the same with a real drag.
 @widgetbook.UseCase(
-  name: "Drop target highlight",
-  type: ResourceDropHighlight,
-  path: "Library and pages/Dragging",
-)
-Widget resourceDropHighlightStory(BuildContext context) {
-  final hint = context.knobs.string(label: "Hint", initialValue: "Move here");
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      Switched(
-        states: const ["Idle", "Accepted", "Rejected"],
-        initial: 1,
-        builder: (context, state) => SizedBox(
-          width: 280,
-          child: ResourceDropHighlight(
-            hover: switch (state) {
-              1 => ResourceDropHover(accepted: true, hint: hint),
-              2 => const ResourceDropHover(rejected: true),
-              _ => ResourceDropHover.idle,
-            },
-            child: const ListTile(
-              leading: Icon(Icons.article_outlined),
-              title: Text("Village evening"),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-@widgetbook.UseCase(
-  name: "Choosing what a drop does",
+  name: "A drag step by step",
   type: DropChooser,
   path: "Library and pages/Dragging",
 )
-Widget dropChooserStory(BuildContext context) {
-  final count = context.knobs.int.slider(
-    label: "Offers",
-    initialValue: 2,
-    min: 2,
-    max: 3,
-  );
-  return Story(
-    const [],
-    at: PanelLocation.component(
-      DropChooser(
-        offers: [
-          DropOffer.operation(
-            operation: _definition(
-              "MoveToOwner",
-              label: "Move to",
-              icon: "mdi:folder-move-outline",
-              order: 10,
-              hint: "Move here",
-            ),
-            destination: compiledEntryDestinationId,
-          ),
-          DropOffer.operation(
-            operation: _definition(
-              "LinkWith",
-              label: "Link with",
-              icon: "mdi:link-variant",
-              order: 20,
-              hint: "Link",
-            ),
-            destination: compiledEntryDestinationId,
-          ),
-          if (count > 2)
-            DropOffer.operation(
-              operation: _definition(
-                "LinkWithDuplicate",
-                label: "Link with duplicate",
-                icon: "mdi:link-variant-plus",
-                order: 30,
-                hint: "Link a copy",
-              ),
-              destination: compiledEntryDestinationId,
-            ),
-        ],
-        onChoose: (_) {},
-      ),
-    ),
-  );
-}
-
-@widgetbook.UseCase(
-  name: "Label under the pointer",
-  type: ResourceDragFeedback,
-  path: "Library and pages/Dragging",
-)
-Widget resourceDragFeedbackStory(BuildContext context) => Story(
+Widget dragStepsStory(BuildContext context) => Story(
   const [],
   at: PanelLocation.component(
-    ResourceDragFeedback(
-      label: context.knobs.string(label: "Label", initialValue: "Greeting"),
-      icon: skir.Icon.wrapIconify("mdi:message-text-outline"),
-      accent: Colors.teal,
-      count: context.knobs.int.slider(
-        label: "Resources",
-        initialValue: 1,
-        min: 1,
-        max: 5,
+    Switched(
+      states: const [
+        "On its way",
+        "May land here",
+        "May not land here",
+        "Asks what to do",
+      ],
+      builder: (context, step) => SizedBox(
+        width: 300,
+        height: 240,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            ResourceDropHighlight(
+              hover: switch (step) {
+                1 => const ResourceDropHover(accepted: true, hint: "Move here"),
+                2 => const ResourceDropHover(rejected: true),
+                3 => const ResourceDropHover(accepted: true, hint: "3 options"),
+                _ => ResourceDropHover.idle,
+              },
+              child: Padding(
+                padding: EdgeInsets.all(context.spacing.space4),
+                child: Row(
+                  spacing: context.spacing.space2,
+                  children: [
+                    const Icon(Icons.article_outlined),
+                    Expanded(
+                      child: Text(
+                        "Village evening",
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: switch (step) {
+                0 => 60,
+                3 => 20,
+                _ => 110,
+              },
+              width: step == 3 ? 260 : null,
+              top: step == 0 ? 90 : 44,
+              child: step == 3
+                  ? MenuSurface(
+                      child: DropChooser(offers: _offers, onChoose: (_) {}),
+                    )
+                  : ResourceDragFeedback(
+                      label: "Welcome to the village",
+                      icon: skir.Icon.wrapIconify("mdi:message-text-outline"),
+                      accent: Colors.teal,
+                      count: 3,
+                    ),
+            ),
+          ],
+        ),
       ),
     ),
   ),
 );
 
-skir.ResourceOperationDefinition _definition(
-  String name, {
-  required String label,
-  required String icon,
-  required int order,
-  required String hint,
-}) => skir.ResourceOperationDefinition(
-  id: skir.ResourceOperationId(
-    artifact: "typewriter",
-    sourcePart: "main",
-    declaration: "com.typewritermc.operations.$name",
-  ),
-  targets: skir.OperationTargets(
-    subject: skir.ResourceMatch.anyResource,
-    cardinality: skir.OperationCardinality.selection,
-  ),
-  capability: skir.CapabilityId(value: "operations:$name"),
-  drop: skir.OperationDrop(
-    input: editorRootPath.field("destination"),
-    hint: hint,
-  ),
-  presentation: skir.OperationPresentation(
-    label: label,
-    description: "Apply to the dragged resources",
-    icon: icon,
-    group: skir.OperationGroup.organize,
-    order: order,
-    tone: skir.HeaderActionTone.neutral,
-    confirmation: null,
-    inspector: skir.OperationInspector.hidden,
-    shortcut: null,
-  ),
-);
+/// What three operations offer for the same place.
+final _offers = [
+  for (final (order, (name, label, icon)) in const [
+    ("MoveToOwner", "Move to", "mdi:folder-move-outline"),
+    ("LinkWith", "Link with", "mdi:link-variant"),
+    ("LinkWithDuplicate", "Link with a copy", "mdi:link-variant-plus"),
+  ].indexed)
+    DropOffer.operation(
+      operation: skir.ResourceOperationDefinition(
+        id: skir.ResourceOperationId(
+          artifact: "typewriter",
+          sourcePart: "main",
+          declaration: "com.typewritermc.operations.$name",
+        ),
+        targets: skir.OperationTargets(
+          subject: skir.ResourceMatch.anyResource,
+          cardinality: skir.OperationCardinality.selection,
+        ),
+        capability: skir.CapabilityId(value: "operations:$name"),
+        drop: skir.OperationDrop(
+          input: editorRootPath.field("destination"),
+          hint: label,
+        ),
+        presentation: skir.OperationPresentation(
+          label: label,
+          description: "Apply to the dragged resources",
+          icon: icon,
+          group: skir.OperationGroup.organize,
+          order: order,
+          tone: skir.HeaderActionTone.neutral,
+          confirmation: null,
+          inspector: skir.OperationInspector.hidden,
+          shortcut: null,
+        ),
+      ),
+      destination: compiledEntryDestinationId,
+    ),
+];

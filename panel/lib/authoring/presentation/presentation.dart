@@ -16,6 +16,7 @@ export "realm_editing_review.dart";
 export "realm_undo_shortcuts.dart";
 export "resource_creation_action.dart";
 export "resource_drop_target.dart";
+export "resource_facts.dart";
 export "resource_issue_badge.dart";
 export "resource_operation_button.dart";
 export "told_change.dart";

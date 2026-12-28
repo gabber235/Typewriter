@@ -643,9 +643,8 @@ CheckedEditorCatalog libraryCatalog({
     String id,
     String linkField,
     String relation,
-    skir.ResourcesLayout layout, {
-    skir.ExpressionNode? order,
-  }) => skir.PresentationNode(
+    skir.ResourcesLayout layout,
+  ) => skir.PresentationNode(
     nodeId: id,
     properties: skir.PresentationProperties.defaultInstance,
     header: null,
@@ -658,7 +657,7 @@ CheckedEditorCatalog libraryCatalog({
         semanticLabel: null,
       ),
       layout: layout,
-      order: order,
+      order: null,
       itemBinding: skir.BindingDeclaration(
         id: libraryItemBinding,
         type: _template("${relation}Link"),
@@ -721,12 +720,6 @@ CheckedEditorCatalog libraryCatalog({
       "library.book.pages",
       "pages",
       "bookPages",
-      order: portableCall("link.target", [
-        skir.ExpressionNode.createInput(
-          binding: libraryItemBinding,
-          path: editorRootPath,
-        ),
-      ]),
       skir.ResourcesLayout.createTree(
         path: editorRootPath.field("chapter"),
         groupBinding: skir.BindingDeclaration(
