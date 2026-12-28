@@ -350,9 +350,29 @@ class _DrawingPainter extends CustomPainter {
   final Pixels pixels;
   final String name;
 
+  // The eyes and the mouth of a face move in the world, so they are not on the
+  // drawing of a head.
+  static const _face = [
+    ("eye white", Rect.fromLTWH(1, 4, 1, 1)),
+    ("eye dark", Rect.fromLTWH(2, 4, 1, 1)),
+    ("eye dark", Rect.fromLTWH(5, 4, 1, 1)),
+    ("eye white", Rect.fromLTWH(6, 4, 1, 1)),
+    ("mouth", Rect.fromLTWH(3, 6, 2, 1)),
+  ];
+
   @override
-  void paint(Canvas canvas, Size size) =>
-      pixels.drawOn(canvas, name, Offset.zero & size);
+  void paint(Canvas canvas, Size size) {
+    pixels.drawOn(canvas, name, Offset.zero & size);
+    if (!name.endsWith(" front")) return;
+    final pixel = size.width / 8;
+    for (final (part, Rect(:left, :top, :width, :height)) in _face) {
+      pixels.drawOn(
+        canvas,
+        part,
+        Rect.fromLTWH(left * pixel, top * pixel, width * pixel, height * pixel),
+      );
+    }
+  }
 
   @override
   bool shouldRepaint(_DrawingPainter old) =>

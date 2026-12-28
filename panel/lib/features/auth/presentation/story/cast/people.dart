@@ -1,44 +1,42 @@
 part of "../story.dart";
 
-/// Builds a body as large as everybody has in the game: a head of 8, a body of
-/// 8 by 12 by 4 and limbs of 4 by 12 by 4.
+/// Builds somebody as large as everybody is in the game: a head of 8, a body of
+/// 8 by 12 by 4 and limbs of 4 by 12 by 4. The sheet has their head, body, arm
+/// and leg under their [name].
 Actor _grown(
-  Pixels pixels, {
-  required String head,
-  required String front,
-  required String back,
-  required String side,
-  required String top,
-  required String arm,
-  required String leg,
-  required Face face,
+  Pixels pixels,
+  String name, {
+  Face? face,
   List<Box> onHead = const [],
+  // For each leg its own, since every box is in one place.
+  List<Box> Function()? onLeg,
   Joint? inHand,
 }) {
-  Skin limb(String name) => Skin(pixels[name]);
-  final leftArm = Joint(
-    x: -5,
-    y: 10,
-    boxes: [Box(-1, -10, 0, 4, 12, 4, limb(arm))],
-  );
+  final looks = face ?? Face(pixels);
+  final arm = pixels.all("$name arm");
+  final leg = pixels.all("$name leg");
+  final leftArm = Joint(x: -5, y: 10, boxes: [Box(-1, -10, 0, 4, 12, 4, arm)]);
   final rightArm = Joint(
     x: 5,
     y: 10,
-    boxes: [Box(1, -10, 0, 4, 12, 4, limb(arm))],
+    boxes: [Box(1, -10, 0, 4, 12, 4, arm)],
     joints: [?inHand],
   );
-  Joint legOn(double side) =>
-      Joint(x: side * 2, y: 12, boxes: [Box(0, -12, 0, 4, 12, 4, limb(leg))]);
+  Joint legOn(double side) => Joint(
+    x: side * 2,
+    y: 12,
+    boxes: [Box(0, -12, 0, 4, 12, 4, leg), ...?onLeg?.call()],
+  );
   final headJoint = Joint(
     y: 12,
     boxes: [
-      Box(0, 0, 0, 8, 8, 8, pixels.of(head), stuck: face.boxes),
+      Box(0, 0, 0, 8, 8, 8, pixels.of(name), stuck: looks.boxes),
       ...onHead,
     ],
   );
   return Actor._(
     round: 0.45,
-    face: face,
+    face: looks,
     leftArm: leftArm,
     rightArm: rightArm,
     leftLeg: legOn(-1),
@@ -46,22 +44,7 @@ Actor _grown(
     head: headJoint,
     body: Joint(
       y: 12,
-      boxes: [
-        Box(
-          0,
-          0,
-          0,
-          8,
-          12,
-          4,
-          Skin(
-            pixels[front],
-            back: pixels[back],
-            left: pixels[side],
-            top: pixels[top],
-          ),
-        ),
-      ],
+      boxes: [Box(0, 0, 0, 8, 12, 4, pixels.of("$name body"))],
       joints: [leftArm, rightArm, headJoint],
     ),
   );
@@ -79,13 +62,7 @@ class Miner {
     )..roll = -pi / 4;
     actor = _grown(
       pixels,
-      head: "player",
-      front: "miner front",
-      back: "miner back",
-      side: "miner side",
-      top: "miner top",
-      arm: "miner arm",
-      leg: "miner leg",
+      "player",
       face: Face(pixels, iris: "eye blue"),
       inHand: pickaxe,
       onHead: [
@@ -110,13 +87,7 @@ class Miner {
 /// The grown up zombie, with a bun, pearls and an apron.
 Actor zombieMum(Pixels pixels) => _grown(
   pixels,
-  head: "mum",
-  front: "mum body front",
-  back: "mum body back",
-  side: "mum body side",
-  top: "mum body top",
-  arm: "mum arm",
-  leg: "mum leg",
+  "mum",
   face: Face(
     pixels,
     white: "eye pale",

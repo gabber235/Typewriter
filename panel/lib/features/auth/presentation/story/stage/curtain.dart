@@ -160,3 +160,118 @@ class FeatherCurtain extends Curtain {
     );
   }
 }
+
+/// A wall of one kind of block that comes up from below like a wave until
+/// nothing else can be seen, and sinks away again.
+class RisingCurtain extends Curtain {
+  const RisingCurtain(this.block, {this.crest, this.shines = 0, this.wave = 1});
+
+  final String block;
+
+  /// The block on top of it, when that is another one.
+  final String? crest;
+  final double shines;
+
+  /// How far one place is ahead of the next.
+  final double wave;
+
+  @override
+  double get closes => 0.85;
+  @override
+  double get opens => 1.0;
+
+  static const _rows = 6;
+  static const _far = 7.0;
+
+  @override
+  void draw(
+    Easel easel,
+    Canvas canvas,
+    Size size,
+    double time, {
+    required Color page,
+  }) {
+    final columns = (size.width / size.height * _rows).ceil() + 1;
+    final blocks = <Thing>[];
+    for (var column = 0; column < columns; column++) {
+      final late =
+          ((sin(column * 0.8) + 1) * 0.07 + _dice(column, 0, 9) * 0.06) * wave;
+      final up =
+          during(time, late - closes, late - 0.2, _out) *
+          (1 - during(time, late + 0.05, late + 0.75, _in));
+      final top = up * (_rows + 1.6) - 1;
+      for (var row = 0; row < _rows + 1; row++) {
+        final high = top - row;
+        if (high < -1) break;
+        if (high > _rows) continue;
+        blocks.add(
+          looseBlock(
+              easel.pixels,
+              row == 0 ? crest ?? block : block,
+              shines: shines,
+            )
+            ..x = column - (columns - 1) / 2
+            ..y = high,
+        );
+      }
+    }
+    easel.over(
+      canvas,
+      size,
+      const Shot(
+        eye: Spot(x: 0, y: _rows / 2, z: _far),
+        look: Spot(x: 0, y: _rows / 2, z: 0),
+        wide: 0.01,
+        high: _rows / 2 / (_far - 0.5),
+      ),
+      blocks,
+    );
+  }
+}
+
+/// Squares of a few colors that appear all over the picture until nothing else
+/// can be seen, and go away again one by one.
+class PixelCurtain extends Curtain {
+  const PixelCurtain(this.colors);
+
+  final List<Color> colors;
+
+  @override
+  double get closes => 0.85;
+  @override
+  double get opens => 0.9;
+
+  static const _rows = 18;
+
+  @override
+  void draw(
+    Easel easel,
+    Canvas canvas,
+    Size size,
+    double time, {
+    required Color page,
+  }) {
+    final side = size.height / _rows;
+    final columns = (size.width / side).ceil();
+    final paint = Paint()..isAntiAlias = false;
+    for (var row = 0; row < _rows; row++) {
+      for (var column = 0; column < columns; column++) {
+        // In clouds instead of all over at once.
+        final late =
+            _dice(column, row, 12) * 0.35 +
+            _spots(column & 15, row & 15, 4, 4, 13) * 0.4;
+        final here = time < 0 ? time > late - closes : time < 0.08 + late;
+        if (!here) continue;
+        final color =
+            colors[(_dice(column, row, 14) * colors.length).floor().clamp(
+              0,
+              colors.length - 1,
+            )];
+        canvas.drawRect(
+          Rect.fromLTWH(column * side, row * side, side + 0.5, side + 0.5),
+          paint..color = color,
+        );
+      }
+    }
+  }
+}

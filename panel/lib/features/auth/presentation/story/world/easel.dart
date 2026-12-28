@@ -69,13 +69,18 @@ class Easel {
   }
 
   /// Draws them all in one go, who is behind before who is in front. Only a
-  /// [share] of the light gets to them.
-  void players(Iterable<Thing> things, {double share = 1}) {
+  /// [share] of the light gets to them, and less of them can be [seen].
+  void players(Iterable<Thing> things, {double share = 1, double seen = 1}) {
     final troupe = Troupe();
     for (final thing in things) {
       if (thing.shown) troupe.add(thing.whole, thing.place);
     }
-    troupe.draw(lens, share == 1 ? light : light.dimmed(share), _triangles);
+    troupe.draw(
+      lens,
+      share == 1 ? light : light.dimmed(share),
+      _triangles,
+      seen: seen,
+    );
     _flush();
   }
 
@@ -305,6 +310,52 @@ class Easel {
     }
   }
 
+  /// One line of small letters low in the picture, as the game tells what goes
+  /// on.
+  void notice(
+    String text, {
+    required double at,
+    required double from,
+    required double until,
+    Color color = StoryColors.words,
+  }) {
+    if (at < from || at > until) return;
+    final seen =
+        during(at, from, from + 0.15) * (1 - during(at, until - 0.25, until));
+    final pixel = max(1, _stage.height * 0.0055).toDouble();
+    _letters(
+      text,
+      Offset(_stage.center.dx, _stage.top + _stage.height * 0.86),
+      pixel,
+      color,
+      seen,
+    );
+  }
+
+  /// Letters around the middle of their top, with the shadow that words in the
+  /// game have.
+  void _letters(
+    String text,
+    Offset top,
+    double pixel,
+    Color color,
+    double seen,
+  ) {
+    final shape = text.pixels;
+    final left = top.dx - text.pixelsWide * pixel / 2;
+    for (final (shift, shade) in [
+      (pixel, Color.lerp(color, StoryColors.black, 0.75)!),
+      (0.0, color),
+    ]) {
+      _canvas
+        ..save()
+        ..translate(left + shift, top.dy + shift)
+        ..scale(pixel)
+        ..drawPath(shape, Paint()..color = shade.withValues(alpha: seen))
+        ..restore();
+    }
+  }
+
   /// A title over the picture, in letters of whole pixels with the shadow that
   /// words in the game have. It is there [from] a moment until another.
   void title(
@@ -331,26 +382,16 @@ class Easel {
       ..save()
       ..translate(middle.dx, middle.dy)
       ..scale(near);
-    void write(String text, double top, double pixel, Color color) {
-      final left = -text.pixelsWide * pixel / 2;
-      final shape = text.pixels;
-      for (final (shift, shade) in [
-        (pixel, Color.lerp(color, StoryColors.black, 0.75)!),
-        (0.0, color),
-      ]) {
-        _canvas
-          ..save()
-          ..translate(left + shift, top + shift)
-          ..scale(pixel)
-          ..drawPath(shape, Paint()..color = shade.withValues(alpha: seen))
-          ..restore();
-      }
-    }
-
     if (above.isNotEmpty) {
-      write(above, -pixel * 7.5, pixel * 0.5, StoryColors.words);
+      _letters(
+        above,
+        Offset(0, -pixel * 7.5),
+        pixel * 0.5,
+        StoryColors.words,
+        seen,
+      );
     }
-    write(text, -pixel * 2, pixel.toDouble(), color);
+    _letters(text, Offset(0, -pixel * 2), pixel.toDouble(), color, seen);
     _canvas.restore();
   }
 }

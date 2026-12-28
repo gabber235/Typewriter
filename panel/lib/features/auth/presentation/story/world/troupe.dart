@@ -62,10 +62,13 @@ class Troupe {
   void add(Joint figure, [Place place = Place.origin]) =>
       figure.visit(place, (box, place) => _solids.add(_Solid(box, place)));
 
-  void draw(Lens lens, Light world, Triangles to) {
+  /// Draws them all. When there is less to be [seen] of them, what is behind
+  /// them shows through.
+  void draw(Lens lens, Light world, Triangles to, {double seen = 1}) {
+    _seen = seen;
     final light = world.onPlayers;
     final eye = lens.shot.eye;
-    final seen = <_Solid>[];
+    final visible = <_Solid>[];
     for (final solid in _solids) {
       solid.far = lens.away(solid.x, solid.y, solid.z);
       var left = double.infinity;
@@ -97,9 +100,9 @@ class Troupe {
         ..right = right
         ..top = top
         ..bottom = bottom;
-      seen.add(solid);
+      visible.add(solid);
     }
-    for (final solid in _inOrder(seen, eye)) {
+    for (final solid in _inOrder(visible, eye)) {
       _show(solid, lens, light, to);
     }
   }
@@ -224,6 +227,7 @@ class Troupe {
   }
 
   static final _color = Float64List(3);
+  static double _seen = 1;
 
   /// Sets the light on a point that looks along the normal.
   static void _lit(
@@ -319,6 +323,7 @@ class Troupe {
           _color[0],
           _color[1],
           _color[2],
+          _seen,
         );
       }
       to.side(lens);
@@ -367,6 +372,7 @@ class Troupe {
           _color[0] * edge,
           _color[1] * edge,
           _color[2] * edge,
+          _seen,
         );
       }
       to.side(lens);

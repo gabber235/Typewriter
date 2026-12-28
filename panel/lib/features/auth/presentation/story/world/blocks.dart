@@ -35,6 +35,7 @@ class Blocks {
   final List<Lamp> _lamps;
   final _blocks = <(int, int, int), String>{};
   final _tracks = <(int, int, int), String>{};
+  final _plants = <(int, int, int), String>{};
   final _layers = <int, List<_Face>>{};
 
   void set(int x, int y, int z, String block) => _blocks[(x, y, z)] = block;
@@ -43,6 +44,10 @@ class Blocks {
 
   /// Lays something flat on the block below there, such as a rail.
   void lay(int x, int y, int z, String drawing) => _tracks[(x, y, z)] = drawing;
+
+  /// Lets something grow there: a drawing on two planes that cross.
+  void grow(int x, int y, int z, String drawing) =>
+      _plants[(x, y, z)] = drawing;
 
   // For each side: outwards, along the pixels to the right, and down.
   static const _sidesOfBlock = [
@@ -55,12 +60,13 @@ class Blocks {
   ];
 
   /// Finds every side that can be seen from the air around [inside], and in
-  /// which [layer] it is.
+  /// which [layer] it is. A set that is [outside] is seen from all around.
   void build({
     required (int, int, int) inside,
     int Function(int x, int y, int z)? layer,
+    bool outside = false,
   }) {
-    final air = _airFrom(inside);
+    final air = _airFrom(inside, room: outside ? 1 : 0);
     for (final MapEntry(key: (x, y, z), value: block) in _blocks.entries) {
       for (final side in _sidesOfBlock) {
         final (nx, ny, nz, _, _, _, _, _, _) = side;
@@ -81,12 +87,93 @@ class Blocks {
         _face(x, y - 1, z, _sidesOfBlock[4], _pixels[drawing], above: 1 / 16),
       );
     }
+    for (final MapEntry(key: (x, y, z), value: drawing) in _plants.entries) {
+      for (final (rx, rz) in const [(1, 1), (-1, -1), (1, -1), (-1, 1)]) {
+        (_layers[layer?.call(x, y, z) ?? 0] ??= []).add(
+          _plant(x, y, z, rx, rz, _pixels[drawing]),
+        );
+      }
+    }
   }
 
-  static const _natural = {"stone", "deepslate", "gravel", "dirt"};
+  static const _natural = {"stone", "deepslate", "gravel", "dirt", "sand"};
+
+  /// One side of one plane of a plant. It has the light of the top of the block
+  /// it stands on, whichever way it looks.
+  _Face _plant(int x, int y, int z, int rx, int rz, Rect pixels) {
+    final face = _Face(x + 0.5, y + 0.5, z + 0.5, lamps: _lamps.length)
+      ..nx = -rz * 0.7
+      ..nz = rx * 0.7;
+    final parts = face.corners.length ~/ 4;
+    for (final (i, (r, high)) in const [
+      (-1, 1.0),
+      (1, 1.0),
+      (1, 0.0),
+      (-1, 0.0),
+    ].indexed) {
+      final px = x + 0.5 + rx * r * 0.45;
+      final py = y + high;
+      final pz = z + 0.5 + rz * r * 0.45;
+      final shade = 0.72 + 0.2 * high;
+      final at = i * parts;
+      face.corners
+        ..[at] = px
+        ..[at + 1] = py
+        ..[at + 2] = pz
+        ..[at + 3] = shade
+        ..[at + 4] = r > 0 ? pixels.right - 0.02 : pixels.left + 0.02
+        ..[at + 5] = high > 0 ? pixels.top + 0.02 : pixels.bottom - 0.02;
+      for (final (index, lamp) in _lamps.indexed) {
+        final (:share, :height) = lamp.through(px, py, pz);
+        final falls = lamp.falls(px, py, pz, 0, 1, 0);
+        face.corners
+          ..[at + _Face._first + index * 2] =
+              share *
+              shade *
+              falls *
+              _reached(lamp, x + 0.5, py + 0.05, z + 0.5)
+          ..[at + _Face._first + index * 2 + 1] = height;
+      }
+    }
+    return face;
+  }
+
+  /// How much of the light of a [lamp] no block keeps away from there.
+  double _reached(Lamp lamp, double x, double y, double z) {
+    if (!lamp.casts) return 1;
+    final dx = lamp.at.x - x;
+    final dy = lamp.at.y - y;
+    final dz = lamp.at.z - z;
+    final far = sqrt(dx * dx + dy * dy + dz * dz);
+    // From block to block along the way to the lamp. For each direction: how far
+    // it is to the next block, and how far through one.
+    var bx = x.floor();
+    var by = y.floor();
+    var bz = z.floor();
+    double through(double d) => d == 0 ? double.infinity : far / d.abs();
+    double first(double at, double d) => d == 0
+        ? double.infinity
+        : (d > 0 ? at.floor() + 1 - at : at - at.floor()) * far / d.abs();
+    final (sx, sy, sz) = (through(dx), through(dy), through(dz));
+    var (nx, ny, nz) = (first(x, dx), first(y, dy), first(z, dz));
+    while (min(nx, min(ny, nz)) < 14) {
+      if (nx <= ny && nx <= nz) {
+        bx += dx.sign.toInt();
+        nx += sx;
+      } else if (ny <= nz) {
+        by += dy.sign.toInt();
+        ny += sy;
+      } else {
+        bz += dz.sign.toInt();
+        nz += sz;
+      }
+      if (_blocks.containsKey((bx, by, bz))) return 0.12;
+    }
+    return 1;
+  }
 
   /// All air that can be reached from [inside] without leaving the set.
-  Set<(int, int, int)> _airFrom((int, int, int) inside) {
+  Set<(int, int, int)> _airFrom((int, int, int) inside, {required int room}) {
     var (left, low, back) = inside;
     var (right, high, front) = inside;
     for (final (x, y, z) in _blocks.keys) {
@@ -104,8 +191,10 @@ class Blocks {
       for (final (nx, ny, nz, _, _, _, _, _, _) in _sidesOfBlock) {
         final to = (x + nx, y + ny, z + nz);
         final (tx, ty, tz) = to;
-        if (tx < left || tx > right || ty < low || ty > high) continue;
-        if (tz < back || tz > front || _blocks.containsKey(to)) continue;
+        if (tx < left - room || tx > right + room) continue;
+        if (ty < low - room || ty > high + room) continue;
+        if (tz < back - room || tz > front + room) continue;
+        if (_blocks.containsKey(to)) continue;
         if (air.add(to)) next.add(to);
       }
     }
@@ -158,11 +247,22 @@ class Blocks {
         ..[at + 3] = shade
         ..[at + 4] = right ? pixels.right - 0.02 : pixels.left + 0.02
         ..[at + 5] = d < 0 ? pixels.top + 0.02 : pixels.bottom - 0.02;
+      // A bit off the corner, so the block itself is not in the way.
+      double inner(double from, double middle, double out) =>
+          from + (middle - from) * 0.12 + out * 0.03;
       for (final (index, lamp) in _lamps.indexed) {
         final (:share, :height) = lamp.through(px, py, pz);
+        final falls = lamp.falls(px, py, pz, face.nx, face.ny, face.nz);
+        final reached = falls <= 0
+            ? 0.0
+            : _reached(
+                lamp,
+                inner(px, face.x, face.nx),
+                inner(py, face.y, face.ny),
+                inner(pz, face.z, face.nz),
+              );
         face.corners
-          ..[at + _Face._first + index * 2] =
-              share * shade * lamp.falls(px, py, pz, face.nx, face.ny, face.nz)
+          ..[at + _Face._first + index * 2] = share * shade * reached * falls
           ..[at + _Face._first + index * 2 + 1] = height;
       }
     }

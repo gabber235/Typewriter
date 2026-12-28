@@ -9,11 +9,14 @@ class Pixels {
     _paintBlocks(sheet);
     _paintThings(sheet);
     _paintCast(sheet);
+    _paintOutside(sheet);
+    _paintBelongings(sheet);
+    _paintPeople(sheet);
     final done = Completer<ui.Image>();
     ui.decodeImageFromPixels(
       sheet.bytes,
       _PixelSheet.side,
-      _PixelSheet.side,
+      _PixelSheet.high,
       ui.PixelFormat.rgba8888,
       done.complete,
     );
@@ -62,8 +65,9 @@ const _clear = -1;
 /// The sheet while it is painted. It places the paintings in rows.
 class _PixelSheet {
   static const side = 256;
+  static const high = 512;
 
-  final bytes = Uint8List(side * side * 4);
+  final bytes = Uint8List(side * high * 4);
   final places = <String, Rect>{};
   int _x = 0;
   int _y = 0;
@@ -80,7 +84,7 @@ class _PixelSheet {
       _y += _row;
       _row = 0;
     }
-    assert(_y + high <= side, "The sheet is full at $name");
+    assert(_y + high <= _PixelSheet.high, "The sheet is full at $name");
     for (var y = 0; y < high; y++) {
       for (var x = 0; x < wide; x++) {
         final value = color(x, y);
@@ -462,25 +466,25 @@ void _paintCast(_PixelSheet sheet) {
   final denim = _cloth(0x3F4E7E, 94);
   final boot = _cloth(0x4A3324, 95);
   sheet
-    ..paint("miner front", 8, 12, (x, y) {
+    ..paint("player body front", 8, 12, (x, y) {
       if (y > 9) return y == 10 ? 0x3A2718 : denim(x, y);
       if (x == 1 || x == 6) return y == 6 ? 0xE8C04A : denim(x, y);
       if (y == 0 && (x == 3 || x == 4)) return skinned(x, y);
       return shirt(x, y);
     })
-    ..paint("miner back", 8, 12, (x, y) {
+    ..paint("player body back", 8, 12, (x, y) {
       if (y > 9) return y == 10 ? 0x3A2718 : denim(x, y);
       return x == 2 || x == 5 ? denim(x, y) : shirt(x, y);
     })
     ..paint(
-      "miner side",
+      "player body side",
       4,
       12,
       (x, y) => y > 9 ? (y == 10 ? 0x3A2718 : denim(x, y)) : shirt(x, y),
     )
-    ..paint("miner top", 8, 4, shirt);
-  limb("miner arm", [(6, shirt), (7, _cloth(0xB24A1D, 96)), (12, skinned)]);
-  limb("miner leg", [(8, denim), (12, boot)]);
+    ..paint("player body top", 8, 4, shirt);
+  limb("player arm", [(6, shirt), (7, _cloth(0xB24A1D, 96)), (12, skinned)]);
+  limb("player leg", [(8, denim), (12, boot)]);
   final yellow = _cloth(0xE9B52C, 97);
   sheet
     ..paint("helmet", 10, 10, (x, y) => y == 4 ? 0xB98516 : yellow(x, y))

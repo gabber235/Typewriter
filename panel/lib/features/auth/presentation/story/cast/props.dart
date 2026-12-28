@@ -1,7 +1,7 @@
 part of "../story.dart";
 
 /// A block that is not part of the ground, so somebody can stand behind it.
-Thing looseBlock(Pixels pixels, String name) => Thing(
+Thing looseBlock(Pixels pixels, String name, {double shines = 0}) => Thing(
   Joint(
     boxes: [
       Box(
@@ -12,6 +12,7 @@ Thing looseBlock(Pixels pixels, String name) => Thing(
         16,
         16,
         Skin(pixels[name], top: pixels.maybe("$name top")),
+        shines: shines,
       ),
     ],
   ),
@@ -73,13 +74,16 @@ class Burst extends Thing {
   void rest() => shown = false;
 
   /// Shows the pieces that far after they flew off at [since], [wide] apart at
-  /// first. They rise as dust, or are thrown [up] and fall.
+  /// first. They rise as dust, or are thrown [up] and fall on the
+  /// [floor]. They can begin from all over something that is [tall].
   void fly(
     double at,
     double since,
     Spot from, {
     double wide = 0,
     double up = 0,
+    double floor = 0,
+    double tall = 0,
   }) {
     final time = at - since;
     final lasts = up > 0 ? 1.1 : 0.7;
@@ -95,10 +99,10 @@ class Burst extends Thing {
           : _out.transform(time / lasts) * (0.35 + (i * 5 % 4) * 0.12);
       final high = up > 0
           ? (up + (i * 7 % 5) * 0.5) * time - 8 * time * time
-          : 0.1 + time * (0.3 + (i * 3 % 5) * 0.14);
+          : 0.1 + time * (0.3 + (i * 3 % 5) * 0.14) + tall * (i * 5 % 7) / 6;
       piece
         ..x = cos(around) * (wide + far) * 16
-        ..y = max(-from.y + 0.06, high) * 16
+        ..y = max(floor - from.y + 0.06, high) * 16
         ..z = sin(around).abs() * far * 16
         ..turn = up > 0 ? time * (5 + i) : 0;
       // Smaller in one step, since there are no halves of a pixel.
@@ -137,3 +141,21 @@ class Hearts extends Thing {
     }
   }
 }
+
+/// Something that grows on two planes that cross, such as reeds or a flower.
+Thing plant(Pixels pixels, String name, {int high = 1}) => Thing(
+  Joint(
+    boxes: const [],
+    joints: [
+      for (final turn in const [pi / 4, -pi / 4])
+        Joint(
+          turn: turn,
+          boxes: [
+            for (var up = 0; up < high; up++)
+              Box(0, up * 16, 0, 16, 16, 1, pixels.all(name), item: true),
+          ],
+        ),
+    ],
+  ),
+  round: 0,
+);

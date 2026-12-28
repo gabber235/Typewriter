@@ -724,6 +724,8 @@ class _FormulaCard extends StatelessWidget {
     required this.number,
     required this.holds,
     required this.then,
+    this.icon = Icons.meeting_room_outlined,
+    this.waits = "Waits until it is true",
   });
 
   final StoryClock clock;
@@ -738,6 +740,10 @@ class _FormulaCard extends StatelessWidget {
   final double holds;
   final String then;
 
+  /// What it tells until then.
+  final String waits;
+  final IconData icon;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -750,7 +756,7 @@ class _FormulaCard extends StatelessWidget {
         final color = isTrue ? colors.contentSuccess : colors.contentWarning;
         return _Entry(
           color: color,
-          icon: Icons.meeting_room_outlined,
+          icon: icon,
           title: title,
           children: [
             Row(
@@ -798,10 +804,7 @@ class _FormulaCard extends StatelessWidget {
               children: [
                 const SizedBox(width: 1),
                 _Dot(on: isTrue, color: color),
-                _FieldText(
-                  isTrue ? then : "Waits until it is true",
-                  muted: !isTrue,
-                ),
+                _FieldText(isTrue ? then : waits, muted: !isTrue),
               ],
             ),
           ],
@@ -1054,4 +1057,228 @@ class _TimelinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TimelinePainter old) => old.at != at || old.lane != lane;
+}
+
+/// What kind of entry it is, which gives it its color.
+enum _Kind {
+  /// Something that begins when something happens.
+  start,
+
+  /// Something that is kept.
+  stored;
+
+  Color of(BuildContext context) => switch (this) {
+    start => context.colors.contentWarning,
+    stored => context.colors.contentSuccess,
+  };
+}
+
+/// One value of an entry.
+class _Value {
+  const _Value(this.name, this.at, {this.on, this.portrait});
+
+  final String name;
+
+  /// What it is at a moment.
+  final String Function(double at) at;
+
+  /// Whether it is on at a moment, for a value that shows that.
+  final bool Function(double at)? on;
+
+  /// The drawing of the face of who it is about.
+  final String? portrait;
+}
+
+/// An entry with its values, which change as the world does.
+class _FieldsCard extends StatelessWidget {
+  const _FieldsCard(
+    this.clock, {
+    required this.kind,
+    required this.icon,
+    required this.title,
+    required this.fields,
+  });
+
+  final StoryClock clock;
+  final _Kind kind;
+  final IconData icon;
+  final String title;
+  final List<_Value> fields;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = kind.of(context);
+    return _Entry(
+      color: color,
+      icon: icon,
+      title: title,
+      children: [
+        for (final field in fields)
+          AnimatedBuilder(
+            animation: clock,
+            builder: (context, _) => _row(field, color),
+          ),
+      ],
+    );
+  }
+
+  Widget _row(_Value field, Color color) {
+    final value = field.at(clock.at);
+    final on = field.on?.call(clock.at);
+    return _Field(
+      fill: on ?? false ? color.withValues(alpha: 0.28) : null,
+      child: Row(
+        spacing: 9,
+        children: [
+          if (field.portrait case final portrait?)
+            PixelDrawing(portrait, size: 22),
+          _FieldText(field.name, muted: field.portrait == null),
+          const Spacer(),
+          if (on != null) _Dot(on: on, color: color),
+          _Swaps(shows: value, child: _FieldText(value)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The text of a title, in which a teammate changes a word before they publish
+/// it. In the world it changes at once.
+class _TitleCard extends StatelessWidget {
+  const _TitleCard(
+    this.clock, {
+    required this.before,
+    required this.first,
+    required this.second,
+    required this.writes,
+    required this.written,
+    required this.takes,
+    required this.publishes,
+  });
+
+  final StoryClock clock;
+
+  /// What stays, the word behind it, and what that becomes.
+  final String before;
+  final String first;
+  final String second;
+
+  /// When the title is typed, and when all of it is there.
+  final double writes;
+  final double written;
+
+  /// When the teammate takes the word, and when they publish.
+  final double takes;
+  final double publishes;
+
+  static const _word = Offset(178, 72);
+  static const _button = Offset(262, 118);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = colors.contentAccent;
+    final types = takes + (publishes - takes) * 0.35;
+    final typed = takes + (publishes - takes) * 0.72;
+    return _PointedAt(
+      clock: clock,
+      pointer: _Pointer(color: color, name: "Sam"),
+      along: (at) => (
+        at: Offset.lerp(
+          Offset.lerp(
+            const Offset(300, 128),
+            _word,
+            during(at, takes - 0.5, takes),
+          ),
+          _button,
+          during(at, typed, publishes - 0.1),
+        )!,
+        press:
+            bump(at, takes - 0.05, takes + 0.2) +
+            bump(at, publishes - 0.12, publishes + 0.12),
+      ),
+      child: _Entry(
+        color: color,
+        icon: Icons.title_rounded,
+        title: "Title",
+        children: [
+          _Field(
+            child: AnimatedBuilder(
+              animation: clock,
+              builder: (context, _) {
+                final at = clock.at;
+                final all = "$before$first";
+                if (at < takes) {
+                  final share = ((at - writes) / (written - writes)).clamp(
+                    0.0,
+                    1.0,
+                  );
+                  return _Typing(
+                    all.substring(0, (share * all.length).round()),
+                    writes: (clock.life * 2).floor().isEven,
+                  );
+                }
+                final letters = ((at - types) / (typed - types) * second.length)
+                    .ceil()
+                    .clamp(0, second.length);
+                return Row(
+                  children: [
+                    _FieldText(before),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: letters == 0
+                            ? color.withValues(alpha: 0.35)
+                            : StoryColors.unseen,
+                        borderRadius: context.shapes.smallBorderRadius,
+                      ),
+                      child: letters == 0
+                          ? _FieldText(first)
+                          : _Typing(
+                              second.substring(0, letters),
+                              writes: at < typed,
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: AnimatedBuilder(
+              animation: clock,
+              builder: (context, _) {
+                final published = clock.at >= publishes;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: published
+                        ? colors.contentSuccess
+                        : colors.contentBrand,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      published ? "Published" : "Publish",
+                      textScaler: TextScaler.noScaling,
+                      style: Theme.of(context).textTheme.labelLarge!.copyWith(
+                        color:
+                            (published
+                                    ? colors.contentSuccess
+                                    : colors.contentBrand)
+                                .on(context),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

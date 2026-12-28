@@ -22,6 +22,11 @@ class Thing {
   Place get place => Place.at(x, y, z, turn: turn, roll: roll);
   Spot get spot => Spot(x: x, y: y, z: z);
 
+  /// Where a point of one of its joints is in the world, in sixteenths of a
+  /// block from that joint.
+  Spot on(Joint joint, [double px = 0, double py = 0, double pz = 0]) =>
+      whole.find(joint, place)!(px / 16, py / 16, pz / 16);
+
   void stand(Spot at, {double turn = 0}) {
     x = at.x;
     y = at.y;
@@ -223,6 +228,15 @@ class Actor extends Thing {
     x = _mix(x, at.x, k);
     y = _mix(y, at.y, k);
     z = _mix(z, at.z, k);
+  }
+
+  /// Hangs in the air around their own [middle], rolled over by that much.
+  void float(Spot middle, double roll) {
+    const half = 0.95;
+    x = middle.x + sin(roll) * half;
+    y = middle.y - cos(roll) * half;
+    z = middle.z;
+    this.roll = roll;
   }
 
   /// Jumps up and lands where they were.

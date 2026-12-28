@@ -204,22 +204,34 @@ class Joint {
   /// Its size, the same in every direction.
   void resize(double size) => wide = high = deep = size;
 
+  Place _on(Place carrier) =>
+      carrier *
+      Place.at(
+        x / 16,
+        y / 16,
+        z / 16,
+        turn: turn,
+        nod: nod,
+        roll: roll,
+        wide: wide,
+        high: high,
+        deep: deep,
+      );
+
+  /// Where one of the joints it carries is, or itself.
+  Place? find(Joint joint, Place carrier) {
+    final place = _on(carrier);
+    if (joint == this) return place;
+    for (final inner in joints) {
+      if (inner.find(joint, place) case final found?) return found;
+    }
+    return null;
+  }
+
   /// Shows every box in it at its place in the world.
   void visit(Place carrier, void Function(Box box, Place place) show) {
     if (!shown || wide == 0 || high == 0 || deep == 0) return;
-    final place =
-        carrier *
-        Place.at(
-          x / 16,
-          y / 16,
-          z / 16,
-          turn: turn,
-          nod: nod,
-          roll: roll,
-          wide: wide,
-          high: high,
-          deep: deep,
-        );
+    final place = _on(carrier);
     for (final box in boxes) {
       if (box.shown) show(box, place);
     }

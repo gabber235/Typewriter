@@ -16,7 +16,16 @@ class Lamp {
     required this.color,
     required this.reach,
     this.behind,
+    this.casts = false,
   });
+
+  /// The sun, as a lamp so far away that it gets everywhere the same. Blocks
+  /// cast a shadow in it.
+  Lamp.sun(Spot towards, this.color)
+    : at = Spot(x: towards.x * 60, y: towards.y * 60, z: towards.z * 60),
+      reach = 900,
+      behind = null,
+      casts = true;
 
   final Spot at;
   final Color color;
@@ -26,6 +35,9 @@ class Lamp {
 
   /// The opening it shines through.
   final Doorway? behind;
+
+  /// Whether blocks stand in its way.
+  final bool casts;
 
   /// How much of it gets to a side there that looks along the normal.
   double falls(double x, double y, double z, double nx, double ny, double nz) {
@@ -63,6 +75,7 @@ class Light {
     this.air = 1,
     this.open = 0,
     this.fill = 1,
+    this.tint = StoryColors.caveAir,
   });
 
   final List<Lamp> lamps;
@@ -80,16 +93,15 @@ class Light {
   /// brings some light of its own.
   final double fill;
 
-  /// The light of the air, a bit colder than that of a flame.
-  static const _red = 0.37;
-  static const _green = 0.385;
-  static const _blue = 0.42;
+  /// The color of the [air], a bit colder than that of a flame or the sun.
+  final Color tint;
 
   Light get onPlayers => Light(
     lamps: lamps,
     strengths: strengths,
     air: air * fill * 1.25,
     open: open,
+    tint: tint,
   );
 
   /// The same light, of which only a [share] gets somewhere.
@@ -99,6 +111,7 @@ class Light {
     air: air * share,
     open: open,
     fill: fill,
+    tint: tint,
   );
 
   /// How light each side of a block is: the top the most, then the sides along
@@ -113,9 +126,9 @@ class Light {
   /// The color of the light where [got] of each lamp comes, and [air] of the
   /// rest.
   void mix(double air, double Function(int lamp) got, Float64List to) {
-    var red = this.air * air * _red;
-    var green = this.air * air * _green;
-    var blue = this.air * air * _blue;
+    var red = this.air * air * tint.r;
+    var green = this.air * air * tint.g;
+    var blue = this.air * air * tint.b;
     for (var i = 0; i < lamps.length; i++) {
       final much = got(i) * strengths[i];
       if (much <= 0) continue;

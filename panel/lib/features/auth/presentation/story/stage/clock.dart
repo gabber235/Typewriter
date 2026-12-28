@@ -1,7 +1,7 @@
 part of "../story.dart";
 
 /// The stories there are, in the order Widgetbook shows them.
-const storyTales = <Tale>[LittlestGatekeeper()];
+const storyTales = <Tale>[LittlestGatekeeper(), TheBigOne()];
 
 /// The one clock of the stage. The world, the words and the editor all ask it
 /// which story it is and how far it is.

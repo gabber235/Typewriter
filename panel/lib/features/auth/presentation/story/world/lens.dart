@@ -110,6 +110,12 @@ class Lens {
 
   bool sees(Spot spot) => away(spot.x, spot.y, spot.z) > near;
 
+  // How far to each side the picture goes, for each block away.
+  late final double _left = (picture.left - middle.dx) / zoom;
+  late final double _right = (picture.right - middle.dx) / zoom;
+  late final double _low = (middle.dy - picture.bottom) / zoom;
+  late final double _high = (middle.dy - picture.top) / zoom;
+
   /// Whether something [round] around that point can be on the [picture].
   bool shows(double x, double y, double z, double round) {
     final far = away(x, y, z) + round;
@@ -194,6 +200,7 @@ class Triangles {
     final nearest = min(min(a, b), min(c, d));
     final furthest = max(max(a, b), max(c, d));
     if (furthest <= Lens.near) return;
+    if (_misses(lens, quad)) return;
     // The pixels of a side that goes away from the camera would bend, so such
     // a side goes in smaller ones.
     if (splits > 0 && _bend(quad, nearest, furthest) * lens.zoom > 2) {
@@ -220,6 +227,23 @@ class Triangles {
     _corners[_ends++] = first + skip;
     _corners[_ends++] = first + 2 + skip;
     _corners[_ends++] = first + (3 + skip) % 4;
+  }
+
+  /// Whether all of a side is past one edge of the picture. Without this the
+  /// ones next to the camera, which nobody sees, would go in the most parts.
+  static bool _misses(Lens lens, Float64List quad) {
+    var left = true;
+    var right = true;
+    var low = true;
+    var high = true;
+    for (var at = 0; at < 4 * _parts; at += _parts) {
+      final away = quad[at + 2];
+      left = left && quad[at] < lens._left * away;
+      right = right && quad[at] > lens._right * away;
+      low = low && quad[at + 1] < lens._low * away;
+      high = high && quad[at + 1] > lens._high * away;
+    }
+    return left || right || low || high;
   }
 
   /// How far off the middle of a side would be, for each step away from it.
