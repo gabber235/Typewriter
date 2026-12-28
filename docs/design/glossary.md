@@ -388,7 +388,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Identity**: catalog parent type for anything stored data can be about and that can end. See [stored-data.md](stored-data.md#identity).
 
-**`Import`**: `Import(book, alias)` brings another book's exports into a book's contents scope. See [formula-language.md](formula-language.md#imports).
+**`Import`**: `Import(book, alias)` brings another book's exports into a book's contents scope. Without it a book can use nothing of another book, in formulas, links, types, keys and pickers alike. See [formula-language.md](formula-language.md#imports).
 
 **Importer**: a separate one time tool that moves legacy 0.9 content and data into the new model. See [migrations.md](migrations.md#importer-for-09).
 
