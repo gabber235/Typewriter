@@ -96,6 +96,7 @@ class _Card extends ConsumerWidget {
     final unsaved = ref.watch(
       localWorkProvider.select((state) => state.blocksNavigation),
     );
+    final safe = unsaved ? " Your unsaved changes are safe." : "";
     final colors = context.colors;
     final texts = Theme.of(context).textTheme;
     return Semantics(
@@ -149,9 +150,7 @@ class _Card extends ConsumerWidget {
                       (
                         !back,
                         "You can read on. Changing things works again as soon "
-                            "as we are back."
-                            "${unsaved ? " Your unsaved changes are safe."
-                                      "" : ""}",
+                            "as we are back.$safe",
                       ),
                       (back, "You can go on where you were."),
                     ])

@@ -71,6 +71,7 @@ class XRay extends _$XRay {
     ref
       ..keepAlive()
       ..listen(chosenPlayerProvider(scope), (before, now) {
+        if (now == null) _asked = false;
         if (before != null || now == null) return;
         // A choice that another tab made names no connection.
         if (now.session != null) _asked = true;

@@ -1,3 +1,5 @@
+import "dart:ui" as ui;
+
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
@@ -13,7 +15,7 @@ class _Noted extends PanelEffect {
   Duration get takes => const Duration(milliseconds: 400);
 
   @override
-  void paint(Canvas canvas, Size size, Rect from, double way) =>
+  void paint(Canvas canvas, Size size, ui.Image page, Rect from, double way) =>
       painted.add((name, from, way));
 
   @override
@@ -55,6 +57,11 @@ void main() {
     _Noted(name, painted),
   );
 
+  PanelEffect? playing(WidgetTester tester) =>
+      (tester.widget<SnapshotWidget>(find.byType(SnapshotWidget)).painter
+              as PlayingEffect)
+          .effect;
+
   testWidgets("an effect starts at its place, plays once and is gone", (
     tester,
   ) async {
@@ -68,7 +75,7 @@ void main() {
     expect(way, closeTo(0.5, 0.01));
 
     await tester.pumpAndSettle();
-    expect(find.byType(CustomPaint), findsNothing);
+    expect(playing(tester), isNull);
     expect(tester.binding.hasScheduledFrame, isFalse);
 
     play(tester, "off");
@@ -109,7 +116,7 @@ void main() {
 
     play(tester, "off");
     await tester.pumpAndSettle();
-    expect(find.byType(CustomPaint), findsNothing);
+    expect(playing(tester), isNull);
   });
 
   testWidgets("a person who wants less motion sees no effect", (tester) async {

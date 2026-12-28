@@ -373,18 +373,18 @@ void main() {
           if (remembered != null) remembersPlayer(remembered),
         ]);
 
-    /// Which way the light went in the next second, or null without one.
+    /// Which way the light went, or null without one.
     Future<bool?> lightAfter(
       WidgetTester tester,
       Future<void> Function() act,
     ) async {
       bool? seen;
       await act();
-      for (var frame = 0; frame < 40; frame++) {
+      for (var frame = 0; frame < 60; frame++) {
         await tester.pump(const Duration(milliseconds: 25));
         final playing = tester
-            .widgetList<CustomPaint>(find.byType(CustomPaint))
-            .map((paint) => paint.painter)
+            .widgetList<SnapshotWidget>(find.byType(SnapshotWidget))
+            .map((widget) => widget.painter)
             .whereType<PlayingEffect>()
             .firstOrNull;
         seen ??= (playing?.effect as XRayLight?)?.on;
@@ -414,6 +414,13 @@ void main() {
           () => press(followButton("Follow what Steve selects")),
         ),
         isTrue,
+      );
+
+      await press(find.byType(PlayerSelector));
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        await lightAfter(tester, () => press(find.text("Choose nobody"))),
+        isFalse,
       );
     });
 

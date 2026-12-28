@@ -120,6 +120,7 @@ class XRayCard extends HookConsumerWidget {
           XRayLight(
             on: on,
             glow: context.colors.brand,
+            ground: Theme.of(context).scaffoldBackgroundColor,
             brightness: Theme.of(context).brightness,
             corner: context.shapes.large,
           ),
