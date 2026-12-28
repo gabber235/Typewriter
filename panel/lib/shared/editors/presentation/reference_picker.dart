@@ -25,11 +25,13 @@ const referencePickerResultType = SearchResultType(
   label: "Linked resource",
 );
 
-/// Shows reference choices while the caller retains ownership of mutation.
+/// Shows reference choices under [title] while the caller retains ownership of
+/// mutation.
 Future<T?> showReferencePicker<T extends Object>(
   BuildContext context, {
   required List<ReferencePickerCandidate<T>> candidates,
-  String searchHint = "Search linked resources",
+  String searchHint = "Search what to link",
+  String title = "Available resources",
   String initialQuery = "",
   ValueChanged<String>? onQueryChanged,
   VoidCallback? onBack,
@@ -46,7 +48,7 @@ Future<T?> showReferencePicker<T extends Object>(
       contributionBuilder: (_) => SearchContribution(
         session: SearchSession(
           initialQuery: initialQuery,
-          source: _ReferencePickerSearchSource(candidates),
+          source: _ReferencePickerSearchSource(candidates, title: title),
           interaction: SearchInteraction(
             activation: SearchActivation.custom(
               dependencies: const [],
@@ -79,10 +81,13 @@ Future<T?> showReferencePicker<T extends Object>(
 /// Pure search over choices supplied by reference planning and creation.
 final class _ReferencePickerSearchSource<T extends Object>
     implements SearchSource {
-  _ReferencePickerSearchSource(Iterable<ReferencePickerCandidate<T>> candidates)
-    : candidates = List.unmodifiable(candidates);
+  _ReferencePickerSearchSource(
+    Iterable<ReferencePickerCandidate<T>> candidates, {
+    required this.title,
+  }) : candidates = List.unmodifiable(candidates);
 
   final List<ReferencePickerCandidate<T>> candidates;
+  final String title;
   final _snapshots = StreamController<SearchSourceSnapshot>.broadcast(
     sync: true,
   );
@@ -114,7 +119,7 @@ final class _ReferencePickerSearchSource<T extends Object>
           if (matches.isNotEmpty)
             SearchNode.section(
               id: "authoring.link.choices",
-              title: "Available resources",
+              title: title,
               children: [
                 for (final candidate in matches)
                   SearchNode.result(

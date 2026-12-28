@@ -10,11 +10,14 @@ import "package:typewriter_testkit/src/drivers/semantics.dart";
 final class ConflictReviewDriver extends ComponentDriver {
   ConflictReviewDriver(super.tester);
 
-  /// The values the review shows under [column], such as "Your proposal" or
+  /// The values the review shows under [column], such as "Yours" or
   /// "Saved now", one per compared value in reading order.
   List<String> column(String column) => [
     for (final heading in semanticsLabeled(column)) _below(heading),
   ];
+
+  /// How far a value may stand in from its heading: it lies in a well.
+  static const _inset = 24;
 
   String _below(SemanticsNode heading) {
     final above = heading.screenRect;
@@ -22,7 +25,8 @@ final class ConflictReviewDriver extends ComponentDriver {
         .byPredicate(
           (node) =>
               node.getSemanticsData().value.isNotEmpty &&
-              (node.screenRect.left - above.left).abs() < 1 &&
+              node.screenRect.left >= above.left - 1 &&
+              node.screenRect.left < above.left + _inset &&
               node.screenRect.top >= above.bottom - 1,
         )
         .evaluate()

@@ -27,7 +27,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await panel.tapOn(find.text("New configuration"));
+      await panel.tapOn(find.text("New shared configuration"));
       await panel.tapOn(find.text("Dialogue"));
       expect(workspace.hasPendingWork, isFalse);
       final name = find.bySemanticsLabel("Name");
@@ -39,8 +39,8 @@ void main() {
       await tester.enterText(name, "Welcome messages");
       await tester.pump();
       expect(tester.getRect(find.text("Name")), title);
-      await panel.tapOn(find.text("Entire realm"));
-      await panel.tapOn(find.text("Create configuration"));
+      await panel.tapOn(find.text("Everywhere in this realm"));
+      await panel.tapOn(find.text("Create"));
       await panel.eventually(
         () => expect(
           workspace.document
@@ -76,18 +76,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(workspace.document.resource(fixture.local), isNull);
-      await tester.tap(find.text("Add configuration"));
+      await tester.tap(find.text("Change shared values here"));
       await tester.pumpAndSettle();
       await tester.tap(find.text("Dialogue"));
       await tester.pumpAndSettle();
       expect(find.text("Hello"), findsOneWidget);
       expect(workspace.hasPendingWork, isFalse);
-      await tester.tap(find.byTooltip("Override Prefix"));
+      await tester.tap(find.byTooltip("Set Prefix here"));
       await tester.pumpAndSettle();
       await tester.tap(find.text("Cancel"));
       await tester.pumpAndSettle();
       expect(workspace.hasPendingWork, isFalse);
-      await tester.tap(find.byTooltip("Override Prefix"));
+      await tester.tap(find.byTooltip("Set Prefix here"));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.descendant(
@@ -110,7 +110,7 @@ void main() {
               ),
             ],
           );
-      await tester.tap(find.text("Set override"));
+      await tester.tap(find.text("Set it here"));
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -121,7 +121,7 @@ void main() {
       );
       expect(workspace.hasPendingWork, isFalse);
       realm.answerPrepareAction = prepare;
-      await tester.tap(find.text("Set override"));
+      await tester.tap(find.text("Set it here"));
       await tester.pumpAndSettle();
       expect(
         workspace.document.resource(fixture.local)!.authoredField("prefix"),
@@ -163,7 +163,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text("Welcome"), findsOneWidget);
-      await tester.tap(find.byTooltip("Open source for Prefix"));
+      await tester.tap(find.byTooltip("Go to where Prefix is set"));
       expect(opened, [fixture.shared]);
       Focus.of(tester.element(find.byIcon(Icons.push_pin_outlined)))
           .requestFocus();
@@ -174,7 +174,7 @@ void main() {
         workspace.document.resource(fixture.local)!.authoredField("prefix"),
         textValue("Welcome"),
       );
-      expect(find.text("Overridden here"), findsOneWidget);
+      expect(find.text("Set here"), findsOneWidget);
       await tester.tap(find.byIcon(Icons.restart_alt));
       await tester.pumpAndSettle();
       expect(workspace.document.resource(fixture.local), isNull);
@@ -219,17 +219,15 @@ void main() {
 
     final answer = realm.answerInspection!;
     realm.answerInspection = (_) async => throw StateError("The realm is away");
-    await panel.tapOn(find.byTooltip("Pin Prefix"));
+    await panel.tapOn(find.byTooltip("Keep this Prefix here"));
     await panel.eventually(
       () => expect(find.text("The realm is away"), findsOneWidget),
     );
     expect(find.text("Welcome"), findsOneWidget);
 
     realm.answerInspection = answer;
-    await panel.tapOn(find.text("Retry"));
-    await panel.eventually(
-      () => expect(find.text("Overridden here"), findsOneWidget),
-    );
+    await panel.tapOn(find.text("Try again"));
+    await panel.eventually(() => expect(find.text("Set here"), findsOneWidget));
     expect(find.text("The realm is away"), findsNothing);
   });
 
@@ -262,7 +260,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(workspace.document.resource(fixture.local), isNull);
     expect(find.text("Hello"), findsOneWidget);
-    expect(find.text("Extension default"), findsOneWidget);
+    expect(find.text("The standard value"), findsOneWidget);
   });
 
   testWidgets(
@@ -372,7 +370,7 @@ void main() {
     await tester.tap(find.text("Keep mine"));
     await tester.pump();
     expect(
-      find.text("These changes changed again. Review the current values"),
+      find.text("This was saved elsewhere again. Compare the new values"),
       findsOneWidget,
     );
     expect(
@@ -605,18 +603,10 @@ void main() {
       ),
     );
     expect(find.text("Rename message"), findsOneWidget);
-    await tester.tap(find.text("View changes"));
+    await tester.tap(find.text("See what changes"));
     await tester.pumpAndSettle();
-    expect(find.text("Working"), findsOneWidget);
-    expect(find.text("Saved"), findsOneWidget);
-    expect(find.text("Before changes"), findsOneWidget);
-    final compared = [
-      for (final index in [0, 1, 2]) FieldDriver.at(tester, index),
-    ];
-    expect(visibleTextFields(), hasLength(3));
-    expect([
-      for (final field in compared) field.isReadOnly,
-    ], everyElement(isTrue));
+    // The old value stands struck through above the new one.
+    expect(find.text("Title"), findsOneWidget);
     await tester.tap(find.text("Close"));
     await tester.pumpAndSettle();
     await tester.tap(find.text("Discard"));

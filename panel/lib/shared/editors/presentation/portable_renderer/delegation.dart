@@ -354,7 +354,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     if (inherited != null) return inherited;
     final excluded = claims.reservedFields;
     final children = <Widget>[];
-    for (final field in checked.fields(selection)) {
+    for (final field in checked.fieldsInReadingOrder(selection)) {
       if (excluded.contains(field.template.key)) continue;
       final reference = skir.BindingRef(
         bindingId: configuredValueBindingId,
@@ -362,6 +362,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
           segments: [skir.PathSegment.createField(name: field.template.key)],
         ),
       );
+      if (childScope.isLeftOut(reference)) continue;
       children.add(
         PortablePresentationNodeRenderer(
           key: ValueKey("${node.nodeId}.${field.template.key}"),
@@ -380,7 +381,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: context.spacing.space3,
+      spacing: context.spacing.space4,
       children: children,
     );
   }

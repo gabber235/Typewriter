@@ -174,7 +174,7 @@ final class CheckedEditorCatalog {
         if (!parameter.derived)
           switch (type.chosenAt(index)) {
             final value? => typeUseName(value),
-            null => "Unfilled",
+            null => "not chosen",
           },
     ];
     if (chosen.isEmpty) return name;
@@ -182,30 +182,30 @@ final class CheckedEditorCatalog {
   }
 
   String _scalarName(skir.ScalarKind scalar) => switch (scalar) {
-    skir.ScalarKind.unit => "Unit",
-    skir.ScalarKind.boolean => "Boolean",
+    skir.ScalarKind.unit => "Nothing",
+    skir.ScalarKind.boolean => "Yes or no",
     skir.ScalarKind.text => "Text",
-    skir.ScalarKind.bytes => "Bytes",
-    skir.ScalarKind.decimal => "Decimal",
-    skir.ScalarKind.timestamp => "Timestamp",
-    skir.ScalarKind.duration => "Duration",
-    skir.ScalarKind.type => "Type",
+    skir.ScalarKind.bytes => "Raw data",
+    skir.ScalarKind.decimal => "Exact number",
+    skir.ScalarKind.timestamp => "Date and time",
+    skir.ScalarKind.duration => "Length of time",
+    skir.ScalarKind.type => "Kind",
     skir.ScalarKind.valueLocation => "Place",
     skir.ScalarKind_integerWrapper(:final value) => switch (value.width) {
-      skir.IntegerWidth.signedEight => "Signed 8 bit integer",
-      skir.IntegerWidth.signedSixteen => "Signed 16 bit integer",
-      skir.IntegerWidth.signedThirtyTwo => "Signed 32 bit integer",
-      skir.IntegerWidth.signedSixtyFour => "Signed 64 bit integer",
-      skir.IntegerWidth.unsignedEight => "Unsigned 8 bit integer",
-      skir.IntegerWidth.unsignedSixteen => "Unsigned 16 bit integer",
-      skir.IntegerWidth.unsignedThirtyTwo => "Unsigned 32 bit integer",
-      skir.IntegerWidth.unsignedSixtyFour => "Unsigned 64 bit integer",
-      _ => "Integer",
+      skir.IntegerWidth.signedEight => "Whole number, -128 to 127",
+      skir.IntegerWidth.signedSixteen => "Whole number, -32,768 to 32,767",
+      skir.IntegerWidth.signedThirtyTwo => "Whole number",
+      skir.IntegerWidth.signedSixtyFour => "Very big whole number",
+      skir.IntegerWidth.unsignedEight => "Whole number, 0 to 255",
+      skir.IntegerWidth.unsignedSixteen => "Whole number, 0 to 65,535",
+      skir.IntegerWidth.unsignedThirtyTwo => "Whole number, 0 or more",
+      skir.IntegerWidth.unsignedSixtyFour => "Very big whole number, 0 or more",
+      _ => "Whole number",
     },
     skir.ScalarKind_floatWrapper(:final value) => switch (value.width) {
-      skir.FloatWidth.thirtyTwo => "32 bit float",
-      skir.FloatWidth.sixtyFour => "64 bit float",
-      _ => "Float",
+      skir.FloatWidth.thirtyTwo => "Number, less exact",
+      skir.FloatWidth.sixtyFour => "Number",
+      _ => "Number",
     },
     _ => "Unknown type",
   };
@@ -265,6 +265,49 @@ final class CheckedEditorCatalog {
 
   skir.PublishedType? selected(skir.TypeSelection selection) =>
       published(selection.definition);
+
+  /// The [fields] in the order a person looks for them: what makes this type
+  /// what it is, then what it shares with others, and last where it sits.
+  List<AppliedEditorField> fieldsInReadingOrder(skir.TypeSelection selection) {
+    final declared = switch (selected(selection)?.definition.representation) {
+      skir.RepresentationTemplate_recordWrapper(:final value) => [
+        for (final field in value.fields) field.owner.name,
+      ],
+      _ => const <String>[],
+    };
+    final all = fields(selection).sortedBy<num>((field) {
+      final at = declared.indexOf(field.template.key);
+      return at < 0 ? declared.length : at;
+    });
+    final ancestors = [
+      for (final ancestor
+          in selected(selection)?.ancestorTemplates ??
+              const <skir.NamedTypeTemplate>[])
+        ?published(ancestor.definition),
+    ];
+    if (ancestors.isEmpty) return all;
+    Set<String> keys(skir.PublishedType type) => {
+      for (final field in type.effectiveFields) field.key,
+    };
+    final shared = ancestors.expand(keys).toSet();
+    // The most general type with a place says all there is about the place.
+    final placing = ancestors
+        .where((ancestor) => ancestor.placementField != null)
+        .map(keys)
+        .fold<Set<String>?>(
+          null,
+          (least, it) => least == null || it.length < least.length ? it : least,
+        );
+    int rank(String key) => switch (key) {
+      _ when placing?.contains(key) ?? false => 2,
+      _ when shared.contains(key) => 1,
+      _ => 0,
+    };
+    return [
+      for (var at = 0; at < 3; at++)
+        ...all.where((field) => rank(field.template.key) == at),
+    ];
+  }
 
   /// Applies effective field templates to the chosen type arguments.
   /// Unfinished arguments leave individual field types unavailable; missing or

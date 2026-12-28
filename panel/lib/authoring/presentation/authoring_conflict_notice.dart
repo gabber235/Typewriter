@@ -12,42 +12,48 @@ final class AuthoringConflictNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text("Saved values changed", style: context.theme.textTheme.titleSmall),
-        const Text("Your edits are still here. Review them before saving."),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Button(
-            label: "Review changes",
-            strength: ButtonStrength.plain,
-            onPressed: () => showAdvancedDialog<void>(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                title: const Text("Review changes"),
-                content: SizedBox(
-                  width: 700,
-                  child: SingleChildScrollView(
-                    child: RealmEditingReview(
-                      workspace: workspace,
-                      id: group,
-                      onResolved: () => Navigator.pop(dialogContext),
+    child: Admonition.warning(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: context.spacing.space2,
+        children: [
+          Text(
+            "Saved values changed",
+            style: context.theme.textTheme.titleSmall,
+          ),
+          const Text("Your changes are still here. Choose which values stay."),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Button(
+              label: "Review changes",
+              size: ButtonSize.small,
+              onPressed: () => showAdvancedDialog<void>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text("Review changes"),
+                  content: SizedBox(
+                    width: 560,
+                    child: SingleChildScrollView(
+                      child: RealmEditingReview(
+                        workspace: workspace,
+                        id: group,
+                        onResolved: () => Navigator.pop(dialogContext),
+                      ),
                     ),
                   ),
+                  actions: [
+                    Button(
+                      label: "Close",
+                      strength: ButtonStrength.plain,
+                      onPressed: () => Navigator.pop(dialogContext),
+                    ),
+                  ],
                 ),
-                actions: [
-                  Button(
-                    label: "Close",
-                    strength: ButtonStrength.plain,
-                    onPressed: () => Navigator.pop(dialogContext),
-                  ),
-                ],
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

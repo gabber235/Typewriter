@@ -14,8 +14,11 @@ FieldDifference _said(List<String> names, String before, String after) =>
 
 void main() {
   final document = realmDocument();
-  List<ToldPart> parts(List<FieldDifference> differences) =>
-      toldParts(differences, document);
+  List<ToldPart> parts(List<FieldDifference> differences) => toldParts(
+    differences,
+    document,
+    document.resources.values.first.configuration,
+  );
 
   test("what is in the resource itself comes before its parts", () {
     final told = parts([

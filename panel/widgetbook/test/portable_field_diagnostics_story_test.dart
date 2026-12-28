@@ -54,13 +54,13 @@ void main() {
     await objectives.type("-");
     // A person who may still be typing is not corrected at once.
     await tester.runStory(duration: const Duration(seconds: 2));
-    expect(panel.shows("Enter a valid number"), isTrue);
+    expect(panel.shows("Write a number, such as 12"), isTrue);
     expect(objectives.value, "-");
     expect(objectives.isFocused, isTrue);
 
     await objectives.type("7");
     await tester.runStory();
-    expect(panel.shows("Enter a valid number"), isFalse);
+    expect(panel.shows("Write a number, such as 12"), isFalse);
     expect(objectives.value, "7");
   });
 

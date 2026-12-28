@@ -392,6 +392,7 @@ extension _PortableStructuredInputRendering
               .withEnabled(available);
           final axis = switch (content.value) {
             skir.ChildrenElement_columnWrapper(:final value) => renderer._axis(
+              context,
               value,
               nested,
               vertical: true,
@@ -400,6 +401,7 @@ extension _PortableStructuredInputRendering
               decorateItem: decorate,
             ),
             skir.ChildrenElement_rowWrapper(:final value) => renderer._axis(
+              context,
               value,
               nested,
               vertical: false,

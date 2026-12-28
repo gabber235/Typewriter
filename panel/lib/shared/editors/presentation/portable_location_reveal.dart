@@ -32,7 +32,7 @@ class PortableLocationRevealController {
   void _register(
     Object id,
     skir.ValueLocation location,
-    bool Function() reveal,
+    _Reveal Function() reveal,
     bool Function() isCovered,
     skir.PresentationRole? presentation,
   ) {
@@ -72,7 +72,15 @@ class PortableLocationRevealController {
             );
       if (candidates.isEmpty) return;
       final target = candidates.first;
-      if (!target.reveal() && target.location.path != pending.path) return;
+      switch (target.reveal()) {
+        case _Reveal.opening:
+          _schedule();
+          return;
+        case _Reveal.shown when target.location.path != pending.path:
+          return;
+        case _Reveal.shown || _Reveal.focused:
+          break;
+      }
       _pending = null;
       _pendingPresentation = null;
       _pendingIsCurrent = null;
@@ -88,6 +96,57 @@ class PortableLocationRevealController {
   }
 }
 
+/// What came of bringing a location into view.
+enum _Reveal {
+  /// Something there has the keyboard now.
+  focused,
+
+  /// It is in view, and nothing there takes the keyboard.
+  shown,
+
+  /// Something folded around it opens first.
+  opening,
+}
+
+/// Something that folds, which opens when a location inside is asked for.
+class RevealingFold extends InheritedWidget {
+  const RevealingFold({
+    required this.folded,
+    required this.onOpen,
+    required super.child,
+    super.key,
+  });
+
+  final bool folded;
+  final VoidCallback onOpen;
+
+  /// Opens every fold around [context], and tells whether one was closed.
+  static bool openAround(BuildContext context) {
+    var opened = false;
+    BuildContext? at = context;
+    while (at != null) {
+      final element = at
+          .getElementForInheritedWidgetOfExactType<RevealingFold>();
+      if (element == null) break;
+      final fold = element.widget as RevealingFold;
+      if (fold.folded) {
+        fold.onOpen();
+        opened = true;
+      }
+      BuildContext? parent;
+      element.visitAncestorElements((ancestor) {
+        parent = ancestor;
+        return false;
+      });
+      at = parent;
+    }
+    return opened;
+  }
+
+  @override
+  bool updateShouldNotify(RevealingFold oldWidget) => false;
+}
+
 final class _LocationTarget {
   const _LocationTarget(
     this.location,
@@ -98,8 +157,8 @@ final class _LocationTarget {
   final skir.PresentationRole? presentation;
   final skir.ValueLocation location;
 
-  /// Brings it into view, and tells whether something there took the keyboard.
-  final bool Function() reveal;
+  /// Brings it into view.
+  final _Reveal Function() reveal;
 
   /// Whether another page lies over the page it stands on, or that page leaves.
   final bool Function() isCovered;
@@ -157,15 +216,17 @@ class PortableLocationTarget extends HookWidget {
         identity,
         location!,
         () {
-          if (!context.mounted) return false;
+          if (!context.mounted) return _Reveal.shown;
+          if (RevealingFold.openAround(context)) return _Reveal.opening;
           glideToMiddle(context);
           final target = focus.traversalDescendants.firstOrNull;
           if (target != null) {
             target.requestFocus();
-            return true;
+            return _Reveal.focused;
           }
-          if (focusWhenEmpty) focus.requestFocus();
-          return focusWhenEmpty;
+          if (!focusWhenEmpty) return _Reveal.shown;
+          focus.requestFocus();
+          return _Reveal.focused;
         },
         () => !(route?.isCurrent ?? true),
         scope?.presentation,

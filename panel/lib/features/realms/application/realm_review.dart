@@ -214,10 +214,12 @@ final class RealmReview {
   List<ToldPart> partsOf(ReviewedResource reviewed) =>
       _parts.putIfAbsent(reviewed.id, () {
         final document = this.document;
-        if (document == null) return const [];
+        final record =
+            document?.resource(reviewed.id) ?? reviewed.published?.record;
+        if (document == null || record == null) return const [];
         final found = differencesOf(reviewed);
         if (reviewed.kind == ReviewedKind.changed) {
-          return toldParts(found, document);
+          return toldParts(found, document, record.configuration);
         }
         final label = labelOf(reviewed.id);
         return toldParts(
@@ -225,6 +227,7 @@ final class RealmReview {
             (it) => (it.after ?? it.before)?.describe(document) != label,
           ),
           document,
+          record.configuration,
         );
       });
 

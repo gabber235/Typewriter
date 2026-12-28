@@ -23,6 +23,14 @@ abstract class HostContext with _$HostContext {
 
     /// The name that player shows now.
     String? targetName,
+
+    /// The field the place around the presentation already shows and edits, such
+    /// as the name in the title of the inspector. The presentation leaves it out.
+    skir.ValueLocation? titledField,
+
+    /// Fields that make no sense where the presentation stands, such as the
+    /// place on a page of several elements at once. It leaves them out too.
+    @Default({}) Set<skir.ValueLocation> withheldFields,
   }) = _HostContext;
 
   const HostContext._();
@@ -37,6 +45,8 @@ abstract class HostContext with _$HostContext {
     session: session ?? outer.session,
     targetProtagonist: targetProtagonist ?? outer.targetProtagonist,
     targetName: targetName ?? outer.targetName,
+    titledField: titledField ?? outer.titledField,
+    withheldFields: {...withheldFields, ...outer.withheldFields},
   );
 
   /// The value type the host contract fixes for [input], or null for an

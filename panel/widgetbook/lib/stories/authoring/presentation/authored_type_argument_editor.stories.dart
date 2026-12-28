@@ -13,8 +13,8 @@ enum _PreviewOutcome { ready, rejected }
 /// How far the person who changes the type argument got.
 enum _Step {
   arguments("Before choosing"),
-  choosing("Choosing a type"),
-  composing("The type needs another type"),
+  choosing("Choosing a kind"),
+  composing("The kind needs another kind"),
   review("Reviewing the change");
 
   const _Step(this.label);
@@ -23,18 +23,18 @@ enum _Step {
 
   List<Press> get presses => switch (this) {
     arguments => const [],
-    choosing => [Press.on("Choose a type")],
+    choosing => [Press.on("Choose")],
     composing => [
-      Press.on("Choose a type"),
+      Press.on("Choose"),
       Press.typing("Reward chain"),
-      Press.on("Reward chain<Unfilled>"),
+      Press.on("Reward chain<not chosen>"),
     ],
-    review => [Press.on("Clear Reward"), Press.on("Review type change")],
+    review => [Press.on("Empty Reward"), Press.on("See what changes")],
   };
 }
 
 @widgetbook.UseCase(
-  name: "Type arguments",
+  name: "Kind of value",
   type: AuthoredTypeArgumentEditor,
   path: "Inspector/Fields",
 )
@@ -223,7 +223,7 @@ class _TypeArgumentEditor extends HookWidget {
             )
           : pending;
     }, [twoArguments, chosen]);
-    final status = useState("No type change staged");
+    final status = useState("Nothing changed");
     return SizedBox(
       width: width,
       child: Column(
@@ -235,7 +235,7 @@ class _TypeArgumentEditor extends HookWidget {
             selection: selection,
             catalog: catalog,
             enabled: enabled,
-            disabledMessage: "Connect to the Realm to change type arguments",
+            disabledMessage: "Connect to the Realm to choose another kind",
             preview: (requested) async => switch (outcome) {
               _PreviewOutcome.ready =>
                 skir.PreviewTypeArgumentChangeResponse.createReady(

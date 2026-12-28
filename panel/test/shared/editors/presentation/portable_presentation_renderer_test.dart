@@ -2195,7 +2195,7 @@ void main() {
 
     expect(find.text("Target Alpha"), findsOneWidget);
     expect(find.text(fixture.target.value), findsNothing);
-    expect(find.tooltip("Clear link"), findsOneWidget);
+    expect(find.tooltip("Remove link"), findsOneWidget);
   });
 
   testWidgets("presents a link to a missing resource as missing", (
@@ -2207,7 +2207,7 @@ void main() {
     );
     await tester.showComponent(fixture.widget);
 
-    expect(find.text("Missing resource"), findsOneWidget);
+    expect(find.text("This no longer exists"), findsOneWidget);
     expect(find.text(fixture.target.value), findsNothing);
   });
 
@@ -2223,8 +2223,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text("Target Alpha"), findsOneWidget);
-    expect(find.tooltip("Change linked resource"), findsOneWidget);
-    expect(find.tooltip("Clear link"), findsOneWidget);
+    expect(find.tooltip("Link something else"), findsOneWidget);
+    expect(find.tooltip("Remove link"), findsOneWidget);
     expect(find.tooltip("Remove item"), findsNWidgets(2));
     expect(find.text("Change"), findsNothing);
   });
@@ -2242,8 +2242,8 @@ void main() {
       expect(rows, hasLength(2));
       expect(rows[1].top - rows[0].bottom, closeTo(14, 0.01));
       expect(find.text("Target Alpha"), findsOneWidget);
-      expect(find.tooltip("Change linked resource"), findsOneWidget);
-      expect(find.tooltip("Clear link"), findsOneWidget);
+      expect(find.tooltip("Link something else"), findsOneWidget);
+      expect(find.tooltip("Remove link"), findsOneWidget);
       expect(find.tooltip("Remove item"), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },

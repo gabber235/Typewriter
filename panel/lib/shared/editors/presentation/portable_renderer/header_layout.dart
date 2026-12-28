@@ -77,34 +77,27 @@ final class _PortableHeaderOverflow extends HookWidget {
   Widget build(BuildContext context) {
     final row = _CollectionRowContext.maybeOf(context);
     final captured = useState<_CollectionActionOrigin?>(null);
-    final triggerFocus = useFocusNode();
-    final controller = useMemoized(MenuController.new);
-    return MenuAnchor(
-      animated: true,
-      controller: controller,
-      childFocusNode: triggerFocus,
-      menuChildren: [
-        for (final item in items)
-          _CollectionMenuInvocation(
-            origin: captured.value,
-            row: row,
-            close: controller.close,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: context.spacing.space1),
-              child: item,
-            ),
-          ),
-      ],
-      builder: (context, menu, child) => Button.icon(
-        focusNode: triggerFocus,
+    final popup = useMemoized(AnchoredPopupController.new);
+    useEffect(() => popup.dispose, [popup]);
+    return AnchoredPopup(
+      controller: popup,
+      previews: false,
+      targetAnchor: Alignment.bottomRight,
+      popupAnchor: Alignment.topRight,
+      popupBuilder: (context, close) => _CollectionMenuInvocation(
+        origin: captured.value,
+        row: row,
+        close: close,
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.space1),
+          child: Wrap(spacing: context.spacing.space1, children: items),
+        ),
+      ),
+      builder: (context, show) => Button.icon(
         label: "More actions",
         onPressed: () {
-          if (menu.isOpen) {
-            menu.close();
-            return;
-          }
           captured.value = row?.focus?.captureOrigin(row.row);
-          menu.open();
+          show();
         },
         icon: const Icon(Icons.more_horiz),
       ),

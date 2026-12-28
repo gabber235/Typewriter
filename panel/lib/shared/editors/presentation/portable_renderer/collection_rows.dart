@@ -30,6 +30,9 @@ abstract class _SuppliedHeaderControl with _$SuppliedHeaderControl {
   const factory _SuppliedHeaderControl({
     required WidgetBuilder build,
     _CollectionCommand? command,
+
+    /// Whether it tells that the collection holds nothing.
+    @Default(false) bool saysEmpty,
   }) = __SuppliedHeaderControl;
 }
 
@@ -157,6 +160,13 @@ class _CollectionEntry extends StatelessWidget {
       ),
     };
     final inset = appearance?.itemPadding;
+    // One field is a box of its own already.
+    if (editor.effectiveInline && appearance == null) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: context.spacing.space2),
+        child: child,
+      );
+    }
     return Padding(
       padding: EdgeInsets.only(bottom: _collectionSpacing(context, appearance)),
       child: _collectionSurface(
@@ -250,7 +260,7 @@ Widget _headerWithCollectionOperations(
     header: root.header!,
     scope: root.scope,
     body: body,
-    contained: true,
+    boxed: true,
     collectionControls: supplied,
     collectionRecoveryFocusNode: recoveryFocus,
     collectionDisclosureFocusNode: disclosureFocus,
@@ -317,7 +327,7 @@ class _GeneratedCollectionDisclosure extends HookWidget {
       header: generated,
       body: body,
       scope: scope,
-      contained: true,
+      boxed: true,
       collectionControls: collectionControls,
       collectionRecoveryFocusNode: _CollectionRowContext.maybeOf(context)
           ?.recoveryFocus,
@@ -728,7 +738,6 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
     required _ScopedCollectionHeader? sourceHeader,
     required skir.PresentationHeader Function() fallbackHeader,
     required WidgetBuilder buildBody,
-    required bool contained,
     required bool allowAdd,
     required skir.CollectionContent? content,
     required String addLabel,
@@ -758,14 +767,20 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
         final scopedHeader = _ScopedCollectionHeader(
           header: sourceHeader?.header,
           scope: sourceHeader?.scope ?? sourceScope,
-          controls: [?addControl],
+          controls: [
+            _SuppliedHeaderControl(
+              command: null,
+              saysEmpty: renderedOrder.isEmpty,
+              build: (context) => _ItemCount(renderedOrder.length),
+            ),
+            ?addControl,
+          ],
         );
         if (headerBuilder != null) return headerBuilder(scopedHeader, body);
         return _AuthoredPresentationHeader(
           header: scopedHeader.header ?? fallbackHeader(),
           scope: scopedHeader.scope,
           body: body,
-          contained: contained,
           collectionControls: scopedHeader.controls,
         );
       } on PresentationValueFailure catch (failure) {
@@ -774,6 +789,27 @@ extension _CollectionHeaderFocus on PortablePresentationNodeRenderer {
         return _diagnostic(failure.message);
       }
     },
+  );
+}
+
+/// How many items a list holds, which also tells it while it is folded.
+class _ItemCount extends StatelessWidget {
+  const _ItemCount(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    count == 0 ? "None yet" : "$count",
+    semanticsLabel: switch (count) {
+      0 => null,
+      1 => "1 item",
+      _ => "$count items",
+    },
+    style: context.theme.textTheme.labelMedium?.copyWith(
+      color: Surface.secondaryForegroundOf(context),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    ),
   );
 }
 

@@ -1,12 +1,24 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// A [FieldDifference] in the words a person reads.
 @immutable
 final class ToldChange {
-  ToldChange(this.difference, AuthoringDocument document)
+  ToldChange(
+    FieldDifference difference,
+    AuthoringDocument document,
+    skir.TypeSelection configuration,
+  ) : this._(
+        difference,
+        document,
+        document.catalog.valueTypeAt(configuration, difference.path),
+      );
+
+  ToldChange._(this.difference, AuthoringDocument document, skir.TypeUse? type)
     : name = difference.names.last.sentenceCase(),
-      before = difference.before?.describe(document),
-      after = difference.after?.describe(document);
+      before = difference.before?.describe(document, type: type),
+      after = difference.after?.describe(document, type: type);
 
   final FieldDifference difference;
   final String name;
@@ -53,11 +65,12 @@ const _mostTogether = 12;
 List<ToldPart> toldParts(
   Iterable<FieldDifference> differences,
   AuthoringDocument document,
+  skir.TypeSelection configuration,
 ) {
   final parts = <String, List<ToldChange>>{};
   for (final difference in differences) {
     final part = difference.names.take(difference.names.length - 1).join(", ");
-    (parts[part] ??= []).add(ToldChange(difference, document));
+    (parts[part] ??= []).add(ToldChange(difference, document, configuration));
   }
   return [
     for (final name in ["", ...parts.keys.where((it) => it.isNotEmpty)])

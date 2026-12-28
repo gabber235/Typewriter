@@ -263,6 +263,42 @@ abstract class PortablePresentationScope with _$PortablePresentationScope {
     return host?.location(reference, context: invocation);
   }
 
+  /// Whether the place around the presentation already shows this field, or
+  /// has no use for it.
+  bool isLeftOut(skir.BindingRef reference) {
+    if (hostContext.titledField == null && hostContext.withheldFields.isEmpty) {
+      return false;
+    }
+    final at = location(reference);
+    return at != null &&
+        (at == hostContext.titledField ||
+            hostContext.withheldFields.contains(at));
+  }
+
+  /// Whether everything a person fills in within [node] is left out, so what
+  /// is around it, such as a heading, goes too.
+  bool leavesOut(skir.PresentationNode node) {
+    if (node.sole.boundControl case final control?) {
+      return isLeftOut(control.binding);
+    }
+    final withheld = hostContext.withheldFields;
+    final record = authoredAliases[configuredValueBindingId];
+    if (withheld.isEmpty || record == null) return false;
+    final names = {
+      for (final at in withheld)
+        if (at.resource == resource)
+          if (at.path.segments.singleOrNull case skir.PathSegment_fieldWrapper(
+            :final value,
+          ))
+            value.name,
+    };
+    final fields = [
+      for (final use in node.authoredBindingUses(authoredAliases))
+        ?use.address.fieldBelow(record),
+    ];
+    return fields.isNotEmpty && fields.every(names.contains);
+  }
+
   /// Translates a lexical alias back to the nearest document binding that owns
   /// its location. Reused binding IDs are global only when locations still match.
   skir.BindingRef? sourceReference(skir.BindingRef reference) {
@@ -900,7 +936,8 @@ extension _PortableNamedIdentity on skir.DataValue? {
   }
 }
 
-extension _PortableNullableTypeUse on skir.TypeUse? {
+/// What a value is once it is there.
+extension PortableNullableTypeUse on skir.TypeUse? {
   skir.TypeUse? get withoutNullableWrappers {
     var current = this;
     while (current is skir.TypeUse_nullableWrapper) {

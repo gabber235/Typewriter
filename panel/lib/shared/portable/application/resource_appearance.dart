@@ -127,6 +127,11 @@ extension ResourceAppearanceCatalog on CheckedEditorCatalog {
     );
   }
 
+  /// The field that names a resource of [selection]: the first field its label
+  /// reads. Null when the label comes from something else than a field.
+  skir.ValuePath? nameFieldOf(skir.TypeSelection selection) =>
+      displayFormulasFor(selection)?.label._firstSubjectField;
+
   Set<skir.TypeDefinitionId> _nominalDefinitionsOf(
     skir.TypeDefinitionId definition,
   ) => {
@@ -166,6 +171,29 @@ skir.DataValue _subjectValue(
 extension on skir.ResourceDisplayFormulas {
   skir.TypeDefinitionId? get targetDefinition => switch (target) {
     skir.ResourceMatch_definitionWrapper(:final value) => value,
+    _ => null,
+  };
+}
+
+extension on skir.ExpressionNode {
+  skir.ValuePath? get _firstSubjectField => switch (this) {
+    skir.ExpressionNode_inputWrapper(:final value)
+        when value.binding == configuredValueBindingId &&
+            value.path.segments.singleOrNull is skir.PathSegment_fieldWrapper =>
+      value.path,
+    skir.ExpressionNode_fieldWrapper(:final value) =>
+      value.source._firstSubjectField,
+    skir.ExpressionNode_orElseWrapper(:final value) =>
+      value.value._firstSubjectField ?? value.fallback._firstSubjectField,
+    skir.ExpressionNode_conditionalWrapper(:final value) =>
+      value.test._firstSubjectField ??
+          value.then._firstSubjectField ??
+          value.otherwise._firstSubjectField,
+    skir.ExpressionNode_callWrapper(:final value) =>
+      value.arguments
+          .map((argument) => argument._firstSubjectField)
+          .nonNulls
+          .firstOrNull,
     _ => null,
   };
 }

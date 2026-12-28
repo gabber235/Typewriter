@@ -47,10 +47,10 @@ extension _PortableTemporalInputRendering on PortablePresentationNodeRenderer {
     String? validate(skir.DataValue value) {
       if (value is! skir.DataValue_timestampWrapper) return null;
       if (minimum != null && value.value.isBefore(minimum)) {
-        return "The timestamp is below the minimum";
+        return "Choose ${encode(minimum)} or later";
       }
       if (maximum != null && value.value.isAfter(maximum)) {
-        return "The timestamp exceeds the maximum";
+        return "Choose ${encode(maximum)} or earlier";
       }
       return null;
     }

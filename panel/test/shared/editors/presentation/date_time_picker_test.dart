@@ -22,7 +22,7 @@ void main() {
     final (panel, _) = await tester.showDateTimeField();
 
     expect(find.text("YYYY-MM-DD HH:mm:ss"), findsOneWidget);
-    expect(panel.shows("This value is Unfilled"), isFalse);
+    expect(panel.shows("Not filled in yet"), isFalse);
   });
 
   testWidgets("picker opens, dismisses, and returns focus to its action", (

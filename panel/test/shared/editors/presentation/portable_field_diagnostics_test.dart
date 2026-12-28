@@ -282,7 +282,7 @@ void main() {
       final panel = await tester.showRenderer(host);
       await panel.fieldAt(0).typeAndRest("-");
       // The feedback shows once, between the edited field and its duplicate.
-      final feedback = find.text("Enter a valid number");
+      final feedback = find.text("Write a number, such as 12");
       expect(feedback, findsOneWidget);
       expect(
         tester.getTopLeft(feedback).dy,
@@ -297,7 +297,7 @@ void main() {
       expect(current, skir.DataValue.wrapInteger("3"));
       expect(writes, 0);
       await panel.fieldAt(0).type("7");
-      expect(find.text("Enter a valid number"), findsNothing);
+      expect(find.text("Write a number, such as 12"), findsNothing);
       expect(panel.fieldAt(0).isFocused, isTrue);
       expect(current, skir.DataValue.wrapInteger("7"));
       expect(writes, 1);

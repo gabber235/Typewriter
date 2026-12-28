@@ -189,6 +189,7 @@ final class _TypeUseCompositionPickerState
     final selectedDefinition = widget.catalog.selected(_selection);
     final parameters =
         selectedDefinition?.definition.parameters.toList() ?? const [];
+    final alone = parameters.where((it) => !it.derived).length == 1;
     final complete = switch (widget.catalog.completeUse(_selection)) {
       final value? =>
         _nullable
@@ -215,15 +216,17 @@ final class _TypeUseCompositionPickerState
                     child: Button(
                       label: switch (_selection.chosenAt(item.$1)) {
                         final value? =>
-                          "${item.$2.name}: ${widget.catalog.typeUseName(value)}",
-                        null => "${item.$2.name}: Choose a type",
+                          "${item.$2.inWords(alone: alone)}: "
+                              "${widget.catalog.typeUseName(value)}",
+                        null => "${item.$2.inWords(alone: alone)}: Choose",
                       },
                       trailing: const Icon(Icons.arrow_drop_down),
-                      onPressed: () => _chooseNested(item.$1, item.$2.name),
+                      onPressed: () =>
+                          _chooseNested(item.$1, item.$2.inWords(alone: alone)),
                     ),
                   ),
               Switch(
-                label: const Text("Allow no value"),
+                label: const Text("May be left empty"),
                 value: _nullable,
                 onChanged: (value) => setState(() => _nullable = value),
               ),
@@ -251,7 +254,7 @@ final class _TypeUseCompositionPickerState
   Future<void> _chooseNested(int index, String name) async {
     final chosen = await showAuthoredTypeUsePicker(
       context,
-      title: "Choose $name",
+      title: "Search ${name.toLowerCase()}",
       catalog: widget.catalog,
     );
     if (chosen == null || !mounted) return;

@@ -914,6 +914,10 @@ class _MenuEntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = entry.item;
+    final detail = switch (item) {
+      _MenuItem(:final detail) => detail,
+      _ => null,
+    };
     final (icon, color, checked) = switch (item) {
       _MenuItem(:final icon, :final color, :final checked) => (
         icon,
@@ -931,7 +935,7 @@ class _MenuEntryRow extends StatelessWidget {
       focused: entry.focus.hasPrimaryFocus,
       checked: checked,
       expanded: entry.isSubmenu ? entry.submenuIsOpen : null,
-      label: entry.label,
+      label: detail == null ? entry.label : "${entry.label}. $detail",
       hint: switch (item) {
         _MenuItem(:final hold?) =>
           "${ButtonHold.ask(entry.label)}. ${hold.outcome}",
@@ -941,6 +945,9 @@ class _MenuEntryRow extends StatelessWidget {
       excludeSemantics: true,
       child: MenuRow(
         label: entry.label,
+        content: detail == null
+            ? null
+            : _Explained(label: entry.label, detail: detail),
         icon: icon,
         reserveIcon: reserveIcon,
         color: color,
@@ -968,4 +975,26 @@ class _MenuEntryRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Explained extends StatelessWidget {
+  const _Explained({required this.label, required this.detail});
+
+  final String label;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label),
+      Text(
+        detail,
+        style: context.theme.textTheme.bodySmall?.copyWith(
+          color: context.colors.contentSecondary,
+        ),
+      ),
+    ],
+  );
 }

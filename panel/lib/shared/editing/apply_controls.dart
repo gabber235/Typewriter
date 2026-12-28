@@ -12,11 +12,28 @@ final class ApplyControls extends HookWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space2,
       children: [
         if (state.status != null)
-          Semantics(liveRegion: true, child: Text(state.status!)),
-        for (final diagnostic in state.diagnostics) Text(diagnostic.message),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              state.status!,
+              style: context.theme.textTheme.bodySmall?.copyWith(
+                color: Surface.secondaryForegroundOf(context),
+              ),
+            ),
+          ),
+        for (final diagnostic in state.diagnostics)
+          Text(
+            diagnostic.message,
+            style: context.theme.textTheme.bodySmall?.copyWith(
+              color: context.colors.contentDanger,
+            ),
+          ),
         Wrap(
+          alignment: WrapAlignment.end,
+          runSpacing: context.spacing.space2,
           spacing: context.spacing.space2,
           children: [
             if (state.canDiscard)
@@ -27,13 +44,13 @@ final class ApplyControls extends HookWidget {
               ),
             if (state.canRetry)
               Button(
-                label: "Retry",
+                label: "Try again",
                 strength: ButtonStrength.plain,
                 onPressed: control.retry,
               ),
             if (state.hasSubmittedWork)
               Button(
-                label: "Refresh",
+                label: "Check again",
                 strength: ButtonStrength.plain,
                 onPressed: control.refresh,
               ),

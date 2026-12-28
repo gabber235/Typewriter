@@ -300,26 +300,36 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
               ),
             ),
           ),
-          PopupMenuButton<_ResourceMemberAction>(
-            enabled: editable,
-            onSelected: (action) => _reportResourcesWrite(
-              childScope,
-              host.removeMember(
-                member,
-                delete: action == _ResourceMemberAction.delete,
-                context: childScope.invocation,
-              ),
-            ),
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: _ResourceMemberAction.disconnect,
-                child: Text("Disconnect"),
-              ),
-              PopupMenuItem(
-                value: _ResourceMemberAction.delete,
-                child: Text("Delete resource"),
-              ),
+          ContextMenuRegion(
+            enableGestures: false,
+            items: [
+              for (final (label, delete) in [
+                ("Take out of this list", false),
+                ("Delete", true),
+              ])
+                MenuItem(
+                  label: label,
+                  color: delete ? context.colors.danger : null,
+                  hold: delete
+                      ? const ButtonHold.light("Undo brings it back.")
+                      : null,
+                  onPressed: editable
+                      ? () => _reportResourcesWrite(
+                          childScope,
+                          host.removeMember(
+                            member,
+                            delete: delete,
+                            context: childScope.invocation,
+                          ),
+                        )
+                      : null,
+                ),
             ],
+            builder: (context, menu, _) => Button.icon(
+              label: "More actions",
+              icon: const Icon(Icons.more_vert),
+              onPressed: editable ? ContextMenuRegion.onPress(menu) : null,
+            ),
           ),
         ],
       ),
@@ -920,8 +930,6 @@ int _compareOrderKeys(skir.DataValue? left, skir.DataValue? right) {
   }
   return portableCompare(left, right);
 }
-
-enum _ResourceMemberAction { disconnect, delete }
 
 /// The narrowest width a timeline track header lays its member out at.
 const _minimumTrackItemWidth = 72.0;

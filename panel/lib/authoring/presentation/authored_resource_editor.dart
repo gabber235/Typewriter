@@ -233,7 +233,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       explainFormula: scope == null ? null : explainFormula,
     );
     if (record == null) {
-      return _diagnostic(context, "The authored resource is absent");
+      return _diagnostic(context, "This was deleted");
     }
     final presentation = switch (selected) {
       SelectedEditorPresentation() => _renderSelected(
@@ -245,18 +245,30 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
             HostContext(activeResource: routedResource),
         searchHistoryNamespace: workScope.searchHistoryNamespace,
       ),
+      // The library, for one, holds things and has nothing of its own.
+      MissingEditorPresentation()
+          when role == skir.PresentationRole.inspector =>
+        Text(
+          "Nothing to fill in here. What it holds is on its own page.",
+          style: context.theme.textTheme.bodyMedium?.copyWith(
+            color: Surface.secondaryForegroundOf(context),
+          ),
+        ),
       MissingEditorPresentation() => _diagnostic(
         context,
-        "No presentation is available for this authored resource",
+        "The panel does not know how to show this. Your work is safe. Update "
+        "the extension it comes from and open it again.",
       ),
       ConflictingEditorPresentation(:final candidates) => _diagnostic(
         context,
-        "The authored resource has ${candidates.length} conflicting presentations",
+        "${candidates.length} extensions each want to show this in their own "
+        "way, so it is not shown. Turn one of them off.",
       ),
-      null => _diagnostic(context, "The authored resource is absent"),
+      null => _diagnostic(context, "This was deleted"),
       UnavailableEditorPresentation(:final presentation) => _diagnostic(
         context,
-        "Presentation ${presentation.namespace}:${presentation.name} is unavailable",
+        "This cannot be shown because ${presentation.name} of "
+        "${presentation.namespace} does not work. Update that extension.",
       ),
     };
     if (scope == null) return presentation;

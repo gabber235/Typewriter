@@ -32,7 +32,7 @@ Widget sharedConfigurationsUseCase(BuildContext context) {
     [signedIn(ada, organization: acme), fixture],
     presses: [
       if (shown == "Creating a configuration") ...[
-        Press.on("New configuration"),
+        Press.on("New shared configuration"),
         Press.first<SimpleDialogOption>(),
       ],
     ],

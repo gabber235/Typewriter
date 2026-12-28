@@ -30,11 +30,14 @@ class ResourceOperationButton extends StatelessWidget {
       label: presentation.label,
       tooltip: disabledReason ?? presentation.description,
       icon: presentation.icon.isEmpty ? null : Icones(presentation.icon),
+      // Taking something away is never the loudest thing to do here.
       strength: switch (variant) {
+        _ when destructive => ButtonStrength.plain,
         skir.ButtonVariant.filled => ButtonStrength.solid,
         skir.ButtonVariant.text => ButtonStrength.plain,
         _ => ButtonStrength.soft,
       },
+      size: ButtonSize.small,
       color: destructive ? context.colors.danger : null,
       onPressed: onPressed,
     );

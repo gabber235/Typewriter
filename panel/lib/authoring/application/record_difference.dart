@@ -44,47 +44,68 @@ List<FieldDifference> differencesBetween(
 /// Every field [record] has, as something that was not there before. Fields
 /// nobody filled in tell nothing about it.
 List<FieldDifference> fieldsAdded(skir.AuthoringRecord record) => [
-  for (final (:names, :path, :value) in _filled(record.fields))
-    FieldDifference(names: names, path: path, after: value),
+  for (final it in _filled(record.fields))
+    FieldDifference(names: it.names, path: it.path, after: it.value),
 ];
 
 /// Every field [record] had before it was removed.
 List<FieldDifference> fieldsRemoved(skir.AuthoringRecord record) => [
-  for (final (:names, :path, :value) in _filled(record.fields))
-    FieldDifference(names: names, path: path, before: value),
+  for (final it in _filled(record.fields))
+    FieldDifference(names: it.names, path: it.path, before: it.value),
 ];
 
-/// What is filled in somewhere in [fields], each as deep down as it goes.
-Iterable<({List<String> names, skir.ValuePath path, skir.DataValue value})>
-_filled(
-  Iterable<skir.FieldValue> fields, [
+/// One place in a record a person fills in, and what is there.
+@immutable
+final class FieldPlace {
+  const FieldPlace(this.names, this.path, this.value);
+
+  /// What a person calls the place, from the outside in.
+  final List<String> names;
+  final skir.ValuePath path;
+  final skir.DataValue value;
+}
+
+/// Every place in [fields], as deep down as it goes. One without anything in it
+/// is a place too.
+List<FieldPlace> placesIn(Iterable<skir.FieldValue> fields) =>
+    _filled(fields, orEmpty: true).toList();
+
+/// What is filled in somewhere in [fields], each as deep down as it goes, with
+/// the places that hold nothing as well [orEmpty].
+Iterable<FieldPlace> _filled(
+  Iterable<skir.FieldValue> fields, {
   List<String> names = const [],
   List<skir.PathSegment> path = const [],
-]) sync* {
+  bool orEmpty = false,
+}) sync* {
   for (final field in fields) {
     yield* _filledValue(
       field.value,
       [...names, field.name.titleCase()],
       [...path, skir.PathSegment.createField(name: field.name)],
+      orEmpty: orEmpty,
     );
   }
 }
 
-Iterable<({List<String> names, skir.ValuePath path, skir.DataValue value})>
-_filledValue(
+Iterable<FieldPlace> _filledValue(
   skir.DataValue value,
   List<String> names,
-  List<skir.PathSegment> path,
-) sync* {
-  if (value.isEmptyValue) return;
+  List<skir.PathSegment> path, {
+  required bool orEmpty,
+}) sync* {
+  if (value.isEmptyValue) {
+    if (orEmpty) yield FieldPlace(names, skir.ValuePath(segments: path), value);
+    return;
+  }
   final payload = value.authoredPayload;
   if (payload case skir.DataValue_recordWrapper(:final value)) {
-    yield* _filled(value.fields, names, path);
+    yield* _filled(value.fields, names: names, path: path, orEmpty: orEmpty);
     return;
   }
   final items = value.authoredItems;
   if (items == null) {
-    yield (names: names, path: skir.ValuePath(segments: path), value: value);
+    yield FieldPlace(names, skir.ValuePath(segments: path), value);
     return;
   }
   for (final (index, item) in items.indexed) {
@@ -92,6 +113,7 @@ _filledValue(
       item.value,
       [...names.take(names.length - 1), "${names.last} ${index + 1}"],
       [...path, skir.PathSegment.createItem(id: item.id)],
+      orEmpty: orEmpty,
     );
   }
 }

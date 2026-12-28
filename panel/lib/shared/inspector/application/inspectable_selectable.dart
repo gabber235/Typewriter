@@ -53,11 +53,15 @@ abstract class InspectableSelectable<I extends SelectableIdentifier>
 /// the session can dispose it when the graph is replaced.
 final class InspectionContent {
   const InspectionContent({
+    this.header,
     this.host,
     this.additionalHosts = const [],
     this.body,
   }) : assert(host != null || additionalHosts.length > 0 || body != null);
 
+  /// Says what the inspection is about. It stays in place while the rest
+  /// scrolls, and what can be done stands right below it.
+  final Widget? header;
   final PortablePresentationHost? host;
   final List<PortablePresentationHost> additionalHosts;
   final Widget? body;

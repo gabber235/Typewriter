@@ -28,6 +28,8 @@ part "portable_renderer/expression_resolution.dart";
 part "portable_renderer/formula_input.dart";
 part "portable_renderer/header.dart";
 part "portable_renderer/header_layout.dart";
+part "portable_renderer/item_summary.dart";
+part "portable_renderer/label_end.dart";
 part "portable_renderer/layout.dart";
 part "portable_renderer/link_input.dart";
 part "portable_renderer/link_selection.dart";
@@ -45,6 +47,7 @@ part "portable_renderer/search_picker_shell.dart";
 part "portable_search_input.dart";
 part "portable_renderer/choice_inputs.dart";
 part "portable_renderer/temporal_inputs.dart";
+part "portable_renderer/number_steps.dart";
 part "portable_renderer/slider_input.dart";
 part "portable_renderer/color_input.dart";
 
@@ -121,7 +124,6 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
                 header: node.header!,
                 body: rendered,
                 scope: childScope,
-                contained: element is skir.PresentationElement_sectionWrapper,
               );
     if (element case skir.PresentationElement_sectionWrapper(:final value)) {
       child = _decorateSection(context, value, childScope, child);
@@ -137,6 +139,7 @@ final class PortablePresentationNodeRenderer extends StatelessWidget {
     ownedCollectionHeaderBuilder,
   }) => switch (element) {
     skir.PresentationElement_childrenWrapper(:final value) => _renderChildren(
+      context,
       value,
       childScope,
       fillAvailableSpace: fillAvailableSpace,

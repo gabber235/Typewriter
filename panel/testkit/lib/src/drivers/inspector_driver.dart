@@ -61,26 +61,14 @@ final class InspectorDriver extends ComponentDriver {
       if (node.spoken.isNotEmpty) node.spoken,
   ];
 
-  /// The buttons the inspector lists under its Operations heading.
+  /// The buttons of what can be done with the selection.
   List<SemanticsNode> get _buttons {
-    final heading = semanticsLabeled("Operations").lastOrNull;
-    final section = heading?.parent;
-    if (heading == null || section == null) {
-      throw TestFailure("The inspector shows no operations");
-    }
-    final buttons = <SemanticsNode>[];
-    var below = false;
-    section.visitChildren((child) {
-      if (identical(child, heading)) {
-        below = true;
-      } else if (below) {
-        buttons.addAll(
-          [child, ...child.descendants].where((node) => node.isButton),
-        );
-      }
-      return true;
-    });
-    return buttons;
+    final actions = semanticsLabeled(InspectorOperations.semanticsLabel);
+    if (actions.isEmpty) throw TestFailure("The inspector shows no actions");
+    return [
+      for (final node in actions.last.descendants)
+        if (node.isButton) node,
+    ];
   }
 
   SemanticsNode _button(String label) =>

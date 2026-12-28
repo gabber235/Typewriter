@@ -108,9 +108,9 @@ void main() {
 
       addTearDown(scenario.dispose);
       final panel = await scenario.show(tester);
-      expect(find.text("Item 1"), findsOneWidget);
-      expect(find.text("Item 2"), findsOneWidget);
-      await panel.tapOn(find.text("Item 1"));
+      expect(find.text("Arrival"), findsOneWidget);
+      expect(find.text("Discovery"), findsOneWidget);
+      await panel.tapOn(find.text("Arrival"));
       await tester.tap(find.tooltip("Reorder item 1"));
       await tester.pump();
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
@@ -126,7 +126,7 @@ void main() {
       expect(panel.holdsFocus(find.tooltip("Reorder item 2")), isTrue);
       expect(
         panel.field("Name").rect.top,
-        greaterThan(tester.getTopLeft(find.text("Item 2")).dy),
+        greaterThan(tester.getTopLeft(find.text("Discovery")).dy),
       );
       expect(tester.takeException(), isNull);
     },
@@ -238,9 +238,9 @@ void main() {
           .authoredField("tags");
       final relations = scenario.workspace.document.links.length;
       final panel = await scenario.show(tester);
-      expect(find.tooltip("Clear link"), findsNWidgets(2));
+      expect(find.tooltip("Remove link"), findsNWidgets(2));
       expect(find.tooltip("Remove item"), findsNothing);
-      await panel.tapOn(find.tooltip("Clear link").first);
+      await panel.tapOn(find.tooltip("Remove link").first);
       expect(scenario.value.authoredItems, hasLength(1));
       expect(scenario.value.authoredItems!.single.id, before.last.id);
       expect(scenario.workspace.document.links, hasLength(relations - 1));

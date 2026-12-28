@@ -28,10 +28,14 @@ final class RealmEditingReview extends HookWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (reading) const Text("Loading current saved values"),
+          if (reading)
+            const Shimmer(
+              label: "Loading the saved values",
+              child: Bone(radius: 10, child: SizedBox(height: 96)),
+            ),
           if (reviewed is EditReviewFailed)
             const Text(
-              "Current saved values are unavailable. Your edits are retained.",
+              "The saved values could not be loaded. Your changes are still here.",
             ),
           if (review != null)
             AuthoringConflictComparison(
@@ -50,98 +54,97 @@ final class RealmEditingReview extends HookWidget {
               ),
               onResolved: onResolved,
             ),
-          Button(
-            label: "Refresh review",
-            strength: ButtonStrength.plain,
-            onPressed: () => workspace.refreshConflictReview(id),
-          ),
+          if (reviewed is EditReviewFailed)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Button(
+                label: "Try again",
+                strength: ButtonStrength.plain,
+                onPressed: () => workspace.refreshConflictReview(id),
+              ),
+            ),
         ],
       );
     }
-    if (group == null) return const Text("Changes are settled");
+    if (group == null) return const Text("Everything is saved.");
     final proposed = phase is EditGroupResourceMissing<AuthoringDocument>
         ? phase.proposal
         : workspace.document;
     final confirmed = workspace.state.confirmed;
-    Widget value(
-      AuthoringDocument? document,
-      skir.ResourceId resource,
-      String absent,
-    ) => document?.entry(resource) == null
-        ? Text(absent)
-        : AuthoredResourceEditor(
-            resource: resource,
-            document: document!,
-            role: skir.PresentationRole.inspector,
-            budget: skir.EvaluationBudget(
-              maxSteps: 10000,
-              maxCollectionItems: 10000,
-            ),
-          );
-    return SizedBox(
-      width: 700,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final resource
-                in group.resources.whereType<skir.ResourceId>()) ...[
-              Text(
-                resourceAppearanceIn(
-                      proposed.catalog,
-                      proposed,
-                      resource,
-                    )?.label ??
-                    switch (confirmed) {
-                      final confirmed? => resourceAppearanceIn(
-                        confirmed.catalog,
-                        confirmed,
-                        resource,
-                      )?.label,
-                      null => null,
-                    } ??
-                    "Removed resource",
-              ),
-              SizedBox(height: context.spacing.space2),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text("Before changes"),
-                        value(group.original, resource, "Created locally"),
-                      ],
-                    ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space4,
+      children: [
+        for (final resource in group.resources.whereType<skir.ResourceId>())
+          _ChangedResource(
+            name:
+                [proposed, ?confirmed, group.original]
+                    .map((it) => resourceAppearanceIn(it.catalog, it, resource))
+                    .nonNulls
+                    .firstOrNull
+                    ?.label ??
+                "Something deleted",
+            before: group.original.resource(resource),
+            now: proposed.resource(resource),
+            document: proposed,
+          ),
+      ],
+    );
+  }
+}
+
+/// What waits to be saved about one resource, field by field.
+class _ChangedResource extends StatelessWidget {
+  const _ChangedResource({
+    required this.name,
+    required this.before,
+    required this.now,
+    required this.document,
+  });
+
+  final String name;
+  final skir.AuthoringRecord? before;
+  final skir.AuthoringRecord? now;
+  final AuthoringDocument document;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = context.theme.textTheme.bodyMedium?.copyWith(
+      color: Surface.secondaryForegroundOf(context),
+    );
+    final changes = switch ((before, now)) {
+      (final before?, final now?) => [
+        for (final difference in differencesBetween(before, now))
+          ToldChange(difference, document, now.configuration),
+      ],
+      _ => const <ToldChange>[],
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: context.spacing.space2,
+      children: [
+        Text(name, style: context.theme.textTheme.titleSmall),
+        if (before == null && now != null) Text("New", style: quiet),
+        if (now == null) Text("Deleted", style: quiet),
+        if (before != null && now != null && changes.isEmpty)
+          Text("Only its links changed", style: quiet),
+        for (final change in changes)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(change.name, style: context.theme.textTheme.labelMedium),
+              if (change.before case final before?)
+                Text(
+                  before,
+                  style: quiet?.copyWith(
+                    decoration: TextDecoration.lineThrough,
                   ),
-                  SizedBox(width: context.spacing.space4),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text("Working"),
-                        value(proposed, resource, "Removed locally"),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: context.spacing.space4),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text("Saved"),
-                        value(confirmed, resource, "Absent from the Realm"),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: context.spacing.space4),
+                ),
+              Text(change.after ?? "Removed"),
             ],
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 }

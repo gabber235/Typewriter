@@ -141,7 +141,7 @@ final class LinkChooserDriver extends ComponentDriver {
   FakeRealm get realm => world.requireRealm;
 
   /// Opens the chooser through the control's button [tooltip].
-  Future<void> open({String tooltip = "Choose linked resource"}) async {
+  Future<void> open({String tooltip = "Choose what to link"}) async {
     await tester.tap(find.tooltip(tooltip));
     await tester.pumpAndSettle();
   }
