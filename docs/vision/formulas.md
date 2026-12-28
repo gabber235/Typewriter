@@ -168,7 +168,7 @@ amount = club.members.filter { it.is_veteran }.sumOf { book.reward(it) }
 
 Book variables have the same shape, but **each instance fills them in** (see [content-model.md](content-model.md)). Use a definition for logic that is the same everywhere, a book variable for what differs per instance.
 
-**Imports.** A book imports other books it wants to use, so pickers and suggestions stay small. An import may get a short local name. Everything a book exports is usable by importers (no visibility levels for now).
+**Imports.** A book imports other books it wants to use, so pickers and suggestions stay small. Nothing from another book can be used without importing it, in formulas, links and pickers alike. An import may get a short local name. Everything a book exports is usable by importers (no visibility levels for now).
 
 ```
 Book: Utilities       Definition is_veteran
