@@ -48,6 +48,8 @@ export "package:cupertino_ui/cupertino_ui.dart"
 export "package:dart_casing/dart_casing.dart";
 export "package:dartastic_opentelemetry/dartastic_opentelemetry.dart"
     hide Client, Service, View;
+export "package:desktop_drop/desktop_drop.dart"
+    show DesktopDrop, DropItem, DropTarget;
 export "package:duration/duration.dart";
 export "package:flutter/foundation.dart";
 export "package:flutter/gestures.dart";

@@ -19,6 +19,7 @@ export "context_menu.dart";
 export "controls/controls.dart";
 export "countdown_badge.dart";
 export "cursor_controller.dart";
+export "dashes_painter.dart";
 export "depth_box.dart";
 export "dialog_main_action.dart";
 export "dialog_shortcuts.dart";

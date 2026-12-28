@@ -53,7 +53,7 @@ class IndexPage extends ConsumerWidget {
 }
 
 /// The page around what a person sees before they are in an organization.
-class _EntryScaffold extends ConsumerWidget {
+class _EntryScaffold extends HookConsumerWidget {
   const _EntryScaffold({required this.child});
 
   final Widget child;
@@ -63,7 +63,11 @@ class _EntryScaffold extends ConsumerWidget {
     final signedIn = ref.watch(
       authSessionProvider.select((session) => session.value != null),
     );
-    final content = _Dotted(child: SizedBox.expand(child: child));
+    // What is on the page goes on where it was when a person signs in.
+    final content = _Dotted(
+      key: useGlobalKey(debugLabel: "Entry page"),
+      child: SizedBox.expand(child: child),
+    );
     if (!signedIn) return content;
     if (context.isSmallerThanOrEqualTo(.tablet)) {
       return SimpleScaffold(

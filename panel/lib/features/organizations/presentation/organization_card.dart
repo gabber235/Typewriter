@@ -130,12 +130,12 @@ class _TiltedCard extends HookWidget {
 /// What a card of an organization looks like: a band in the color of its
 /// picture, the picture over the edge of the band, and its name.
 /// [end] stands in the corner of the band.
-class _OrganizationFace extends HookConsumerWidget {
+class _OrganizationFace extends HookWidget {
   const _OrganizationFace({
     required this.identity,
     required this.name,
     required this.logo,
-    required this.logoUrl,
+    required this.color,
     required this.settled,
     this.end,
   });
@@ -143,16 +143,18 @@ class _OrganizationFace extends HookConsumerWidget {
   final String identity;
   final String name;
   final Widget Function(double size) logo;
-  final String logoUrl;
+
+  /// The color of its picture, see [logoColor].
+  final AsyncValue<Color?> color;
   final Animation<double> settled;
   final Widget? end;
 
   static const _flows = Duration(milliseconds: 420);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final band = _useBand(context, ref);
+    final band = _useBand(context);
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: band),
       duration: still ? Duration.zero : _flows,
@@ -167,15 +169,12 @@ class _OrganizationFace extends HookConsumerWidget {
 
   /// The color of the band. Until the picture is there it is no color yet, or
   /// the one before it, so it never goes through a color that means nothing.
-  Color _useBand(BuildContext context, WidgetRef ref) {
+  Color _useBand(BuildContext context) {
     final last = useRef<Color?>(null);
     final waiting = context.colors.surfaceEmphasized;
     if (Shimmer.shapesOnly(context)) return waiting;
-    final read = logoUrl.isEmpty
-        ? const AsyncData<Color?>(null)
-        : ref.watch(logoColorProvider(logoUrl));
-    if (read.hasValue) {
-      last.value = read.value ?? colorOfIdentity(identity);
+    if (color.hasValue) {
+      last.value = color.value ?? colorOfIdentity(identity);
     }
     return last.value?.bandIn(Theme.of(context).brightness) ?? waiting;
   }
@@ -292,7 +291,7 @@ extension on Color {
 }
 
 /// The card of one [place].
-class _PlaceCard extends StatelessWidget {
+class _PlaceCard extends ConsumerWidget {
   const _PlaceCard({required this.place, required this.onOpen, this.number});
 
   final OrganizationPlace place;
@@ -302,7 +301,7 @@ class _PlaceCard extends StatelessWidget {
   final int? number;
 
   @override
-  Widget build(BuildContext context) => _Accepted(
+  Widget build(BuildContext context, WidgetRef ref) => _Accepted(
     joined: place is JoinedPlace,
     child: AnimatedSwitcher(
       duration: MediaQuery.disableAnimationsOf(context)
@@ -321,7 +320,7 @@ class _PlaceCard extends StatelessWidget {
           builder: (context, settled) => _OrganizationFace(
             identity: place.id.id,
             name: place.name.formatted,
-            logoUrl: place.logoUrl,
+            color: ref.watch(logoColorProvider(place.logoUrl)),
             logo: (size) => OrganizationLogo(
               logoUrl: place.logoUrl,
               size: size,
@@ -406,7 +405,7 @@ class _WaitingPlace extends HookConsumerWidget {
         ),
       ],
       child: CustomPaint(
-        foregroundPainter: _DashesPainter(
+        foregroundPainter: DashesPainter(
           color: quiet.withValues(alpha: 0.45),
           radius: _TiltedCard.radius,
         ),

@@ -47,51 +47,9 @@ class _OpensCard extends StatelessWidget {
   );
 }
 
-/// The dashes around a place that waits for something.
-class _DashesPainter extends CustomPainter {
-  const _DashesPainter({required this.color, required this.radius});
-
-  final Color color;
-  final double radius;
-
-  static const _dash = 6.0;
-  static const _space = 5.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final edge = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(0.75),
-          Radius.circular(radius),
-        ),
-      );
-    final line = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    for (final side in edge.computeMetrics()) {
-      // A whole number of dashes, so no two meet where the edge closes.
-      final count = (side.length / (_dash + _space)).round();
-      final step = side.length / count;
-      for (var dash = 0; dash < count; dash++) {
-        canvas.drawPath(
-          side.extractPath(dash * step, dash * step + _dash),
-          line,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashesPainter old) =>
-      old.color != color || old.radius != radius;
-}
-
 /// Puts [child] on the faint dots the cards lie on.
 class _Dotted extends StatelessWidget {
-  const _Dotted({required this.child});
+  const _Dotted({required this.child, super.key});
 
   final Widget child;
 

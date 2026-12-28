@@ -18,6 +18,7 @@ ImageProvider organizationPicture(String url) {
 /// failed is read again the next time a logo asks.
 @riverpod
 Future<Color?> logoColor(Ref ref, String url) async {
+  if (url.isEmpty) return null;
   final known = ref.keepAlive();
   final color = await _read(organizationPicture(url));
   if (color == null) known.close();
@@ -37,7 +38,9 @@ Future<Color?> _read(ImageProvider picture) {
   }
 
   listener = ImageStreamListener(
-    (info, _) => done(_shrink(info.image).whenComplete(info.dispose)),
+    (info, _) => done(
+      samplePicture(info.image).then(standoutColor).whenComplete(info.dispose),
+    ),
     // The logo itself tells that its picture did not come.
     onError: (_, _) => done(null),
   );
@@ -45,7 +48,8 @@ Future<Color?> _read(ImageProvider picture) {
   return read.future;
 }
 
-Future<Color?> _shrink(ui.Image picture) async {
+/// The pixels of [picture] made so small that they are read at once.
+Future<Uint8List> samplePicture(ui.Image picture) async {
   final recorder = ui.PictureRecorder();
   Canvas(recorder).drawImageRect(
     picture,
@@ -58,7 +62,7 @@ Future<Color?> _shrink(ui.Image picture) async {
   drawing.dispose();
   final pixels = await small.toByteData();
   small.dispose();
-  return pixels == null ? null : standoutColor(pixels.buffer.asUint8List());
+  return pixels!.buffer.asUint8List();
 }
 
 /// The color a person would name when asked what color a picture of these

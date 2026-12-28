@@ -379,20 +379,20 @@ class _EnvelopePainter extends CustomPainter {
 }
 
 /// The card of the organization that sent the invite.
-class _InvitedCard extends StatelessWidget {
+class _InvitedCard extends ConsumerWidget {
   const _InvitedCard(this.organization);
 
   final skir.Organization organization;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final identity = organization.organizationId.id;
     return _TiltedCard(
       identity: identity,
       builder: (context, settled) => _OrganizationFace(
         identity: identity,
         name: organization.name.formatted,
-        logoUrl: organization.logoUrl,
+        color: ref.watch(logoColorProvider(organization.logoUrl)),
         logo: (size) => OrganizationLogo(
           logoUrl: organization.logoUrl,
           size: size,

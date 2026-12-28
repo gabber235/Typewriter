@@ -15,4 +15,5 @@ export "organization_places.dart";
 export "organization_presence.dart";
 export "organization_size.dart";
 export "own_picture.dart";
+export "picture_draft.dart";
 export "user_join_requests.dart";

@@ -12,9 +12,10 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 /// The page a person lands on after signing in.
 ///
 /// Begin on the first day and go all the way: ask to join with any link or
-/// code, let somebody say yes, and make an organization of your own, also with
-/// a picture from your computer. Everything takes as long as it does for real,
-/// and what you change stays.
+/// code, let somebody say yes, and make an organization of your own. Drop a
+/// picture on the page while you do, or press "Hold a file over it" to see it
+/// wait for one. Everything takes as long as it does for real, and what you
+/// change stays.
 ///
 /// During the closed beta not everybody may make one. Begin with "Not open yet"
 /// and press "Open it for them" for the moment that changes, or begin with
@@ -137,6 +138,11 @@ class _IndexStory extends HookWidget {
                     size: ButtonSize.small,
                     onPressed: () => answer(accepted: false),
                   ),
+                  Button(
+                    label: "Hold a file over it",
+                    size: ButtonSize.small,
+                    onPressed: world.holdFile,
+                  ),
                   if (start.value == _Start.locked)
                     Button(
                       label: "Open it for them",
@@ -255,9 +261,17 @@ final class _Waited extends Trait {
   );
 }
 
-/// Lets the story open creating while its panel runs.
+/// Lets the story open creating, and hold a file over the panel while it runs.
 final class _Opens extends Trait {
   World? _world;
+
+  static const _holds = Duration(seconds: 4);
+
+  void holdFile() {
+    final drags = _world?.container.read(fileDragsProvider.notifier)
+      ?..tell(const FilesOver());
+    Timer(_holds, () => drags?.tell(const FilesGone()));
+  }
 
   void open() =>
       _world?.container.read(creationAccessProvider.notifier).allow();

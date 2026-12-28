@@ -88,6 +88,25 @@ void main() {
     }
   });
 
+  testWidgets("the form waits for the name, whatever a person came with", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(FakeUserService()),
+    ]);
+    await panel.eventually(
+      () => expect(panel.shows("New organization"), isTrue),
+    );
+    await panel.tapOn(find.text("New organization"));
+    await panel.settle();
+
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      "Name of the organization",
+    );
+  });
+
   group("a picture of their own", () {
     Future<PanelDriver> pumpWith(
       WidgetTester tester,
@@ -107,11 +126,30 @@ void main() {
       return panel;
     }
 
+    /// The engine reads and draws pictures outside of the test's time.
+    Future<void> until(WidgetTester tester, bool Function() happened) async {
+      for (var turn = 0; turn < 100 && !happened(); turn++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(happened(), isTrue);
+    }
+
+    /// What macOS and the browser say about a file from another program.
+    Future<void> system(WidgetTester tester, String event, Object? told) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          "desktop_drop",
+          const StandardMethodCodec().encodeMethodCall(MethodCall(event, told)),
+          (_) {},
+        );
+
     testWidgets("is only offered where it can be stored", (tester) async {
       final panel = await pumpWith(tester, const []);
 
       expect(panel.shows("Draw another"), isTrue);
-      expect(panel.shows("Use your own"), isFalse);
+      expect(panel.shows("Choose a picture"), isFalse);
     });
 
     testWidgets("that is no picture is refused with its reason", (
@@ -120,60 +158,71 @@ void main() {
       final pictures = _Pictures("notes.txt", utf8.encode("Hello"));
       final panel = await pumpWith(tester, [ownPicturesFrom(pictures)]);
 
-      await panel.tapOn(find.text("Use your own"));
+      await panel.tapOn(find.text("Choose a picture"));
 
       await panel.eventually(
         () => expect(
           panel.shows(
-            "notes.txt is not a picture we can read. Use a PNG, JPG or WebP.",
+            "notes.txt is not a picture we can read. Use a PNG, JPG, WebP or "
+            "GIF.",
           ),
           isTrue,
         ),
       );
-      expect(panel.shows("Use this picture"), isFalse);
+      expect(panel.shows("Draw another"), isTrue);
     });
 
-    testWidgets("is placed, stored again after a failure, and becomes the "
-        "picture of the organization", (tester) async {
+    testWidgets("is dropped anywhere on the window, which says so first", (
+      tester,
+    ) async {
+      final panel = await pumpWith(tester, [
+        ownPicturesFrom(_Pictures("none", const [])),
+      ]);
+
+      await system(tester, "entered", [30.0, 40.0]);
+      await panel.eventually(
+        () => expect(panel.shows("Let go to use it"), isTrue),
+      );
+      await system(tester, "exited", [30.0, 40.0]);
+      await panel.eventually(
+        () => expect(panel.shows("Add your own icon"), isTrue),
+      );
+
+      await system(tester, "entered", [30.0, 40.0]);
+      await system(tester, "performOperation", [
+        "test/features/organizations/application/pictures/two.png",
+      ]);
+      await until(tester, () => panel.shows("Choose another"));
+      await panel.settle();
+      expect(panel.shows("Remove yours"), isTrue);
+    });
+
+    testWidgets("is stored with the organization, again after a failure", (
+      tester,
+    ) async {
       final service = FakeUserService();
       final pictures = _Pictures("logo.png", _onePixel)..failures = 1;
       final panel = await pumpWith(tester, [
         ownPicturesFrom(pictures),
       ], service: service);
-      // The engine reads and draws pictures outside of the test's time.
-      Future<void> until(bool Function() happened) async {
-        for (var turn = 0; turn < 100 && !happened(); turn++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump(const Duration(milliseconds: 50));
-        }
-        expect(happened(), isTrue);
-      }
+      await panel.field("Name").type("night market");
 
-      await tester.tap(find.text("Use your own"));
-      await until(() => panel.shows("Use this picture"));
+      await tester.tap(find.text("Choose a picture"));
+      await until(tester, () => panel.shows("Remove yours"));
       await panel.settle();
-      await tester.tap(find.text("Use this picture"));
+      await tester.tap(find.text("Create"));
       await until(
+        tester,
         () => panel.shows(
-          "Your picture did not upload. Try again, or go back and use a drawn "
-          "one.",
+          "Your picture did not upload. Try again, or remove it.",
         ),
       );
       await panel.settle();
-      await tester.tap(find.text("Use this picture"));
-      await until(
-        () => panel.shows("Remove yours") && panel.field("Name").exists,
-      );
+      expect(service.organizations, isEmpty);
 
-      await panel.field("Name").type("night market");
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await panel.eventually(
-        () => expect(service.organizations.map((it) => it.logoUrl), [
-          pictures.address,
-        ]),
-      );
+      await tester.tap(find.text("Create"));
+      await until(tester, () => service.organizations.isNotEmpty);
+      expect(service.organizations.single.logoUrl, pictures.address);
       await panel.settle();
     });
   });
@@ -208,7 +257,8 @@ final class _Pictures implements OwnPictures {
   int failures = 0;
 
   @override
-  Future<PictureFile?> choose() async => PictureFile(name: name, bytes: bytes);
+  Future<PickedFile?> choose() async =>
+      PickedFile(name: name, read: () async => bytes);
 
   @override
   Future<String> store(Uint8List png) async {

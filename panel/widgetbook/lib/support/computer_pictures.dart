@@ -10,11 +10,11 @@ final class ComputerPictures implements OwnPictures {
   final bool fails;
 
   @override
-  Future<PictureFile?> choose() async {
+  Future<PickedFile?> choose() async {
     // Every kind can be chosen, so the story also shows a file that is none.
     final file = await openFile();
     if (file == null) return null;
-    return PictureFile(name: file.name, bytes: await file.readAsBytes());
+    return PickedFile(name: file.name, read: file.readAsBytes);
   }
 
   @override

@@ -10,11 +10,14 @@ class _Beside extends StatelessWidget {
 
   static const _narrow = 900.0;
 
+  /// Whether they stand next to each other in a place this wide.
+  static bool fits(double width) => width >= _narrow;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, place) {
       final spacing = context.spacing;
-      if (place.maxWidth < _narrow) {
+      if (!fits(place.maxWidth)) {
         return Column(
           children: [
             SizedBox(height: place.maxHeight * 0.32, child: host),
@@ -206,6 +209,7 @@ class _Home extends HookWidget {
     final greeting = useMemoized(() => greetingAt(clock.now()));
     final draft = _useDraft();
     final made = useRef(false);
+    final dragged = useState(false);
     final act = useState(
       places.isEmpty ? TypewriterAct.greeting : TypewriterAct.idle,
     );
@@ -226,47 +230,26 @@ class _Home extends HookWidget {
       return null;
     }, [creating.value]);
 
-    final placing = creating.value ? draft.placing.value : null;
-    final (step, depth, page) = switch ((creating.value, placing)) {
-      (_, final picture?) => (
-        picture,
-        2,
-        _Step(
-          title: "Place your picture",
-          text: context.isMobile
-              ? "Drag it, and pinch to zoom."
-              : "Drag it, or use the arrow keys. Scroll to zoom.",
-          onBack: draft.stopPlacing,
-          child: _PlacePicture(draft: draft, picture: picture),
-        ),
-      ),
-      (true, _) => (
-        "create",
-        1,
-        _Step(
-          title: "New organization",
-          text: "You own it. You decide who joins and what they may do.",
-          onBack: () => creating.value = false,
-          child: _DraftForm(
-            draft: draft,
-            onCreated: (id) {
-              made.value = true;
-              onCreated(id);
-            },
-          ),
-        ),
-      ),
-      _ => (
-        "list",
-        0,
-        _HomeList(
-          places: places,
-          onOpen: onOpen,
-          waiting: waiting,
-          onCreate: mayCreate ? () => creating.value = true : null,
-        ),
-      ),
-    };
+    final page = creating.value
+        ? _Step(
+            title: "New organization",
+            text: "You own it. You decide who joins and what they may do.",
+            onBack: () => creating.value = false,
+            child: _DraftForm(
+              draft: draft,
+              onDragged: (over) => dragged.value = over,
+              onCreated: (id) {
+                made.value = true;
+                onCreated(id);
+              },
+            ),
+          )
+        : _HomeList(
+            places: places,
+            onOpen: onOpen,
+            waiting: waiting,
+            onCreate: mayCreate ? () => creating.value = true : null,
+          );
     final (says, more) = switch ((creating.value, places.isEmpty)) {
       (true, _) => ("What will you call it?", null),
       (_, true) => (
@@ -275,16 +258,26 @@ class _Home extends HookWidget {
       ),
       _ => (greeting, null),
     };
+    // Where it has to point for the picture.
+    final beside = _Beside.fits(MediaQuery.sizeOf(context).width);
     return _Beside(
       host: _Host(
         says: _Says(says),
         more: more,
-        doing: act.value,
+        doing: switch ((creating.value && dragged.value, beside)) {
+          (false, _) => act.value,
+          (_, true) => TypewriterAct.pointingRight,
+          _ => TypewriterAct.pointingDown,
+        },
         page: creating.value
             ? SizedBox(height: _standingHeight, child: _DraftCard(draft))
             : null,
       ),
-      child: DrillIn(page: step, depth: depth, child: page),
+      child: DrillIn(
+        page: creating.value,
+        depth: creating.value ? 1 : 0,
+        child: page,
+      ),
     );
   }
 }
@@ -366,6 +359,8 @@ class _Middle extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
       primary: false,
+      // The typewriter jumps, and its page with it.
+      clipBehavior: Clip.none,
       // Cards that lie crooked and focus rings reach past the edge.
       padding: EdgeInsets.all(context.spacing.space3),
       child: child,
