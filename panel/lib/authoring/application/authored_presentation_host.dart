@@ -29,6 +29,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
         PortableFormulaCompletionHost,
         PortableFormulaDisplayHost,
         PortableFormulaExplanationHost,
+        PortableFormulaValuesHost,
         PortableResourcesHost {
   AuthoredPresentationHost({
     required this.resource,
@@ -44,6 +45,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.completeFormula,
     this.displayFormula,
     this.explainFormula,
+    this.formulaValues,
     this.edit,
     this.issues,
   });
@@ -87,6 +89,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
     skir.ExplainFormulaRequest request,
   )?
   explainFormula;
+
+  /// Finds what says what the formulas of a resource give for the player who is
+  /// followed; null where nobody is followed.
+  FormulaWatcher? Function(skir.ResourceId resource)? formulaValues;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
   var _disposed = false;
@@ -108,6 +114,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     displayFormula,
     Future<skir.ExplainFormulaResponse> Function(skir.ExplainFormulaRequest)?
     explainFormula,
+    FormulaWatcher? Function(skir.ResourceId resource)? formulaValues,
   }) {
     _source = source;
     this.issues = issues;
@@ -119,6 +126,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.completeFormula = completeFormula;
     this.displayFormula = displayFormula;
     this.explainFormula = explainFormula;
+    this.formulaValues = formulaValues;
   }
 
   @override
@@ -366,6 +374,10 @@ final class AuthoredPresentationHost extends ChangeNotifier
   @override
   FormulaExplainer? formulaExplainer(skir.ValueLocation at) =>
       _formulaExplainer(at);
+
+  @override
+  FormulaWatcher? formulaWatcher(skir.ValueLocation at) =>
+      formulaValues?.call(at.resource);
 
   @override
   SavedFormula? savedFormula(skir.ValueLocation at) => _savedFormula(at);

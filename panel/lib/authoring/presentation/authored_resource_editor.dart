@@ -185,6 +185,12 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
     ) => ref
         .read(authoredResourceCommandsProvider(scope!))
         .explainFormula(request);
+    final page = observation.relations.ownerOf(resource);
+    final run = scope == null || page == null
+        ? null
+        : ref.watch(pageRunProvider(scope, page));
+    FormulaWatcher? formulaValues(skir.ResourceId entry) =>
+        run?.of(entry) == null ? null : run!.valuesOf(entry);
     final host = useMemoized(
       () => selected is SelectedEditorPresentation
           ? AuthoredPresentationHost(
@@ -202,6 +208,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
               completeFormula: scope == null ? null : completeFormula,
               displayFormula: scope == null ? null : displayFormula,
               explainFormula: scope == null ? null : explainFormula,
+              formulaValues: formulaValues,
               issues: issues,
             )
           : null,
@@ -231,6 +238,7 @@ final class AuthoredResourceEditor extends HookConsumerWidget {
       completeFormula: scope == null ? null : completeFormula,
       displayFormula: scope == null ? null : displayFormula,
       explainFormula: scope == null ? null : explainFormula,
+      formulaValues: formulaValues,
     );
     if (record == null) {
       return _diagnostic(context, "The authored resource is absent");

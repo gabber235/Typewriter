@@ -148,6 +148,12 @@ PageRun _runUntil(int now) {
           from: index == 0 ? null : exampleResource(way[index - 1].$1),
           state: index == now ? RunStepState.running : RunStepState.done,
           shown: shown,
+          gave: const {
+            "player": "Steve",
+            "player.name": "Steve",
+            "coins": "25",
+            "weather": "Storm",
+          },
         ),
     ],
   );

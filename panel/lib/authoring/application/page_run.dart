@@ -19,6 +19,9 @@ abstract class RunStep with _$RunStep {
 
     /// What it came to for this player, in words, such as the message they read.
     String? shown,
+
+    /// What the parts of its formulas gave, by how each part is written.
+    @Default(<String, String>{}) Map<String, String> gave,
   }) = _RunStep;
 }
 
@@ -34,6 +37,10 @@ abstract class PageRun with _$PageRun {
 
   RunStep? of(skir.ResourceId entry) =>
       steps.lastWhereOrNull((step) => step.entry == entry);
+
+  /// Says what the parts of the formulas in [entry] gave when it ran last.
+  FormulaWatcher valuesOf(skir.ResourceId entry) =>
+      (source, part) async => of(entry)?.gave[part.textInside(source)];
 
   GraphTrail trail(Iterable<PortableResourceEdge> lines) => GraphTrail(
     elements: {for (final step in steps) GraphIdentifier(step.entry.value)},

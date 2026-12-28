@@ -168,6 +168,53 @@ void main() {
     expect(trail.elements, hasLength(2));
     expect(trail.lines, hasLength(1));
   });
+
+  testWidgets("the formulas of an entry know what they gave the followed "
+      "player, and those of an entry that did not run know nothing", (
+    tester,
+  ) async {
+    tester.reduceMotion();
+    final panel = await openPage(
+      tester,
+      run: PageRun(
+        player: "Steve",
+        steps: [
+          RunStep(
+            entry: _named("welcome"),
+            state: RunStepState.running,
+            gave: const {"player.name": "Steve"},
+          ),
+        ],
+      ),
+    );
+    FormulaWatcher? watcherOf(String entry) {
+      final editor = find.byWidgetPredicate(
+        (it) => it is AuthoredResourceEditor && it.resource == _named(entry),
+      );
+      final renderer = tester.widget<PortablePresentationRenderer>(
+        find
+            .descendant(
+              of: editor,
+              matching: find.byType(PortablePresentationRenderer),
+            )
+            .first,
+      );
+      return (renderer.host as PortableFormulaValuesHost).formulaWatcher(
+        skir.ValueLocation(resource: _named(entry), path: editorRootPath),
+      );
+    }
+
+    await tester.tap(find.text("welcome").first);
+    await panel.settle();
+    final gave = watcherOf("welcome")!;
+    const source = r'"Hi ${player.name}"';
+    expect(await gave(source, const TextRange(start: 6, end: 17)), "Steve");
+    expect(await gave(source, const TextRange(start: 6, end: 12)), isNull);
+
+    await tester.tapAt(panel.graph.rectOf("weather").center);
+    await panel.settle();
+    expect(watcherOf("weather"), isNull);
+  });
 }
 
 /// The game tells what it runs.
