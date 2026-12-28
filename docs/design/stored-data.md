@@ -328,7 +328,7 @@ club.bank += 50           // the bank of that party
 - A field always needs its dot: `club.bank`, never only `bank`. A key is read the same way, as in `trip.club.title`, and can never be written.
 - To remember an old number, keep the number: `let k = alice.stats.kills`.
 - Turning one value into fields changes what the name means, so the editor lists each formula that must change.
-- Two variables cannot be each other's key. A field with the same name as a variable that has the thing as its first key is an error, since `club.bank` could then mean both.
+- Two variables cannot be each other's key. The realm refuses the edit that closes such a circle. A field with the same name as a variable that has the thing as its first key is an error, since `club.bank` could then mean both.
 
 ### Making one
 
@@ -411,19 +411,16 @@ A book can use a variable of another book only when it imports that book (decide
 
 What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, except what is named as built and not merged below, and also what this list does not name: **a `let` that goes on to the links**, **what is dropped leaves the chain**, **`follow`**, and **requirements that read keys and other variables**. The largest parts first:
 
-- **`Id`**, and a call that makes a new one inside a change.
-- **`drop` inside a change.** The [purge](#purging-a-subject) is a transaction of its own today.
-- **Emptying what points to a thing** needs an index of the things inside each stored value. With very many values it has to be cleaned up in parts and read as empty at once.
 - **`.all` on a variable**, and fetching only the rows a `filter` needs. Today it lists live values only.
 - **Events for every variable**, with its keys by name.
-- **A thing as a key**, such as `club: Party`. It is refused until `drop` can end the rows of a thing.
 - **The choice of a variable as a type in the panel.** The type picker offers only types from code, so a creator cannot pick `Party` for the field `party` yet.
 - **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
 
 Built and not merged:
 
 - **Fields**, their editor in the panel, reading and writing one of them, and requirements that judge them together, as in `value.kills >= previous.kills`.
-- **The variable as a type** in a formula and in what another variable holds. It does not look at the fields, so a guild can point to a guild.
+- **The variable as a type** in a formula, in what another variable holds, and as a key, as in `rank(club, alice)`. It does not look at the fields, so a guild can point to a guild.
+- **[Making](#making-one) and [`drop`](#drop)** in a change. Each stored row keeps what its value points to, found by the type when it is written. The change that ends a thing empties every row of a variable with a requirement, and at most 500 others. The rest reads as empty at once and is cleaned up after it, and each of those is a change of its own for the events that follow it.
 - **Text, whole number, world and choice keys**, any number of them, given in a call or left out. A change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
 
 ### Reacting to a variable
