@@ -90,7 +90,7 @@ class CommandRow extends HookConsumerWidget {
             child: Padding(
               // In line with the keys that can be pressed.
               padding:
-                  const EdgeInsets.all(_ChangeableKey._out) +
+                  const EdgeInsets.symmetric(vertical: _ChangeableKey._out) +
                   _KeyFace.room(context),
               child: CommandKeysList(command),
             ),
@@ -251,13 +251,17 @@ class _Keys extends StatelessWidget {
                 onPressed: () => onListen(null),
               )
             else
-              Revealed(
-                child: Button.icon(
-                  label: "Add shortcut",
-                  icon: const Icon(Icons.add_rounded),
-                  size: ButtonSize.small,
-                  focusNode: addNode,
-                  onPressed: () => onListen(null),
+              Padding(
+                // What changes the keys stands apart from the keys.
+                padding: EdgeInsets.only(right: context.spacing.space2),
+                child: Revealed(
+                  child: Button.icon(
+                    label: "Add shortcut",
+                    icon: const Icon(Icons.add_rounded),
+                    size: ButtonSize.small,
+                    focusNode: addNode,
+                    onPressed: () => onListen(null),
+                  ),
                 ),
               ),
           for (final chord in chords)
@@ -282,7 +286,9 @@ class _Keys extends StatelessWidget {
             Tooltip(
               message: "You can’t change this shortcut.",
               child: Padding(
-                padding: const EdgeInsets.all(_ChangeableKey._out),
+                padding: const EdgeInsets.symmetric(
+                  vertical: _ChangeableKey._out,
+                ),
                 child: _KeyFace(chord),
               ),
             ),
@@ -330,7 +336,7 @@ class _ChangeableKey extends HookWidget {
           children: [
             Padding(
               // Room for the cross, which would not hear a pointer outside.
-              padding: const EdgeInsets.all(_out),
+              padding: const EdgeInsets.symmetric(vertical: _out),
               child: Pressable(
                 tooltip: "Replace $chord",
                 radius: context.shapes.medium,
@@ -381,7 +387,7 @@ class _KeyFace extends StatelessWidget {
 
   /// What lies around a key, as much below its lower edge as above it.
   static EdgeInsets room(BuildContext context) =>
-      EdgeInsets.fromLTRB(7, 6, 7, 6 + ShortcutDisplay.edgeOf(context));
+      EdgeInsets.fromLTRB(5, 6, 5, 6 + ShortcutDisplay.edgeOf(context));
 }
 
 /// Waits for a key and keeps every other shortcut quiet meanwhile.

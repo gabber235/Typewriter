@@ -348,6 +348,7 @@ void main() {
     );
     for (var next = 1; next < 40; next++) {
       await panel.move(down, "a$next");
+      await panel.settle();
       final row = tester.getRect(find.byKey(ValueKey("a$next")));
       final area = tester.getRect(find.byKey(const ValueKey("a")));
       expect(area.expandToInclude(row), area, reason: "a$next is in sight");
@@ -362,9 +363,58 @@ void main() {
     await panel.standOn("a39");
     for (var next = 38; next >= 0; next--) {
       await panel.move(up, "a$next");
+      await panel.settle();
     }
     await panel.move(up, "a0");
   }, variant: mac);
+
+  testWidgets("a move keeps what it lands on in the middle of its list", (
+    tester,
+  ) async {
+    final nodes = [for (var i = 0; i < 40; i++) FocusNode()];
+    addTearDown(() {
+      for (final node in nodes) {
+        node.dispose();
+      }
+    });
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        Center(
+          child: SizedBox(
+            height: 300,
+            width: 300,
+            child: FocusArea(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final node in nodes)
+                      Focus(
+                        focusNode: node,
+                        child: const SizedBox(height: 50, width: 300),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final middle = tester.getCenter(find.byType(SingleChildScrollView)).dy;
+    nodes.first.requestFocus();
+    await panel.settle();
+
+    // The first ones have nothing above them to show.
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    expect(nodes[1].rect.center.dy, lessThan(middle));
+
+    for (var i = 0; i < 9; i++) {
+      await panel.press(LogicalKeyboardKey.arrowDown);
+    }
+    expect(nodes[10].hasPrimaryFocus, isTrue);
+    expect(nodes[10].rect.center.dy, moreOrLessEquals(middle, epsilon: 1));
+  });
 
   testWidgets("rows scrolled out of sight are never in the way", (
     tester,

@@ -107,15 +107,18 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
                 final beside = constraints.maxWidth >= _groupsBeside;
                 final commands = FocusArea(
                   radius: context.shapes.large,
-                  child: _Commands(
-                    // Another group is another page, which starts at its top.
-                    key: ValueKey(typed.isEmpty ? chosen.value : "found"),
-                    groups: typed.isNotEmpty
-                        ? _found(bindings, typed)
-                        : beside
-                        ? [chosen.value]
-                        : commandGroups,
-                    typed: typed,
+                  child: ChosenArrival(
+                    chosen: typed.isEmpty ? chosen.value : null,
+                    child: _Commands(
+                      // Another group is another page, which starts at its top.
+                      key: ValueKey(typed.isEmpty ? chosen.value : "found"),
+                      groups: typed.isNotEmpty
+                          ? _found(bindings, typed)
+                          : beside
+                          ? [chosen.value]
+                          : commandGroups,
+                      typed: typed,
+                    ),
                   ),
                 );
                 if (!beside) {

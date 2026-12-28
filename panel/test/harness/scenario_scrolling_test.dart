@@ -20,20 +20,22 @@ void main() {
 
     await scenario.expectVisible("Draft 29");
 
-    expect(find.text("Draft 29").hitTestable(), findsOne);
+    // Its name stands in the overview and above what changed in it.
+    expect(find.text("Draft 29").hitTestable(), findsWidgets);
   });
 
   testWidgets(
     "a scenario at the end of a long list of changes returns to its start",
     (tester) async {
       final scenario = await _longChanges(tester);
-      await _scrollToEnd(tester, from: "Text must not be blank");
-      expect(find.text("Draft 29").hitTestable(), findsOne);
-      expect(find.text("Text must not be blank").hitTestable(), findsNothing);
+      await _scrollToEnd(tester, from: "Draft 0");
+      // Its name stands in the overview and above what changed in it.
+      expect(find.text("Draft 29").hitTestable(), findsWidgets);
+      expect(find.text("Draft 0").hitTestable(), findsNothing);
 
-      await scenario.expectVisible("Text must not be blank");
+      await scenario.expectVisible("Draft 0");
 
-      expect(find.text("Text must not be blank").hitTestable(), findsOne);
+      expect(find.text("Draft 0").hitTestable(), findsWidgets);
       expect(find.text("Draft 29").hitTestable(), findsNothing);
     },
   );
