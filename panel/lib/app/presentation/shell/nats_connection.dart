@@ -7,8 +7,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 ///
 /// * The first connection blocks input at once, and covers the page once the
 ///   wait is long enough for a [LoadingScreen].
-/// * A page that loses its connection stays readable below a
-///   [ConnectionLostNotice]. After [_readable] too much may have changed
+/// * A page that loses its connection stays readable behind
+///   [ConnectionLost]. After [_readable] too much may have changed
 ///   without it, and [ConnectionHelp] takes its place.
 /// * A connection that failed shows [ConnectionHelp] until another one works.
 ///
@@ -86,9 +86,7 @@ class RequiredNatsConnection extends HookConsumerWidget {
             trying: state is NatsConnecting,
             onTry: wait.now,
           ),
-          null when showScreen => const LoadingScreen(
-            title: "Connecting to Typewriter",
-          ),
+          null when showScreen => const LoadingScreen(),
           null => null,
         };
         return SizedBox.expand(
@@ -102,55 +100,14 @@ class RequiredNatsConnection extends HookConsumerWidget {
                 ),
                 cover: cover,
               ),
-              _NoticePlace(shown: noticed && cover == null),
+              ConnectionLost(
+                lost: noticed && cover == null,
+                works: state is NatsConnected,
+              ),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-/// Brings the [ConnectionLostNotice] in from below, where it covers the least of
-/// the page, and takes it away again.
-class _NoticePlace extends HookWidget {
-  const _NoticePlace({required this.shown});
-
-  final bool shown;
-
-  @override
-  Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    final arrival = useAnimationController(
-      duration: const Duration(milliseconds: 380),
-      reverseDuration: const Duration(milliseconds: 180),
-    );
-    useEffect(() {
-      unawaited(shown ? arrival.forward() : arrival.reverse());
-      return null;
-    }, [shown]);
-    return AnimatedBuilder(
-      animation: arrival,
-      builder: (context, child) {
-        if (arrival.isDismissed) return const SizedBox.shrink();
-        final along = Curves.easeOutCubic.transform(arrival.value);
-        return IgnorePointer(
-          child: Opacity(
-            opacity: along,
-            child: Transform.translate(
-              offset: Offset(0, still ? 0 : (1 - along) * 28),
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: SafeArea(
-        minimum: EdgeInsets.all(context.spacing.space4),
-        child: const Align(
-          alignment: Alignment.bottomCenter,
-          child: ConnectionLostNotice(),
-        ),
-      ),
     );
   }
 }

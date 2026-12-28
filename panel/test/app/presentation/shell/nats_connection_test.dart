@@ -14,7 +14,7 @@ const _page = PanelLocation.component(
 );
 
 const _waiting = "Connecting to Typewriter";
-const _notice = "Connection lost, trying again";
+const _notice = "Connection lost";
 const _unreachable = "Typewriter can't be reached";
 const _frame = Duration(milliseconds: 20);
 const _dropped = NatsClientException(
@@ -235,7 +235,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(panel.shows("Your unsaved changes are safe"), isTrue);
+    expect(
+      find.textContaining("Your unsaved changes are safe"),
+      findsOneWidget,
+    );
     panel.world.nats.disconnect();
     await panel.settle();
     expect(
@@ -351,6 +354,34 @@ void main() {
     await panel.settle();
     expect(panel.shows(_unreachable), isFalse);
     expect(note.value, "draft");
+  });
+
+  testWidgets("a connection that comes back is told out of the way", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([signedIn(ada)], at: _page);
+    final note = panel.field("Note");
+    final connection = panel.world.nats.connection
+      ..setConnectionState(const NatsReconnecting(_dropped));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(panel.says(_notice), isTrue);
+    await tester.tapAt(note.rect.center);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(note.isFocused, isFalse);
+
+    connection.setConnectionState(const NatsConnected());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(panel.says("Connected again"), isTrue);
+    await tester.tapAt(note.rect.center);
+    await tester.pump();
+    expect(note.isFocused, isTrue);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 1));
+    expect(panel.says("Connected again"), isFalse);
   });
 
   testWidgets("another attempt keeps the problem on screen, however long", (

@@ -28,23 +28,27 @@ final class ButtonWave {
   }
 }
 
-/// A wave that runs while [active], and never with reduced motion.
-ButtonWave useButtonWave({required bool active}) {
+/// A wave that runs while [active], and never with reduced motion. One that goes
+/// on with another wave tells how long that one [ran].
+ButtonWave useButtonWave({required bool active, Duration ran = Duration.zero}) {
+  const beatsPerSecond = 1 / 1.15;
+  const rises = Duration(milliseconds: 180);
   final beat = useAnimationController(
     lowerBound: double.negativeInfinity,
     upperBound: double.infinity,
-    initialValue: 0,
+    initialValue: ran.inMicroseconds / 1e6 * beatsPerSecond,
   );
   final force = useAnimationController(
-    duration: const Duration(milliseconds: 180),
+    duration: rises,
+    initialValue: min(1, ran.inMicroseconds / rises.inMicroseconds),
   );
   final moves = active && !MediaQuery.disableAnimationsOf(useContext());
   useEffect(() {
     var current = true;
     if (moves) {
-      const beatsPerSecond = 1 / 1.15;
+      final first = force.isCompleted ? beat.value : 0.0;
       beat.animateWith(
-        GravitySimulation(0, 0, double.infinity, beatsPerSecond),
+        GravitySimulation(0, first, double.infinity, beatsPerSecond),
       );
       force.forward();
     } else if (!force.isDismissed) {

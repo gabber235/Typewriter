@@ -9,11 +9,22 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// The letters have their place from the start, so nothing moves while they
 /// come. A screen reader hears the whole text at once, also when it changes.
 class TypedText extends HookWidget {
-  const TypedText(this.text, {this.style, super.key}) : _waits = true;
+  const TypedText(
+    this.text, {
+    this.style,
+    this.after = Duration.zero,
+    super.key,
+  }) : _waits = true;
 
-  const TypedText.told(this.text, {this.style, super.key}) : _waits = false;
+  const TypedText.told(this.text, {this.style, super.key})
+    : _waits = false,
+      after = Duration.zero;
 
   final String text;
+
+  /// How long ago its first letter came, where it goes on with the same text
+  /// somewhere else.
+  final Duration after;
   final TextStyle? style;
   final bool _waits;
 
@@ -26,19 +37,26 @@ class TypedText extends HookWidget {
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
     final typing = useAnimationController(duration: _letter * text.length);
-    final typed = useState(false);
+    final here = min<double>(
+      1,
+      after.inMicroseconds / typing.duration!.inMicroseconds,
+    );
+    final typed = useState(here == 1);
     useEffect(() {
-      typed.value = still;
-      if (still) {
+      typed.value = still || here == 1;
+      if (typed.value) {
         typing.value = 1;
         return null;
       }
       void done(AnimationStatus status) => typed.value = status.isCompleted;
       typing.addStatusListener(done);
-      unawaited(typing.forward(from: 0));
+      unawaited(typing.forward(from: here));
       return () => typing.removeStatusListener(done);
     }, [text, still]);
-    final wave = useButtonWave(active: _waits && typed.value);
+    final wave = useButtonWave(
+      active: _waits && typed.value,
+      ran: here == 1 ? after - typing.duration! : Duration.zero,
+    );
     final rest = useAnimationController(duration: _lingers);
     useEffect(() {
       if (_waits || !typed.value) {

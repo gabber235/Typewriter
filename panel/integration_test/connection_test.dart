@@ -16,11 +16,11 @@ void main() {
           .expectSaved(book, ["title"], "Before the drop");
 
       await stack.natsLink(enabled: false);
-      await panel.expectVisible("Connection lost, trying again");
+      await panel.expectVisible("Connection lost");
       await panel.capture("connection-lost");
 
       await stack.natsLink(enabled: true);
-      await panel.expectHidden("Connection lost, trying again");
+      await panel.expectHidden("Connection lost");
       // Takes the place of the page when the link stays away for long.
       await panel.expectHidden("Typewriter can't be reached");
       expect(await panel.fieldValue("Title"), "Before the drop");

@@ -4,8 +4,7 @@ import "package:typewriter_testkit/testing.dart";
 
 const _ready = PanelLocation.component(Text("Startup ready"));
 
-const _startupScreen = "Checking your sign in";
-const _connectionScreen = "Connecting to Typewriter";
+const _startupScreen = "Connecting to Typewriter";
 const _unreachable = "Typewriter can't be reached";
 
 const _note = PanelLocation.component(
@@ -294,42 +293,50 @@ void main() {
   });
 
   for (final (name, at) in [("a component", _ready), ("a routed page", null)]) {
-    testWidgets(
-      "a visible startup screen hands over to the connection screen on $name",
-      (tester) async {
-        final start = tester.binding.clock.now();
-        final panel = await tester.pumpPanel(
+    testWidgets("the wait for the connection goes on where the startup was, "
+        "on $name", (tester) async {
+      final start = tester.binding.clock.now();
+      final panel = await tester.pumpPanel(
+        [
+          signedIn(ada, organization: acme),
+          slowStartup(const Duration(milliseconds: 2000)),
+          natsConnection(const NatsConnectionState.connecting()),
+        ],
+        at: at,
+        settle: false,
+      );
+
+      // Its words are there and nothing of them comes a second time.
+      final words = find.byType(TypedText);
+      for (var elapsed = 0; elapsed <= 3200; elapsed += 20) {
+        await tester.pumpTo(start, elapsed);
+        if (elapsed < 300) continue;
+        expect(panel.shows(_startupScreen), isTrue, reason: "$elapsed ms");
+        if (elapsed < 1900) continue;
+        expect(
           [
-            signedIn(ada, organization: acme),
-            slowStartup(const Duration(milliseconds: 400)),
-            natsConnection(const NatsConnectionState.connecting()),
+            for (final fade in tester.widgetList<FadeTransition>(
+              find.ancestor(of: words, matching: find.byType(FadeTransition)),
+            ))
+              fade.opacity.value,
           ],
-          at: at,
-          settle: false,
+          everyElement(1),
+          reason: "$elapsed ms",
         );
+        // The caret stands there only while they are typed.
+        expect(words, isNot(paints..rrect()), reason: "$elapsed ms");
+      }
 
-        var connecting = false;
-        for (var elapsed = 300; elapsed <= 1200; elapsed += 5) {
-          await tester.pumpTo(start, elapsed);
-          final startup = panel.shows(_startupScreen);
-          final connection = panel.shows(_connectionScreen);
-          expect(startup || connection, isTrue, reason: "$elapsed ms");
-          expect(connecting && startup, isFalse, reason: "$elapsed ms");
-          connecting = connection;
-        }
-        expect(connecting, isTrue);
-
-        // Only the wait that follows the startup screen continues it.
-        final connection = panel.world.nats.connection
-          ..setConnectionState(const NatsConnected());
-        await tester.pump();
-        expect(panel.shows(_connectionScreen), isFalse);
-        connection.setConnectionState(const NatsConnecting());
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(panel.shows(_connectionScreen), isFalse);
-      },
-    );
+      // Only the wait that follows the startup screen continues it.
+      final connection = panel.world.nats.connection
+        ..setConnectionState(const NatsConnected());
+      await tester.pump();
+      expect(panel.shows(_startupScreen), isFalse);
+      connection.setConnectionState(const NatsConnecting());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(panel.shows(_startupScreen), isFalse);
+    });
   }
 
   for (final (dependency, title, code) in [

@@ -71,7 +71,7 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
         "Sign in again",
         "Typewriter no longer accepts your sign in."
             "${unsaved ? " You have unsaved changes, and signing in again "
-                      "loses them." : " It may have expired."}",
+                      "loses them." : " Everything you did is saved."}",
       ),
       ConnectionRemedy.update when reload != null => (
         "Reload for the new version",
@@ -79,8 +79,8 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
       ),
       ConnectionRemedy.update => (
         "Update Typewriter",
-        "Our server is newer than this panel. Install the newest version, "
-            "then open it again.",
+        "This panel is too old for our server. Install the newest version over "
+            "this one, then open it again. Your work is safe on the server.",
       ),
       ConnectionRemedy.unknown => (
         "Typewriter could not start",
@@ -90,7 +90,7 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
     };
     return StandIn(
       title: title,
-      act: _actOf(remedy),
+      act: _actOf(remedy, trying: trying),
       text: text,
       // The panel stands there the way it did while it loaded.
       behind: const PanelSample(),
@@ -124,9 +124,15 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
   }
 
   /// What the typewriter does about it.
-  static TypewriterAct _actOf(ConnectionRemedy remedy) => switch (remedy) {
-    ConnectionRemedy.wait || ConnectionRemedy.unknown => TypewriterAct.failed,
-    ConnectionRemedy.signIn || ConnectionRemedy.update => TypewriterAct.idle,
+  static TypewriterAct _actOf(
+    ConnectionRemedy remedy, {
+    required bool trying,
+  }) => switch (remedy) {
+    ConnectionRemedy.wait when trying => TypewriterAct.reconnecting,
+    ConnectionRemedy.wait => TypewriterAct.disconnected,
+    ConnectionRemedy.signIn => TypewriterAct.locked,
+    ConnectionRemedy.update => TypewriterAct.updating,
+    ConnectionRemedy.unknown => TypewriterAct.failed,
   };
 }
 
@@ -249,59 +255,4 @@ class _Reference extends ConsumerWidget {
       ),
     ],
   );
-}
-
-/// Tells over a page that its connection is gone for a moment.
-///
-/// The page below can still be read. It cannot be used, since nothing done in
-/// it would arrive.
-class ConnectionLostNotice extends ConsumerWidget {
-  const ConnectionLostNotice({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final unsaved = ref.watch(
-      localWorkProvider.select((state) => state.blocksNavigation),
-    );
-    final colors = context.colors;
-    final texts = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceEmphasized,
-        borderRadius: context.shapes.largeBorderRadius,
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow.withValues(
-              alpha: context.isDarkMode ? 0.24 : 0.1,
-            ),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.space4,
-          vertical: context.spacing.space3,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: context.spacing.space1,
-          children: [
-            TypedText(
-              "Connection lost, trying again",
-              style: texts.bodyMedium?.copyWith(color: colors.contentPrimary),
-            ),
-            if (unsaved)
-              Text(
-                "Your unsaved changes are safe",
-                style: texts.bodySmall?.copyWith(
-                  color: colors.contentSecondary,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }

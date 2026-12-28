@@ -193,7 +193,7 @@ void main() {
     final state = await show(
       tester,
       content: const Text("Ada"),
-      cover: const LoadingScreen(title: "Connecting"),
+      cover: const LoadingScreen(),
       loose: true,
     );
     CharacterPart part() =>

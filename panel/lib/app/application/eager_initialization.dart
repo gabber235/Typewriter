@@ -61,7 +61,6 @@ class EagerInitialization extends HookConsumerWidget {
     return LoadingDelay(
       waiting: missing.isNotEmpty && problem == null,
       builder: (context, {required showScreen}) {
-        final signIn = missing.any((it) => it.$1 == StartupStep.session);
         final cover = switch (problem) {
           final problem? => ConnectionHelp(
             problem: problem,
@@ -69,11 +68,7 @@ class EagerInitialization extends HookConsumerWidget {
             trying: trying,
             onTry: wait.now,
           ),
-          null when showScreen => LoadingScreen(
-            title: signIn
-                ? "Checking your sign in"
-                : "Connecting to Typewriter",
-          ),
+          null when showScreen => const LoadingScreen(),
           null => null,
         };
         return _StartupGround(

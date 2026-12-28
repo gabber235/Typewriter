@@ -464,9 +464,18 @@ class CoverShapes extends StatelessWidget {
 /// Parts with a higher [order] come a little later, so an eye can follow. They
 /// have their place from the start, so nothing moves but themselves.
 class Arriving extends HookWidget {
-  const Arriving({required this.child, this.order = 0, super.key});
+  const Arriving({
+    required this.child,
+    this.order = 0,
+    this.after = Duration.zero,
+    super.key,
+  });
 
   final int order;
+
+  /// How long ago it began to come, where it goes on with something that
+  /// looks the same.
+  final Duration after;
   final Widget child;
 
   static const _comes = Duration(milliseconds: 640);
@@ -478,7 +487,7 @@ class Arriving extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final arrival = useArrival(comes: _comes, goes: _goes);
+    final arrival = useArrival(comes: _comes, goes: _goes, after: after);
     final start = min(order * _step, 1 - _length);
     final look = still
         ? arrival
@@ -507,13 +516,17 @@ class Arriving extends HookWidget {
 AnimationController useArrival({
   required Duration comes,
   required Duration goes,
+  Duration after = Duration.zero,
 }) {
   final context = useContext();
   final still = MediaQuery.disableAnimationsOf(context);
   final leaving = LayerScope.coverOf(context)?.leaving ?? false;
   final ticks = useSingleTickerProvider();
   final arrival = useMemoized(
-    () => AnimationController(vsync: SteadyTickers(ticks)),
+    () => AnimationController(
+      vsync: SteadyTickers(ticks),
+      value: min(1, after.inMicroseconds / comes.inMicroseconds),
+    ),
   );
   useEffect(() => arrival.dispose, [arrival]);
   arrival
