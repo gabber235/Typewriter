@@ -115,9 +115,9 @@ struct EventDelivery(84130010) {
   /// The publication the sender expects the engine to run.
   publication: string?;
   deadline: timestamp;
-  /// Whether a player caused the event the chain began with. Only then are equal starts of it in one tick
-  /// one start. A later step has no origin that tells.
-  merges: bool;
+  /// Who caused the event the chain began with, null when nobody did. Equal starts in one tick are one
+  /// only when the same player caused them. A later step has no origin that tells.
+  caused_by: PrincipalId?;
 }
 
 /// Why an inbox did not look at a delivery. It keeps no record of these, so after a lost answer they

@@ -3,6 +3,7 @@ package com.typewritermc.engine.events
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.LivePlayers
+import com.typewritermc.engine.events.testing.Poke
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.TestSource
 import com.typewritermc.engine.events.testing.after
@@ -551,6 +552,35 @@ val TriggerableTest by testSuite {
             for ((happening, times) in happenings) {
                 reached.names.clear()
                 happening.forEach { (player, origin) -> said.fire(Said(player, "hello"), origin) }
+                repeat(4) { events.tick() }
+
+                reached.names shouldContainExactlyInAnyOrder listOf("gift", "thanks").flatMap { name -> List(times) { name } }
+            }
+        }
+    }
+
+    test("equal events a rule raises in one tick start the entries behind them once for each player who caused them") {
+        val poked = plainSource(Poke::class)
+        val reached = StepsReached { it.complete() }
+        val sam = protagonist("sam")
+        EventHarness(
+            poked,
+            after(Poke::class) { _, _ -> emit(Said(sam, "ouch")) },
+            Event_startHandler(),
+            reached.handler,
+            held = setOf(alex, steve, sam),
+        ).use { events ->
+            events.publish(
+                FormulaPublication(
+                    saidEntry("start", next = listOf("gift")),
+                    stepEntry("gift", next = listOf("thanks")),
+                    stepEntry("thanks"),
+                ).content(),
+            )
+
+            for ((players, times) in listOf(listOf(alex, alex) to 1, listOf(alex, steve) to 2)) {
+                reached.names.clear()
+                players.forEach { poked.fire(Poke(it), originOf(it)) }
                 repeat(4) { events.tick() }
 
                 reached.names shouldContainExactlyInAnyOrder listOf("gift", "thanks").flatMap { name -> List(times) { name } }

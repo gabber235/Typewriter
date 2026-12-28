@@ -14,6 +14,7 @@ import com.typewritermc.events.Origin
 import com.typewritermc.evidence.OccurrenceId
 import com.typewritermc.evidence.OccurrenceSource
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Session
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -69,8 +70,8 @@ internal data class Delivery(
     val deadline: Instant,
     /** Every holder of the subject got the event, so what its rules emit about the same subject stays on each. */
     val everywhere: Boolean,
-    /** Whether equal starts of the chain in one tick are one, see [Lineage.merges]. */
-    val merges: Boolean,
+    /** Who caused the event the chain began with, see [Lineage.causedBy]. */
+    val causedBy: PrincipalId?,
     /** What the chain brings along when [event] is the next step of one, null for an event by itself. */
     val brought: Context? = null,
 )

@@ -110,7 +110,7 @@ class EngineDelivery(
                 deadline,
                 ranFor = emptySet(),
                 within = lineage.claimsOf(subject),
-                merges = lineage.merges,
+                causedBy = lineage.causedBy,
             ),
         )
 
@@ -139,7 +139,7 @@ class EngineDelivery(
                 target.raised(event, lineage, action = true),
                 deadline,
                 ranFor = emptySet(),
-                merges = lineage.merges,
+                causedBy = lineage.causedBy,
             ),
         )
     }
@@ -172,7 +172,7 @@ class EngineDelivery(
                 deadline,
                 ranFor,
                 lineage.claimsOf(subject),
-                lineage.merges,
+                lineage.causedBy,
                 arriving,
             ),
         )

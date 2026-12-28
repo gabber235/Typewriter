@@ -24,8 +24,8 @@ interface CancelableEvent : Event
  * player, such as a respawn, has none. It travels beside the event, filled by the source, never by the event, so a client
  * cannot fake it.
  *
- * Equal starts of an entry in one tick run once when their chains began with an event that has an origin, so an autoclicker
- * gains nothing. Without one, each of them runs.
+ * Equal starts of an entry in one tick run once when their chains began with events the same player caused, so an
+ * autoclicker gains nothing. Those of two players each run, and so does every one without an origin.
  */
 data class Origin(
     val session: Session,

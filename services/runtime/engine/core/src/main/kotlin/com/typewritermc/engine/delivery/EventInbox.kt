@@ -156,6 +156,10 @@ internal class EventInbox(
                 delivery.read("who caused the event") { origin.toSession() }
                     ?: return Read.Refused(INVALID)
             }
+        val causedBy =
+            delivery.causedBy?.let { principal ->
+                delivery.read("who caused the chain") { principal.toPrincipal() } ?: return Read.Refused(INVALID)
+            }
         val subject = target.subjectOf(event)
         if (!isFor(delivery, subject, claims.keys)) return Read.Refused(MISADDRESSED)
         return Read.Ready(
@@ -168,7 +172,7 @@ internal class EventInbox(
                 publication = delivery.publication,
                 deadline = delivery.deadline,
                 everywhere = delivery.destinations.size > 1,
-                merges = delivery.merges,
+                causedBy = causedBy,
                 brought = content.brought,
             ),
         )

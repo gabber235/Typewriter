@@ -16,6 +16,7 @@ import com.typewritermc.authoring.edit.ScopedBaseline
 import com.typewritermc.authoring.edit.ScopedEditContext
 import com.typewritermc.authoring.edit.ScopedReads
 import com.typewritermc.authoring.edit.digest
+import com.typewritermc.engine.delivery.toWire
 import com.typewritermc.identity.PrincipalId
 import com.typewritermc.protocol.transport.RealmRouteScope
 import com.typewritermc.protocol.transport.RealmServiceRouteScope
@@ -58,7 +59,6 @@ import skirout.kernel.v1.resource_id.ResourceId
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import skirout.kernel.v1.principal_id.PrincipalId as SkirPrincipalId
 
 /** One messaging session with the realm's organization. */
 data class AuthoringConnection(
@@ -148,8 +148,8 @@ class RoutedAuthoring(
                     EditSubmission(
                         key = submission.value,
                         window = reads.baseline.window,
-                        initiatedBy = initiatedBy?.toSkir(),
-                        participants = participants.map { it.toSkir() },
+                        initiatedBy = initiatedBy?.toWire(),
+                        participants = participants.map { it.toWire() },
                         reply = AuthoringScope.ResourcesWrapper(emptyList()),
                     ),
             )
@@ -377,5 +377,3 @@ class RoutedAuthoring(
         }
     }
 }
-
-private fun PrincipalId.toSkir() = SkirPrincipalId(kind = kind, id = id)

@@ -152,11 +152,15 @@ suspend fun StateFlow<HostedMessagingSession?>.serveEach(
 
 fun Session.toWire(): WireSession =
     WireSession(
-        protagonist = WirePrincipalId(kind = protagonist.principal.kind, id = protagonist.principal.id),
+        protagonist = protagonist.principal.toWire(),
         id = WireSessionId(value = id.value),
     )
 
-fun WireSession.toSession(): Session = Session(Protagonist(PrincipalId(protagonist.kind, protagonist.id)), SessionId(id.value))
+fun WireSession.toSession(): Session = Session(Protagonist(protagonist.toPrincipal()), SessionId(id.value))
+
+fun PrincipalId.toWire(): WirePrincipalId = WirePrincipalId(kind = kind, id = id)
+
+fun WirePrincipalId.toPrincipal(): PrincipalId = PrincipalId(kind, id)
 
 fun EventReason.toWire(): WireReason = WireReason(code = code, message = message)
 

@@ -163,7 +163,7 @@ class ValueParts(
  * once per combination of its resolved parameters, the verdicts merge into one outcome, and the source applies it
  * before [Sink.decide] returns. Its follow ups and after handlers run as one chain of its subject on [chains]; an event
  * they emit through [Emitter] is decided and handled in a chain of its own. A start fired into an entry merges with an
- * equal start still parked when a player caused the event its chain began with.
+ * equal start still parked when the same player caused the events both chains began with.
  *
  * A shared event of a source here also goes to each engine that observes it, once it was allowed and applied, and a rule
  * on a shared event this engine has no source of runs on what the engine with one sends ([EngineObservation]).
@@ -659,9 +659,9 @@ class EventRuntime(
 
     /**
      * Queues [event] on this engine only, with the chain's [context] beside it, and drops it when this engine does not
-     * hold its subject. In a chain that [merges][Lineage.merges], a start fired into an entry merges into an equal start
-     * still parked whose context carries the same, and rolls as that one does, except that [repeat], the count of earlier
-     * equal starts in the same fire, keeps each repeat a run of its own.
+     * hold its subject. In a chain that [somebody caused][Lineage.causedBy], a start fired into an entry merges into an
+     * equal start they caused that is still parked and whose context carries the same, and rolls as that one does, except
+     * that [repeat], the count of earlier equal starts in the same fire, keeps each repeat a run of its own.
      * [lineage] is what the chain that starts it hands on.
      */
     private fun start(
@@ -799,7 +799,7 @@ class EventRuntime(
                 publication = delivery.publication,
                 everywhere = delivery.subject.takeIf { delivery.everywhere },
                 claims = delivery.claims,
-                merges = delivery.merges,
+                causedBy = delivery.causedBy,
             )
         val received = received(delivery)
         received.record(EvidenceStep.Received)
@@ -1220,8 +1220,8 @@ class EventRuntime(
          * Starts the entry of each of [arrivals] that [published] holds, that applies to its subject and whose condition is met.
          * One for another player this engine does not hold goes to an engine that does, which asks those two itself.
          * An entry arrived at several times starts that many times, each rolling for itself. In a chain that
-         * [merges][Lineage.merges], a start equal to one from another event in the same tick merges into it and rolls as that
-         * one does, on whichever engine it runs.
+         * [somebody caused][Lineage.causedBy], a start equal to one from another event they caused in the same tick merges
+         * into it and rolls as that one does, on whichever engine it runs.
          */
         suspend fun start(arrivals: List<Arrival>) {
             // A start has no cause of its own: whoever caused the event did not ask for the entries behind it.
@@ -1335,7 +1335,7 @@ class EventRuntime(
     ) {
         /** What two starts for [lineage] in one tick have the same when they are one, or null when each of them runs. */
         fun key(lineage: Lineage): Any? =
-            if (lineage.merges) listOf(event, context.carried, repeat, lineage.publication, lineage.claims) else null
+            lineage.causedBy?.let { listOf(it, event, context.carried, repeat, lineage.publication, lineage.claims) }
     }
 
     /** The condition at [path] of [scope], on the way to [entry] and, when it is one of a [link], of that link. */

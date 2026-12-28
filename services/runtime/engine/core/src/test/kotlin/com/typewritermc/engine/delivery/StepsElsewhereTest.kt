@@ -10,8 +10,10 @@ import com.typewritermc.engine.events.VariableEventEntry
 import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.events.testing.ManualTicks
+import com.typewritermc.engine.events.testing.Poke
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.TestSource
+import com.typewritermc.engine.events.testing.after
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.EngineFormulas
@@ -30,6 +32,7 @@ import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
 import com.typewritermc.events.EnginePart
 import com.typewritermc.events.Origin
+import com.typewritermc.events.emit
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -162,8 +165,10 @@ val StepsElsewhereTest by testSuite {
                 )
             val changed = TestSource(VariableChanged::class, VariableEventEntry::class)
             val said = plainSource(Said::class)
+            val poked = plainSource(Poke::class)
+            val raises = after(Poke::class) { _, _ -> emit(Said(victim.protagonist, "ouch")) }
             val (hereTicks, thereTicks) = ManualTicks() to ManualTicks()
-            val started = listOf(changed, said, VariableChangedVariableEventEntry_startHandler())
+            val started = listOf(changed, said, poked, raises, VariableChangedVariableEventEntry_startHandler())
             val here = servers.start("engine-a", alex, ticks = hereTicks, parts = started)
             servers.sessions.joined(here.engine.engine, steve)
             val there = servers.start("engine-b", victim, ticks = thereTicks)
@@ -177,13 +182,16 @@ val StepsElsewhereTest by testSuite {
             )
 
             fun says(player: Session) = said.fire(Said(player.protagonist, "hello"), Origin(player, player.protagonist.principal))
+
+            fun pokes(player: Session) = poked.fire(Poke(player.protagonist), Origin(player, player.protagonist.principal))
             val cases =
-                listOf<Pair<Int, () -> Unit>>(
-                    1 to { repeat(2) { says(alex) } },
-                    2 to { listOf(alex, steve).forEach(::says) },
-                    2 to { repeat(2) { changed.fire(VariableChanged(event, protagonist = null)) } },
+                listOf<Triple<List<String>, Int, () -> Unit>>(
+                    Triple(listOf("theirs", "behind"), 1) { repeat(2) { says(alex) } },
+                    Triple(listOf("theirs", "behind"), 2) { repeat(2) { changed.fire(VariableChanged(event, protagonist = null)) } },
+                    Triple(listOf("first", "theirs", "behind"), 1) { repeat(2) { pokes(alex) } },
+                    Triple(listOf("first", "theirs", "behind"), 2) { listOf(alex, steve).forEach(::pokes) },
                 )
-            for ((times, happens) in cases) {
+            for ((names, times, happens) in cases) {
                 there.steps.names.clear()
                 happens()
                 for (ticks in listOf(hereTicks, thereTicks)) {
@@ -193,7 +201,7 @@ val StepsElsewhereTest by testSuite {
                     }
                 }
 
-                there.steps.names shouldContainExactlyInAnyOrder listOf("theirs", "behind").flatMap { name -> List(times) { name } }
+                there.steps.names shouldContainExactlyInAnyOrder names.flatMap { name -> List(times) { name } }
             }
         }
     }

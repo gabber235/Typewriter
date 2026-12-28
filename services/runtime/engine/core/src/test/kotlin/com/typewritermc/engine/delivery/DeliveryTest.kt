@@ -1084,5 +1084,5 @@ private fun delivery(
         claims = listOf(ClaimedSession(session = session, claim = "claim")),
         publication = null,
         deadline = KeyValueStore.Memory.START.plusSeconds(20),
-        merges = false,
+        causedBy = null,
     )

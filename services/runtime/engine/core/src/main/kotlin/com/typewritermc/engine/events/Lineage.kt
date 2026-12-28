@@ -3,6 +3,7 @@ package com.typewritermc.engine.events
 import com.typewritermc.engine.evidence.Causes
 import com.typewritermc.events.Origin
 import com.typewritermc.identity.Identity
+import com.typewritermc.identity.PrincipalId
 import com.typewritermc.identity.Session
 
 /** What a chain hands on to every event it emits, sends or fires. */
@@ -26,10 +27,10 @@ internal data class Lineage(
     /** The occurrences whose chain this is, which what it starts names as its causes. */
     val causes: Causes = Causes.NONE,
     /**
-     * Whether equal starts of this chain in one tick are one: only when a player caused the event it began with, as an
-     * autoclicker does. Its later steps have no origin of their own and keep this.
+     * Who caused the event the chain began with, null when nobody did. Equal starts in one tick are one only when the same
+     * player caused them, as an autoclicker does. Its later steps have no origin of their own and keep this.
      */
-    val merges: Boolean = origin != null,
+    val causedBy: PrincipalId? = origin?.principal,
 ) {
     /** What a chain about [subject] for [claims] keeps: what holds for one subject says nothing about another. */
     fun about(
