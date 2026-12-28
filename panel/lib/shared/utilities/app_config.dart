@@ -14,6 +14,11 @@ class AppConfig {
     defaultValue: "development",
   );
 
+  /// Where a person gets the newest version of Typewriter.
+  static final Uri downloads = Uri.parse(
+    "https://modrinth.com/plugin/typewriter",
+  );
+
   static const NatsConfig nats = NatsConfig._();
   static const AuthConfig auth = AuthConfig._();
   static const ApiConfig api = ApiConfig._();

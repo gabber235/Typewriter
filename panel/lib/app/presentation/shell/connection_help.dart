@@ -79,8 +79,8 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
       ),
       ConnectionRemedy.update => (
         "Update Typewriter",
-        "This panel is too old for our server. Install the newest version over "
-            "this one, then open it again. Your work is safe on the server.",
+        "This panel is too old for our server. Get the newest version and "
+            "install it over this one, then open it again. Your work is safe on the server.",
       ),
       ConnectionRemedy.unknown => (
         "Typewriter could not start",
@@ -115,6 +115,13 @@ class ConnectionHelp extends ConsumerWidget implements ArrivesInParts {
                 label: "Reload",
                 strength: ButtonStrength.solid,
                 onPressed: reload,
+              )
+            else
+              Button(
+                label: "Get the newest version",
+                icon: const Icones(MaterialSymbols.open_in_new_rounded),
+                strength: ButtonStrength.solid,
+                onPressed: AppConfig.downloads.launchExternally,
               ),
             _Reference(problem),
           ],

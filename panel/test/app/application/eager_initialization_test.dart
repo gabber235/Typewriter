@@ -230,8 +230,9 @@ void main() {
       ),
     ], at: _ready);
     expect(panel.shows("Update Typewriter"), isTrue);
-    expect(find.textContaining("Install the newest version"), findsOneWidget);
+    expect(find.textContaining("install it over this one"), findsOneWidget);
     expect(panel.labeled("Reload"), findsNothing);
+    expect(panel.labeled("Get the newest version"), findsOneWidget);
   });
 
   testWidgets("a wait that lasts admits it", (tester) async {
