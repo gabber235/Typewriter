@@ -67,13 +67,13 @@ The Paper engine's `PaperEvents` turns most Paper events into a source with only
 
 ```kotlin
 class BlockBreakSource(paper: PaperEvents, stacks: PaperStacks) : Source<BlockBreak, Unit> by
-    paper.source(BlockBreakEvent::class, BlockBreak::class, { player }) {
+    paper.source(BlockBreakEvent::class, BlockBreak::class, { player }, causedBy = { player }) {
         BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player))
     }
 ```
 
 - `source` listens, decides, and cancels the Paper event on deny. It skips an event Paper already cancelled, unless `ignoreCancelled = false` leaves that to the conversion, as clicks need because Paper calls every click in the air cancelled. The conversion returns `null` when the event does not apply. A deny on an event Paper cannot cancel logs a warning once, unless the source says with `deny = { ... }` how that event is refused, as `ChangeWorld` does for a respawn.
-- `origin` says who actively caused the event. When that is the event's player, their protagonist gives the session, since a Minecraft session id is the UUID. A source leaves it out when nobody caused the event, also when a player only undergoes it (decided 2026-12-28, being built; today `PaperEvents.source` always fills in the player).
+- `origin` says who actively caused the event. When that is the event's player, their protagonist gives the session, since a Minecraft session id is the UUID. A source says it with `causedBy`, and leaves that out when nobody caused the event, also when a player only undergoes it (decided 2026-12-28, built and not merged; in V1 `PaperEvents.source` always fills in the player).
 - A `change` verdict is applied with `apply = { damage = it.event.damage }`, read from `outcome.event`.
 - `PaperEvents.listen` is the fallback for unusual cases, such as a cause that is not the subject.
 - `PaperEvents.own(player) { ... }` (designed for the camera in node 18b, not built) marks a game change as Typewriter's own: a Paper event raised inside the block, for that player, reaches the conversion with `own` true, and a source returns `null` for it. Other plugins still see the Paper event. The block is not suspending, so the mark covers exactly the call that raises the event. The same rule as `wire.send` for packets ([packets.md](packets.md#5-typewriters-own-packets-get-through)); first use is the camera's body follow ([scenes.md](scenes.md#5-typewriters-own-moves)).
@@ -169,7 +169,7 @@ Core resolution is a small fixed set. An extension adds value types, and a `Rule
 | `All<T>` | Every value of type `T`; for a mirror, on every engine ([live-data.md](live-data.md#demand-across-engines)). |
 | `Candidate<E>` | One run per published entry of type `E` whose book applies to the subject ([book-composition.md](book-composition.md#conditions)). Each type argument of `E` is `*` or the handler's event (`Candidate<CancelableEventEntry<E>>` finds only entries about the occurring event); any other argument is a build error, since the plan names the entry by its class. |
 | `Outcome` | The final outcome; lets an after handler also see denied events. A verdict handler decides the outcome, so taking it there is a build error. |
-| `Origin` | Who actively caused this occurrence: the session and its `PrincipalId`. Its source leaves it out when nobody did, such as for a `Tick` or for something a player undergoes (decided 2026-12-28, being built). Without one the handler is skipped; `Origin?` makes it optional. It also decides whether [equal starts](#tick-pipeline) count once. |
+| `Origin` | Who actively caused this occurrence: the session and its `PrincipalId`. Its source leaves it out when nobody did, such as for a `Tick` or for something a player undergoes (decided 2026-12-28, built and not merged). Without one the handler is skipped; `Origin?` makes it optional. It also decides whether [equal starts](#tick-pipeline) count once. |
 
 Live capability traits are provided by the engine (`PaperProtagonist : HasChat, CanMove, CanBurn, ...`). Optional capabilities are plain Kotlin type checks. Every other class or interface is an ordinary value that a `RuleProvider` of the engine gives, such as `PaperPlayerState`. The build accepts it, and a handler whose value nothing provides does not run on that engine.
 
@@ -335,7 +335,7 @@ The gateway reports one outcome per intended destination. `Done` means a matchin
 
 Keep local verdict merging inside one decision. Across recipients return the individual outcomes, including partial success. An observation can lead to further events, but never changes the original verdict. See [routing](live-data.md#routing).
 
-Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from the player who actively caused it. It is left out when nobody did (decided 2026-12-28, being built). A client cannot fake it, because the gateway verifies the broker-bound user against the session only engines can deliver to engine inboxes, and only the host of the panel engine can deliver what a user asked for. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
+Events have no sender field. Who caused an occurrence travels beside the event as its origin, filled by the source and never by the event: the panel engine fills it from the tab's session, Paper from the player who actively caused it. It is left out when nobody did (decided 2026-12-28, built and not merged). A client cannot fake it, because the gateway verifies the broker-bound user against the session only engines can deliver to engine inboxes, and only the host of the panel engine can deliver what a user asked for. A handler that needs it asks for `Origin` and passes it on explicitly; nothing reads it implicitly.
 
 ```kotlin
 @TypewriterType(id = "...")
@@ -368,7 +368,7 @@ Paper waits for a decision within one monotonic deadline for the occurrence and 
 
 Chosen 2026-11-03, after a prototype compared it with waiting per write, chain transactions, and starting each chain at once. Priorities: few context switches, little work on owner threads, and Typewriter out of the way. The prototype simulated the game thread and the realm distance, so the plan checks these numbers on real Paper.
 
-1. **In the event, on the owner thread.** The verdict decides at once. Each chain start joins a queue, without waking a thread. Equal starts in one tick, with the same subject, entry and context, count once only when they come straight from the links of an event that the same player actively caused, so an autoclicker does not run a chain three times. A player who is only involved is not enough. The `Origin` that the source gives the event tells which it is. Everything else always runs: variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. The rule is about that one step and never about the chain: what comes behind it is caused by the chain and not by the player, so when the entry that counted once leads to eight equal starts, all eight run. The same holds for an event that a rule raises (decided 2026-12-28, being built).
+1. **In the event, on the owner thread.** The verdict decides at once. Each chain start joins a queue, without waking a thread. Equal starts in one tick, with the same subject, entry and context, count once only when they come straight from the links of an event that the same player actively caused, so an autoclicker does not run a chain three times. A player who is only involved is not enough. The `Origin` that the source gives the event tells which it is. Everything else always runs: variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. The rule is about that one step and never about the chain: what comes behind it is caused by the chain and not by the player, so when the entry that counted once leads to eight equal starts, all eight run. The same holds for an event that a rule raises (decided 2026-12-28, built and not merged).
 2. **At tick end, on the owner thread.** Mirror writers run for demanded keys (decided 2026-11-04). This is the live copy, so it includes the event's own result, and it is the only handler code on an owner thread. One worker wakes for the whole engine.
 3. **On the worker.** One worker rechecks the formula graph once for everything that changed (decided 2026-11-04, [live-data.md](live-data.md#formula-changes)). The tick's chains do not wait for it. A chain reads samples at least as new as its own tick's, also while the worker is still busy with an earlier tick. Only a chain that needs something not worked out for those samples yet, such as who is in an audience, suspends until it is, and holds no worker meanwhile. A handler of a change the recheck finds starts at once instead of at the next tick end. Workers take chains until the queue is empty and run each chain's handlers in one go. A worker stuck in a slow handler holds up only that chain: the next tick's worker takes the rest.
 4. **Effects.** Apart from writers in step 2, handlers never run on an owner thread. An engine's trait implementation chooses where each effect runs, not the shared trait, because this differs between engines. Paper sends chat from the worker and queues a world change for the owner thread; all queued changes of a tick share one visit. An effect sent after a queued change joins that queue, so effects keep their order.
@@ -455,15 +455,16 @@ data class InputValue<T>(override val input: String, val value: Var<T, Interacti
 
 An input has no name of its own to win with: an input named like a variable in scope, like another input of the entry or like something the entry itself gives is refused, and an input named like a value from further back shadows it only for formulas written afterwards. The older formula keeps its value and shows as `block_break.location`.
 
-What the panel does with it. Not built yet: what a link into the middle of a chain would miss, dropping an entry on a link, and copying a part of a chain.
+What the panel does with it. Built and not merged, except copying a part of a chain, since the panel cannot copy entries yet.
 
 | A creator does | What happens |
 | --- | --- |
 | Draws a link | Its fields open. Fields with the same name and type are filled in, the rest light up |
-| Links into the middle of a chain | The new link says what the entries further on would miss |
+| Links into the middle of a chain | The new link warns about what the entries further on read and it does not bring: "`last` uses `amount` of `first`, which this link does not bring." |
 | Adds an input | Every link into the entry gets a field. One table on the entry lists them, and filling down fills only the links that are still open. The names in a copied formula are looked up again on each link |
 | Renames an input | All links and formulas follow |
-| Drops an entry on a link | The condition stays on the first half, the values move to the second |
+| Drops an entry on a link, or picks one for a selected link | The condition stays on the first half, the values move to the second. A moved value that relied on that condition can show an error there, since the second half has no condition of its own |
+| Deletes an entry | They first see which links go with it, and where a formula reads something of it |
 | Copies a part of a chain | What it used from outside becomes an input on the first pasted entry |
 
 ### `protagonist` is an ordinary value
@@ -581,10 +582,10 @@ Extra update fields (dialogue options) are applied the same way: `option.changes
 ### Chain: not proven
 
 - **Built and not merged:** conditions, link records, inputs, values on a link, a player per link and chains without a protagonist. See [build-graph.md](build-graph.md) for the state.
-- **Not built:** `ContinueForEachMember`, a `let` that goes on to the links, taking values away, a condition that proves something for its link, dropping an entry on a link, copying a part of a chain, and the messages about what a delete or a new link breaks.
+- **Not built:** `ContinueForEachMember`, a `let` that goes on to the links, taking values away, and copying a part of a chain.
 - **What reads as nullable in V1.** There an output that only some ways bring reads as nullable. The chain pull requests make that an error, with an input as its fix. An output that an entry can leave out has a type that may be null.
 - **An event about two players.** The link chooses the player in the chain pull requests. No built event has two players yet, so it is proven with test entries only. What such an event entry does by itself is open, see the end of this record.
-- **A condition that proves something for its link.** With `killer != null` on a link, the values of that link may use `killer`. Formulas narrow inside a `when` today, not from a condition to another field.
+- **A condition proves something for its own link** (built, not merged). With `killer != null` on a link, the values of that link may use `killer`. It proves nothing for another link or for the entry behind it, and nothing about a stored variable, which can change before the values are worked out. The condition of an entry proves nothing yet for the fields of that entry.
 - **A way that goes on at another engine** takes the values of the chain along (built, not merged). It goes to one engine that holds the player, and to the next only when that one did not handle it. Which engine is asked first is provisional, and has to be decided again with account linking.
 - **Running twice.** When an entry links to two entries that both link to a third, the third runs twice. The panel should warn.
 - **No signal when the player of a link is gone.** That way stops and the graph cannot react to it.

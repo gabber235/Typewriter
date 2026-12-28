@@ -533,7 +533,7 @@ when (npc.location) {
 - Type text uses one keyword form per declaration: `record { gold: Int, xp: Int }`, `union { Spawned(position: Position), NotSpawned }` (an enum is `union { Open, Closed }`), `Ref<Npc>`. Bindings use `let` everywhere: `if let quest = ... { }`, `when (let loc = ...) { }`.
 - Unrelated types are wrapped; there is no ad hoc `A | B`.
 - An unhandled union is a panel type error with quick fixes. `when` over a closed union is exhaustive against its case list, and live checks flag it when a case is added; an open type needs `else`.
-- `T?` stays the catalog nullable; `?.`, `?:` and `if let` work on null. A condition narrows only a name tested with `is`, inside that `if` or `when`. `killer != null` does not narrow yet. That a condition on a link narrows the values of that link is accepted and not built.
+- `T?` stays the catalog nullable; `?.`, `?:` and `if let` work on null. A condition narrows what it tested with `is` or against `null`, also a field such as `payment.amount`, for what comes after it: in `if` and its `else`, in an arm of `when`, and on the right of `&&` and `||`. A condition on a link does the same for the values of that link. It narrows nothing that can change in between, such as a variable the same changes write. Built and not merged; in V1 only a name tested with `is` narrows, inside that `if` or `when`.
 - Several return values are named results, an inline record type declared in a type position: `record { gold: Int, xp: Int }`, read with `let (gold, xp) = ...`.
 
 ### Exceptions
