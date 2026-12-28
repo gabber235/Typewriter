@@ -63,12 +63,13 @@ final class SkirMutationClient {
   /// returns the complete reply, however large. The response is decoded here,
   /// where the Skir serializer belongs, while transport failures remain
   /// transport failures for the caller to handle. Completing [cancelled] stops
-  /// the request with [TransferCancelled]. The route keeps the
-  /// manifest's default payload framing limits.
+  /// the request with [TransferCancelled]. A route that moves more than others
+  /// brings its own [limits].
   Future<T> request<T>(
     FutureOr<String> subject,
     Uint8List bytes,
     skir.Serializer<T> serializer, {
+    TransportLimits limits = transportLimits,
     Future<void>? cancelled,
   }) async {
     final destination = await subject;
@@ -81,7 +82,7 @@ final class SkirMutationClient {
       operation: (headers) => client.request(
         destination,
         bytes,
-        limits: transportLimits,
+        limits: limits,
         headers: headers,
         timeout: const Duration(seconds: 10),
         cancelled: cancelled,
@@ -89,6 +90,14 @@ final class SkirMutationClient {
     );
     return serializer.fromBytes(response.payload);
   }
+
+  /// Performs the [operation] of a route like [request], within its limits.
+  Future<T> ask<T>(SkirRouteOperation<T> operation) => request(
+    operation.subject,
+    operation.requestBytes,
+    operation.responseSerializer,
+    limits: operation.limits,
+  );
 
   /// Captures a mutation attempt and returns a commit for the shared owner.
   ///

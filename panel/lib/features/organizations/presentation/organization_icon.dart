@@ -20,7 +20,11 @@ class OrganizationLogo extends HookWidget {
   Widget build(BuildContext context) {
     final url = logoUrl ?? "";
     // A picture that holds itself would otherwise be read again every time.
-    final picture = useMemoized(() => organizationPicture(url), [url]);
+    final pixels = size * MediaQuery.devicePixelRatioOf(context);
+    final picture = useMemoized(
+      () => organizationPicture(url, pixels: pixels),
+      [url, pixels],
+    );
     if (Shimmer.shapesOnly(context)) {
       return Bone(
         radius: borderRadius,

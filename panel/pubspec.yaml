@@ -29,6 +29,7 @@ dependencies:
   dartastic_opentelemetry: ^1.1.0-beta.17
   desktop_drop: ^0.7.1
   duration: ^4.0.3
+  file_selector: ^1.1.0
   flutter_animate: ^4.5.2
   flutter_hooks: ^0.21.4
   flutter_reorderable_grid_view: ^5.10.0
