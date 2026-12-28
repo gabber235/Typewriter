@@ -193,6 +193,7 @@ GraphData _simpleGraph() {
         y: 20,
         width: 3,
         height: 2,
+        color: Colors.blue,
         builder: (_) => _SimpleNode(
           text: "Start",
           color: Colors.blue,
@@ -206,6 +207,7 @@ GraphData _simpleGraph() {
         y: 20,
         width: 3,
         height: 2,
+        color: Colors.red,
         builder: (_) => _SimpleNode(
           text: "End",
           color: Colors.red,
@@ -239,6 +241,7 @@ GraphData _complexFlow() {
         y: 1,
         width: 2,
         height: 1,
+        color: Colors.blue,
         builder: (_) => _SimpleNode(
           text: "Entry Point",
           color: Colors.blue,
@@ -252,6 +255,7 @@ GraphData _complexFlow() {
         y: 0,
         width: 2,
         height: 1,
+        color: Colors.orange,
         builder: (_) => _SimpleNode(
           text: "Process A",
           color: Colors.orange,
@@ -265,6 +269,7 @@ GraphData _complexFlow() {
         y: 2,
         width: 2,
         height: 1,
+        color: Colors.orange,
         builder: (_) => _SimpleNode(
           text: "Process B",
           color: Colors.orange,
@@ -278,6 +283,7 @@ GraphData _complexFlow() {
         y: 1,
         width: 2,
         height: 1,
+        color: Colors.pink,
         builder: (_) => _SimpleNode(
           text: "Decision",
           color: Colors.pink,
@@ -291,6 +297,7 @@ GraphData _complexFlow() {
         y: 1,
         width: 2,
         height: 1,
+        color: Colors.green,
         builder: (_) => _SimpleNode(
           text: "Output",
           color: Colors.green,
@@ -356,6 +363,7 @@ GraphData _nestedGroups() {
         y: 3,
         width: 3,
         height: 1,
+        color: Colors.blue,
         builder: (_) => _SimpleNode(
           text: "React App",
           color: Colors.blue,
@@ -369,6 +377,7 @@ GraphData _nestedGroups() {
         y: 5,
         width: 3,
         height: 1,
+        color: Colors.blue,
         builder: (_) => _SimpleNode(
           text: "Vue App",
           color: Colors.blue,
@@ -382,6 +391,7 @@ GraphData _nestedGroups() {
         y: 4,
         width: 2,
         height: 1,
+        color: Colors.green,
         builder: (_) => _SimpleNode(
           text: "API",
           color: Colors.green,
@@ -395,6 +405,7 @@ GraphData _nestedGroups() {
         y: 3,
         width: 2,
         height: 1,
+        color: Colors.orange,
         builder: (_) => _SimpleNode(
           text: "DB",
           color: Colors.orange,
@@ -408,6 +419,7 @@ GraphData _nestedGroups() {
         y: 5,
         width: 2,
         height: 1,
+        color: Colors.orange,
         builder: (_) => _SimpleNode(
           text: "Cache",
           color: Colors.orange,
@@ -524,6 +536,7 @@ GraphData _edgeOrientation() {
         y: 3,
         width: 2,
         height: 2,
+        color: Colors.blue,
         builder: (_) => _SimpleNode(
           text: "Center",
           color: Colors.blue,
@@ -537,6 +550,7 @@ GraphData _edgeOrientation() {
         y: 0,
         width: 2,
         height: 1,
+        color: Colors.red,
         builder: (_) => _SimpleNode(
           text: "Top",
           color: Colors.red,
@@ -550,6 +564,7 @@ GraphData _edgeOrientation() {
         y: 7,
         width: 2,
         height: 1,
+        color: Colors.green,
         builder: (_) => _SimpleNode(
           text: "Bottom",
           color: Colors.green,
@@ -563,6 +578,7 @@ GraphData _edgeOrientation() {
         y: 4,
         width: 2,
         height: 2,
+        color: Colors.orange,
         builder: (_) => _SimpleNode(
           text: "Left",
           color: Colors.orange,
@@ -576,6 +592,7 @@ GraphData _edgeOrientation() {
         y: 2,
         width: 2,
         height: 2,
+        color: Colors.purple,
         builder: (_) => _SimpleNode(
           text: "Right",
           color: Colors.purple,

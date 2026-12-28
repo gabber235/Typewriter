@@ -1,6 +1,6 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Builds graph specific mode, zoom, and reset shortcuts.
+/// Builds graph specific mode, and zoom shortcuts.
 ///
 /// Move and resize activation shortcuts are omitted when their callbacks are
 /// unavailable or that mode is already active. Zoom shortcuts remain available
@@ -13,7 +13,7 @@ List<ActionShortcut> buildGraphShortcuts({
   required VoidCallback activateResizeMode,
   required VoidCallback zoomIn,
   required VoidCallback zoomOut,
-  required VoidCallback resetZoom,
+  required VoidCallback showAll,
 }) {
   return [
     if (canMove && currentMode is! GraphMoveMode)
@@ -41,9 +41,9 @@ List<ActionShortcut> buildGraphShortcuts({
       onInvoke: (_) => zoomOut(),
     ),
     ActionShortcut(
-      command: BoardCommands.zoomReset,
+      command: BoardCommands.showAll,
       priority: -2,
-      onInvoke: (_) => resetZoom(),
+      onInvoke: (_) => showAll(),
     ),
   ];
 }

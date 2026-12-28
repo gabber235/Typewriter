@@ -106,7 +106,7 @@ const commandGroups = [
       CommandSection([
         BoardCommands.zoomIn,
         BoardCommands.zoomOut,
-        BoardCommands.zoomReset,
+        BoardCommands.showAll,
       ], title: "Changing the view"),
       CommandSection([
         BoardCommands.move,
@@ -396,10 +396,10 @@ abstract final class BoardCommands {
     ),
     reach: CommandReach.page,
   );
-  static const zoomReset = ItemCommand(
-    id: "zoom_reset",
-    label: "Reset zoom",
-    description: "Center the graph or fit the timeline on screen.",
+  static const showAll = ItemCommand(
+    id: "show_all",
+    label: "Show all",
+    description: "Fit all of the graph or timeline on screen.",
     keys: EditableKeys(
       [KeyChord(LogicalKeyboardKey.digit0)],
       alsoWith: {HeldKey.primary},

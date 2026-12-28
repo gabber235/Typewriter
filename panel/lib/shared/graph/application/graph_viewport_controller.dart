@@ -23,14 +23,34 @@ class GraphViewportController {
   /// Where the running animation ends.
   Matrix4? _goal;
 
-  /// Animates the viewport to [target], replacing any active animation.
-  void animateTo(Matrix4 target) {
+  /// Whether everything goes to its place at once, for reduced motion.
+  bool still = false;
+
+  /// Whether it is on its way to another place.
+  bool get moving => _goal != null;
+
+  /// Stops where it is, for a person who takes over.
+  void hold() {
+    _animation.stop();
     _removeAnimationListeners();
+  }
+
+  /// Animates the viewport to [target], replacing any active animation.
+  void animateTo(
+    Matrix4 target, {
+    Duration duration = const Duration(milliseconds: 250),
+    Curve curve = Curves.easeOutCubic,
+  }) {
+    hold();
+    if (still) {
+      transformation.value = target;
+      return;
+    }
     _goal = target;
     final tween = Matrix4Tween(
       begin: Matrix4.copy(transformation.value),
       end: target,
-    ).animate(CurvedAnimation(parent: _animation, curve: Curves.easeOutCubic));
+    ).animate(CurvedAnimation(parent: _animation, curve: curve));
 
     void valueListener() {
       transformation.value = tween.value;
@@ -48,7 +68,7 @@ class GraphViewportController {
     _valueListener = valueListener;
     _statusListener = statusListener;
     _animation
-      ..stop()
+      ..duration = duration
       ..reset()
       ..addListener(valueListener)
       ..addStatusListener(statusListener)
@@ -110,6 +130,31 @@ class GraphViewportController {
       ..scaleByDouble(scale, scale, scale, 1);
   }
 
+  /// Goes to where all of [content] shows in [viewport]. The way is long, so it
+  /// leaves and arrives calmly.
+  void showAll(Rect content, Size viewport) => animateTo(
+    framing(content, viewport),
+    duration: const Duration(milliseconds: 460),
+    curve: Curves.easeInOutCubic,
+  );
+
+  /// The part of the scene that shows in [viewport].
+  Rect visible(Size viewport) => MatrixUtils.transformRect(
+    Matrix4.inverted(transformation.value),
+    Offset.zero & viewport,
+  );
+
+  /// Brings [point] of the scene to the middle of [viewport], at this size.
+  void lookAt(Offset point, Size viewport, {required bool animate}) {
+    final shown = MatrixUtils.transformPoint(transformation.value, point);
+    final by = viewport.center(Offset.zero) - shown;
+    final target = Matrix4.translationValues(by.dx, by.dy, 0)
+      ..multiply(transformation.value);
+    if (animate) return animateTo(target);
+    hold();
+    transformation.value = target;
+  }
+
   /// Whether all of [content] shows in [viewport].
   bool shows(Rect content, Size viewport) {
     final shown = MatrixUtils.transformRect(transformation.value, content);
@@ -139,8 +184,7 @@ class GraphViewportController {
     if (by.distanceSquared < 0.01) return;
     final target = Matrix4.translationValues(by.dx, by.dy, 0)..multiply(going);
     if (animate) return animateTo(target);
-    _animation.stop();
-    _removeAnimationListeners();
+    hold();
     transformation.value = target;
   }
 

@@ -87,7 +87,7 @@ List<ActionShortcut> buildTimelineShortcuts({
       ),
     ),
     ActionShortcut(
-      command: BoardCommands.zoomReset,
+      command: BoardCommands.showAll,
       priority: -2,
       onInvoke: (_) => _invokeTimelineZoomReset(
         controller: controller,

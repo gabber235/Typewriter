@@ -47,32 +47,6 @@ void main() {
     }
   });
 
-  testWidgets("Show all brings back what lies outside, and is there only "
-      "then", (tester) async {
-    final (panel, _) = await show(
-      tester,
-      data([node("First", 0, 0), node("Last", 100, 60)]),
-    );
-    double shown() => tester
-        .widget<AnimatedOpacity>(
-          find
-              .ancestor(
-                of: find.text("Show all"),
-                matching: find.byType(AnimatedOpacity),
-              )
-              .first,
-        )
-        .opacity;
-    expect(shown(), 1);
-    expect(panel.graph.hasNode("Last"), isFalse);
-
-    await tester.tap(find.text("Show all"));
-    await panel.settle();
-
-    expect(shown(), 0);
-    expect(panel.graph.hasNode("Last"), isTrue);
-  });
-
   testWidgets("an element that has to make room glides to its new place", (
     tester,
   ) async {

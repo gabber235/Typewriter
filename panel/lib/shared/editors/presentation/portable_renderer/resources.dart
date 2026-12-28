@@ -160,6 +160,7 @@ extension _PortableResourcesRendering on PortablePresentationNodeRenderer {
                 y: member.graph?.y ?? index * 2,
                 width: member.graph?.width ?? 4,
                 height: member.graph?.height ?? 1,
+                color: member.appearance.accentColor,
                 builder: (context) {
                   final presentation = _resourceItem(context, member, view);
                   final child = cardPadding == null

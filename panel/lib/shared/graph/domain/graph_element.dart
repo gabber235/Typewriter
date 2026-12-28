@@ -22,6 +22,10 @@ abstract class GraphElement
 
     /// Whether the direction keys stop here. A caption is only read.
     @Default(true) bool takesFocus,
+
+    /// How it is known on the [GraphMinimap], or null for one without a color
+    /// of its own.
+    Color? color,
   }) = _GraphElement;
 
   const GraphElement._();

@@ -20,7 +20,7 @@ void main() {
     expect(panel.graph.rectOf("Node").width / 100, lessThan(1));
   });
 
-  testWidgets("digit 0 resets the zoom", (tester) async {
+  testWidgets("digit 0 shows all", (tester) async {
     final panel = await tester.pumpFocusedNode("Node");
     await panel.press(LogicalKeyboardKey.equal);
     expect(panel.graph.rectOf("Node").width / 100, greaterThan(1));
