@@ -39,6 +39,7 @@ class GraphToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = context.isMobile;
+    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2);
     if (phone && onTidyUp == null || room < 280) return const SizedBox.shrink();
     Widget part({
       required String label,
@@ -51,7 +52,10 @@ class GraphToolbar extends StatelessWidget {
       command: command,
       radius: 8,
       onPressed: onPressed,
-      child: SizedBox(height: 32, child: Center(widthFactor: 1, child: child)),
+      child: SizedBox(
+        height: context.spacing.space8,
+        child: Center(widthFactor: 1, child: child),
+      ),
     );
     Widget icon(IconData icon) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 7),
@@ -65,7 +69,7 @@ class GraphToolbar extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: context.colors.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: context.shapes.largeBorderRadius,
             boxShadow: [
               BoxShadow(
                 color: context.colors.shadow.withValues(alpha: 0.12),
@@ -75,7 +79,7 @@ class GraphToolbar extends StatelessWidget {
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.all(4),
+            padding: EdgeInsets.all(context.spacing.space1),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 2,
@@ -92,14 +96,13 @@ class GraphToolbar extends StatelessWidget {
                     command: BoardCommands.showAll,
                     onPressed: onShowAll,
                     child: SizedBox(
-                      width: 44,
+                      width: scaler.scale(44),
                       child: ListenableBuilder(
                         listenable: viewport.transformation,
                         builder: (context, _) => Text(
                           "${(viewport.scale * 100).round()}%",
                           textAlign: TextAlign.center,
-                          textScaler: MediaQuery.textScalerOf(context)
-                              .clamp(maxScaleFactor: 1.2),
+                          textScaler: scaler,
                           maxLines: 1,
                         ),
                       ),

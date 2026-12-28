@@ -385,15 +385,16 @@ class _GraphView extends HookConsumerWidget {
       if (changes.isNotEmpty) graph.onElementsMoved!(changes);
     }
 
+    final slots = interaction.movingIds.isEmpty
+        ? const <Rect>[]
+        : _slots(interaction.landing(data), interaction.movingIds);
     final marks = GraphMarks(
-      slots: interaction.movingIds.isEmpty
-          ? const []
-          : _slots(interaction.landing(data), interaction.movingIds),
+      slots: slots,
       guides: interaction.movingIds.length != 1
           ? const []
           : graphGuides(
               baseLayout,
-              _slots(interaction.landing(data), interaction.movingIds).single,
+              slots.single,
               except: interaction.movingIds,
             ),
       box: box.value,

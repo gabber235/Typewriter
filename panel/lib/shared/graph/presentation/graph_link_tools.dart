@@ -56,7 +56,8 @@ class GraphLinkTools extends StatelessWidget {
         final id? => layout.placementsById[id],
         null => null,
       };
-      final edge = switch (draft == null ? line : null) {
+      // The end that is dragged stays, since it is what the pointer holds.
+      final edge = switch (draft == null ? line : draft?.line?.id) {
         final id? => layout.edge(id),
         null => null,
       };
@@ -101,7 +102,7 @@ class GraphLinkTools extends StatelessWidget {
                 onRelease: onRelease,
               ),
             ),
-            _tools(context, edge, outlet, shown),
+            if (draft == null) _tools(context, edge, outlet, shown),
           ],
         ],
       );
@@ -148,8 +149,8 @@ class GraphLinkTools extends StatelessWidget {
       key: ValueKey(("tools", edge.edge.id)),
       left: at.dx,
       top: at.dy,
-      child: FractionalTranslation(
-        translation: const Offset(-0.5, -0.5),
+      child: Slide(
+        position: const AlwaysStoppedAnimation(Offset(-0.5, -0.5)),
         child: MouseRegion(
           onEnter: (_) => onHoverLine(edge.edge.id),
           onExit: (_) => onHoverLine(null),

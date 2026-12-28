@@ -197,20 +197,78 @@ void main() {
         edges: [line("a", "b")],
         linking: linking,
       );
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      final between = Rect.fromPoints(
-        panel.graph.rectOf("a").centerRight,
-        panel.graph.rectOf("b").centerLeft,
-      ).center;
-      await mouse.moveTo(between);
-      await panel.settle();
+      await _between(tester, panel);
 
       await panel.tapOn(find.bySemanticsLabel("Cut this line"));
 
       expect(linking.did, ["cut a to b"]);
     });
+
+    testWidgets("take something in between with the other tool", (
+      tester,
+    ) async {
+      final linking = _Linking(targets: {"b"});
+      final panel = await pumpCanvas(
+        tester,
+        [graphNode("a"), graphNode("b", x: 8)],
+        edges: [line("a", "b")],
+        linking: linking,
+      );
+      final mouse = await _between(tester, panel);
+
+      await panel.tapOn(find.bySemanticsLabel("Add something in between"));
+      await mouse.removePointer();
+
+      expect(linking.did.single, startsWith("create after a"));
+      expect(linking.did.single, endsWith("into a to b"));
+    });
+
+    testWidgets("lead somewhere else when their end is dragged there", (
+      tester,
+    ) async {
+      final linking = _Linking(targets: {"b", "c"});
+      final panel = await pumpCanvas(
+        tester,
+        [graphNode("a"), graphNode("b", x: 6), graphNode("c", x: 6, y: 4)],
+        edges: [line("a", "b")],
+        linking: linking,
+      );
+      final mouse = await _between(tester, panel);
+
+      final from = tester.getCenter(
+        find.byWidgetPredicate(
+          (it) =>
+              it is Semantics &&
+              it.properties.label == "Drag to lead this line somewhere else",
+        ),
+      );
+      final to = panel.graph.rectOf("c").center;
+      await mouse.moveTo(from);
+      await mouse.down(from);
+      for (var step = 1; step <= 8; step++) {
+        await mouse.moveTo(Offset.lerp(from, to, step / 8)!);
+        await tester.pump();
+      }
+      await mouse.up();
+      await panel.settle();
+
+      expect(linking.did, ["reroute a to b to c"]);
+    });
   });
+}
+
+/// Points at the middle of the line from the card "a" to "b".
+Future<TestGesture> _between(WidgetTester tester, PanelDriver panel) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(
+    Rect.fromPoints(
+      panel.graph.rectOf("a").centerRight,
+      panel.graph.rectOf("b").centerLeft,
+    ).center,
+  );
+  await panel.settle();
+  return mouse;
 }
 
 /// Draws a line from the outlet of the card "a" [to] a place on screen.
@@ -280,6 +338,6 @@ final class _Linking implements GraphLinking {
   get create =>
       (context, outlet, at, {into}) async => did.add(
         "create after ${outlet.element.id} at ${at.dx.round()}, "
-        "${at.dy.round()}",
+        "${at.dy.round()}${into == null ? "" : " into ${into.id}"}",
       );
 }

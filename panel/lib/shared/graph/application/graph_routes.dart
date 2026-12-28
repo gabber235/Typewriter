@@ -6,7 +6,11 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// placed again on every frame of a drag. What a person holds is not in the way
 /// of lines that do not hang on it: they wait until it has a place.
 final class GraphRoutes {
-  final _known = <String, ({List<Object> asked, List<Offset> path})>{};
+  final _known =
+      <String, ({GraphLineEnd from, GraphLineEnd to, List<Offset> path})>{};
+
+  /// What stood in the way of lines the last time.
+  var _stood = <GraphIdentifier, Rect>{};
 
   List<GraphPlacedEdge> place(GraphLayoutResult layout) {
     final cellSize = layout.data.cellSize;
@@ -16,6 +20,18 @@ final class GraphRoutes {
       for (final placed in layout.placementsById.values)
         if (placed.element.takesFocus) placed,
     ];
+    final stands = {
+      for (final card in cards)
+        if (!layout.movingIds.contains(card.id)) card.id: card.bounds,
+    };
+    // Only lines near these can need another way.
+    final changed = [
+      for (final MapEntry(key: id, value: bounds) in stands.entries)
+        if (_stood[id] != bounds) ...[bounds, ?_stood[id]],
+      for (final MapEntry(key: id, value: bounds) in _stood.entries)
+        if (!stands.containsKey(id)) bounds,
+    ];
+    _stood = stands;
     final edges = <GraphPlacedEdge>[];
     for (final edge in layout.data.edges) {
       final source = layout.placementsById[edge.source];
@@ -33,7 +49,7 @@ final class GraphRoutes {
           edge.path
               ?.map((corner) => corner * cellSize)
               .toList(growable: false) ??
-          _route(edge, from, to, layout, router, cards);
+          _route(edge, from, to, layout, router, cards, changed);
       edges.add(
         GraphPlacedEdge(
           edge: edge,
@@ -57,8 +73,16 @@ final class GraphRoutes {
     GraphLayoutResult layout,
     GraphRouter router,
     List<GraphPlacedElement> cards,
+    List<Rect> changed,
   ) {
     final near = router.reach(from, to);
+    final known = _known[edge.id];
+    if (known != null &&
+        known.from == from &&
+        known.to == to &&
+        !changed.any(near.overlaps)) {
+      return known.path;
+    }
     final obstacles = [
       for (final card in cards)
         if (card.bounds.overlaps(near) &&
@@ -67,11 +91,8 @@ final class GraphRoutes {
                 card.id == edge.target))
           card.bounds,
     ];
-    final asked = <Object>[from, to, ...obstacles];
-    final known = _known[edge.id];
-    if (known != null && listEquals(known.asked, asked)) return known.path;
     final path = router.route(from: from, to: to, obstacles: obstacles);
-    _known[edge.id] = (asked: asked, path: path);
+    _known[edge.id] = (from: from, to: to, path: path);
     return path;
   }
 

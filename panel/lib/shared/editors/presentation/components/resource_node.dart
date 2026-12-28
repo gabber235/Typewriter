@@ -127,7 +127,13 @@ class ResourceNode extends StatelessWidget {
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final long = measured.width > room;
+    // Enlarged text keeps the name whole in height and leaves the rest out.
+    final free = size.height - 11;
+    final line = measured.height;
+    final long = measured.width > room && line * 2 <= free;
+    final underneath =
+        !long &&
+        line + MediaQuery.textScalerOf(context).scale(12) * 1.3 <= free;
     measured.dispose();
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 10, 6),
@@ -161,13 +167,13 @@ class ResourceNode extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: nameStyle,
                     ),
-                    if (!long || tall)
+                    if (underneath || tall)
                       Text(
                         under,
                         maxLines: tall ? 3 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: text.bodySmall?.copyWith(
-                          fontSize: 11.5,
+                          fontSize: 12,
                           height: 1.3,
                           color: colors.contentSecondary,
                         ),

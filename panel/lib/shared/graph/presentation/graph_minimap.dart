@@ -148,7 +148,7 @@ class GraphMinimap extends HookWidget {
                               toMap: toMap,
                               lit: lit,
                               moves: viewport.transformation,
-                              ground: colors.canvas.withValues(alpha: 0.94),
+                              ground: colors.surface.withValues(alpha: 0.94),
                               light: colors.contentPrimary,
                               plain: colors.contentSecondary,
                               shadow: colors.shadow,

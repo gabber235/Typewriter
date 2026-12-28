@@ -122,7 +122,7 @@ final exemptions = <Exemption>[
     "focus outline and monochrome colors are defined by the presentation protocol",
   ),
   Exemption(
-    "lib/shared/graph/presentation/graph.dart",
+    "lib/shared/graph/presentation/graph_view.dart",
     RegExp(r"Colors\.grey"),
     "custom graph painter geometry",
   ),
@@ -157,6 +157,7 @@ final exemptions = <Exemption>[
     "lib/shared/ui/components/panes.dart",
     "lib/shared/editors/presentation/timeline/presentation/timeline_segment_surface.dart",
     "lib/shared/editors/presentation/timeline/presentation/timeline_plane.dart",
+    "lib/shared/graph/presentation/graph_surface_painting.dart",
     "lib/shared/ui/components/countdown_badge.dart",
     "lib/shared/ui/components/controls/slider.dart",
     "lib/shared/ui/components/controls/toggle_chip.dart",

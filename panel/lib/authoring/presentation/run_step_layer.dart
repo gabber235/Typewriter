@@ -27,8 +27,8 @@ class RunStepLayer extends StatelessWidget {
             start: 8,
             end: 0,
             child: IgnorePointer(
-              child: FractionalTranslation(
-                translation: const Offset(0, 1),
+              child: Slide(
+                position: const AlwaysStoppedAnimation(Offset(0, 1)),
                 child: Align(
                   alignment: AlignmentDirectional.topStart,
                   child: _Shown(text: shown, state: step.state),
@@ -143,7 +143,7 @@ class _Shown extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: context.theme.textTheme.bodySmall?.copyWith(
-              fontSize: 11.5,
+              fontSize: 12,
               height: 1.3,
               color: context.colors.contentPrimary,
             ),

@@ -215,7 +215,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       final room = placed.bounds.width - 24;
       final readable = clampDouble((scale - 0.34) / 0.06, 0, 1);
       if (room < 40 || readable == 0) continue;
-      final words = _word(sketch.label, 25, room, FontWeight.w600);
+      final words = _word(sketch.label, 25, room, 600);
       _paintWords(
         canvas,
         words,
@@ -301,7 +301,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     for (final placed in edges) {
       final label = placed.edge.label;
       if (label == null) continue;
-      final words = _word(label, 11, 120, FontWeight.w600);
+      final words = _word(label, 12, 120, 600);
       final size = Size(words.width + 12, words.height + 4);
       var middle = placed.ownMiddle;
       // On a short level line it would hide the line, so it stands on it.
@@ -333,25 +333,33 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     final shows = 1 - clampDouble((scale - 0.3) / 0.06, 0, 1);
     if (shows == 0) return;
     final taken = <Rect>[];
+    bool free(Rect area) => !taken.any(area.inflate(4 * _pixel).overlaps);
     for (final placed in graphLayout.landmarks) {
-      final words = _word(
-        placed.element.sketch!.label,
-        12,
-        180,
-        FontWeight.w600,
+      final label = placed.element.sketch!.label;
+      var words = _word(label, 12, 180, 600);
+      Rect above(double width) => Rect.fromLTWH(
+        placed.bounds.left,
+        placed.bounds.top - (words.height + 4) * _pixel,
+        width * _pixel,
+        words.height * _pixel,
       );
-      final area = _abovePlaced(
-        Rect.fromLTWH(
-          placed.bounds.left,
-          placed.bounds.top - (words.height + 4) * _pixel,
-          words.width * _pixel,
-          words.height * _pixel,
-        ),
-      );
-      if (!area.overlaps(viewport) ||
-          taken.any(area.inflate(4 * _pixel).overlaps)) {
-        continue;
+      var area = _abovePlaced(above(words.width));
+      if (!free(area)) {
+        // Between others it takes the room there is.
+        final whole = above(words.width);
+        final end = graphLayout.paintOrder
+            .map((placed) => placed.bounds)
+            .followedBy(taken)
+            .where(whole.overlaps)
+            .map((other) => other.left)
+            .fold(whole.right, min);
+        final room = (end - whole.left) / _pixel - 4;
+        if (room < 48) continue;
+        words = _word(label, 12, room.floorToDouble(), 600);
+        area = above(words.width);
+        if (!free(area)) continue;
       }
+      if (!area.overlaps(viewport)) continue;
       taken.add(area);
       canvas
         ..drawRRect(
@@ -417,11 +425,15 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     }
   }
 
-  TextPainter _word(String text, double size, double room, FontWeight weight) =>
+  TextPainter _word(String text, double size, double room, double weight) =>
       _words[(text, size, room, weight)] ??= TextPainter(
         text: TextSpan(
           text: text,
-          style: style.label.copyWith(fontSize: size, fontWeight: weight),
+          style: style.label.copyWith(
+            fontSize: size,
+            // The font is variable, so only its axis changes the weight.
+            fontVariations: [.weight(weight)],
+          ),
         ),
         maxLines: 1,
         ellipsis: "…",
@@ -433,7 +445,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     if (shows >= 1) return words.paint(canvas, at);
     canvas.saveLayer(
       at & words.size,
-      Paint()..color = Colors.black.withValues(alpha: shows),
+      Paint()..color = style.shadow.withValues(alpha: shows),
     );
     words.paint(canvas, at);
     canvas.restore();
