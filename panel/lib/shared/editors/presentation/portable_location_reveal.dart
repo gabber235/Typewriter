@@ -6,7 +6,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Requests stay pending until a matching ancestor location registers. The most
 /// specific mounted target wins, optionally restricted to a presentation role.
 /// One that only surrounds the location and has no control yet does not count:
-/// that is a card of the resource, or a page whose fields still come.
+/// that is a card of the resource, or a page whose fields still come. Neither
+/// does one on a page that another page covers.
 /// The caller owns disposal and can invalidate a request through isCurrent.
 class PortableLocationRevealController {
   final Map<Object, _LocationTarget> _targets = {};
@@ -32,10 +33,11 @@ class PortableLocationRevealController {
     Object id,
     skir.ValueLocation location,
     bool Function() reveal,
+    bool Function() isCovered,
     skir.PresentationRole? presentation,
   ) {
     if (_closed) return;
-    _targets[id] = _LocationTarget(location, reveal, presentation);
+    _targets[id] = _LocationTarget(location, reveal, isCovered, presentation);
     _schedule();
   }
 
@@ -59,7 +61,8 @@ class PortableLocationRevealController {
                     target.location.resource == pending.resource &&
                     (_pendingPresentation == null ||
                         target.presentation == _pendingPresentation) &&
-                    pending.path.isAtOrBelow(target.location.path),
+                    pending.path.isAtOrBelow(target.location.path) &&
+                    !target.isCovered(),
               )
               .toList()
             ..sort(
@@ -86,12 +89,20 @@ class PortableLocationRevealController {
 }
 
 final class _LocationTarget {
-  const _LocationTarget(this.location, this.reveal, this.presentation);
+  const _LocationTarget(
+    this.location,
+    this.reveal,
+    this.isCovered,
+    this.presentation,
+  );
   final skir.PresentationRole? presentation;
   final skir.ValueLocation location;
 
   /// Brings it into view, and tells whether something there took the keyboard.
   final bool Function() reveal;
+
+  /// Whether another page lies over the page it stands on.
+  final bool Function() isCovered;
 }
 
 class PortableLocationRevealScope extends InheritedWidget {
@@ -130,6 +141,7 @@ class PortableLocationTarget extends HookWidget {
   Widget build(BuildContext context) {
     final scope = PortableLocationRevealScope.maybeOf(context);
     final controller = scope?.controller;
+    final route = ModalRoute.of(context);
     final identity = useMemoized(Object.new);
     final focus = useMemoized(
       () => FocusNode(
@@ -141,27 +153,33 @@ class PortableLocationTarget extends HookWidget {
     useEffect(() => focus.dispose, [focus]);
     useEffect(() {
       if (controller == null || location == null) return null;
-      controller._register(identity, location!, () {
-        if (!context.mounted) return false;
-        unawaited(
-          Scrollable.ensureVisible(
-            context,
-            alignment: .25,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 250),
-          ),
-        );
-        final target = focus.traversalDescendants.firstOrNull;
-        if (target != null) {
-          target.requestFocus();
-          return true;
-        }
-        if (focusWhenEmpty) focus.requestFocus();
-        return focusWhenEmpty;
-      }, scope?.presentation);
+      controller._register(
+        identity,
+        location!,
+        () {
+          if (!context.mounted) return false;
+          unawaited(
+            Scrollable.ensureVisible(
+              context,
+              alignment: .25,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 250),
+            ),
+          );
+          final target = focus.traversalDescendants.firstOrNull;
+          if (target != null) {
+            target.requestFocus();
+            return true;
+          }
+          if (focusWhenEmpty) focus.requestFocus();
+          return focusWhenEmpty;
+        },
+        () => !(route?.isCurrent ?? true),
+        scope?.presentation,
+      );
       return () => controller._targets.remove(identity);
-    }, [controller, location, scope?.presentation, focusWhenEmpty]);
+    }, [controller, location, scope?.presentation, focusWhenEmpty, route]);
     return Focus(
       focusNode: focus,
       canRequestFocus: focusWhenEmpty,

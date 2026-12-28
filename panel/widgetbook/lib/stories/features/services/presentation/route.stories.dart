@@ -108,7 +108,7 @@ Widget servicesPageUseCase(BuildContext context) {
 Widget connectServerUseCase(BuildContext context) {
   final step = context.knobs.object.dropdown(
     label: "Starts at",
-    options: const ["The first step", "The token"],
+    options: const ["The first step", "The token", "Connected"],
     initialOption: "The first step",
   );
   final fails = context.knobs.boolean(label: "Fails", initialValue: false);
@@ -121,7 +121,10 @@ Widget connectServerUseCase(BuildContext context) {
       ),
     ],
     at: PanelLocation.route(organizationPage(const ServicesRoute())),
-    presses: [if (step == "The token") Press.on("I already have a token")],
+    presses: [
+      if (step != "The first step") Press.on("I already have a token"),
+      if (step == "Connected") Press.typing("ABCDE12345"),
+    ],
   );
 }
 

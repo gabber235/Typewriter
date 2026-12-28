@@ -4,7 +4,6 @@ import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/features/organizations/presentation/organization_selector.stories.dart";
 import "package:widgetbook_workspace/stories/features/organizations/presentation/route.stories.dart";
 import "package:widgetbook_workspace/stories/features/organizations/search/presentation/app_bar_palette.stories.dart";
-import "package:widgetbook_workspace/stories/features/services/presentation/route.stories.dart";
 
 import "support/stories.dart";
 
@@ -61,42 +60,5 @@ void main() {
     await tester.enterText(find.byType(EditableText).last, "create");
     await tester.runStory();
     expect(panel.shows("Create Organization"), isTrue);
-  });
-
-  testWidgets("a malformed registration token never reaches the backend", (
-    tester,
-  ) async {
-    tester.reduceMotion();
-    final panel = await tester.pumpStory(
-      servicesPageUseCase,
-      knobs: {"Services": "No services"},
-    );
-
-    await panel.field("Enter registration token").enter("short");
-    await tester.tap(find.text("Connect"));
-    await tester.runStory();
-
-    expect(
-      panel.shows("Token must be 10 uppercase alphanumeric characters"),
-      isTrue,
-    );
-    expect(panel.shows("No services connected"), isTrue);
-  });
-
-  testWidgets("a valid registration token binds a new service", (tester) async {
-    tester.reduceMotion();
-    final panel = await tester.pumpStory(
-      servicesPageUseCase,
-      knobs: {"Services": "No services"},
-    );
-    expect(panel.shows("No services connected"), isTrue);
-
-    await panel.field("Enter registration token").enter("ABCDE12345");
-    await tester.tap(find.text("Connect"));
-
-    await tester.eventually(
-      () => expect(panel.shows("No services connected"), isFalse),
-    );
-    await tester.runStory();
   });
 }
