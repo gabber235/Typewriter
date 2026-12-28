@@ -91,6 +91,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
     this.light = GraphLight.none,
     this.lightBefore = GraphLight.none,
     this.turned = 1,
+    this.detail = 1,
     this.marks = GraphMarks.none,
     super.key,
   }) : visibleIds = Set.unmodifiable(
@@ -119,6 +120,10 @@ class GraphSurface extends MultiChildRenderObjectWidget {
 
   /// How far the light went from [lightBefore] to [light].
   final double turned;
+
+  /// How much of an element with a sketch shows, from 0 for only its sketch to
+  /// 1 for all of it.
+  final double detail;
   final GraphMarks marks;
 
   @override
@@ -132,6 +137,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       light: light,
       lightBefore: lightBefore,
       turned: turned,
+      detail: detail,
       marks: marks,
     );
   }
@@ -150,6 +156,7 @@ class GraphSurface extends MultiChildRenderObjectWidget {
       ..light = light
       ..lightBefore = lightBefore
       ..turned = turned
+      ..detail = detail
       ..marks = marks;
   }
 }
@@ -203,6 +210,7 @@ class RenderGraphSurface extends RenderBox
     this._light = GraphLight.none,
     this._lightBefore = GraphLight.none,
     this._turned = 1,
+    this._detail = 1,
     this._marks = GraphMarks.none,
   });
 
@@ -263,6 +271,14 @@ class RenderGraphSurface extends RenderBox
     markNeedsPaint();
   }
 
+  double _detail;
+  double get detail => _detail;
+  set detail(double value) {
+    if (_detail == value) return;
+    _detail = value;
+    markNeedsPaint();
+  }
+
   double _turned;
   double get turned => _turned;
   set turned(double value) {
@@ -287,9 +303,8 @@ class RenderGraphSurface extends RenderBox
   List<GraphPlacedEdge> get visibleEdges =>
       graphLayout.edgesFor(visibleIds, viewport: viewport);
 
-  /// How much of an element with a sketch shows at this size, from 0 to 1.
-  static double detailAt(double scale) =>
-      clampDouble((scale - 0.34) / (0.46 - 0.34), 0, 1);
+  /// Below this size only the sketch of an element shows, if it has one.
+  static const readable = 0.43;
 
   @override
   void setupParentData(RenderBox child) {

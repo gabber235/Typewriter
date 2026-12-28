@@ -402,10 +402,15 @@ class _GraphView extends HookConsumerWidget {
         final draft? => _draftPath(baseLayout, draft),
         null => null,
       },
-      rings: [for (final placed in boxed()) placed.bounds],
+      rings: [
+        for (final placed in boxed()) placed.bounds,
+        if (draft.value?.target case final target?)
+          ?baseLayout.placementsById[target]?.bounds,
+      ],
     );
 
     final built = _useBuilt();
+    final detail = _useDetail(context, viewport);
     final style = GraphSurfaceStyle(
       dot: Color.alphaBlend(
         // Somebody works along the dots of a canvas. In an overview they only
@@ -488,6 +493,7 @@ class _GraphView extends HookConsumerWidget {
                   light: light.now,
                   lightBefore: light.before,
                   turned: light.turned,
+                  detail: detail,
                   marks: marks,
                   visibleElements: built.visible(
                     layout,
@@ -989,6 +995,29 @@ class _GraphView extends HookConsumerWidget {
       now: light,
       turned: still ? 1 : (starts.value ? 0 : turned),
     );
+  }
+
+  /// Goes from cards to sketches and back in a moment of its own, so a graph
+  /// never comes to rest halfway.
+  double _useDetail(BuildContext context, GraphViewportController viewport) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final clock = useAnimationController(
+      duration: still ? Duration.zero : const Duration(milliseconds: 180),
+      initialValue: viewport.scale < RenderGraphSurface.readable ? 0 : 1,
+    );
+    useEffect(() {
+      var near = viewport.scale >= RenderGraphSurface.readable;
+      void check() {
+        final now = viewport.scale >= RenderGraphSurface.readable;
+        if (now == near) return;
+        near = now;
+        unawaited(near ? clock.forward() : clock.reverse());
+      }
+
+      viewport.transformation.addListener(check);
+      return () => viewport.transformation.removeListener(check);
+    }, [viewport, clock]);
+    return useAnimation(clock);
   }
 
   _Built _useBuilt() {

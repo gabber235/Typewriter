@@ -632,7 +632,11 @@ class ResourceDragSource extends HookConsumerWidget {
           );
         },
       ),
-      childWhenDragging: Opacity(opacity: .45, child: child),
+      childWhenDragging: Opacity(
+        // On its graph it is itself what moves, not a copy left behind.
+        opacity: dragSource.isInsideGraph(offered) ? 1 : .45,
+        child: child,
+      ),
       child: child,
     );
   }

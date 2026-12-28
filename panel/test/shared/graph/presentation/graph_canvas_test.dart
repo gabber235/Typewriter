@@ -58,6 +58,26 @@ void main() {
     expect(after.center, offsetMoreOrLessEquals(before.center, epsilon: 0.5));
   });
 
+  testWidgets("far away a graph turns into shapes, and never stops halfway", (
+    tester,
+  ) async {
+    final panel = await tester.pumpFocusedNode("a");
+    double detail() => tester
+        .renderObject<RenderGraphSurface>(find.byType(GraphSurface))
+        .detail;
+    expect(detail(), 1);
+
+    for (var i = 0; i < 4; i++) {
+      await panel.press(LogicalKeyboardKey.minus);
+    }
+    expect(detail(), 0);
+
+    for (var i = 0; i < 4; i++) {
+      await panel.press(LogicalKeyboardKey.equal);
+    }
+    expect(detail(), 1);
+  });
+
   testWidgets("two fingers on a trackpad move the view", (tester) async {
     final panel = await pumpCanvas(tester, [graphNode("a")]);
     final before = panel.graph.rectOf("a");

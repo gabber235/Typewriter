@@ -16,7 +16,6 @@ extension _GraphSurfacePainting on RenderGraphSurface {
       context.canvas.restore();
     }
 
-    final detail = RenderGraphSurface.detailAt(scale);
     final edges = visibleEdges;
     around((canvas) {
       _paintDots(canvas);
@@ -24,9 +23,9 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         _paintSlot(canvas, slot);
       }
       _paintEdges(canvas, edges);
-      _paintSketches(canvas, detail);
+      _paintSketches(canvas);
     });
-    _paintChildren(context, offset, detail);
+    _paintChildren(context, offset);
     around((canvas) {
       _paintLabels(canvas, edges);
       _paintNames(canvas);
@@ -187,7 +186,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     return lerpDouble(open(lightBefore), open(light), turned)!;
   }
 
-  void _paintSketches(Canvas canvas, double detail) {
+  void _paintSketches(Canvas canvas) {
     for (final placed in graphLayout.paintOrder) {
       final sketch = placed.element.sketch;
       if (sketch == null || !placed.isVisibleIn(viewport)) continue;
@@ -202,7 +201,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         );
       }
       // The smaller it gets, the more it is only its color.
-      final near = clampDouble((scale - 0.12) / (0.4 - 0.12), 0, 1);
+      final near = clampDouble((scale - 0.12) / (0.58 - 0.12), 0, 1);
       final ground = Color.lerp(
         Color.lerp(sketch.ground, sketch.accent, 0.72),
         sketch.ground,
@@ -213,7 +212,10 @@ extension _GraphSurfacePainting on RenderGraphSurface {
         Paint()..color = ground.withValues(alpha: ground.a * shows),
       );
       final room = placed.bounds.width - 24;
-      final readable = clampDouble((scale - 0.34) / 0.06, 0, 1);
+      // Its name waits until the one on the card is gone, so there is never
+      // one over the other.
+      final waits = mounted ? clampDouble(1 - detail * 2, 0, 1) : 1.0;
+      final readable = clampDouble((scale - 0.34) / 0.03, 0, 1) * waits;
       if (room < 40 || readable == 0) continue;
       final words = _word(sketch.label, 25, room, 600);
       _paintWords(
@@ -225,7 +227,7 @@ extension _GraphSurfacePainting on RenderGraphSurface {
     }
   }
 
-  void _paintChildren(PaintingContext context, Offset offset, double detail) {
+  void _paintChildren(PaintingContext context, Offset offset) {
     void each(
       PaintingContext context,
       bool Function(GraphPlacedElement) which,
