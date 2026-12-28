@@ -436,11 +436,14 @@ Widget _wrapResourceItem(
   PortableResourceMember member,
   Widget child,
 ) {
-  final interactions = PortableResourcesInteractionScope.maybeOf(context);
-  if (interactions != null) {
-    return interactions.itemBuilder(context, view, member, child);
-  }
-  return _DefaultResourceItem(view: view, member: member, child: child);
+  final item =
+      PortableResourcesInteractionScope.maybeOf(context)
+          ?.itemBuilder(context, view, member, child) ??
+      _DefaultResourceItem(view: view, member: member, child: child);
+  // The members of a graph hang on lines, which would come loose.
+  return view.layout == PortableResourcesLayoutKind.graph
+      ? item
+      : Rises(child: item);
 }
 
 /// Focusable member that opens on tap or activation and publishes its hover,

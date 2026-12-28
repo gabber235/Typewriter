@@ -67,54 +67,56 @@ class JoinCodesTab extends HookConsumerWidget {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: Card(
-            margin: EdgeInsets.only(bottom: context.spacing.space4),
-            child: Padding(
-              padding: EdgeInsets.all(context.spacing.space4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SecretField(
-                    key: ValueKey(generatedCodeCard.value),
-                    title: "Join Code",
-                    description: "Generate a unique join code to invite new members to your organization.",
-                    prefix: joinCodeUrlPrefix,
-                    onGenerate: () async {
-                      final revealed = await ref.executeMembership(
-                        ref.membershipCommands.generate(
-                          options: joinCodeOptions.value,
-                        ),
-                        (response) => response.requireAccepted(),
-                      );
-                      generatedCode.value = revealed.value;
-                      return revealed;
-                    },
-                    generateButtonText: "Generate Join Code",
-                    regenerateButtonText: "New Join Code",
-                    copyButtonText: "Copy Join Code",
-                  ),
-                  SizedBox(height: context.spacing.space2),
-                  rolesAsync(
-                    name: "Options",
-                    builder: (roles) => JoinCodeSettings(
-                      initialOptions: joinCodeOptions.value,
-                      availableRoles: roles,
-                      onOptionsChanged: (options) =>
-                          joinCodeOptions.value = options,
+          child: Rises(
+            child: Card(
+              margin: EdgeInsets.only(bottom: context.spacing.space4),
+              child: Padding(
+                padding: EdgeInsets.all(context.spacing.space4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SecretField(
+                      key: ValueKey(generatedCodeCard.value),
+                      title: "Join Code",
+                      description: "Generate a unique join code to invite new members to your organization.",
+                      prefix: joinCodeUrlPrefix,
+                      onGenerate: () async {
+                        final revealed = await ref.executeMembership(
+                          ref.membershipCommands.generate(
+                            options: joinCodeOptions.value,
+                          ),
+                          (response) => response.requireAccepted(),
+                        );
+                        generatedCode.value = revealed.value;
+                        return revealed;
+                      },
+                      generateButtonText: "Generate Join Code",
+                      regenerateButtonText: "New Join Code",
+                      copyButtonText: "Copy Join Code",
                     ),
-                    loading: Shimmer(
-                      label: "options",
-                      child: JoinCodeSettings(
+                    SizedBox(height: context.spacing.space2),
+                    rolesAsync(
+                      name: "Options",
+                      builder: (roles) => JoinCodeSettings(
                         initialOptions: joinCodeOptions.value,
-                        availableRoles: const [],
-                        onOptionsChanged: (_) {},
+                        availableRoles: roles,
+                        onOptionsChanged: (options) =>
+                            joinCodeOptions.value = options,
+                      ),
+                      loading: Shimmer(
+                        label: "options",
+                        child: JoinCodeSettings(
+                          initialOptions: joinCodeOptions.value,
+                          availableRoles: const [],
+                          onOptionsChanged: (_) {},
+                        ),
+                      ),
+                      error: (_, _) => const Admonition.danger(
+                        child: Text("The advanced options did not load"),
                       ),
                     ),
-                    error: (_, _) => const Admonition.danger(
-                      child: Text("The advanced options did not load"),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -124,9 +126,11 @@ class JoinCodesTab extends HookConsumerWidget {
           sliver: SliverMainAxisGroup(
             slivers: [
               SliverToBoxAdapter(
-                child: Text(
-                  "Active Join Codes",
-                  style: theme.textTheme.titleMedium,
+                child: Rises(
+                  child: Text(
+                    "Active Join Codes",
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
               ),
               PinnedHeaderSliver(

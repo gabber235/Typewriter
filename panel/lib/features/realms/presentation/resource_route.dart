@@ -167,7 +167,9 @@ class ResourceSurface extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ResourceHeading(scope: scope, resource: resource),
+              Rises(
+                child: ResourceHeading(scope: scope, resource: resource),
+              ),
               Expanded(
                 child: switch (creation) {
                   final creation? => Stack(
@@ -176,17 +178,19 @@ class ResourceSurface extends HookConsumerWidget {
                       Positioned(
                         right: context.spacing.space4,
                         bottom: context.spacing.space4,
-                        child: Button(
-                          label: creation.label,
-                          busyLabel: "Creating",
-                          icon: const Icon(Icons.add_rounded),
-                          strength: ButtonStrength.solid,
-                          size: ButtonSize.large,
-                          command: ItemCommands.create,
-                          onPressed: () => ref.createSelectedResource(
-                            context: context,
-                            type: creation.type,
-                            owner: creation.owner,
+                        child: Rises(
+                          child: Button(
+                            label: creation.label,
+                            busyLabel: "Creating",
+                            icon: const Icon(Icons.add_rounded),
+                            strength: ButtonStrength.solid,
+                            size: ButtonSize.large,
+                            command: ItemCommands.create,
+                            onPressed: () => ref.createSelectedResource(
+                              context: context,
+                              type: creation.type,
+                              owner: creation.owner,
+                            ),
                           ),
                         ),
                       ),

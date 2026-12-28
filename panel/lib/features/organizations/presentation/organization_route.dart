@@ -282,11 +282,11 @@ class OrganizationSidebarContent extends ConsumerWidget {
         if (scope != null) ...[
           RealmSuspensionInline(
             suspended: suspended,
-            child: XRayCard(scope: scope),
+            child: Rises(child: XRayCard(scope: scope)),
           ),
           SizedBox(height: context.spacing.space2),
         ],
-        const SidebarFooter(),
+        const Rises(child: SidebarFooter()),
       ],
     );
   }

@@ -358,31 +358,34 @@ class _InspectorContent extends HookConsumerWidget {
     final session = ref.watch(inspectionSessionProvider);
 
     final selection = ref.watch(selectionProvider);
-    return PresentationEnvironment(
-      host: HostContext(selectionCount: selection.length)
-          .within(PresentationEnvironment.hostOf(context)),
-      child: ListenableBuilder(
-        listenable: session,
-        builder: (context, _) {
-          final hosts = session.hosts;
-          final body = session.body;
+    return ChosenArrival(
+      chosen: selection,
+      child: PresentationEnvironment(
+        host: HostContext(selectionCount: selection.length)
+            .within(PresentationEnvironment.hostOf(context)),
+        child: ListenableBuilder(
+          listenable: session,
+          builder: (context, _) {
+            final hosts = session.hosts;
+            final body = session.body;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: context.spacing.space3,
-            children: [
-              ?body,
-              for (var index = 0; index < hosts.length; index++)
-                PortablePresentationRenderer(
-                  key: ValueKey((selection, index)),
-                  host: hosts[index],
-                ),
-              const SizedBox(height: 5),
-              InspectorOperations(),
-              const SizedBox(height: 30),
-            ],
-          );
-        },
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: context.spacing.space3,
+              children: [
+                ?body,
+                for (var index = 0; index < hosts.length; index++)
+                  PortablePresentationRenderer(
+                    key: ValueKey((selection, index)),
+                    host: hosts[index],
+                  ),
+                const SizedBox(height: 5),
+                InspectorOperations(),
+                const SizedBox(height: 30),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -26,40 +26,42 @@ class PageHeading extends StatelessWidget {
       desktop: 32.0,
     );
 
-    return Padding(
-      padding:
-          padding ??
-          EdgeInsets.fromLTRB(paddingValue, paddingValue, paddingValue, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              textAlign: TextAlign.start,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                letterSpacing: -1,
-                fontSize: context.responsive(
-                  mobile: 24,
-                  tablet: 26,
-                  desktop: 28,
+    return Rises(
+      child: Padding(
+        padding:
+            padding ??
+            EdgeInsets.fromLTRB(paddingValue, paddingValue, paddingValue, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                textAlign: TextAlign.start,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  letterSpacing: -1,
+                  fontSize: context.responsive(
+                    mobile: 24,
+                    tablet: 26,
+                    desktop: 28,
+                  ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6.0),
-            child: Text(
-              subtext,
-              textAlign: TextAlign.start,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+            Padding(
+              padding: const EdgeInsets.only(top: 6.0),
+              child: Text(
+                subtext,
+                textAlign: TextAlign.start,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

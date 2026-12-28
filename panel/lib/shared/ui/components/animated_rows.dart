@@ -284,7 +284,7 @@ class SliverAnimatedRowsState extends State<SliverAnimatedRows>
     child: RepaintBoundary(
       child: row.outgoing
           ? row.removedBuilder!(context, row.animation)
-          : widget.itemBuilder(context, row.index, row.animation),
+          : Rises(child: widget.itemBuilder(context, row.index, row.animation)),
     ),
   );
 

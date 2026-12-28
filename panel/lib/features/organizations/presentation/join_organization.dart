@@ -35,47 +35,53 @@ class _JoinOrganization extends HookConsumerWidget {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: Text(
-            "Join organization",
-            style: theme.textTheme.headlineMedium,
+          child: Rises(
+            child: Text(
+              "Join organization",
+              style: theme.textTheme.headlineMedium,
+            ),
           ),
         ),
         spacer(8),
         SliverToBoxAdapter(
-          child: Text(
-            "Enter an invite URL or code to request to join an organization.",
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          child: Rises(
+            child: Text(
+              "Enter an invite URL or code to request to join an organization.",
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
         spacer(16),
         SliverToBoxAdapter(
-          child: Form(
-            key: formKey,
-            child: Row(
-              children: [
-                Expanded(
-                  child: EditorTextField(
-                    controller: controller,
-                    enabled: !hasReachedLimit,
-                    look: const FieldLook(hint: "Invite URL or code"),
-                    validator: _validateInput,
-                    onSubmitted: hasReachedLimit
-                        ? null
-                        : (_) => joining.press(),
+          child: Rises(
+            child: Form(
+              key: formKey,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: EditorTextField(
+                      controller: controller,
+                      enabled: !hasReachedLimit,
+                      look: const FieldLook(hint: "Invite URL or code"),
+                      validator: _validateInput,
+                      onSubmitted: hasReachedLimit
+                          ? null
+                          : (_) => joining.press(),
+                    ),
                   ),
-                ),
-                SizedBox(width: context.spacing.space3),
-                Button(
-                  label: "Join",
-                  strength: ButtonStrength.solid,
-                  busyLabel: "Asking",
-                  doneLabel: "Asked",
-                  controller: joining,
-                  onPressed: hasReachedLimit ? null : submitJoinRequest,
-                ),
-              ],
+                  SizedBox(width: context.spacing.space3),
+                  Button(
+                    label: "Join",
+                    strength: ButtonStrength.solid,
+                    busyLabel: "Asking",
+                    doneLabel: "Asked",
+                    controller: joining,
+                    onPressed: hasReachedLimit ? null : submitJoinRequest,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

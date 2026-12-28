@@ -22,19 +22,23 @@ class _OrganizationsSelector extends HookWidget {
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(
-          child: Text(
-            "Select organization",
-            style: Theme.of(context).textTheme.headlineMedium,
+          child: Rises(
+            child: Text(
+              "Select organization",
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
           ),
         ),
         spacer(context),
         SliverToBoxAdapter(
-          child: EditorTextField(
-            look: const FieldLook(
-              hint: "Search Organization",
-              leading: Icon(Icons.search),
+          child: Rises(
+            child: EditorTextField(
+              look: const FieldLook(
+                hint: "Search Organization",
+                leading: Icon(Icons.search),
+              ),
+              onChanged: (query) => searchQuery.value = query,
             ),
-            onChanged: (query) => searchQuery.value = query,
           ),
         ),
         spacer(context),

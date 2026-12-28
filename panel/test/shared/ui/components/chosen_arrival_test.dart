@@ -56,6 +56,33 @@ void main() {
     });
   }
 
+  testWidgets("choosing the same things again changes nothing", (tester) async {
+    final chosen = ValueNotifier(["a", "b"]);
+    addTearDown(chosen.dispose);
+    await tester.pumpPanel(
+      const [],
+      at: PanelLocation.component(
+        RepaintBoundary(
+          key: _picture,
+          child: ValueListenableBuilder(
+            valueListenable: chosen,
+            builder: (context, chosen, _) => ChosenArrival(
+              chosen: chosen,
+              child: const SizedBox.square(
+                dimension: 100,
+                child: ColoredBox(color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    chosen.value = ["a", "b"];
+    await tester.pump();
+    expect(await _weakest(tester), 255);
+  });
+
   testWidgets("stepping through choices never dims them again", (tester) async {
     final chosen = await show(tester);
     var before = 0;

@@ -347,28 +347,30 @@ class _AppBarPaletteState extends ConsumerState<AppBarPalette>
                   padding: EdgeInsets.symmetric(
                     horizontal: context.spacing.space2,
                   ),
-                  child: CustomAppBarLayout(
-                    spacing: context.spacing.space2,
-                    navigation: switch (widget.leading) {
-                      final leading? => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: context.spacing.space1,
-                        children: [
-                          leading,
-                          Flexible(child: widget.navigation),
-                        ],
+                  child: Rises(
+                    child: CustomAppBarLayout(
+                      spacing: context.spacing.space2,
+                      navigation: switch (widget.leading) {
+                        final leading? => Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: context.spacing.space1,
+                          children: [
+                            leading,
+                            Flexible(child: widget.navigation),
+                          ],
+                        ),
+                        null => widget.navigation,
+                      },
+                      primary: AppBarItem.adaptive(
+                        key: const ValueKey("search"),
+                        collapseOrder: 0,
+                        child: KeyedSubtree(
+                          key: _trigger,
+                          child: PrimarySearchButton(onPressed: _search),
+                        ),
                       ),
-                      null => widget.navigation,
-                    },
-                    primary: AppBarItem.adaptive(
-                      key: const ValueKey("search"),
-                      collapseOrder: 0,
-                      child: KeyedSubtree(
-                        key: _trigger,
-                        child: PrimarySearchButton(onPressed: _search),
-                      ),
+                      actions: widget.actions,
                     ),
-                    actions: widget.actions,
                   ),
                 ),
               ),
@@ -447,7 +449,7 @@ class PaletteActionRow extends StatelessWidget {
         child: TextFieldTapRegion(
           child: ColoredBox(
             color: context.colors.ground,
-            child: const ActionRow(),
+            child: const Rises(child: ActionRow()),
           ),
         ),
       ),

@@ -16,13 +16,15 @@ enum LightSide {
 ///
 /// Two of these on one place, with opposite sides and presences that add up to
 /// 1, turn one thing into the other without ever showing both. It only paints,
-/// so a large page is neither built nor laid out for it.
-class LightSweep extends SingleChildRenderObjectWidget {
+/// so a large page is neither built nor laid out for it. What [Rises] in
+/// [child] comes up as the front reaches it.
+class LightSweep extends StatelessWidget {
   const LightSweep({
     required this.presence,
     required this.side,
-    required super.child,
+    required this.child,
     this.least = 0,
+    this.inPlace = false,
     super.key,
   });
 
@@ -32,6 +34,10 @@ class LightSweep extends SingleChildRenderObjectWidget {
 
   /// How much [child] shows where it does not stand yet, from 0 to 1.
   final double least;
+
+  /// Whether [child] grows out of its own shapes, so nothing in it may move.
+  final bool inPlace;
+  final Widget child;
 
   /// How far the front is on its way while [presence] of something stands on
   /// [side] of it.
@@ -43,12 +49,326 @@ class LightSweep extends SingleChildRenderObjectWidget {
   static const _pace = Cubic(0.3, 0.25, 0.3, 1);
 
   @override
+  Widget build(BuildContext context) => _LightHolder(
+    inPlace: inPlace,
+    child: child,
+    builder: (light, child) => _BoxSweep(
+      presence: presence,
+      side: side,
+      least: least,
+      light: light,
+      child: child,
+    ),
+  );
+}
+
+/// A [LightSweep] for a sliver. The front crosses all that is left of the
+/// screen, however short the sliver is.
+class SliverLightSweep extends StatelessWidget {
+  const SliverLightSweep({
+    required this.presence,
+    required this.side,
+    required this.sliver,
+    this.inPlace = false,
+    super.key,
+  });
+
+  final Animation<double> presence;
+  final LightSide side;
+
+  /// See [LightSweep.inPlace].
+  final bool inPlace;
+  final Widget sliver;
+
+  @override
+  Widget build(BuildContext context) => _LightHolder(
+    inPlace: inPlace,
+    child: sliver,
+    builder: (light, sliver) => _SliverSweep(
+      presence: presence,
+      side: side,
+      light: light,
+      child: sliver,
+    ),
+  );
+}
+
+/// Lets the light pass once over [child] when it is there for the first time.
+///
+/// It does nothing when [child] comes with something larger that arrives, or
+/// waits below a cover, so nothing ever arrives twice.
+class FirstLight extends StatefulWidget {
+  const FirstLight({required this.child, super.key});
+
+  /// The whole of a page is there within this time, and the first of it at
+  /// once.
+  static const takes = Duration(milliseconds: 380);
+
+  final Widget child;
+
+  @override
+  State<FirstLight> createState() => _FirstLightState();
+}
+
+class _FirstLightState extends State<FirstLight>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _presence;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_presence != null) return;
+    final comesAlong = _LightScope.arrivesAround(context);
+    _presence = AnimationController(
+      vsync: SteadyTickers(this),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? const Duration(milliseconds: 140)
+          : FirstLight.takes,
+      value: comesAlong ? 1 : 0,
+    );
+    if (!comesAlong) unawaited(_presence!.forward());
+  }
+
+  @override
+  void dispose() {
+    _presence?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LightSweep(
+    presence: _presence!,
+    side: LightSide.behind,
+    child: widget.child,
+  );
+}
+
+/// One thing of a page, such as a row, a card or a heading. It comes up a
+/// little as the light of its page reaches it, so a page arrives in the order
+/// it is read.
+///
+/// It moves only along with a [LightSweep] around it. What a list builds as it
+/// scrolls, what comes back and what changes in place stay still, and nothing
+/// is laid out or painted again for it. It can be used where it will stand
+/// from the start. A part of something that rises goes along with that.
+class Rises extends StatelessWidget {
+  const Rises({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final lights = _LightScope.of(context);
+    return _Rising(
+      lights: lights,
+      child: _LightScope(lights: const [], beyond: lights, child: child),
+    );
+  }
+}
+
+/// Keeps the light of the page away from [child], which lies somewhere else,
+/// such as in a popup.
+class OutOfLight extends StatelessWidget {
+  const OutOfLight({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      _LightScope(lights: const [], child: child);
+}
+
+/// Where a light is now, for what [Rises] in it.
+class _Light extends ChangeNotifier {
+  _Swept? _sweep;
+  bool inPlace = false;
+
+  /// Whether nothing comes or goes with it.
+  bool get stands => (_sweep?._presence.value ?? 1) >= 1;
+
+  /// Whether it brings something that may move.
+  bool get brings => switch (_sweep) {
+    final sweep? =>
+      !inPlace &&
+          !sweep._even &&
+          sweep._side == LightSide.behind &&
+          sweep._presence.value < 1,
+    null => false,
+  };
+
+  /// How much of [part] it still has to bring.
+  double missingOf(RenderBox part) {
+    final sweep = _sweep;
+    if (sweep == null || !brings) return 0;
+    final at = MatrixUtils.transformPoint(
+      part.getTransformTo(sweep),
+      Offset(0, part.size.height / 2),
+    );
+    return sweep.missingAt(at) * (1 - sweep._least);
+  }
+
+  void moved() => notifyListeners();
+}
+
+/// The lights around a part, from the closest one out.
+class _LightScope extends InheritedWidget {
+  const _LightScope({
+    required this.lights,
+    required super.child,
+    this.beyond = const [],
+  });
+
+  final List<_Light> lights;
+
+  /// Those that something around this already rises with.
+  final List<_Light> beyond;
+
+  static List<_Light> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_LightScope>()?.lights ??
+      const [];
+
+  /// Whether something around [context] arrives, or still waits to.
+  static bool arrivesAround(BuildContext context) =>
+      switch (context.getInheritedWidgetOfExactType<_LightScope>()) {
+        final scope? => [
+          ...scope.lights,
+          ...scope.beyond,
+        ].any((light) => !light.stands),
+        null => false,
+      };
+
+  @override
+  bool updateShouldNotify(_LightScope oldWidget) =>
+      !listEquals(lights, oldWidget.lights);
+}
+
+class _LightHolder extends HookWidget {
+  const _LightHolder({
+    required this.inPlace,
+    required this.child,
+    required this.builder,
+  });
+
+  final bool inPlace;
+  final Widget child;
+  final Widget Function(_Light light, Widget child) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final light = useMemoized(_Light.new)..inPlace = inPlace;
+    useEffect(() => light.dispose, [light]);
+    return builder(
+      light,
+      _LightScope(lights: [light, ..._LightScope.of(context)], child: child),
+    );
+  }
+}
+
+class _Rising extends SingleChildRenderObjectWidget {
+  const _Rising({required this.lights, required super.child});
+
+  final List<_Light> lights;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderRising(lights);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderRising).lights = lights;
+}
+
+class _RenderRising extends RenderProxyBox {
+  _RenderRising(this._lights);
+
+  /// How far it comes up. Far enough to feel, and near enough to read.
+  static const _way = 14.0;
+
+  List<_Light> _lights;
+  List<_Light> get lights => _lights;
+  set lights(List<_Light> value) {
+    if (listEquals(_lights, value)) return;
+    if (attached) _leave();
+    _lights = value;
+    if (attached) _follow();
+  }
+
+  bool _rises = false;
+
+  void _follow() {
+    for (final light in _lights) {
+      light.addListener(_moved);
+    }
+    _moved();
+  }
+
+  void _leave() {
+    for (final light in _lights) {
+      light.removeListener(_moved);
+    }
+  }
+
+  void _moved() {
+    final rises = _lights.any((light) => light.brings);
+    if (!rises && !_rises) return;
+    if (rises != _rises) {
+      _rises = rises;
+      markNeedsCompositingBitsUpdate();
+    }
+    markNeedsCompositedLayerUpdate();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _follow();
+  }
+
+  @override
+  void detach() {
+    _leave();
+    super.detach();
+  }
+
+  // With a layer of its own it moves without being painted again.
+  @override
+  bool get isRepaintBoundary => _rises;
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant TransformLayer? oldLayer,
+  }) {
+    var missing = 0.0;
+    for (final light in _lights) {
+      missing = max(missing, light.missingOf(this));
+    }
+    return (oldLayer ?? TransformLayer())
+      ..transform = Matrix4.translationValues(0, _way * missing, 0);
+  }
+}
+
+class _BoxSweep extends SingleChildRenderObjectWidget {
+  const _BoxSweep({
+    required this.presence,
+    required this.side,
+    required this.least,
+    required this.light,
+    required super.child,
+  });
+
+  final Animation<double> presence;
+  final LightSide side;
+  final double least;
+  final _Light light;
+
+  @override
   RenderObject createRenderObject(BuildContext context) => _RenderLightSweep(
     presence: presence,
     side: side,
     least: least,
     even: MediaQuery.disableAnimationsOf(context),
     solid: Theme.of(context).colorScheme.surface,
+    light: light,
   );
 
   @override
@@ -62,18 +382,17 @@ class LightSweep extends SingleChildRenderObjectWidget {
       );
 }
 
-/// A [LightSweep] for a sliver. The front crosses all that is left of the
-/// screen, however short the sliver is.
-class SliverLightSweep extends SingleChildRenderObjectWidget {
-  const SliverLightSweep({
+class _SliverSweep extends SingleChildRenderObjectWidget {
+  const _SliverSweep({
     required this.presence,
     required this.side,
-    required Widget sliver,
-    super.key,
-  }) : super(child: sliver);
+    required this.light,
+    required super.child,
+  });
 
   final Animation<double> presence;
   final LightSide side;
+  final _Light light;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -82,6 +401,7 @@ class SliverLightSweep extends SingleChildRenderObjectWidget {
         side: side,
         even: MediaQuery.disableAnimationsOf(context),
         solid: Theme.of(context).colorScheme.surface,
+        light: light,
       );
 
   @override
@@ -100,6 +420,10 @@ mixin _Swept on RenderObject {
   double _least = 0;
   late bool _even;
   late Color _solid;
+  late final _Light _light;
+
+  /// How large the place is that the front crosses.
+  Size get region;
 
   void look({
     required Animation<double> presence,
@@ -134,6 +458,7 @@ mixin _Swept on RenderObject {
       markNeedsCompositingBitsUpdate();
     }
     markNeedsPaint();
+    _light.moved();
   }
 
   @override
@@ -155,10 +480,26 @@ mixin _Swept on RenderObject {
   /// Shadows and focus rings reach a little out of the place.
   static const _around = 64.0;
 
+  ({Offset from, Offset to}) get _front => ShimmerLight.frontOver(
+    const Offset(_around, _around) & region,
+    LightSweep.wayOf(_presence.value, _side),
+  );
+
+  /// How much the front still has to bring at [place].
+  double missingAt(Offset place) {
+    final (:from, :to) = _front;
+    final edge = to - from;
+    final past = place + const Offset(_around, _around) - from;
+    return clampDouble(
+      (past.dx * edge.dx + past.dy * edge.dy) / edge.distanceSquared,
+      0,
+      1,
+    );
+  }
+
   void sweep(
     PaintingContext context,
     Offset offset,
-    Size region,
     PaintingContextCallback paint,
   ) {
     final presence = _presence.value;
@@ -183,10 +524,7 @@ mixin _Swept on RenderObject {
       return;
     }
     final mask = (offset & region).inflate(_around);
-    final front = ShimmerLight.frontOver(
-      const Offset(_around, _around) & region,
-      LightSweep.wayOf(presence, _side),
-    );
+    final front = _front;
     // Only how opaque they are matters.
     final there = _solid;
     final gone = _solid.withValues(alpha: _least);
@@ -216,7 +554,9 @@ class _RenderLightSweep extends RenderProxyBox with _Swept {
     required double least,
     required bool even,
     required Color solid,
+    required _Light light,
   }) {
+    _light = light.._sweep = this;
     _solid = solid;
     _presence = presence;
     _side = side;
@@ -225,8 +565,11 @@ class _RenderLightSweep extends RenderProxyBox with _Swept {
   }
 
   @override
+  Size get region => size;
+
+  @override
   void paint(PaintingContext context, Offset offset) =>
-      sweep(context, offset, size, super.paint);
+      sweep(context, offset, super.paint);
 }
 
 class _RenderSliverLightSweep extends RenderProxySliver with _Swept {
@@ -235,7 +578,9 @@ class _RenderSliverLightSweep extends RenderProxySliver with _Swept {
     required LightSide side,
     required bool even,
     required Color solid,
+    required _Light light,
   }) {
+    _light = light.._sweep = this;
     _solid = solid;
     _presence = presence;
     _side = side;
@@ -243,10 +588,10 @@ class _RenderSliverLightSweep extends RenderProxySliver with _Swept {
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) => sweep(
-    context,
-    offset,
-    Size(constraints.crossAxisExtent, constraints.remainingPaintExtent),
-    super.paint,
-  );
+  Size get region =>
+      Size(constraints.crossAxisExtent, constraints.remainingPaintExtent);
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      sweep(context, offset, super.paint);
 }

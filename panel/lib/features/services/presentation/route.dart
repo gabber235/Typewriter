@@ -35,7 +35,7 @@ class ServicesPage extends ConsumerWidget {
             ),
             Padding(
               padding: EdgeInsets.all(context.spacing.space4),
-              child: const RegistrationTokenInput(),
+              child: const Rises(child: RegistrationTokenInput()),
             ),
             Expanded(
               child: servicesAsync(

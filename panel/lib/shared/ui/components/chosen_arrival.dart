@@ -32,10 +32,13 @@ class _ChosenArrivalState extends State<ChosenArrival>
 
   DateTime? _choseLast;
 
+  /// Several things can be chosen at once, in a list that is made again.
+  static final _same = const DeepCollectionEquality().equals;
+
   @override
   void didUpdateWidget(ChosenArrival oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.chosen == oldWidget.chosen) return;
+    if (_same(widget.chosen, oldWidget.chosen)) return;
     final now = clock.now();
     final last = _choseLast;
     _choseLast = now;
@@ -54,6 +57,8 @@ class _ChosenArrivalState extends State<ChosenArrival>
     presence: _presence,
     side: LightSide.behind,
     least: _least,
+    // Beside a list the eye is already there, so only the light passes.
+    inPlace: true,
     child: widget.child,
   );
 }

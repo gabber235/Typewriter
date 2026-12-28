@@ -19,41 +19,46 @@ class _CreateOrganization extends HookConsumerWidget {
     final iconUrl = _buildIconUrl(nameController.text, randomSeed.value);
 
     return SliverToBoxAdapter(
-      child: Form(
-        key: formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text("Create organization", style: theme.textTheme.headlineMedium),
-            SizedBox(height: context.spacing.space6),
-            const SectionTitle(title: "Name"),
-            EditorTextField(
-              controller: nameController,
-              entry: TextEntry(formatters: identifierInputFormatters),
-              look: const FieldLook(hint: "Enter organization name"),
-              validator: _validateName,
-            ),
-            SizedBox(height: context.spacing.space6),
-            _OrganizationIconPicker(
-              iconUrl: iconUrl,
-              onRandomize: () => randomSeed.value = _generateSeed(),
-            ),
-            SizedBox(height: context.spacing.space8),
-            SizedBox(
-              width: double.infinity,
-              child: Button(
-                label: "Create",
-                strength: ButtonStrength.solid,
-                busyLabel: "Creating",
-                onPressed: () => _createOrganization(
-                  ref: ref,
-                  formKey: formKey,
-                  nameController: nameController,
-                  seed: randomSeed.value,
+      child: Rises(
+        child: Form(
+          key: formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Create organization",
+                style: theme.textTheme.headlineMedium,
+              ),
+              SizedBox(height: context.spacing.space6),
+              const SectionTitle(title: "Name"),
+              EditorTextField(
+                controller: nameController,
+                entry: TextEntry(formatters: identifierInputFormatters),
+                look: const FieldLook(hint: "Enter organization name"),
+                validator: _validateName,
+              ),
+              SizedBox(height: context.spacing.space6),
+              _OrganizationIconPicker(
+                iconUrl: iconUrl,
+                onRandomize: () => randomSeed.value = _generateSeed(),
+              ),
+              SizedBox(height: context.spacing.space8),
+              SizedBox(
+                width: double.infinity,
+                child: Button(
+                  label: "Create",
+                  strength: ButtonStrength.solid,
+                  busyLabel: "Creating",
+                  onPressed: () => _createOrganization(
+                    ref: ref,
+                    formKey: formKey,
+                    nameController: nameController,
+                    seed: randomSeed.value,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

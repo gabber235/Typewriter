@@ -77,6 +77,9 @@ class _Layer {
   LightSide side = LightSide.behind;
   bool leaving = false;
 
+  /// Whether it takes the place of its own shapes, so nothing in it may move.
+  bool inPlace = false;
+
   /// How visible the shapes of this layer are right now.
   double Function()? shapes;
 
@@ -227,7 +230,13 @@ abstract class _SwitchState<W extends _StateSwitch> extends State<W>
       if (layer != shown) layer.leave();
     }
     shown?.arrive();
-    if (there) _content!.arrive();
+    if (there) {
+      final content = _content!;
+      if (content.presence.value == 0) {
+        content.inPlace = (shapes ?? 0) > 0 && before?.widget is! LoadingScreen;
+      }
+      content.arrive();
+    }
   }
 
   _Layer _layer(
@@ -321,6 +330,7 @@ class _BoxSwitchState extends _SwitchState<StateSwitch> {
                 child: LightSweep(
                   presence: content.presence,
                   side: content.side,
+                  inPlace: content.inPlace,
                   child: RepaintBoundary(
                     child: LayerScope._(
                       layer: content,
@@ -362,6 +372,7 @@ class _SliverSwitchState extends _SwitchState<SliverStateSwitch> {
               sliver: SliverLightSweep(
                 presence: content.presence,
                 side: content.side,
+                inPlace: content.inPlace,
                 sliver: LayerScope._(
                   layer: content,
                   outer: _outer,

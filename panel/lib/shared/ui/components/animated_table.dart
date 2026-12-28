@@ -151,7 +151,13 @@ class AnimatedTableState extends State<AnimatedTable>
           glide: glide,
           child: ExcludeInteraction(
             excluding: entry.outgoing,
-            child: widget.transitionBuilder(context, entry.animation, content),
+            child: Rises(
+              child: widget.transitionBuilder(
+                context,
+                entry.animation,
+                content,
+              ),
+            ),
           ),
         );
         if (child is! TableCell) return transitioned;
