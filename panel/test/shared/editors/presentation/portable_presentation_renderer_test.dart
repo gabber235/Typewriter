@@ -268,7 +268,7 @@ void main() {
         ),
       );
       final panel = await tester.showComponent(fixture.widget);
-      expect(find.tooltip("Disconnect node"), findsOneWidget);
+      expect(find.tooltip("Disconnect node"), findsNothing);
       expect(find.tooltip("Choose node"), findsNWidgets(2));
       expect(find.text("Select destination"), findsOneWidget);
       await panel.tapOn(find.tooltip("Choose node").last);
@@ -2195,7 +2195,7 @@ void main() {
 
     expect(find.text("Target Alpha"), findsOneWidget);
     expect(find.text(fixture.target.value), findsNothing);
-    expect(find.tooltip("Remove link"), findsOneWidget);
+    expect(find.tooltip("Remove link"), findsNothing);
   });
 
   testWidgets("presents a link to a missing resource as missing", (
@@ -2224,7 +2224,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text("Target Alpha"), findsOneWidget);
     expect(find.tooltip("Link something else"), findsOneWidget);
-    expect(find.tooltip("Remove link"), findsOneWidget);
+    expect(find.tooltip("Remove link"), findsNothing);
     expect(find.tooltip("Remove item"), findsNWidgets(2));
     expect(find.text("Change"), findsNothing);
   });
@@ -2243,7 +2243,7 @@ void main() {
       expect(rows[1].top - rows[0].bottom, closeTo(14, 0.01));
       expect(find.text("Target Alpha"), findsOneWidget);
       expect(find.tooltip("Link something else"), findsOneWidget);
-      expect(find.tooltip("Remove link"), findsOneWidget);
+      expect(find.tooltip("Remove link"), findsNothing);
       expect(find.tooltip("Remove item"), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },

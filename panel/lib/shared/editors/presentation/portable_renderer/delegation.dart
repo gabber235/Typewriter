@@ -115,10 +115,10 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     skir.DefaultPresentationElement element,
     PortablePresentationScope caller,
   ) {
-    if (element.presentationId != null) {
-      return selectTypeDefault(element, caller);
-    }
     final owner = caller.recordOwning(element.control.binding);
+    if (element.presentationId != null) {
+      return selectTypeDefault(element, caller, field: owner?.field);
+    }
     final checked = caller.catalog;
     if (owner != null && checked != null) {
       final selected = checked.fieldPresentation(

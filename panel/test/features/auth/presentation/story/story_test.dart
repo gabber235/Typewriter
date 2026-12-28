@@ -49,6 +49,23 @@ void main() {
         expect(tale.rests, lessThan(tale.ends));
       });
 
+      test("no card is there while the curtain is", () {
+        StoryMoment at(double time) => StoryMoment.of(tale, time, chosen: 0);
+        expect(at(0).card, isNull);
+        expect(at(tale.ends - 0.1).card, isNull);
+        expect(at(1).card, 0);
+      });
+
+      test("the answers go away once one of them is given", () {
+        final question = tale.question!;
+        bool offers(double time) =>
+            StoryMoment.of(tale, time, chosen: 0).offers;
+        expect(offers(question.from - 0.1), isFalse);
+        expect(offers(question.from + 0.1), isTrue);
+        expect(offers(question.until + 0.1), isTrue);
+        expect(offers(question.until + 1), isFalse);
+      });
+
       test("either answer can be given, and only while it is asked", () {
         final question = tale.question!;
         for (var answer = 0; answer < question.answers.length; answer++) {

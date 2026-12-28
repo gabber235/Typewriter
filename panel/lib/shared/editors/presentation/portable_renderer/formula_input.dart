@@ -124,19 +124,15 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
       return editor;
     }
     final label = association.label;
-    return Builder(
-      builder: (context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.space2,
-        children: [
-          Expanded(child: editor),
-          Button.icon(
-            label: label == null ? "Clear value" : "Clear $label",
-            icon: const Icon(Icons.clear),
-            onPressed: () => scope.write(control.binding, skir.DataValue.null_),
-          ),
-        ],
+    return LabelEnd(
+      label: label,
+      end: Button.icon(
+        label: label == null ? "Clear value" : "Clear $label",
+        size: ButtonSize.small,
+        icon: const Icon(Icons.clear),
+        onPressed: () => scope.write(control.binding, skir.DataValue.null_),
       ),
+      child: editor,
     );
   }
 
@@ -157,46 +153,122 @@ extension _PortableFormulaInputRendering on PortablePresentationNodeRenderer {
     skir.ExpressionNode text(String value) =>
         skir.ExpressionNode.wrapLiteral(skir.DataValue.wrapStringValue(value));
     final name = association.semanticLabel ?? association.label;
-    return _controlAssociation(
+    final input = skir.BoundControl(
+      binding: source,
+      label: null,
+      description: null,
+      prefix: null,
+      semanticLabel: name == null ? null : text("$name formula"),
+    );
+    return _tellingAssociation(
       control,
       scope,
-      FormulaCompletionScope(
-        complete: _formulaCompleter(scope, source),
-        explain: _formulaExplainer(scope, source),
-        child: FormulaDisplayScope(
-          formula: _savedFormula(scope, source),
-          child: Builder(
-            builder: (context) => PortablePresentationNodeRenderer(
-              node: skir.PresentationNode(
-                nodeId: "${node.nodeId}.formula",
-                properties: skir.PresentationProperties.defaultInstance,
-                element: skir.PresentationElement.createTextInput(
-                  control: skir.BoundControl(
-                    binding: source,
-                    label: text("Formula"),
-                    description: null,
-                    prefix: null,
-                    semanticLabel: name == null ? null : text("$name formula"),
-                  ),
-                  appearance: null,
-                  content: null,
-                  mappings: null,
-                  entry: null,
-                  options: skir.TextEditingOptions.defaultInstance,
-                ),
-                header: null,
-              ),
-              scope: scope._restatingFormula(
-                formula,
-                source: source,
-                display: FormulaDisplayScope.displayOf(context),
-              ),
+      (findings) => FormulaDisplayScope(
+        formula: _savedFormula(scope, source),
+        child: Builder(
+          builder: (context) => _formulaInput(
+            context,
+            input,
+            scope._restatingFormula(
+              formula,
+              source: source,
+              display: FormulaDisplayScope.displayOf(context),
             ),
+            name: name,
+            wanted: _wantedType(control, outer),
+            findings: [for (final finding in findings) finding.message],
           ),
         ),
       ),
     );
   }
+
+  Widget _formulaInput(
+    BuildContext context,
+    skir.BoundControl input,
+    PortablePresentationScope scope, {
+    required String? name,
+    required skir.TypeUse? wanted,
+    required List<String> findings,
+  }) {
+    final source = input.binding;
+    final current = scope.read(source)?.authoredPayload;
+    return _controlFrame(
+      input,
+      scope,
+      _PortableEntryEditing(
+        key: ValueKey((
+          node.nodeId,
+          scope.nativeSourceIdentity(source),
+          scope.diagnosticTarget(source),
+        )),
+        scope: scope,
+        control: input,
+        mappings: null,
+        parse: skir.DataValue.wrapStringValue,
+        builder: (context, write, _, _) => _PortableControlInteraction(
+          scope: scope,
+          builder: (context, states, _) => FormulaField(
+            semanticLabel: switch (name ??
+                _PortableHeaderTitle.maybeOf(context)) {
+              final name? => "$name formula",
+              null => "Formula",
+            },
+            source:
+                FormulaDisplayScope.maybeOf(context) ??
+                current?.authoredString ??
+                "",
+            title: name ?? "Formula",
+            help: FormulaHelp(
+              complete: _formulaCompleter(scope, source),
+              explain: _formulaExplainer(scope, source),
+              watch: _formulaWatcher(scope, source),
+            ),
+            wanted: switch (scope.catalog) {
+              final catalog? when wanted != null => formulaTypeName(
+                wanted,
+                catalog,
+              ),
+              _ => null,
+            },
+            grammar: switch (wanted) {
+              skir.TypeUse_namedWrapper(:final value)
+                  when value.definition == skir.changesDefinition =>
+                FormulaGrammar.changes,
+              skir.TypeUse_scalarWrapper(value: skir.ScalarKind.type) =>
+                FormulaGrammar.type,
+              _ => FormulaGrammar.expression,
+            },
+            findings: findings,
+            states: states,
+            enabled: scope.enabled,
+            look: _controlStyle(context, scope, null).look,
+            onChanged: scope.readOnly
+                ? null
+                : (text) => write(skir.DataValue.wrapStringValue(text)),
+          ),
+        ),
+      ),
+      labelsInput: true,
+    );
+  }
+
+  /// The type a formula at [control] must give, or null when any will do.
+  skir.TypeUse? _wantedType(
+    skir.BoundControl control,
+    PortablePresentationScope scope,
+  ) => scope.position(control.binding)?.formulaCase?.arguments.firstOrNull;
+
+  /// What says what parts of the formula whose text is at [source] give right
+  /// now, or null where this presentation cannot ask.
+  FormulaWatcher? _formulaWatcher(
+    PortablePresentationScope scope,
+    skir.BindingRef source,
+  ) => switch ((scope.host, _formulaAt(scope, source))) {
+    (final PortableFormulaValuesHost host, final formula?) =>
+      host.formulaWatcher(formula),
+    _ => null,
+  };
 
   /// What completes the formula whose text is at [source], or null where this
   /// presentation cannot ask.
@@ -331,9 +403,13 @@ extension _FunctionBodyScope on PortablePresentationScope {
 /// [child], the editor of [position], beside the button that replaces its
 /// whole value with a formula or its formula with a value.
 ///
+/// Nothing is lost by a look at the other side. A plain value becomes the
+/// formula that gives just that value, and a formula or value that was here
+/// before comes back.
+///
 /// A control can delegate to another one over the same value; only the
 /// outermost shows the button.
-class _FormulaSwitch extends StatelessWidget {
+class _FormulaSwitch extends HookWidget {
   const _FormulaSwitch({
     required this.scope,
     required this.reference,
@@ -351,32 +427,122 @@ class _FormulaSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final target = scope.diagnosticTarget(reference);
+    final left = useMemoized(_LeftValues.new, [target]);
+    final around = useFocusNode(
+      debugLabel: "Formula switch",
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
     if (_FormulaSwitchTarget.maybeOf(context) == target) return child;
     final formula = position.holdsFormula;
     final use = formula ? "Use a value" : "Use a formula";
     final catalog = scope.catalog;
+    final mayWrite = scope.canExecuteAction && catalog != null;
+
+    void change() {
+      final next = formula
+          ? left.valueInstead(position, catalog!)
+          : left.formulaInstead(position);
+      final wasInside = around.hasFocus;
+      final typed = _isInput(FocusManager.instance.primaryFocus);
+      scope.write(reference, next);
+      if (!wasInside) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || around.hasFocus) return;
+        final inputs = typed ? around.descendants.where(_isInput) : null;
+        (inputs?.firstOrNull ?? around.traversalDescendants.firstOrNull)
+            ?.requestFocus();
+      });
+    }
+
+    final inside = Focus(
+      focusNode: around,
+      canRequestFocus: false,
+      skipTraversal: true,
+      child: child,
+    );
     return _FormulaSwitchTarget(
       target: target,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: context.spacing.space2,
-        children: [
-          Expanded(child: child),
-          if (scope.canExecuteAction && catalog != null)
-            Button.icon(
-              label: label == null ? use : "$use for $label",
-              selected: formula,
-              icon: const Icon(Icons.functions),
-              onPressed: () => scope.write(
-                reference,
-                formula
-                    ? catalog.plainValue(position.schema)
-                    : position.unfinishedFormula!,
-              ),
+      child: RegisteredActionShortcuts(
+        shortcuts: [
+          if (mayWrite)
+            ActionShortcut(
+              command: FieldCommands.switchFormula,
+              label: use,
+              priority: 80,
+              onInvoke: (_) => change(),
             ),
+        ],
+        child: mayWrite
+            ? LabelEnd(
+                label: label,
+                end: Button.icon(
+                  label: label == null ? use : "$use for $label",
+                  command: FieldCommands.switchFormula,
+                  size: ButtonSize.small,
+                  selected: formula,
+                  icon: const Icon(Icons.functions),
+                  onPressed: change,
+                ),
+                child: inside,
+              )
+            : inside,
+      ),
+    );
+  }
+
+  static bool _isInput(FocusNode? node) =>
+      node?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+}
+
+/// What one position held on the side of the switch that is not shown.
+final class _LeftValues {
+  skir.DataValue? _value;
+  skir.DataValue? _formula;
+
+  /// The formula that takes the place of the value of [position].
+  skir.DataValue formulaInstead(PortablePosition position) {
+    _value = position.value;
+    final unfinished = position.unfinishedFormula!;
+    if (_formula case final before?) return before;
+    final source = formulaGiving(position.value);
+    if (source == null) return unfinished;
+    return skir.DataValue.createNamed(
+      actualType: unfinished.authoredActualType!,
+      payload: skir.DataValue.createRecord(
+        fields: [
+          skir.FieldValue(
+            name: "formula",
+            value: formulaOf(skir.DataValue.wrapStringValue(source)),
+          ),
         ],
       ),
     );
+  }
+
+  /// The value that takes the place of the formula of [position].
+  skir.DataValue valueInstead(
+    PortablePosition position,
+    CheckedEditorCatalog catalog,
+  ) {
+    final source = position.value
+        ?.authoredField("formula")
+        ?.authoredField("source")
+        ?.authoredString;
+    final written = source != null && source.trim().isNotEmpty;
+    final type = position.formulaCase?.arguments.firstOrNull;
+    final given = written && type != null ? valueGivenBy(source, type) : null;
+    // A formula that only is a value comes back as that value.
+    _formula = written && given == null ? position.value : null;
+    final empty = catalog.plainValue(position.schema);
+    if (given == null) return _value ?? empty;
+    return position.schema.varUse == null
+        ? given
+        : empty.withAuthoredPayload(
+            skir.DataValue.createRecord(
+              fields: [skir.FieldValue(name: "value", value: given)],
+            ),
+          );
   }
 }
 

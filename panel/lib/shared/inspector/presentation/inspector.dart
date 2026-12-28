@@ -453,9 +453,12 @@ class _InspectorComing extends StatelessWidget {
         for (final label in const ["Message", "Triggers", "Condition"])
           LabelledPart(
             label: label,
-            child: const Bone(
+            child: Bone(
               radius: 8,
-              child: SizedBox(height: 40, width: double.infinity),
+              child: SizedBox(
+                height: context.spacing.space10,
+                width: double.infinity,
+              ),
             ),
           ),
       ],

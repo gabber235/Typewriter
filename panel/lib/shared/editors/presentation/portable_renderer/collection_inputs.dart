@@ -157,7 +157,7 @@ extension _PortableCollectionInputRendering
                       icon: _operationGlyph(
                         content?.reorderIcon,
                         childScope,
-                        const Icon(Icons.drag_handle),
+                        const Icon(Icons.drag_indicator_rounded, size: 18),
                       ),
                     ),
                   ),

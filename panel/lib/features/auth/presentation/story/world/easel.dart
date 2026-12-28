@@ -84,14 +84,15 @@ class Easel {
     _flush();
   }
 
-  /// A shadow on the floor under everybody, longer away from each lamp.
+  /// A shadow on the floor under everybody, longer away from each lamp, and
+  /// smaller the higher they are over it.
   void shadows(Iterable<Thing> things) {
     final white = pixels["white"].center;
     for (final thing in things) {
       if (!thing.shown || thing.round <= 0) continue;
-      final wide = thing.round;
       final near = (1 - (thing.y - thing.floor) * 0.55).clamp(0.0, 1.0);
       if (near <= 0) continue;
+      final wide = thing.round * (0.55 + 0.45 * near);
       final y = thing.floor + 0.075;
       _blob(white, thing.x, y, thing.z, wide, wide, 0, 0.5 * near);
       for (final (index, lamp) in light.lamps.indexed) {
@@ -171,54 +172,64 @@ class Easel {
   /// The shadow of somebody on the wall at zero, which grows the closer they
   /// are to the [lamp]. It always shows them from behind and stands on the
   /// floor, which a real one would not, but it has to be read at once. It never
-  /// grows to more than [most] times as large as they are.
+  /// grows to more than [most] times as large as they are. Up to one it [rises]
+  /// from the floor. In the [recess] of the wall it lies as deep as that is.
   void wallShadow(
     Thing who,
     Lamp lamp, {
+    required Doorway recess,
+    required double deep,
     required double strength,
+    required double rises,
     double most = 9,
   }) {
-    if (strength <= 0 || lens.shot.eye.z < 1) return;
+    if (strength <= 0 || rises <= 0 || lens.shot.eye.z < 1) return;
     if (who.z < 0.2 || who.z > lamp.at.z - 0.2) return;
     final nears = lamp.at.z / (lamp.at.z - who.z);
     final middle = lamp.at.x + (who.x - lamp.at.x) * nears;
     final grows = min(nears, most);
     final only = Troupe()
       ..add(who.whole, Place.at(0, who.y * 0.6, 0, turn: pi));
-    final wall = Path()
+    Path opening(double half, double high) => Path()
       ..addPolygon([
-        for (final (x, y) in const [
-          (-6.0, 0.0),
-          (6.0, 0.0),
-          (6.0, 8.0),
-          (-6.0, 8.0),
+        for (final (x, y) in [
+          (-half, 0.0),
+          (half, 0.0),
+          (half, high),
+          (-half, high),
         ])
           lens.of(Spot(x: x, y: y, z: 0)),
       ], true);
-    _canvas
-      ..save()
-      ..clipPath(wall);
+    final inside = opening(recess.half, recess.high);
     final paint = Paint()
       ..color = StoryColors.shadow.withValues(alpha: 0.42 * strength);
-    // A flame is not a point, so the edge is soft.
-    for (final (dx, larger) in const [
-      (0.0, 1.0),
-      (0.05, 1.025),
-      (-0.05, 0.98),
+    for (final (z, part) in [
+      (0.0, Path.combine(PathOperation.difference, opening(6, 8), inside)),
+      (-deep, inside),
     ]) {
-      _canvas.drawPath(
-        only.shadowOnWall(
-          lens,
-          (x, y, z) => Spot(
-            x: middle + x * grows * larger + dx,
-            y: y * grows * larger,
-            z: 0,
+      _canvas
+        ..save()
+        ..clipPath(part);
+      // A flame is not a point, so the edge is soft.
+      for (final (dx, larger) in const [
+        (0.0, 1.0),
+        (0.05, 1.025),
+        (-0.05, 0.98),
+      ]) {
+        _canvas.drawPath(
+          only.shadowOnWall(
+            lens,
+            (x, y, _) => Spot(
+              x: middle + x * grows * larger + dx,
+              y: y * grows * larger * rises,
+              z: z,
+            ),
           ),
-        ),
-        paint,
-      );
+          paint,
+        );
+      }
+      _canvas.restore();
     }
-    _canvas.restore();
   }
 
   /// Light in the air, which only adds.
@@ -283,7 +294,9 @@ class Easel {
     );
   }
 
-  /// Pixels of dust that hang in the light around a place.
+  /// Pixels of dust that hang in the light around a place. They come before who
+  /// plays, for over a face they would read as a part of it. The closest to the
+  /// camera would be large squares, so there are none.
   void motes(
     double life,
     Spot around,
@@ -304,8 +317,9 @@ class Easel {
             sin(life * 0.33 + i) * 0.3,
         z: around.z + sin(angle) * far * 0.6,
       );
-      final seen = strength * (0.3 + 0.3 * sin(life * 0.9 + i * 1.7));
-      if (seen <= 0.02 || lens.away(spot.x, spot.y, spot.z) < 1) continue;
+      final clears = (lens.away(spot.x, spot.y, spot.z) - 3).clamp(0.0, 1.0);
+      final seen = strength * clears * (0.3 + 0.3 * sin(life * 0.9 + i * 1.7));
+      if (seen <= 0.02) continue;
       final side = lens.sizeAt(spot) / 16;
       _canvas.drawRect(
         Rect.fromCenter(center: lens.of(spot), width: side, height: side),
@@ -374,8 +388,10 @@ class Easel {
     if (at < from || at > until) return;
     final seen =
         during(at, from, from + 0.12) * (1 - during(at, until - 0.4, until));
-    // It lands from closer by, as a stamp.
-    final near = 1 + 0.5 * (1 - during(at, from, from + 0.16, _in));
+    // It lands from closer by, as a stamp, but never wider than the stage. For
+    // a moment it is as bright as what it was struck from.
+    final near = 1 + 0.2 * (1 - during(at, from, from + 0.16, _in));
+    final struck = bump(at, from + 0.1, from + 0.34);
     final wide = text.pixelsWide;
     final pixel = max(
       1,
@@ -395,7 +411,13 @@ class Easel {
         seen,
       );
     }
-    _letters(text, Offset(0, -pixel * 2), pixel.toDouble(), color, seen);
+    _letters(
+      text,
+      Offset(0, -pixel * 2),
+      pixel.toDouble(),
+      Color.lerp(color, StoryColors.words, struck)!,
+      seen,
+    );
     _canvas.restore();
   }
 }

@@ -2,10 +2,12 @@ part of "../story.dart";
 
 /// An opening in the wall at zero, which only lets the light behind it through.
 class Doorway {
-  const Doorway({required this.half});
+  const Doorway({required this.half, required this.high});
 
   /// Half of how wide it is.
   final double half;
+
+  final double high;
 }
 
 /// A light at one place. It gets weaker with every block away from it, as the

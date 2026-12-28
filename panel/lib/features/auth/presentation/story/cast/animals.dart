@@ -73,6 +73,18 @@ class Chicken extends Thing {
     }
   }
 
+  /// Gives light to the claws alone, up to one.
+  void lightClaws(double much) {
+    for (final leg in _legs) {
+      for (final box in leg.boxes) {
+        box.shines = much;
+      }
+    }
+  }
+
+  /// Lifts the toes of one foot, up to one.
+  void tap(double much) => _legs[1].nod = -0.5 * much;
+
   /// Has gone so many [steps], as firmly as [much], up to one.
   void step(double steps, double much) {
     final swing = sin(steps * pi) * 0.9 * much;

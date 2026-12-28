@@ -286,17 +286,38 @@ class _FieldFrame extends StatelessWidget {
         : typing || standing
         ? colors.contentPrimary
         : colors.contentSecondary;
-    final content = Row(
-      children: [
-        if (look.leading case final leading?)
-          Padding(padding: const EdgeInsets.only(left: 11), child: leading),
-        Expanded(child: child),
-        for (final trailing in look.trailing)
-          Padding(
-            padding: EdgeInsets.only(right: context.spacing.space1),
-            child: trailing,
+    final inset =
+        look.shape.padding?.resolve(Directionality.of(context)).top ??
+        (look.shape.compact ? context.spacing.space1 : null);
+    // Beside a text of many lines, what helps with it stays at its start.
+    Widget atFirstLine(Widget part) =>
+        FirstLine(text: look.shape.text, inset: inset, child: part);
+    // A field that must be higher than its text keeps it in the middle.
+    final content = Align(
+      heightFactor: 1,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (look.leading case final leading?)
+            atFirstLine(
+              Padding(padding: const EdgeInsets.only(left: 11), child: leading),
+            ),
+          Expanded(
+            child: FirstLine.field(
+              text: look.shape.text,
+              inset: inset,
+              child: child,
+            ),
           ),
-      ],
+          for (final trailing in look.trailing)
+            atFirstLine(
+              Padding(
+                padding: EdgeInsets.only(right: context.spacing.space1),
+                child: trailing,
+              ),
+            ),
+        ],
+      ),
     );
     final body = GestureDetector(
       behavior: HitTestBehavior.opaque,

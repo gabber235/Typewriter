@@ -18,7 +18,7 @@ class _Written extends StatelessWidget {
         children: [
           TextSpan(
             text: text.substring(typed),
-            style: style.copyWith(color: StoryColors.unseen),
+            style: style.copyWith(color: StoryColors.unseen, shadows: const []),
           ),
         ],
       ),
@@ -99,20 +99,28 @@ class _WorldWords extends StatelessWidget {
                       : null,
                 ),
               ),
-            Positioned(
-              right: 0,
-              top: stage.top,
-              child: _Appears(
-                from: Alignment.centerRight,
-                slides: true,
-                child: switch ((tale.task, moment.done)) {
-                  (final task?, final done?) => _Note(
-                    task: task,
-                    done: done,
-                    style: style,
-                  ),
-                  _ => null,
-                },
+            Positioned.fromRect(
+              // At the edge of the stage, near what it is about.
+              rect: Rect.fromLTRB(
+                stage.left,
+                stage.top,
+                stage.right - context.spacing.space2,
+                stage.bottom,
+              ),
+              child: Align(
+                alignment: Alignment.topRight,
+                child: _Appears(
+                  from: Alignment.centerRight,
+                  slides: true,
+                  child: switch ((tale.task, moment.done)) {
+                    (final task?, final done?) => _Note(
+                      task: task,
+                      done: done,
+                      style: style,
+                    ),
+                    _ => null,
+                  },
+                ),
               ),
             ),
           ],
@@ -165,21 +173,21 @@ class _Appears extends StatelessWidget {
     switchOutCurve: Curves.easeInCubic,
     layoutBuilder: (current, previous) =>
         Stack(alignment: from, children: [...previous, ?current]),
-    transitionBuilder: (child, animation) => slides
-        ? Slide(
-            position: animation.drive(
-              Tween(begin: Offset(from.x, from.y), end: Offset.zero),
-            ),
-            child: child,
-          )
-        : FadeTransition(
-            opacity: animation.drive(_seen),
-            child: ScaleTransition(
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation.drive(_seen),
+      child: slides
+          ? Slide(
+              position: animation.drive(
+                Tween(begin: Offset(from.x, from.y) * 0.4, end: Offset.zero),
+              ),
+              child: child,
+            )
+          : ScaleTransition(
               scale: animation.drive(Tween(begin: 0.7, end: 1)),
               alignment: from,
               child: child,
             ),
-          ),
+    ),
     child: child ?? const SizedBox.shrink(),
   );
 
@@ -296,6 +304,7 @@ class _Note extends StatelessWidget {
           children: [
             PixelDrawing(task.icon, size: size * 2.2),
             Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _Swaps(
@@ -446,10 +455,6 @@ class _Answers extends StatelessWidget {
       builder: (context, moment, _) {
         final question = moment.tale.question;
         if (question == null) return const SizedBox.shrink();
-        // An answer that is given shows as given for a moment.
-        final shows =
-            moment.asks ||
-            (moment.chosen != null && clock.at < question.until + _shows);
         return CustomSingleChildLayout(
           delegate: _Above(
             Offset(stage.center.dx, stage.bottom - stage.height * 0.05),
@@ -467,7 +472,7 @@ class _Answers extends StatelessWidget {
                 for (final (index, answer) in question.answers.indexed)
                   _Appears(
                     from: Alignment.bottomCenter,
-                    child: shows
+                    child: moment.offers
                         ? _Answer(
                             key: ValueKey(answer),
                             text: answer,
@@ -487,9 +492,6 @@ class _Answers extends StatelessWidget {
       },
     );
   }
-
-  /// How long a given answer stays.
-  static const _shows = 0.5;
 }
 
 /// A button as the game has them: a plate cut out of stone.

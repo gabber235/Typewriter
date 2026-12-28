@@ -120,13 +120,16 @@ class PortableDiagnosticFrame extends HookWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _LabelLine(
-              label: title,
-              trailing: label == null || label!.isEmpty ? null : labelTrailing,
-            ),
-            if (hasLabel) const SizedBox(height: 6),
-            _LabelEnds(
-              ends: const [],
+            if (hasLabel)
+              _LabelLine(
+                label: label,
+                title: title,
+                trailing: label == null || label!.isEmpty
+                    ? null
+                    : labelTrailing,
+              ),
+            _LabelEndsBelow(
+              label: label,
               child: PortableControlDiagnostics(
                 identity: identity,
                 invalid: severity == skir.DiagnosticSeverity.error,

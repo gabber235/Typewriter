@@ -147,6 +147,12 @@ const commandGroups = [
       CommandSection([
         FieldCommands.suggestFormula,
         FieldCommands.explainFormula,
+        FieldCommands.fixFormula,
+        FieldCommands.switchFormula,
+        FieldCommands.openFormula,
+        FieldCommands.findInFormula,
+        FieldCommands.commentFormula,
+        FieldCommands.widenSelection,
       ], title: "Writing a formula"),
     ],
   ),
@@ -672,6 +678,60 @@ abstract final class FieldCommands {
     description: "Find out what the part under your cursor does.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyI, control: true)]),
     repeats: false,
+  );
+  static const fixFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_fix",
+    label: "Fix a problem",
+    description: "Take the change that is offered for what is wrong.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.period, primary: true)]),
+    repeats: false,
+  );
+  static const switchFormula = ItemCommand(
+    place: CommandPlace.field,
+    id: "formula_switch",
+    label: "Switch to a formula or back",
+    description:
+        "Let a formula work out the value, or fill it in yourself again. What "
+        "you had is kept.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyE, primary: true)]),
+    repeats: false,
+  );
+  static const openFormula = ItemCommand(
+    place: CommandPlace.field,
+    id: "formula_open",
+    label: "Write in a larger editor",
+    description: "Open the formula with more room around it.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.keyE, primary: true, shift: true),
+    ]),
+    repeats: false,
+  );
+  static const findInFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_find",
+    label: "Find in the formula",
+    description: "Look for a word in the large editor.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF, primary: true)]),
+    repeats: false,
+  );
+  static const commentFormula = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_comment",
+    label: "Turn lines into notes",
+    description:
+        "Leave the selected lines out of the formula, or put them back.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.slash, primary: true)]),
+    repeats: false,
+  );
+  static const widenSelection = ModeCommand(
+    mode: CommandMode.typing,
+    id: "formula_widen",
+    label: "Select more around it",
+    description: "Go from a word to its call, and on to the whole formula.",
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.space, control: true, shift: true),
+    ]),
   );
   static const eraseBefore = ModeCommand(
     mode: CommandMode.typing,

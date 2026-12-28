@@ -94,10 +94,30 @@ Widget _compositeControlContent(
   );
 }
 
+/// [child] below the label of [control], and below it what is wrong with it.
 Widget _controlAssociation(
   skir.BoundControl control,
   PortablePresentationScope scope,
   Widget child,
+) => _tellingAssociation(
+  control,
+  scope,
+  (findings) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _compositeControlContent(control, scope, child),
+      PortableDiagnosticMessages(diagnostics: findings),
+    ],
+  ),
+);
+
+/// What [content] makes below the label of [control]. It gets what is wrong
+/// with the control, and tells that itself.
+Widget _tellingAssociation(
+  skir.BoundControl control,
+  PortablePresentationScope scope,
+  Widget Function(List<PortablePresentationDiagnostic> findings) content,
 ) {
   final association = scope.associationFor(control);
   final label = association.label;
@@ -132,18 +152,21 @@ Widget _controlAssociation(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (effectiveLabel != null || description != null)
-                ExcludeSemantics(
-                  child: LabeledMessage(
-                    label: effectiveLabel,
-                    message: description,
-                    labelStyle: style.labelStyle,
-                    messageStyle: style.descriptionStyle,
+                _LabelLine(
+                  label: effectiveLabel,
+                  title: ExcludeSemantics(
+                    child: LabeledMessage(
+                      label: effectiveLabel,
+                      message: description,
+                      labelStyle: style.labelStyle,
+                      messageStyle: style.descriptionStyle,
+                    ),
                   ),
                 ),
-              if (effectiveLabel != null || description != null)
-                const SizedBox(height: 6),
-              _compositeControlContent(control, scope, child),
-              PortableDiagnosticMessages(diagnostics: summary.direct),
+              _LabelEndsBelow(
+                label: effectiveLabel,
+                child: content(summary.direct),
+              ),
             ],
           ),
         );

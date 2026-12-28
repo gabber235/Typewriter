@@ -135,7 +135,7 @@ extension _PortableLinkInputRendering on PortablePresentationNodeRenderer {
                         icon: _operationGlyph(
                           control.content?.reorderIcon,
                           childScope,
-                          const Icon(Icons.drag_handle),
+                          const Icon(Icons.drag_indicator_rounded, size: 18),
                         ),
                       ),
                     ),
@@ -547,7 +547,7 @@ final class _LinkedResource extends StatelessWidget {
   }) => IconTheme.merge(
     data: IconThemeData(size: 18, color: color),
     child: DefaultTextStyle.merge(
-      style: TextStyle(color: color),
+      style: DefaultTextStyle.of(context).style.copyWith(color: color),
       child: Row(
         spacing: context.spacing.space2,
         children: [

@@ -73,6 +73,7 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
     useListenable(controller);
     final folds = PageStorage.maybeOf(context);
     final place = _placeIn(context);
+    final ends = _useLabelEnds(boxed ? null : _plainTitle());
     useEffect(() {
       final remembered = place == null
           ? null
@@ -161,6 +162,13 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                 )
               : EdgeInsets.only(top: context.spacing.space1);
           final folds = collapsible && !empty && scope.enabled;
+          final fold = collapsible && !empty
+              ? _expandButton(
+                  expanded,
+                  toggleExpanded,
+                  still: MediaQuery.disableAnimationsOf(context),
+                )
+              : null;
           final headerWidget = GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
@@ -206,20 +214,25 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
                           constraints: BoxConstraints(
                             maxWidth: constraints.maxWidth,
                           ),
-                          child: title,
+                          child: boxed || fold == null
+                              ? title
+                              // The end of the line is for what adds to the
+                              // field, at the same place in every field.
+                              : Row(
+                                  spacing: context.spacing.space1,
+                                  children: [
+                                    Flexible(child: title),
+                                    fold,
+                                  ],
+                                ),
                         ),
                         after: [
                           for (final item in after) item.widget,
                           for (final item in supplied)
                             if (item.command is! _ReorderCommand)
                               item.build(context),
-                          if (!boxed) ..._LabelEnds.of(context),
-                          if (collapsible && !empty)
-                            _expandButton(
-                              expanded,
-                              toggleExpanded,
-                              still: MediaQuery.disableAnimationsOf(context),
-                            ),
+                          if (!boxed) ...ends,
+                          if (boxed) ?fold,
                         ],
                         end: [for (final item in end) item.widget],
                       ),
@@ -248,8 +261,8 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
           final plainTitle = _plainTitle();
           final bodyWidget = Padding(
             padding: contentPadding,
-            child: _LabelEnds(
-              ends: const [],
+            child: _LabelEndsBelow(
+              label: plainTitle,
               child: plainTitle == null
                   ? body
                   : _PortableHeaderTitle(title: plainTitle, child: body),
@@ -305,10 +318,18 @@ final class _AuthoredPresentationHeaderContent extends HookWidget {
   /// that has it; an item in a list is only that item.
   ///
   /// Most headers name no field of their own. Those are told apart by their
-  /// title, below the nearest field around them.
+  /// title below the nearest field around them, unless it comes from what is
+  /// shown and so belongs to one item.
   Object? _placeIn(BuildContext context) {
     final own = header.binding == null ? null : scope.location(header.binding!);
-    final title = own == null ? _plainTitle() : null;
+    final fixed = switch (header.title) {
+      skir.PresentationHeaderTitle_textWrapper(
+        value: skir.ExpressionNode_literalWrapper(),
+      ) =>
+        !boxed,
+      _ => false,
+    };
+    final title = own == null && fixed ? _plainTitle() : null;
     if (own == null && title == null) return null;
     final at =
         own ??

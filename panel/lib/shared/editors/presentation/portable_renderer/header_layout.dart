@@ -26,7 +26,7 @@ final class _PortableHeaderRowState extends State<_PortableHeaderRow> {
         .skip(_visibleEndCount.clamp(0, widget.end.length))
         .toList();
     return _PortableHeaderLayout(
-      spacing: context.spacing.space2,
+      spacing: context.spacing.space1,
       beforeTitleCount: widget.before.length,
       afterTitleCount: widget.after.length,
       endCount: widget.end.length,
@@ -297,9 +297,14 @@ final class _RenderPortableHeaderLayout extends RenderBox
           : index < overflowIndex
           ? spacedWidth(child)
           : child.size.width;
+      // The room between two parts stands before what follows the title, so the
+      // last one reaches the edge.
+      final start = index > titleIndex && index < overflowIndex
+          ? logicalOffset + allocatedWidth - child.size.width
+          : logicalOffset;
       final x = textDirection == TextDirection.ltr
-          ? logicalOffset
-          : size.width - logicalOffset - child.size.width;
+          ? start
+          : size.width - start - child.size.width;
       parentData.offset = Offset(x, (size.height - child.size.height) / 2);
       logicalOffset += allocatedWidth;
     }

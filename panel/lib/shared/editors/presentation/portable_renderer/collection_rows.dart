@@ -124,19 +124,21 @@ class _CollectionEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = switch (editor.layout) {
-      CollectionEntryLayout.inline => _collectionHeaderLine(
-        titleOrEditor: _CollectionInlineEditor(
-          child: editor.renderStandalone(context),
-        ),
-        before: [
+      CollectionEntryLayout.inline => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           for (final item in controls)
-            if (item.command is _ReorderCommand) item.build(context),
-        ],
-        after: [
+            if (item.command is _ReorderCommand)
+              FirstLine(child: item.build(context)),
+          Expanded(
+            child: _CollectionInlineEditor(
+              child: editor.renderStandalone(context),
+            ),
+          ),
           for (final item in controls)
-            if (item.command is! _ReorderCommand) item.build(context),
+            if (item.command is! _ReorderCommand)
+              FirstLine(child: item.build(context)),
         ],
-        secondary: const [],
       ),
       CollectionEntryLayout.sourceHeader => editor.renderInCollection(
         context,
@@ -223,19 +225,6 @@ skir.PresentationHeader _generatedEntryHeader(String title) =>
       headerPadding: null,
       contentPadding: null,
     );
-
-// Called by the existing header renderer after raw semantic matching.
-Widget _collectionHeaderLine({
-  required Widget titleOrEditor,
-  required List<Widget> before,
-  required List<Widget> after,
-  required List<Widget> secondary,
-}) => _PortableHeaderRow(
-  before: before,
-  title: titleOrEditor,
-  after: after,
-  end: secondary,
-);
 
 Widget _headerWithCollectionOperations(
   _ScopedCollectionHeader root,
@@ -409,6 +398,9 @@ class CollectionSequence extends StatelessWidget {
           animation: animation,
           child: child,
           builder: (context, child) => Material(
+            color: context.colors.surfaceRaised,
+            borderRadius: context.shapes.mediumBorderRadius,
+            shadowColor: context.colors.shadow,
             elevation: 6 * Curves.easeInOut.transform(animation.value),
             child: child,
           ),

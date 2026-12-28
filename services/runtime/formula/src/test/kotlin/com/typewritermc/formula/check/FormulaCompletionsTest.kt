@@ -113,6 +113,11 @@ val FormulaCompletionsTest by testSuite {
         labels("nowhere.|").shouldBeEmpty()
     }
 
+    test("a function says what it gives where its author wrote that down") {
+        offered("items.firstO|").single().about shouldBe "The first item, or null when there is none."
+        offered("doub|").single { it.label == "double" }.about shouldBe null
+    }
+
     test("an output completes by its name, after its entry, and to its fields") {
         offered("eve|").single() shouldBe FormulaCompletion("event", CompletionKind.Value, "Reward", "event", TextSpan(0, 3))
         labels("event.|").shouldContainAll("gold", "chest")
