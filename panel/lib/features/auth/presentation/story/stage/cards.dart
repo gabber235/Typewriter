@@ -250,12 +250,17 @@ class _PointedAt extends StatelessWidget {
     required this.along,
     required this.child,
     this.pointer,
+    this.seen,
   });
 
   final StoryClock clock;
 
   /// Where it points at a moment, and how firmly it presses, up to one.
   final ({Offset at, double press}) Function(double at) along;
+
+  /// How much there is to see of it at a moment, up to one. Without this it is
+  /// always there.
+  final double Function(double at)? seen;
   final Widget? pointer;
   final Widget child;
 
@@ -275,7 +280,10 @@ class _PointedAt extends StatelessWidget {
             child: Transform.scale(
               scale: 1 - press.clamp(0, 1) * 0.1,
               alignment: Alignment.topLeft,
-              child: pointer,
+              child: Opacity(
+                opacity: seen?.call(clock.at) ?? 1,
+                child: pointer,
+              ),
             ),
           );
         },
@@ -740,7 +748,7 @@ class _FormulaCard extends StatelessWidget {
     required this.holds,
     required this.then,
     this.icon = Icons.meeting_room_outlined,
-    this.waits = "Waits until it is true",
+    this.waits = _untrue,
   });
 
   final StoryClock clock;
@@ -755,9 +763,11 @@ class _FormulaCard extends StatelessWidget {
   final double holds;
   final String then;
 
-  /// What it tells until then.
-  final String waits;
+  /// What it tells until then, at each moment.
+  final String Function(double at) waits;
   final IconData icon;
+
+  static String _untrue(double at) => "Waits until it is true";
 
   @override
   Widget build(BuildContext context) {
@@ -819,7 +829,7 @@ class _FormulaCard extends StatelessWidget {
               children: [
                 const SizedBox(width: 1),
                 _Dot(on: isTrue, color: color),
-                _FieldText(isTrue ? then : waits, muted: !isTrue),
+                _FieldText(isTrue ? then : waits(clock.at), muted: !isTrue),
               ],
             ),
           ],
@@ -884,6 +894,10 @@ class _SceneCard extends StatelessWidget {
     return _PointedAt(
       clock: clock,
       pointer: _Pointer(color: colors.contentAccent, name: "Sam"),
+      // Gone again when it is done, or a phone would show half a name.
+      seen: (at) =>
+          during(at, track.brings - 0.7, track.brings - 0.45) *
+          (1 - during(at, track.lands + 0.5, track.lands + 0.85)),
       along: (at) {
         final _Track(:brings, :lands) = track;
         const away = Offset(300, 150);
@@ -1225,6 +1239,7 @@ class _TitleCard extends StatelessWidget {
     return _PointedAt(
       clock: clock,
       pointer: _Pointer(color: color, name: "Sam"),
+      seen: (at) => during(at, takes - 0.5, takes - 0.25),
       along: (at) => (
         // It waits below the button, whose name has to be read.
         at: Offset.lerp(

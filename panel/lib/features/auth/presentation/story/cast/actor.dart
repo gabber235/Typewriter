@@ -86,10 +86,6 @@ class Pose {
   /// The arms straight ahead, as the undead do.
   static final undead = Pose.arms(-1.5, 0.02);
   static final cheers = Pose.arms(-2.8, 0.5);
-  static final sits = const Pose(
-    leftLeg: Bend(-1.42, -0.3),
-    rightLeg: Bend(-1.42, 0.3),
-  );
 
   /// Both arms before the chest.
   static const guards = Pose(
@@ -340,15 +336,6 @@ class Actor extends Thing {
     y -=
         k * (_leg - seat - leftLeg.boxes.first.deep / 32) +
         bump(_t, to, to + 0.22) / 24;
-  }
-
-  /// Hangs in the air around their own [middle], rolled over by that much.
-  void float(Spot middle, double roll) {
-    const half = 0.95;
-    x = middle.x + sin(roll) * half;
-    y = middle.y - cos(roll) * half;
-    z = middle.z;
-    this.roll = roll;
   }
 
   /// Turns head over heels around their own [middle], which is that [half] of

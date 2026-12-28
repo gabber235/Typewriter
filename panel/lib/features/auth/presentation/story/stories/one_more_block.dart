@@ -7,26 +7,28 @@ class OneMoreBlock extends Tale {
   const OneMoreBlock();
 
   // When everything happens, in seconds.
-  static const dives = 4.1;
-  static const calls = 4.5;
+  static const dives = 2.9;
+  static const calls = 4.6;
   static const answers = 6.0;
   static const asks = 7.8;
   static const chosen = 12.8;
   static const throws = 13.3;
   static const lands = 13.95;
-  static const inBed = 14.6;
-  static const double sleeps = 15.4;
+  static const slams = 14.45;
+  static const inBed = 15.1;
+  static const double sleeps = 15.9;
   static const cutscene = 16.8;
   static const rises = 17.4;
   static const shocked = 18.9;
   static const burns = 19.5;
-  static const lettered = 20.0;
+  static const lettered = 20.6;
   static const morning = 22.8;
   static const counts = 23.8;
   static const hops = 26.4;
-  static const sorts = 27.6;
-  static const sets = 28.0;
-  static const night = 30.4;
+  static const sorts = 28.0;
+  static const digs = 28.5;
+  static const sets = 28.4;
+  static const night = 30.3;
 
   @override
   String get name => "One more block";
@@ -68,22 +70,22 @@ class OneMoreBlock extends Tale {
       "Get in bed!",
       from: calls,
       until: answers - 0.05,
-      above: Spot(x: -3.7, y: 1.55, z: 1.5),
+      above: Spot(x: -3.15, y: 1.8, z: 1.2),
       tail: 0.35,
     ),
     Line(
       "One sec. Sorting dirt.",
       from: answers,
       until: chosen,
-      above: Spot(x: 3.0, y: 2.25, z: 0.9),
+      above: Spot(x: 2.85, y: 2.2, z: 0.65),
       tail: 0.7,
     ),
     Line(
       "Rude.",
       other: "Mine!",
-      from: inBed + 0.1,
-      until: cutscene - 0.1,
-      above: Spot(x: 0.1, y: 1.6, z: 0.4),
+      from: inBed + 0.4,
+      until: cutscene - 0.05,
+      above: Spot(x: 0.1, y: 1.35, z: 0.5),
     ),
   ];
 
@@ -144,7 +146,7 @@ class OneMoreBlock extends Tale {
         done: lands,
       ),
     ),
-    From(inBed - 0.1, _dawn),
+    From(inBed - 0.3, _dawn),
     From(
       cutscene,
       (clock) => _SceneCard(
@@ -179,7 +181,11 @@ class OneMoreBlock extends Tale {
     ),
     From(
       hops + 0.6,
-      (clock) => _dawn(clock, holds: ends + 1, waits: "0 of 2 sleeping"),
+      (clock) => _dawn(
+        clock,
+        holds: ends + 1,
+        waits: (at) => at < night ? "0 of 2 in bed" : "1 of 2 in bed",
+      ),
     ),
   ];
 
@@ -187,7 +193,7 @@ class OneMoreBlock extends Tale {
   static _FormulaCard _dawn(
     StoryClock clock, {
     double holds = sleeps,
-    String waits = "1 of 2 sleeping",
+    String Function(double at) waits = _oneWaits,
   }) => _FormulaCard(
     clock,
     icon: Icons.bedtime_outlined,
@@ -199,6 +205,8 @@ class OneMoreBlock extends Tale {
     then: "2 of 2, so dawn breaks",
     waits: waits,
   );
+
+  static String _oneWaits(double at) => "1 of 2 in bed";
 
   @override
   Scene scene(Pixels pixels) => HillScene(pixels);
@@ -274,7 +282,7 @@ class HillScene extends Scene {
         }
       }
     }
-    blocks.spruce(4, _top(4, -3), -3, high: 8);
+    blocks.spruce(4, _top(4, -4), -4, high: 8);
     for (final (x, z, high) in const [
       (-9, -4, 7),
       (-13, -13, 9),
@@ -305,8 +313,8 @@ class HillScene extends Scene {
   late final toby = sleeper(pixels);
   late final _sorter = Sorter(pixels);
   late final nora = _sorter.actor;
-  late final _hisBed = Bed(pixels);
-  late final _herBed = Bed(pixels);
+  late final hisBed = Bed(pixels);
+  late final herBed = Bed(pixels);
   late final _chest = Chest(pixels);
   late final _lantern = lantern(pixels);
   late final _post = Thing(
@@ -314,37 +322,52 @@ class HillScene extends Scene {
     round: 0.2,
   );
   late final _swooper = Swooper(pixels);
-  late final _snowball = Thing(
-    Joint(boxes: [Box(0, -4, 0, 8, 8, 1, pixels.all("snowball"), item: true)]),
-    round: 0.15,
-  );
-  late final _diamond = Thing(
-    Joint(
-      boxes: [
-        Box(
-          0,
-          -5,
-          0,
-          12,
-          10,
-          1,
-          pixels.all("diamond"),
-          item: true,
-          shines: 0.4,
-        ),
-      ],
-    ),
+  late final _snowball = _item("snowball", 8, 8);
+  late final _diamond = _item("diamond", 12, 10, shines: 0.4);
+  late final _block = Thing(
+    Joint(boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))]),
     round: 0.2,
   );
   late final _snow = Burst(pixels, "snow", count: 16, shines: 0.3);
-  late final _smoke = [
-    for (var i = 0; i < 3; i++) Burst(pixels, "smoke", count: 20),
+  late final _crumbs = Burst(pixels, "snow", count: 7, shines: 0.3);
+  late final _dust = Burst(pixels, "dirt", count: 8);
+  late final _flames = [
+    for (var i = 0; i < 4; i++) Burst(pixels, "flame", count: 14, shines: 1),
   ];
+  late final _smoke = [
+    for (var i = 0; i < 5; i++) Burst(pixels, "smoke", count: 12),
+  ];
+
+  /// Something to throw, as small as it is in a hand.
+  Thing _item(String name, double wide, double high, {double shines = 0}) =>
+      Thing(
+        Joint(
+          boxes: [
+            Box(
+              0,
+              -high / 2,
+              0,
+              wide,
+              high,
+              1,
+              pixels.all(name),
+              item: true,
+              shines: shines,
+            ),
+          ],
+        ),
+        round: 0.12,
+      );
+
+  /// How small the drawing of what goes with an answer is in his hand.
+  static double _small(int answer) => answer == 0 ? 0.62 : 0.52;
+
+  List<Burst> get _bursts => [_snow, _crumbs, _dust, ..._flames, ..._smoke];
 
   @override
   List<Thing> get things => [
-    _hisBed,
-    _herBed,
+    hisBed,
+    herBed,
     _chest,
     _post,
     _lantern,
@@ -353,17 +376,22 @@ class HillScene extends Scene {
     _swooper,
     _snowball,
     _diamond,
-    _snow,
-    ..._smoke,
+    _block,
+    ..._bursts,
   ];
 
   // Where everybody is.
 
-  static const _bed = Spot(x: -3, y: 0, z: 1.5);
+  static const _bed = Spot(x: -2.7, y: 0, z: 1.2);
   static const _otherBed = Spot(x: 0.7, y: 0, z: 0.5);
-  static const _chestAt = Spot(x: 3.9, y: 0, z: 0.4);
-  static const _sorting = Spot(x: 2.95, y: 0, z: 0.75);
-  static const double _lies = 0.72;
+  static const _chestAt = Spot(x: 3.9, y: 0, z: 0.45);
+  static const _sorting = Spot(x: 2.85, y: 0, z: 0.65);
+
+  /// Right behind the feet of her bed, where she falls and gets up.
+  static const _behindBed = Spot(x: 2.2, y: 0, z: 0.55);
+
+  /// Along which she looks into the chest.
+  static const _toChest = 1.6;
 
   /// How far it is day, from the night to noon.
   static double _day(double t) =>
@@ -373,7 +401,7 @@ class HillScene extends Scene {
   @override
   void play(Take take) {
     final t = take.at;
-    for (final burst in [_snow, ..._smoke]) {
+    for (final burst in _bursts) {
       burst.rest();
     }
     final day = _day(t);
@@ -386,260 +414,501 @@ class HillScene extends Scene {
       tint: Color.lerp(StoryColors.nightAir, StoryColors.dayAir, day)!,
       fill: 1.1,
     );
-    _hisBed.stand(_bed);
-    _herBed.stand(_otherBed);
+    hisBed
+      ..stand(_bed)
+      ..give(
+        bump(t, _Hill.morning + 0.1, _Hill.morning + 0.35) * 0.5 +
+            _bounces(t, _Hill.night + 0.1),
+      );
+    herBed
+      ..stand(_otherBed)
+      ..give(_bounces(t, _Hill.inBed));
+    // Its lid falls when the block does, and goes up with her hand.
     _chest
-      ..stand(_chestAt, turn: -0.55)
+      ..stand(_chestAt, turn: -1.35)
       ..open(
         1 -
-            during(t, _Hill.lands, _Hill.lands + 0.2, _in) *
-                (1 - during(t, _Hill.sorts - 0.3, _Hill.sorts, _over)),
+            (during(t, _Hill.slams, _Hill.slams + 0.12, _in) -
+                    0.12 * bump(t, _Hill.slams + 0.12, _Hill.slams + 0.3)) *
+                (1 - during(t, _Hill.sorts, _Hill.sorts + 0.35, _over)),
       );
     const post = Spot(x: -1.15, y: 0, z: 0.9);
     _post.stand(post);
     _lantern
       ..stand(Spot(x: post.x, y: 1, z: post.z))
       ..floor = -9;
+    if (t > _Hill.throws) _aim(take);
+    _swoop(take);
     _sleep(take);
     _sort(take);
     _throw(take);
-    _swoop(take);
     _camera(take);
   }
 
-  /// Lays somebody on their back in a [bed], with the head on the pillow. At
-  /// one they are wholly down.
-  void _lay(Actor who, Spot bed, double down, {double over = pi / 2 - 0.5}) {
-    if (down <= 0) return;
-    who
-      ..turn = who.turn * (1 - down)
-      ..float(
-        Spot(
-          x: _mix(who.x, bed.x + 0.02, down),
-          y: _mix(who.y + 0.95, bed.y + _lies, down),
-          z: _mix(who.z, bed.z, down),
-        ),
-        pi / 2 * down,
-      )
-      ..whole.turn = over * down;
+  /// A bed that goes down once and comes a little over where it was.
+  static double _bounces(double t, double lands) =>
+      bump(t, lands - 0.02, lands + 0.2) -
+      0.35 * bump(t, lands + 0.2, lands + 0.38);
+
+  /// Where what is thrown leaves the hand, where it hits, and where she lets go
+  /// of the block. They follow from how both of them stand at those moments.
+  late Spot _leaves;
+  late Spot _hits;
+  late Spot _drops;
+
+  void _aim(Take take) {
+    _sleep(Take(at: _Hill.throws, life: take.life, chosen: take.chosen));
+    _leaves = _handWith(take.chosen);
+    _sort(Take(at: _Hill.lands, life: take.life, chosen: take.chosen));
+    _hits = nora.on(nora.head, 0, 4, 4.5);
+    _drops = nora.on(_sorter.dirt);
   }
 
   // Toby.
 
-  void _sleep(Take take) {
-    final t = take.at;
-    // Awake and up for a moment, when the sun is there.
-    final up =
-        during(t, _Hill.morning, _Hill.morning + 0.5, _over) *
-        (1 - during(t, _Hill.night - 0.3, _Hill.night + 0.15, _in));
-    final throws =
-        during(t, _Hill.chosen + 0.05, _Hill.throws - 0.05) *
-        (1 - during(t, _Hill.lands + 0.3, _Hill.lands + 0.7));
-    final sits = max(up, throws);
-    final fear = t > _Hill.shocked - 0.2 && t < _Hill.burns ? 1.0 : 0.0;
-    toby.enter(take, _bed, mood: Mood.scared);
-    toby.whole.turn = 0;
-    if (sits < 0.5) {
-      toby
-        ..feel(_Hill.answers + 0.4, Mood.doubting)
-        ..feel(_Hill.lands + 0.9, Mood.calm)
-        ..feel(_Hill.sleeps, const Mood(open: 0))
-        ..feel(_Hill.shocked - 0.35, Mood.scared)
-        ..feel(_Hill.burns + 0.3, Mood.glad)
-        ..feel(_Hill.sets, Mood.scared)
-        ..talk(_Hill.calls, _Hill.calls + 0.8);
-      _lay(toby, _bed, 1);
-      // Only the head is not under the blanket. What is under it is not drawn.
-      for (final box in toby.body.boxes) {
-        box.shown = false;
-      }
-      for (final limb in [
-        toby.leftArm,
-        toby.rightArm,
-        toby.leftLeg,
-        toby.rightLeg,
-      ]) {
-        limb.shown = false;
-      }
-      toby.head
-        ..turn = -0.25 + sin(take.life * 40) * 0.02 * fear
-        ..nod = 0.1;
-      // An arm out of the blanket, that points at the other bed.
-      final points = bumps(t, _Hill.calls - 0.1, _Hill.answers + 0.6);
-      if (points > 0) {
-        toby.rightArm
-          ..shown = true
-          ..nod = -1.5 * points + sin(t * 14) * 0.15
-          ..roll = -0.3;
-      }
-    } else {
-      final hop = 1 - (sits - 0.5) * 2;
-      toby
-        ..stand(
-          Spot(x: _bed.x - 0.3, y: 0.02 + sits * 0.02, z: _bed.z),
-          turn: 0.75,
-        )
-        ..feel(_Hill.chosen, Mood.fierce)
-        ..feel(_Hill.lands + 0.1, Mood.glad)
-        ..feel(_Hill.morning, Mood.glad)
-        ..feel(_Hill.sorts + 0.3, Mood.doubting)
-        ..feel(_Hill.sets + 0.5, Mood.scared)
-        ..pose(0, 0, Pose.sits)
-        ..y -= hop * 0.2 + 0.06
-        ..pose(
-          _Hill.chosen + 0.1,
-          _Hill.throws - 0.1,
-          const Pose(rightArm: Bend(-3.3, 0.2)),
-        )
-        ..pose(
-          _Hill.throws - 0.05,
-          _Hill.throws + 0.08,
-          const Pose(rightArm: Bend(-1.1, 0.1)),
-          _out,
-        )
-        // Such a deep breath that everything goes up with it.
-        ..pose(
-          _Hill.morning + 0.7,
-          _Hill.morning + 1.2,
-          const Pose(
-            head: Bend(-0.35),
-            leftArm: Bend(-0.2, -0.25),
-            rightArm: Bend(-0.2, 0.25),
-          ),
-        )
-        ..pose(
-          _Hill.morning + 1.5,
-          _Hill.morning + 2,
-          const Pose(
-            head: Bend(0.12),
-            leftArm: Bend(-0.3, -0.05),
-            rightArm: Bend(-0.3, 0.05),
-          ),
-        )
-        ..turnTo(_Hill.hops + 0.5, _Hill.hops + 0.9, 1.35)
-        ..pose(
-          _Hill.sets,
-          _Hill.sets + 0.4,
-          Pose.head(side: -0.5, down: -0.35),
-        );
-    }
-    toby.show();
-    // Up to the chin, over the toes, and up again.
-    _hisBed.cover(sits < 0.5 ? 1 : 0.62);
+  /// Where he holds what goes with an answer: the snowball in the hand on our
+  /// side, and the diamond in the other one.
+  Spot _handWith(int answer) {
+    final arm = answer == 0 ? toby.leftArm : toby.rightArm;
+    return toby.on(arm, arm.boxes.first.x, -12);
   }
 
-  static double bumps(double t, double from, double to) =>
-      during(t, from, from + 0.2) * (1 - during(t, to - 0.2, to));
+  void _sleep(Take take) {
+    final t = take.at;
+    const calls = _Hill.calls;
+    const asks = _Hill.asks;
+    const throws = _Hill.throws;
+    const night = _Hill.night;
+    const morning = _Hill.morning;
+    // How far he sits up.
+    final up = along(t, const [
+      (calls - 0.1, 0, _even),
+      (calls + 0.25, 0.66, _over),
+      (_Hill.answers + 0.3, 0.66, _even),
+      (_Hill.answers + 0.8, 0, _in),
+      (asks - 0.25, 0, _even),
+      (asks + 0.25, 1, _over),
+      (_Hill.chosen + 0.1, 1, _even),
+      (_Hill.chosen + 0.35, 0.86, _out),
+      (throws - 0.12, 0.86, _even),
+      (throws + 0.04, 1.14, _in),
+      (throws + 0.4, 1, _soft),
+      (_Hill.inBed + 0.25, 1, _even),
+      (_Hill.inBed + 0.7, 0, _in),
+      (morning, 0, _even),
+      (morning + 0.45, 1, _over),
+      (night - 0.12, 1.06, _even),
+      (night + 0.12, 0, _in),
+    ]);
+    // The blanket over his nose, or over all of him.
+    final over = along(t, const [
+      (1.7, 0, _even),
+      (2.1, 2.7, _out),
+      (_Hill.dives + 0.42, 2.7, _even),
+      (_Hill.dives + 0.55, 9, _out),
+      (_Hill.dives + 1.2, 9, _even),
+      (_Hill.dives + 1.4, 2.7, _out),
+      (calls - 0.2, 2.7, _even),
+      (calls - 0.1, 0, _out),
+      (_Hill.shocked - 0.45, 0, _even),
+      (_Hill.shocked - 0.2, 2.7, _out),
+      (_Hill.burns + 0.6, 2.7, _even),
+      (_Hill.burns + 0.9, 0, _out),
+      (night + 0.12, 0, _even),
+      (night + 0.3, 2.7, _out),
+    ]);
+    final sits = min(1.0, up);
+    // On what goes around up there.
+    final flyer = _swooper.spot;
+    final sees = _swooper.shown && t < _Hill.dives + 2 || t > night;
+    final jabs = max(0.0, sin((t - calls) * 11)) * (t < calls + 1 ? 1 : 0);
+    toby.enter(take, _bed, mood: Mood.scared);
+    toby
+      ..feel(_Hill.calls - 0.1, Mood.fierce)
+      ..feel(_Hill.answers + 0.4, Mood.doubting)
+      ..feel(asks, Mood.calm)
+      ..feel(_Hill.chosen, Mood.fierce)
+      ..feel(_Hill.lands + 0.1, Mood.laughing)
+      ..feel(_Hill.inBed + 0.5, Mood.glad)
+      ..feel(_Hill.sleeps - 0.05, const Mood(open: 0))
+      ..feel(_Hill.shocked - 0.45, Mood.scared)
+      ..feel(_Hill.burns + 0.5, Mood.amazed)
+      ..feel(_Hill.burns + 1, Mood.glad)
+      ..feel(morning + 0.5, const Mood(open: 0, wide: 2, high: 3))
+      ..feel(morning + 1.3, Mood.glad)
+      ..feel(_Hill.digs + 0.5, Mood.doubting)
+      ..feel(_Hill.sets + 1.2, Mood.scared)
+      ..talk(calls, calls + 0.9)
+      // In bed the face to us, and to her when it is about her.
+      ..pose(-1, 0, Pose.head(side: -1.05))
+      ..pose(calls - 0.1, calls + 0.15, Pose.head(side: -0.35, down: -0.1))
+      ..pose(_Hill.answers + 0.4, _Hill.answers + 0.8, Pose.head(side: -1.05))
+      // With some force at the bed that nobody is in.
+      ..pose(
+        calls - 0.05,
+        calls + 0.2,
+        Pose(leftArm: Bend(-sits * pi / 2 - 0.3 - 0.35 * jabs, 0.04)),
+        _out,
+      )
+      ..pose(
+        _Hill.answers + 0.1,
+        _Hill.answers + 0.4,
+        const Pose(leftArm: Bend(0, -0.05)),
+      );
+    // One in each hand, and which one will it be.
+    final weighs = sin((t - asks) * 2.6);
+    toby
+      ..pose(
+        asks - 0.1,
+        asks + 0.35,
+        Pose(
+          leftArm: Bend(-1.2 - 0.45 * max(0, weighs), -0.2),
+          rightArm: Bend(-1.2 - 0.45 * max(0, -weighs), 0.35),
+          head: Bend(0.12, 0, -0.4 - 0.55 * weighs),
+        ),
+      )
+      ..glance(asks + 0.4, side: -weighs.sign);
+    _winds(t, take.chosen);
+    toby
+      ..pose(
+        throws + 0.4,
+        throws + 0.6,
+        Pose(
+          leftArm: const Bend(-0.4, -0.05),
+          rightArm: const Bend(-0.4, 0.05),
+          head: Pose.head(side: -0.1).head,
+        ),
+      )
+      ..gesture(
+        _Hill.lands + 0.1,
+        _Hill.inBed + 0.15,
+        Pose.arms(-2.8 + 0.2 * sin(t * 16), 0.3),
+        ease: 0.2,
+      )
+      ..pose(
+        _Hill.inBed + 0.2,
+        _Hill.inBed + 0.6,
+        Pose(
+          leftArm: const Bend(0),
+          rightArm: const Bend(0),
+          head: Pose.head(side: -1.05).head,
+        ),
+      )
+      // Both arms up, and a yawn as long as the night.
+      ..pose(
+        morning + 0.1,
+        morning + 0.6,
+        Pose(
+          leftArm: const Bend(-3.65, -0.2),
+          rightArm: const Bend(-2.75, 0.2),
+          head: Pose.head(side: -0.9, down: -0.3).head,
+        ),
+      )
+      ..pose(
+        morning + 1.3,
+        morning + 1.7,
+        Pose(
+          leftArm: const Bend(-0.5, -0.05),
+          rightArm: const Bend(-0.5, 0.05),
+          head: Pose.head(side: -0.9).head,
+        ),
+        _in,
+      )
+      ..pose(morning + 2.1, morning + 2.4, Pose.head(side: -0.15))
+      ..pose(morning + 3.2, morning + 3.5, Pose.head(side: -0.8))
+      ..pose(_Hill.hops + 0.4, _Hill.hops + 0.7, Pose.head(side: -0.1))
+      ..pose(_Hill.sets + 1, _Hill.sets + 1.3, Pose.head(side: -1, down: -0.3))
+      ..pose(
+        night - 0.25,
+        night + 0.1,
+        Pose(
+          leftArm: const Bend(0),
+          rightArm: const Bend(0),
+          head: Pose.head(side: -1.05).head,
+        ),
+      );
+    if (t > _Hill.shocked - 0.2 && t < _Hill.burns + 0.4) {
+      toby.head.turn += sin(take.life * 40) * 0.025;
+    }
+    if (sees) {
+      toby.glance(
+        -1,
+        side: ((flyer.x - _bed.x) / 2).clamp(-1, 1).toDouble(),
+        up: 1,
+      );
+    }
+    // The arms go up together with the blanket that is on them.
+    hisBed
+      ..cover(_mix(Bed.chin, Bed.hips, during(sits, 0, 0.6, _even)), over: over)
+      ..lay(toby, up: up)
+      ..tuck(toby);
+    toby.head.shown = over < 8.5;
+    toby.show();
+  }
+
+  /// The arm with what was chosen goes far back, waits there, and throws. The
+  /// other one puts away what was not.
+  void _winds(double t, int chosen) {
+    const throws = _Hill.throws;
+    final side = chosen == 0 ? -1.0 : 1.0;
+    final arm = chosen == 0 ? toby.leftArm : toby.rightArm;
+    final other = chosen == 0 ? toby.rightArm : toby.leftArm;
+    void bends(Joint joint, double from, double to, double nod, Curve curve) {
+      final k = during(t, from, to, curve);
+      joint
+        ..nod = _mix(joint.nod, nod, k)
+        ..roll = _mix(joint.roll, side * 0.08, k);
+    }
+
+    bends(other, _Hill.chosen, _Hill.chosen + 0.25, -0.15, _soft);
+    bends(arm, _Hill.chosen + 0.08, _Hill.chosen + 0.34, -3.75, _out);
+    bends(arm, throws - 0.12, throws, -2.35, _in);
+    bends(arm, throws, throws + 0.22, -0.8, _out);
+    toby
+      ..pose(_Hill.chosen, _Hill.chosen + 0.2, Pose.head(side: -0.12))
+      ..glance(_Hill.chosen);
+  }
 
   // Nora.
+
+  /// How far she is with both hands in the chest, for a look that begins then.
+  static double _looks(double t, double from) =>
+      during(t, from, from + 0.4) * (1 - during(t, from + 0.85, from + 1.3));
 
   void _sort(Take take) {
     final t = take.at;
     final hit = take.chosen == 0;
+    const answers = _Hill.answers;
+    const lands = _Hill.lands;
+    const hops = _Hill.hops;
+    const digs = _Hill.digs;
+    Bed.free(nora);
+    herBed.cover(_blanketOfHers(t));
     nora
       ..enter(
         take,
         _sorting,
-        turn: 0.75,
+        turn: _toChest,
         pose: const Pose(
-          rightArm: Bend(-1.2, -0.25),
-          leftArm: Bend(-1.0, 0.35),
-          head: Bend(0.42),
+          rightArm: Bend(-0.95, -0.28),
+          leftArm: Bend(-0.85, 0.4),
+          head: Bend(0.3, 0, -0.25),
         ),
       )
-      ..whole.turn = 0
-      // One look at it from each side.
-      ..pose(1.4, 1.8, Pose.head(down: 0.42, tilt: 0.25))
-      ..pose(2.6, 3.0, Pose.head(down: 0.42, tilt: -0.25))
-      ..turnTo(_Hill.calls + 0.4, _Hill.calls + 0.8, -0.55)
-      ..pose(_Hill.calls + 0.4, _Hill.calls + 0.8, Pose.head())
-      ..feel(_Hill.calls + 0.4, Mood.doubting)
-      ..talk(_Hill.answers, _Hill.answers + 1.2)
-      ..turnTo(_Hill.answers + 0.9, _Hill.answers + 1.4, 0.55)
-      ..pose(_Hill.answers + 0.9, _Hill.answers + 1.4, Pose.head(down: 0.42))
-      ..feel(_Hill.answers + 1, Mood.calm);
-    for (var i = 0; i < 3; i++) {
-      final at = _Hill.asks + 0.6 + i * 1.5;
-      nora.pose(
-        at,
-        at + 0.4,
-        Pose.head(down: 0.42, tilt: i.isEven ? 0.3 : -0.3),
-      );
+      // It is a good one, from this side too.
+      ..gesture(2.8, 4.1, _holdsUp(t), ease: 0.35)
+      ..turnTo(_Hill.calls + 0.35, _Hill.calls + 0.85, -0.95)
+      ..pose(_Hill.calls + 0.35, _Hill.calls + 0.8, Pose.head())
+      ..feel(_Hill.calls + 0.35, Mood.doubting)
+      ..talk(answers, answers + 1.2)
+      ..gesture(answers + 0.1, answers + 1.2, _shows)
+      ..turnTo(answers + 1.2, answers + 1.7, _toChest)
+      ..pose(answers + 1.2, answers + 1.6, Pose.head(side: -0.25, down: 0.3))
+      ..feel(answers + 1.4, Mood.calm)
+      ..gesture(_Hill.asks + 2.6, _Hill.asks + 4.2, _holdsUp(t), ease: 0.35)
+      // Something comes.
+      ..turnTo(_Hill.throws + 0.2, _Hill.throws + 0.5, -1.25)
+      ..pose(_Hill.throws + 0.2, _Hill.throws + 0.45, Pose.head())
+      ..feel(_Hill.throws + 0.3, Mood.amazed);
+    // Puts it in, and takes the very same one out again.
+    var dips = 0.0;
+    var inside = 0.0;
+    for (final from in const [1.1, _Hill.asks + 0.7, digs]) {
+      dips += _looks(t, from);
+      inside +=
+          during(t, from + 0.3, from + 0.42, _in) *
+          (1 - during(t, from + 0.75, from + 0.9, _out));
     }
-    _sorter
-      ..dirt.shown = t < _Hill.lands || t > _Hill.sorts + 0.1
-      ..dirt.turn = take.life * 0.0 + sin(t * 1.3) * 0.7
-      ..snow.shown = hit && t > _Hill.lands && t < _Hill.hops + 0.3;
-    if (t > _Hill.lands && t < _Hill.hops) {
-      final falls = during(t, _Hill.lands, _Hill.inBed, _even);
-      if (hit) {
-        // Straight back, with the boots in the air.
-        final kicks = 1 - during(t, _Hill.sleeps + 0.2, _Hill.sleeps + 0.6);
-        nora
-          ..feel(_Hill.lands, Mood.amazed)
-          ..feel(_Hill.inBed + 0.1, const Mood(brows: Brows.angry))
-          ..pose(
-            _Hill.lands,
-            _Hill.lands + 0.15,
-            Pose(
-              leftArm: const Bend(-2.4, -0.5),
-              rightArm: const Bend(-2.4, 0.5),
-              leftLeg: Bend(-1.5 * kicks - 0.05, -0.12),
-              rightLeg: Bend(-1.25 * kicks - 0.05, 0.12),
-              head: const Bend(0),
-            ),
-            _out,
-          )
-          ..pose(_Hill.sleeps, _Hill.sleeps + 0.4, Pose.arms(-0.2, 0.1));
-        _lay(nora, _otherBed, falls, over: pi / 2 - 0.45);
-      } else {
-        // With both arms ahead, onto the pillow.
-        nora
-          ..feel(_Hill.lands - 0.3, Mood.amazed)
-          ..feel(_Hill.lands + 0.1, Mood.laughing)
-          ..pose(
-            _Hill.lands,
-            _Hill.lands + 0.15,
-            const Pose(
-              leftArm: Bend(-2.9, -0.1),
-              rightArm: Bend(-2.9, 0.1),
-              head: Bend(-0.35),
-            ),
-            _out,
-          );
-        _lay(nora, _otherBed, falls, over: -pi / 2 + 0.75);
-      }
-      nora
-        ..y += 4 * 0.55 * falls * (1 - falls)
-        ..feel(_Hill.sleeps, const Mood(open: 0))
-        ..feel(_Hill.shocked - 0.1, Mood.amazed)
-        ..feel(
-          _Hill.morning,
-          hit ? const Mood(brows: Brows.angry) : Mood.laughing,
-        );
-    }
-    if (t >= _Hill.hops) {
-      final back = during(t, _Hill.hops, _Hill.hops + 0.5, _even);
-      nora
-        ..stand(
-          mixed(
-            Spot(x: _otherBed.x + 0.6, y: 0.5, z: _otherBed.z + 0.4),
-            _sorting,
-            back,
-          ),
-          turn: 0.9,
-        )
-        ..y += 4 * 0.5 * back * (1 - back)
-        ..feel(_Hill.hops, Mood.glad)
-        ..feel(_Hill.sorts + 0.4, Mood.calm)
-        ..gesture(
-          _Hill.sorts - 0.4,
-          _Hill.sorts + 0.35,
-          const Pose(body: Bend(0.5), rightArm: Bend(-1.6)),
-        );
+    if (t > _Hill.throws && t < hops) dips = inside = 0;
+    if (t > lands) _goesDown(t, hit);
+    if (t > hops - 0.2) _getsUp(t, hit);
+    nora
+      ..body.nod += 0.42 * dips
+      ..head.nod += 0.1 * dips
+      ..leftArm.nod -= 0.1 * dips
+      ..rightArm.nod -= 0.1 * dips
+      ..dip(0.1 * dips);
+    final holds = t <= lands || t > digs + 0.6;
+    _sorter.dirt
+      ..shown = holds
+      ..resize(1 - inside)
+      ..turn = sin(t * 1.3) * 0.25;
+    for (final patch in _sorter.snow) {
+      patch.shown = hit && t > lands && t < hops + 0.75;
     }
     nora.show();
-    _herBed.cover(0);
+  }
+
+  static Pose _holdsUp(double t) => Pose(
+    rightArm: const Bend(-1.45, -0.28),
+    leftArm: const Bend(-1.35, 0.4),
+    head: Bend(-0.05, 0.28 * sin(t * 2.4), -0.3),
+  );
+  static const _shows = Pose(
+    rightArm: Bend(-1.25, -0.2),
+    leftArm: Bend(-0.9, 0.4),
+  );
+
+  /// From the chest to her bed: hit and flat on her face, or with a leap after
+  /// what shines.
+  void _goesDown(double t, bool hit) {
+    const lands = _Hill.lands;
+    const inBed = _Hill.inBed;
+    const morning = _Hill.morning;
+    const west = -pi / 2;
+    if (hit) {
+      final back = during(t, lands + 0.05, lands + 0.28, _out);
+      final comes = during(t, _Hill.slams + 0.05, inBed - 0.3, _even);
+      final steps = sin(comes * 3 * pi);
+      nora
+        ..feel(lands, const Mood(open: 0, high: 2))
+        ..feel(lands + 0.45, Mood.amazed)
+        ..x = _mix(_mix(_sorting.x, 3.2, back), _behindBed.x, comes)
+        ..head.nod -= 0.75 * bump(t, lands, lands + 0.4)
+        ..body.nod -=
+            0.28 * back * (1 - during(t, _Hill.slams, _Hill.slams + 0.2))
+        ..leftLeg.nod -= 0.5 * bump(t, lands + 0.05, lands + 0.3)
+        ..pose(
+          lands,
+          lands + 0.2,
+          Pose.arms(-1.7 + 0.5 * sin(t * 17), 0.7),
+          _out,
+        )
+        ..turnTo(_Hill.slams, _Hill.slams + 0.2, west)
+        ..leftLeg.nod += 0.45 * steps
+        ..rightLeg.nod -= 0.45 * steps
+        ..pose(inBed - 0.6, inBed - 0.37, Pose.arms(0));
+    } else {
+      nora
+        ..turnTo(lands, lands + 0.3, west)
+        // It is really what it looks like.
+        ..pose(lands + 0.05, lands + 0.25, Pose.head(down: 0.45))
+        ..pose(lands, lands + 0.25, Pose.arms(-0.7, 0.5), _out)
+        ..x -= 0.45 * during(t, lands + 0.3, lands + 0.6)
+        ..dip(0.3 * bump(t, lands + 0.38, lands + 0.65))
+        ..body.nod += 0.45 * bump(t, lands + 0.38, lands + 0.65)
+        ..pose(lands + 0.55, lands + 0.75, _leaps, _out);
+    }
+    if (hit && t > inBed - 0.36) {
+      nora.pose(0, 0.1, Pose.arms(0));
+      _tips(during(t, inBed - 0.36, inBed, Curves.easeInQuad));
+    } else if (!hit && t > lands + 0.65) {
+      final flies = during(t, lands + 0.65, inBed, _even);
+      final at = mixed(
+        Spot(x: _sorting.x - 0.45, y: 0.95, z: _sorting.z),
+        _inHerBed,
+        flies,
+      );
+      nora
+        ..turn = west
+        ..tumble(
+          Spot(x: at.x, y: at.y + 4 * 0.4 * flies * (1 - flies), z: at.z),
+          pi / 2 * _out.transform(min(1, flies * 1.5)),
+        );
+    }
+    nora
+      ..feel(inBed, hit ? const Mood(open: 0) : Mood.laughing)
+      ..feel(inBed + 0.35, hit ? _cross : Mood.laughing)
+      ..feel(_Hill.sleeps, const Mood(open: 0))
+      ..feel(_Hill.shocked - 0.1, Mood.amazed)
+      ..feel(_Hill.burns + 1.2, hit ? _cross : Mood.glad)
+      ..feel(morning + 1, hit ? _cross : Mood.laughing);
+    if (t < inBed) return;
+    nora
+      ..head.nod = 0
+      ..head.turn =
+          1.45 *
+          during(t, inBed + 0.2, inBed + 0.42) *
+          (1 - (hit ? 2 * during(t, morning + 2.5, morning + 2.9) : 0))
+      ..head.roll = 0
+      ..body.nod = 0;
+    if (!hit) {
+      _bringsIn(nora.rightArm, during(t, inBed + 0.05, inBed + 0.35));
+      _bringsIn(nora.leftArm, during(t, _Hill.hops - 0.35, _Hill.hops));
+    }
+    herBed.lay(nora, prone: true);
+    nora.y += 0.12 * bump(t, inBed + 0.03, inBed + 0.24);
+    herBed.tuck(nora);
+  }
+
+  static const _cross = Mood(brows: Brows.angry);
+
+  /// Her middle when she lies.
+  Spot get _inHerBed =>
+      Spot(x: _otherBed.x + 0.05, y: (herBed.top + 2) / 16, z: _otherBed.z);
+
+  /// Tips over the end of her bed, as stiff as a plank, from her feet behind it
+  /// at zero to flat in it at one. The middle lags behind, or her shins would go
+  /// through the end of it.
+  void _tips(double k) {
+    const from = _behindBed;
+    final to = _inHerBed;
+    nora
+      ..turn = -pi / 2
+      ..tumble(
+        Spot(
+          x: _mix(from.x, to.x, pow(k, 1.3).toDouble()),
+          y: _mix(0.95, to.y, k) + 0.4 * k * (1 - k),
+          z: _mix(from.z, to.z, k),
+        ),
+        pi / 2 * k,
+      );
+  }
+
+  /// Flat through the air, with the far arm on around the pillow.
+  static const _leaps = Pose(
+    leftArm: Bend(-3.2, -0.05),
+    rightArm: Bend(-3.2, 0.05),
+    head: Bend(-0.4),
+  );
+
+  /// Brings an arm that is on the pillow back to her side, over her back since
+  /// there is a bed below.
+  static void _bringsIn(Joint arm, double k) =>
+      arm.nod = k == 1 ? 0 : _mix(arm.nod, -2 * pi, k);
+
+  /// Where the hem of her blanket is. It lies at her feet until she is under
+  /// it.
+  static double _blanketOfHers(double t) => along(t, const [
+    (_Hill.inBed + 0.35, Bed.feet, _even),
+    (_Hill.inBed + 0.75, -6.5, _soft),
+    (_Hill.hops - 0.3, -6.5, _even),
+    (_Hill.hops - 0.02, Bed.feet, _soft),
+  ]);
+
+  void _getsUp(double t, bool hit) {
+    const hops = _Hill.hops;
+    const sorts = _Hill.sorts;
+    nora.feel(hops, hit ? _cross : Mood.glad);
+    if (t > hops) {
+      // Off her hands and back over her feet, behind the bed.
+      Bed.free(nora);
+      nora
+        ..pose(0, 0.1, Pose.rests)
+        ..gesture(hops + 0.12, hops + 0.55, Pose.arms(-0.9, 0.1), ease: 0.2);
+      _tips(1 - during(t, hops, hops + 0.5, Curves.easeInOutSine));
+      nora.dip(0.2 * bump(t, hops + 0.42, hops + 0.75));
+      if (hit) {
+        // Off with it.
+        final shakes = bump(t, hops + 0.55, hops + 0.95);
+        nora.head.turn += 0.6 * shakes * sin((t - hops) * 28);
+      }
+      nora
+        ..walk(hops + 0.95, sorts - 0.15, _sorting)
+        ..turnTo(sorts - 0.15, sorts, _toChest)
+        ..feel(sorts, Mood.glad)
+        ..reach(sorts - 0.2, sorts, nora.leftArm, _chest.latch)
+        ..pose(
+          sorts + 0.35,
+          _Hill.digs + 0.3,
+          const Pose(
+            rightArm: Bend(-0.95, -0.28),
+            leftArm: Bend(-0.85, 0.4),
+            head: Bend(0.3, 0, -0.25),
+          ),
+        )
+        ..feel(_Hill.digs + 1, Mood.calm);
+    }
   }
 
   // What Toby throws.
@@ -647,122 +916,217 @@ class HillScene extends Scene {
   void _throw(Take take) {
     final t = take.at;
     final hit = take.chosen == 0;
-    final flies = during(t, _Hill.throws, _Hill.lands, _even);
-    const from = Spot(x: -2.9, y: 1.9, z: 1.7);
-    final to = hit
-        ? const Spot(x: 2.85, y: 1.65, z: 1.1)
-        : const Spot(x: 0.05, y: 0.72, z: 0.75);
-    final at = mixed(from, to, flies);
-    final thing = hit ? _snowball : _diamond;
-    _snowball.shown = _diamond.shown = false;
-    final there = hit ? t < _Hill.lands : t < _Hill.inBed - 0.1;
-    if (t > _Hill.throws && there) {
+    const throws = _Hill.throws;
+    const lands = _Hill.lands;
+    _snowball.shown = _diamond.shown = _block.shown = false;
+    // In his hands, until one of them is gone.
+    final has = during(t, _Hill.asks + 0.1, _Hill.asks + 0.35, _over);
+    for (final (answer, thing) in [_snowball, _diamond].indexed) {
+      final mine = answer == take.chosen;
+      final left = mine
+          ? 1.0
+          : 1 - during(t, _Hill.chosen + 0.1, _Hill.chosen + 0.25);
+      if (has == 0 || left == 0 || t > throws) continue;
       thing
-        ..shown = true
-        ..stand(
-          Spot(x: at.x, y: at.y + 4 * 0.9 * flies * (1 - flies), z: at.z),
-          turn: hit ? 0 : t * 7,
-        )
-        ..roll = hit ? -t * 9 : 0;
+        ..stand(_handWith(answer))
+        ..floor = -9
+        ..whole.resize(_small(answer) * has * left)
+        ..shown = true;
     }
-    if (!hit && t > _Hill.morning && t < _Hill.hops) {
-      // Still hers.
-      _diamond
-        ..shown = true
-        ..stand(
-          Spot(x: 0.0, y: 1.25 + sin(take.life * 2) * 0.05, z: 1.0),
-          turn: take.life * 2,
-        );
-    }
+    if (t <= throws) return;
+    final flies = during(t, throws, lands, _even);
     if (hit) {
-      _snow.fly(t, _Hill.lands, const Spot(x: 2.9, y: 1.7, z: 1.1), up: 2.2);
+      final at = mixed(_leaves, t < lands ? _hits : _leaves, flies);
+      _snowball
+        ..stand(
+          Spot(x: at.x, y: at.y + 4 * 0.45 * flies * (1 - flies), z: at.z),
+        )
+        ..roll = -t * 9
+        ..whole.resize(_small(0))
+        ..shown = t < lands;
+      if (t < lands + 1.5) _snow.fly(t, lands, _hits, up: 1.6);
+      _crumbs.fly(
+        t,
+        _Hill.hops + 0.75,
+        const Spot(x: 1.9, y: 1.75, z: 0.65),
+        up: 0.8,
+      );
+    } else {
+      _diamondGoes(take, flies);
     }
+    // Up out of her hands and back where it came from.
+    final drops = during(t, lands, _Hill.slams, _even);
+    if (t > lands && drops < 1) {
+      final at = mixed(
+        _drops,
+        const Spot(x: 4.05, y: 0.75, z: 0.45),
+        // Up first, and then over her.
+        during(drops, 0.05, 0.75, Curves.easeInOutSine),
+      );
+      _block
+        ..stand(
+          Spot(x: at.x, y: at.y + 4 * 1.7 * drops * (1 - drops), z: at.z),
+          turn: drops * 4,
+        )
+        ..whole.nod = drops * 5
+        ..whole.resize(1 - 0.5 * during(drops, 0.85, 1))
+        ..shown = true;
+    }
+    _dust.puff(t, _Hill.slams + 0.1, const Spot(x: 3.6, y: 0.6, z: 0.6));
+  }
+
+  /// Onto the pillow, where it bounces twice, and then it is hers.
+  void _diamondGoes(Take take, double flies) {
+    final t = take.at;
+    const lands = _Hill.lands;
+    const hops = _Hill.hops;
+    final rest = Spot(
+      x: _otherBed.x - 0.5,
+      y: herBed.top / 16 + 0.16,
+      z: _otherBed.z + 0.39,
+    );
+    final at = mixed(_leaves, rest, flies);
+    final bounces =
+        0.25 * bump(t, lands, lands + 0.24) +
+        0.1 * bump(t, lands + 0.24, lands + 0.38);
+    _diamond
+      ..stand(
+        Spot(
+          x: at.x,
+          y: at.y + 4 * 0.75 * flies * (1 - flies) + bounces,
+          z: at.z,
+        ),
+        turn: (1 - during(t, lands, lands + 0.4)) * (t - lands) * 8,
+      )
+      ..floor = 9 / 16
+      ..whole.resize(_small(1))
+      ..shown = true;
+    if (t < hops) return;
+    // She takes it along, and it goes with the rest.
+    final hand = nora.on(nora.leftArm, -1, -12);
+    final at2 = mixed(rest, hand, during(t, hops + 0.1, hops + 0.35));
+    final kept = during(t, _Hill.digs + 0.3, _Hill.digs + 0.42);
+    _diamond
+      ..stand(at2)
+      ..floor = 0
+      ..whole.resize(_small(1) * (1 - kept))
+      ..shown = kept < 1;
   }
 
   // What comes for them.
 
-  void _swoop(Take take) {
-    final t = take.at;
-    // Around and around over the camp.
-    Spot circle(double t) => Spot(
-      x: 0.6 + cos(t * 0.95 - 0.4) * 4.4,
-      y: 4.1 + sin(t * 1.9) * 0.35,
-      z: -1.6 + sin(t * 0.95 - 0.4) * 1.9,
-    );
-    // Down to a bed, and up on the other side.
-    Spot dive(double from, Spot low) {
-      final k = during(t, from, from + 2.1, Curves.easeInOutSine);
-      final arc = sin(k * pi);
-      final way = mixed(circle(from), circle(from + 2.1), k);
-      return mixed(way, low, arc * arc);
-    }
+  /// Before the face of who is in bed.
+  static const _nose = Spot(x: -2.05, y: 1.7, z: 1.15);
 
-    const nose = Spot(x: -3.05, y: 1.5, z: 1.72);
-    var at = circle(t);
-    if (t > _Hill.dives && t < _Hill.dives + 2.1) {
-      at = dive(_Hill.dives, const Spot(x: -2.6, y: 2.1, z: 1.4));
+  /// Around and around over the camp, by the time that never stops.
+  static Spot _circles(double life) => Spot(
+    x: -1.7 + cos(life * 0.95 - 0.4) * 2.9,
+    y: 3.75 + sin(life * 1.9) * 0.25,
+    z: 0.2 + sin(life * 0.95 - 0.4) * 1.3,
+  );
+
+  /// Where it is. It dives over a bed, comes back for who is in it, and flees
+  /// from the light until the next night.
+  static Spot _flies(double t, double life) {
+    const dives = _Hill.dives;
+    const burns = _Hill.burns;
+    final circle = _circles(life);
+    if (t > _Hill.night - 0.1) {
+      return mixed(
+        const Spot(x: -7.5, y: 5.6, z: -1.5),
+        circle,
+        during(t, _Hill.night - 0.1, _Hill.night + 1.3, _out),
+      );
     }
+    final goes = 2 * during(t, dives, dives + 1.5, Curves.easeInOutSine) - 1;
+    final low = Spot(
+      x: -3.45 + 4.2 * goes,
+      y: 1.62 + 2.6 * goes * goes,
+      z: 1.2,
+    );
+    final diving =
+        during(t, dives - 0.7, dives + 0.25, Curves.easeInOutSine) *
+        (1 - during(t, dives + 1.2, dives + 2.3, Curves.easeInOutSine));
     final comes = during(
       t,
-      _Hill.cutscene - 0.2,
-      _Hill.shocked,
-      Curves.easeInOutQuad,
+      _Hill.cutscene - 0.1,
+      _Hill.shocked - 0.2,
+      Curves.easeInOutSine,
     );
-    at = mixed(at, nose, comes);
-    final flees = during(t, _Hill.burns, _Hill.burns + 0.9, _in);
-    at = Spot(
-      x: at.x + flees * 2,
-      y:
-          at.y +
-          flees * 5 +
-          bump(t, _Hill.burns - 0.08, _Hill.burns + 0.2) * 0.3,
-      z: at.z - flees * 3,
+    final at = mixed(mixed(circle, low, diving), _nose, comes);
+    return mixed(
+      at,
+      const Spot(x: -8, y: 6, z: -0.5),
+      during(t, burns + 0.12, burns + 1.15, Curves.easeInOutSine),
     );
-    // It looks where it goes, and at the end at who is in bed.
-    final before = circle(t - 0.05);
-    final after = circle(t + 0.05);
-    final ahead = atan2(after.x - before.x, after.z - before.z);
+  }
+
+  void _swoop(Take take) {
+    final t = take.at;
+    const burns = _Hill.burns;
+    const step = 0.04;
+    final at = _flies(t, take.life);
+    final before = _flies(t - step, take.life - step);
+    final after = _flies(t + step, take.life + step);
+    final later = _flies(t + 3 * step, take.life + 3 * step);
+    final way = atan2(after.x - before.x, after.z - before.z);
+    final next = atan2(later.x - after.x, later.z - after.z);
+    final far = sqrt(pow(after.x - before.x, 2) + pow(after.z - before.z, 2));
+    // Over the bed it hangs still and stares.
+    final hangs =
+        during(t, _Hill.shocked - 0.7, _Hill.shocked - 0.1) *
+        (1 - during(t, burns + 0.12, burns + 0.3));
     final frozen =
-        during(t, _Hill.shocked - 0.1, _Hill.shocked) *
-        (1 - during(t, _Hill.burns, _Hill.burns + 0.1));
+        during(t, _Hill.shocked - 0.05, _Hill.shocked + 0.05) *
+        (1 - during(t, burns + 0.1, burns + 0.15));
+    final falls = atan2(before.y - after.y, max(far, 0.05));
+    final banks = ((next - way + pi) % (2 * pi) - pi) * 1.2;
+    final flees = during(t, burns + 0.1, burns + 0.25);
     _swooper
-      ..stand(at, turn: ahead + (-0.75 - ahead) * comes)
-      ..roll = shake(t, _Hill.burns, speed: 40, lasts: 0.8) * 0.5
-      ..floor = 0
-      ..beat(take.life, much: 1 - frozen)
+      ..stand(at, turn: Actor._toward(way, -pi / 2 + 0.7, hangs))
+      ..roll =
+          _mix(banks.clamp(-0.5, 0.5), -0.3, hangs) +
+          shake(t, burns, speed: 12, lasts: 0.6) * 0.4
+      ..beat(
+        t > burns ? t * 17 : take.life * 5,
+        much: (1 - frozen) * (1 + flees * 0.6),
+        swept: (falls * 1.2).clamp(0, 1) * (1 - hangs),
+      )
       ..stare(frozen)
-      ..whole.nod = 0.35 * comes * (1 - frozen)
-      ..shown = (t < _Hill.burns + 0.42 || t > _Hill.night + 0.2);
-    for (final (i, late) in const [0.0, 0.15, 0.34].indexed) {
-      _smoke[i].rise(
-        t,
-        _Hill.burns + late,
-        Spot(x: nose.x + late, y: nose.y + late * 2.5, z: nose.z - late),
-        wide: 0.15,
-        tall: 0.6,
-      );
+      ..whole.nod = _mix(falls.clamp(-0.6, 0.8), 0.4, hangs)
+      ..shown = t < burns + 1.1 || t > _Hill.night - 0.1;
+    // What burns stays with it, and what is left of that stays behind.
+    for (final (i, flame) in _flames.indexed) {
+      final since = burns + 0.02 + i * 0.22;
+      flame.rise(t, since, _swooper.spot, wide: 0.45, tall: 0.1);
+    }
+    for (final (i, puff) in _smoke.indexed) {
+      final since = burns + 0.2 + i * 0.14;
+      puff.rise(t, since, _flies(since, 0), wide: 0.1, tall: 0.4);
     }
   }
 
   // The camera.
 
   static const wide = Shot(
-    eye: Spot(x: -0.15, y: 2.5, z: 10.4),
-    look: Spot(x: -0.35, y: 1.95, z: 0.4),
-    wide: 0.5,
+    eye: Spot(x: 0.15, y: 2.3, z: 10),
+    look: Spot(x: 0.15, y: 2.05, z: 0.4),
+    wide: 0.49,
     high: 0.3,
   );
+
+  /// Both beds, for nobody sleeps alone.
   static const _low = Shot(
-    eye: Spot(x: -1.35, y: 1.15, z: 6.4),
-    look: Spot(x: -2.6, y: 1.75, z: 0.5),
-    wide: 0.43,
-    high: 0.32,
+    eye: Spot(x: -1, y: 1.35, z: 8),
+    look: Spot(x: -1.05, y: 1.75, z: 0.5),
+    wide: 0.46,
+    high: 0.29,
   );
   static const _hero = Shot(
-    eye: Spot(x: -0.6, y: 1.6, z: 9.4),
-    look: Spot(x: -1.1, y: 2.1, z: 0.4),
-    wide: 0.44,
-    high: 0.32,
+    eye: Spot(x: -0.8, y: 1.6, z: 9.2),
+    look: Spot(x: -0.8, y: 2.05, z: 0.4),
+    wide: 0.42,
+    high: 0.3,
   );
 
   void _camera(Take take) {
@@ -775,14 +1139,16 @@ class HillScene extends Scene {
       _low,
       during(t, _Hill.cutscene, _Hill.shocked - 0.2, Curves.easeInOutSine),
     );
-    at = Shot.between(at, _hero, during(t, _Hill.burns, _Hill.lettered + 0.6));
+    at = Shot.between(at, _hero, during(t, _Hill.burns + 0.2, _Hill.lettered));
     at = Shot.between(
       at,
       wide,
       during(t, _Hill.morning - 0.4, _Hill.morning + 0.8),
     );
     final knock =
-        shake(t, _Hill.dives + 1.05) * 0.04 +
+        shake(t, _Hill.dives + 0.75) * 0.03 +
+        shake(t, _Hill.lands) * 0.03 +
+        shake(t, _Hill.slams + 0.1) * 0.02 +
         shake(t, _Hill.inBed) * 0.05 +
         shake(t, _Hill.lettered) * 0.04;
     final slow = sin(take.life * 0.4) * 0.05;
@@ -794,15 +1160,24 @@ class HillScene extends Scene {
     );
   }
 
+  /// The sun comes up between the two beds, stands over them all day, and goes
+  /// down behind his.
+  static Spot _sunAt(double t) {
+    final up =
+        0.15 * during(t, _Hill.rises, _Hill.shocked + 1.4, _out) +
+        0.12 * during(t, _Hill.morning - 0.5, _Hill.morning + 1.2) -
+        0.42 * during(t, _Hill.sets, _Hill.night, Curves.easeInOutSine);
+    final over =
+        0.1 * during(t, _Hill.morning - 0.5, _Hill.morning + 1.2) +
+        0.24 * during(t, _Hill.sets, _Hill.night - 0.9, Curves.easeInOutSine);
+    return Spot(x: 0.02 - over, y: up - 0.07, z: -1);
+  }
+
   Sky _skyAt(double t) {
-    final up = during(t, _Hill.rises, _Hill.rises + 2.2, Curves.easeOutCubic);
-    final over = during(t, _Hill.sets, _Hill.night, Curves.easeInOutSine);
-    // Up from behind the hills, and in one bow to the other side.
-    final turn = -0.16 + up * 0.44 + over * 3.1;
-    final sun = Spot(x: -0.34 + turn * 0.3, y: sin(turn) * 0.72, z: -1);
-    final moon = Spot(x: 0.45, y: 0.62 - 0.9 * _day(t), z: -1);
+    final sun = _sunAt(t);
+    final moon = Spot(x: 0.075, y: 0.135 - 0.4 * _day(t), z: -1);
     if (t < _Hill.sets) {
-      final day = during(t, _Hill.lettered + 1.9, _Hill.morning + 1);
+      final day = during(t, _Hill.lettered + 1.7, _Hill.morning + 1);
       return day > 0
           ? Sky.between(_dawnSky, _daySky, day, sun: sun)
           : Sky.between(
@@ -813,9 +1188,17 @@ class HillScene extends Scene {
               moon: moon,
             );
     }
-    return over < 0.5
-        ? Sky.between(_daySky, _dawnSky, over * 2, sun: sun)
-        : Sky.between(_dawnSky, _nightSky, over * 2 - 1, sun: sun, moon: moon);
+    // The colors follow how high it still is.
+    final over = during(t, _Hill.sets, _Hill.night + 0.3, _even);
+    return over < 0.6
+        ? Sky.between(_daySky, _dawnSky, over / 0.6, sun: sun)
+        : Sky.between(
+            _dawnSky,
+            _nightSky,
+            (over - 0.6) / 0.4,
+            sun: t < _Hill.night ? sun : null,
+            moon: moon,
+          );
   }
 
   @override
@@ -869,9 +1252,9 @@ class HillScene extends Scene {
     // What the game itself tells about who sleeps.
     final both = t > _Hill.sleeps;
     easel.notice(
-      both ? "2 / 2 SLEEPING" : "1 / 2 SLEEPING",
+      both ? "2 / 2 SLEEPING" : "1 / 2 IN BED",
       at: t,
-      from: both ? _Hill.sleeps : 0.7,
+      from: both ? _Hill.sleeps : 1,
       until: both ? _Hill.cutscene : _Hill.dives - 0.1,
       color: both ? StoryColors.ready : StoryColors.words,
     );

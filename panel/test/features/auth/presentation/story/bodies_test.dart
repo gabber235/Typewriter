@@ -10,8 +10,47 @@ const _meant = {
   "The littlest gatekeeper": {(25, 1)},
 };
 
+const _tales = [LittlestGatekeeper(), AnkleDeep(), TheBigOne(), OneMoreBlock()];
+
 void main() {
-  for (final tale in const [LittlestGatekeeper(), AnkleDeep(), TheBigOne()]) {
+  for (final tale in _tales) {
+    testWidgets("nobody jumps from pose to pose in ${tale.name}", (
+      tester,
+    ) async {
+      final pixels = (await tester.runAsync(Pixels.painted))!;
+      final scene = tale.scene(pixels);
+      final faults = <String, double>{};
+      for (var chosen = 0; chosen < 2; chosen++) {
+        var before = <(int, String), Spot>{};
+        for (var at = 0.0; at < tale.ends; at += 1 / 60) {
+          scene.play(Take(at: at, life: at, chosen: chosen));
+          final now = {
+            for (final (index, thing) in scene.things.indexed)
+              if (thing is Actor && thing.shown)
+                for (final (part, joint, py) in [
+                  if (thing.head.shown) ("head", thing.head, 8.0),
+                  if (thing.leftLeg.shown) ("foot", thing.leftLeg, -12.0),
+                  if (thing.leftArm.shown) ("left hand", thing.leftArm, -10.0),
+                  if (thing.rightArm.shown)
+                    ("right hand", thing.rightArm, -10.0),
+                ])
+                  (index, part): thing.on(joint, 0, py),
+          };
+          for (final MapEntry(key: (index, part), value: spot) in now.entries) {
+            final was = before[(index, part)];
+            if (was == null) continue;
+            final far = _far(was, spot);
+            // The fastest swing of an arm goes ten in a sixtieth of a second.
+            if (far < 12) continue;
+            faults["$chosen: $part of $index at ${at.toStringAsFixed(2)}"] =
+                far;
+          }
+          before = now;
+        }
+      }
+      expect(faults, isEmpty);
+    });
+
     testWidgets("nobody is inside of anything in ${tale.name}", (tester) async {
       final pixels = (await tester.runAsync(Pixels.painted))!;
       final scene = tale.scene(pixels);
@@ -46,6 +85,35 @@ void main() {
       expect(faults, isEmpty);
     });
   }
+
+  testWidgets("who is in a bed lies on it and not in it", (tester) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = HillScene(pixels);
+    final faults = <String, (double, double, double)>{};
+    for (var chosen = 0; chosen < 2; chosen++) {
+      for (var at = 0.0; at < const OneMoreBlock().ends; at += 1 / 15) {
+        scene.play(Take(at: at, life: at, chosen: chosen));
+        for (final (name, who, bed) in [
+          ("toby", scene.toby, scene.hisBed),
+          ("nora", scene.nora, scene.herBed),
+        ]) {
+          final mattress = _Solid(
+            bed.mattress.boxes.first,
+            bed.whole.find(bed.mattress, bed.place)!,
+          );
+          var most = 0.0;
+          for (final part in _Solid.of(who)) {
+            most = max(most, part.into(mattress));
+          }
+          if (most < 1.6) continue;
+          final key = "$chosen: $name";
+          final (from, _, deep) = faults[key] ?? (at, at, 0.0);
+          faults[key] = (from, at, max(deep, most));
+        }
+      }
+    }
+    expect(faults, isEmpty);
+  });
 
   testWidgets("the pickaxe strikes the emerald of the gate", (tester) async {
     final pixels = (await tester.runAsync(Pixels.painted))!;

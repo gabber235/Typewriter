@@ -198,7 +198,7 @@ void _paintBelongings(_PixelSheet sheet) {
     ..paint(
       "blanket",
       26,
-      16,
+      18,
       (x, y) => _shade(
         x < 3 ? 0xE4DFD4 : 0xB4302A,
         (x + y) % 4 == 0 ? 0.9 : 0.97 + _dice(x, y, 339) * 0.08,
@@ -256,6 +256,13 @@ void _paintBelongings(_PixelSheet sheet) {
     ..paint("mote", 4, 4, (x, y) => 0xC86BF2)
     ..paint("smoke", 4, 4, (x, y) => 0x55555C)
     ..paint("snow", 4, 4, (_, _) => 0xFBFDFF)
+    ..paint("flame", 4, 4, (x, y) => (x + y).isEven ? 0xFFB13B : 0xFF7A24)
+    ..paint(
+      "snow patch",
+      8,
+      8,
+      (x, y) => (x + y) % 5 == 0 ? 0xDCE9F4 : 0xFBFDFF,
+    )
     ..paint("spray", 4, 4, (_, _) => 0xCDE6FF)
     ..paint("cork", 2, 6, (x, y) => (x + y) % 3 == 0 ? 0x4A3520 : 0x5E452A)
     ..paint("cane", 2, 10, (x, y) => y % 5 == 0 ? 0x7F5C32 : 0xB0874F)

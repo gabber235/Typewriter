@@ -172,7 +172,7 @@ class AnkleDeep extends Tale {
         number: "1",
         holds: picnic + 0.3,
         then: "On for Ann",
-        waits: "Off",
+        waits: (at) => "Off",
       ),
     ),
     From(
@@ -498,7 +498,8 @@ class MeadowScene extends Scene {
     _dandelion.stand(_flower);
     if (t < _back) {
       _loomDares(take);
-      if (t > _Meadow.trusts) _loomSits(take);
+      // He turns to them a little before that.
+      if (t > _Meadow.trusts - 0.6) _loomSits(take);
     } else {
       _loomRemembers(take);
     }
