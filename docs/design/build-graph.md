@@ -30,7 +30,7 @@ At `5286a04be74` on `features/v1`, node 10 (#684) and the [live gameplay and edi
 This is the one place that tells the state of node 11. Other records only say "built and not merged" or "designed, not built". Everything ends in one pull request, #702.
 
 - **Built, not merged** (drafts #688, #691 and #695 to #701): links with conditions and values, inputs, `protagonist` as an ordinary value, `victim.coins`, an error for a value that only some ways bring, a step on another server, the table of incoming links, and links of shared events that start once.
-- **Being built:** equal starts count once only when the player is the one who caused them. After that, a condition that proves something for the values of its link, such as `killer != null`, and small parts of the panel: what a link into the middle of a chain would miss, dropping an entry on a link, and what a delete breaks.
+- **Being built:** equal starts count once only straight from an event the player caused, never later in the chain. After that, a condition that proves something for the values of its link, such as `killer != null`, and small parts of the panel: what a link into the middle of a chain would miss, dropping an entry on a link, and what a delete breaks.
 - **Not built in the first half:** `ContinueForEachMember`, and copying a part of a chain, since the panel cannot copy entries yet.
 - **Designed, not built:** the whole variables half. That is keys other than an identity, fields, a variable as a type, `Id`, `drop`, `.all` on variables, `follow`, a variable called with its keys such as `coins(alice)`, a dot that fills the first ordinary parameter, requirements that read keys and other variables, events for every variable, and a `let` that goes on to the links.
 
