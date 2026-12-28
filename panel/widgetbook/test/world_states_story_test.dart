@@ -104,4 +104,31 @@ void main() {
       expect(chosen(tester, name), isTrue, reason: name);
     }
   });
+
+  testWidgets("the people story selects one thing after another", (
+    tester,
+  ) async {
+    await openStory(tester, "organization/people/people-page");
+    // With a second scope, either one updates the other's widgets during a
+    // build.
+    final container = world(tester).container;
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is UncontrolledProviderScope &&
+            widget.container == container,
+      ),
+      findsOneWidget,
+    );
+    final names = tester.widget<Switchboard>(find.byType(Switchboard)).states;
+    for (final name in [...names, names.first]) {
+      await tester.ensureVisible(state(name));
+      await tester.tap(state(name));
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(_frame);
+        expect(tester.takeException(), isNull, reason: name);
+      }
+      expect(chosen(tester, name), isTrue, reason: name);
+    }
+  });
 }

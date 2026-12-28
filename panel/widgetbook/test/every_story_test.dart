@@ -63,10 +63,10 @@ void main() {
   Future<void> watchStates(WidgetTester tester, String story) async {
     final boards = find.byType(Switchboard);
     for (var board = 0; board < boards.evaluate().length; board++) {
-      Switchboard shown() => tester.widget(boards.at(board));
-      for (final (index, name) in shown().states.indexed) {
-        if (index == shown().state) continue;
-        shown().onChanged(index);
+      Switchboard switchboard() => tester.widget(boards.at(board));
+      for (final (index, name) in switchboard().states.indexed) {
+        if (index == switchboard().state) continue;
+        switchboard().onChanged(index);
         await watch(tester, "$story, $name");
         // What arrives in steps takes no more than a short one per frame.
         await tester.runStory(frame: const Duration(milliseconds: 25));

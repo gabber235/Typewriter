@@ -188,9 +188,3 @@ class PortableLocationTarget extends HookWidget {
     );
   }
 }
-
-extension on FocusNode {
-  /// Whether nothing around it keeps the keyboard out.
-  bool get isReachable =>
-      ancestors.every((around) => around.descendantsAreFocusable);
-}

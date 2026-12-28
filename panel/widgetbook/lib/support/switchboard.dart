@@ -85,13 +85,16 @@ final class WorldStates {
   });
 
   final List<String> names;
-  final int Function(WidgetRef ref) current;
+  final int Function(Ref ref) current;
   final void Function(World world, int state) go;
 }
 
 /// The [Switchboard] of [world], below its panel and out of its reach, so it
 /// can be pressed whatever covers the panel.
-class WorldSwitchboard extends StatelessWidget {
+///
+/// It listens to the world without a provider scope. A world has one, around
+/// its panel, and a second would update the widgets of the panel during a build.
+class WorldSwitchboard extends HookWidget {
   const WorldSwitchboard({
     required this.world,
     required this.states,
@@ -102,9 +105,23 @@ class WorldSwitchboard extends StatelessWidget {
   final WorldStates states;
 
   @override
-  Widget build(BuildContext context) => UncontrolledProviderScope(
-    container: world.container,
-    child: Directionality(
+  Widget build(BuildContext context) {
+    final current = useMemoized(() => Provider(states.current), [world]);
+    final state = useState(0);
+    useEffect(() {
+      void show(int now) {
+        // The world also changes while the panel builds.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) state.value = now;
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }
+
+      return world.container
+          .listen(current, (_, now) => show(now), fireImmediately: true)
+          .close;
+    }, [current]);
+    return Directionality(
       textDirection: TextDirection.ltr,
       child: PanelRoot(
         child: Surface(
@@ -117,18 +134,16 @@ class WorldSwitchboard extends StatelessWidget {
               padding: EdgeInsets.all(context.spacing.space3),
               child: Center(
                 heightFactor: 1,
-                child: Consumer(
-                  builder: (context, ref, _) => Switchboard(
-                    states: states.names,
-                    state: states.current(ref),
-                    onChanged: (next) => states.go(world, next),
-                  ),
+                child: Switchboard(
+                  states: states.names,
+                  state: state.value,
+                  onChanged: (next) => states.go(world, next),
                 ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
