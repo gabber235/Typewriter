@@ -281,6 +281,8 @@ class AppRouter extends NavigationRouter {
       guards: [_unAuthGuard],
     ),
     AutoRoute(page: IndexRoute.page, path: "/", guards: [_authGuard]),
+    // Greets whoever opens an invite, also before they sign in.
+    AutoRoute(page: InviteRoute.page, path: "/join/:code"),
     AutoRoute(
       page: OrganizationRoute.page,
       path: "/organization/:organizationId",

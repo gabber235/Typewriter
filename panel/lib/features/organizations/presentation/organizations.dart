@@ -57,12 +57,6 @@ class _OrganizationCards extends StatelessWidget {
   static int _columnsIn(double width, {required bool small}) =>
       small ? 1 : max(1, ((width + _gap) / (_narrowest + _gap)).floor());
 
-  /// How high [count] cards are together when they stand next to each other in
-  /// [width].
-  static double heightOf(int count, double width) =>
-      (count / _columnsIn(width, small: false)).ceil() *
-      (_standingHeight + _gap);
-
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) {
@@ -114,7 +108,7 @@ class _OrganizationCards extends StatelessWidget {
 }
 
 /// Brings a card, takes it away, and lets it glide when its place changes. What
-/// stands below the cards glides with them.
+/// stands below the cards of a [_HomeList] glides with them.
 class _Place extends HookWidget {
   const _Place({
     required this.page,
@@ -203,26 +197,21 @@ String greetingAt(DateTime time) => switch (time.hour) {
   _ => "Good evening. Where to?",
 };
 
-/// The organizations of a person, with the two ways into another one below
-/// them. With many they go beside the search field, and on a phone to the
+/// The many organizations of a person: a search field with the two ways into
+/// another one beside it, and a grid of cards. On a phone those two are at the
 /// bottom, where a thumb reaches.
-///
-/// Without [create] and [join] it only shows its shapes.
 class _OrganizationDesk extends HookWidget {
   const _OrganizationDesk({
     required this.places,
     required this.onOpen,
-    this.create,
-    this.join,
+    required this.create,
+    required this.join,
   });
 
   final List<OrganizationPlace> places;
   final ValueChanged<skir.Organization> onOpen;
-  final _Choice? create;
-  final _Choice? join;
-
-  /// More than fits next to a glance.
-  static const _many = 8;
+  final _Choice create;
+  final _Choice join;
 
   /// The most next to each other.
   static const _aRow = 4;
@@ -236,40 +225,36 @@ class _OrganizationDesk extends HookWidget {
     final wanted = useTextEditingController();
     useListenable(wanted);
     final letters = wanted.text.trim().toLowerCase().replaceAll(" ", "_");
-    final many = places.length > _many;
-    final found = !many || letters.isEmpty
+    final found = letters.isEmpty
         ? places
         : [
             for (final place in places)
               if (place.name.toLowerCase().contains(letters)) place,
           ];
+    final size = small ? ButtonSize.large : ButtonSize.medium;
     final buttons = [
-      _button(
-        join,
-        small ? "Join" : "Join with a link",
-        Icons.link_rounded,
-        small: small,
-      ),
-      _button(
-        create,
-        small ? "New" : "New organization",
-        Icons.add_rounded,
-        small: small,
-        command: small ? null : ItemCommands.create,
-      ),
-    ];
-    final heading = Semantics(
-      header: true,
-      child: DefaultTextStyle.merge(
-        textAlign: small ? TextAlign.start : TextAlign.center,
-        child: TypedText.told(
-          greeting,
-          style: small
-              ? Theme.of(context).textTheme.headlineSmall
-              : Theme.of(context).textTheme.displaySmall,
+      _OpensCard(
+        choice: join,
+        trigger: Button(
+          label: small ? "Join" : "Join with a link",
+          icon: const Icon(Icons.link_rounded),
+          size: size,
+          onPressed: join.popup.openFocused,
         ),
       ),
-    );
+      _OpensCard(
+        choice: create,
+        trigger: Button(
+          label: small ? "New" : "New organization",
+          icon: Icon(
+            create.locked ? Icons.lock_outline_rounded : Icons.add_rounded,
+          ),
+          size: size,
+          command: small ? null : ItemCommands.create,
+          onPressed: create.popup.openFocused,
+        ),
+      ),
+    ];
     final field = EditorTextField(
       controller: wanted,
       semanticLabel: "Find an organization",
@@ -285,104 +270,52 @@ class _OrganizationDesk extends HookWidget {
 
     final cards = LayoutBuilder(
       builder: (context, place) {
-        // A few stand in the middle instead of hanging on the left.
-        final wide = _OrganizationCards.widthOf(min(places.length, _aRow));
         final side = max(
           small ? spacing.space4 : spacing.space8,
-          (place.maxWidth - wide) / 2,
+          (place.maxWidth - _OrganizationCards.widthOf(_aRow)) / 2,
         );
         return CustomScrollView(
           primary: true,
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.only(
-                top: small
-                    ? spacing.space4
-                    : many
-                    ? spacing.space12
-                    : max(spacing.space12, place.maxHeight * 0.22),
-                bottom: small ? spacing.space4 : spacing.space12 * 2,
+              padding: EdgeInsets.fromLTRB(
+                side,
+                small ? spacing.space4 : spacing.space8,
+                side,
+                small ? spacing.space4 : spacing.space12 * 2,
               ),
               sliver: SliverMainAxisGroup(
                 slivers: [
+                  SliverToBoxAdapter(child: _DeskHeading(greeting)),
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: spacing.space4),
-                      child: Align(
-                        alignment: small
-                            ? Alignment.centerLeft
-                            : Alignment.center,
-                        child: heading,
-                      ),
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: side),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        if (many) ...[
-                          SliverGap(small ? spacing.space5 : spacing.space8),
-                          SliverToBoxAdapter(
-                            child: Row(
-                              spacing: spacing.space2,
-                              children: [
-                                Expanded(child: field),
-                                if (!small) ...buttons,
-                              ],
-                            ),
-                          ),
-                        ],
-                        SliverGap(
-                          small || many ? spacing.space5 : spacing.space8,
-                        ),
-                        const SliverToBoxAdapter(child: _ReadingStart()),
-                        if (found.isEmpty)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: spacing.space8,
-                              ),
-                              child: StandIn(
-                                title: "None of yours is called that",
-                                text: "Try fewer letters.",
-                                actions: [
-                                  Button(
-                                    label: "Show all",
-                                    onPressed: wanted.clear,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        else
-                          _OrganizationCards(
-                            places: found,
-                            page: place.maxWidth,
-                            onOpen: onOpen,
-                          ),
+                    child: Row(
+                      spacing: spacing.space2,
+                      children: [
+                        Expanded(child: field),
+                        if (!small) ...buttons,
                       ],
                     ),
                   ),
-                  if (!small && !many)
+                  SliverGap(spacing.space5),
+                  const SliverToBoxAdapter(child: _ReadingStart()),
+                  if (found.isEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.only(top: spacing.space8),
-                        child: _Place(
-                          page: place.maxWidth,
-                          at: Offset(
-                            0,
-                            _OrganizationCards.heightOf(
-                              places.length,
-                              place.maxWidth - side * 2,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            spacing: spacing.space2,
-                            children: buttons,
-                          ),
+                        padding: EdgeInsets.symmetric(vertical: spacing.space8),
+                        child: StandIn(
+                          title: "None of yours is called that",
+                          text: "Try fewer letters.",
+                          actions: [
+                            Button(label: "Show all", onPressed: wanted.clear),
+                          ],
                         ),
                       ),
+                    )
+                  else
+                    _OrganizationCards(
+                      places: found,
+                      page: place.maxWidth,
+                      onOpen: onOpen,
                     ),
                 ],
               ),
@@ -408,23 +341,45 @@ class _OrganizationDesk extends HookWidget {
       ],
     );
   }
+}
 
-  Widget _button(
-    _Choice? choice,
-    String label,
-    IconData icon, {
-    required bool small,
-    Command? command,
-  }) {
-    final button = Button(
-      label: label,
-      icon: Icon(icon),
-      size: small ? ButtonSize.large : ButtonSize.medium,
-      command: command,
-      onPressed: choice?.popup.openFocused ?? () {},
+/// The greeting, with the typewriter standing on the search field below it.
+class _DeskHeading extends StatelessWidget {
+  const _DeskHeading(this.greeting);
+
+  final String greeting;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = context.isMobile;
+    final texts = Theme.of(context).textTheme;
+    final figure = TypewriterCharacter.within(Size.square(small ? 84 : 116));
+    final words = Semantics(
+      header: true,
+      child: DefaultTextStyle.merge(
+        textAlign: small ? TextAlign.start : TextAlign.center,
+        child: TypedText.told(
+          greeting,
+          style: small ? texts.headlineSmall : texts.displaySmall,
+        ),
+      ),
     );
-    return choice == null
-        ? button
-        : _OpensCard(choice: choice, trigger: button);
+    final typewriter = SizedBox.fromSize(
+      size: figure,
+      child: const TypewriterCharacter(),
+    );
+    return SizedBox(
+      height: figure.height,
+      child: Row(
+        children: small
+            ? [Expanded(child: words), typewriter]
+            : [
+                typewriter,
+                Expanded(child: Center(child: words)),
+                // The words stand in the middle of the page.
+                SizedBox(width: figure.width),
+              ],
+      ),
+    );
   }
 }

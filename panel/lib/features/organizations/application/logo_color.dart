@@ -4,6 +4,12 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 part "logo_color.g.dart";
 
+/// The picture of an organization at [url], which may hold the picture itself.
+ImageProvider organizationPicture(String url) {
+  final held = Uri.tryParse(url)?.data;
+  return held == null ? NetworkImage(url) : MemoryImage(held.contentAsBytes());
+}
+
 /// The color that stands out in the picture at [url], or null when the picture
 /// has none to read or never came.
 ///
@@ -13,7 +19,7 @@ part "logo_color.g.dart";
 @riverpod
 Future<Color?> logoColor(Ref ref, String url) async {
   final known = ref.keepAlive();
-  final color = await _read(NetworkImage(url));
+  final color = await _read(organizationPicture(url));
   if (color == null) known.close();
   return color;
 }

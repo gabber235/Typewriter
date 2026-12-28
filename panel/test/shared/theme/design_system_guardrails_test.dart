@@ -120,6 +120,11 @@ final exemptions = <Exemption>[
     "custom graph painter geometry",
   ),
   Exemption(
+    "lib/features/organizations/presentation/paper_colors.dart",
+    RegExp(r"Color\(0x"),
+    "the paper of the drawn typewriter looks the same in both themes",
+  ),
+  Exemption(
     "lib/shared/ui/components/shimmer.dart",
     RegExp(r"BorderRadius\.circular\(8\)"),
     "constructor fallback without a build context",

@@ -1,0 +1,101 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/testing.dart";
+
+void main() {
+  Future<PanelDriver> openInvite(
+    WidgetTester tester,
+    FakeUserService service,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(service),
+    ], at: PanelLocation.route(InviteRoute(code: "k3y")));
+    await panel.eventually(
+      () => expect(panel.shows("You are invited"), isTrue),
+    );
+    return panel;
+  }
+
+  testWidgets("opening an invite asks nothing until a person accepts it", (
+    tester,
+  ) async {
+    final service = FakeUserService(invited: (_) => organization("globex"));
+    final panel = await openInvite(tester, service);
+    await panel.settle();
+    expect(service.waiting, isEmpty);
+
+    await panel.tapOn(find.text("Accept the invite"));
+
+    await panel.eventually(
+      () => expect(panel.shows("Globex has your request"), isTrue),
+    );
+    expect(service.waiting, hasLength(1));
+  });
+
+  testWidgets("a yes while the page is open lets the person in", (
+    tester,
+  ) async {
+    final service = FakeUserService(invited: (_) => organization("globex"));
+    final panel = await openInvite(tester, service);
+    await panel.tapOn(find.text("Accept the invite"));
+    await panel.eventually(() => expect(service.waiting, hasLength(1)));
+
+    service.answer(service.waiting.single, accepted: true);
+    await panel.eventually(
+      () => expect(panel.shows("Welcome to Globex"), isTrue),
+    );
+    await panel.tapOn(find.text("Go to Globex"));
+
+    await panel.eventually(
+      () => expect(panel.path, startsWith("/organization/globex")),
+    );
+  });
+
+  testWidgets("an invite that lets everybody in does so at once", (
+    tester,
+  ) async {
+    final panel = await openInvite(
+      tester,
+      FakeUserService(
+        invited: (_) => organization("globex"),
+        letsIn: (_) => true,
+      ),
+    );
+
+    await panel.tapOn(find.text("Accept the invite"));
+
+    await panel.eventually(
+      () => expect(panel.shows("Welcome to Globex"), isTrue),
+    );
+  });
+
+  testWidgets("an invite that no longer works leads back to the "
+      "organizations", (tester) async {
+    final panel = await openInvite(tester, FakeUserService());
+    await panel.tapOn(find.text("Accept the invite"));
+    await panel.eventually(
+      () => expect(panel.shows("This invite no longer works"), isTrue),
+    );
+
+    await panel.tapOn(find.text("Your organizations"));
+
+    await panel.eventually(() => expect(panel.path, "/"));
+  });
+
+  testWidgets("somebody who is not signed in sees the invite and can sign in", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel(
+      const [],
+      at: PanelLocation.route(InviteRoute(code: "k3y")),
+    );
+
+    await panel.eventually(
+      () => expect(panel.shows("You are invited"), isTrue),
+    );
+    expect(panel.path, "/join/k3y");
+    expect(panel.shows("Sign in"), isTrue);
+    expect(panel.shows("Accept the invite"), isFalse);
+  });
+}

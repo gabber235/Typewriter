@@ -16,12 +16,36 @@ void main() {
     await panel.press(LogicalKeyboardKey.keyN);
     await panel.eventually(() => expect(panel.field("Name").exists, isTrue));
     await panel.field("Name").type("night market");
-    expect(panel.shows("People will see Night Market."), isTrue);
     await tester.testTextInput.receiveAction(TextInputAction.done);
 
     await panel.eventually(
       () => expect(panel.path, startsWith("/organization/night_market")),
     );
+    await panel.settle();
+  });
+
+  testWidgets("a user with many organizations sees the card of a new one while "
+      "they name it", (tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(
+        FakeUserService(
+          organizations: [
+            for (var number = 0; number < 9; number++)
+              organization("guild_$number"),
+          ],
+        ),
+      ),
+    ]);
+    await panel.eventually(
+      () => expect(panel.shows("New organization"), isTrue),
+    );
+
+    await panel.press(LogicalKeyboardKey.keyN);
+    await panel.eventually(() => expect(panel.field("Name").exists, isTrue));
+    await panel.field("Name").type("night market");
+
+    expect(find.text("Night Market"), findsOneWidget);
     await panel.settle();
   });
 
@@ -42,8 +66,120 @@ void main() {
     expect(semanticsButton("Create").isEnabled, isFalse);
   });
 
+  testWidgets("nothing moves while the help below the name changes", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(FakeUserService()),
+    ]);
+    await panel.eventually(
+      () => expect(panel.shows("New organization"), isTrue),
+    );
+    await panel.press(LogicalKeyboardKey.keyN);
+    await panel.eventually(() => expect(panel.field("Name").exists, isTrue));
+    await panel.settle();
+    final create = tester.getRect(find.text("Create"));
+
+    for (final name in ["n", "ni", "night", "night_"]) {
+      await panel.field("Name").type(name);
+      await panel.settle();
+      expect(tester.getRect(find.text("Create")), create, reason: name);
+    }
+  });
+
+  group("a picture of their own", () {
+    Future<PanelDriver> pumpWith(
+      WidgetTester tester,
+      List<Trait> traits, {
+      FakeUserService? service,
+    }) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada),
+        userService(service ?? FakeUserService()),
+        ...traits,
+      ]);
+      await panel.eventually(
+        () => expect(panel.shows("New organization"), isTrue),
+      );
+      await panel.press(LogicalKeyboardKey.keyN);
+      await panel.eventually(() => expect(panel.field("Name").exists, isTrue));
+      return panel;
+    }
+
+    testWidgets("is only offered where it can be stored", (tester) async {
+      final panel = await pumpWith(tester, const []);
+
+      expect(panel.shows("Draw another"), isTrue);
+      expect(panel.shows("Use your own"), isFalse);
+    });
+
+    testWidgets("that is no picture is refused with its reason", (
+      tester,
+    ) async {
+      final pictures = _Pictures("notes.txt", utf8.encode("Hello"));
+      final panel = await pumpWith(tester, [ownPicturesFrom(pictures)]);
+
+      await panel.tapOn(find.text("Use your own"));
+
+      await panel.eventually(
+        () => expect(
+          panel.shows(
+            "notes.txt is not a picture we can read. Use a PNG, JPG or WebP.",
+          ),
+          isTrue,
+        ),
+      );
+      expect(panel.shows("Use this picture"), isFalse);
+    });
+
+    testWidgets("is placed, stored again after a failure, and becomes the "
+        "picture of the organization", (tester) async {
+      final service = FakeUserService();
+      final pictures = _Pictures("logo.png", _onePixel)..failures = 1;
+      final panel = await pumpWith(tester, [
+        ownPicturesFrom(pictures),
+      ], service: service);
+      // The engine reads and draws pictures outside of the test's time.
+      Future<void> until(bool Function() happened) async {
+        for (var turn = 0; turn < 100 && !happened(); turn++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(happened(), isTrue);
+      }
+
+      await tester.tap(find.text("Use your own"));
+      await until(() => panel.shows("Use this picture"));
+      await panel.settle();
+      await tester.tap(find.text("Use this picture"));
+      await until(
+        () => panel.shows(
+          "Your picture did not upload. Try again, or go back and use a drawn "
+          "one.",
+        ),
+      );
+      await panel.settle();
+      await tester.tap(find.text("Use this picture"));
+      await until(
+        () => panel.shows("Remove yours") && panel.field("Name").exists,
+      );
+
+      await panel.field("Name").type("night market");
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await panel.eventually(
+        () => expect(service.organizations.map((it) => it.logoUrl), [
+          pictures.address,
+        ]),
+      );
+      await panel.settle();
+    });
+  });
+
   final names = {
-    "": "Letters and numbers. A space becomes an underscore.",
+    "": "Use letters, numbers and spaces.",
     "a": "Two more letters.",
     "ab": "One more letter.",
     "_abc": "Start with a letter or a number.",
@@ -55,5 +191,28 @@ void main() {
     test("an organization called \"$name\" needs ${needs ?? "nothing"}", () {
       expect(organizationNameNeeds(name), needs);
     });
+  }
+}
+
+final _onePixel = base64Decode(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+);
+
+/// Always chooses the same file, and stores under one [address].
+final class _Pictures implements OwnPictures {
+  _Pictures(this.name, List<int> bytes) : bytes = Uint8List.fromList(bytes);
+
+  final String name;
+  final Uint8List bytes;
+  final address = "https://api.dicebear.com/own";
+  int failures = 0;
+
+  @override
+  Future<PictureFile?> choose() async => PictureFile(name: name, bytes: bytes);
+
+  @override
+  Future<String> store(Uint8List png) async {
+    if (failures-- > 0) throw StateError("Nothing stores it");
+    return address;
   }
 }

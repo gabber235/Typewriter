@@ -3,10 +3,13 @@ part of "route.dart";
 /// One of the two ways into another organization: the card it opens, and what
 /// opens and closes that.
 final class _Choice {
-  const _Choice(this.popup, this.card);
+  const _Choice(this.popup, this.card, {this.locked = false});
 
   final AnchoredPopupController popup;
   final Widget card;
+
+  /// Whether the card only tells why it is not possible yet.
+  final bool locked;
 }
 
 /// Opens the card of [choice] out of [trigger], or in a sheet on a phone.
@@ -30,7 +33,7 @@ class _OpensCard extends StatelessWidget {
       popupAnchor: Alignment.topCenter,
       offset: Offset(0, context.spacing.space2),
       maxWidth: _width,
-      maxHeight: 520,
+      maxHeight: 580,
       builder: (context, _) => trigger,
       popupBuilder: (context, _) =>
           SizedBox(width: _width, child: _padded(context)),
@@ -42,79 +45,6 @@ class _OpensCard extends StatelessWidget {
     padding: EdgeInsets.all(context.spacing.space4),
     child: choice.card,
   );
-}
-
-/// The big way to do something that nobody did yet: a place that is still
-/// empty.
-class _EmptyPlace extends StatelessWidget {
-  const _EmptyPlace({
-    required this.icon,
-    required this.title,
-    required this.text,
-    required this.onPressed,
-    this.command,
-  });
-
-  final IconData icon;
-  final String title;
-  final String text;
-  final VoidCallback onPressed;
-  final Command? command;
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = Theme.of(context).textTheme;
-    final small = context.isMobile;
-    final words = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: small
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      spacing: context.spacing.space1,
-      children: [
-        Text(title, style: texts.titleMedium),
-        Text(
-          text,
-          textAlign: small ? TextAlign.start : TextAlign.center,
-          style: texts.bodyMedium!.copyWith(
-            color: Surface.secondaryForegroundOf(context),
-          ),
-        ),
-      ],
-    );
-    final picture = Icon(icon, size: 36, color: context.colors.contentBrand);
-    return CustomPaint(
-      foregroundPainter: _DashesPainter(
-        color: context.colors.contentSecondary.withValues(alpha: 0.55),
-        radius: _TiltedCard.radius,
-      ),
-      child: Pressable(
-        radius: _TiltedCard.radius,
-        fill: context.colors.canvas,
-        tooltip: command == null ? null : title,
-        command: command,
-        onPressed: onPressed,
-        child: Padding(
-          padding: EdgeInsets.all(context.spacing.space5),
-          child: small
-              ? Row(
-                  spacing: context.spacing.space4,
-                  children: [
-                    picture,
-                    Expanded(child: words),
-                  ],
-                )
-              : Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: context.spacing.space3,
-                    children: [picture, words],
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
 }
 
 /// The dashes around a place that waits for something.
@@ -204,13 +134,16 @@ class _DotsPainter extends CustomPainter {
 /// It takes no height and stands over the beginning of what comes below, so the
 /// first arrow down goes to the first thing there.
 class _ReadingStart extends StatelessWidget {
-  const _ReadingStart();
+  const _ReadingStart({this.focusNode});
+
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topLeft,
     heightFactor: 1,
     child: Focus(
+      focusNode: focusNode,
       autofocus: true,
       skipTraversal: true,
       child: SizedBox(width: context.spacing.space12),

@@ -148,11 +148,14 @@ String generateOrganizationIconUrl(String seed) {
   return "https://api.dicebear.com/9.x/shapes/webp?seed=$seed";
 }
 
+/// What the name of an organization is made of.
+const organizationNameRule = "Use letters, numbers and spaces.";
+
 /// What [name] still needs before an organization can have it, or null when it
 /// is fine. The field already keeps every other letter out, see
 /// [identifierInputFormatters].
 String? organizationNameNeeds(String name) => switch (name) {
-  "" => "Letters and numbers. A space becomes an underscore.",
+  "" => organizationNameRule,
   _ when name.startsWith("_") => "Start with a letter or a number.",
   _ when name.length == identifierMinimumLength - 1 => "One more letter.",
   _ when name.length < identifierMinimumLength => "Two more letters.",

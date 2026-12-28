@@ -4,6 +4,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/support/computer_pictures.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
@@ -11,8 +12,13 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 /// The page a person lands on after signing in.
 ///
 /// Begin on the first day and go all the way: ask to join with any link or
-/// code, let somebody say yes, and make an organization of your own. Everything
-/// takes as long as it does for real, and what you change stays.
+/// code, let somebody say yes, and make an organization of your own, also with
+/// a picture from your computer. Everything takes as long as it does for real,
+/// and what you change stays.
+///
+/// During the closed beta not everybody may make one. Begin with "Not open yet"
+/// and press "Open it for them" for the moment that changes, or begin with
+/// "Opened since last time" for somebody who was away then.
 @widgetbook.UseCase(
   name: "Organizations page",
   type: IndexPage,
@@ -26,17 +32,24 @@ Widget indexPageUseCase(BuildContext context) {
   );
   final open = context.knobs.object.dropdown(
     label: "Open",
-    options: _Card.values,
-    labelBuilder: (card) => card.label,
+    options: _Open.values,
+    labelBuilder: (open) => open.label,
   );
-  return _IndexStory(key: ValueKey((begin, open)), begin: begin, open: open);
+  return _IndexStory(
+    key: ValueKey((begin, open)),
+    begin: open.start ?? begin,
+    open: open,
+  );
 }
 
 enum _Start {
   few("A few"),
   firstDay("First day"),
   many("Many"),
+  locked("Not open yet"),
+  unlocked("Opened since last time"),
   loading("Loading"),
+  notLoaded("Did not load"),
   failing("Nothing works");
 
   const _Start(this.label);
@@ -44,23 +57,48 @@ enum _Start {
   final String label;
 }
 
-enum _Card {
-  none("Nothing", null, null),
-  join("Join with a link", "Join with a link", "Join"),
-  create("New organization", "New organization", "New");
+/// What the story presses first. Cards that open over the page need many
+/// organizations.
+enum _Open {
+  nothing("Nothing"),
+  creating("New organization", button: "New organization"),
+  createCard(
+    "New organization, over many",
+    button: "New organization",
+    onPhone: "New",
+    start: _Start.many,
+  ),
+  joinCard(
+    "Join with a link, over many",
+    button: "Join with a link",
+    onPhone: "Join",
+    start: _Start.many,
+  );
 
-  const _Card(this.label, this.button, this.buttonOnPhone);
+  const _Open(this.label, {this.button, this.onPhone, this.start});
 
   final String label;
   final String? button;
-  final String? buttonOnPhone;
+
+  /// What the button says on a phone, or null when that is the same.
+  final String? onPhone;
+
+  /// Where it can be opened, or null for wherever the story begins.
+  final _Start? start;
+
+  Press? pressIn(StoryWindow window) => switch (button) {
+    final button? => Press.on(
+      window == StoryWindow.phone ? onPhone ?? button : button,
+    ),
+    null => null,
+  };
 }
 
 class _IndexStory extends HookWidget {
   const _IndexStory({required this.begin, required this.open, super.key});
 
   final _Start begin;
-  final _Card open;
+  final _Open open;
 
   static const _answersAfter = Duration(milliseconds: 900);
 
@@ -68,18 +106,13 @@ class _IndexStory extends HookWidget {
   Widget build(BuildContext context) {
     final start = useState(begin);
     final service = useMemoized(() => _serviceFor(start.value), [start.value]);
+    final world = useMemoized(_Opens.new, [start.value]);
     void answer({required bool accepted}) {
       final request = service.waiting.firstOrNull;
       if (request != null) service.answer(request, accepted: accepted);
     }
 
-    final phone = StoryWindow.of(context) == StoryWindow.phone;
-    final opens = switch (start.value) {
-      _Start.loading => null,
-      _Start.firstDay => open.button,
-      _ => phone ? open.buttonOnPhone : open.button,
-    };
-
+    final window = StoryWindow.of(context);
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Column(
@@ -104,6 +137,12 @@ class _IndexStory extends HookWidget {
                     size: ButtonSize.small,
                     onPressed: () => answer(accepted: false),
                   ),
+                  if (start.value == _Start.locked)
+                    Button(
+                      label: "Open it for them",
+                      size: ButtonSize.small,
+                      onPressed: world.open,
+                    ),
                 ],
               ),
             ),
@@ -117,13 +156,22 @@ class _IndexStory extends HookWidget {
                   [
                     signedIn(ada),
                     latency(_answersAfter),
+                    organizationCreation(allowed: start.value != _Start.locked),
+                    ownPicturesFrom(
+                      ComputerPictures(
+                        takes: _answersAfter * 2,
+                        fails: start.value == _Start.failing,
+                      ),
+                    ),
+                    if (start.value == _Start.unlocked) const _Waited(),
+                    world,
                     if (start.value == _Start.loading)
                       silentUserBackend
                     else
                       userService(service),
                   ],
                   at: const PanelLocation.route(IndexRoute()),
-                  presses: [if (opens != null) Press.on(opens)],
+                  presses: [if (start.value == begin) ?open.pressIn(window)],
                 ),
               ),
             ),
@@ -141,8 +189,8 @@ class _IndexStory extends HookWidget {
 
     return FakeUserService(
       organizations: switch (start) {
-        _Start.firstDay || _Start.loading => const [],
-        _Start.few || _Start.failing => [
+        _Start.firstDay || _Start.loading || _Start.notLoaded => const [],
+        _Start.few || _Start.failing || _Start.locked || _Start.unlocked => [
           for (final name in _names.take(3)) _organization(name),
         ],
         _Start.many => [for (final name in _names) _organization(name)],
@@ -152,6 +200,13 @@ class _IndexStory extends HookWidget {
         _ => const [],
       },
       invited: invited,
+      readFailure: start == _Start.notLoaded
+          // The panel keeps trying after a timeout, and gives up after this.
+          ? const NatsClientException(
+              kind: NatsFailureKind.permission,
+              message: "The story service refuses to answer",
+            )
+          : null,
       commandFailure: start == _Start.failing
           ? const NatsClientException(
               kind: NatsFailureKind.timeout,
@@ -179,6 +234,43 @@ class _IndexStory extends HookWidget {
       expiresAt: now.add(const Duration(days: 4, hours: 21)),
     );
   }
+}
+
+/// The person had to wait for creating the last time they were here.
+final class _Waited extends Trait {
+  const _Waited();
+
+  @override
+  Slot get slot => const Slot("waited for creation");
+
+  @override
+  String get description => "somebody who waited to create";
+
+  @override
+  void applyTo(WorldBuilder world) => world.onStart(
+    (world) => world.deviceStorage.setItem(
+      CreationUnlocked.storageKey(ada.id),
+      "true",
+    ),
+  );
+}
+
+/// Lets the story open creating while its panel runs.
+final class _Opens extends Trait {
+  World? _world;
+
+  void open() =>
+      _world?.container.read(creationAccessProvider.notifier).allow();
+
+  @override
+  Slot get slot => const Slot("opening creation");
+
+  @override
+  String get description => "creating can open";
+
+  @override
+  void applyTo(WorldBuilder world) =>
+      world.onStart((started) => _world = started);
 }
 
 const _withoutPicture = "Copper bay";

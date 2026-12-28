@@ -80,6 +80,22 @@ void main() {
     });
   });
 
+  final waits = {
+    const Duration(days: 4, hours: 20): "They have 4 days to answer",
+    const Duration(days: 1, hours: 2): "They have 1 day to answer",
+    const Duration(hours: 5): "They have 5 hours to answer",
+    const Duration(minutes: 20): "They have about an hour to answer",
+  };
+  for (final MapEntry(key: left, value: words) in waits.entries) {
+    test("a request with $left left says \"$words\"", () {
+      withClock(Clock.fixed(_now), () {
+        final request = userJoinRequest("acme", expiresAt: _now.add(left));
+
+        expect(request.timeToAnswer, words);
+      });
+    });
+  }
+
   group("requesting to join", () {
     final submit = skir.SubmitUserJoinRequestRequest(
       code: skir.recordId("organization_join_code:any"),
@@ -88,28 +104,24 @@ void main() {
     final refusals = {
       "an organization the user already belongs to": (
         skir.SubmitUserJoinRequestResponse.createAlreadyMemberError(),
-        409,
-        "You are already a member of this organization",
+        JoinRefusal.alreadyMember,
       ),
       "an organization the user already waits on": (
         skir.SubmitUserJoinRequestResponse.createPendingRequestExistsError(),
-        409,
-        "You already have a pending join request for this organization",
+        JoinRefusal.alreadyAsked,
       ),
       "more organizations than the pending limit": (
         skir.SubmitUserJoinRequestResponse.createMaxPendingRequestsError(),
-        400,
-        "Maximum pending join requests reached",
+        JoinRefusal.waitsForTooMany,
       ),
       "a code that does not exist": (
         skir.SubmitUserJoinRequestResponse.createCodeNotFoundError(
           code: skir.recordId("organization_join_code:missing"),
         ),
-        404,
-        "Join code not found or expired",
+        JoinRefusal.gone,
       ),
     };
-    for (final MapEntry(key: name, value: (response, code, message))
+    for (final MapEntry(key: name, value: (response, refusal))
         in refusals.entries) {
       test("$name is refused with its reason", () async {
         final world = testWorld([signedIn(ada), userBackend()]);
@@ -126,11 +138,7 @@ void main() {
           world.container
               .read(userJoinRequestsProvider.notifier)
               .requestToJoin("missing"),
-          throwsA(
-            isA<ApiException>()
-                .having((error) => error.code, "code", code)
-                .having((error) => error.message, "message", message),
-          ),
+          throwsA(refusal),
         );
         expect(
           await world.container.read(userJoinRequestsProvider.future),
@@ -166,10 +174,11 @@ void main() {
       world.watch(userJoinRequestsProvider);
       await world.container.read(userJoinRequestsProvider.future);
 
-      await world.container
+      final answer = await world.container
           .read(userJoinRequestsProvider.notifier)
           .requestToJoin("k3y");
 
+      expect(answer, JoinAnswer.asked(created));
       expect(requested, skir.recordId("organization_join_code:k3y"));
       expect(world.container.read(userJoinRequestsProvider).value, [created]);
     });

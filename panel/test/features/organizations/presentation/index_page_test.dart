@@ -21,17 +21,14 @@ void main() {
     ]);
 
     await panel.eventually(
-      () => expect(panel.shows("Join with a link"), isTrue),
-    );
-    await panel.tapOn(find.text("Join with a link"));
-
-    expect(
-      panel.shows(
-        "You already wait for 5 answers. Take one back to ask somewhere else.",
+      () => expect(
+        panel.shows(
+          "You already wait for 5 answers. Take one back to ask somewhere else.",
+        ),
+        isTrue,
       ),
-      isTrue,
     );
-    expect(semanticsButton("Ask to join").isEnabled, isFalse);
+    expect(semanticsButton("Join").isEnabled, isFalse);
   });
 
   testWidgets("a join request answered after its screen closed still lands "
@@ -45,17 +42,16 @@ void main() {
     // before the providers the screen used are disposed.
     final requests = panel.watch(userJoinRequestsProvider);
     await panel.eventually(
-      () => expect(panel.shows("Join with a link"), isTrue),
+      () => expect(panel.field("Invite link or code").exists, isTrue),
     );
-    await panel.tapOn(find.text("Join with a link"));
     await panel.field("Invite link or code").type("k3y");
-    await panel.activateWithScreenReader("Ask to join", settle: false);
+    await panel.activateWithScreenReader("Join", settle: false);
     await panel.eventually(() => expect(answers, hasLength(1)));
 
     await panel.router.replaceAll([OrganizationRoute(organizationId: "acme")]);
     await panel.eventually(() {
       expect(panel.path, "/organization/acme/services");
-      expect(find.text("Ask to join", skipOffstage: false), findsNothing);
+      expect(find.text("Join", skipOffstage: false), findsNothing);
     });
     final made = userJoinRequest("acme");
     answers.single.complete(
@@ -101,20 +97,19 @@ void main() {
       userService(service),
     ], at: const PanelLocation.route(IndexRoute()));
     await panel.eventually(
-      () => expect(panel.shows("Join with a link"), isTrue),
+      () => expect(panel.field("Invite link or code").exists, isTrue),
     );
-    await panel.tapOn(find.text("Join with a link"));
     await panel
         .field("Invite link or code")
         .type("https://panel.typewritermc.com/join/k3y");
-    await panel.tapOn(find.text("Ask to join"));
+    await panel.tapOn(find.text("Join"));
     await panel.eventually(
-      () => expect(panel.shows("Waiting for an answer"), isTrue),
+      () => expect(panel.shows("You asked Globex"), isTrue),
     );
 
     service.answer(service.waiting.single, accepted: true);
     await panel.eventually(
-      () => expect(panel.shows("Waiting for an answer"), isFalse),
+      () => expect(panel.shows("You asked Globex"), isFalse),
     );
     await panel.press(LogicalKeyboardKey.digit1);
 
@@ -135,7 +130,7 @@ void main() {
     await panel.eventually(() => expect(panel.shows("Globex"), isTrue));
 
     await panel.press(LogicalKeyboardKey.arrowDown);
-    await panel.press(LogicalKeyboardKey.keyL);
+    await panel.press(LogicalKeyboardKey.keyJ);
     await panel.press(LogicalKeyboardKey.enter);
 
     await panel.eventually(
@@ -167,6 +162,64 @@ void main() {
     expect(panel.path, isNot(contains("organization")));
     expect(panel.shows("Server 2"), isFalse);
     expect(panel.shows("Server 11"), isTrue);
+  });
+
+  group("during the closed beta", () {
+    Future<PanelDriver> pumpWaiting(WidgetTester tester) => tester.pumpPanel([
+      signedIn(ada),
+      userService(FakeUserService(organizations: [organization("acme")])),
+      organizationCreation(allowed: false),
+    ], at: const PanelLocation.route(IndexRoute()));
+
+    testWidgets("somebody without access is told so and cannot create", (
+      tester,
+    ) async {
+      final panel = await pumpWaiting(tester);
+      await panel.eventually(
+        () => expect(panel.shows("Creating is not open for you yet"), isTrue),
+      );
+
+      await panel.press(LogicalKeyboardKey.keyN);
+
+      expect(panel.field("Name").exists, isFalse);
+    });
+
+    testWidgets("the moment it opens is celebrated and leads to creating", (
+      tester,
+    ) async {
+      final panel = await pumpWaiting(tester);
+      await panel.eventually(
+        () => expect(panel.shows("Creating is not open for you yet"), isTrue),
+      );
+
+      panel.container.read(creationAccessProvider.notifier).allow();
+      await panel.eventually(
+        () => expect(panel.shows("It is your turn"), isTrue),
+      );
+      await panel.tapOn(find.text("Start your own"));
+
+      await panel.eventually(() {
+        expect(panel.shows("It is your turn"), isFalse);
+        expect(panel.field("Name").exists, isTrue);
+      });
+    });
+
+    testWidgets("it waits until somebody is done typing", (tester) async {
+      final panel = await pumpWaiting(tester);
+      await panel.eventually(
+        () => expect(panel.field("Invite link or code").exists, isTrue),
+      );
+      await panel.field("Invite link or code").type("k3y");
+
+      panel.container.read(creationAccessProvider.notifier).allow();
+      await panel.settle();
+      expect(panel.shows("It is your turn"), isFalse);
+
+      await panel.press(LogicalKeyboardKey.escape);
+      await panel.eventually(
+        () => expect(panel.shows("It is your turn"), isTrue),
+      );
+    });
   });
 
   test("the greeting follows the clock", () {

@@ -16,6 +16,7 @@ class _TiltedCard extends HookWidget {
     required this.builder,
     this.label,
     this.onPressed,
+    super.key,
   });
 
   final String identity;
@@ -25,6 +26,10 @@ class _TiltedCard extends HookWidget {
   final VoidCallback? onPressed;
 
   static const radius = 14.0;
+
+  /// How wide a card may be before it lies straighter. The ends of a wide one
+  /// would reach into its neighbours.
+  static const _crooked = 230.0;
 
   /// Between a little and a little more than a degree, to either side.
   static double tiltOf(String identity) {
@@ -76,37 +81,44 @@ class _TiltedCard extends HookWidget {
             child: content,
           );
     final tilt = tiltOf(identity);
-    return MouseRegion(
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onFocusChange: (inside) => focused.value = inside,
-        child: AnimatedBuilder(
-          animation: settled,
-          child: RepaintBoundary(child: card),
-          builder: (context, child) => Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.translationValues(
-              0,
-              still ? 0 : -3 * settled.value,
-              0,
-            )..rotateZ(tilt * (1 - settled.value)),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: corners,
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.shadow.withValues(
-                      alpha: 0.1 * clampDouble(settled.value, 0, 1),
-                    ),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+    return LayoutBuilder(
+      builder: (context, place) => MouseRegion(
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (inside) => focused.value = inside,
+          child: AnimatedBuilder(
+            animation: settled,
+            child: RepaintBoundary(child: card),
+            builder: (context, child) => Transform(
+              alignment: Alignment.center,
+              transform:
+                  Matrix4.translationValues(
+                    0,
+                    still ? 0 : -3 * settled.value,
+                    0,
+                  )..rotateZ(
+                    tilt *
+                        min(1, _crooked / place.maxWidth) *
+                        (1 - settled.value),
                   ),
-                ],
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: corners,
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.shadow.withValues(
+                        alpha: 0.1 * clampDouble(settled.value, 0, 1),
+                      ),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: child,
               ),
-              child: child,
             ),
           ),
         ),
@@ -117,10 +129,7 @@ class _TiltedCard extends HookWidget {
 
 /// What a card of an organization looks like: a band in the color of its
 /// picture, the picture over the edge of the band, and its name.
-///
-/// While [joined] is false the band is only a hint of that color, and it fills
-/// up when that changes. [note] stands below the name, and [end] in the corner
-/// of the band.
+/// [end] stands in the corner of the band.
 class _OrganizationFace extends HookConsumerWidget {
   const _OrganizationFace({
     required this.identity,
@@ -128,8 +137,6 @@ class _OrganizationFace extends HookConsumerWidget {
     required this.logo,
     required this.logoUrl,
     required this.settled,
-    this.joined = true,
-    this.note,
     this.end,
   });
 
@@ -138,22 +145,16 @@ class _OrganizationFace extends HookConsumerWidget {
   final Widget Function(double size) logo;
   final String logoUrl;
   final Animation<double> settled;
-  final bool joined;
-  final Widget? note;
   final Widget? end;
 
   static const _flows = Duration(milliseconds: 420);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final card = Surface.colorOf(context);
     final still = MediaQuery.disableAnimationsOf(context);
     final band = _useBand(context, ref);
-    final fill = joined
-        ? band
-        : Color.alphaBlend(band.withValues(alpha: 0.24), card);
     return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: fill),
+      tween: ColorTween(end: band),
       duration: still ? Duration.zero : _flows,
       curve: Curves.easeInOut,
       builder: (context, fill, _) => LayoutBuilder(
@@ -202,22 +203,13 @@ class _OrganizationFace extends HookConsumerWidget {
         ),
         child: Padding(
           padding: EdgeInsets.all(context.spacing.space1),
-          child: AnimatedOpacity(
-            opacity: joined ? 1 : 0.6,
-            duration: _flows,
-            child: logo(size - 8),
-          ),
+          child: logo(size - 8),
         ),
       ),
     );
   }
 
-  Widget _words(
-    BuildContext context,
-    Color band, {
-    required TextAlign align,
-    required int lines,
-  }) {
+  Widget _words(BuildContext context, Color band, {required TextAlign align}) {
     final style = Theme.of(context).textTheme.titleMedium!.copyWith(
       height: 1.25,
       color: band.readableOn(
@@ -225,34 +217,12 @@ class _OrganizationFace extends HookConsumerWidget {
         contrast: identityTextContrast,
       ),
     );
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: align == TextAlign.center
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Text(
-          name,
-          textAlign: align,
-          maxLines: note == null ? lines : 1,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        ),
-        AnimatedSize(
-          duration: _flows,
-          curve: Curves.easeInOutCubic,
-          child: note == null
-              ? const SizedBox.shrink()
-              : DefaultTextStyle.merge(
-                  style: Theme.of(context).textTheme.bodySmall!
-                      .copyWith(color: Surface.secondaryForegroundOf(context)),
-                  textAlign: align,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  child: note!,
-                ),
-        ),
-      ],
+    return Text(
+      name,
+      textAlign: align,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: style,
     );
   }
 
@@ -269,7 +239,7 @@ class _OrganizationFace extends HookConsumerWidget {
               top: 0,
               height: 58,
               child: Shine(
-                color: fill.onBand.withValues(alpha: joined ? 0.2 : 0),
+                color: fill.onBand.withValues(alpha: 0.2),
                 child: ColoredBox(color: fill),
               ),
             ),
@@ -281,7 +251,7 @@ class _OrganizationFace extends HookConsumerWidget {
       Expanded(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-          child: _words(context, band, align: TextAlign.center, lines: 2),
+          child: Center(child: _words(context, band, align: TextAlign.center)),
         ),
       ),
     ],
@@ -304,12 +274,10 @@ class _OrganizationFace extends HookConsumerWidget {
       ),
       Positioned.fill(
         left: 86,
-        right: 8,
+        right: 14,
         child: Row(
           children: [
-            Expanded(
-              child: _words(context, band, align: TextAlign.start, lines: 2),
-            ),
+            Expanded(child: _words(context, band, align: TextAlign.start)),
             _corner(Surface.colorOf(context), end),
           ],
         ),
@@ -324,7 +292,7 @@ extension on Color {
 }
 
 /// The card of one [place].
-class _PlaceCard extends HookConsumerWidget {
+class _PlaceCard extends StatelessWidget {
   const _PlaceCard({required this.place, required this.onOpen, this.number});
 
   final OrganizationPlace place;
@@ -334,83 +302,144 @@ class _PlaceCard extends HookConsumerWidget {
   final int? number;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final place = this.place;
-    final name = place.name.formatted;
-    final request = switch (place) {
-      AskedPlace(:final request) => request,
-      JoinedPlace() => null,
-    };
-    final takingBack = useButtonController();
-    final small = context.isMobile;
-    final card = _Accepted(
-      joined: request == null,
-      child: _TiltedCard(
-        identity: place.id.id,
-        label: name,
-        onPressed: switch (place) {
-          JoinedPlace(:final organization) => () => onOpen(organization),
-          AskedPlace() => null,
-        },
-        builder: (context, settled) => _OrganizationFace(
+  Widget build(BuildContext context) => _Accepted(
+    joined: place is JoinedPlace,
+    child: AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 360),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: const Interval(0.5, 1),
+      layoutBuilder: (current, before) =>
+          Stack(fit: StackFit.expand, children: [...before, ?current]),
+      child: switch (place) {
+        JoinedPlace(:final organization) => _TiltedCard(
+          key: const ValueKey("joined"),
           identity: place.id.id,
-          name: name,
-          logoUrl: place.logoUrl,
-          logo: (size) => OrganizationLogo(
+          label: place.name.formatted,
+          onPressed: () => onOpen(organization),
+          builder: (context, settled) => _OrganizationFace(
+            identity: place.id.id,
+            name: place.name.formatted,
             logoUrl: place.logoUrl,
-            size: size,
-            borderRadius: size * 0.24,
-          ),
-          settled: settled,
-          joined: request == null,
-          note: request == null
-              ? null
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: small
-                      ? CrossAxisAlignment.start
-                      : CrossAxisAlignment.center,
-                  spacing: context.spacing.space1,
-                  children: [
-                    const Text("Waiting for an answer"),
-                    CountdownBadge(
-                      start: request.requestedAt,
-                      end: request.expiresAt,
-                      onExpired: () => ref
-                          .read(userJoinRequestsProvider.notifier)
-                          .cleanupExpiredRequests(),
-                    ),
-                  ],
-                ),
-          end: switch ((request, number)) {
-            (final request?, _) => Button.icon(
-              label: "Take back your request",
-              icon: const Icon(Icons.close_rounded),
-              size: small ? ButtonSize.medium : ButtonSize.small,
-              command: ItemCommands.delete,
-              hold: ButtonHold.light("You can always ask $name again."),
-              controller: takingBack,
-              onPressed: () => ref
-                  .read(userJoinRequestsProvider.notifier)
-                  .cancelRequest(request.requestId),
+            logo: (size) => OrganizationLogo(
+              logoUrl: place.logoUrl,
+              size: size,
+              borderRadius: size * 0.24,
             ),
-            (_, final number?) => _KeyNumber(number),
-            _ => null,
-          },
+            settled: settled,
+            end: number == null ? null : _KeyNumber(number!),
+          ),
         ),
+        AskedPlace(:final request) => _WaitingPlace(
+          key: const ValueKey("asked"),
+          request: request,
+        ),
+      },
+    ),
+  );
+}
+
+/// The place an organization gets once somebody there says yes. It is still
+/// empty: only its edge and a faint picture are there.
+class _WaitingPlace extends HookConsumerWidget {
+  const _WaitingPlace({required this.request, super.key});
+
+  final skir.UserJoinRequest request;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final requests = ref.read(userJoinRequestsProvider.notifier);
+    final takingBack = useButtonController();
+    final now = useState(0);
+    useTimer(const Duration(minutes: 1), (_) {
+      now.value++;
+      if (request.isExpired) requests.cleanupExpiredRequests();
+    }, keys: [request]);
+
+    final name = request.organizationName.formatted;
+    final texts = Theme.of(context).textTheme;
+    final quiet = context.colors.contentSecondary;
+    final logo = Opacity(
+      opacity: 0.5,
+      child: OrganizationLogo(
+        logoUrl: request.organizationLogoUrl,
+        size: 44,
+        borderRadius: 11,
       ),
+    );
+    final takeBack = Button.icon(
+      label: "Take back your request",
+      icon: const Icon(Icons.close_rounded),
+      size: ButtonSize.small,
+      command: ItemCommands.delete,
+      hold: ButtonHold.light("You can always ask $name again."),
+      controller: takingBack,
+      onPressed: () => requests.cancelRequest(request.requestId),
+    );
+    Widget words(CrossAxisAlignment align) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: align,
+      spacing: context.spacing.space1,
+      children: [
+        Text(
+          "You asked $name",
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: texts.titleSmall!.copyWith(color: quiet),
+        ),
+        Text(
+          request.timeToAnswer,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: texts.bodySmall!.copyWith(color: quiet),
+        ),
+      ],
     );
     return ManagedActionSet(
       shortcuts: [
-        if (request != null)
-          ActionShortcut(
-            command: ItemCommands.delete,
-            label: "Take back your request",
-            priority: 2,
-            onInvoke: (_) => takingBack.press(),
-          ),
+        ActionShortcut(
+          command: ItemCommands.delete,
+          label: "Take back your request",
+          priority: 2,
+          onInvoke: (_) => takingBack.press(),
+        ),
       ],
-      child: card,
+      child: CustomPaint(
+        foregroundPainter: _DashesPainter(
+          color: quiet.withValues(alpha: 0.45),
+          radius: _TiltedCard.radius,
+        ),
+        child: LayoutBuilder(
+          builder: (context, place) => place.maxHeight < _standingHeight
+              ? Padding(
+                  padding: const EdgeInsets.only(left: 22, right: 10),
+                  child: Row(
+                    children: [
+                      logo,
+                      SizedBox(width: context.spacing.space5),
+                      Expanded(child: words(CrossAxisAlignment.start)),
+                      takeBack,
+                    ],
+                  ),
+                )
+              : Stack(
+                  children: [
+                    Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(context.spacing.space3),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: context.spacing.space3,
+                          children: [logo, words(CrossAxisAlignment.center)],
+                        ),
+                      ),
+                    ),
+                    Positioned(top: 8, right: 8, child: takeBack),
+                  ],
+                ),
+        ),
+      ),
     );
   }
 }
