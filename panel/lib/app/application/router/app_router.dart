@@ -288,15 +288,7 @@ class AppRouter extends NavigationRouter {
       guards: [_authGuard, _organizationGuard],
       children: [
         AutoRoute(page: ServicesRoute.page, path: "services", initial: true),
-        AutoRoute(
-          page: MembersRoute.page,
-          path: "members",
-          children: [
-            AutoRoute(page: MemberListRoute.page, path: "", initial: true),
-            AutoRoute(page: JoinRequestsRoute.page, path: "join-requests"),
-            AutoRoute(page: JoinCodesRoute.page, path: "join-codes"),
-          ],
-        ),
+        AutoRoute(page: PeopleRoute.page, path: "people"),
         AutoRoute(
           page: RealmRoute.page,
           path: "realm/:realmId",

@@ -11,7 +11,7 @@ class CountingMode extends InteractionMode with ModeShortcut {
   @override
   List<ActionShortcut> getShortcuts() => [
     ActionShortcut(
-      command: ItemCommands.showDetails,
+      command: ItemCommands.delete,
       label: "Count",
       priority: 0,
       onInvoke: (_) => runs++,

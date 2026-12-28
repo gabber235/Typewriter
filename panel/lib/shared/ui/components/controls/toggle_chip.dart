@@ -2,8 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 /// Turns one of several small things on or off where all of them stay in view.
 ///
-/// Use it for a handful of short names, such as roles or suggested values. A
-/// longer list belongs in a [MultiDropdown].
+/// Use it for a handful of short names, such as roles or suggested values.
 class ToggleChip extends StatelessWidget {
   const ToggleChip({
     required this.label,
@@ -15,6 +14,7 @@ class ToggleChip extends StatelessWidget {
     this.padding,
     this.focusNode,
     this.tooltip,
+    this.staysOn = false,
     super.key,
   });
 
@@ -31,6 +31,10 @@ class ToggleChip extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final FocusNode? focusNode;
   final String? tooltip;
+
+  /// Whether it is on for good right now, such as the only role someone has.
+  /// It then cannot be changed, but does not look unavailable either.
+  final bool staysOn;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +56,7 @@ class ToggleChip extends StatelessWidget {
           focusNode: focusNode,
           tooltip: tooltip,
           bounces: false,
+          fades: !staysOn,
           onPressed: onChanged == null ? null : () => onChanged!(!selected),
           builder: (context, touch) {
             // Hovering looks exactly like it does on a button.

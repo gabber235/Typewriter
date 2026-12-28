@@ -79,11 +79,7 @@ class _Examples extends StatelessWidget {
             for (final (label, icon, command) in [
               ("New page", Icons.add_rounded, ItemCommands.create),
               ("Copy the link", Icons.link_rounded, ItemCommands.copy),
-              (
-                "Show details",
-                Icons.info_outline_rounded,
-                ItemCommands.showDetails,
-              ),
+              ("Remove", Icons.delete_outline_rounded, ItemCommands.delete),
               ("History", Icons.history_rounded, null),
             ])
               Button.icon(

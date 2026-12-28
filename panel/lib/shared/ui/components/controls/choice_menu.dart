@@ -64,8 +64,8 @@ final class ChoiceSearch {
   void dispose() => query.dispose();
 }
 
-/// The list behind everything that lets a person choose: dropdowns, the
-/// selectors in the app bar and the picker of several choices.
+/// The list behind everything that lets a person choose: dropdowns and the
+/// selectors in the app bar.
 ///
 /// A short list has no search, so the keys that move through the panel move the
 /// highlight. A long list starts with a search field that keeps the keyboard:
@@ -76,7 +76,6 @@ class ChoiceMenu extends StatefulWidget {
     required this.sections,
     this.searchHint = "Search",
     this.searchable,
-    this.several = false,
     this.emptyMessage = "Nothing to choose from",
     this.typedLabel,
     this.onTyped,
@@ -92,9 +91,6 @@ class ChoiceMenu extends StatefulWidget {
   /// Whether there is a search field. Null gives one to a list too long to see
   /// at a glance.
   final bool? searchable;
-
-  /// Whether the entries are ticked one by one instead of ending the choice.
-  final bool several;
 
   /// Shown when there are no entries, before any search.
   final String emptyMessage;
@@ -339,8 +335,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
   Widget build(BuildContext context) {
     final sections = _sections;
     final reserveIcon = _entries.any((entry) => entry.icon != null);
-    final reserveCheck =
-        !widget.several && _entries.any((entry) => entry.checked);
+    final reserveCheck = _entries.any((entry) => entry.checked);
     // The entries can change while the menu is open.
     _highlighted = _highlighted.clamp(0, max(0, _entries.length - 1));
     _highlightedRow = null;
@@ -471,24 +466,13 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
   }) {
     final highlighted = index == _highlighted;
     final enabled = entry.enabled;
-    final picked = entry.checked && !widget.several;
+    final picked = entry.checked;
     final color = entry.color ?? (picked ? context.colors.contentBrand : null);
     final row = MenuRow(
       label: entry.label,
       content: entry.content ?? _matched(entry.label),
       color: enabled ? color : null,
-      icon: widget.several && entry.onSelected != _typedEntry?.onSelected
-          ? CheckMark(
-              value: entry.checked,
-              color: entry.color,
-              size: 18,
-              touch: ControlTouch(
-                reach: highlighted && enabled ? 1 : 0,
-                press: 0,
-                ring: false,
-              ),
-            )
-          : entry.icon,
+      icon: entry.icon,
       reserveIcon: reserveIcon,
       enabled: enabled,
       highlighted: highlighted && enabled,
@@ -519,8 +503,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
           child: Semantics(
             button: true,
             enabled: enabled,
-            selected: widget.several ? null : entry.checked,
-            checked: widget.several ? entry.checked : null,
+            selected: entry.checked,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: enabled ? entry.onSelected : null,

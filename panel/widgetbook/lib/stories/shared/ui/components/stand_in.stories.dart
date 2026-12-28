@@ -1,5 +1,3 @@
-import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
-    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
@@ -30,17 +28,7 @@ Widget standInUseCase(BuildContext context) => Story(
 );
 
 enum _Content {
-  members("Members", "No members yet", "Share a join code to invite someone."),
-  codes(
-    "Join codes",
-    "No active join codes",
-    "Generate one above and share it with whoever should join.",
-  ),
-  requests(
-    "Join requests",
-    "No join requests",
-    "Whoever asks to join shows up here.",
-  ),
+  people("People", "Nobody here yet", "Invite someone to work with you."),
   services(
     "Services",
     "No services connected",
@@ -55,43 +43,34 @@ enum _Content {
   final String advice;
 
   Widget get sample => switch (this) {
-    members => const MembersSample(),
-    codes => const JoinCodesSample(),
-    requests => const JoinRequestsSample(),
+    people => const PeopleSample(),
     services => const ServicesSample(),
     page => const ResourceSample(),
   };
 
   /// What really loaded.
   Widget get loaded => switch (this) {
-    members => const _Members(),
+    people => const _People(),
     _ => sample,
   };
 }
 
-class _Members extends HookWidget {
-  const _Members();
+class _People extends HookWidget {
+  const _People();
 
   @override
   Widget build(BuildContext context) {
-    final selectedIds = useState<Set<skir.RecordId>>({});
-    final members = useMemoized(() => storyMembers(Generator(1), 12));
+    final people = useMemoized(
+      () => People(
+        requests: const [],
+        members: storyMembers(Generator(1), 12),
+        links: const [],
+        roles: storyRoles,
+      ),
+    );
     return CustomScrollView(
       primary: false,
-      slivers: [
-        if (context.isDesktop)
-          MembersTable(
-            members: members,
-            selectedIds: selectedIds,
-            onRemoveSelection: () {},
-          )
-        else
-          MembersTabletList(
-            members: members,
-            selectedIds: selectedIds,
-            onRemoveSelection: () {},
-          ),
-      ],
+      slivers: [PeopleList(people: people)],
     );
   }
 }

@@ -82,7 +82,7 @@ void main() {
                 offers(BoardCommands.moveItems, "Move", priority: 100),
               ],
               child: ActionSurface([
-                offers(ItemCommands.showDetails, "Details"),
+                offers(ItemCommands.delete, "Details"),
               ], rowWidth: width),
             ),
           ),
@@ -101,7 +101,7 @@ void main() {
       final row = tester.getRect(find.byType(ActionRow));
       expect(places.first - row.left, lessThan(80));
       // The key of the last action closes the row.
-      expect(row.right - tester.getRect(find.text("E")).right, lessThan(80));
+      expect(row.right - tester.getRect(find.text("Del")).right, lessThan(80));
     });
 
     testWidgets("leaves out the furthest first, but never the way to all", (

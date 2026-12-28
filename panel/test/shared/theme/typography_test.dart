@@ -93,14 +93,8 @@ void main() {
       at: PanelLocation.component(
         const Column(
           children: [
-            PageHeading(title: "Members", subtext: "People in this realm"),
+            PageHeading(title: "People", subtext: "Everyone in this realm"),
             ConnectionIndicator(isOnline: true),
-            TypeBadge(
-              icon: Icons.link,
-              label: "Single use",
-              color: Colors.black,
-              backgroundColor: Colors.white,
-            ),
             SearchResultTypeLabel(label: "Quest"),
             StandIn(title: "Failed", text: "No connection"),
           ],
@@ -109,9 +103,8 @@ void main() {
     );
 
     for (final label in [
-      "People in this realm",
+      "Everyone in this realm",
       "Online",
-      "Single use",
       "Quest",
       "No connection",
     ]) {

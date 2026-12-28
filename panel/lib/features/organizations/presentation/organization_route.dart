@@ -218,38 +218,17 @@ class OrganizationSidebarContent extends ConsumerWidget {
       ),
       SidebarLink(
         icon: Icones(MaterialSymbols.groups_rounded),
-        text: "Members",
-        route: OrganizationRoute(
-          organizationId: organizationId.id,
-          children: [
-            MembersRoute(children: [const MemberListRoute()]),
-          ],
-        ),
-      ),
-      SidebarLink(
-        icon: Icones(MaterialSymbols.person_add),
-        text: "Join requests",
+        text: "People",
         trailing: pendingRequests > 0
             ? Semantics(
-                label: "$pendingRequests pending join requests",
+                label: "$pendingRequests want to join",
+                excludeSemantics: true,
                 child: Badge(label: Text("$pendingRequests")),
               )
             : null,
         route: OrganizationRoute(
           organizationId: organizationId.id,
-          children: [
-            MembersRoute(children: [const JoinRequestsRoute()]),
-          ],
-        ),
-      ),
-      SidebarLink(
-        icon: Icones(MaterialSymbols.key),
-        text: "Join codes",
-        route: OrganizationRoute(
-          organizationId: organizationId.id,
-          children: [
-            MembersRoute(children: [const JoinCodesRoute()]),
-          ],
+          children: const [PeopleRoute()],
         ),
       ),
     ];

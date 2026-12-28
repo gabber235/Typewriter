@@ -17,7 +17,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skirout/harness/v
     as results;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart"
-    show FieldDriver, SemanticsReading, visibleTextFields;
+    show FieldDriver, Holding, SemanticsReading, visibleTextFields;
 
 import "scrolling.dart";
 import "stack.dart" as stack;
@@ -409,6 +409,13 @@ final class Panel {
   /// behind it with the same label.
   Future<void> press(String label) =>
       _step("press \"$label\"", () async => _tap(await _control(label)));
+
+  /// Holds the button [label] until it acts, as one that takes something away
+  /// asks for.
+  Future<void> hold(String label) => _step(
+    "hold \"$label\"",
+    () async => tester.holdAt(_centerOf(await _control(label))),
+  );
 
   /// Creates a resource of [kind] in the open surface the way its "New" action
   /// does and names it [name] in the field [field].

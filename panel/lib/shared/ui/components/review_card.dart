@@ -150,10 +150,13 @@ class ReviewSection<T> extends StatelessWidget {
                   horizontal: context.spacing.space2,
                   vertical: context.spacing.space1,
                 ),
-                child: Text(
-                  title,
-                  style: context.theme.textTheme.labelMedium?.copyWith(
-                    color: context.colors.contentSecondary,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: context.theme.textTheme.labelMedium?.copyWith(
+                      color: context.colors.contentSecondary,
+                    ),
                   ),
                 ),
               ),

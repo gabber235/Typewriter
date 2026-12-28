@@ -5,7 +5,7 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/authoring/showcase.dart";
 import "package:widgetbook_workspace/data/features/organization.dart";
 import "package:widgetbook_workspace/data/features/topology.dart";
-import "package:widgetbook_workspace/stories/features/members/membership_story.dart";
+import "package:widgetbook_workspace/stories/features/organizations/organization_page.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
@@ -26,7 +26,7 @@ Widget firstLightUseCase(BuildContext context) {
     options: const [
       "Library",
       "A page of a book",
-      "Members",
+      "People",
       "Services",
       "Your organizations",
     ],
@@ -46,7 +46,7 @@ Widget firstLightUseCase(BuildContext context) {
     [
       signedIn(ada, organization: acme),
       ...switch (page) {
-        "Members" => [
+        "People" => [
           membershipService(
             roles: storyRoles,
             members: storyMembers(generator, 9),
@@ -64,9 +64,7 @@ Widget firstLightUseCase(BuildContext context) {
       },
     ],
     at: PanelLocation.route(switch (page) {
-      "Members" => organizationPage(
-        MembersRoute(children: const [MemberListRoute()]),
-      ),
+      "People" => organizationPage(const PeopleRoute()),
       "Services" => organizationPage(const ServicesRoute()),
       "Library" => const RealmRouteTree().surface(
         showcaseScope,

@@ -4,14 +4,14 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
-import "package:widgetbook_workspace/stories/features/members/membership_story.dart";
+import "package:widgetbook_workspace/stories/features/organizations/organization_page.dart";
 import "package:widgetbook_workspace/support/story.dart";
 import "package:widgetbook_workspace/support/switchboard.dart";
 
 enum _Shown {
   loading("Loading"),
   page("Page"),
-  empty("Empty"),
+  empty("Nobody waiting"),
   failed("Failed");
 
   const _Shown(this.label);
@@ -24,7 +24,7 @@ enum _Shown {
 /// The page can also be used. A panel that failed keeps trying by itself, and
 /// no attempt works until another button is pressed.
 @widgetbook.UseCase(
-  name: "Loading, page, empty and failed",
+  name: "Loading, page and failed",
   type: LoadingScreen,
   path: "Building blocks/Loading, empty and error",
 )
@@ -37,9 +37,7 @@ Widget loadingScreenUseCase(BuildContext context) => Story(
     ),
     _SwitchedConnection(storyJoinRequests(Generator(1), 7)),
   ],
-  at: PanelLocation.route(
-    organizationPage(MembersRoute(children: [const JoinRequestsRoute()])),
-  ),
+  at: PanelLocation.route(organizationPage(const PeopleRoute())),
   states: WorldStates(
     names: [for (final shown in _Shown.values) shown.label],
     current: (ref) => ref.watch(_switchedProvider).shown.index,
@@ -49,7 +47,7 @@ Widget loadingScreenUseCase(BuildContext context) => Story(
   ),
 );
 
-/// What the story shows, and whether the page behind it is empty. The page
+/// What the story shows, and whether nobody waits on the page behind it. The page
 /// stays as it is while something else covers it.
 final class _Switched {
   const _Switched(this.shown, {required this.empty});

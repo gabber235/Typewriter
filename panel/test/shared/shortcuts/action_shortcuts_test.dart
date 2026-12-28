@@ -15,7 +15,7 @@ void main() {
     );
 
     expect(panel.shows("Action 0"), isTrue);
-    await panel.press(LogicalKeyboardKey.keyE);
+    await panel.press(LogicalKeyboardKey.keyD);
 
     expect(invocations, 1);
   });
@@ -72,7 +72,7 @@ void main() {
     expect(panel.shows("Action 0"), isTrue);
     expect(panel.shows("Action 1"), isFalse);
     await panel.press(LogicalKeyboardKey.keyN);
-    await panel.press(LogicalKeyboardKey.keyE);
+    await panel.press(LogicalKeyboardKey.keyD);
     expect(invocations, [0]);
   });
 

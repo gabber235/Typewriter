@@ -83,10 +83,10 @@ class _OrganizationMenuContent extends ConsumerWidget {
           ChoiceMenuSection(
             entries: [
               ChoiceMenuEntry(
-                label: "Manage members",
+                label: "People",
                 icon: const Icon(Icons.group),
                 onSelected: () =>
-                    open(organization, children: [MembersRoute()]),
+                    open(organization, children: const [PeopleRoute()]),
               ),
             ],
           ),

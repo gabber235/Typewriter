@@ -78,7 +78,6 @@ const commandGroups = [
       CommandSection([
         FieldCommands.moveEarlier,
         FieldCommands.moveLater,
-        ItemCommands.showDetails,
       ], title: "Working in a list"),
     ],
   ),
@@ -132,7 +131,6 @@ const commandGroups = [
       CommandSection([
         FieldCommands.changeValue,
         FieldCommands.stepNumber,
-        FieldCommands.choosePreset,
         FieldCommands.walkChoices,
         FieldCommands.eraseBefore,
         FieldCommands.discardEdit,
@@ -295,14 +293,8 @@ abstract final class ItemCommands {
   static const copy = ItemCommand(
     id: "copy",
     label: "Copy",
-    description: "Copy a field value or join code to the clipboard.",
+    description: "Copy a field value or invite link to the clipboard.",
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyC, primary: true)]),
-  );
-  static const showDetails = ItemCommand(
-    id: "show_details",
-    label: "Show member details",
-    description: "Expand a member’s card or press again to close it.",
-    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyE)]),
   );
   static const openMenu = ItemCommand(
     id: "open_menu",
@@ -665,7 +657,7 @@ abstract final class FieldCommands {
     mode: CommandMode.typing,
     id: "erase_before",
     label: "Remove an entry",
-    description: "Remove a chosen item or the last digit you typed.",
+    description: "Remove the last digit you typed.",
     keys: FixedKeys([
       KeyChord(LogicalKeyboardKey.backspace),
       KeyChord(LogicalKeyboardKey.delete),
@@ -692,13 +684,6 @@ abstract final class FieldCommands {
     label: "Change color format",
     description: "Show the same color as HEX, RGB or HSL, in that order.",
     keys: NumberKeys(primary: true, count: 3),
-  );
-  static const choosePreset = ItemCommand(
-    place: CommandPlace.field,
-    id: "choose_preset",
-    label: "Choose a duration",
-    description: "Pick one of the first four suggested durations by number.",
-    keys: NumberKeys(count: 4),
   );
   static const moveEarlier = ItemCommand(
     place: CommandPlace.list,
@@ -737,7 +722,7 @@ abstract final class FieldCommands {
   static const walkChoices = ItemCommand(
     id: "walk_choices",
     label: "Browse choices",
-    description: "Move through a menu or between choices already in a field.",
+    description: "Move through a menu.",
     keys: DirectionKeys(arrowsOnly: true, optionalShift: true),
   );
   static const stepNumber = ItemCommand(

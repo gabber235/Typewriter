@@ -164,19 +164,24 @@ class _NextAttempt extends HookWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text("Trying again", style: style),
-          AnimatedOpacity(
-            opacity: seconds == null ? 0 : 1,
-            duration: const Duration(milliseconds: 180),
-            child: Stack(
-              children: [
-                // The room of the widest number.
-                Visibility.maintain(
-                  visible: false,
-                  child: Text(_in(30), style: style),
-                ),
-                Text(_in(last.value), style: style),
-              ],
-            ),
+          Stack(
+            children: [
+              // The room of the widest number.
+              Visibility.maintain(
+                visible: false,
+                child: Text(_in(30), style: style),
+              ),
+              AnimatedOpacity(
+                opacity: seconds == null ? 0 : 1,
+                duration: const Duration(milliseconds: 180),
+                child: Text(_in(last.value), style: style),
+              ),
+              AnimatedOpacity(
+                opacity: seconds == null ? 1 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: Text(" now", style: style),
+              ),
+            ],
           ),
         ],
       ),

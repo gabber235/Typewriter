@@ -50,6 +50,7 @@ class ControlDetector extends HookWidget {
     this.padding,
     this.highlighted,
     this.bounces = true,
+    this.fades = true,
     super.key,
   });
 
@@ -70,6 +71,10 @@ class ControlDetector extends HookWidget {
   /// Whether the keyboard is on it, for one of many cells in a grid that owns
   /// the keyboard. Null means that the control takes the keyboard itself.
   final bool? highlighted;
+
+  /// Whether it fades while it is unavailable. Something that is on and only
+  /// cannot be turned off would look as if it were off.
+  final bool fades;
 
   /// Whether it swings past its place when reached. Text cannot follow a swing of
   /// less than a pixel, so a control that moves its words does not.
@@ -148,7 +153,7 @@ class ControlDetector extends HookWidget {
       onTapUp: available ? (_) => down.value = false : null,
       onTapCancel: () => down.value = false,
       onTap: onPressed,
-      child: Opacity(opacity: available ? 1 : 0.38, child: face),
+      child: Opacity(opacity: available || !fades ? 1 : 0.38, child: face),
     );
     final detector = highlighted == null
         ? FocusableActionDetector(

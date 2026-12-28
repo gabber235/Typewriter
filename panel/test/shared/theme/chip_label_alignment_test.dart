@@ -1,6 +1,4 @@
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
-    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -19,22 +17,15 @@ void main() {
 
   final admin = role("admin", name: "Admin", color: Colors.blue);
 
-  Widget dropdown() => MultiDropdown<skir.OrganizationRole>(
-    choices: [
-      Choice(value: admin, label: admin.name, color: admin.displayColor),
-    ],
-    selected: [admin],
-    onChanged: (_) {},
-  );
-
   final chips = <String, (Widget, String label, Type shape)>{
     "a plain chip": (const Chip(label: Text("Admin")), "Admin", Material),
-    "a role in a field": (dropdown(), "Admin", DecoratedBox),
+    "a role in a row": (RoleName(admin), "Admin", DecoratedBox),
     "a compact role": (
-      RoleMultiselectChips(
-        availableRoles: [admin],
-        selectedRoles: [admin],
-        onRolesChanged: (_) {},
+      RoleChips(
+        roles: [admin],
+        held: (_) => RoleHeld.all,
+        locked: (_) => null,
+        onChanged: (_, {required holds}) {},
       ),
       "Admin",
       CustomPaint,
@@ -76,12 +67,10 @@ void main() {
     }
   }
 
-  testWidgets("a role in a field grows once with the text scale", (
-    tester,
-  ) async {
-    await tester._showAt(1, dropdown());
+  testWidgets("a role in a row grows once with the text scale", (tester) async {
+    await tester._showAt(1, RoleName(admin));
     final normal = _globalRect(tester.paragraphOf("Admin"));
-    await tester._showAt(2, dropdown());
+    await tester._showAt(2, RoleName(admin));
     final large = _globalRect(tester.paragraphOf("Admin"));
 
     expect(large.height / normal.height, closeTo(2, 0.1));

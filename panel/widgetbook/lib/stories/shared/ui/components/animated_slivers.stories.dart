@@ -132,7 +132,7 @@ class AnimatedSectionsStory extends HookWidget {
                                 child: StandIn(
                                   title: "No join requests",
                                   text: "Whoever asks to join shows up here.",
-                                  behind: JoinRequestsSample(),
+                                  behind: PeopleSample(),
                                 ),
                               ),
                       ),

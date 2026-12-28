@@ -285,14 +285,12 @@ final class FakeMembershipService {
     if (members != null) {
       for (final (index, member) in members.indexed) {
         if (!request.userIds.contains(member.userId)) continue;
-        final next = skir.OrganizationMember(
-          userId: member.userId,
-          name: member.name,
-          email: member.email,
-          avatarUrl: member.avatarUrl,
-          roles: roles,
-          joinedAt: member.joinedAt,
-        );
+        // Roles only the organization gives stay whatever is asked.
+        final next = member.withRoles([
+          for (final role in member.roles)
+            if (!role.assignable) role,
+          ...roles,
+        ]);
         members[index] = next;
         updated.add(next);
       }

@@ -318,57 +318,6 @@ void main() {
     });
   });
 
-  testWidgets("useAnimatedTable captures removed items and synchronizes", (
-    tester,
-  ) async {
-    final source = await tester.showAnimatedItems([
-      const AnimatedItem(id: "a", label: "Alpha"),
-      const AnimatedItem(id: "b", label: "Beta"),
-    ], layout: AnimatedItemsLayout.table);
-
-    source.update([const AnimatedItem(id: "c", label: "Gamma")]);
-    await tester.pump();
-    expect(find.text("Alpha"), findsOneWidget);
-    expect(find.text("Beta"), findsOneWidget);
-    expect(find.text("Gamma"), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 301));
-
-    await tester.pump();
-    expect(source.renderedIds, ["c"]);
-    expect(find.text("Alpha"), findsNothing);
-    expect(find.text("Beta"), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets("useAnimatedTable handles keyed reorder and rapid re-add", (
-    tester,
-  ) async {
-    final source = await tester.showAnimatedItems([
-      const AnimatedItem(id: "a", label: "Alpha"),
-      const AnimatedItem(id: "b", label: "Beta"),
-    ], layout: AnimatedItemsLayout.table);
-
-    source.update([
-      const AnimatedItem(id: "b", label: "Beta"),
-      const AnimatedItem(id: "a", label: "Alpha moved"),
-    ]);
-    await tester.pump(const Duration(milliseconds: 50));
-    source.update([
-      const AnimatedItem(id: "a", label: "Alpha newest"),
-      const AnimatedItem(id: "c", label: "Gamma"),
-    ]);
-    await tester.pump();
-
-    expect(tester.takeException(), isNull);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-    expect(source.renderedIds, ["a", "c"]);
-    expect(find.text("Alpha newest"), findsOneWidget);
-    expect(find.text("Gamma"), findsOneWidget);
-
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets("an inserted row survives the removal of the row before it", (
     tester,
   ) async {

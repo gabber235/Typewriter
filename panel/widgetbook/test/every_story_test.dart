@@ -10,7 +10,7 @@ import "support/shown_widgets.dart";
 import "support/stories.dart";
 
 /// Every story of the catalog, by its path such as
-/// `organization/joining/join-codes-page`.
+/// `organization/people/people-page`.
 final Map<String, WidgetbookUseCase> stories = {
   for (final useCase in _useCases) useCase.path: useCase,
 };

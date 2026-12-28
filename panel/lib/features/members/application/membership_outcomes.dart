@@ -52,7 +52,7 @@ extension DeclineOrganizationJoinRequestOutcome
 
 extension GenerateOrganizationJoinCodeOutcome
     on skir.GenerateOrganizationJoinCodeResponse {
-  SecretFieldRevealed requireAccepted() {
+  skir.JoinCode requireAccepted() {
     switch (this) {
       case skir.GenerateOrganizationJoinCodeResponse_unknown():
         throw ApiException.unknownResponseMessage();
@@ -71,11 +71,7 @@ extension GenerateOrganizationJoinCodeOutcome
       case skir.GenerateOrganizationJoinCodeResponse_successWrapper(
         :final value,
       ):
-        return SecretFieldRevealed(
-          value: value.code.code.id,
-          createdAt: value.code.createdAt,
-          expiresAt: value.code.expiresAt,
-        );
+        return value.code;
     }
   }
 }
@@ -154,7 +150,7 @@ extension RemoveOrganizationMemberOutcome
   }
 }
 
-extension MembershipSubmission on WidgetRef {
+extension MembershipSubmission on ProviderContainer {
   MembershipResourceRepository get membershipCommands {
     final organization = read(organizationIdProvider);
     if (organization == null) throw ApiException.noOrganization();
@@ -165,22 +161,20 @@ extension MembershipSubmission on WidgetRef {
   ///
   /// Any failure, including one thrown by [accept], invalidates all membership
   /// projections before escaping so the next read can restore server state.
-  /// The invalidation goes through the container, not this widget: a command
-  /// such as a decline hides its own row while it sends, so the widget that
-  /// started it may be gone when the reply arrives.
+  /// It lives on the container, not on a widget: a command such as a decline
+  /// hides its own row while it sends, so the widget that started it may be
+  /// gone when the reply arrives.
   Future<TResult> executeMembership<TResponse, TResult>(
     PreparedCommit<TResponse> command,
     TResult Function(TResponse) accept,
   ) async {
-    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final response = await read(localWorkControllerProvider).execute(command);
       return accept(response);
     } on Object {
-      container
-        ..invalidate(organizationMembersProvider)
-        ..invalidate(organizationJoinRequestsProvider)
-        ..invalidate(organizationJoinCodesProvider);
+      invalidate(organizationMembersProvider);
+      invalidate(organizationJoinRequestsProvider);
+      invalidate(organizationJoinCodesProvider);
       rethrow;
     }
   }

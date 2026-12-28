@@ -59,8 +59,8 @@ void main() {
         membership(),
       ], at: _acmeServices);
       final services = panel.path;
-      await panel.open("/organization/acme/members");
-      expect(panel.path, "/organization/acme/members");
+      await panel.open("/organization/acme/people");
+      expect(panel.path, "/organization/acme/people");
 
       await panel.back();
 
@@ -73,10 +73,10 @@ void main() {
     ) async {
       final panel = await tester.pumpPanel([..._working, membership()]);
 
-      await panel.open("/organization/acme/members");
+      await panel.open("/organization/acme/people");
 
       expect(panel.dialog.showing(_leave), isFalse);
-      expect(panel.path, "/organization/acme/members");
+      expect(panel.path, "/organization/acme/people");
     });
 
     testWidgets("closing a dialog with back does not ask", (tester) async {

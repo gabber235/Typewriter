@@ -185,8 +185,7 @@ typedef SliverAnimatedRowBuilder = Widget Function(
   Animation<double> animation,
 );
 
-/// A sliver list that animates rows in and out, the sliver form of
-/// [AnimatedTable].
+/// A sliver list that animates rows in and out.
 ///
 /// Flutter's `SliverAnimatedList` is not used because it disposes a finished
 /// row's controller a second time when the list leaves the tree in that frame

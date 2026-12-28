@@ -1,6 +1,4 @@
 import "package:flutter_test/flutter_test.dart";
-import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
-    as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
@@ -12,52 +10,6 @@ void main() {
 
   for (final isDark in [false, true]) {
     final theme = isDark ? "dark" : "light";
-
-    testWidgets("$theme role chips in the field read well in their own hue", (
-      tester,
-    ) async {
-      await tester.pumpPanel(
-        [if (isDark) dark],
-        at: PanelLocation.component(
-          SizedBox(
-            width: 500,
-            child: MultiDropdown<skir.OrganizationRole>(
-              choices: [
-                for (final role in roles)
-                  Choice(
-                    value: role,
-                    label: role.name,
-                    color: role.displayColor,
-                  ),
-              ],
-              selected: roles,
-              onChanged: (_) {},
-            ),
-          ),
-        ),
-      );
-
-      for (final role in roles) {
-        final chip = find.widgetWithText(PickedChip, role.name);
-        final decoration =
-            tester
-                    .widget<DecoratedBox>(
-                      find
-                          .descendant(
-                            of: chip,
-                            matching: find.byType(DecoratedBox),
-                          )
-                          .first,
-                    )
-                    .decoration
-                as BoxDecoration;
-        _expectReadable(
-          tester.paragraphOf(role.name).text.style!.color!,
-          role.displayColor,
-          decoration.color!,
-        );
-      }
-    });
 
     testWidgets("$theme compact roles read well while selected", (
       tester,
@@ -72,10 +24,11 @@ void main() {
       await tester.pumpPanel(
         [if (isDark) dark],
         at: PanelLocation.component(
-          RoleMultiselectChips(
-            availableRoles: [...roles, protected, unselected],
-            selectedRoles: [...roles, protected],
-            onRolesChanged: (_) {},
+          RoleChips(
+            roles: [...roles, protected, unselected],
+            held: (role) => role == unselected ? RoleHeld.none : RoleHeld.all,
+            locked: (role) => role.assignable ? null : "Stays",
+            onChanged: (_, {required holds}) {},
           ),
         ),
       );
@@ -109,14 +62,4 @@ void main() {
       );
     });
   }
-}
-
-/// Expects [text] to be [identity], moved only as far as [background] needs.
-void _expectReadable(Color text, Color identity, Color background) {
-  expect(
-    wcagContrast(text, background),
-    greaterThanOrEqualTo(4.7),
-    reason: "$identity on $background",
-  );
-  expect(text, identity.readableOn(background, contrast: 4.7));
 }

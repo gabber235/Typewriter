@@ -182,7 +182,7 @@ class OrganizationPresence extends _$OrganizationPresence {
         realmId: skir.recordId("service:$realm"),
       );
     }
-    if (segments.contains("members")) {
+    if (segments.contains("people")) {
       return skir.PresenceLocation.createMembers();
     }
     if (segments.contains("services")) {

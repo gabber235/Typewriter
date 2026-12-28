@@ -98,6 +98,10 @@ final class InspectionSession extends ChangeNotifier {
       return context.ownHosts(content);
     }
 
+    if (selection.first.buildSharedInspection(selection) case final content?) {
+      return context.ownHosts(content);
+    }
+
     return _buildStructural(selection, context);
   }
 
@@ -180,9 +184,12 @@ final class InspectionSession extends ChangeNotifier {
       additionalHosts: hosts,
       body: bodies.isEmpty
           ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: bodies,
+          : Builder(
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: context.spacing.space6,
+                children: bodies,
+              ),
             ),
     );
   }

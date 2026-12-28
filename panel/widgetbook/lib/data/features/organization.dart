@@ -94,10 +94,14 @@ List<skir.OrganizationMember> storyMembers(Generator generator, int count) {
             name: person.name,
             email: person.email,
             avatarUrl: _avatar(person.id),
-            roles: [
+            // Nobody is a member without a role.
+            roles: switch ([
               for (final role in storyRoles.skip(1))
                 if (generator.chance(0.3)) role,
-            ],
+            ]) {
+              [] => [storyRoles.last],
+              final roles => roles,
+            },
             joinedAt: now.subtract(Duration(days: generator.integer(700))),
           );
         }(),

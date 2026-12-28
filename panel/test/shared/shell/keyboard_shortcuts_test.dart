@@ -259,20 +259,20 @@ void main() {
       tester,
     ) async {
       final panel = await open(tester, ItemCommands.create);
-      const e = KeyChord(LogicalKeyboardKey.keyE);
+      const f = KeyChord(LogicalKeyboardKey.keyF);
       await panel.tapOn(find.byTooltip("Add shortcut"));
       await panel.press(LogicalKeyboardKey.keyD);
 
       final other = panel.container
           .read(keyBindingsProvider)
-          .without(ItemCommands.showDetails, e);
+          .without(FieldCommands.favoriteColor, f);
       panel.container.read(customKeysProvider.notifier).use(other);
       await panel.settle();
       await panel.press(LogicalKeyboardKey.enter);
 
       final bindings = panel.container.read(keyBindingsProvider);
       expect(bindings.chordsOf(ItemCommands.create), hasLength(2));
-      expect(bindings.chordsOf(ItemCommands.showDetails), isEmpty);
+      expect(bindings.chordsOf(FieldCommands.favoriteColor), isEmpty);
     });
 
     testWidgets("Tab leaves the listener and keeps its new place", (

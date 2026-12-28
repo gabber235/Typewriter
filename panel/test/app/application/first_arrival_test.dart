@@ -23,20 +23,20 @@ void main() {
   testWidgets("a page can be used while it still arrives", (tester) async {
     keepOffline();
     await tester.pumpWidget(PanelStage([signedIn(ada, organization: acme)]));
-    final link = find.widgetWithText(NavigationRow, "Join codes");
+    final link = find.widgetWithText(NavigationRow, "People");
     for (var frame = 0; link.evaluate().isEmpty; frame++) {
       expect(frame, lessThan(40), reason: "the sidebar never came");
       await tester.pump(const Duration(milliseconds: 16));
     }
     await tester.pump(const Duration(milliseconds: 16));
-    expect(find.byType(JoinCodesPage), findsNothing);
+    expect(find.byType(PeoplePage), findsNothing);
 
     await tester.tap(link);
     // The route guards answer first, well before the light is through.
     for (var frame = 0; frame < 8; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(find.byType(JoinCodesPage), findsOneWidget);
+    expect(find.byType(PeoplePage), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
 }

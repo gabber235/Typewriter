@@ -7,13 +7,6 @@ typedef AnimatedListRemovedItemBuilder<T> = Widget Function(
   Animation<double> animation,
 );
 
-/// Builds an item while it is being removed from an animated table.
-typedef AnimatedTableRemovedItemBuilder<T> = TableRow Function(
-  BuildContext context,
-  T item,
-  Animation<double> animation,
-);
-
 /// The key and synchronized item snapshot managed by an animated collection hook.
 ///
 /// The hook owns the snapshot used to bridge the caller's data and Flutter's
@@ -34,40 +27,6 @@ class AnimatedListHookResult<T, S extends State<StatefulWidget>> {
   /// snapshot is replaced when the input changes, so keep using the latest
   /// hook result during the build that owns the collection.
   final List<T> items;
-}
-
-/// Synchronizes [items] with an [AnimatedTable].
-///
-/// The returned key must be assigned to that table and the returned snapshot
-/// must supply its initial count and row builder. [identity] must return a
-/// stable, unique value for every item. Reordering follows
-/// [AnimatedListHookResult]; insertion and removal use the configured durations.
-AnimatedListHookResult<T, AnimatedTableState> useAnimatedTable<T>({
-  required List<T> items,
-  required Object Function(T item) identity,
-  required AnimatedTableRemovedItemBuilder<T> removedItemBuilder,
-  Duration insertDuration = RowTransition.arrival,
-  Duration removeDuration = RowTransition.departure,
-  String? debugLabel,
-}) {
-  return use(
-    _AnimatedListHook<T, AnimatedTableState, TableRow>(
-      items: items,
-      identity: identity,
-      removedItemBuilder: removedItemBuilder,
-      insertDuration: insertDuration,
-      removeDuration: removeDuration,
-      debugLabel: debugLabel,
-      insertItem: (state, index, duration) {
-        state.insertItem(index, duration: duration);
-      },
-      removeItem: (state, index, builder, duration) {
-        state.removeItem(index, builder, duration: duration);
-      },
-      reorder: (state, order, duration) =>
-          state.reorderItems(order, duration: duration),
-    ),
-  );
 }
 
 /// Synchronizes [items] with an [SliverAnimatedRows].

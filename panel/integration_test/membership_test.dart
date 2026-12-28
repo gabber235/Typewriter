@@ -1,8 +1,16 @@
 import "support/remote_session.dart";
 import "support/scenarios.dart";
 
-// Join codes read as the invite address the panel shares.
-final _joinCode = RegExp(r"https://panel\.typewritermc\.com/join/\S+");
+/// Makes an invite link that asks first and returns its code, which stays
+/// covered until someone wants to see it.
+Future<String> _invite(Panel panel) async {
+  await panel.press("Invite people");
+  await panel.press("Copy invite link");
+  await panel.expectHidden("Whoever opens the link");
+  await panel.press("Asks first");
+  await panel.press("join code, hidden");
+  return panel.read(RegExp(r"(?<=^join code )\S+(?=, shown$)"));
+}
 
 void main() {
   scenario(
@@ -11,9 +19,8 @@ void main() {
     Demonstrates.happyPath,
     (panel) async {
       await panel.signIn("ada");
-      await panel.open("Acme", "Join Codes");
-      await panel.press("Generate Join Code");
-      final code = await panel.read(_joinCode);
+      await panel.open("Acme", "People");
+      final code = await _invite(panel);
 
       await panel.startElsewhere();
       await panel.signIn("alan");
@@ -23,11 +30,11 @@ void main() {
 
       await panel.startElsewhere();
       await panel.signIn("ada");
-      await panel.open("Acme", "Join Requests");
-      await panel.row("alan").choose("Accept");
+      await panel.open("Acme", "People");
+      await panel.press("alan");
       await panel.press("writer");
-      await panel.press("Confirm & Add Member");
-      await panel.expectHidden("alan");
+      await panel.press("Let in");
+      await panel.expectHidden("Want to join");
 
       await panel.startElsewhere();
       await panel.signIn("alan");
@@ -43,10 +50,9 @@ void main() {
     Demonstrates.edgeCase,
     (panel) async {
       await panel.signIn("ada");
-      await panel.open("Acme", "Join Codes");
+      await panel.open("Acme", "People");
       final acme = panel.address;
-      await panel.press("Generate Join Code");
-      final code = await panel.read(_joinCode);
+      final code = await _invite(panel);
 
       await panel.startElsewhere();
       await panel.signIn("grace");
@@ -56,9 +62,9 @@ void main() {
 
       await panel.startElsewhere();
       await panel.signIn("ada");
-      await panel.open("Acme", "Join Requests");
-      await panel.row("grace").choose("Decline");
-      await panel.press("Decline");
+      await panel.open("Acme", "People");
+      await panel.press("grace");
+      await panel.hold("Decline");
       await panel.expectHidden("grace");
 
       await panel.startElsewhere();
@@ -77,12 +83,10 @@ void main() {
     Demonstrates.edgeCase,
     (panel) async {
       await panel.signIn("ada");
-      await panel.open("Acme", "Join Codes");
-      await panel.press("Generate Join Code");
-      final code = await panel.read(_joinCode);
-      await panel.row(code).choose("Revoke join code");
-      await panel.press("Revoke");
-      await panel.expectHidden(code);
+      await panel.open("Acme", "People");
+      final code = await _invite(panel);
+      await panel.hold("Revoke");
+      await panel.expectHidden("Asks first");
 
       await panel.startElsewhere();
       await panel.signIn("grace");
@@ -100,9 +104,8 @@ void main() {
     Demonstrates.happyPath,
     (panel) async {
       await panel.signIn("ada");
-      await panel.open("Acme", "Join Codes");
-      await panel.press("Generate Join Code");
-      final code = await panel.read(_joinCode);
+      await panel.open("Acme", "People");
+      final code = await _invite(panel);
 
       await panel.startElsewhere();
       await panel.signIn("barbara");
@@ -111,14 +114,14 @@ void main() {
 
       await panel.startElsewhere();
       await panel.signIn("ada");
-      await panel.open("Acme", "Join Requests");
-      await panel.row("barbara").choose("Accept");
+      await panel.open("Acme", "People");
+      await panel.press("barbara");
       await panel.press("writer");
-      await panel.press("Confirm & Add Member");
+      await panel.press("Let in");
 
       await panel.startElsewhere();
       await panel.signIn("barbara");
-      await panel.open("Acme", "Members");
+      await panel.open("Acme", "People");
       await panel.expectVisible("barbara");
       final owner = await remoteSession("ada");
       await owner.removeMember("Acme", "barbara");

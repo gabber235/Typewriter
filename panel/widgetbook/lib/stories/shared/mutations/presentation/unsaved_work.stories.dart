@@ -4,7 +4,7 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/organization.dart";
 import "package:widgetbook_workspace/data/shared/unsaved_work.dart";
-import "package:widgetbook_workspace/stories/features/members/membership_story.dart";
+import "package:widgetbook_workspace/stories/features/organizations/organization_page.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
@@ -82,8 +82,6 @@ Widget unsavedWorkUseCase(BuildContext context) {
       ),
       ...traits,
     ],
-    at: PanelLocation.route(
-      organizationPage(const MembersRoute(children: [MemberListRoute()])),
-    ),
+    at: PanelLocation.route(organizationPage(const PeopleRoute())),
   );
 }

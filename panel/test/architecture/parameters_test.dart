@@ -23,7 +23,7 @@ const _tooMany = {
   "EditorTextField": 18,
   "GridSelectableCard": 18,
   "TimelineStyle": 18,
-  "_DropdownField": 17,
+  "_DropdownField": 14,
   "Button.icon": 16,
   "AuthoredResourceCommands": 16,
   "Dropdown": 15,

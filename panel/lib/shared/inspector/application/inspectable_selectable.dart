@@ -37,6 +37,13 @@ abstract class InspectableSelectable<I extends SelectableIdentifier>
 
   /// Builds the graph and optional resource header for this resource.
   InspectionContent buildInspection(InspectionBindingScope owners);
+
+  /// Builds one inspection for all of [selection], of which this is the first,
+  /// or null when they have nothing to show together. Each of them then shows
+  /// its own inspection below the other.
+  InspectionContent? buildSharedInspection(
+    List<InspectableSelectable> selection,
+  ) => null;
 }
 
 /// The presentation graph and optional header produced for one inspection.
