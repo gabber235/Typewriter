@@ -76,7 +76,7 @@ A persisted record uses the stable type id from `@TypewriterType`.
 
 | Keys | Meaning |
 | --- | --- |
-| No key | Global: one value for the whole realm. |
+| No key | Global: one value for the whole realm. Another book still needs an [import](#in-another-book) to use it. |
 | One key | About one identity (`Skipped` on a `Step`). |
 | Several keys | About several things, ordered (`Debt(from, to)`). |
 | `Set<I>` key | Symmetric (`Friendship(pair)`): order free, any size, filled from all event fields of that kind, stored sorted. |
@@ -386,6 +386,22 @@ A line in the same `Changes` that uses the thing after its drop is an error. Whe
 ### Reading as something else for a while
 
 An [Override](overrides.md) makes a variable read as another value while a formula is true, without saving anything. `coins.saved`, `coins.current` and `coins.overridden` give each side. Just `coins` is the current value, except in `Changes` and requirements, where it is the saved one. Designed, not built.
+
+### In another book
+
+A book can use a variable of another book only when it imports that book (decided 2026-12-28). There is no use that goes around it:
+
+| Use | Example |
+| --- | --- |
+| Reading or changing it | the `coins` of an Economy book, in a formula, a condition, a requirement or `changes` |
+| As a type | an input, a field or a key of type `Party?` |
+| Making one or dropping one | `Party(title = "Red")`, `drop(club)` |
+| Selecting it in a field | the variable of a Variable Event or a Deadline Event |
+
+- **The value stays one.** An import gives the use of a variable, never a copy. Every book that imports Economy sees the same coins.
+- **Also behind a dot.** When a `Party` has a field `guild: Guild?` and `Guild` is in a third book, `club.guild.bank` needs an import of that book too.
+- **The examples in this record are about one book**, unless they say otherwise.
+- **How an imported name is written** and what an import brings along belong to [imports](formula-language.md#imports), which is being designed in node 13. In V1 a formula finds only the names of its own book, but a field that selects a variable offers those of every book. That is a mistake, and node 13 brings the check together with the imports.
 
 ### Variables: not built
 

@@ -440,6 +440,7 @@ data class InputValue<T>(override val input: String, val value: Var<T, Interacti
 - A link is told apart by its place in the list, never by where it leads. So one entry can link to another twice, once with `protagonist = killer` and once with `protagonist = victim`.
 - `RandomGateEntry` is `Triggerable` and `Changing`. Its ways are `WeightedLink(link, weight)`.
 - An event entry is `Linking` and `Changing`, so no link fits it.
+- A link leads to an entry of its own book. Nothing of another book can be used without an [import](formula-language.md#imports), and whether a link may then lead into that book, or only through ways in and out that it declares, is open in node 13. Proposed by node 11 for either answer, not decided: whether a book has errors never depends on who links into it from outside. So at the border only the inputs of an entry count, and nothing from before the border can be read behind it by name. In V1 a link can still be made to an entry of any book, which is a mistake that node 13 fixes together with the imports.
 - Deleting an entry removes the whole links that lead to it, and so does unlinking two entries. Clearing only where a link leads keeps the link, so another entry can be chosen. The review of a delete has to say first which formulas used its values (not built yet).
 
 ### Inputs and values
