@@ -8,6 +8,39 @@ part "authored_presentation_formulas.dart";
 part "authored_presentation_links.dart";
 part "authored_presentation_resources.dart";
 
+/// Who answers for the formulas of an authored resource. Anything that is null
+/// cannot be answered, and the formulas do without.
+final class AuthoredFormulas {
+  const AuthoredFormulas({
+    this.complete,
+    this.display,
+    this.explain,
+    this.values,
+  });
+
+  /// Asks the Realm what a formula can read.
+  final Future<skir.CompleteFormulaResponse> Function(
+    skir.CompleteFormulaRequest request,
+  )?
+  complete;
+
+  /// Asks the Realm how a saved formula reads now.
+  final Future<skir.DisplayFormulaResponse> Function(
+    skir.DisplayFormulaRequest request,
+  )?
+  display;
+
+  /// Asks the Realm what the text of a formula means.
+  final Future<skir.ExplainFormulaResponse> Function(
+    skir.ExplainFormulaRequest request,
+  )?
+  explain;
+
+  /// Finds what says what the formulas of a resource gave the player who is
+  /// followed, or null when it did not run for them.
+  final FormulaWatcher? Function(skir.ResourceId resource)? values;
+}
+
 /// Connects portable presentation behavior to one authored resource and its shared edit binding.
 ///
 /// Display and collection projections read the current working document. Invocation
@@ -42,10 +75,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.readOnly = false,
     this.prepareValue,
     this.readCollection,
-    this.completeFormula,
-    this.displayFormula,
-    this.explainFormula,
-    this.formulaValues,
+    this.formulas = const AuthoredFormulas(),
     this.edit,
     this.issues,
   });
@@ -70,29 +100,8 @@ final class AuthoredPresentationHost extends ChangeNotifier
   )?
   readCollection;
 
-  /// Asks the Realm what a formula can read; null where no Realm answers.
-  Future<skir.CompleteFormulaResponse> Function(
-    skir.CompleteFormulaRequest request,
-  )?
-  completeFormula;
-
-  /// Asks the Realm how a saved formula reads now; null where no Realm
-  /// answers.
-  Future<skir.DisplayFormulaResponse> Function(
-    skir.DisplayFormulaRequest request,
-  )?
-  displayFormula;
-
-  /// Asks the Realm what the text of a formula means; null where no Realm
-  /// answers.
-  Future<skir.ExplainFormulaResponse> Function(
-    skir.ExplainFormulaRequest request,
-  )?
-  explainFormula;
-
-  /// Finds what says what the formulas of a resource give for the player who is
-  /// followed; null where nobody is followed.
-  FormulaWatcher? Function(skir.ResourceId resource)? formulaValues;
+  /// Who answers for the formulas of this resource.
+  AuthoredFormulas formulas;
   final RealmEditingBinding? edit;
   ResourceIssues? issues;
   var _disposed = false;
@@ -108,13 +117,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     prepareValue,
     Future<skir.ReadCollectionResponse> Function(skir.ReadCollectionRequest)?
     readCollection,
-    Future<skir.CompleteFormulaResponse> Function(skir.CompleteFormulaRequest)?
-    completeFormula,
-    Future<skir.DisplayFormulaResponse> Function(skir.DisplayFormulaRequest)?
-    displayFormula,
-    Future<skir.ExplainFormulaResponse> Function(skir.ExplainFormulaRequest)?
-    explainFormula,
-    FormulaWatcher? Function(skir.ResourceId resource)? formulaValues,
+    AuthoredFormulas formulas = const AuthoredFormulas(),
   }) {
     _source = source;
     this.issues = issues;
@@ -123,10 +126,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
     this.readOnly = readOnly;
     this.prepareValue = prepareValue;
     this.readCollection = readCollection;
-    this.completeFormula = completeFormula;
-    this.displayFormula = displayFormula;
-    this.explainFormula = explainFormula;
-    this.formulaValues = formulaValues;
+    this.formulas = formulas;
   }
 
   @override
@@ -377,7 +377,7 @@ final class AuthoredPresentationHost extends ChangeNotifier
 
   @override
   FormulaWatcher? formulaWatcher(skir.ValueLocation at) =>
-      formulaValues?.call(at.resource);
+      formulas.values?.call(at.resource);
 
   @override
   SavedFormula? savedFormula(skir.ValueLocation at) => _savedFormula(at);
