@@ -60,11 +60,16 @@ class Miner {
       boxes: [Box(4, -4, 0, 16, 16, 1, pixels.all("pickaxe"), item: true)],
       turn: -pi / 2,
     )..roll = -pi / 4;
+    dirt = Joint(
+      y: -10,
+      z: 6,
+      boxes: [Box(0, -4, 0, 8, 8, 8, pixels.all("dirt"))],
+    );
     actor = _grown(
       pixels,
       "player",
       face: Face(pixels, iris: "eye blue"),
-      inHand: pickaxe,
+      inHand: Joint(joints: [pickaxe, dirt]),
       onHead: [
         Box(
           0,
@@ -82,6 +87,9 @@ class Miner {
 
   late final Actor actor;
   late final Joint pickaxe;
+
+  /// A block of dirt in the same hand.
+  late final Joint dirt;
 }
 
 /// The grown up zombie, with a bun, pearls and an apron.

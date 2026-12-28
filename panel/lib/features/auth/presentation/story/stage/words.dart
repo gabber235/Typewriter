@@ -304,6 +304,7 @@ class _Note extends StatelessWidget {
           children: [
             PixelDrawing(task.icon, size: size * 2.2),
             Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _Swaps(

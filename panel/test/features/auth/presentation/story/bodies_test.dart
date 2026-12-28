@@ -6,10 +6,12 @@ import "package:typewriter_panel/typewriter_panel.dart" hide Box;
 const _meant = {
   // For Bo there is no picnic, so he stands right in the table and the cake.
   "Ankle deep": {(11, 1), (11, 2)},
+  // The player is really in the cart.
+  "The littlest gatekeeper": {(25, 1)},
 };
 
 void main() {
-  for (final tale in const [AnkleDeep()]) {
+  for (final tale in const [LittlestGatekeeper(), AnkleDeep()]) {
     testWidgets("nobody is inside of anything in ${tale.name}", (tester) async {
       final pixels = (await tester.runAsync(Pixels.painted))!;
       final scene = tale.scene(pixels);
@@ -44,6 +46,23 @@ void main() {
       expect(faults, isEmpty);
     });
   }
+
+  testWidgets("the pickaxe strikes the emerald of the gate", (tester) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = GateScene(pixels)
+      ..play(
+        const Take(
+          at: LittlestGatekeeper.strike,
+          life: LittlestGatekeeper.strike,
+          chosen: 0,
+        ),
+      );
+    // The lower point of the iron, on the drawing of it.
+    final tip = scene.player.on(scene.miner.pickaxe, 9.5, 1.5);
+    expect(tip.x, inInclusiveRange(-1, 1));
+    expect(tip.y, inInclusiveRange(1, 3));
+    expect(tip.z, closeTo(-0.14, 0.06));
+  });
 }
 
 /// A box in the world as its eight corners.

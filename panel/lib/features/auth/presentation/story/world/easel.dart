@@ -172,54 +172,64 @@ class Easel {
   /// The shadow of somebody on the wall at zero, which grows the closer they
   /// are to the [lamp]. It always shows them from behind and stands on the
   /// floor, which a real one would not, but it has to be read at once. It never
-  /// grows to more than [most] times as large as they are.
+  /// grows to more than [most] times as large as they are. Up to one it [rises]
+  /// from the floor. In the [recess] of the wall it lies as deep as that is.
   void wallShadow(
     Thing who,
     Lamp lamp, {
+    required Doorway recess,
+    required double deep,
     required double strength,
+    required double rises,
     double most = 9,
   }) {
-    if (strength <= 0 || lens.shot.eye.z < 1) return;
+    if (strength <= 0 || rises <= 0 || lens.shot.eye.z < 1) return;
     if (who.z < 0.2 || who.z > lamp.at.z - 0.2) return;
     final nears = lamp.at.z / (lamp.at.z - who.z);
     final middle = lamp.at.x + (who.x - lamp.at.x) * nears;
     final grows = min(nears, most);
     final only = Troupe()
       ..add(who.whole, Place.at(0, who.y * 0.6, 0, turn: pi));
-    final wall = Path()
+    Path opening(double half, double high) => Path()
       ..addPolygon([
-        for (final (x, y) in const [
-          (-6.0, 0.0),
-          (6.0, 0.0),
-          (6.0, 8.0),
-          (-6.0, 8.0),
+        for (final (x, y) in [
+          (-half, 0.0),
+          (half, 0.0),
+          (half, high),
+          (-half, high),
         ])
           lens.of(Spot(x: x, y: y, z: 0)),
       ], true);
-    _canvas
-      ..save()
-      ..clipPath(wall);
+    final inside = opening(recess.half, recess.high);
     final paint = Paint()
       ..color = StoryColors.shadow.withValues(alpha: 0.42 * strength);
-    // A flame is not a point, so the edge is soft.
-    for (final (dx, larger) in const [
-      (0.0, 1.0),
-      (0.05, 1.025),
-      (-0.05, 0.98),
+    for (final (z, part) in [
+      (0.0, Path.combine(PathOperation.difference, opening(6, 8), inside)),
+      (-deep, inside),
     ]) {
-      _canvas.drawPath(
-        only.shadowOnWall(
-          lens,
-          (x, y, z) => Spot(
-            x: middle + x * grows * larger + dx,
-            y: y * grows * larger,
-            z: 0,
+      _canvas
+        ..save()
+        ..clipPath(part);
+      // A flame is not a point, so the edge is soft.
+      for (final (dx, larger) in const [
+        (0.0, 1.0),
+        (0.05, 1.025),
+        (-0.05, 0.98),
+      ]) {
+        _canvas.drawPath(
+          only.shadowOnWall(
+            lens,
+            (x, y, _) => Spot(
+              x: middle + x * grows * larger + dx,
+              y: y * grows * larger * rises,
+              z: z,
+            ),
           ),
-        ),
-        paint,
-      );
+          paint,
+        );
+      }
+      _canvas.restore();
     }
-    _canvas.restore();
   }
 
   /// Light in the air, which only adds.

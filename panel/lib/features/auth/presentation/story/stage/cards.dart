@@ -694,8 +694,7 @@ class _QuestCard extends StatelessWidget {
         _Field(
           child: Row(
             children: [
-              _FieldText(fact, muted: true),
-              const Spacer(),
+              Expanded(child: _FieldText(fact, muted: true)),
               _Counts(
                 done: done,
                 style: Theme.of(context).textTheme.bodyLarge!.copyWith(
