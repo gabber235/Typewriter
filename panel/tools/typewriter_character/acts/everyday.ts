@@ -1,7 +1,7 @@
 // When nothing is going on, and when somebody comes or goes.
-import { SNORES } from '../props';
+import { NOTES, SNORES } from '../props';
 import { again, blink, breathe, cheeks, each, eyes, eyesFor, gather, gaze, holding, hop, look, mix, mouth, mouthFor, pageAt, pop, ripple, wave } from '../moves';
-import { LOOSE, SIDES } from '../typewriter';
+import { SIDES } from '../typewriter';
 import { act, Key, Motion } from '../../lottie/writer';
 
 // it starts at rest, because that is where an act that plays once leaves it
@@ -103,17 +103,33 @@ act('hiding', {
   still: 130,
 });
 
-const PAWS = ['S', 'H'] as const;
-const shy = mix(eyes('closed eye'), cheeks(100), { smile: { move: [0, 11] }, cheeks: { move: [0, 14] } }, ...PAWS.map((c): Motion => ({ [`spring ${c}`]: { scale: [100, 100] } })));
+// it puts on a sleep mask and whistles until somebody is done with their secret
+const tune = 240, beat = 30;
+const masked = mix(holding('mask'), mouth('oh'), cheeks(100), { mouths: { move: [0, 9] }, cheeks: { move: [0, 9] } });
 act('coveringEyes', {
-  once: [44, mix(shy, eyesFor('eye', 0, 14, 'closed eye')),
-    ...PAWS.map((c, i): Motion => { const [x, y] = LOOSE[c], s = 6 + i * 3; return {
-      [`spring ${c}`]: { scale: [[0, [100, 0], 'hold'], [s, [100, 0], 'over'], [s + 20, [100, 100]]] },
-      [`key ${c}`]: { move: [[0, [0, 0], 'hold'], [s, [0, 0], 'over'], [s + 20, [x, y]]], scale: [[s, [100, 100], 'over'], [s + 24, [200, 200]]] } }; }),
-    { body: { scale: [[0, [100, 100], 'out'], [7, [104, 93], 'out'], [18, [97, 105]], [30, [102, 97]], [44, [100, 100]]], turn: [[8, 0], [40, -4]] }, lever: { turn: [[4, 0, 'over'], [24, -30]] } }],
-  loop: [260, shy,
-    ...PAWS.map((c, i): Motion => { const [x, y] = LOOSE[c], to = i ? -3 : 3; return { [`key ${c}`]: { scale: [[0, [200, 200]], [118, [200, 200]], [128, [208, 194]], [146, [200, 200]]], move: [[0, [x, y]], [118, [x, y]], [130, [x + to, y - 2]], [150, [x, y]]], turn: [[0, 0], [65, to], [195, -to], [260, 0]] } }; }),
-    { body: { turn: [[0, -4], [65, -2.6], [130, -5], [195, -3], [260, -4]], scale: again(2, 130, [[0, [100, 100]], [65, [99.4, 101.6]], [130, [100, 100]]]) },
-      lever: { turn: [[0, -30], [130, -22], [260, -30]] }, page: { turn: [[0, 0], [65, 1.4], [195, -1], [260, 0]] } }],
-  still: 40,
+  once: [58, cheeks(100),
+    // the mask comes up from behind, goes over its head and snaps tight
+    { mask: { scale: [[0, [0, 0], 'hold'], [5, [30, 30], 'out'], [17, [112, 128], 'in'], [27, [100, 100]]], move: [[5, [0, -40], 'out'], [17, [0, -98], 'in'], [27, [0, 4], 'out'], [34, [0, -3]], [41, [0, 0]]], turn: [[5, -14], [17, 8, 'in'], [27, 0]] },
+      'mask silk': { scale: [[24, [100, 100], 'out'], [30, [108, 86]], [37, [96, 107]], [46, [100, 100]]] },
+      body: { scale: [[0, [100, 100], 'out'], [8, [97, 105], 'in'], [25, [100, 100], 'out'], [31, [106, 90]], [40, [98, 103]], [50, [101.5, 97.5]]] },
+      page: { move: [[24, [0, 0], 'out'], [30, [0, 12]], [38, [0, -10]], [48, [0, 0]]] },
+      lever: { turn: [[2, 0], [17, -40, 'in'], [27, 14], [40, -4], [50, 0]] },
+      mouths: { move: [[24, [0, 0]], [34, [0, 9]]] }, cheeks: { move: [[24, [0, 0]], [34, [0, 9]]] },
+      smile: { scale: [[38, [100, 100]], [43, [0, 0]]] }, oh: { scale: [[43, [0, 0], 'over'], [55, [100, 100]]] } }],
+  loop: [tune, masked,
+    { body: { turn: [[0, 0], [beat, -4], [beat * 3, 4], [beat * 5, -4], [beat * 7, 4], [tune, 0]], scale: again(8, beat, [[0, [101.5, 97.5], 'out'], [14, [99, 102]], [beat, [101.5, 97.5]]]) },
+      lever: { turn: again(4, beat * 2, [[0, 0, 'out'], [8, -20], [24, 0], [38, -12], [54, 0]]) },
+      page: { turn: [[0, 0], [beat * 1.4, 2], [beat * 3.4, -2], [beat * 5.4, 2], [beat * 7.4, -2], [tune, 0]] },
+      oh: { scale: again(8, beat, [[0, [100, 100], 'out'], [9, [72, 72]], [22, [100, 100]]]) } },
+    ripple(beat * 2), ripple(beat * 6),
+    each(NOTES, (i) => {
+      const s = 8 + i * 60, end = s + 104, far = [[96, -190], [150, -150], [122, -232]][i];
+      return {
+        fade: [[0, 0, 'hold'], [s, 0, 'out'], [s + 10, 100, 'hold'], [s + 70, 100], [end, 0, 'hold']],
+        move: [[0, [0, 0], 'hold'], [s, [0, 0], 'out'], [end, far, 'hold'], [tune - 1, far, 'hold'], [tune, [0, 0]]],
+        scale: [[0, [20, 20], 'hold'], [s, [20, 20], 'over'], [s + 26, [100, 100], 'hold'], [tune - 1, [100, 100], 'hold'], [tune, [20, 20]]],
+        turn: [[0, -14, 'hold'], [s, -14], [s + 34, 12], [s + 68, -10], [end, 8, 'hold'], [tune - 1, 8, 'hold'], [tune, -14]],
+      };
+    })],
+  still: 100,
 });

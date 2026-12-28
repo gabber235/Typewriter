@@ -58,6 +58,23 @@ const shades = layer('shades', layer('lookShades', lean), { at: [0, -206], ...aw
   shape(line([[-14, -8], [14, -8]]), stroke('#C9720F', 12)), shape(line([[-104, -10], [-84, -8]]), stroke('#C9720F', 10)), shape(line([[84, -8], [104, -10]]), stroke('#C9720F', 10)),
   ...[-48, 48].flatMap((x) => [shape(lens(x), fill(lin(-26, 30, [0, '#25123F'], [0.55, '#8A2F6B'], [1, '#FF8A5C'])), stroke(AMBER(-26, 30), 8)), shape(poly([[x - 24, -16, 4], [x - 6, -16, 3], [x - 20, 18, 3], [x - 33, 6, 6]]), fill({ hex: '#FFFFFF', alpha: 0.4 }))]));
 layer('glint', shades, { at: [-80, -24], ...away }, shape(sparkle(27), fill('#FFFFFF')));
+// a sleep mask with a band around its head. The band hangs apart, so that it can stretch.
+const SILK = lin(-30, 30, [0, '#C9B8F5'], [0.45, '#9166EC'], [1, '#6A3FCB']);
+const mask = layer('mask', layer('lookMask', lean), { at: [0, -212], ...away });
+layer('mask band', mask, {}, shape(poly([[-137, -9, 3], [137, -9, 3], [139, 9, 3], [-139, 9, 3]]), fill(lin(-9, 9, [0, '#7C52DB'], [1, '#4A2E94']))));
+const padded = (d: number) => curves([['moveTo', [[0, -25 - d]]], ['curveTo', [[34, -33 - d], [84 + d, -34 - d], [92 + d, -6]]], ['curveTo', [[98 + d, 24 + d], [66, 34 + d], [42, 32 + d]]],
+  ['curveTo', [[20, 30 + d], [16, 13 + d], [0, 13 + d]]], ['curveTo', [[-16, 13 + d], [-20, 30 + d], [-42, 32 + d]]], ['curveTo', [[-66, 34 + d], [-98 - d, 24 + d], [-92 - d, -6]]], ['curveTo', [[-84 - d, -34 - d], [-34, -33 - d], [0, -25 - d]]], ['closePath', []]]);
+layer('mask silk', mask, {}, shape(padded(5), fill('#4A2E94')), shape(padded(0), fill(SILK)),
+  shape(curves([['moveTo', [[-76, -16]]], ['curveTo', [[-62, -25], [-36, -24], [-20, -20]]]]), stroke({ hex: '#FFFFFF', alpha: 0.45 }, 5)),
+  // two shut eyes, sewn on with their lashes
+  ...[-1, 1].flatMap((s) => [
+    shape(curves([['moveTo', [[s * 25, 0]]], ['curveTo', [[s * 31, 13], [s * 57, 13], [s * 63, 0]]]]), stroke('#FFFFFF', 6)),
+    ...[[31, 8, 27, 16], [44, 11, 44, 21], [57, 8, 61, 16]].map(([x, y, a, b]) => shape(line([[s * x, y], [s * a, b]]), stroke('#FFFFFF', 5)))]));
+/** What it whistles. */
+export const NOTES = ['note 0', 'note 1', 'note 2'];
+const single = [ellipse(27, 21, -11, 24), poly([[-3, 24, 2], [-3, -34, 3], [5, -34, 3], [5, 24, 2]]), poly([[0, -34, 2], [27, -18, 7], [25, 6, 3], [18, -8, 5], [0, -14, 2]])];
+const double = [ellipse(26, 20, -27, 26), ellipse(26, 20, 17, 18), poly([[-20, 26, 2], [-20, -24, 2], [-13, -24, 2], [-13, 26, 2]]), poly([[24, 18, 2], [24, -32, 2], [31, -32, 2], [31, 18, 2]]), poly([[-20, -24, 3], [31, -34, 3], [31, -18, 3], [-20, -8, 3]])];
+NOTES.forEach((name, i) => { const drawn = i === 1 ? double : single; layer(name, root, { at: [150, -196], ...away }, shape(drawn, stroke('#EAF6FF', 9)), shape(drawn, fill([HUES[3], HUES[0], HUES[4]][i]))); });
 // the paper that falls over its face
 layer('cover', lean, { at: [0, -262], scale: [100, 0] },
   shape(poly([[-104, 0], [104, 0], [104, 82, 8], [-104, 82, 8]]), fill(lin(0, 90, [0, '#B9C8DF'], [0.18, '#EAF1FB'], [0.8, '#FFFFFF'], [1, '#D3E0F3'])), stroke('#C3D1E6', 2)));

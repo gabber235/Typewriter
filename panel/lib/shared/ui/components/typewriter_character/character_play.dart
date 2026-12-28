@@ -34,6 +34,7 @@ class CharacterPlay extends ChangeNotifier {
     "lookFace": Offset(15, 5),
     "lookVisor": Offset(8, 5),
     "lookShades": Offset(12, 7),
+    "lookMask": Offset(8, 5),
     "lookCarriage": Offset(-7, -3),
   };
 

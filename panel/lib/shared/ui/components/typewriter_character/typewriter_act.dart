@@ -48,9 +48,9 @@ enum TypewriterAct {
   /// covered on purpose and that a person may uncover.
   hiding,
 
-  /// Holds two of its keys before its eyes, and goes on. For as long as a
-  /// person fills in a secret, such as a password or a token. It never peeks and
-  /// does not follow the pointer.
+  /// Puts on a sleep mask and whistles, and goes on. For as long as a person
+  /// fills in a secret, such as a password or a token. It never peeks and does
+  /// not follow the pointer.
   coveringEyes,
 
   // While it is busy.

@@ -131,20 +131,15 @@ layer('dark', visor, { at: [0, -204], fade: 0 }, shape(rect(204, 88, 40), fill('
 layer('sweat', lean, { at: [152, -236], fade: 0 },
   shape(curves([['moveTo', [[0, -13]]], ['curveTo', [[4, -5], [9, 0], [9, 5]]], ['curveTo', [[9, 16], [-9, 16], [-9, 5]]], ['curveTo', [[-9, 0], [-4, -5], [0, -13]]], ['closePath', []]]), fill(lin(-13, 13, [0, '#D9F5FF'], [1, '#52BDF7']))));
 
-// ---------- keys, in front of the face because two of them can cover its eyes ----------
+// ---------- keys ----------
 const WHITE = lin(-12, 12, [0, '#FFFFFF'], [1, '#DCE8F8']), AMBER = lin(-12, 12, [0, '#FFD68A'], [1, '#FFAE3D']);
 /** Each key with how far from the left it is. */
 export const KEYS: { name: string; x: number }[] = [];
-/** Keys that can come off, with how far they get from their place. What they hang on goes along. */
-export const LOOSE = { S: [45, -118], H: [-11, -118], '!': [44, -49] } as const;
-for (const [c, [x, y]] of [['S', [-85, -90]], ['H', [51, -90]], ['!', [122, -54]]] as [keyof typeof LOOSE, [number, number]][]) {
-  const [dx, dy] = LOOSE[c], long = Math.hypot(dx, dy), turn = (Math.atan2(dx, -dy) * 180) / Math.PI;
-  layer(`socket ${c}`, lean, { at: [x, y], turn }, shape(ellipse(25, 23), fill({ hex: '#04224C', alpha: 0.9 })));
-  // one of them jumps out on a spring, the others are held up by arms like the lever
-  const coil = line([[0, 4], [10, -5], [-10, -15], [10, -25], [-10, -35], [10, -45], [-10, -55], [0, -long]]), out = x < 0 ? -26 : 26;
-  const arm = curves([['moveTo', [[0, 4]]], ['curveTo', [[out, -long * 0.3], [out, -long * 0.62], [0, -long]]]]);
-  layer(`spring ${c}`, lean, { at: [x, y], turn, scale: [100, 0] }, ...(c === '!' ? [shape(coil, stroke('#5D7196', 8)), shape(coil, stroke('#D5E0F0', 4))] : [shape(arm, stroke('#6F83AA', 12)), shape(arm, stroke('#E3EBF7', 5))]));
-}
+// the last key can jump out on a spring
+const jumps = { at: [122, -54], turn: 42 };
+layer('socket !', lean, jumps, shape(ellipse(25, 23), fill({ hex: '#04224C', alpha: 0.9 })));
+const coil = line([[0, 4], [10, -5], [-10, -15], [10, -25], [-10, -35], [10, -45], [-10, -55], [0, -66]]);
+layer('spring !', lean, { ...jumps, scale: [100, 0] }, shape(coil, stroke('#5D7196', 8)), shape(coil, stroke('#D5E0F0', 4)));
 const key = (c: string, x: number, y: number, w = 27, amber = false) => {
   const k = layer(`key ${c}`, lean, { at: [x, y] }, shape(rect(w, 25, 12, 0, 5), fill(amber ? '#B56A12' : '#7F9CC4')));
   layer(`cap ${c}`, k, {}, shape(rect(w, 25, 12), fill(amber ? AMBER : WHITE)), ...(G[c] ? [glyph(c, 15, fill('#1C4B86'))] : []));
