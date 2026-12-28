@@ -50,7 +50,9 @@ void main() {
   });
 
   test("the Realm's own Delete is offered on content and not on a section", () {
-    final delete = ExampleRealm.operations.single;
+    final delete = ExampleRealm.operations.firstWhere(
+      (operation) => operation.label == "Delete",
+    );
     final document = ExampleRealm.document;
     final hidden = [
       for (final id in document.entries.keys)
@@ -81,7 +83,7 @@ void main() {
     await panel.press(LogicalKeyboardKey.delete);
     await panel.dialog.choose(
       "Delete",
-      message: "Delete the selected resources and their owned contents?",
+      message: "Everything inside goes too. Undo brings it back.",
     );
     await panel.eventually(() => expect(created(), isEmpty));
 

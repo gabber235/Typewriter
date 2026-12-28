@@ -324,6 +324,20 @@ final class ResourceOperationRunner {
     }
   }
 
+  /// The names of the resources it runs on, as many as a person reads.
+  List<String> _subjects({int most = 5}) {
+    final document = workspace.document;
+    final names = [
+      for (final target in invocation.targets)
+        if (document.resource(target) case final record?)
+          document.catalog.appearanceOf(record).label,
+    ];
+    // One line more would only say that there is one more.
+    return names.length <= most + 1
+        ? names
+        : [...names.take(most), "and ${names.length - most} more"];
+  }
+
   /// The Realm preview carries the operation's declared confirmation.
   Future<bool> _confirm(skir.OperationConfirmation? warning) async {
     if (warning == null) return mutationAllowed;
@@ -332,7 +346,18 @@ final class ResourceOperationRunner {
           context: context,
           builder: (context) => AlertDialog(
             title: Text(warning.title),
-            content: Text(warning.message),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: context.spacing.space2,
+              children: [
+                // What it is about, since the keyboard can be somewhere else
+                // than the selection.
+                for (final name in _subjects())
+                  Text(name, style: Theme.of(context).textTheme.labelLarge),
+                Text(warning.message),
+              ],
+            ),
             actions: [
               Button(
                 label: "Cancel",

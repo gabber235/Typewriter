@@ -74,42 +74,7 @@ void main() {
       expect(panel.resources.showing("Intro"), isTrue);
     });
 
-    final deletions = {
-      "the routed page returns to its Book": (intro.pageId, story.bookId),
-      "the routed page's Book returns to the Library": (
-        story.bookId,
-        libraryId,
-      ),
-    };
-    for (final MapEntry(key: outcome, value: (deleted, survivor))
-        in deletions.entries) {
-      testWidgets("deleting $outcome", (tester) async {
-        final panel = await tester.pumpPanel([
-          signedIn(ada, organization: acme),
-          realm(books: [story], pages: [intro]),
-          operations(const [RealmOperation.delete()]),
-        ]);
-        await panel.openSurface(intro.pageId);
-        expect(panel.path, "$realmPath/resource/${intro.pageId.value}");
-
-        // Delete with the Delete key, with focus on the page in the Book's
-        // outline.
-        await panel.resources.row("Intro").select();
-        await panel.resources.selectOnly([deleted]);
-        await panel.press(LogicalKeyboardKey.delete);
-        await panel.dialog.choose(
-          "Delete",
-          message: "Delete the selected resources?",
-        );
-
-        await panel.eventually(
-          () => expect(panel.path, "$realmPath/resource/${survivor.value}"),
-        );
-      });
-    }
-
-    testWidgets("deleting every owner of the routed page returns to the "
-        "realm home", (tester) async {
+    testWidgets("deleting the routed page returns to its Book", (tester) async {
       final panel = await tester.pumpPanel([
         signedIn(ada, organization: acme),
         realm(books: [story], pages: [intro]),
@@ -117,18 +82,47 @@ void main() {
       ]);
       await panel.openSurface(intro.pageId);
 
-      // Delete with the Delete key, with focus on the page in the Book's
-      // outline.
+      // The keyboard is on the page in the outline while the Book is what a
+      // person selected, so only the page may go.
       await panel.resources.row("Intro").select();
-      await panel.resources.selectOnly([libraryId]);
+      await panel.resources.selectOnly([story.bookId]);
       await panel.press(LogicalKeyboardKey.delete);
-      await panel.dialog.choose(
-        "Delete",
-        message: "Delete the selected resources?",
-      );
+      const question = "Delete the selected resources?";
+      expect(panel.dialog.tells("Intro", message: question), isTrue);
+      expect(panel.dialog.tells("Story", message: question), isFalse);
+      await panel.dialog.choose("Delete", message: question);
 
-      await panel.eventually(() => expect(panel.path, realmPath));
+      await panel.eventually(
+        () => expect(panel.path, "$realmPath/resource/${story.bookId.value}"),
+      );
     });
+
+    final losses = {
+      "its Book is gone the page returns to the Library": (
+        story.bookId,
+        "$realmPath/resource/${libraryId.value}",
+      ),
+      "every owner is gone the page returns to the realm home": (
+        libraryId,
+        realmPath,
+      ),
+    };
+    for (final MapEntry(key: outcome, value: (gone, path)) in losses.entries) {
+      testWidgets("once $outcome", (tester) async {
+        final panel = await tester.pumpPanel([
+          signedIn(ada, organization: acme),
+          realm(books: [story], pages: [intro]),
+        ]);
+        await panel.openSurface(intro.pageId);
+
+        // Somebody else deletes it meanwhile.
+        panel.world.requireRealm.remoteChange((edit) => edit.delete(gone));
+
+        await panel.eventually(() => expect(panel.path, path));
+        await panel.settle();
+        expect(panel.shows("Somebody deleted Intro"), isTrue);
+      });
+    }
 
     // The Book's outline offers no menu on its pages yet, so the case asks
     // for the navigation the way a presentation's edit action does.

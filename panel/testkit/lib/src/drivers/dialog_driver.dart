@@ -10,6 +10,21 @@ final class DialogDriver extends ComponentDriver {
   /// Whether a dialog shows [message].
   bool showing(String message) => _dialog(message) != null;
 
+  /// Whether the dialog showing [message] tells [words] as well.
+  bool tells(String words, {required String message}) {
+    var told = false;
+    bool look(SemanticsNode node) {
+      told = told || node.spoken.contains(words);
+      node.visitChildren(look);
+      return !told;
+    }
+
+    look(
+      _dialog(message) ?? (throw TestFailure("No dialog shows \"$message\"")),
+    );
+    return told;
+  }
+
   SemanticsNode? _dialog(String message) {
     final nodes = find.semantics
         .byPredicate((node) => node.spoken.contains(message))

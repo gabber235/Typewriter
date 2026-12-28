@@ -37,6 +37,10 @@ class ResourcePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = ref.watch(selectedAuthoringScopeProvider);
     if (scope == null) return const SizedBox.shrink();
+    ref.listen(
+      workingAuthoringDocumentProvider(scope),
+      (before, after) => _leaveWhenDeleted(context, ref, scope, before, after),
+    );
     // Going to another resource keeps the route, and only changes what it opens.
     return PageSwitch(
       page: resourceId,
@@ -44,6 +48,40 @@ class ResourcePage extends ConsumerWidget {
         scope: scope,
         resource: skir.ResourceId(value: resourceId),
       ),
+    );
+  }
+
+  /// Goes to the nearest place that is left when somebody else deleted this one.
+  /// What a person deletes in this panel finds its own way.
+  void _leaveWhenDeleted(
+    BuildContext context,
+    WidgetRef ref,
+    AuthoringScope scope,
+    AsyncValue<AuthoringDocument>? before,
+    AsyncValue<AuthoringDocument> after,
+  ) {
+    final resource = skir.ResourceId(value: resourceId);
+    final record = before?.value?.resource(resource);
+    final now = after.value;
+    final saved = ref.read(confirmedAuthoringDocumentProvider(scope)).value;
+    if (record == null ||
+        now == null ||
+        now.entry(resource) != null ||
+        saved?.entry(resource) != null ||
+        ref.read(routedResourceIdProvider) != resource) {
+      return;
+    }
+    final name = before!.value!.catalog.appearanceOf(record).label;
+    Notices.of(context).problem("Somebody deleted $name");
+    unawaited(
+      ref
+          .read(realmSurfaceNavigationProvider)
+          .recoverRemovedRoute(
+            scope,
+            before.value!,
+            now,
+            isCurrent: () => context.mounted,
+          ),
     );
   }
 }
