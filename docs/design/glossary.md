@@ -72,25 +72,17 @@ An entry here does not mean that it is built. The state is in [build-graph.md](b
 
 **`bind`**: `Dynamics` registration that derives a generic type parameter of a resource type from that resource's content, through the generated handle `XBind.T`; a bound parameter needs no picker and is never stored. See [formula-language.md](formula-language.md#bind).
 
-**Book**: a `Resource` (not an entry) that carries variables, instances, and imports. See [formula-language.md](formula-language.md#book).
+**Book**: a `Resource` (not an entry) that holds pages, imports other books and can have a condition. See [book-composition.md](book-composition.md).
 
 **Build graph**: the graph of nodes (layers and the parts split from them) with their needs, which decides what can be built side by side. See [build-graph.md](build-graph.md).
 
-**`BookContext`**: formula context of a book's `condition`: `protagonist` and `engine`, with book variables through scope. See [book-composition.md](book-composition.md#1-the-books).
+**`BookContext`**: formula context of a book's `condition`: `protagonist` and `engine`. See [book-composition.md](book-composition.md#conditions).
 
-**`BookGone`**: `Live` value keyed by step that appears when a running step's book, or the book its interaction started in, stops applying; its handler stops that part at once. See [book-composition.md](book-composition.md#7-stopping).
+**`BookGone`**: `Live` value keyed by step that appears when a running step's book, or the book its interaction started in, stops applying; its handler stops that part at once. See [book-composition.md](book-composition.md#stopping).
 
-**`BookInlet`**: authored relay where a link comes into a book; its `through` links name the entries inside; publish removes it and rewires the links. See [book-composition.md](book-composition.md#2-inlets-and-outlets).
+**Book narrowing**: the check that only follows a link into a book that applies to the protagonist that link fills in. See [book-composition.md](book-composition.md#conditions).
 
-**Book instance**: one entry in a book's `instances` map, or a `New` embed of the book; publishing makes a thin copy of the book's resources for it, identified by source plus instance path. See [formula-language.md](formula-language.md#copies-at-publish).
-
-**Book narrowing**: the check that only follows a link into a book that applies to the protagonist that link fills in. See [book-composition.md](book-composition.md#6-conditions).
-
-**`BookOutlet`**: authored relay where a link leaves a book; entries inside link into it and an embed's `outlets` field links out of it; publish removes it. See [book-composition.md](book-composition.md#2-inlets-and-outlets).
-
-**`BookVariable`**: a book variable's type and optional default. See [formula-language.md](formula-language.md#variables).
-
-**`BookConfigurationProvider`**: the field rules of a book (`BookDefinition.rules`), where the key rules of its `variables` will go. See [formula-language.md](formula-language.md#variables).
+**`BookConfigurationProvider`**: the field rules of a book (`BookDefinition.rules`).
 
 **`BoundPath<T>`**: a place in authored content, such as where a capture or mode writes; its portable form is the `value_location` representation, so stored values can keep it, and it is an identity that ends when the place is gone. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
 
@@ -250,8 +242,6 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`EditOutcome`**: result of an authored write block: `Committed` with the block's result, `Refused` with a message and problems, or `Unknown` when it is not certain that it was saved. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
-**`EmbedBook<V, I, O>`**: entry that places a book inside another book; `instance` picks a new or listed instance, `inlets` and `outlets` come from the book's relays through `bind`. See [book-composition.md](book-composition.md#3-the-embed).
-
 **`emit()`**: queues an event from a handler; it is decided after the current event finishes, without nesting. See [events-and-handlers.md](events-and-handlers.md#emitting).
 
 **`Elapsed<D>`**: event fired on the realm when a `Due` of type `D` reaches `at`; carries the fired value as `due`. See [stored-data.md](stored-data.md#due).
@@ -388,7 +378,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Identity**: catalog parent type for anything stored data can be about and that can end. See [stored-data.md](stored-data.md#identity).
 
-**`Import`**: `Import(book, alias)` brings another book's exports into a book's contents scope. Without it a book can use nothing of another book, in formulas, links, types, keys and pickers alike. See [formula-language.md](formula-language.md#imports).
+**Import**: lets a book, or a configuration set, use what another book has. It names a book or a tag, does not pass on, and can be excluded. Without it nothing of another book can be used, in formulas, links, types, keys and pickers alike. See [book-composition.md](book-composition.md#imports).
 
 **Importer**: a separate one time tool that moves legacy 0.9 content and data into the new model. See [migrations.md](migrations.md#importer-for-09).
 
@@ -398,13 +388,11 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`InSteps`**, **`InStep`**: core `Live` per member listing their running steps, each with its interaction and whether that interaction is leavable. See [interactions.md](interactions.md#the-rule).
 
-**Inlet**: see `BookInlet`.
+**Inlet**: a point on a page of a reusable book where links from outside come in. It forwards to one thing in that book and is not an entry. See [book-composition.md](book-composition.md#an-inlet-forwards).
 
 **`initiated_by`**: the principal a trusted service names as behind a commit (the player behind an in game capture), taken from `Origin`; recorded for history, never used for authorization. See [authoring-writes.md](authoring-writes.md#principles).
 
 **`input(name, type, default)`**: asks the creator for a value a migration cannot decide alone. See [migrations.md](migrations.md#the-xmigrations-hook).
-
-**`InstanceChoice<V>`**: the instance an embed uses: `New(values)` makes one, `Existing(keys)` picks listed ones, `All` takes every listed one. See [book-composition.md](book-composition.md#3-the-embed).
 
 **Intent event**: an event such as `Confirm` made from raw input only when the key is the one offered. Input with one holder needs none. See [events-and-handlers.md](events-and-handlers.md#event).
 
@@ -544,7 +532,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Outcome`**: handler parameter with the final outcome; it lets an after handler also see denied events. See [events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel).
 
-**Outlet**: see `BookOutlet`.
+**Outlet**: a point on a page of a reusable book where the outside goes on. It says what it gives, and each use of the book gets a field for it. It is not an entry. See [book-composition.md](book-composition.md#an-outlet-hands-over).
 
 **Overridden value**, **`overridden`**: what the overrides in force make of a variable, or null when there are none. See [overrides.md](overrides.md#reading).
 
@@ -620,7 +608,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Publication transaction**: the one transaction that runs every pending migration and switches the content, all or nothing. See [migrations.md](migrations.md#the-publication-transaction).
 
-**`PublishScope`**: formula context for fields the realm evaluates at publish (book instances); pure values only. See [formula-language.md](formula-language.md#formula-contexts).
+**`PublishScope`**: formula context for fields the realm evaluates at publish, such as a schedule that differs per use of a book; pure values only. See [formula-language.md](formula-language.md#formula-contexts).
 
 ## Q
 
@@ -648,8 +636,6 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Realm target**: the deployment a Realm wants its members to run: the committed one, or a candidate while it is proved. See [realm-rollout.md](realm-rollout.md#the-model).
 
-**`resource.relay`**: relation family of relays; an endpoint in it accepts any resource, and a link through a relay is valid when every link it becomes after rewiring is valid. See [book-composition.md](book-composition.md#2-inlets-and-outlets).
-
 **`Ready`**: `Live` value saying a queued step may begin or replace now. See [interactions.md](interactions.md#the-queue).
 
 **Realm**: the backend that owns stored data, `Due`, publication, checks, and routing of what it owns. See [live-data.md](live-data.md#routing).
@@ -665,6 +651,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **Requirement**: a condition that every write to a variable must meet, reading `value`, `previous`, the keys and other stored variables as they are after the write. See [stored-data.md](stored-data.md#requirements).
 
 **`ResourceType`**: what `typeOf` or `authoredTypeOf` answers for a resource: complete once every type parameter has an argument, partial with the fields already known while one is missing. See [formula-language.md](formula-language.md#bind).
+
+**Reusable book**: a book that never runs by itself but once for each [use](book-composition.md#a-use). It chooses what a use fills in and what others see. See [book-composition.md](book-composition.md#a-reusable-book).
 
 **`RichText`**: text type whose `template` provider (MiniMessage) comes from the Minecraft capability. See [formula-language.md](formula-language.md#text-templates).
 
@@ -756,7 +744,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`TextSpan`**: a start and an end in UTF-16 units, used for formula references and diagnostic details. See [formula-language.md](formula-language.md#formula-checks).
 
-**Thin copy**: a book copy that shares its decoded data with every other copy and owns only its key and the leaves rebound at load (formulas that read `book`, links). See [formula-language.md](formula-language.md#copies-at-publish).
+**Thin copy**: a copy of an entry for one use of a book. It shares the stored entry with every other copy and adds only its path, what the use fills in, and where its links lead. See [book-composition.md](book-composition.md#publishing).
 
 **Thing of the game**: something Minecraft shows or allows that several features can want, such as the weather or a sidebar. It has layers like a variable, and the game's own at the bottom. See [overrides.md](overrides.md#things-of-the-game).
 
@@ -797,6 +785,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **Union**: a closed record (`RecordForm.closed`) that lists its cases in order, narrowed with `is`, smart casts, and exhaustive `when`. An open record accepts any subtype that names it in `parents`, and `when` over it needs `else`. See [formula-language.md](formula-language.md#unions-and-errors).
 
 **Update field**: a `Var<Changes, C>` field holding change lines that the entry applies. See [formula-language.md](formula-language.md#changes-fields).
+
+**Use** (`Use Book`): one entry that places a [reusable book](book-composition.md#a-reusable-book) with values, state and links of its own. See [book-composition.md](book-composition.md#a-use).
 
 ## V
 

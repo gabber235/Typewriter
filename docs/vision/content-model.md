@@ -59,71 +59,38 @@ A big change: **what an entry needs** becomes explicit. An entry has inputs, eac
 
 | Unit | Role |
 | --- | --- |
-| Book | Top level unit; has instances, edges, conditions, priority |
+| Book | Top level unit; imports other books, can be reusable, has conditions and priority |
 | Chapter | Groups pages inside a book, like folders |
 | Page | Holds entries; has a type |
 | Tag | Labels content across books, for search, filters, and selecting content (for example when sending content to a production realm) |
 
 Like entries, they can use **formulas** wherever useful (see [formulas.md](formulas.md)).
 
-### Book instances
+### Reusable books
 
-- A book has one instance by default, with no variables.
-- A book can declare a list of **variables**. Every instance must define all of them.
-- During publication, each instance **duplicates all its children**, all the way down.
-- Formulas inside the book read the variables of the instance they belong to.
-- With one instance, variables act as globals for the book; adding more instances is easy.
-
-Example: a "Bounty board" book with variable `town`, and instances for Riverside and Hilltop.
-
-**Variables are typed fields.** The book declares each variable as a name and a type (picked like any type, including function types). A variable can have a default. The book's variables together form one record type; each instance is a value of that type, so the instance editor shows one real field per variable.
+Something that is repeated, such as a gate, is a book of its own. Each place that needs one has **one entry** that uses that book, with its own values and its own state. This makes a set of entries work as **one new entry type**, similar to a function, built inside Typewriter without code.
 
 ```
-Book: Dragon quest
-  variables:  town: Town                         reward: context(protagonist: Protagonist) () -> Int
-  instances:  riverside  town = Riverside        reward = 50
-              hilltop    town = Hilltop          reward = protagonist.level * 10
+Book: Gate      fills in per use: place, lever, blocks      shown to others: open
+Book: City      north_gate   Use Book Gate   place = (100, 64, 20)
+                gate_7       Use Book Gate   place = (40, 70, 12)    When opened -> guard_speaks
 ```
 
-**Where instances come from:**
-
-| Source | Example |
-| --- | --- |
-| Creator by hand | The book's `instances` field: add `riverside` and `hilltop`, fill in `town` |
-| From data | The same `instances` field switched to a formula: `towns.associate({ it.id }, { BountyBoardVariables(town = it) })`, evaluated at publish |
-| Using the book | Placing the book in another book as an entry. The creator chooses a new instance for that use, which shows every variable, or one, several or all of the listed instances |
-
-An instance is identified by the book and its key; renaming an instance key moves its stored data along (through a migration at publication).
-
-The book author declares the types; every instance's value and formula must fit them.
-
-Using `reward` inside the book:
-
-```
-amount = book.reward                 protagonist in context: passed implicitly
-amount = book.reward(protagonist)         same, explicit
-no protagonist: book.reward          error, which protagonist?
-club.members.map { book.reward(it) } ok, one for each member
-```
-
-**Stored data is per instance automatically.** A book instance is an identity (see [data-storage.md](data-storage.md)), so progress in the Riverside bounty board is separate from Hilltop.
+- The book chooses what each use fills in, as a value or a formula, and what others see. The rest is hidden.
+- `north_gate.open` is one gate. What is saved belongs to that gate.
+- Making one is easy: select the entries of the first gate and turn them into a reusable book.
+- A reusable book can use another one, such as a castle with a gate.
 
 ### Links between books
 
 - Entries can link to each other across pages within a book.
-- By default, entries **cannot** link across books.
-- To connect books, a book declares typed **incoming edges** and **outgoing edges**. They are black boxes wired to something else:
-  - An incoming edge says "I am triggered by something of this type".
-  - An outgoing edge says "I trigger something of this type".
-- One entry places a book inside another book. It gets its fields from the edges and variables of that book, live while editing:
-  - Outgoing edges become fields on that entry.
-  - The incoming edge decides what can trigger it.
-  - The entry says which instances it is for: a new one, one or more of the listed ones, or all of them.
-- The entry can expose undefined book variables as fields to fill in, like any entry.
+- Nothing of another book can be used without **importing** it (see [formulas.md](formulas.md)).
+- A reusable book has **inlets** and **outlets**, the points on its pages where the outside connects:
+  - An inlet forwards to something in the book. A link to it asks for what that thing asks for.
+  - An outlet hands over to the outside. Every use gets a field for it.
+- They decide on which kinds of pages a use can stand, also pages of extensions.
 
-A book can be placed in the books that import it (see [formulas.md](formulas.md)).
-
-This makes a set of entries reusable as **one new entry type**, similar to a function, built inside Typewriter without code. A use can create its own book instance, or share the listed ones.
+How it works in detail is in [the design](../design/book-composition.md).
 
 ### Conditional books
 
@@ -149,8 +116,8 @@ Bo  (level 4)                -> does not apply
 - **The condition turns false mid interaction:** the running interaction from that book **stops right away**.
 - **Each player is asked on their own.** Example: Ann (applies) and Bo (does not) enter the dragon cave together, and a chain goes on for each of them. The cutscene plays for Ann, and Bo sees nothing. In a cutscene that they share, Bo is not in it either.
 - **Content without a protagonist** (a world trigger such as "every day at 18:00") **always runs**; the condition does not apply to it.
-- **Per instance:** the condition can use book variables, so each instance applies to different protagonists: `protagonist.town == book.town`.
-- **Books only.** Chapters and pages have no conditions. The book is the boundary: nothing outside it can reach in except through edges, so a protagonist outside the book simply never triggers its content. Inside a book, pages reference each other freely, so a page condition would make no sense.
+- **Per use:** the condition of a reusable book can read what the use fills in, so each use applies to different protagonists: `protagonist.town == town`.
+- **Books only.** Chapters and pages have no conditions. The book is the boundary: nothing outside it can reach in without importing it, so a protagonist outside the book simply never triggers its content. Inside a book, pages reference each other freely, so a page condition would make no sense.
 
 ### One player, several, or none
 
@@ -166,7 +133,7 @@ Content creators (reuse, composition), marketplace sellers (sellable, tweakable 
 
 ## Why
 
-Reuse and composition without code: books behave like functions with parameters, and instances let one design serve many places.
+Reuse and composition without code: books behave like functions with parameters, and uses let one design serve many places.
 
 ## Horizon and maturity
 
@@ -180,11 +147,11 @@ Reuse and composition without code: books behave like functions with parameters,
 | Canvas layout and canvas pages (with resource packs) | later | sketch |
 | Manifest entries | closed beta | shaped |
 | Formulas on organizational units | closed beta | shaped |
-| Book instances and variables | closed beta | shaped |
-| Edges between books, generated entry types | closed beta | shaped |
+| Reusable books, placed as one entry | closed beta | shaped |
+| Inlets and outlets | closed beta | shaped |
 | Conditional books | closed beta | shaped (work started) |
 | Non applying content acts as absent; running interactions stop | closed beta | shaped |
-| Conditions per instance using book variables | closed beta | shaped |
+| Conditions per use of a reusable book | closed beta | shaped |
 | A shared interaction with a player the book does not apply to | closed beta | sketch |
 | Conditions only on books, not chapters or pages | closed beta | settled |
 | Links say for whom an entry runs | closed beta | settled |

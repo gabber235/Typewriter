@@ -157,7 +157,7 @@ Readers that create demand:
 - derive inputs
 - parameters of suspended handlers
 - queued step give up formulas
-- book conditions: every published book's condition, for every held protagonist (`HeldBookConditions`); a plain value condition reads no formula, so it holds no formula input open ([book-composition.md](book-composition.md#6-conditions))
+- book conditions: every published book's condition, for every held protagonist (`HeldBookConditions`); a plain value condition reads no formula, so it holds no formula input open ([book-composition.md](book-composition.md#conditions))
 - handlers on `Added<T>`, `Changed<T>`, `Removed<T>`, gated by their other parameters and by `Candidate` keys
 - session presence: the sessions of each protagonist a session event handler could run for ([Session presence](#session-presence))
 

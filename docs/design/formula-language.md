@@ -143,15 +143,15 @@ struct FunctionTypeTemplate {
 
 Kotlin maps onto this: an extension receiver is the first context parameter, and normal parameters stay normal. A receiver that is an identity is called after its type, so `fun Protagonist.initials()` has the context parameter `protagonist`; any other receiver is called `this`, and only a dot or an argument fills it. The key of a mirror without a name of its own is called after its type too. This naming is built and not merged; in V1 every receiver is called `this`. Generated Kotlin goes the other way: the first context parameter becomes the receiver. Handler parameters and stored reader keys are context parameters. A provider function can take only `FormulaCall` in `context(...)` today, so `context(engine: Engine) fun papi(name: String)` is refused until that is extended.
 
-A book variable of function type lets each instance supply a constant or a formula:
+A [Definition that each use of a book fills in](book-composition.md#a-reusable-book) can have a function type, so each use supplies a constant or a formula:
 
 ```
 reward: context(protagonist: Protagonist) () -> Int
-// instance A: 12
-// instance B: protagonist.level * 10
+// one use: 12
+// another: protagonist.level * 10
 ```
 
-The book then reads `book.reward`. Dot calls fill the first context parameter: `club.members` is `members(club)`. Right behind a variable, `saved`, `current` and `overridden` are [taken](overrides.md#reading).
+The book then reads `reward`. Dot calls fill the first context parameter: `club.members` is `members(club)`. Right behind a variable, `saved`, `current` and `overridden` are [taken](overrides.md#reading).
 
 ### One way to call
 
@@ -237,7 +237,7 @@ Assigning inside a verdict or another pure field is a type error. Update fields 
 
 ### Link fields as queries
 
-A link field that only names entries, and is no link of a chain, can be a `Var` like any other field (decided 2026-11-06 in the layer 17 rough design). Plain mode picks links by hand, as before; formula mode is a query that returns references, evaluated by the realm at publish (`PublishScope`), as book `instances` are. While editing, the panel shows the links the query finds. At publish they become ordinary edges, so a new entry on the page joins on the next publish, and they pass the same link checks as hand picked links, relays included ([book-composition.md](book-composition.md#2-inlets-and-outlets)).
+A link field that only names entries, and is no link of a chain, can be a `Var` like any other field (decided 2026-11-06 in the layer 17 rough design). Plain mode picks links by hand, as before; formula mode is a query that returns references, evaluated by the realm at publish (`PublishScope`). While editing, the panel shows the links the query finds. At publish they become ordinary edges, so a new entry on the page joins on the next publish, and they pass the same link checks as hand picked links, [inlets](book-composition.md#inlets-and-outlets) included.
 
 ```kotlin
 val during: Var<Set<Ref<RunningAudience.Steps, StepEntry>>, PublishScope> = Var.Value(emptySet())
@@ -249,7 +249,7 @@ book.pages.flatMap { it.elements }.filter { it is OptionDialogueEntry }         
 book.pages.flatMap { it.elements }.filter { it is DialogueEntry && it.name.startsWith("smith_") }
 ```
 
-- `book` has the book's own members, such as `pages`, next to its variables. `page` is the element's own page, with the fields of `Page` (`LibraryModel.kt`): `name`, `chapter`, `elements`.
+- `book` has the book's own members, such as `pages`. `page` is the element's own page, with the fields of `Page` (`LibraryModel.kt`): `name`, `chapter`, `elements`.
 - The result type is checked, so a query that can return something other than the field's target type is a type error; `is` narrows it.
 - Only values fixed at publish can be filtered. A `Var<RichText, PlayerContext>` speaker differs per player, so "speaker is the smith" works only on a plain value or a link.
 
@@ -274,10 +274,10 @@ Core defines every context. Capability modules define none: engine values are ge
 | --- | --- | --- |
 | `InteractionContext` | Fields of an entry in a chain | `engine`, the entry's inputs, and what the entries before it gave. It promises no `protagonist` |
 | `PlayerContext` | Fields read for one player | `InteractionContext` plus that `protagonist` |
-| `PublishScope` | Fields evaluated by the realm at publish (book instances) | Pure values only |
+| `PublishScope` | Fields evaluated by the realm at publish (such as a schedule that differs per use of a book) | Pure values only |
 | `TypeScope` | `Var<Type, TypeScope>` type fields | Pure values only; types in scope |
 | `DefinitionScope` | A `Definition`'s value | The definition's surroundings |
-| `BookContext` | A book's `condition` ([book-composition.md](book-composition.md#6-conditions)) | `protagonist`, `engine`; book variables through scope |
+| `BookContext` | A book's `condition` ([book-composition.md](book-composition.md#conditions)) | `protagonist`, `engine` |
 | `MigrationScope` | Migration inputs ([migrations.md](migrations.md)) | `old` |
 | `AudienceContext` | The criterion of an [audience](live-data.md#audiences) | `protagonist`, `engine`, and `considered`, who can take a place |
 | `EventContext<E>` | The condition and cancel of an [event entry](events-and-handlers.md#event-entries) | `InteractionContext` plus `event: E`, whose fields can also be read by their own name, such as `location` for `event.location` |
@@ -289,7 +289,7 @@ Core defines every context. Capability modules define none: engine values are ge
 
 In V1 `InteractionContext` still promises a `protagonist`. Built and not merged: `InteractionContext` without one, and `PlayerContext` for one player. Variable and deadline events use that one. They work for a variable of a player and for one that everyone shares. For a shared one there is no player, so reading `protagonist` in their condition or changes is an error. Designed, not built: the keys of a variable by their names in `VariableContext`, `DeadlineContext` and `RequirementScope`, and other stored variables in a requirement. See [the build graph](build-graph.md).
 
-`chain` in the context of a function, as [book-composition.md](book-composition.md) uses it to say that a value is worked out for each run, is designed and not built.
+`chain` in the context of a function, to say that a value is worked out for each run, is designed and not built. Books no longer need it, since what differs per run is an [input](book-composition.md#a-reusable-book).
 
 In formulas the protagonist is named `protagonist`, matching the engine neutral identity.
 
@@ -336,27 +336,22 @@ Content names such as quest stages are enums through `bind`.
 
 ```kotlin
 override fun Dynamics.register() {
-    bind(BookBind.V) { book ->
-        val variables = book.variables.orNull() ?: return@bind
-        variables.items().orNull().orEmpty().forEach { item ->
-            val variable = variables.item(item).orNull() ?: return@forEach
-            val name = variable.name.orNull() ?: return@forEach
-            val type = variable.type.orNull() ?: return@forEach
-            field(name, type, hasDefault = variable.default.orNull() != null)
-        }
+    bind(VariableEventEntryBind.T) { entry ->
+        val variable = entry.variable.orNull() ?: return@bind
+        answer(variable.typeArgument(1))
     }
 }
 ```
 
 - **Registered bind decides:** registering a bind marks the parameter derived (`TypeParameter.derived`) before any catalog is built, so a derived parameter has no picker; a parameter without a bind stays creator picked through `TypeSelection`. Only the artifact that declares the type may bind it. Load rejects `bind_foreign_type`, `bind_unknown_parameter` and `dynamic_registration_failed`; two binds for one parameter are reported at load as `duplicate_bind` naming both, and both stay registered, so the parameter stays derived and each resource answers `derived_type_conflict`.
 - **Choices only:** a derived argument is never stored. The configuration holds only the creator's choices, and the catalog asks for the resource's type through `typeOf(resource, selection)`, which resolves each derived argument to `derived(resource, key)`: a content id with revision 1, reaching the catalog overlay through a query and never saved (see [Members and providers](#members-and-providers)).
-- **Reads:** the block reads its resource through the type the creator's choices give, with derived arguments left open, so a bind never needs the type it computes; the draft reads every field whose type holds a type parameter as unavailable. A bind may read other resources, as `EmbedBook` reads the embedded book.
+- **Reads:** the block reads its resource through the type the creator's choices give, with derived arguments left open, so a bind never needs the type it computes; the draft reads every field whose type holds a type parameter as unavailable. A bind may read other resources, as [Use Book](book-composition.md#a-use) reads the book it uses.
 - **Creating:** a new resource is prepared as itself, with its id (`PreparationTarget.resource`), so a field whose type holds a derived parameter starts with its declared starting value before the content that decides the type is filled in. A Variable Event starts with `condition` true and no changes, and asks only for its variable.
-- **Recompute:** the realm runs a bind in the query graph (`DerivedTypeOf`), so an edit reruns only the binds whose reads it changed and changes the definition behind the same id; nothing is written back, and `FitOf` reports values that no longer fit the derived `V` as `value_mismatch`. Every catalog the realm builds over a set of resources, for commit, planning and operations, runs the same binds.
+- **Recompute:** the realm runs a bind in the query graph (`DerivedTypeOf`), so an edit reruns only the binds whose reads it changed and changes the definition behind the same id; nothing is written back, and `FitOf` reports values that no longer fit the derived type as `value_mismatch`. Every catalog the realm builds over a set of resources, for commit, planning and operations, runs the same binds.
 - **Failures:** a bind that throws (`derived_type_failed`), loops through itself (`derived_type_loop`), conflicts, or has no registration left (`derived_type_missing`) is a finding on the resource and on every use of the type, and blocks publish. A resource is never refused because its own bind fails, so the creator can still fix it in the panel; a new use of a failing derived type is refused, as a new use of any missing type is.
 - **Engine:** an engine runs no bind. Publication carries each derived declaration the content reaches, and engine admission answers `derived(resource, key)` from the declarations the content carries, like a creator declaration.
 
-The generated book entry type is also a live `bind`, not a publish step.
+The fields of a [Use Book](book-composition.md#a-use) entry also come from a live `bind`, not from a publish step.
 
 `dynamic()` runs over a KSP generated content view of raw data, `XDraft`, never the real entry class. Each field is a value, missing, or invalid, so a broken field only drops its own members.
 
@@ -367,7 +362,7 @@ Scope has two directions:
 - **Inward**: `scope(field) { }` aims at one own field, such as `scope(TalkFields.text) { }`, and `scopeContents { }` aims at my contents. Neither aims at all fields.
 - **Outward**: `exports { }`, for every resource. The generated default exports its fields, `stored()` values and bound types.
 
-Which siblings a container makes visible is the container's own code, not a fixed realm rule. The book puts `book`, its elements by name and its imports into `scopeContents`, and exports its variables per instance. Book scope and chain context (from upstream `produces`) arrive as `scope` contributions, while `C` stays the entry's own static scope.
+Which siblings a container makes visible is the container's own code, not a fixed realm rule. The book puts `book`, its elements by name and its imports into `scopeContents`. Book scope and chain context (from upstream `produces`) arrive as `scope` contributions, while `C` stays the entry's own static scope.
 
 A scope block says names with `resource(name, id)`, and builds a level from a list with `each` and `include` (decided 2026-11-26):
 
@@ -456,112 +451,23 @@ Units and formatting are ordinary providers through existing sugar (`5.seconds` 
 
 ## Book
 
-A `Book` is a `Resource` (v1 `LibraryModel.kt`), not an entry. It carries the variables, the instances and the imports. Only `condition` is in V1. Variables, instances, imports and copies are node 13 and not built. Decided 2026-11-05 in the layer 13 rough design.
+A `Book` is a `Resource` (`LibraryModel.kt`), not an entry. In V1 it has its pages, tags and `condition`. [Books](book-composition.md) describes the rest, which is designed and not built: imports, reusable books, uses, inlets and outlets.
 
-```kotlin
-data class Book<V : Record>(
-    /* library, title, icon, color, tags, pages */
-    val variables: Map<String, BookVariable> = emptyMap(),
-    val instances: Var<Map<String, V>, PublishScope> = ...,
-    val imports: List<Import> = emptyList(),
-    val condition: Var<Boolean, BookContext> = Var.Value(true),   // one book in 4, instance paths in 31a
-) : Resource
+For a formula that means:
 
-data class BookVariable(val type: Var<Type, TypeScope>, val default: Var<*, PublishScope>? = null)
-```
-
-### Variables
-
-Each variable is a type with an optional default, with its key rules among the field rules of a book (`BookDefinition.rules` in `BookSdkProvider.kt`). Book variables hold per instance values and per instance functions. Entries will read them through `scopeContents { value("book", V) }`, where `value` in a scope comes with node 13; `book` also has the book's own members, such as `pages` ([Link fields as queries](#link-fields-as-queries)):
-
-```
-text = "The ${book.town.name} board has work for you."
-amount = book.reward     // context(protagonist: Protagonist) () -> Int, protagonist filled from context
-```
-
-### Instances
-
-`Book<V : Record>` is generic and never names a concrete variables type. `V` is the record type the realm derives from `book.variables` through `bind`:
-
-```kotlin
-val instances: Var<Map<String, V>, PublishScope>
-// Bounty board: BountyBoardVariables { town: Town; reward: context(protagonist: Protagonist) () -> Int }
-```
-
-Plain mode is the normal map editor whose values are real records (one field per variable, the right editor, checked by `FitOf`). Formula mode generates the instances, so there is no separate formula field:
-
-```
-towns.associate({ it.id }, { BountyBoardVariables(town = it) })
-```
-
-`associate` is not in the standard library yet.
-
-A book's instances are its listed instances plus every `New` embed of it ([book-composition.md](book-composition.md#3-the-embed)). A book with none of either has one root copy with an empty path. A variable without a default must be filled by every instance, or publishing is blocked. A failing instances formula also blocks publishing.
-
-### Copies at publish
-
-Node 13 owns instance copies. [Configuration sets](configurations.md#publication-and-evaluation) remain shared resources. A configuration use follows the consuming instance’s owner chain and slot. The formula name `inherited` resumes below the current contribution for that field, while `book` identifies the current instance. Test two instances of the same book with different values and one shared formatter. Neither instance may reuse the other’s evaluated answer.
-
-Publishing makes one copy of every resource a book owns, per instance (decided 2026-11-05). Each copy is its own entry, so handlers, `Candidate<E>`, links, and stored data need no special code. The compiled key exists today and always has an empty path:
-
-```
-CompiledResourceKey(source = give_money, context = ["riverside"])
-```
-
-Copies are thin (decided 2026-11-06). What differs between copies is only the identity and the `book` record; the authored fields are identical, so the data is stored and decoded once:
-
-```
-// compiled form: one payload, the copy paths beside it
-CompiledResource(source = give_money, value = ..., copies = [["riverside"], ["hilltop"]])
-// an edge inside the book is stored once and applies in every copy
-CompiledEdge((talk, SameCopy) -> (give_money, SameCopy))
-// a reference leaving the book keeps its target
-CompiledEdge((talk, SameCopy) -> (some_tag, []))
-```
-
-The engine decodes each payload once and makes a shallow copy per key: a new object whose fields point at the shared values, so `entry` in a handler still means one copy. Two kinds of leaf depend on the copy and are rebound at load, each as its own small object (decided 2026-11-06):
-
-- A formula that reads `book` is bound to that copy's book record. The realm types every formula, so it marks these in the compiled form.
-- A link is built from the published edges, as `CompiledResourceKey` targets. The authored `Ref` holds only a `ResourceId` and cannot name a copy, so the engine never reads links from it.
-
-Leaves that do not depend on the copy (no `book` read, a link leaving the book) stay shared. Passing the copy at call time instead was rejected: it would put the copy into every formula context and every `fire` call.
-
-- `book` in a copy reads that instance's record.
-- An entry identity in stored data is source plus path, so stored data is per instance automatically.
-- A variable's copy is its own identity: `bounties_done(variable = (bounties_done, ["riverside"]), protagonist = ann)`.
-- A `Definition` is copied too, and is the same everywhere unless it reads `book`.
-- A link from another book is not allowed. Books connect through inlets, outlets, and embeds ([book-composition.md](book-composition.md)).
-
-Instance changes follow [migrations](migrations.md#books): the map key is the instance key, and renaming one moves its stored data.
+- A **use** of a reusable book is a value with the type of that book: `north_gate.open`, and `Gate.all` for every one.
+- Inside a reusable book a formula reads its Definitions and Variables by name, as in any book. What a use fills in takes the place of the value of the Definition.
+- `book` has the book's own members, such as `pages` ([Link fields as queries](#link-fields-as-queries)).
 
 ### Imports
 
-A book can use nothing of another book unless it imports that book (decided 2026-12-28). This is strict and covers every use: a name in a formula, a link, a type, a key, and any field that selects a resource, with the pickers and the search that offer one. It keeps the check of a book small, tells which books a server needs together, and keeps connections easy to follow. In V1 formulas already stop at their own book. Links and pickers do not, which is a mistake: the list of imports and the check are built together, first in node 13, where this section is being designed again.
+A book can use nothing of another book unless it imports that book (decided 2026-12-28). A formula finds the names of its own book and of the books it imports. In V1 it finds only those of its own book. The rules are in [Imports](book-composition.md#imports).
 
-Decided 2026-12-28, not built and not in the shape below yet:
-
-- An import names **a book or a tag**. A tag brings in every book that has it. Books and tags can also be **excluded**.
-- Imports **do not pass on**. When Dragon imports Party, and Party imports Guild, Dragon still imports Guild itself to use `club.guild.bank`.
-- Two books **may import each other**, each with an import of its own.
-- A **configuration set** is in no book, so it has its own list of imports.
-
-`imports` brings other books' exports into the book's contents scope. An import is `Import(book, alias: String? = null)`, named by the book title by default. An import exposes everything the other book exports. With several instances the caller picks one like a field:
-
-```
-bounty.riverside.bounties_done > 2   // several instances
-bounty.bounties_done > 2             // one instance: left out
-```
-
-### Not proven
-
-- Picking by name needs the instance keys while checking. In formula mode, that means running the formula while editing.
-- Thin copies: a generated shallow copy in the decoder (`NativeBindingRegistry`), and the real size per entry. Estimated for 200 entries in 50 towns: about 20 MB as full copies, about 2 MB thin. A benchmark in the layer 13 build settles both.
-- A rename in formula mode looks like a remove and an add, so only the migration's question can tell.
-- The path is a list, but this design only uses one segment.
+An imported name is found by itself, or behind the name of its book: `` `Dragon Quest`.stage ``. The same name in two imported books is an ambiguity error, whose fix writes the name of the book in front. An import can give the book a short name.
 
 ## Definition
 
-`Definition<T>` is a shared named value of any type, shared by all instances of a book:
+`Definition<T>` is a shared named value of any type, the same in the whole book unless a [use](book-composition.md#a-use) fills it in:
 
 ```kotlin
 data class Definition<T>(
@@ -681,7 +587,7 @@ Generic provider signatures are the checker's internal Kotlin model in the share
 Name rules:
 
 - **Fields are functions.** A record field is a function with no normal parameters whose first context parameter is the record: `name` on `Npc` is `name: context(npc: Npc) () -> String`. KSP types and content records both generate them.
-- **Calling versus referring is decided by the expected type.** Where a function type is expected, a name is the function value (`members.sumOf(book.reward)`); elsewhere it is a call with context filled from scope (`book.reward` in an `Int` field). There is no `::` syntax. `members.filter(.is_veteran)` is shorthand for `{ it.is_veteran }`.
+- **Calling versus referring is decided by the expected type.** Where a function type is expected, a name is the function value (`members.sumOf(reward)`); elsewhere it is a call with context filled from scope (`reward` in an `Int` field). There is no `::` syntax. `members.filter(.is_veteran)` is shorthand for `{ it.is_veteran }`.
 - **Overloads:** among same named functions that fit, the most specific context wins, receiver included (`distance(npc: Npc)` over `distance(entity: Entity)`); with equal contexts the most specific arguments win, whatever the parameters are called; with those equal too, a plain function wins over a generic one. This compares the declared types, not what the call solved them to: a `T : Entity` counts as any `Entity`. Among functions still equal, the one that takes each number literal as the type it has on its own wins, so `10.seconds / 3` divides by an `Int` though `Long` and `Double` fit too; a tie is an ambiguity error with a quick fix. A generated function and a provider with the same context type stay the Open provider override question.
 - **Domains:** after real members, any name on a `Domain<T>` calls `T`'s constructor with that name and records the use for the domain check ([domains.md](domains.md)). The checker reads no game data, so the call is pure and engines bind it without `KnownIds`.
 - **Type names:** catalog types by source name (the Kotlin class name, never the display name), content types by definition name through scope; scope hides the catalog; two catalog types with one name are an ambiguity error, qualified by extension (`citizens.Npc`). Scalars use Kotlin names (`Int`, `Long`, `Float`, `Double`, `Decimal`, `String`, `Boolean`, `Instant`, `Duration`) mapped to `ScalarKind`; the width table belongs to the interpreter value model.
@@ -996,7 +902,6 @@ A formula can start a chain: when a condition turns true, or whenever a formula'
 - Provider override details: whether a same name function replaces a generated member and how `hidden` hides one.
 - Where cross resource diagnostics from `dynamic()` are produced.
 - Editor design for function type parameters in the panel.
-- A book variable named like a book member (`pages`): which wins, or whether the name is refused.
 - Inside a chapter: `page.chapter` is a `HierarchyPath`, and a provider for "this chapter or below" is not designed.
 - Link queries: reading through a `Ref` (`it.name`) and `is` as an expression are built. Open is whether `it is StepEntry` on a `Ref` asks about its target, and how a `filter` with `is` gives a list of the narrower type, since only `if` and `when` narrow today.
 - How often a `follow` over very many stored values is worked out again, and what limits it beyond the ordinary step limit.

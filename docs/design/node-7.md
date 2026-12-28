@@ -360,7 +360,7 @@ expected. Recheck CI selection if a shared catalog or generator changes.
 - Node 8 consumes clock reads for watched formulas and audiences. No polling all
   players here. Node 9a carries occurrence identity, which rolls use. Node 10C needs the existing
   tracked reads. Node 11 supplies variables with other keys and with fields, so a guild is a variable. There are no groups. Use global and player keys
-  in current demos. Node 13 rebinds subscriptions per book instance and isolates timers.
+  in current demos. [Use Book](book-composition.md) (31a) rebinds subscriptions per use of a book and isolates timers.
 - Node 16 consumes the engine clock for elapsed step time. Node 18a consumes keyed
   deadlines for waits and guards the timeout against readiness. Frame timing stays
   on the playhead. Node 25 can reuse expiring highlight deadlines. Nodes 28 and 29 own
