@@ -16,7 +16,9 @@ import com.typewritermc.formula.testing.problem
 import com.typewritermc.formula.testing.shouldAnswer
 import com.typewritermc.formula.testing.string
 import com.typewritermc.formula.testing.type
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.type_catalog.FunctionParameterUse
@@ -24,6 +26,7 @@ import skirout.editor.v1.type_catalog.TypeUse
 
 private val clan = item
 private val stats = door
+private val party = npc
 
 /** Variables that hold fields: naming one gives the thing, a dot reads one field of it, and a change writes one. */
 val ThingsTest by testSuite {
@@ -33,6 +36,13 @@ val ThingsTest by testSuite {
             WorldResource("Clan", clan, keys = mapOf("name" to string), fields = mapOf("points" to int, "leader" to nullable(player))),
             WorldResource("clan", nullable(clan), keys = mapOf("protagonist" to player)),
             WorldResource("coins", int, keys = mapOf("protagonist" to player)),
+            WorldResource(
+                "Party",
+                party,
+                keys = mapOf("id" to IdDefinition.id.use(), "title" to string, "clan" to clan),
+                fields = mapOf("bank" to int, "motto" to nullable(string)),
+            ),
+            WorldResource("party", nullable(party), keys = mapOf("protagonist" to player)),
         )
     val world = CheckerWorld(checkerResources + kept)
     val people = listOf("alice" to player, "protagonist" to player)
@@ -98,5 +108,69 @@ val ThingsTest by testSuite {
             ("formula_key_written" to "`protagonist` is a key: it says which one this is, so it never changes")
         refusal("stats.kills = \"many\"").first shouldBe "formula_type_mismatch"
         refusal("alice.clan?.points += 1").first shouldBe "formula_nullable_read"
+    }
+    test("a call with an `Id` among the keys makes a new one, given every other key and any field") {
+        val calls =
+            listOf(
+                "Party(title = \"Red\", clan = Clan(\"Red\"))",
+                "Party(\"Red\", Clan(\"Red\"), motto = \"Go\")",
+                "\"Red\".Party(Clan(\"Red\"), bank = 5)",
+            )
+        for (call in calls) {
+            val made = changing("let club = $call\nclub.bank += 5\nalice.party = club")
+            made.problems shouldBe emptyList()
+            made.writes shouldBe setOf(ResourceId("Party"), ResourceId("party"))
+        }
+    }
+
+    test("a making call says what is missing, and nothing else makes or names one that has an `Id`") {
+        fun refusal(source: String) = changing(source).problems.map { it.code to it.message }
+        refusal("Party(title = \"Red\")") shouldBe listOf("formula_missing_argument" to "`clan` is missing")
+        refusal("Party(id = 3, title = \"Red\", clan = Clan(\"Red\"))") shouldBe
+            listOf("formula_id_given" to "Typewriter fills in `id`, so nobody gives it")
+        refusal("Party.bank = 5") shouldBe
+            listOf("formula_made_unnamed" to "This does not say which `Party`. Calling it makes a new one, as in `Party(...)`")
+        reading("Party(title = \"Red\", clan = Clan(\"Red\"))", party) shouldAnswer
+            problem("formula_make_outside_changes", at = 0..40)
+    }
+
+    test("a thing is dropped with a dot or a call, also when it may not be there") {
+        for (source in listOf(
+            "Clan(\"Red\").drop()",
+            "drop(alice.stats)",
+            "alice.party?.drop()",
+            "let club = alice.party\nif (club != null) club.drop()",
+        )) {
+            changing(source).problems shouldBe emptyList()
+        }
+        // The function of a list keeps its name.
+        reading("[1, 2, 3].drop(1).size") shouldAnswer type(int)
+    }
+
+    test("only a thing is dropped, and only by a change") {
+        fun refusal(source: String) = changing(source).problems.single().let { it.code to it.message }
+        refusal("alice.party.drop()").first shouldBe "formula_nullable_read"
+        refusal("coins.drop()") shouldBe
+            (
+                "formula_not_droppable" to
+                    "Only what a variable with fields holds can be dropped. For one value, write the value, as in `coins = ...`"
+            )
+        refusal("alice.drop()") shouldBe ("formula_not_droppable" to "Only what a variable with fields holds can be dropped")
+        reading("stats.drop()") shouldAnswer problem("formula_drop_outside_changes")
+    }
+
+    test("nothing uses a made thing after it was dropped for certain") {
+        val club = "let club = Party(\"Red\", Clan(\"Red\"))\n"
+
+        fun refusal(source: String) = changing(club + source).problems.map { it.code to it.message }
+        val gone = listOf("formula_dropped" to "`club` was dropped before this, so it is gone here")
+        refusal("club.drop()\nclub.bank = 5") shouldBe gone
+        refusal("club.drop()\nalice.party = club") shouldBe gone
+        refusal("if (alice.coins > 5) club.drop() else drop(club)\nclub.bank = 5") shouldBe gone
+        refusal("if (alice.coins > 5) {\n  club.drop()\n  club.bank = 5\n}") shouldBe gone
+        // It may still be there, which only running tells.
+        refusal("if (alice.coins > 5) club.drop()\nclub.bank = 5") shouldBe emptyList()
+        // Without an `Id` it starts again with its defaults.
+        changing("let mine = alice.stats\nmine.drop()\nmine.kills = 1").problems shouldBe emptyList()
     }
 }

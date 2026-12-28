@@ -31,13 +31,14 @@ internal fun TestTimeSource.storedClock(): Clock {
 internal suspend fun storedDatabase(
     publication: String? = "publication",
     keptRefusals: Int = 10,
+    emptiedAtOnce: Int = 500,
     clock: Clock = Clock.systemUTC(),
     body: suspend (StoredRepository) -> Unit,
 ) {
     Surreal().use { database ->
         database.openTestDatabase("stored")
         database.execute(checkNotNull(StoredRepository::class.java.getResource("/schema/realm/stored/stored.surql")).readText())
-        val store = StoredRepository(database, clock, keptRefusals)
+        val store = StoredRepository(database, clock, keptRefusals, emptiedAtOnce)
         if (publication != null) store.publication(publication)
         body(store)
     }

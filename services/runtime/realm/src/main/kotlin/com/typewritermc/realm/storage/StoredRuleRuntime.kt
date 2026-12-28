@@ -24,6 +24,7 @@ import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.StoredReads
 import com.typewritermc.stored.StoredShape
+import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.storedRuleProviders
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -50,6 +51,7 @@ internal class StoredRuleRuntime private constructor(
     private val providerStates: StoredProviderStates,
     private val keySpace: StoredRuleKeySpace,
     private val clock: Clock,
+    private val published: (suspend (String, RealmCatalogLease) -> ExecutionValues)?,
 ) : AutoCloseable {
     /** The last second in which every passed deadline was admitted. */
     @Volatile
@@ -132,7 +134,19 @@ internal class StoredRuleRuntime private constructor(
 
     suspend fun step(): Boolean {
         val admitted = admitDeadlines(DEADLINE_PAGE)
-        return maintenance.step() || admitted
+        val emptied = emptyOutdated()
+        return maintenance.step() || admitted || emptied
+    }
+
+    /** Stores some of the rows that something which ended is still in as they already read. */
+    private suspend fun emptyOutdated(): Boolean {
+        val outdated = repository.outdated() ?: return false
+        val publication = repository.publication()
+        val execution = publication?.let { published?.invoke(it, catalog) }
+        val view = repository.view(publication, emptyMap())
+        val codec = execution?.let { StoredCodec(it.catalog, it.bindings) } ?: codec
+        view.empty(codec, outdated, WriteRun.first(clock.instant()), execution)
+        return repository.clean(view.result())
     }
 
     /** Deadlines and schedules count in seconds, so one look a second is enough, also for one that was stored meanwhile. */
@@ -292,9 +306,9 @@ internal class StoredRuleRuntime private constructor(
 
             @Suppress("UNCHECKED_CAST")
             val output = checkNotNull(shape) { "No stored key metadata for ${result::class}" } as StoredShape<Stored>
-            val place = codec.wire(output.address(output.keys(result))).address()
-            check(expectedOutput == place) { "A maintained result cannot change its bound keys" }
-            view.produce(key, place, DataValue.serializer.toJson(codec.encode(result)))
+            val place = output.address(output.keys(result))
+            check(expectedOutput == codec.wire(place).address()) { "A maintained result cannot change its bound keys" }
+            view.produce(key, expectedOutput, result, codec, place)
         }
     }
 
@@ -406,6 +420,7 @@ internal class StoredRuleRuntime private constructor(
                     states,
                     keySpace,
                     clock,
+                    published,
                 ).also { it.activate() }
             }.getOrElse { failure ->
                 providerStates?.let { runCatching { it.close() }.exceptionOrNull()?.let(failure::addSuppressed) }

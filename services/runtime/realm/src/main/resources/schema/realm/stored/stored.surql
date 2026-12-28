@@ -5,10 +5,20 @@ DEFINE FIELD OVERWRITE path ON stored_value TYPE string;
 DEFINE FIELD OVERWRITE owners ON stored_value TYPE array<string>;
 DEFINE FIELD OVERWRITE bindings ON stored_value TYPE array<string>;
 DEFINE FIELD OVERWRITE value ON stored_value TYPE string;
+-- What finds this row when something its value points to ends, and what of the value goes then.
+DEFINE FIELD OVERWRITE mentions ON stored_value TYPE array<string>;
+DEFINE FIELD OVERWRITE mentioned ON stored_value TYPE option<string>;
+-- The number of the change that wrote it.
+DEFINE FIELD OVERWRITE at ON stored_value TYPE int;
+DEFINE INDEX OVERWRITE stored_mentions ON stored_value FIELDS mentions;
 DEFINE INDEX OVERWRITE stored_declaration ON stored_value FIELDS declaration;
 DEFINE INDEX OVERWRITE stored_owners ON stored_value FIELDS owners;
 DEFINE INDEX OVERWRITE stored_bindings ON stored_value FIELDS declaration, bindings;
 DEFINE INDEX OVERWRITE stored_value_order ON stored_value FIELDS declaration, address;
+
+DEFINE TABLE OVERWRITE stored_ended SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
+DEFINE FIELD OVERWRITE mention ON stored_ended TYPE string;
+DEFINE FIELD OVERWRITE at ON stored_ended TYPE int;
 
 DEFINE TABLE OVERWRITE stored_owner SCHEMAFULL TYPE NORMAL PERMISSIONS NONE;
 DEFINE FIELD OVERWRITE since ON stored_owner TYPE int;

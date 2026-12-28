@@ -19,6 +19,7 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.declared
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.stored.StoredDeclaration
@@ -38,21 +39,16 @@ data class StoredInputs(
     val changes: Set<Changes>,
 )
 
-/** The identities that own this row. */
+/**
+ * The identities whose lifetime this row has. A thing among its keys has none of its own, so those are the identities the
+ * thing rests on.
+ */
 val StoredPlace.owners: List<DataValue>
-    get() =
-        keys.flatMap { key ->
-            when (val value = key.value) {
-                is StoredKeyValue.OneWrapper -> listOf(value.value)
-                is StoredKeyValue.GroupWrapper -> value.value
-                is StoredKeyValue.PlainWrapper -> emptyList()
-                is StoredKeyValue.Unknown -> error("Unknown stored key")
-            }
-        }
+    get() = identities.flatMap { it.restsOn() + it }.filterNot { it.isThing }.distinct()
 
 /** Uses the deployment's own record bindings for the same calls on the engine and the realm. */
 class StoredCodec(
-    private val catalog: CheckedCatalog,
+    val catalog: CheckedCatalog,
     private val bindings: NativeBindingRegistry,
 ) {
     fun encode(value: Write): DataValue = encode(WriteDefinition.id, value)
@@ -118,7 +114,10 @@ class StoredCodec(
         return encoded
     }
 
-    /** Captures all declared identity inputs, including branches a local prediction did not reach. */
+    /**
+     * Captures all declared identity inputs that have a lifetime, including branches a local prediction did not reach. A
+     * thing has none, and what it rests on is found inside it.
+     */
     fun identities(call: DataValue): Set<DataValue> {
         val result = linkedSetOf<DataValue>()
         val pending = ArrayDeque<DataValue>()
@@ -136,7 +135,7 @@ class StoredCodec(
         pending: ArrayDeque<DataValue>,
         result: MutableSet<DataValue>,
     ) {
-        if (catalog.isReadableAs(value.value.actualType.use, IdentityDefinition.id.use())) {
+        if (!value.isThing && catalog.isReadableAs(value.value.actualType.use, IdentityDefinition.id.use())) {
             result += encode(identity(value))
         }
         if (value.value.actualType.definition == ChangesDefinition.id) {
@@ -211,6 +210,27 @@ class StoredCodec(
                     StoredKey(role = role, value = value)
                 },
             path = place.path,
+        )
+
+    /** The place [wire] made this of. */
+    fun place(wired: StoredPlace): Place =
+        Place(
+            when (val declaration = wired.declaration) {
+                StoredDeclaration.PUBLISHED -> Declaration.Published
+                is StoredDeclaration.DeclaredWrapper -> Declaration.Declared(declaration.value)
+                is StoredDeclaration.ContentWrapper -> declaration.value.let { Declaration.Content(it.resource.toResourceId(), it.path) }
+                else -> error("Unknown stored declaration")
+            },
+            wired.keys.associate { key ->
+                key.role to
+                    when (val value = key.value) {
+                        is StoredKeyValue.OneWrapper -> Owner.One(identity(value.value))
+                        is StoredKeyValue.GroupWrapper -> Owner.Group(value.value.mapTo(linkedSetOf(), ::identity))
+                        is StoredKeyValue.PlainWrapper -> KeyValue.Plain(value.value)
+                        is StoredKeyValue.Unknown -> error("Unknown stored key")
+                    }
+            },
+            wired.path,
         )
 
     private fun type(id: TypeDefinitionId): CheckedType = type(id.use())

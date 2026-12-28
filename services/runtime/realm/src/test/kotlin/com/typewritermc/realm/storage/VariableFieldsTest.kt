@@ -21,6 +21,7 @@ import com.typewritermc.testkit.setup.oneValue
 import com.typewritermc.types.nullable
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ItemId
@@ -145,6 +146,38 @@ val VariableFieldsTest by testSuite {
             (kept.act("cheat") as Refused).message shouldBe "Kills never go down"
             kept.act("look") shouldBe Committed
             kept.held("seen") shouldBe 43
+        }
+    }
+
+    test("a row from before the variable changed its shape is refused, and stays as it is") {
+        val shapes = { _: (String) -> ResourceId ->
+            mapOf(
+                "coins" to KeptVariable(keyed("protagonist" to player)),
+                "stats" to KeptVariable(keyed("protagonist" to player), fields(SetupField("kills", intUse, Var.Value(0)))),
+                "seen" to KeptVariable(),
+            )
+        }
+        val acts =
+            mapOf(
+                "one" to "coins = 4",
+                "field" to "stats.kills = 4",
+                "count" to "seen = stats.kills",
+            )
+        keeping("fields-reshaped", shapes, acts) { kept ->
+            for (act in listOf("one", "field")) kept.act(act) shouldBe Committed
+            val before = listOf("coins", "stats").associateWith { kept.row(it, ALICE) }
+            commit(
+                *kept.holding("coins", fields(SetupField("gold", intUse, Var.Value(0)))),
+                *kept.holding("stats", fields(SetupField("kills", textUse, Var.Value("")))),
+                kept.changing("one", "coins.gold = 1"),
+                kept.changing("field", "stats.kills = \"none\""),
+                kept.changing("count", "if (stats.kills == \"none\") seen = 1"),
+            ).shouldBeCommitted()
+            settle()
+            kept.publish()
+            for (act in acts.keys) (kept.act(act) as Refused).message.orEmpty() shouldContain "Invalid stored variable value"
+            listOf("coins", "stats").associateWith { kept.row(it, ALICE) } shouldBe before
+            kept.held("seen") shouldBe null
         }
     }
 }

@@ -5,9 +5,11 @@ import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.formula.Parameter
-import com.typewritermc.formula.execution.variablesOfThings
+import com.typewritermc.formula.chain.parameters
+import com.typewritermc.formula.execution.holdsFields
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.IdentityDefinition
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.realm.authoring.RealmQuery
@@ -28,8 +30,10 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 
 /**
- * What is wrong with the keys of the variable [resource]: one without a name or with the name of another, and one of a
- * type whose values cannot tell one row from another for certain. Read through [EntryFindings].
+ * What is wrong with the keys of the variable [resource]: one without a name or with the name of another, one of a type
+ * whose values cannot tell one row from another for certain, a thing of a variable without fields, and a second `Id` or one
+ * without fields to make. A key that leads back to this variable has no type, so that is found there. Read through
+ * [EntryFindings].
  */
 internal data class KeyFindings(
     override val resource: ResourceId,
@@ -39,11 +43,16 @@ internal data class KeyFindings(
     override fun compute(): List<ContentFinding> {
         val list = StoredVariableFields.keys.path.on(resource)
         val names = hashSetOf<String>()
+        var made = false
         return (read(list)?.unwrapNamed() as? DataValue.ListValueWrapper)?.value?.items.orEmpty().flatMap { item ->
             val key = list.path.item(item.id)
+            val at = key.field(Parameter::type.name).on(resource)
+            val type = (read(at) as? DataValue.TypeUseWrapper)?.value
+            val problem = type?.let { typeProblem(it, second = made) }
+            if (type == ID) made = true
             listOfNotNull(
                 nameFinding(key.field(Parameter::name.name).on(resource), names),
-                typeFinding(key.field(Parameter::type.name).on(resource)),
+                problem?.let { ContentFinding(KEY_TYPE, it, at) },
             )
         }
     }
@@ -62,12 +71,24 @@ internal data class KeyFindings(
     }
 
     context(reads: RealmReads)
-    private fun typeFinding(at: ValueLocation): ContentFinding? {
-        val type = (read(at) as? DataValue.TypeUseWrapper)?.value ?: return null
-        val unfit = valuesOf(reads).catalog.unfitForKey(type) ?: return null
-        val message = "A key cannot be ${if (unfit.inside) "a type that holds " else ""}${unfit.what}.${unfit.advice}"
-        return ContentFinding(KEY_TYPE, message, at)
+    private fun typeProblem(
+        type: TypeUse,
+        second: Boolean,
+    ): String? {
+        if (type == ID) return idProblem(second)
+        valuesOf(reads).catalog.unfitForKey(type)?.let { unfit ->
+            return "A key cannot be ${if (unfit.inside) "a type that holds " else ""}${unfit.what}.${unfit.advice}"
+        }
+        return thingProblem(listOf(type))
     }
+
+    context(reads: RealmReads)
+    private fun idProblem(second: Boolean): String? =
+        when {
+            second -> "Another key is already an `Id`, and one is enough to tell each from the others."
+            holdsFields(resource) || !valuesOf(reads).writable(resource) -> null
+            else -> "An `Id` is for a variable with fields, since a change makes each one."
+        }
 
     context(reads: RealmReads)
     private fun read(at: ValueLocation): DataValue? = (tracked().authoredValue(at) as? Availability.Available)?.value
@@ -91,14 +112,8 @@ private fun CheckedCatalog.unfitForKey(
 ): UnfitForKey? =
     when {
         type is TypeUse.NullableWrapper -> itself("a value that may be missing")
-
         type is TypeUse.FunctionWrapper -> itself("a function")
-
-        // Nothing ends the rows that have a thing as a key yet when that thing is gone.
-        type.variablesOfThings().isNotEmpty() -> itself("a thing of another variable")
-
         isIdentity(type) || !seen.add(type) -> null
-
         else -> (resolve(type) as? Resolution.Ready)?.value?.let { unfitShape(it, seen) }
     }
 
@@ -156,6 +171,8 @@ private fun unfitScalar(kind: ScalarKind): String? =
         ScalarKind.VALUE_LOCATION -> "a place in the content"
         else -> null
     }
+
+private val ID = IdDefinition.id.use()
 
 private const val KEY_NAME = "key_name"
 private const val KEY_TYPE = "key_type"

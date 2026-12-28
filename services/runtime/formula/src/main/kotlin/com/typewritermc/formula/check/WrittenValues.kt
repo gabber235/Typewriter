@@ -222,7 +222,7 @@ private fun WhenArm.guardOutside(): CheckedExpression? = guard?.let { if (names(
 
 private fun CheckedPattern.Is.names(): List<String> = bindings.flatMap { (_, binding) -> binding.names() } + listOfNotNull(narrowed)
 
-private fun CheckedBinding.names(): List<String> =
+internal fun CheckedBinding.names(): List<String> =
     when (this) {
         is CheckedBinding.Named -> listOf(name)
         is CheckedBinding.Fields -> fields.flatMap { (_, binding) -> binding.names() }

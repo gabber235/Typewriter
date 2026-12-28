@@ -186,7 +186,7 @@ private fun SetupEdit.record(part: SetupPart): AuthoringRecord {
     val held = part.assigned.mapNotNull { (name, value) -> (value as? SetupHolds)?.let { name to it } }.toMap()
     val staged =
         held.entries.fold(declaring(part)) { into, (name, holds) ->
-            into.with(name, holds.stored(encoder(part.id, declaring(part))::encode))
+            into.with(name, encoder(part.id, declaring(part)).encode(holds))
         }
     // What such a part holds decides its last type argument, so only its content knows that one.
     val arguments =

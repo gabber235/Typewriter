@@ -57,6 +57,20 @@ fun interface VariableRows {
         thing: Any,
         name: String,
     ): FieldBinding? = null
+
+    /** Makes a new thing of [variable] with these [keys] and [fields], and gives it. [origin] is where that is written. */
+    fun make(
+        variable: ResourceId,
+        keys: Map<String, Any?>,
+        fields: Map<String, Any?>,
+        origin: String,
+    ): Any? = error("Nothing is made here.")
+
+    /** Ends [thing] of [variable] with everything that goes with it. */
+    fun drop(
+        variable: ResourceId,
+        thing: Any,
+    ): Unit = error("Nothing is dropped here.")
 }
 
 /** The transaction owns mutations; every read uses the environment refreshed after the previous assignment. */
@@ -147,6 +161,21 @@ internal class ChangeEnvironment(
         if (onlyIfAbsent && transaction.read(address) != null) return
         val next = value()
         if (next == null) transaction.clear(address) else transaction.set(address, variable.toNative(next))
+        changed()
+    }
+
+    fun make(
+        variable: ResourceId,
+        keys: Map<String, Any?>,
+        fields: Map<String, Any?>,
+        origin: String,
+    ): Any? = variables.make(variable, keys, fields, origin).also { changed() }
+
+    fun drop(
+        variable: ResourceId,
+        thing: Any,
+    ) {
+        variables.drop(variable, thing)
         changed()
     }
 

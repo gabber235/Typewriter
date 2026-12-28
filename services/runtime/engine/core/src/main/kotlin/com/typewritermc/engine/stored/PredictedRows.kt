@@ -3,6 +3,7 @@ package com.typewritermc.engine.stored
 import com.typewritermc.engine.values.PublishedValues
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.ledger
+import com.typewritermc.formula.execution.mentions
 import com.typewritermc.protocol.transport.generated.TRANSPORT_LIMITS
 import com.typewritermc.services.libs.filetransfer.blob.ArtifactDigest
 import com.typewritermc.stored.EvaluatedWrite
@@ -12,6 +13,8 @@ import com.typewritermc.stored.ServerReport
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.stored.goesWith
+import com.typewritermc.stored.mentionsOnEnd
 import com.typewritermc.stored.owners
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.KeptCall
@@ -41,7 +44,7 @@ internal fun StoredCodec.probe(
     run: WriteRun,
     published: PublishedValues? = null,
     read: (StoredPlace) -> Unit = {},
-): EvaluatedWrite = evaluate(call, evaluation(view.values, run, published, read))
+): EvaluatedWrite = evaluate(call, evaluation(view.values, run, published, read = read))
 
 internal fun StoredCodec.capture(
     call: DataValue,
@@ -99,7 +102,7 @@ internal fun StoredCodec.predicted(
         val call = (submission.call as? SubmittedCall.SentWrapper)?.value ?: continue
         var waiting = false
         val ledger =
-            evaluation(rows, WriteRun(submission.run, entry.admitted), published) { place ->
+            evaluation(rows, WriteRun(submission.run, entry.admitted), published, { mentioning(rows, it, published) }) { place ->
                 read(place)
                 if (unresolved.overlaps(place)) waiting = true
             }
@@ -148,6 +151,11 @@ private fun StoredCodec.applyPrediction(
     result: EvaluatedWrite,
     published: PublishedValues?,
 ) {
+    for ((ended, own) in result.ended) {
+        val thing = encode(ended)
+        val row = wire(own)
+        rows.keys.removeIf { it.goesWith(thing, row) }
+    }
     result.changes.forEach { (place, record) ->
         if (record == null) {
             rows.remove(wire(place))
@@ -157,14 +165,28 @@ private fun StoredCodec.applyPrediction(
     }
 }
 
+/** The places among [rows] that a write which ends [thing] empties, as far as this server knows them. */
+private fun StoredCodec.mentioning(
+    rows: Map<StoredPlace, DataValue>,
+    thing: DataValue,
+    published: PublishedValues?,
+): List<StoredPlace> {
+    val finds = thing.mentionsOnEnd()
+    return rows.keys.filter { at ->
+        mentions(published?.execution, place(at), rows.getValue(at)).any { mention -> mention.foundBy.any(finds::contains) }
+    }
+}
+
 private fun Set<StoredPlace>.overlaps(place: StoredPlace) = any { covers(it, place) || covers(place, it) }
 
+/** Without [mentioning] only the realm knows what a write that ends something empties, and [EvaluatedWrite] leaves it out. */
 internal fun StoredCodec.evaluation(
     rows: Map<StoredPlace, DataValue>,
     run: WriteRun,
     published: PublishedValues? = null,
+    mentioning: (DataValue) -> Collection<StoredPlace> = { emptyList() },
     read: (StoredPlace) -> Unit = {},
-) = ledger(published?.execution, run) { query ->
+) = ledger(published?.execution, run, mentioning) { query ->
     read(query)
     rows[query]
 }

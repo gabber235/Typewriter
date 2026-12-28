@@ -5,9 +5,11 @@ import com.surrealdb.Surreal
 import com.surrealdb.Transaction
 import com.surrealdb.Value
 import com.typewritermc.events.RuleAnswer
+import com.typewritermc.formula.execution.Mention
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Refused
+import com.typewritermc.stored.mentionOfResting
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -29,6 +31,10 @@ import java.time.Instant
 import java.util.UUID
 
 private const val DEMAND_BATCH = 128
+
+/** How many rows a change that ends something empties itself. The rest reads as empty at once and is cleaned up after. */
+private const val EMPTIED_AT_ONCE = 500
+
 private const val KEPT_REFUSALS = 10_000
 
 /** The engines the realm admitted because the topology attached them. */
@@ -138,6 +144,7 @@ internal class StoredRepository(
     private val database: Surreal,
     private val clock: Clock = Clock.systemUTC(),
     private val keptRefusals: Int = KEPT_REFUSALS,
+    private val emptiedAtOnce: Int = EMPTIED_AT_ONCE,
 ) {
     private val mutableUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val updates: Flow<Unit> = mutableUpdates
@@ -346,7 +353,7 @@ internal class StoredRepository(
         lifetime: String,
         parents: List<String>,
     ) {
-        val since = (record("stored_state", "sequence").long("number") ?: 0L) + 1
+        val since = lastChange() + 1
         put("stored_owner", owner, mapOf("lifetime" to lifetime, "parents" to parents, "since" to since))
     }
 
@@ -404,12 +411,8 @@ internal class StoredRepository(
             val parameters = mutableMapOf<String, Any?>("declaration" to declaration, "limit" to limit + 1)
             if (after != null) parameters["after"] = after
             val candidates = transaction.rows(query, parameters)
-            val page =
-                candidates.take(limit).associate { row ->
-                    StoredAddress.decode(checkNotNull(row.string("address"))) to
-                        Json.parseToJsonElement(checkNotNull(row.string("value")))
-                }
-            StoredRowPage(page, page.keys.lastOrNull()?.encoded, candidates.size <= limit)
+            val page = transaction.read(candidates.take(limit))
+            StoredRowPage(page.present(), page.lastOrNull()?.address?.encoded, candidates.size <= limit)
         }
 
     fun outputs(key: String): Set<StoredAddress> =
@@ -466,6 +469,7 @@ internal class StoredRepository(
                 val current = transaction.record("stored_owner", owner).string("lifetime") ?: return@inTransaction false
                 if (expectedLifetime != null && current != expectedLifetime) return@inTransaction false
                 val affected = transaction.descendants(owner)
+                val last = transaction.lastChange()
                 val before = transaction.endBindings(affected)
                 before.keys.forEach { transaction.delete("stored_value", it.encoded) }
                 val lifetimes =
@@ -481,17 +485,101 @@ internal class StoredRepository(
                     }
                 }
                 transaction.journal(ChangedRows(before.keys.associateWith { null }, before), affected, lifetimes)
+                transaction.empty(affected.flatMapTo(linkedSetOf()) { mentionsThatEnd(it, forget) }, last)
                 true
             }.also { if (it) mutableUpdates.tryEmit(Unit) }
+
+    /**
+     * What finds the mentions that go with [owner], which ends when [forget] is set and starts over otherwise. A thing that
+     * rests on it is gone either way. Whether something that points to a player loses them when that player only starts over
+     * is still to be decided, and this is the one place that says it does not.
+     */
+    private fun mentionsThatEnd(
+        owner: String,
+        forget: Boolean,
+    ): Set<String> = if (forget) setOf(owner, mentionOfResting(owner)) else setOf(mentionOfResting(owner))
+
+    /** Makes what [finds] finds read as empty, and tells whoever reads such rows at once. */
+    private fun Transaction.empty(
+        finds: Set<String>,
+        last: Long,
+    ) {
+        val declarations = endMentions(finds, last)
+        revisions.update { it + declarations.associateWith { declaration -> (it[declaration] ?: 0L) + 1 } }
+    }
+
+    /** The rows a change that ends something has to empty itself: all of the [guarded] ones, and some others. */
+    fun mentioning(
+        finds: Set<String>,
+        guarded: Set<String>,
+    ): Pair<Set<StoredAddress>, Set<StoredAddress>> =
+        database.inPreviewTransaction { it.guards(finds, guarded) to it.unguarded(finds, guarded, emptiedAtOnce) }
+
+    /** Some of the rows that keep something which ended, or null when there is none left. */
+    fun outdated(): Set<StoredAddress>? =
+        database.inTransaction { transaction ->
+            transaction.outdated(emptiedAtOnce)?.mapTo(linkedSetOf()) { StoredAddress.decode(checkNotNull(it.string("address"))) }
+        }
+
+    /**
+     * Stores the outdated rows among the changes of [evaluation] as they already read. That is a change for whoever follows
+     * one, in which it was empty before too. Gives false when one of them changed since it was evaluated.
+     */
+    fun clean(evaluation: StoredEvaluation): Boolean =
+        database
+            .inTransaction { transaction ->
+                if (!transaction.valid(evaluation)) return@inTransaction false
+                val at = transaction.lastChange() + 1
+                val rows = transaction.stored(evaluation.changes.keys).filter { it.outdated }
+                for (row in rows) {
+                    if (row.value == null) {
+                        transaction.delete("stored_value", row.address.encoded)
+                    } else {
+                        transaction.put(row.address, row.value, row.mentions, at)
+                    }
+                }
+                val change = transaction.journal(emptied(rows, evaluation))
+                transaction.arm(evaluation, emptySet(), clock.instant()) { change }
+                true
+            }.also { if (it) mutableUpdates.tryEmit(Unit) }
+
+    /** The change in which [rows] became empty, for whoever follows them in [evaluation]. */
+    private fun emptied(
+        rows: List<StoredRow>,
+        evaluation: StoredEvaluation,
+        led: Set<String> = emptySet(),
+    ): ChangedRows {
+        val values = rows.associate { it.address to it.value }
+        val followers = evaluation.subscribers.filterKeys(values::containsKey).mapValues { (_, told) -> told.copy(after = told.before) }
+        return ChangedRows(values, values, followers, led)
+    }
+
+    /**
+     * Deletes the rows that go with each of [ended], with everything that was still to run for them, and gives what they
+     * held. What happened to them before does not start anything any more.
+     */
+    private fun Transaction.take(ended: List<StoredEnding>): Map<StoredAddress, JsonElement> {
+        if (ended.isEmpty()) return emptyMap()
+        val gone = ended.flatMapTo(linkedSetOf()) { listOf(it.identity, it.row.encoded) }
+        val taken = endBindings(gone)
+        taken.keys.forEach { delete("stored_value", it.encoded) }
+        for (waiting in rows("SELECT * FROM stored_invalidation WHERE subscribers != '{}';")) {
+            val followers = decodeSubscribers(checkNotNull(waiting.string("subscribers")))
+            val left = followers.filterKeys { address -> address.within.none(gone::contains) }
+            if (left.size == followers.size) continue
+            query(
+                "UPDATE ONLY \$record SET subscribers = \$subscribers;",
+                mapOf("record" to waiting.getObject().get("id").getRecordId(), "subscribers" to encodeSubscribers(left)),
+            ).take(0)
+        }
+        return taken
+    }
 
     private fun Transaction.endBindings(affected: Set<String>): Map<StoredAddress, JsonElement> {
         val before = linkedMapOf<StoredAddress, JsonElement>()
         for (identity in affected) {
             val parameters = mapOf("owner" to identity)
-            for (row in rows("SELECT * FROM stored_value WHERE owners CONTAINS \$owner;", parameters)) {
-                before[StoredAddress.decode(checkNotNull(row.string("address")))] =
-                    Json.parseToJsonElement(checkNotNull(row.string("value")))
-            }
+            before += read(rows("SELECT * FROM stored_value WHERE owners CONTAINS \$owner;", parameters)).present()
             for (claim in rows(
                 "SELECT VALUE address FROM stored_production WHERE owner_keys CONTAINS \$owner;",
                 parameters,
@@ -923,7 +1011,7 @@ internal class StoredRepository(
     ) {
         val before = get(event.waits)
         val after = event.added(before, refusal?.message)
-        put(event.waits, after)
+        put(event.waits, after, emptyList(), lastChange() + 1)
         journal(ChangedRows(mapOf(event.waits to after), mapOf(event.waits to before), emptyMap(), emptySet()))
     }
 
@@ -960,7 +1048,7 @@ internal class StoredRepository(
             work.key,
             mapOf(
                 "key" to work.key,
-                "owner_keys" to (work.owners.keys + evaluation.owners.keys).toList(),
+                "owner_keys" to (work.owners.keys + evaluation.owners.keys + work.after.keys.flatMap { it.within }).toList(),
                 "reason" to reason,
                 "at" to clock.millis(),
                 "number" to number,
@@ -1253,7 +1341,7 @@ internal class StoredRepository(
                 "key" to key,
                 "token" to UUID.randomUUID().toString(),
                 "owners" to encodeOwners(owners),
-                "owner_keys" to owners.keys.toList(),
+                "owner_keys" to (owners.keys + after.keys.flatMap { it.within } + deadline?.address?.within.orEmpty()).toList(),
                 "earliest" to minOf(earliest, invalidation),
                 "before" to encodeChanges(firstBefore),
                 "after" to encodeChanges((previous.string("after")?.let(::decodeChanges) ?: emptyMap()) + after),
@@ -1277,18 +1365,8 @@ internal class StoredRepository(
         val readiness = mutableMapOf<StoredAddress, Boolean>()
         if (evaluation.reads.any { pending(it, emptySet(), readiness) }) return false
         if (evaluation.membership.keys.any { pendingQuery(it, emptySet(), readiness).isNotEmpty() }) return false
-        val current =
-            if (evaluation.expected.isEmpty()) {
-                emptyMap()
-            } else {
-                rows(
-                    "SELECT * FROM \$records;",
-                    mapOf("records" to evaluation.expected.keys.map { RecordId("stored_value", it.encoded) }),
-                ).associate { row ->
-                    StoredAddress.decode(checkNotNull(row.string("address"))) to
-                        Json.parseToJsonElement(checkNotNull(row.string("value")))
-                }
-            }
+        if (evaluation.ended.any { guards(it.finds, it.guarded) != it.guards }) return false
+        val current = stored(evaluation.expected.keys).present()
         return evaluation.expected.all { (address, expected) -> current[address] == expected } &&
             evaluation.membership.all { (query, expected) -> queryRows(query).keys == expected }
     }
@@ -1298,27 +1376,35 @@ internal class StoredRepository(
         evaluation: StoredEvaluation,
         led: Set<String> = emptySet(),
     ) {
-        val before = evaluation.changes.keys.associateWith { evaluation.expected[it] }
-        val different = evaluation.changes.filter { (address, next) -> before[address] != next }
+        val last = lastChange()
+        val taken = take(evaluation.ended)
+        val different = evaluation.changes.filter { (address, next) -> address in taken || evaluation.expected[address] != next }
+        // A row that was not cleaned up yet became empty before this changes it, which is a change of its own.
+        val outdated = stored(different.keys).filter { it.outdated }
+        if (outdated.isNotEmpty()) journal(emptied(outdated, evaluation, led))
         different.forEach { (address, value) ->
             if (value == null) {
                 delete("stored_value", address.encoded)
             } else {
-                put(address, value)
+                put(address, value, evaluation.mentions[address].orEmpty(), last + 1)
             }
         }
+        val changes = taken.mapValues { null } + different
         val change =
-            if (different.isEmpty()) {
+            if (changes.isEmpty()) {
                 lazy { nextChange() }
             } else {
                 val subscribers = evaluation.subscribers.filterKeys { it in different }
-                lazyOf(journal(ChangedRows(different, before.filterKeys { it in different }, subscribers, led)))
+                lazyOf(journal(ChangedRows(changes, taken + different.keys.associateWith(evaluation::before), subscribers, led)))
             }
+        if (evaluation.ended.isNotEmpty()) empty(evaluation.ended.flatMapTo(linkedSetOf()) { it.finds }, last)
         arm(evaluation, led, clock.instant()) { change.value }
     }
 
+    private fun Transaction.lastChange(): Long = record("stored_state", "sequence").long("number") ?: 0L
+
     private fun Transaction.nextChange(): Long {
-        val change = (record("stored_state", "sequence").long("number") ?: 0L) + 1
+        val change = lastChange() + 1
         put("stored_state", "sequence", mapOf("number" to change))
         return change
     }
@@ -1362,12 +1448,24 @@ internal class StoredRepository(
     }
 }
 
-private fun Transaction.get(address: StoredAddress): JsonElement? =
-    record("stored_value", address.encoded).string("value")?.let(Json::parseToJsonElement)
+private fun Transaction.get(address: StoredAddress): JsonElement? = stored(setOf(address)).singleOrNull()?.value
+
+private fun Transaction.stored(addresses: Set<StoredAddress>): List<StoredRow> =
+    if (addresses.isEmpty()) {
+        emptyList()
+    } else {
+        read(rows("SELECT * FROM \$records;", mapOf("records" to addresses.map { RecordId("stored_value", it.encoded) })))
+    }
+
+/** What each of these holds, without those of which nothing is left. */
+private fun List<StoredRow>.present(): Map<StoredAddress, JsonElement> =
+    buildMap { for (row in this@present) row.value?.let { put(row.address, it) } }
 
 private fun Transaction.put(
     address: StoredAddress,
     value: JsonElement,
+    mentions: List<Mention>,
+    at: Long,
 ) = put(
     "stored_value",
     address.encoded,
@@ -1375,9 +1473,12 @@ private fun Transaction.put(
         "address" to address.encoded,
         "declaration" to address.declaration,
         "path" to address.path,
-        "owners" to address.owners.toList(),
+        "owners" to address.within.toList(),
         "bindings" to address.bindings,
         "value" to value.toString(),
+        "mentions" to mentions.flatMapTo(linkedSetOf()) { it.foundBy }.toList(),
+        "mentioned" to mentions.takeIf { it.isNotEmpty() }?.let(::encodeMentions),
+        "at" to at,
     ),
 )
 
@@ -1392,11 +1493,7 @@ private fun Transaction.addressRecords(
     )
 
 private fun Transaction.queryRows(query: StoredQuery): Map<StoredAddress, JsonElement> =
-    addressRecords("stored_value", query)
-        .mapNotNull { row ->
-            val address = StoredAddress.decode(checkNotNull(row.string("address")))
-            if (query.matches(address)) address to Json.parseToJsonElement(checkNotNull(row.string("value"))) else null
-        }.toMap()
+    read(addressRecords("stored_value", query)).filter { query.matches(it.address) }.present()
 
 private fun Transaction.decision(submission: StoredSubmission): Decision? {
     val row = record("stored_decision", submission.encoded)
@@ -1450,7 +1547,7 @@ internal fun Value.string(field: String): String? =
         getObject().get(field).let { if (it.isNone || it.isNull) null else it.getString() }
     }
 
-private fun Value.long(field: String): Long? =
+internal fun Value.long(field: String): Long? =
     if (isNone ||
         isNull
     ) {
@@ -1464,7 +1561,7 @@ private fun Value.boolean(field: String): Boolean = getObject().get(field).getBo
 private fun decodeScan(row: Value) =
     StoredScan(checkNotNull(row.string("key")), checkNotNull(row.string("token")), row.string("cursor"), row.boolean("done"))
 
-private fun Value.strings(field: String): List<String> {
+internal fun Value.strings(field: String): List<String> {
     if (isNone || isNull) return emptyList()
     val value = getObject().get(field)
     return if (value.isNone || value.isNull) emptyList() else value.getArray().map { it.getString() }

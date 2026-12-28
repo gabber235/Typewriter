@@ -1,9 +1,15 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.formula.Parameter
+import com.typewritermc.formula.ParameterDefinition
+import com.typewritermc.formula.execution.thingType
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.SessionDefinition
+import com.typewritermc.identity.ThingDefinition
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.booleanUse
+import com.typewritermc.realm.testing.commit
 import com.typewritermc.realm.testing.declares
 import com.typewritermc.realm.testing.entryRef
 import com.typewritermc.realm.testing.errorsOn
@@ -12,11 +18,14 @@ import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.listType
+import com.typewritermc.realm.testing.record
 import com.typewritermc.realm.testing.setType
 import com.typewritermc.realm.testing.settle
+import com.typewritermc.realm.testing.shouldBeRejected
 import com.typewritermc.realm.testing.textUse
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
+import com.typewritermc.testkit.setup.fields
 import com.typewritermc.types.Type
 import com.typewritermc.types.floatScalar
 import com.typewritermc.types.functionUse
@@ -24,6 +33,7 @@ import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.NullableTypeUse
 import skirout.editor.v1.type_catalog.ScalarKind
@@ -158,6 +168,71 @@ val KeyFindingsTest by testSuite {
             errorsOn(demo.named("nameless")).map { it.code to it.message } shouldBe listOf("key_name" to "A key needs a name.")
             errorsOn(demo.named("twice")).map { it.code to it.message } shouldBe
                 listOf("key_name" to "Another key is already called `member`.")
+        }
+    }
+
+    test("a thing is a key while its variable has fields") {
+        val page =
+            setup("keys-things") {
+                formulaPage {
+                    val club = thingType(holding("Club", fields(), keyed("name" to textUse)))
+                    val coins = thingType(variable("coins", kept = keyed("name" to textUse)))
+                    variable("rank", kept = keyed("club" to club, "member" to player))
+                    variable("saved", kept = keyed("of" to coins))
+                    variable("lost", kept = keyed("of" to ThingDefinition.id.use(listOf(intUse))))
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            for (name in listOf("Club", "rank")) errorsOn(demo.named(name)).shouldBeEmpty()
+            errorsOn(demo.named("saved")).map { it.code to it.message } shouldBe
+                listOf("key_type" to "`coins` holds one value, so its name is no type.")
+            errorsOn(demo.named("lost")).map { it.code to it.message } shouldBe
+                listOf("key_type" to "This is a thing of no variable, so nothing can be stored here.")
+        }
+    }
+
+    test("a variable cannot be its own key, and one that would lead back to it is refused") {
+        val page =
+            setup("keys-circle") {
+                formulaPage {
+                    holding("Self", fields(), keyed("of" to thingsOf("Self")))
+                    holding("Club", fields(), keyed("of" to thingsOf("Town")))
+                    holding("Town", fields(), keyed("of" to thingsOf("Land")))
+                    holding("Land", fields())
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            errorsOn(demo.named("Self")).map { it.code to it.message } shouldBe
+                listOf("derived_type_loop" to "The type used here is computed from itself.")
+            val land = demo.named("Land")
+            val before = record(land)
+            val keys = encoder.encode(listType(ParameterDefinition.id.use()), keyed("of" to thingType(demo.named("Club"))))
+            commit(
+                EditIntent.createSetValue(at = StoredVariableFields.keys.path.on(land), value = keys),
+            ).shouldBeRejected("derived_type_loop")
+            record(land) shouldBe before
+        }
+    }
+
+    test("only a variable with fields has an Id, and it has one") {
+        val id = IdDefinition.id.use()
+        val page =
+            setup("keys-id") {
+                formulaPage {
+                    holding("Party", fields(), keyed("id" to id))
+                    holding("Twice", fields(), keyed("id" to id, "other" to id))
+                    variable("coins", kept = keyed("id" to id))
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            errorsOn(demo.named("Party")).shouldBeEmpty()
+            errorsOn(demo.named("Twice")).map { it.code to it.message } shouldBe
+                listOf("key_type" to "Another key is already an `Id`, and one is enough to tell each from the others.")
+            errorsOn(demo.named("coins")).map { it.code to it.message } shouldBe
+                listOf("key_type" to "An `Id` is for a variable with fields, since a change makes each one.")
         }
     }
 }

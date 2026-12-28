@@ -25,6 +25,7 @@ import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.formula.values.ValueSource
 import com.typewritermc.formula.values.toFormulaValue
 import com.typewritermc.formula.values.valuesOf
+import com.typewritermc.identity.IdDefinition
 import com.typewritermc.identity.Identity
 import com.typewritermc.identity.OwningKey
 import com.typewritermc.identity.PlainKey
@@ -133,9 +134,14 @@ internal fun ValueReads.storedExport(resource: ResourceId): StoredExport? = (exp
 /** Where the default of the one value of the variable [resource] sits, or null when it holds no single value. */
 internal fun ValueReads.defaultOf(resource: ResourceId): ValueLocation? = (variableHolds(resource) as? VariableHolds.One)?.default
 
-/** The fields this stored row keeps. */
-internal fun DataValue.storedFields(): StoredFields =
-    StoredFields((unwrapNamed() as DataValue.RecordWrapper).value.fields.associate { it.name to it.value })
+/** The fields this stored row keeps. One from when its variable held a single value is refused. */
+internal fun DataValue.storedFields(): StoredFields {
+    val row = requireNotNull(this as? DataValue.RecordWrapper) { INVALID_ROW }
+    return StoredFields(row.value.fields.associate { it.name to it.value })
+}
+
+/** What is refused with when a row does not fit the types its variable has by now. */
+internal const val INVALID_ROW = "Invalid stored variable value"
 
 private fun ValueReads.variableHolds(resource: ResourceId): VariableHolds? {
     val path = storedExport(resource)?.holds ?: return null
@@ -244,6 +250,11 @@ internal fun ValueReads.variableKeys(id: com.typewritermc.types.ResourceId): Lis
     val listed = list?.value.parameters()
     return listed.map { VariableKey(if (listed.size == 1) ONLY_KEY else it.id, it.name, it.type) }
 }
+
+/** The key Typewriter fills in when a thing of the variable [id] is made, or null when its other keys alone say which one it is. */
+internal fun ValueReads.madeBy(id: com.typewritermc.types.ResourceId): VariableKey? = variableKeys(id).firstOrNull { it.type == ID }
+
+private val ID = IdDefinition.id.use()
 
 /** The row [inputs], by the name of each key, mean of the variable [id]. Prediction and every formula find a row by this. */
 internal fun ValueReads.variablePlace(

@@ -101,7 +101,7 @@ internal fun Checker.takesFirst(
 ): Boolean =
     environment
         .reference(id)
-        ?.context
+        ?.givenKeys
         ?.values
         ?.firstOrNull()
         ?.let { fits(type, normalize(it)) } == true
@@ -128,6 +128,7 @@ private fun Checker.keyedRead(
     receiver: CheckedExpression?,
     call: CallSite,
 ): CheckedExpression {
+    if (value.madeBy != null) return making(id, value, receiver, call)
     trace.stored = trace.stored || value.stored
     val type = normalize(value.type)
     val keys = value.context.map { (key, declared) -> FunctionParameterTemplate(name = key, type = normalize(declared).toTemplate()) }
@@ -183,7 +184,11 @@ private fun Checker.notFirst(
     call: CallSite,
 ) {
     val type = target.type.nonNull()
-    val first = variable.context.keys.firstOrNull()
+    val first = variable.givenKeys.keys.firstOrNull()
+    if (first == null && variable.madeBy != null) {
+        madeUnnamed(name)
+        return
+    }
     if (first == null) {
         report(name.span, "formula_key_mismatch", "`${name.text}` has no keys. Write `${name.text}` alone")
         return

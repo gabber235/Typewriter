@@ -117,6 +117,7 @@ internal class Checker(
         val scope = Scope.root(slots, parameters.map { it.copy(type = normalize(it.type)) }, environment.known())
         val tree = infer(parsed.root, result, scope)
         if (result != null) expect(tree, result)
+        if (writable != null) reportDropped(tree)
         val all = Trace()
         collect(trace, all)
         val problems = all.problems.distinct().sortedBy { it.span.start }
@@ -238,6 +239,7 @@ internal class Checker(
             if (writable != null && expression is Call && (expression.callee as? Name)?.text == "require") {
                 return requirement(expression, scope)
             }
+            if (expression is Call) dropping(expression, scope)?.let { return it }
             return when (expression) {
                 is Literal, is Name, is Member, is Call, is Index, is StringTemplate -> inferValue(expression, expected, scope)
                 is Binary, is ChainedComparison, is Unary, is TypeTestNode, is SafeCastNode -> inferOperator(expression, expected, scope)

@@ -33,3 +33,10 @@ data class PlainKey(
     override val called: String,
     val value: String,
 ) : ThingKey()
+
+/** The identities among the keys of a thing and whatever those rest on in turn. It ends with any of them. */
+val Identity.restsOn: Set<Identity>
+    get() =
+        (this as? Thing<*>)?.keys.orEmpty().filterIsInstance<OwningKey>().flatMapTo(linkedSetOf()) { key ->
+            key.owner.restsOn + key.owner
+        }

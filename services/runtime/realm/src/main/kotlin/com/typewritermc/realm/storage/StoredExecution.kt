@@ -1,19 +1,23 @@
 package com.typewritermc.realm.storage
 
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.decodeRow
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.ledger
+import com.typewritermc.formula.execution.mentions
 import com.typewritermc.identity.Engine
 import com.typewritermc.stored.Declaration
 import com.typewritermc.stored.Due
 import com.typewritermc.stored.EvaluatedWrite
 import com.typewritermc.stored.Place
 import com.typewritermc.stored.ServerReport
+import com.typewritermc.stored.Stored
 import com.typewritermc.stored.StoredCodec
 import com.typewritermc.stored.WriteRun
 import com.typewritermc.types.toSkir
 import kotlinx.serialization.json.JsonElement
 import skirout.editor.v1.type_catalog.DataValue
+import java.time.Instant
 import java.util.concurrent.CancellationException
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -32,21 +36,88 @@ internal fun StoredView.execute(
     occurrence: Boolean = false,
     reporter: Engine? = null,
 ) {
+    val guarded = execution?.run { guarded.mapTo(linkedSetOf(), ::declarationOf) }.orEmpty()
     val evaluation =
-        codec.ledger(execution, run) { place ->
+        codec.ledger(execution, run, { thing -> mentioning(thing.ownerKey(), guarded).map { it.wire() } }) { place ->
             get(place.address())?.let { DataValue.serializer.fromJson(it) }
         }
     val result = answered { codec.evaluate(call, evaluation) } ?: return
     result.refusal?.let { require(false, it.message) }
     requireReporter(result, reporter)
-    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, result.changes) }
+    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, result.previous, result.changes) }
     result.changes.forEach { (place, value) ->
-        val payload = value?.let { DataValue.serializer.toJson(codec.encodeRow(execution, place, it)) }
+        store(codec, execution, place, value, anyone = occurrence || place in result.emptied)
+    }
+    if (result.ended.isNotEmpty()) end(codec, execution, result, guarded)
+    subscribed?.bind()
+}
+
+/** Stores [value] at [place], which belongs to someone the call names unless it may be [anyone]. */
+private fun StoredView.store(
+    codec: StoredCodec,
+    execution: ExecutionValues?,
+    place: Place,
+    value: Any?,
+    anyone: Boolean,
+) {
+    val row = value?.let { codec.encodeRow(execution, place, it) }
+    val address = codec.wire(place).address()
+    // Whoever ends something never has to know everyone who points to it.
+    if (anyone) requireExistingOwners(address) else requireSubmittedOwners(address)
+    set(address, row?.let(DataValue.serializer::toJson), row?.let { codec.mentions(execution, place, it) }.orEmpty())
+    armDue(codec, place, value)
+    execution?.let { armEvents(it, address, place, value) }
+}
+
+/** Keeps the [result] of the rule [key], which belongs at [place]. */
+internal fun StoredView.produce(
+    key: String,
+    address: StoredAddress,
+    result: Stored,
+    codec: StoredCodec,
+    place: Place,
+) {
+    val row = codec.encode(result)
+    produce(key, address, DataValue.serializer.toJson(row), codec.mentions(null, place, row))
+}
+
+private fun StoredView.end(
+    codec: StoredCodec,
+    execution: ExecutionValues?,
+    result: EvaluatedWrite,
+    guarded: Set<String>,
+) {
+    for ((thing, row) in result.ended) end(codec.encode(thing).ownerKey(), codec.wire(row).address(), guarded)
+    for ((place, value) in result.previous) {
+        previous(codec.wire(place).address(), value?.let { DataValue.serializer.toJson(codec.encodeRow(execution, place, it)) })
+    }
+}
+
+/**
+ * Stores each of [addresses] as it reads now that something it pointed to ended, for the events that follow it and the
+ * moments it says too. Nothing can refuse this, since the change that ended it is done.
+ */
+internal fun StoredView.empty(
+    codec: StoredCodec,
+    addresses: Set<StoredAddress>,
+    run: WriteRun,
+    execution: ExecutionValues?,
+) {
+    val rows = addresses.associate { address -> codec.place(address.wire()) to stored(address) }
+    val values =
+        rows.mapValues { (place, row) ->
+            row?.let {
+                readable(
+                    "What is left at ${place.declaration}",
+                ) { codec.decodeRow(execution, place, DataValue.serializer.fromJson(it)) }
+            }
+        }
+    val subscribed = execution?.let { SubscribedChanges(this, codec, it, run, values, values) }
+    for ((place, row) in rows) {
         val address = codec.wire(place).address()
-        if (occurrence) requireExistingOwners(address) else requireSubmittedOwners(address)
-        set(address, payload)
-        armDue(codec, place, value)
-        execution?.let { armEvents(it, address, place, value) }
+        set(address, row)
+        val moments = execution?.let { readable("The moments of ${place.declaration}") { it.moments(place, values[place]) } }
+        moments?.let { arm(address, it) }
     }
     subscribed?.bind()
 }
@@ -81,66 +152,85 @@ private fun StoredView.armEvents(
     place: Place,
     value: Any?,
 ) {
-    val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return
-    val events = execution.waitingFor(variable).ifEmpty { return }
-    answered { events.associate { it.encoded to it.moment(execution, value) } }?.let { arm(address, it) }
+    answered { execution.moments(place, value) }?.let { arm(address, it) }
 }
 
-/** The [changes] of variables that entries follow. Create it before the changes are set, and [bind] it after. */
+/** What every event that waits for a moment the variable at [place] says waits for now it holds [value], or null without one. */
+private fun ExecutionValues.moments(
+    place: Place,
+    value: Any?,
+): Map<String, Instant?>? {
+    val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return null
+    return waitingFor(variable).ifEmpty { null }?.associate { it.encoded to it.moment(this, value) }
+}
+
+/** The changes of variables that entries follow, from [previous] to [next]. Create it before the changes are set, and [bind] it after. */
+@Suppress("LongParameterList")
 private class SubscribedChanges(
     private val view: StoredView,
     private val codec: StoredCodec,
     private val execution: ExecutionValues,
     private val run: WriteRun,
-    changes: Map<Place, Any?>,
+    previous: Map<Place, Any?>,
+    private val next: Map<Place, Any?>,
 ) {
     private val entries =
-        changes.keys
+        next.keys
             .mapNotNull { place ->
                 val variable = (place.declaration as? Declaration.Content)?.resource?.toSkir()
                 execution.subscribers[variable]?.let { followers -> place to followers.map { it.value } }
             }.toMap()
 
-    private val before = entries.keys.associateWith(::filled)
+    private val before = entries.keys.associateWith { filled(it, previous[it]) }
 
     fun bind() =
         entries.forEach { (place, followers) ->
-            view.subscribe(codec.wire(place).address(), StoredSubscription(followers, before[place], filled(place)))
+            view.subscribe(codec.wire(place).address(), StoredSubscription(followers, before[place], filled(place, next[place])))
         }
 
     /**
-     * The row at [place] with the default of everything it does not keep, as the write has changed the rows so far, or null
-     * when it keeps everything.
+     * The [row] at [place] with the default of everything it does not keep, as the write has changed the rows so far, or
+     * null when it keeps everything. The write stands without that default, and the events that need it are refused later.
      */
-    private fun filled(place: Place): JsonElement? {
-        val declaration = place.declaration as Declaration.Content
+    private fun filled(
+        place: Place,
+        row: Any?,
+    ): JsonElement? {
+        val variable = (place.declaration as Declaration.Content).resource.toSkir()
         val rows =
             execution.withStoredRows(run.now.toKotlinInstant()) { read ->
                 view.fieldRow(read.address())?.let(DataValue.serializer::fromJson)
             }
-        val row = view.fieldRow(codec.wire(place).address())?.let { execution.decode(declaration, DataValue.serializer.fromJson(it)) }
         val filled =
-            try {
-                rows.filled(declaration.resource.toSkir(), row)
-            } catch (failure: IllegalArgumentException) {
-                unreadable(place, failure)
-            } catch (failure: IllegalStateException) {
-                if (failure is CancellationException) throw failure
-                unreadable(place, failure)
+            readable("The default of ${place.declaration}, for the events that follow it,") {
+                // An empty default is one too, unlike one that cannot be read.
+                rows.filled(variable, row)?.let { if (it == row) null else codec.encodeRow(execution, place, it) }
+                    ?: DataValue.NULL.takeIf { row == null }
             }
-        return filled?.takeIf { it != row }?.let { DataValue.serializer.toJson(codec.encodeRow(execution, place, it)) }
-    }
-
-    /** The write stands without the default. The events that need it are refused later, so the cause is kept here. */
-    private fun unreadable(
-        place: Place,
-        failure: RuntimeException,
-    ): Nothing? {
-        log.log(Level.WARNING, "The default of ${place.declaration} cannot be read for the events that follow it", failure)
-        return null
-    }
-
-    private companion object {
-        val log: Logger = Logger.getLogger(SubscribedChanges::class.java.name)
+        return filled?.let(DataValue.serializer::toJson)
     }
 }
+
+/** What [read] gives, or null when it cannot be read, with the cause kept in the log because nothing is refused for it. */
+private fun <T : Any> readable(
+    what: String,
+    read: () -> T?,
+): T? =
+    try {
+        read()
+    } catch (failure: IllegalArgumentException) {
+        unreadable(what, failure)
+    } catch (failure: IllegalStateException) {
+        if (failure is CancellationException) throw failure
+        unreadable(what, failure)
+    }
+
+private fun unreadable(
+    what: String,
+    failure: RuntimeException,
+): Nothing? {
+    log.log(Level.WARNING, "$what cannot be read", failure)
+    return null
+}
+
+private val log: Logger = Logger.getLogger("com.typewritermc.realm.storage.StoredExecution")

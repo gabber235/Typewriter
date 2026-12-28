@@ -370,6 +370,12 @@ fun DataValue.unsetField(path: ValuePath): ValueReplacement =
         ?.let(ValueReplacement::Replaced)
         ?: ValueReplacement.Unavailable(path)
 
+/** Takes out a stored field, or a collection item with whatever it holds. Every other item keeps its identity. */
+fun DataValue.remove(path: ValuePath): ValueReplacement =
+    rewrite(path.segments, 0, Change.Remove)
+        ?.let(ValueReplacement::Replaced)
+        ?: ValueReplacement.Unavailable(path)
+
 private sealed interface Change {
     class Replace(
         val value: DataValue,
@@ -380,6 +386,8 @@ private sealed interface Change {
     ) : Change
 
     data object Unset : Change
+
+    data object Remove : Change
 }
 
 private fun DataValue.rewrite(
@@ -392,7 +400,7 @@ private fun DataValue.rewrite(
         return when (change) {
             is Change.Replace -> change.value
             is Change.Set -> change.value
-            Change.Unset -> null
+            Change.Unset, Change.Remove -> null
         }
     }
     if (this is DataValue.NamedWrapper) return DataValue.named(actualType, payload.rewrite(path, depth + 1, change) ?: return null)
@@ -403,7 +411,7 @@ private fun DataValue.rewrite(
             val previous = record.field(segment.name)
             if (tail.isEmpty()) {
                 when (change) {
-                    Change.Unset -> return if (previous == null) {
+                    Change.Unset, Change.Remove -> return if (previous == null) {
                         record
                     } else {
                         DataValue.RecordWrapper(
@@ -418,6 +426,10 @@ private fun DataValue.rewrite(
             }
             val changed = previous?.rewrite(tail, depth + 1, change)
             DataValue.RecordWrapper(record.value.with(segment.name, changed ?: return null))
+        }
+
+        is PathSegment.ItemWrapper if tail.isEmpty() && change == Change.Remove -> {
+            withoutItem(segment.id)
         }
 
         is PathSegment.ItemWrapper -> {
@@ -460,6 +472,14 @@ private fun DataValue.rewrite(
         }
     }
 }
+
+private fun DataValue.withoutItem(id: ItemId): DataValue? =
+    when (this) {
+        is DataValue.ListValueWrapper -> DataValue.listValue(items.filterNot { it.id == id })
+        is DataValue.SetValueWrapper -> DataValue.setValue(items.filterNot { it.id == id })
+        is DataValue.MapValueWrapper -> DataValue.mapValue(rows.filterNot { it.id == id })
+        else -> null
+    }
 
 private fun List<ListItem>.rewriteItem(
     id: ItemId,

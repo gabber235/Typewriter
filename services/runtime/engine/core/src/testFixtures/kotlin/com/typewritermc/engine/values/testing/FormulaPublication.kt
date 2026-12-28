@@ -56,11 +56,14 @@ import com.typewritermc.events.EventDefinition
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.DynamicProvider
+import com.typewritermc.formula.FieldOf
+import com.typewritermc.formula.FieldOfDefinition
 import com.typewritermc.formula.Fields
 import com.typewritermc.formula.Formula
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.FormulaReference
 import com.typewritermc.formula.FormulaReferenceDefinition
+import com.typewritermc.formula.HeldFieldDefinition
 import com.typewritermc.formula.OneValue
 import com.typewritermc.formula.OneValueDefinition
 import com.typewritermc.formula.Parameter
@@ -91,6 +94,7 @@ import com.typewritermc.types.catalog.DerivedFailure
 import com.typewritermc.types.catalog.DerivedTarget
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.contentTypesOf
+import com.typewritermc.types.catalog.derived
 import com.typewritermc.types.declared
 import com.typewritermc.types.functionUse
 import com.typewritermc.types.integerScalar
@@ -118,6 +122,8 @@ import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FieldDeclaration
 import skirout.editor.v1.type_catalog.FieldOwner
 import skirout.editor.v1.type_catalog.IntegerWidth
+import skirout.editor.v1.type_catalog.ItemId
+import skirout.editor.v1.type_catalog.ListItem
 import skirout.editor.v1.type_catalog.NamedTypeTemplate
 import skirout.editor.v1.type_catalog.NativeBindingId
 import skirout.editor.v1.type_catalog.PublicationId
@@ -261,7 +267,8 @@ val instant: TypeUse = ScalarKind.TIMESTAMP.use
  * One resource of a publication: its id, its actual type, its Kotlin value, and the path inside it a formula naming it
  * reads ([export]), as the realm compiles the resource's exports; none gives a reference. [parts] are stored values the
  * author put in the place of what [value] holds at their paths, such as a formula no Kotlin value could hold there. [typed]
- * are Kotlin values put there the same way, each with the type that Kotlin forgets.
+ * are Kotlin values put there the same way, each with the type that Kotlin forgets. [computed] are the types its content
+ * decides, which the realm publishes with it.
  */
 data class PublishedResource(
     val id: String,
@@ -270,6 +277,7 @@ data class PublishedResource(
     val export: ValuePath? = null,
     val parts: Map<ValuePath, DataValue> = emptyMap(),
     val typed: Map<ValuePath, Pair<TypeUse, Any>> = emptyMap(),
+    val computed: List<TypeDefinition> = emptyList(),
 )
 
 /** A variable of one value of [type], which reads [default] while nothing is stored for its [keys]. */
@@ -287,6 +295,38 @@ fun <T> variable(
         Variable<Any, T>(Ref(ResourceId("page")), GraphPlacement(), id, keys, Fields(), requirements),
         export = VariableFields.holds.path,
         typed = mapOf(VariableFields.holds.path to (OneValueDefinition.id.use(listOf(type)) to OneValue(Var.Value(default)))),
+    )
+}
+
+/** A variable whose things for each set of [keys] have [fields], each with the type and the default given for its name. */
+fun things(
+    id: String,
+    keys: List<Parameter>,
+    fields: Map<String, Pair<TypeUse, Any?>>,
+): PublishedResource {
+    val list = VariableFields.holds.path.field(Fields::fields.name)
+    val items = fields.keys.map { ListItem(id = ItemId(value = it), value = DataValue.UNFILLED) }
+
+    fun type(name: String) = TypeDefinitionId.derived(ResourceId(id).toSkir(), name)
+    return PublishedResource(
+        id,
+        VariableDefinition.id.use(listOf(type("K").use(), type("T").use())),
+        Variable<Any, Any>(Ref(ResourceId("page")), GraphPlacement(), id, keys, Fields()),
+        export = VariableFields.holds.path,
+        parts =
+            mapOf(
+                list to DataValue.named(StandardTypes.list.namedUse(listOf(HeldFieldDefinition.id.use())), DataValue.listValue(items)),
+            ),
+        typed =
+            fields.entries.associate { (name, held) ->
+                val (type, default) = held
+                list.item(ItemId(value = name)) to (FieldOfDefinition.id.use(listOf(type)) to FieldOf(name, Var.Value(default)))
+            },
+        computed =
+            listOf(
+                recordDefinition(type("K"), *keys.map { it.name to it.type.use.toTemplate() }.toTypedArray()),
+                recordDefinition(type("T"), *fields.map { (name, held) -> name to held.first.toTemplate() }.toTypedArray()),
+            ),
     )
 }
 
@@ -497,32 +537,40 @@ class FormulaPublication(
     edges: List<CompiledEdge> = emptyList(),
     private val catalog: FixtureCatalog = FixtureCatalog.CORE,
 ) {
-    val graph: CompiledResourceGraph = catalog.assembly.assemble(resources.toList(), edges)
+    private val assembly = catalog.assembly.with(resources.flatMap { it.computed })
+    val graph: CompiledResourceGraph = assembly.assemble(resources.toList(), edges)
 
     /** This publication as the engine applies it, under the id [publication], its formulas calling what [formulas] gives. */
     fun content(
         formulas: EngineFormulas = catalog.formulas,
         publication: String? = null,
     ): CompiledContent {
-        val chains = PublishedChains(graph, catalog.assembly.dynamics.chains, catalog.assembly.checked, catalog.assembly.bindings)
+        val chains = PublishedChains(graph, assembly.dynamics.chains, assembly.checked, assembly.bindings)
         return CompiledContent(
             graph,
             PublishedValues(
                 AdmittedPublication(
                     PublicationId(value = publication ?: "fixture"),
                     graph,
-                    catalog.assembly.checked,
-                    catalog.assembly.bindings,
+                    assembly.checked,
+                    assembly.bindings,
                     emptyList(),
                 ),
                 formulas,
-                catalog.assembly.configurationUses,
+                assembly.configurationUses,
                 chains.available,
             ),
             chains,
             publication,
         )
     }
+}
+
+/** This catalog with the types that published content [computed], as an engine that admits it has. */
+private fun CatalogAssembly.with(computed: List<TypeDefinition>): CatalogAssembly {
+    if (computed.isEmpty()) return this
+    val checked = checked.withContent(contentTypesOf(computed))
+    return copy(checked = checked, bindings = bindings.over(checked))
 }
 
 private fun CatalogAssembly.assemble(
@@ -538,7 +586,7 @@ private fun CatalogAssembly.assemble(
             root = compiled.first().key,
             resources = compiled,
             edges = edges + stored,
-            types = emptyList(),
+            types = resources.flatMap { it.computed },
             relations = emptyList(),
         )
     return CompiledResourceGraph.assemble(listOf(facts), relations, checked, bindings)
@@ -581,7 +629,7 @@ internal fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledReso
     @Suppress("UNCHECKED_CAST")
     val native = (binding as NativeBinding<Any>).encode(value)
     val encoded =
-        (typed.mapValues { (_, part) -> assembly.encoded(part) } + parts).entries.fold(native) { stored, (path, part) ->
+        (parts + typed.mapValues { (_, part) -> assembly.encoded(part) }).entries.fold(native) { stored, (path, part) ->
             (stored.replace(path, part) as ValueReplacement.Replaced).value
         } as DataValue.NamedWrapper
     val named = checkNotNull((type as? TypeUse.NamedWrapper)?.value) { "$id needs a named type." }

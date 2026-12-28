@@ -8,10 +8,12 @@ import com.typewritermc.formula.execution.thingType
 import com.typewritermc.identity.ThingDefinition
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.commit
+import com.typewritermc.realm.testing.computed
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.formulaPage
 import com.typewritermc.realm.testing.intUse
 import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.listType
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.shouldBeCommitted
 import com.typewritermc.realm.testing.textUse
@@ -88,6 +90,43 @@ val HoldsFindingsTest by testSuite {
                     errorsOn(demo.named(place)).map { it.code to it.message } shouldBe listOf("held_type" to message)
                 }
             }
+        }
+    }
+
+    test("what points to a thing can be empty, because that thing can be dropped") {
+        val page =
+            setup("fields-empty") {
+                formulaPage {
+                    val club = thingType(holding("Club", fields(), keyed("name" to textUse)))
+                    val named = keyed("name" to textUse)
+                    holding("firm", fields(SetupField("of", club, computed("later"))), named)
+                    holding("maybe", fields(SetupField("of", club.nullable(), Var.Value(null))), named)
+                    holding("many", fields(SetupField("of", listType(club), Var.Value(emptyList<Any>()))), named)
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            errorsOn(demo.named("firm")).filter { it.code == "held_type" }.map { it.message } shouldBe
+                listOf("What this points to can be dropped, so it needs a type that can be empty: add a `?`, or use a list.")
+            for (name in listOf("maybe", "many")) errorsOn(demo.named(name)).shouldBeEmpty()
+        }
+    }
+
+    test("a field cannot have the name of a variable that has the thing as its first key") {
+        val number = { name: String -> SetupField(name, intUse, Var.Value(0)) }
+        val page =
+            setup("fields-keyed") {
+                formulaPage {
+                    val club = thingType(holding("Club", fields(number("base"), number("rank"), number("bank")), keyed("name" to textUse)))
+                    variable("base", kept = keyed("club" to club))
+                    variable("rank", kept = keyed("name" to textUse, "club" to club))
+                }
+            }
+        withSetup(page, catalog = routeFixtureCatalog) { demo ->
+            settle()
+            errorsOn(demo.named("Club")).map { it.code to it.message } shouldBe
+                listOf("field_name" to "The variable `base` has this as its first key, so `.base` after one could mean both.")
+            for (name in listOf("base", "rank")) errorsOn(demo.named(name)).shouldBeEmpty()
         }
     }
 }

@@ -64,13 +64,20 @@ class CheckedChanges internal constructor(
     val guarded get() = "require" in formula.reads.providers
 
     val writes: Set<ResourceId> by lazy { formula.writes() }
+
+    /** Whether these can drop something. Any variable that points to it can refuse that. */
+    val drops: Boolean by lazy { formula.tree.drops() }
 }
+
+private fun CheckedExpression.drops(): Boolean = this is Drop || parts.any { it.drops() }
 
 /** Every variable these changes can write, on any branch. */
 fun CheckedFormula.writes(): Set<ResourceId> = buildSet { tree.collectWrites(this) }
 
 private fun CheckedExpression.collectWrites(into: MutableSet<ResourceId>) {
     if (this is Assign) into += variable
+    if (this is Make) into += variable
+    if (this is Drop) into += variable
     parts.forEach { it.collectWrites(into) }
 }
 

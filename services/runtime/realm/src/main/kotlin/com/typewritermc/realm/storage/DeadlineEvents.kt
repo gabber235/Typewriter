@@ -229,7 +229,7 @@ internal class DeadlineEvents(
 }
 
 /** What the rows of [variable] are declared as. */
-private fun ExecutionValues.declarationOf(variable: ResourceId): String =
+internal fun ExecutionValues.declarationOf(variable: ResourceId): String =
     StoredDeclaration.serializer.toJsonCode(
         StoredDeclaration.ContentWrapper(ValueLocation(resource = variable, path = variableRows(variable.toResourceId()).path)),
     )

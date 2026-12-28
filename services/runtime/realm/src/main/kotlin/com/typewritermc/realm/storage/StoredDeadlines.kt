@@ -118,7 +118,7 @@ private fun Transaction.wait(
         "armed" to true,
         "schedule" to schedule,
         "owners" to encodeOwners(owners),
-        "owner_keys" to deadline.address.owners.toList(),
+        "owner_keys" to deadline.address.within.toList(),
     ),
 )
 

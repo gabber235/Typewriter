@@ -9,6 +9,7 @@ import com.typewritermc.formula.Holds
 import com.typewritermc.formula.OneValue
 import com.typewritermc.formula.OneValueDefinition
 import com.typewritermc.formula.Var
+import com.typewritermc.testkit.CatalogEncoder
 import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.listValue
 import com.typewritermc.types.named
@@ -24,6 +25,9 @@ import skirout.editor.v1.type_catalog.TypeUse
 class SetupHolds internal constructor(
     internal val stored: (encode: (TypeUse, Any) -> DataValue) -> DataValue,
 ) : Holds()
+
+/** What a variable stores for [holds]. */
+fun CatalogEncoder.encode(holds: SetupHolds): DataValue = holds.stored(::encode)
 
 /** One value of [type] that starts as [default]. */
 fun oneValue(

@@ -49,6 +49,7 @@ import com.typewritermc.formula.VarDefinition
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.EvaluationEnvironment
 import com.typewritermc.formula.execution.ExecutionValues
+import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.values.CheckFormula
 import com.typewritermc.formula.values.Evaluate
 import com.typewritermc.formula.values.FormulaSite
@@ -466,6 +467,9 @@ class FormulaPageBuilder internal constructor(
             }.id
             .toSkir()
             .also { named[name] = it }
+
+    /** The things of the variable [name], which can also be added after whatever names them. */
+    fun thingsOf(name: String): TypeUse = thingType(elements.idOf(name).toSkir())
 
     /** The type the custom type [build] declares on the Definition [name], as its values name it. */
     fun customTypeUse(

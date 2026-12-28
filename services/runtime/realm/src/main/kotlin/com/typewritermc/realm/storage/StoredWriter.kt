@@ -108,6 +108,8 @@ internal class StoredWriter(
         for (request in chain) {
             val evaluation = proposal(request, publication, proposed) ?: break
             evaluations += request to evaluation
+            // What rows read as after something ended is known once that is stored.
+            if (evaluation.ended.isNotEmpty()) break
             proposed.putAll(evaluation.changes)
         }
         for ((request, evaluation) in evaluations) {

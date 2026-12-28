@@ -339,9 +339,9 @@ internal class StoredValuesRules(
                         it.type.classifier == result::class
                     },
                 ) { "No stored output metadata for ${result::class}" } as StoredShape<Stored>
-            val address = codec.wire(shape.address(shape.keys(result))).address()
-            check(expected == address) { "A maintained result cannot change its bound keys" }
-            view.produce(work.key, address, DataValue.serializer.toJson(codec.encode(result)))
+            val place = shape.address(shape.keys(result))
+            check(expected == codec.wire(place).address()) { "A maintained result cannot change its bound keys" }
+            view.produce(work.key, expected, result, codec, place)
         }
     }
 

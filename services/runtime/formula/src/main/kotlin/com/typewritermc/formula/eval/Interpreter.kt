@@ -18,6 +18,7 @@ import com.typewritermc.formula.check.CheckedPattern
 import com.typewritermc.formula.check.Compare
 import com.typewritermc.formula.check.Constant
 import com.typewritermc.formula.check.Construct
+import com.typewritermc.formula.check.Drop
 import com.typewritermc.formula.check.Elvis
 import com.typewritermc.formula.check.Equals
 import com.typewritermc.formula.check.ExpressionLine
@@ -35,6 +36,7 @@ import com.typewritermc.formula.check.LetLine
 import com.typewritermc.formula.check.ListOf
 import com.typewritermc.formula.check.LocalRead
 import com.typewritermc.formula.check.Logic
+import com.typewritermc.formula.check.Make
 import com.typewritermc.formula.check.MapOf
 import com.typewritermc.formula.check.Not
 import com.typewritermc.formula.check.ResourceRead
@@ -180,6 +182,14 @@ private class Interpreter(
                 }
             }
 
+            is Make -> {
+                make(node, locals)
+            }
+
+            is Drop -> {
+                evaluate(node.target, locals)?.let { (environment as ChangeEnvironment).drop(node.variable, it) }
+            }
+
             is Lambda -> {
                 lambda(node, locals)
             }
@@ -320,6 +330,17 @@ private class Interpreter(
     ): Any? {
         val thing = evaluate(node.target, locals) ?: return nullTarget(node.safe)
         return environment.resolve(environment.partOf(node.variable, thing, node.name))
+    }
+
+    private fun make(
+        node: Make,
+        locals: Map<String, Any?>,
+    ): Any? {
+        val keys = node.keys.mapValues { (_, key) -> environment.force(evaluate(key, locals)) }
+        if (node.safe && keys.containsValue(null)) return null
+        val fields = node.fields.mapValues { (_, field) -> environment.force(evaluate(field, locals)) }
+        val origin = ValueLocation.serializer.toJsonCode(at) + node.span.start
+        return environment.resolve((environment as ChangeEnvironment).make(node.variable, keys, fields, origin))
     }
 
     private fun assign(

@@ -17,6 +17,7 @@ import com.typewritermc.formula.execution.HoldsOf
 import com.typewritermc.formula.execution.ThingField
 import com.typewritermc.formula.execution.VariableHolds
 import com.typewritermc.formula.execution.keyOf
+import com.typewritermc.formula.execution.madeBy
 import com.typewritermc.formula.execution.rowOf
 import com.typewritermc.formula.execution.thing
 import com.typewritermc.formula.execution.thingType
@@ -196,7 +197,7 @@ class SourceEvaluationEnvironment private constructor(
     ): Any? = with(reads) { evaluated(at, context, time, run) }.orThrowDependency(at)
 
     /** The thing whose fields the row at [place] keeps, whether or not one was written yet. */
-    private fun thingValue(place: Place): Any? {
+    internal fun thingValue(place: Place): Any? {
         val thing = place.thing()
         return binding(thingType(thing.variable.toSkir())).toValueAny(thing, this)
     }
@@ -215,9 +216,14 @@ class SourceEvaluationEnvironment private constructor(
         val held = thing(variable, thing)
         values.variableKeys(variable).firstOrNull { it.name == name }?.let { return values.keyOf(held, it, this) }
         val field = checkNotNull(field(variable, name)) { "The checker found $name in what ${resourceName(variable)} holds." }
-        val stored = values.storedFields(values.rowOf(held))?.values?.get(field.id) ?: return default(field)
+        val row = values.storedFields(values.rowOf(held))
+        if (row == null && values.madeBy(variable) != null) dropped(variable)
+        val stored = row?.values?.get(field.id) ?: return default(field)
         return stored.toFormulaValue(field.type, field.default, catalog)
     }
+
+    /** Fails because a thing of [variable] is not there any more. */
+    internal fun dropped(variable: ResourceId): Nothing = fail("This ${resourceName(variable)} was dropped")
 
     internal fun field(
         variable: ResourceId,
