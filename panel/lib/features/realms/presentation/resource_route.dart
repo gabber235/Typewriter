@@ -126,7 +126,6 @@ class ResourceSurface extends HookConsumerWidget {
         .firstOrNull;
     void open(skir.ResourceId target) =>
         ref.read(realmSurfaceNavigationProvider).open(scope, target);
-    final compact = context.isMobile;
     final body = AuthoredResourceInspection(
       key: ValueKey((resource, workspace)),
       resource: resource,
@@ -144,15 +143,8 @@ class ResourceSurface extends HookConsumerWidget {
           ? body
           : SingleChildScrollView(child: Rises(child: body)),
     );
-    return Pane(
+    return PagePane(
       id: "resource",
-      primary: true,
-      borderRadius: context.shapes.largeBorderRadius,
-      margin: EdgeInsets.only(
-        top: context.spacing.space2,
-        left: context.spacing.space2,
-        right: compact ? context.spacing.space2 : 0,
-      ),
       child: Material(
         child: ManagedActionSet(
           shortcuts: [

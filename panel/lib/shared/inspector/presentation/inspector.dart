@@ -198,6 +198,9 @@ class MobileInspector extends HookConsumerWidget {
   }
 }
 
+/// The room between the page and the edge of the inspector, or of the sheet.
+const _handleRoom = 8.0;
+
 /// Renders the inspector as a resizable pane on wide layouts.
 ///
 /// The pane is visible only when the inspector has a selection. Its size is
@@ -215,7 +218,6 @@ class DesktopInspector extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hasSelection = ref.watch(hasInspectableSelectionProvider);
-    final previousSelection = usePrevious(hasSelection);
     final size = ref.watch(inspectorSizeProvider);
     final isDragging = useState(false);
 
@@ -256,18 +258,11 @@ class DesktopInspector extends HookConsumerWidget {
                 sizeResolver: (s, d) => s - d,
                 onDragStart: () => isDragging.value = true,
                 onDragEnd: () => isDragging.value = false,
-                hitThickness: 8,
+                hitThickness: _handleRoom,
               )
             else
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(
-                  begin: previousSelection != null ? 8 : 3,
-                  end: 3,
-                ),
-                duration: 750.ms,
-                curve: Curves.fastEaseInToSlowEaseOut,
-                builder: (context, width, _) => SizedBox(width: width),
-              ),
+              // The page keeps its place when the handle comes.
+              const SizedBox(width: _handleRoom),
             ManagedActionSet(
               shortcuts: [
                 ActionShortcut(

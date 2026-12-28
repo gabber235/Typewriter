@@ -242,6 +242,30 @@ class _PaneCoordinatorScope extends InheritedWidget {
       coordinator != oldWidget.coordinator;
 }
 
+/// The page on the sheet of the panel, beside which the inspector opens.
+///
+/// It lies equally far from every edge, so the ring around it is whole.
+class PagePane extends StatelessWidget {
+  const PagePane({required this.id, required this.child, super.key});
+
+  final String id;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final space = context.spacing.space2;
+    return Pane(
+      id: id,
+      primary: true,
+      borderRadius: context.shapes.largeBorderRadius,
+      // Beside it on the right is the handle of the inspector, or its room.
+      margin: EdgeInsets.all(space)
+          .copyWith(right: context.isMobile ? null : 0),
+      child: child,
+    );
+  }
+}
+
 /// Gives a region its own focus scope and participates in shell navigation.
 ///
 /// Place this widget below [GlobalPaneNavigator]. Set [primary] on the pane

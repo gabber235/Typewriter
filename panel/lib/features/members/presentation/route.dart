@@ -54,15 +54,8 @@ class PeoplePage extends HookConsumerWidget {
       SelectableScope.focus(id);
     }
 
-    return Pane(
+    return PagePane(
       id: "people",
-      primary: true,
-      borderRadius: context.shapes.largeBorderRadius,
-      margin: EdgeInsets.only(
-        top: space.space2,
-        left: space.space2,
-        right: context.isMobile ? space.space2 : 0,
-      ),
       child: Section(
         margin: EdgeInsets.zero,
         child: ManagedActionSet(

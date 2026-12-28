@@ -92,6 +92,28 @@ void main() {
       expect(row("You decide"), findsOneWidget);
     });
 
+    testWidgets("lies equally far from every edge of the sheet", (
+      tester,
+    ) async {
+      await open(tester, members: [member("Ken")]);
+
+      final sheet = tester.getRect(find.byType(InspectorScaffold));
+      final page = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(PagePane),
+              matching: find.byType(FocusHighlight),
+            )
+            .first,
+      );
+      expect([
+        page.left - sheet.left,
+        page.top - sheet.top,
+        sheet.right - page.right,
+        sheet.bottom - page.bottom,
+      ], everyElement(8));
+    });
+
     testWidgets("has no heading for what nobody is under", (tester) async {
       final panel = await open(tester, members: [member("Ken")]);
 

@@ -28,15 +28,8 @@ class ServicesPage extends HookConsumerWidget {
             topology != null &&
             ServicesGraph.isEmpty(services, topology));
 
-    return Pane(
+    return PagePane(
       id: "services",
-      primary: true,
-      borderRadius: context.shapes.largeBorderRadius,
-      margin: EdgeInsets.only(
-        top: context.spacing.space2,
-        left: context.spacing.space2,
-        right: context.isMobile ? context.spacing.space2 : 0,
-      ),
       child: Section(
         margin: EdgeInsets.zero,
         child: Stack(
