@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 
 export "character_play.dart";
 export "character_stage.dart";
+export "typewriter_act.dart";
 
 part "typewriter_character.g.dart";
 

@@ -1,49 +1,102 @@
-// A small Lottie writer: named layers with parents, shapes in painter's order, and motion given per
-// named part of the timeline. A property that a part leaves out holds its resting value there, so no
+// A small Lottie writer: named layers with parents, shapes in painter's order, and a timeline of named
+// parts that move those layers. A property that a part leaves out holds its resting value there, so no
 // part leaves a trace in the next one.
 export type Ease = 'io' | 'out' | 'in' | 'over' | 'lin' | 'hold';
 export type Key<V = number> = [frame: number, value: V, ease?: Ease];
+type P = [number, number];
 type Num = number | number[];
-type Motion<V> = Record<string, Key<V>[] | V>;
+type Held<V> = V | Key<V>[];
+/** How one layer moves in a part. A `move` is counted from where the layer rests. */
+export type Track = { move?: Held<number[]>; turn?: Held<number>; scale?: Held<number[]>; fade?: Held<number> };
+/** How the layers move in a part, by name. */
+export type Motion = Record<string, Track>;
+type Property = keyof Track;
+type Part = { name: string; from: number; frames: number; motion: Motion };
 
 const EASE: Record<Exclude<Ease, 'hold'>, [number, number, number, number]> = {
   io: [0.45, 0, 0.3, 1], out: [0.15, 0.8, 0.3, 1], in: [0.6, 0, 0.9, 0.4], over: [0.25, 1.5, 0.45, 1], lin: [0.3, 0.3, 0.7, 0.7],
 };
-export const parts: { name: string; from: number; frames: number }[] = [];
-export const part = (name: string, frames: number) => {
-  const last = parts.at(-1);
-  parts.push({ name, from: last ? last.from + last.frames : 0, frames });
+const same = (a: Num, b: Num) => [a].flat().every((v, i) => Math.abs(v - [b].flat()[i]) < 0.01);
+const keysOf = <V extends Num>(held: Held<V>): Key<V>[] => {
+  if (!Array.isArray(held) || !Array.isArray(held[0])) return [[0, held as V, 'hold']];
+  return [...new Map((held as Key<V>[]).map((k) => [k[0], k])).values()].sort((a, b) => a[0] - b[0]);
 };
-const list = (v: Num) => (Array.isArray(v) ? v : [v]);
 
-/** An animatable value: a resting value, plus keys for the parts that move it. */
-export const value = <V extends Num>(rest: V, motion: Motion<V> = {}) => {
-  const names = Object.keys(motion);
-  for (const n of names) if (!parts.some((p) => p.name === n)) throw new Error(`unknown part ${n}`);
-  if (!names.length) return { a: 0, k: rest };
+/** Puts motions together. Where two of them move the same thing, their keys follow each other. */
+export const mix = (...motions: Motion[]): Motion => {
+  const out: Motion = {};
+  for (const motion of motions) for (const [name, track] of Object.entries(motion)) {
+    const into: any = (out[name] ??= {});
+    for (const [property, held] of Object.entries(track)) {
+      const moves = (h: any) => Array.isArray(h) && Array.isArray(h[0]);
+      into[property] = moves(into[property]) && moves(held) ? [...into[property], ...(held as any[])] : held;
+    }
+  }
+  return out;
+};
+
+const parts: Part[] = [], markers: { cm: string; tm: number; dr: number }[] = [];
+const part = (name: string, frames: number, motion: Motion): Part => {
+  const last = parts.at(-1), from = last ? last.from + last.frames : 0;
+  for (const n of Object.keys(motion)) if (!layers.some((l) => l.name === n)) throw new Error(`${name} moves ${n}, which is not drawn`);
+  const made = { name, from, frames, motion };
+  parts.push(made); markers.push({ cm: name, tm: from, dr: frames });
+  return made;
+};
+type Scene = [frames: number, ...motions: Motion[]];
+/**
+ * Something the character can do. It plays `once`, then goes on with `loop` for as long as it takes, or
+ * with what the panel does otherwise. `still` is the frame that tells the most when nothing may move.
+ *
+ * `once` holds everything it does not mention where `loop` starts: the panel eases into that from
+ * whatever was there. What it does mention has to end there, and a loop has to end where it starts.
+ */
+export const act = (name: string, { once, loop, still }: { once?: Scene; loop?: Scene; still: number }) => {
+  const looped = loop && mix(...loop.slice(1) as Motion[]);
+  const start: Motion = {}, rests = (n: string, p: Property) => layers.find((l) => l.name === n)!.rest[p];
+  for (const [n, track] of Object.entries(looped ?? {})) for (const [p, held] of Object.entries(track) as [Property, any][]) {
+    const keys = keysOf<Num>(held);
+    (start[n] ??= {})[p] = keys[0][1] as any;
+    if (!same(keys[0][1], keys.at(-1)![1])) throw new Error(`${name} does not come back to where ${n} starts to ${p}`);
+  }
+  if (once) {
+    const moves = mix(...once.slice(1) as Motion[]);
+    for (const [n, track] of Object.entries(moves)) for (const [p, held] of Object.entries(track) as [Property, any][]) {
+      const end = keysOf<Num>(held).at(-1)![1], next = (start[n]?.[p] ?? rests(n, p)) as Num;
+      if (!same(end, next)) throw new Error(`${name} ends with ${n} at ${p} ${end} and goes on at ${next}`);
+    }
+    part(name, once[0], mix(start, moves));
+  }
+  const last = looped ? part(`${name} on`, loop![0], looped) : parts.at(-1)!;
+  markers.push({ cm: `${name} still`, tm: last.from + still, dr: 0 });
+};
+/** What it does on top of anything else, counted from how it rests. */
+export const extra = (name: string, frames: number, ...motions: Motion[]) => part(name, frames, mix(...motions));
+
+/** The value of one property over all parts. */
+const value = (layer: Drawn, property: Property) => {
+  const rest = layer.rest[property], at = (v: Num) => (property === 'move' ? [v].flat().map((x, i) => x + layer.at[i]) : [v].flat());
+  if (!parts.some((p) => p.motion[layer.name]?.[property] !== undefined)) return { a: 0, k: property === 'move' ? at(rest) : rest };
   const k: any[] = [];
+  const hold = (t: number, v: Num) => {
+    const last = k.at(-1);
+    if (!last?.h || !same(last.s, at(v))) k.push({ t, s: at(v), h: 1 });
+  };
   for (const p of parts) {
-    const m = motion[p.name];
-    const isKeys = Array.isArray(m) && Array.isArray(m[0]);
-    const keys: Key<V>[] = m === undefined ? [[0, rest, 'hold']] : isKeys ? [...(m as Key<V>[])] : [[0, m as V, 'hold']];
-    const byFrame = new Map(keys.map((x) => [x[0], x]));
-    const sorted = [...byFrame.values()].sort((a, b) => a[0] - b[0]);
-    if (sorted[0][0] > 0) sorted.unshift([0, sorted[0][1], 'hold']);
-    sorted.forEach(([f, v, e = 'io'], i) => {
+    const keys = keysOf<Num>((p.motion[layer.name]?.[property] ?? rest) as Held<Num>);
+    if (keys[0][0] > 0) keys.unshift([0, keys[0][1], 'hold']);
+    keys.forEach(([f, v, e = 'io'], i) => {
       if (f >= p.frames) return; // the next part owns that frame; its value is reached just before
-      const next = sorted[i + 1];
-      const t = p.from + f;
-      if (!next || e === 'hold') k.push({ t, s: list(v), h: 1 });
-      else {
-        const [x1, y1, x2, y2] = EASE[e];
-        k.push({ t, s: list(v), o: { x: x1, y: y1 }, i: { x: x2, y: y2 } });
-        // a move that ends at the edge of its part lands one frame early
-        if (next[0] >= p.frames) k.push({ t: p.from + p.frames - 1, s: list(next[1]), h: 1 });
-      }
+      const next = keys[i + 1], t = p.from + f;
+      if (!next || e === 'hold' || same(v, next[1])) return hold(t, v);
+      const [x1, y1, x2, y2] = EASE[e];
+      k.push({ t, s: at(v), o: { x: x1, y: y1 }, i: { x: x2, y: y2 } });
+      // a move that ends at the edge of its part lands one frame early
+      if (next[0] >= p.frames) k.push({ t: p.from + p.frames - 1, s: at(next[1]), h: 1 });
     });
   }
-  const clean = [...new Map(k.map((x) => [x.t, x])).values()].sort((a, b) => a.t - b.t);
-  return { a: 1, k: clean };
+  // of two keys on one frame the later one counts
+  return { a: 1, k: [...new Map(k.map((x) => [x.t, x])).values()].sort((a, b) => a.t - b.t) };
 };
 
 /** A settling wobble as plain keys, because Lottie has no spring easing. */
@@ -73,7 +126,6 @@ export const stroke = (p: Paint | string, w: number) => { const q = typeof p ===
 
 export const ellipse = (w: number, h = w, x = 0, y = 0) => ({ ty: 'el', p: { a: 0, k: [x, y] }, s: { a: 0, k: [w, h] } });
 export const rect = (w: number, h: number, r = 0, x = 0, y = 0) => ({ ty: 'rc', p: { a: 0, k: [x, y] }, s: { a: 0, k: [w, h] }, r: { a: 0, k: r } });
-type P = [number, number];
 const path = (v: P[], i: P[], o: P[], c: boolean) => ({ ty: 'sh', ks: { a: 0, k: { v, i, o, c } } });
 /** A polygon with its own corner radius per point. */
 export const poly = (pts: [number, number, number?][], closed = true) => {
@@ -108,31 +160,42 @@ export const curves = (cmds: [string, P[]][], k = 1, dx = 0, dy = 0) => {
 /** Paths with their paints; paints are given back to front. */
 export const shape = (paths: any[] | any, ...paints: any[]) => ({ ty: 'gr', it: [...[paths].flat(), ...paints.reverse(), { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } }] });
 
-type Move = { at?: P; move?: Motion<number[]>; turn?: Motion<number>; scale?: Motion<number[]>; fade?: Motion<number>; rest?: { scale?: number[]; fade?: number; turn?: number } };
-const layers: any[] = [];
-let ind = 1;
-/**
- * Adds a layer above the earlier ones. Without shapes it is only a joint for its children.
- *
- * What moves hangs from a joint of its own, `carry` and its name. The player does not ask the panel
- * where a layer goes while that layer holds still, but it always asks for a joint that never moves by
- * itself. So that is where the panel takes up the distance when another part cuts in.
- */
-export const layer = (name: string, parent: any, m: Move = {}, ...shapes: any[]) => {
-  if (m.move && Object.keys(m.move).length) parent = layer(`carry ${name}`, parent);
-  const l: any = {
-    ddd: 0, ind: ind++, ty: shapes.length ? 4 : 3, nm: name, parent: parent?.ind, sr: 1, ip: 0, st: 0, bm: 0,
-    ks: {
-      p: value<number[]>(m.at ?? [0, 0], m.move), a: { a: 0, k: [0, 0] }, r: value<number>(m.rest?.turn ?? 0, m.turn),
-      s: value<number[]>(m.rest?.scale ?? [100, 100], m.scale), o: value<number>(m.rest?.fade ?? 100, m.fade),
-    },
-  };
-  if (shapes.length) l.shapes = [...shapes].reverse();
-  layers.push(l);
-  return l;
+type Drawn = { name: string; parent?: Drawn; at: P; rest: Required<{ [K in Property]: K extends 'move' | 'scale' ? number[] : number }>; shapes: any[]; matte?: Drawn };
+const layers: Drawn[] = [];
+/** Adds a layer above the earlier ones, at its place in its parent. Without shapes it only moves its children. */
+export const layer = (name: string, parent: Drawn | null, { at = [0, 0], turn = 0, scale = [100, 100], fade = 100 }: { at?: P; turn?: number; scale?: number[]; fade?: number } = {}, ...shapes: any[]) => {
+  if (layers.some((l) => l.name === name)) throw new Error(`there are two layers named ${name}`);
+  const made: Drawn = { name, parent: parent ?? undefined, at, rest: { move: [0, 0], turn, scale, fade }, shapes };
+  layers.push(made);
+  return made;
 };
+/** Shows `layer` only where `window` covers it. The window has to be the next layer. */
+export const seenThrough = (layer: Drawn, window: Drawn) => { layer.matte = window; };
+
+/**
+ * The whole file.
+ *
+ * What moves hangs from a joint of its own, `carry` and its name. The drawing in the panel stays on the
+ * first frame, and the panel moves every layer itself. It is not asked for the place of a layer that
+ * has keys, so it moves that joint instead.
+ */
 export const file = (name: string, w: number, h: number) => {
-  const op = parts.at(-1)!.from + parts.at(-1)!.frames;
-  layers.forEach((l) => (l.op = op));
-  return { v: '5.9.0', nm: name, fr: 60, ip: 0, op, w, h, ddd: 0, assets: [], layers: [...layers].reverse(), markers: parts.map((p) => ({ cm: p.name, tm: p.from, dr: p.frames })) };
+  const op = parts.at(-1)!.from + parts.at(-1)!.frames, inds = new Map<Drawn, number>(), written: any[] = [];
+  const joint = (nm: string, parent: number | undefined, ks: any, shapes?: any[]) => {
+    const l: any = { ddd: 0, ind: written.length + 1, ty: shapes ? 4 : 3, nm, parent, sr: 1, ip: 0, op, st: 0, bm: 0, ks: { a: { a: 0, k: [0, 0] }, ...ks } };
+    if (shapes) l.shapes = [...shapes].reverse();
+    written.push(l);
+    return l;
+  };
+  const windows = new Set(layers.map((l) => l.matte));
+  for (const l of layers) {
+    const p = value(l, 'move'), still = (k: Num) => ({ a: 0, k });
+    let parent = l.parent && inds.get(l.parent);
+    if (p.a) parent = joint(`carry ${l.name}`, parent, { p: still([0, 0]), r: still(0), s: still([100, 100]), o: still(100) }).ind;
+    const made = joint(l.name, parent, { p, r: value(l, 'turn'), s: value(l, 'scale'), o: value(l, 'fade') }, l.shapes.length ? l.shapes : undefined);
+    inds.set(l, made.ind);
+    if (windows.has(l)) made.td = 1;
+    if (l.matte) made.tt = 1;
+  }
+  return { v: '5.9.0', nm: name, fr: 60, ip: 0, op, w, h, ddd: 0, assets: [], layers: written.reverse(), markers };
 };

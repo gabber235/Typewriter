@@ -50,9 +50,9 @@ void main() {
             as num;
     final jumps = [
       for (final (part, rest) in [
-        ("success", "idle"),
-        ("poke", "idle"),
-        ("fail", "sad"),
+        for (final TypewriterAct(:name) in TypewriterAct.values)
+          if (parts.containsKey(name))
+            (name, parts.containsKey("$name on") ? "$name on" : "idle on"),
       ])
         for (final layer in (file["layers"]! as List).cast<Map>())
           if ((layer["ks"] as Map)["o"] case {"a": 1, "k": final List keys})

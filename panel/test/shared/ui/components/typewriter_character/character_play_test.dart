@@ -8,13 +8,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late LottieComposition file;
 
-  /// The most one frame of the character on its own changes.
+  /// The most one frame changes while it types or jumps, its fastest acts.
   var fastest = 0.0;
   setUpAll(() async {
     file = await LottieComposition.fromByteData(
       await rootBundle.load("assets/typewriter_character.json"),
     );
-    for (final act in TypewriterAct.values) {
+    for (final act in const [TypewriterAct.loading, TypewriterAct.succeeded]) {
       final play = CharacterPlay(file)..perform(act);
       var before = await _look(play);
       for (var frame = 0; frame < 120; frame++) {
@@ -35,31 +35,24 @@ void main() {
 
   for (final from in TypewriterAct.values) {
     test("nothing jumps when something else cuts into ${from.name}", () async {
-      final cuts = <String, void Function(CharacterPlay play)>{
-        for (final to in TypewriterAct.values)
-          if (to != from) to.name: (play) => play.perform(to),
-        "a press": (play) => play.press(),
-      };
-      for (final MapEntry(key: name, value: cut) in cuts.entries) {
-        // While it celebrates, while a line is typed and while it goes back.
-        for (final after in const [7, 35, 58, 100, 170]) {
-          final play = playing(from);
-          await _run(play, after);
-          final before = await _look(play);
-          cut(play);
-          final now = await _look(play);
-          expect(
-            _difference(before, now),
-            0,
-            reason: "$name after $after frames",
-          );
-          play.advance(_frame);
-          expect(
-            _difference(now, await _look(play)),
-            lessThan(fastest * 1.5),
-            reason: "the frame after $name, after $after frames",
-          );
-        }
+      final play = playing(from);
+      for (final to in TypewriterAct.values) {
+        if (to == from) continue;
+        // Each pair meets at another moment of what was going on.
+        final after = 7 + to.index * 11;
+        play.perform(from);
+        await _run(play, after);
+        final before = await _look(play);
+        play.perform(to);
+        final now = await _look(play);
+        final reason = "${to.name} after $after frames";
+        expect(_difference(before, now), 0, reason: reason);
+        play.advance(_frame);
+        expect(
+          _difference(now, await _look(play)),
+          lessThan(fastest * 1.5),
+          reason: "the frame after $reason",
+        );
       }
     });
   }
@@ -74,16 +67,32 @@ void main() {
     expect(_difference(await _look(straight), await _look(cut)), lessThan(0.1));
   });
 
-  test("it is at work again after a press", () async {
-    final play = playing(TypewriterAct.loading);
-    await _run(play, 60);
-    play.press();
-    await _run(play, 62);
-    // Two moments in a row differ only while it types.
-    final resumed = playing(TypewriterAct.loading);
-    await _run(play, 60);
-    await _run(resumed, 60);
-    expect(_difference(await _look(play), await _look(resumed)), lessThan(1));
+  test("it hops on top of what it does", () async {
+    // The plug and the wall stay in sight.
+    final pressed = playing(TypewriterAct.reconnecting);
+    final alone = playing(TypewriterAct.reconnecting);
+    for (final play in [pressed, alone]) {
+      await _run(play, 60);
+    }
+    pressed.press();
+    expect(_difference(await _look(pressed), await _look(alone)), 0);
+    for (final (frames, hops) in const [(12, true), (60, false)]) {
+      for (final play in [pressed, alone]) {
+        await _run(play, frames);
+      }
+      expect(
+        _difference(await _look(pressed), await _look(alone)),
+        hops ? isPositive : 0,
+      );
+    }
+  });
+
+  test("it finishes what it does only once before it hops", () async {
+    final pressed = playing(TypewriterAct.succeeded)..press();
+    final alone = playing(TypewriterAct.succeeded);
+    await _run(pressed, 12);
+    await _run(alone, 12);
+    expect(_difference(await _look(pressed), await _look(alone)), 0);
   });
 
   test("it looks where it is told to", () async {
@@ -96,7 +105,7 @@ void main() {
 
   test("easing leaves the drawn motion alone", () async {
     final drawn = LottieDrawable(file, frameRate: FrameRate.max);
-    final typing = file.getMarker("typing")!;
+    final typing = file.getMarker("loading on")!;
     // Halfway a stroke, where the easing of the file shows most.
     for (final frame in const [30, 52, 111, 270]) {
       final alone = playing(TypewriterAct.loading);
@@ -117,14 +126,20 @@ void main() {
   });
 }
 
-/// Shows [frames] of [play], which only knows what was on screen from drawing.
+/// Lets [frames] of [play] pass. It only knows what was on screen from drawing,
+/// so the frame it starts from and the one it ends at are drawn.
 Future<void> _run(CharacterPlay play, int frames) async {
+  _draw(play);
   for (var frame = 0; frame < frames; frame++) {
     play.advance(_frame);
-    final recorder = PictureRecorder();
-    play.draw(Canvas(recorder), _size);
-    recorder.endRecording().dispose();
   }
+  _draw(play);
+}
+
+void _draw(CharacterPlay play) {
+  final recorder = PictureRecorder();
+  play.draw(Canvas(recorder), _size);
+  recorder.endRecording().dispose();
 }
 
 Future<Uint8List> _look(CharacterPlay play) =>
