@@ -167,6 +167,23 @@ final class _RemoteChange extends Trait {
 /// [FakeRealm.saves]: a slow, refused or lost reply.
 const Trait heldSaves = _HeldSaves();
 
+/// Every other Realm of the organization opens as well, with the same content.
+const Trait everyRealmOpens = _EveryRealmOpens();
+
+final class _EveryRealmOpens extends Trait {
+  const _EveryRealmOpens();
+
+  @override
+  Slot get slot => const Slot("other realms");
+
+  @override
+  String get description => "everyRealmOpens";
+
+  @override
+  void applyTo(WorldBuilder world) =>
+      world.onStart((started) => started.requireRealm.servesEveryRealm = true);
+}
+
 final class _HeldSaves extends Trait {
   const _HeldSaves();
 

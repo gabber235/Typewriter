@@ -199,6 +199,10 @@ class ShortcutDisplay extends StatelessWidget {
   final KeyStyle style;
   final double size;
 
+  /// How far the lower edge of a solid key reaches below it. What frames a key
+  /// leaves this much more room there.
+  static double edgeOf(BuildContext context) => context.isDarkMode ? 3 : 2;
+
   @override
   Widget build(BuildContext context) {
     final density = Theme.of(context).visualDensity;
@@ -270,7 +274,7 @@ class _KeyDisplay extends StatelessWidget {
               BoxShadow(
                 color: resolvedStyle.shadowColor!,
                 blurRadius: 0,
-                offset: Offset(0, context.isDarkMode ? 3 : 2),
+                offset: Offset(0, ShortcutDisplay.edgeOf(context)),
               ),
             ],
           ),

@@ -38,6 +38,7 @@ Widget appBarPaletteUseCase(BuildContext context) {
     return Story([
       signedIn(ada, organization: acme, others: [globex]),
       showcaseRealm(),
+      everyRealmOpens,
     ], presses: presses);
   }
   final scenario = completeTopologyScenario();

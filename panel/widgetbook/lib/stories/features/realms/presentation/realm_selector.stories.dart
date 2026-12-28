@@ -25,6 +25,7 @@ Widget realmSelectorUseCase(BuildContext context) {
     [
       signedIn(ada, organization: acme),
       showcaseRealm(),
+      everyRealmOpens,
       servicesService(services: scenario.services, topology: scenario.topology),
     ],
     at: PanelLocation.route(const RealmRouteTree().realm(showcaseScope)),

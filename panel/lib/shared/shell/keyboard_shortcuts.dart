@@ -27,11 +27,7 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
     final query = useTextEditingController();
     final typed = useValueListenable(query).text.trim();
     final chosen = useState(commandGroups.first);
-    final list = useFocusNode(
-      debugLabel: "Shortcuts",
-      canRequestFocus: false,
-      skipTraversal: true,
-    );
+
     final bindings = ref.watch(keyBindingsProvider);
     final hasCustomKeys = ref.watch(customKeysProvider).isNotEmpty;
     final space = context.spacing;
@@ -40,6 +36,7 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
             label: "Restore all defaults",
             icon: const Icon(Icons.restart_alt_rounded),
             strength: ButtonStrength.plain,
+            size: ButtonSize.small,
             hold: const ButtonHold.light(
               "This removes all your custom shortcuts.",
             ),
@@ -69,9 +66,8 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
             show: false,
             onDirection: (_, direction) {
               if (direction != TraversalDirection.down) return;
-              list.traversalDescendants
-                  .firstWhereOrNull((node) => node.context != null)
-                  ?.requestFocus();
+              // Not from the field, which keeps the arrows for its text.
+              Actions.invoke(context, DirectionalFocusIntent(direction));
             },
           ),
         ],
@@ -109,22 +105,17 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final beside = constraints.maxWidth >= _groupsBeside;
-                final commands = Focus(
-                  focusNode: list,
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  child: FocusArea(
-                    radius: context.shapes.large,
-                    child: _Commands(
-                      // Another group is another page, which starts at its top.
-                      key: ValueKey(typed.isEmpty ? chosen.value : "found"),
-                      groups: typed.isNotEmpty
-                          ? _found(bindings, typed)
-                          : beside
-                          ? [chosen.value]
-                          : commandGroups,
-                      typed: typed,
-                    ),
+                final commands = FocusArea(
+                  radius: context.shapes.large,
+                  child: _Commands(
+                    // Another group is another page, which starts at its top.
+                    key: ValueKey(typed.isEmpty ? chosen.value : "found"),
+                    groups: typed.isNotEmpty
+                        ? _found(bindings, typed)
+                        : beside
+                        ? [chosen.value]
+                        : commandGroups,
+                    typed: typed,
                   ),
                 );
                 if (!beside) {
@@ -307,7 +298,13 @@ class _Commands extends StatelessWidget {
       slivers: [
         for (final group in groups)
           SliverPadding(
-            padding: EdgeInsets.only(bottom: space.space5),
+            // The ring around a row stays clear of the one around the list.
+            padding: EdgeInsets.fromLTRB(
+              context.isMobile ? 0 : space.space2,
+              space.space1,
+              context.isMobile ? 0 : space.space2,
+              space.space4,
+            ),
             sliver: SliverMainAxisGroup(
               slivers: [
                 SliverToBoxAdapter(

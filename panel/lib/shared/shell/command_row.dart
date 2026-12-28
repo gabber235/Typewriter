@@ -89,10 +89,9 @@ class CommandRow extends HookConsumerWidget {
             },
             child: Padding(
               // In line with the keys that can be pressed.
-              padding: EdgeInsets.symmetric(
-                vertical: context.spacing.space1,
-                horizontal: context.spacing.space2,
-              ),
+              padding:
+                  const EdgeInsets.all(_ChangeableKey._out) +
+                  _KeyFace.room(context),
               child: CommandKeysList(command),
             ),
           )
@@ -132,14 +131,15 @@ class CommandRow extends HookConsumerWidget {
         ),
       ],
     );
-    return FocusArea(
-      enabled: command.keys is EditableKeys,
-      radius: context.shapes.medium,
-      child: RevealScope(
+    // Around the area, since standing on the row also shows what it offers.
+    return RevealScope(
+      child: FocusArea(
+        enabled: command.keys is EditableKeys,
+        radius: context.shapes.medium,
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: context.spacing.space3,
-            vertical: context.spacing.space2,
+            vertical: context.spacing.space1,
           ),
           child: LayoutBuilder(
             builder: (context, constraints) =>
@@ -232,11 +232,13 @@ class _Keys extends StatelessWidget {
         runSpacing: context.spacing.space1,
         children: [
           if (bindings.isCustom(command) && !listening)
-            Button.icon(
-              label: "Restore default shortcuts",
-              icon: const Icon(Icons.restart_alt_rounded),
-              size: ButtonSize.small,
-              onPressed: () => onUse(bindings.reset(command)),
+            Revealed(
+              child: Button.icon(
+                label: "Restore default shortcuts",
+                icon: const Icon(Icons.restart_alt_rounded),
+                size: ButtonSize.small,
+                onPressed: () => onUse(bindings.reset(command)),
+              ),
             ),
           if (!listening)
             if (chords.isEmpty && always.isEmpty)
@@ -280,9 +282,7 @@ class _Keys extends StatelessWidget {
             Tooltip(
               message: "You can’t change this shortcut.",
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space1,
-                ),
+                padding: const EdgeInsets.all(_ChangeableKey._out),
                 child: _KeyFace(chord),
               ),
             ),
@@ -307,7 +307,10 @@ class _ChangeableKey extends HookWidget {
   final VoidCallback onChange;
   final VoidCallback onRemove;
 
-  static const _cross = 18.0;
+  static const _cross = 16.0;
+
+  /// How far the cross stands out, which puts its middle on the corner.
+  static const _out = 6.0;
 
   @override
   Widget build(BuildContext context) {
@@ -327,10 +330,7 @@ class _ChangeableKey extends HookWidget {
           children: [
             Padding(
               // Room for the cross, which would not hear a pointer outside.
-              padding: EdgeInsets.symmetric(
-                vertical: 3,
-                horizontal: context.spacing.space1,
-              ),
+              padding: const EdgeInsets.all(_out),
               child: Pressable(
                 tooltip: "Replace $chord",
                 radius: context.shapes.medium,
@@ -355,7 +355,7 @@ class _ChangeableKey extends HookWidget {
                       onPressed: onRemove,
                       child: const SizedBox.square(
                         dimension: _cross,
-                        child: Icon(Icons.close_rounded, size: 12),
+                        child: Icon(Icons.close_rounded, size: 11),
                       ),
                     ),
                   ),
@@ -375,9 +375,13 @@ class _KeyFace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.all(context.spacing.space1),
+    padding: room(context),
     child: ShortcutDisplay(shortcut: chord.shown),
   );
+
+  /// What lies around a key, as much below its lower edge as above it.
+  static EdgeInsets room(BuildContext context) =>
+      EdgeInsets.fromLTRB(7, 6, 7, 6 + ShortcutDisplay.edgeOf(context));
 }
 
 /// Waits for a key and keeps every other shortcut quiet meanwhile.

@@ -285,8 +285,8 @@ void main() {
 
       expect(panel.shows("Press your shortcut"), isFalse);
       expect(
-        Focus.of(tester.element(find.byTooltip("Add shortcut"))).hasFocus,
-        isFalse,
+        FocusManager.instance.primaryFocus?.debugLabel,
+        isNot("Add shortcut"),
       );
     });
 

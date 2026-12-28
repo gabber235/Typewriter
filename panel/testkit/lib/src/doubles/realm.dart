@@ -182,6 +182,10 @@ final class FakeRealm {
   /// How long the Realm takes to answer a request.
   Duration latency = Duration.zero;
 
+  /// Whether it stands in for every other Realm too, for a person who switches
+  /// between them. Otherwise asking for another one is a mistake.
+  bool servesEveryRealm = false;
+
   /// Whether saves wait in [saves] for the test to answer them; otherwise
   /// the Realm confirms each one after [latency].
   bool holdSaves = false;
@@ -842,7 +846,8 @@ final class FakeRealm {
   ];
 
   T _serve<T>(skir.RecordId organization, skir.RecordId realm, T value) {
-    if (organization != scope.organizationId || realm != scope.realmId) {
+    if (!servesEveryRealm &&
+        (organization != scope.organizationId || realm != scope.realmId)) {
       throw StateError(
         "The test world seeds the realm $name at $scope, "
         "not ${AuthoringScope(organizationId: organization, realmId: realm)}",
