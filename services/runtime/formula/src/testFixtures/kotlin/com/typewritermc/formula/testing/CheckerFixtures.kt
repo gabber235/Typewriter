@@ -179,6 +179,7 @@ private val goneId = typeId("Gone")
 private val guildId = typeId("Guild")
 private val anyGuildId = typeId("AnyGuild")
 private val shopId = typeId("Shop")
+private val joinedId = typeId("Joined")
 
 val npc: TypeUse = npcId.use()
 val player: TypeUse = playerId.use()
@@ -187,6 +188,9 @@ val reward: TypeUse = rewardId.use()
 val door: TypeUse = doorId.use()
 val payment: TypeUse = paymentId.use()
 val smithType: TypeUse = smithId.use()
+
+/** One stored row of a variable that keeps an [item] or nothing for each player. */
+val joined: TypeUse = joinedId.use()
 
 /** A record with a function field, `price(level)`. */
 val shop: TypeUse = shopId.use()
@@ -278,6 +282,7 @@ private val testCatalog =
                     parents = listOf(ResourceDefinition.id),
                 ),
                 record(energyId, listOf("amount" to int)),
+                record(joinedId, listOf("protagonist" to player, "value" to nullable(item))),
                 record(shopId, listOf("price" to function("level" to int, result = int))),
                 record(tallyId, listOf("count" to varType(int), "extras" to listType(varType(int)))),
                 guild,
@@ -374,6 +379,8 @@ data class WorldResource(
     val keys: Map<String, TypeUse>? = null,
     /** The fields of its things, when it is a variable that holds fields. [naming] is then the type of a thing. */
     val fields: Map<String, TypeUse>? = null,
+    /** What each of its stored rows is, when it is a variable. A case that lists rows of one value says their record here. */
+    val row: TypeUse? = keys?.let { naming },
 )
 
 private val typeOfTypes: TypeUse = ScalarKind.TYPE.use
@@ -423,7 +430,7 @@ class CheckerWorld(
     override fun reference(target: ResourceId): ReferencedValue? =
         present
             .firstOrNull { it.id == target }
-            ?.let { ReferencedValue(it.naming, it.keys.orEmpty(), stored = it.keys != null, fields = it.fields) }
+            ?.let { ReferencedValue(it.naming, it.keys.orEmpty(), it.row, it.fields) }
 
     override fun thingOf(type: TypeUse): ResourceId? = present.firstOrNull { it.fields != null && it.naming == type }?.id
 

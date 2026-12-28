@@ -32,7 +32,7 @@ internal fun ExecutionValues.seenBy(
     view: StoredView,
     now: Instant,
     rolls: FormulaRun = FormulaRun.Once,
-): ExecutionValues = withStoredRows(now, rolls) { place -> view.fieldRow(place.address())?.let(DataValue.serializer::fromJson) }
+): ExecutionValues = withStoredRows(now, rolls, view.fieldRows)
 
 /** Makes the [changes] of an event of [published], once for this [run]. */
 internal fun StoredView.make(

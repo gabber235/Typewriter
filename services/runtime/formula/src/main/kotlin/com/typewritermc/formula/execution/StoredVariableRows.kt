@@ -39,8 +39,6 @@ internal class StoredVariableRows(
     private val locals: Map<String, Any?>,
     var now: SourceEvaluationEnvironment,
 ) : VariableRows {
-    private val codec = StoredCodec(values.catalog, values.bindings)
-
     override fun row(
         variable: ResourceId,
         keys: Map<String, Any?>,
@@ -52,7 +50,7 @@ internal class StoredVariableRows(
         return VariableBinding(
             address(place),
             toFormula = { binding.toValueAny(it, now) },
-            toNative = { requireNotNull(native(holds.type, it)) },
+            toNative = { requireNotNull(now.native(holds.type, it)) },
         ) { now.exported(variable, keys) }
     }
 
@@ -63,7 +61,7 @@ internal class StoredVariableRows(
     ): FieldBinding? {
         val field = environment.field(variable, name) ?: return null
         val held = environment.thing(variable, thing)
-        requireThere(held)
+        now.requireThere(held)
         return FieldBinding(
             address(values.rowOf(held)),
             field.id,
@@ -97,7 +95,7 @@ internal class StoredVariableRows(
         thing: Any,
     ) {
         val held = environment.thing(variable, thing)
-        requireThere(held)
+        now.requireThere(held)
         tx.end(held, values.rowOf(held))
     }
 
@@ -107,34 +105,13 @@ internal class StoredVariableRows(
     @Suppress("UNCHECKED_CAST")
     private fun binding(type: TypeUse) = environment.binding(type) as NativeBinding<Any>
 
-    /** [value] as Kotlin holds it, once everything it points to is known to be there. */
-    private fun native(
-        type: TypeUse,
-        value: Any?,
-    ): Any? {
-        val binding = binding(type)
-        val given = binding.fromValueAny(now.force(value), now) ?: return null
-        if (type !is TypeUse.ScalarWrapper) {
-            for (part in binding.encode(given).descendants()) if (part.value.isThing) requireThere(codec.identity(part.value))
-        }
-        return given
-    }
-
     private fun stored(
         type: TypeUse,
         value: Any?,
-    ): DataValue = native(type, value)?.let(binding(type)::encode) ?: DataValue.NULL
+    ): DataValue = now.storedAs(type, value) ?: DataValue.NULL
 
     private fun requireKeys(place: Place) =
         place.keys.values
             .filterIsInstance<Owner.One>()
-            .forEach { requireThere(it.identity) }
-
-    /** Refuses everything when [identity], or something it rests on, was made once and is dropped by now. */
-    private fun requireThere(identity: Identity) {
-        for (thing in identity.restsOn + identity) {
-            if (thing !is Thing<*> || values.madeBy(thing.variable) == null) continue
-            if (tx.read(address(values.rowOf(thing))) == null) now.dropped(thing.variable)
-        }
-    }
+            .forEach { now.requireThere(it.identity) }
 }

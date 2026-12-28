@@ -38,9 +38,7 @@ internal fun StoredView.execute(
 ) {
     val guarded = execution?.run { guarded.mapTo(linkedSetOf(), ::declarationOf) }.orEmpty()
     val evaluation =
-        codec.ledger(execution, run, { thing -> mentioning(thing.ownerKey(), guarded).map { it.wire() } }) { place ->
-            get(place.address())?.let { DataValue.serializer.fromJson(it) }
-        }
+        codec.ledger(execution, run, directRows) { thing -> mentioning(thing.ownerKey(), guarded).map { it.wire() } }
     val result = answered { codec.evaluate(call, evaluation) } ?: return
     result.refusal?.let { require(false, it.message) }
     requireReporter(result, reporter)
@@ -197,10 +195,7 @@ private class SubscribedChanges(
         row: Any?,
     ): JsonElement? {
         val variable = (place.declaration as Declaration.Content).resource.toSkir()
-        val rows =
-            execution.withStoredRows(run.now.toKotlinInstant()) { read ->
-                view.fieldRow(read.address())?.let(DataValue.serializer::fromJson)
-            }
+        val rows = execution.withStoredRows(run.now.toKotlinInstant(), stored = view.fieldRows)
         val filled =
             readable("The default of ${place.declaration}, for the events that follow it,") {
                 // An empty default is one too, unlike one that cannot be read.

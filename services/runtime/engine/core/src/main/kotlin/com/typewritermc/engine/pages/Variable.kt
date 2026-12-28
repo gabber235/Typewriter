@@ -4,7 +4,9 @@ import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.authoring.orNull
 import com.typewritermc.authoring.root
+import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.events.StoredVariable
+import com.typewritermc.events.VARIABLE_ROW
 import com.typewritermc.formula.BindBuilder
 import com.typewritermc.formula.DynamicProvider
 import com.typewritermc.formula.Dynamics
@@ -55,6 +57,7 @@ object VariableDynamic : DynamicProvider {
         each(VariableDefinition.id) { stored(VariableFields.holds, VariableFields.requirements, VariableFields.keys) }
         bind(VariableBind.K) { bindKeys(it) }
         bind(VariableBind.T) { bindValue(it) }
+        bind(VariableBind.T.beside(VARIABLE_ROW)) { bindRow(it) }
     }
 
     private fun BindBuilder.bindKeys(variable: VariableDraft<*, *>) {
@@ -80,6 +83,13 @@ object VariableDynamic : DynamicProvider {
         val holds = variable.holds.orNull() ?: return
         holds.valueType()?.let { return answer(it) }
         record(holds.heldFields())
+    }
+
+    /** A thing is a row by itself, so a variable of those needs no record of one. */
+    private fun BindBuilder.bindRow(variable: VariableDraft<*, *>) {
+        val keys = namedKeys(variable) ?: return
+        val value = variable.holds.orNull()?.valueType() ?: return
+        record(keys + (KEPT_VALUE to value))
     }
 
     /** Names that cannot be told apart are a finding where they are written, and make no record. */

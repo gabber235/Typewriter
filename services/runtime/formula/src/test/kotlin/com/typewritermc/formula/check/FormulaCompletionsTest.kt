@@ -127,6 +127,9 @@ val FormulaCompletionsTest by testSuite {
         labels("victim.ra|", running, kept) shouldNotContain "rank"
         labels("npc.ra|", running, kept) shouldContain "rank"
         labels("npc.co|", running, kept) shouldNotContain "coins"
+        for (names in listOf("victim", "protagonist")) {
+            labels("coins.al|", function(context = listOf(names to player), result = int), kept) shouldBe listOf("all")
+        }
     }
 
     test("an output completes by its name, after its entry, and to its fields") {

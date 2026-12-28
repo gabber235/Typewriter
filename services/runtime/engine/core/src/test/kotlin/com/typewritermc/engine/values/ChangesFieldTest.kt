@@ -18,6 +18,7 @@ import com.typewritermc.engine.stored.probe
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.TestRows
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
@@ -98,15 +99,7 @@ val ChangesFieldTest by testSuite {
             val binding = values.bindings.bind(resolved) as NativeBinding<Any>
             val data = binding.encode(native)
             val ledger =
-                codec.ledger(values.execution, WriteRun.first(Instant.EPOCH)) {
-                    if (it ==
-                        codec.wire(address.place)
-                    ) {
-                        data
-                    } else {
-                        null
-                    }
-                }
+                codec.ledger(values.execution, WriteRun.first(Instant.EPOCH), TestRows(mapOf(codec.wire(address.place) to data)))
             ledger.read(address) shouldBe native
             codec.encodeRow(values.execution, address.place, native) shouldBe data
             val graph = EngineGraph(Engine(EngineId("local")), emptyMap(), DemandGrace(Duration.ZERO))

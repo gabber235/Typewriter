@@ -11,6 +11,15 @@ import com.typewritermc.types.One
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
 
+/** What a stored row, a requirement and an event call the one value a variable keeps. */
+const val KEPT_VALUE: String = "value"
+
+/** What a requirement and an event call the value there was before. */
+const val PREVIOUS_VALUE: String = "previous"
+
+/** The type the content of a variable of one value gives beside its type parameters: a record of its keys and its [KEPT_VALUE]. */
+const val VARIABLE_ROW: String = "Row"
+
 /** An entry holding stored values that formulas read and changes write, one for each set of its [keys]. */
 interface StoredVariable : Entry {
     /** What says which value is meant, in the order a call gives them. Without any, everyone shares one. */

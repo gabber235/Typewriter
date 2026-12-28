@@ -105,7 +105,7 @@ val WriteEvaluationTest by testSuite {
         rolled(WriteRun("second", Instant.EPOCH)).intersect(first.toSet()) shouldBe emptySet()
     }
 
-    test("a write is judged once per place, on its final value and in the order it first wrote them") {
+    test("a write is judged once, with every place it wrote, on its final value and in the order it first wrote them") {
         val judged = mutableListOf<StoredWrite>()
         val ledger = WriteEvaluation(load = { 5.takeIf { _ -> it == coins.place } }, accept = { judged += it })
         ledger.evaluate(
@@ -124,12 +124,8 @@ val WriteEvaluationTest by testSuite {
 
     test("a refused final value takes every other change of its write with it") {
         val ledger =
-            WriteEvaluation(load = { null }, accept = {
-                if (it.place ==
-                    coins.place
-                ) {
-                    require((it.value as Int) >= 0, "Insufficient funds")
-                }
+            WriteEvaluation(load = { null }, accept = { written ->
+                written.filter { it.place == coins.place }.forEach { require((it.value as Int) >= 0, "Insufficient funds") }
             })
         val result =
             ledger.evaluate(

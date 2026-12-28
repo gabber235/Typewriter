@@ -210,6 +210,7 @@ class StoredCodec(
                     StoredKey(role = role, value = value)
                 },
             path = place.path,
+            holding = null,
         )
 
     /** The place [wire] made this of. */

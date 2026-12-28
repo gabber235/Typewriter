@@ -3,6 +3,8 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
+import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.events.PREVIOUS_VALUE
 import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.chain.parameters
@@ -65,6 +67,7 @@ internal data class KeyFindings(
         val name = (read(at) as? DataValue.StringValueWrapper)?.value ?: return null
         return when {
             name.isBlank() -> ContentFinding(KEY_NAME, "A key needs a name.", at)
+            name in KEPT -> ContentFinding(KEY_NAME, "A key cannot be called `$name`, since that is what is kept for the keys.", at)
             !taken.add(name) -> ContentFinding(KEY_NAME, "Another key is already called `$name`.", at)
             else -> null
         }
@@ -173,6 +176,9 @@ private fun unfitScalar(kind: ScalarKind): String? =
     }
 
 private val ID = IdDefinition.id.use()
+
+/** What rows, requirements and events call what is kept, beside the keys. */
+private val KEPT = setOf(KEPT_VALUE, PREVIOUS_VALUE)
 
 private const val KEY_NAME = "key_name"
 private const val KEY_TYPE = "key_type"

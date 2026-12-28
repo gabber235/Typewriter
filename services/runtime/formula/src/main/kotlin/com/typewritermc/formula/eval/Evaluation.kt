@@ -110,6 +110,16 @@ interface EvaluationEnvironment : EvaluationValues {
         name: String,
     ): Any? = error("What a thing has is read where stored data is.")
 
+    /**
+     * Every stored row of [variable], in an order that is the same wherever this runs. With [keys] or a [value], it can leave
+     * out the rows that have others.
+     */
+    fun everyRow(
+        variable: ResourceId,
+        keys: Map<String, Any?>,
+        value: Any?,
+    ): List<Any?> = error("The rows of a variable are read where stored data is.")
+
     /** What this engine knows of the live value of [key]. */
     fun <T : Live> live(key: LiveKey<T>): LiveAnswer<T> = error("Live values are read on an engine.")
 

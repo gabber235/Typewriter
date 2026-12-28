@@ -21,15 +21,21 @@ import skirout.editor.v1.type_catalog.DataValue
 fun StoredCodec.ledger(
     execution: ExecutionValues?,
     run: WriteRun,
+    stored: RowReader,
     mentioning: (DataValue) -> Collection<StoredPlace> = { emptyList() },
-    read: (StoredPlace) -> DataValue?,
 ): WriteEvaluation =
     WriteEvaluation(
-        load = { place -> read(wire(place))?.let { decodeRow(execution, place, it) } },
+        load = { place -> stored.row(wire(place))?.let { decodeRow(execution, place, it) } },
         run = run,
+        list = { within, holding ->
+            stored.rows(wire(within).copy(holding = holding)).entries.associate { (at, row) ->
+                val place = place(at)
+                place to decodeRow(execution, place, row)
+            }
+        },
         mentions = StoredMentions(this, execution, mentioning),
         apply = { operation -> checkNotNull(execution).apply(this, operation) },
-        accept = { write -> execution?.accept(this, write) },
+        accept = { writes -> execution?.accept(this, writes) },
     )
 
 private class StoredMentions(

@@ -45,6 +45,8 @@ class DynamicHook internal constructor(
 class BindHook internal constructor(
     val origin: RuleOrigin,
     val key: BindKey,
+    /** Whether [key] names a type beside the parameters of its owner. */
+    internal val isBeside: Boolean,
     private val bind: BindBuilder.(DraftBinding) -> Unit,
 ) {
     /** Runs this bind on [binding], the root of a resource of [BindKey.owner] bound to the type its creator's choices give. */
@@ -92,7 +94,7 @@ class CollectedDynamics internal constructor(
 
 /**
  * Runs the registration of every provider in [dynamics]. A bind must name a parameter of a type its own artifact
- * declares among [declarations]; load drops any other bind. A bind matches exactly the type its parameter belongs to.
+ * declares among [declarations], or a type beside those; load drops any other bind. A bind matches exactly the type its parameter belongs to.
  * Two binds of one parameter are reported against each provider as duplicate_bind and both stay, so the parameter stays
  * computed and each resource of the type shows the conflict. Load also drops what a provider says about chains of a type
  * another artifact declares, an output whose name the same links already give, and what [ReportedCollection] and
@@ -158,9 +160,14 @@ private fun BindHook.rejection(
     declared: Map<TypeDefinitionId, List<OwnedTypeDeclaration>>,
 ): DynamicRegistrationFailure? {
     val owners = declared[key.owner].orEmpty()
+    val isParameter = owners.any { declaration -> declaration.definition.parameters.any { it.name == key.name } }
     val (code, message) =
         when {
-            owners.none { declaration -> declaration.definition.parameters.any { it.name == key.name } } -> {
+            isBeside && isParameter -> {
+                "bind_beside_parameter" to "${key.name} is a type parameter of ${key.owner}, so no other type can be called that."
+            }
+
+            !isBeside && !isParameter -> {
                 "bind_unknown_parameter" to "No declared type ${key.owner} has a type parameter ${key.name}."
             }
 
@@ -213,7 +220,7 @@ private class DynamicCollector(
         bind: BindBuilder.(D) -> Unit,
     ) {
         val key = parameter.key
-        binds += BindHook(owned.ruleOrigin, key) { binding -> bind(parameter.draft.bind(binding)) }
+        binds += BindHook(owned.ruleOrigin, key, parameter.isBeside) { binding -> bind(parameter.draft.bind(binding)) }
     }
 
     override fun chains(relation: RelationId) {

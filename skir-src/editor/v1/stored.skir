@@ -25,11 +25,13 @@ struct StoredKey(84220003) {
   value: StoredKeyValue = 1;
 }
 
-/// A query may leave roles open. A row supplies all roles.
+/// A query may leave roles open. A row supplies all roles. With holding, a query is only for the rows that hold exactly that
+/// value. A row never has it.
 struct StoredPlace(84220004) {
   declaration: StoredDeclaration = 0;
   keys: [StoredKey] = 1;
   path: ValuePath = 2;
+  holding: DataValue? = 3;
 }
 
 struct StoredLifetime(84220005) {

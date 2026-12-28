@@ -3,6 +3,7 @@ package com.typewritermc.stored
 import com.typewritermc.formula.stableId
 import com.typewritermc.formula.stableRandom
 import com.typewritermc.identity.Thing
+import skirout.editor.v1.type_catalog.DataValue
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 import kotlin.time.Instant
@@ -28,16 +29,17 @@ data class StoredWrite(
 )
 
 /**
- * Evaluates ordered submissions on a private view. After the body of each, [accept] judges every place it wrote, once
- * and in the order it first wrote them, so a rule sees only the final value whichever way it was reached. No extension
- * code runs during database validation.
+ * Evaluates ordered submissions on a private view. After the body of each, [accept] judges every place it wrote, together
+ * and in the order it first wrote them, so a rule sees only what the whole write leaves, whichever way it was reached. No
+ * extension code runs during database validation.
  */
 class WriteEvaluation(
     private val load: (Place) -> Any?,
     private val run: WriteRun = WriteRun.first(),
     private val mentions: Mentions = Mentions.None,
+    private val list: (within: Place, holding: DataValue?) -> Map<Place, Any?> = { _, _ -> emptyMap() },
     private val apply: ThingTransaction.(Changes) -> Unit = { require(false, "Changes field is unavailable") },
-    private val accept: GuardedTransaction.(StoredWrite) -> Unit = {},
+    private val accept: ThingTransaction.(List<StoredWrite>) -> Unit = {},
 ) {
     constructor(snapshot: Map<Place, Any?>, run: WriteRun = WriteRun.first()) : this(snapshot::get, run)
 
@@ -70,7 +72,7 @@ class WriteEvaluation(
         val transaction = Evaluation()
         try {
             transaction.body()
-            if (transaction.refusal == null) transaction.written().forEach { transaction.accept(it) }
+            if (transaction.refusal == null) transaction.accept(transaction.written())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -151,6 +153,21 @@ class WriteEvaluation(
             expect(place)
             changes[place] = value
             emptied -= place
+        }
+
+        override fun rows(
+            within: Place,
+            holding: DataValue?,
+        ): Map<Place, Any> {
+            val stored = list(within, holding)
+            val written = (proposed.keys + changes.keys).filter(within::covers)
+            return buildMap {
+                for (place in stored.keys + written) {
+                    val found = proposed.getOrElsePresent(place) { this@WriteEvaluation.ended.leave(place, stored[place]) }
+                    val left = changes.getOrElsePresent(place) { ended.leave(place, found) }
+                    if (left != null) put(place, left)
+                }
+            }
         }
 
         override fun nextId(origin: String): String {

@@ -93,6 +93,7 @@ internal data class ContentFindings(
                 }
                 // Something wrong at the same formula says more, such as a requirement that rolls.
                 if (none { it.at == site.at }) rolledOnce(site)?.let(::add)
+                addAll(everyRowReads(site))
             }
         }
 }

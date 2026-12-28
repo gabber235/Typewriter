@@ -53,6 +53,8 @@ import com.typewritermc.events.CancelableEventDefinition
 import com.typewritermc.events.Event
 import com.typewritermc.events.EventContext
 import com.typewritermc.events.EventDefinition
+import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.events.VARIABLE_ROW
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.DefinitionScope
 import com.typewritermc.formula.DynamicProvider
@@ -295,8 +297,19 @@ fun <T> variable(
         Variable<Any, T>(Ref(ResourceId("page")), GraphPlacement(), id, keys, Fields(), requirements),
         export = VariableFields.holds.path,
         typed = mapOf(VariableFields.holds.path to (OneValueDefinition.id.use(listOf(type)) to OneValue(Var.Value(default)))),
+        computed = listOf(rowOf(id, keys, KEPT_VALUE to type)),
     )
 }
+
+/** The type of a stored row of the variable [id], a record of its [keys] and what is kept for them, as its content gives it. */
+private fun rowOf(
+    id: String,
+    keys: List<Parameter>,
+    vararg kept: Pair<String, TypeUse>,
+) = recordDefinition(
+    TypeDefinitionId.derived(ResourceId(id).toSkir(), VARIABLE_ROW),
+    *(keys.map { it.name to it.type.use.toTemplate() } + kept.map { (name, type) -> name to type.toTemplate() }).toTypedArray(),
+)
 
 /** A variable whose things for each set of [keys] have [fields], each with the type and the default given for its name. */
 fun things(
@@ -325,6 +338,7 @@ fun things(
         computed =
             listOf(
                 recordDefinition(type("K"), *keys.map { it.name to it.type.use.toTemplate() }.toTypedArray()),
+                rowOf(id, emptyList()),
                 recordDefinition(type("T"), *fields.map { (name, held) -> name to held.first.toTemplate() }.toTypedArray()),
             ),
     )

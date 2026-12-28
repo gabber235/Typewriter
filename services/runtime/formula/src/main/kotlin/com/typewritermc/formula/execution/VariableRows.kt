@@ -6,6 +6,7 @@ import com.typewritermc.authoring.complete
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.item
 import com.typewritermc.authoring.root
+import com.typewritermc.events.VARIABLE_ROW
 import com.typewritermc.formula.FieldOf
 import com.typewritermc.formula.FieldOfDefinition
 import com.typewritermc.formula.Fields
@@ -240,6 +241,9 @@ internal fun fieldsType(resource: ResourceId): TypeUse = TypeDefinitionId.derive
 
 private const val HELD = "T"
 
+/** What one stored row of the variable [resource] is while that holds one value: a record of its keys and the value. */
+internal fun rowType(resource: ResourceId): TypeUse = TypeDefinitionId.derived(resource, VARIABLE_ROW).use()
+
 /** The type parameter of a variable that tells its things from those of any other. */
 private const val THING_KEYS = "K"
 
@@ -250,6 +254,9 @@ internal fun ValueReads.variableKeys(id: com.typewritermc.types.ResourceId): Lis
     val listed = list?.value.parameters()
     return listed.map { VariableKey(if (listed.size == 1) ONLY_KEY else it.id, it.name, it.type) }
 }
+
+/** Whether the variable [resource] keeps something for each of its keys, and not one value for everyone. */
+fun ValueReads.hasKeys(resource: ResourceId): Boolean = variableKeys(resource.toResourceId()).isNotEmpty()
 
 /** The key Typewriter fills in when a thing of the variable [id] is made, or null when its other keys alone say which one it is. */
 internal fun ValueReads.madeBy(id: com.typewritermc.types.ResourceId): VariableKey? = variableKeys(id).firstOrNull { it.type == ID }
@@ -262,6 +269,14 @@ internal fun ValueReads.variablePlace(
     inputs: Map<String, Any?>,
     environment: SourceEvaluationEnvironment,
 ): Place = rowOf(id, variableKeys(id).associate { key -> key.role to keyValue(key, inputs[key.name], environment) })
+
+/** Where the rows of the variable [id] are that have [given] as their keys, which may leave some out. */
+internal fun ValueReads.variableRows(
+    id: com.typewritermc.types.ResourceId,
+    given: Map<String, Any?>,
+    environment: SourceEvaluationEnvironment,
+): Place =
+    rowOf(id, variableKeys(id).filter { it.name in given }.associate { key -> key.role to keyValue(key, given[key.name], environment) })
 
 private fun ValueReads.rowOf(
     id: com.typewritermc.types.ResourceId,

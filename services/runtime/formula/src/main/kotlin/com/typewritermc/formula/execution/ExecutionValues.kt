@@ -13,6 +13,8 @@ import com.typewritermc.events.CalendarSubscriberDefinition
 import com.typewritermc.events.CalendarSubscriberFields
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.DeadlineSubscriberFields
+import com.typewritermc.events.KEPT_VALUE
+import com.typewritermc.events.PREVIOUS_VALUE
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.events.VariableSubscriberFields
 import com.typewritermc.formula.FormulaFunction
@@ -53,7 +55,6 @@ import com.typewritermc.identity.Identity
 import com.typewritermc.identity.InstancePath
 import com.typewritermc.stored.Changes
 import com.typewritermc.stored.Declaration
-import com.typewritermc.stored.GuardedTransaction
 import com.typewritermc.stored.KeyValue
 import com.typewritermc.stored.ONLY_KEY
 import com.typewritermc.stored.Owner
@@ -77,6 +78,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.toValueAny
 import com.typewritermc.types.use
 import skirout.editor.v1.compiled_content.CompiledExport
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.FunctionParameterUse
@@ -99,8 +101,8 @@ class ExecutionValues(
     override val functions: Map<String, List<FormulaFunction>>,
     override val typeNames: Map<String, List<CatalogType>>,
     override val typeExtensions: Set<ExtensionName>,
-    private val rowReader: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
-    private val transaction: GuardedTransaction? = null,
+    private val stored: RowReader? = null,
+    private val transaction: ThingTransaction? = null,
     private val owners: Map<ResourceId, ResourceId> = emptyMap(),
     /** When this run evaluates; without it, a formula that reads the clock has no answer. */
     val now: Instant? = null,
@@ -131,6 +133,15 @@ class ExecutionValues(
         return tx.read(Settable<Any>(place) { place.keys }) as StoredFields?
     }
 
+    override fun storedRows(
+        within: Place,
+        holding: DataValue?,
+    ): Map<Place, DataValue> {
+        val tx = transaction ?: return super.storedRows(within, holding)
+        val variable = within.declaration as Declaration.Content
+        return tx.rows(within, holding).mapValues { (_, row) -> encode(variable, row) }
+    }
+
     /** A transaction reads the report as it stands for this attempt, so what it decided on is checked with the rest. */
     @OptIn(GeneratedSdkApi::class)
     override fun facts(
@@ -147,12 +158,13 @@ class ExecutionValues(
 
     override fun values(reads: QueryReads<ValueSource>) = this
 
-    override val hasStoredValues: Boolean get() = rowReader != null || transaction != null
+    override val hasStoredValues: Boolean get() = stored != null || transaction != null
 
-    override fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? =
-        checkNotNull(rowReader) {
-            "Stored values require a runtime view"
-        }(query)
+    override fun storedRow(query: StoredPlace): DataValue? = view.row(query)
+
+    override fun storedRows(query: StoredPlace): Map<StoredPlace, DataValue> = view.rows(query)
+
+    private val view: RowReader get() = checkNotNull(stored) { "Stored values require a runtime view" }
 
     override fun owner(resource: ResourceId) = owners[resource]
 
@@ -233,7 +245,7 @@ class ExecutionValues(
         read { reads ->
             val at = ValueLocation(resource = entry, path = DeadlineSubscriberFields.deadline.path)
             val environment = environment(reads)
-            when (val answer = reads.answerFor(at) { reads.whole(variable, value, environment, this) }) {
+            when (val answer = reads.answerFor(at, readsRows = false) { reads.whole(variable, value, environment, this) }) {
                 is Evaluation.Value -> environment.force(answer.value) as Instant?
                 is Evaluation.Failed -> error("The deadline of ${nameOf(entry)} could not be read: ${answer.reason}")
                 Evaluation.NotEvaluated -> error("The deadline of ${nameOf(entry)} could not be read: its formula has a problem")
@@ -252,15 +264,15 @@ class ExecutionValues(
     fun withStoredRows(
         now: Instant?,
         rolls: FormulaRun = FormulaRun.Once,
-        read: (skirout.editor.v1.stored.StoredPlace) -> DataValue?,
-    ): ExecutionValues = run(now, rolls, rows = read)
+        stored: RowReader,
+    ): ExecutionValues = run(now, rolls, stored)
 
-    /** The same publication for one run, which reads its rows through [rows] or as [tx] has changed them so far. */
+    /** The same publication for one run, which reads its rows through [stored] or as [tx] has changed them so far. */
     private fun run(
         now: Instant?,
         rolls: FormulaRun = FormulaRun.Once,
-        rows: ((skirout.editor.v1.stored.StoredPlace) -> DataValue?)? = null,
-        tx: GuardedTransaction? = null,
+        stored: RowReader? = null,
+        tx: ThingTransaction? = null,
     ) = ExecutionValues(
         records,
         exports,
@@ -269,7 +281,7 @@ class ExecutionValues(
         functions,
         typeNames,
         typeExtensions,
-        rows,
+        stored,
         tx,
         owners,
         now,
@@ -469,27 +481,63 @@ class ExecutionValues(
         }
     }
 
-    private fun within(tx: GuardedTransaction) = run(tx.now, tx = tx)
+    private fun within(tx: ThingTransaction) = run(tx.now, tx = tx)
 
     /**
-     * Refuses [tx] unless every requirement on the variable [write] changed holds, in the order a creator sees them. The
-     * rules read this publication alone, without rows and without a time, so they answer the same on every host.
+     * Refuses [tx] unless every requirement on the variables [writes] changed holds, in the order a creator sees them. The
+     * rules read what is stored as all of it leaves that, and no time.
      */
     fun accept(
-        tx: GuardedTransaction,
-        write: StoredWrite,
+        tx: ThingTransaction,
+        writes: List<StoredWrite>,
     ) {
-        val variable = (write.place.declaration as? Declaration.Content)?.resource?.toSkir() ?: return
-        val rules = requirements(variable) ?: return
-        val items = items(rules)
-        if (items.isEmpty()) return
+        val ruled = writes.filter { it.place.variable()?.let(::hasRequirements) == true }
+        if (ruled.isEmpty()) return
         val view = within(tx)
-        read { reads ->
-            val environment = environment(reads)
-            val judged = Requirements(reads) { name -> reads.whole(variable, write.input(name), environment, view) }
-            items.forEach { rule -> judged.refusal(rules.item(rule))?.let { tx.require(false, it) } }
-        }
+        read { published -> view.read { reads -> ruled.forEach { view.judge(tx, it, published, reads) } } }
     }
+
+    /** Refuses [tx] when a rule on [write] does not hold as this run [reads] it. What [published] checked is used again. */
+    private fun judge(
+        tx: ThingTransaction,
+        write: StoredWrite,
+        published: QueryReads<ValueSource>,
+        reads: QueryReads<ValueSource>,
+    ) {
+        val variable = checkNotNull(write.place.variable())
+        val rules = checkNotNull(requirements(variable))
+        val environment = environment(reads)
+        val judged = Requirements(published, reads) { name -> reads.ruleInput(variable, write, name, environment) }
+        items(rules).forEach { rule -> judged.refusal(rules.item(rule))?.let { tx.require(false, it) } }
+    }
+
+    private fun Place.variable(): ResourceId? = (declaration as? Declaration.Content)?.resource?.toSkir()
+
+    /**
+     * What a rule on [variable] calls [name]. A thing is the value itself, so that it can be compared and its fields read,
+     * and before the [write] it is a record of its fields, since the thing has the new ones by now.
+     */
+    private fun QueryReads<ValueSource>.ruleInput(
+        variable: ResourceId,
+        write: StoredWrite,
+        name: String,
+        environment: SourceEvaluationEnvironment,
+    ): Any? =
+        when (name) {
+            KEPT_VALUE -> {
+                val holdsOne = holdsOf(variable) is VariableHolds.One
+                if (holdsOne) whole(variable, write.value, environment, this@ExecutionValues) else environment.thingValue(write.place)
+            }
+
+            PREVIOUS_VALUE -> {
+                whole(variable, write.previous, environment, this@ExecutionValues)
+            }
+
+            else -> {
+                val key = variableKeys(variable.toResourceId()).first { it.name == name }
+                keyOf(write.place.thing(), key, environment)
+            }
+        }
 
     /**
      * What a formula reads of the whole [row] of [variable]: its one value, or every field of a thing by name. What was not

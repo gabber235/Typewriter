@@ -160,12 +160,15 @@ val KeyFindingsTest by testSuite {
             setup("keys-named") {
                 formulaPage {
                     variable("nameless", kept = keyed("" to player, "guild" to textUse))
+                    variable("kept", kept = keyed("value" to textUse, "previous" to textUse))
                     variable("twice", kept = keyed("member" to player, "member" to textUse))
                 }
             }
         withSetup(page, catalog = routeFixtureCatalog) { demo ->
             settle()
             errorsOn(demo.named("nameless")).map { it.code to it.message } shouldBe listOf("key_name" to "A key needs a name.")
+            errorsOn(demo.named("kept")).map { it.code to it.message } shouldBe
+                listOf("value", "previous").map { "key_name" to "A key cannot be called `$it`, since that is what is kept for the keys." }
             errorsOn(demo.named("twice")).map { it.code to it.message } shouldBe
                 listOf("key_name" to "Another key is already called `member`.")
         }

@@ -12,6 +12,8 @@ import com.typewritermc.engine.session.FollowedRows
 import com.typewritermc.engine.session.SessionClaim
 import com.typewritermc.engine.stored.StoredView
 import com.typewritermc.engine.stored.covers
+import com.typewritermc.engine.stored.found
+import com.typewritermc.engine.stored.reaches
 import com.typewritermc.formula.FormulaFunction
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.chain.PublishedOutputs
@@ -86,9 +88,9 @@ internal data class StoredRows(
 ) : InputKey<EngineState, Map<StoredPlace, DataValue>> {
     internal fun answer(environment: EngineState): Map<StoredPlace, DataValue>? =
         if (environment.stored.ready && environment.storedQueries.any { covers(it, query) } &&
-            environment.stored.pending.none { covers(query, it) }
+            environment.stored.pending.none { reaches(query, it) }
         ) {
-            environment.stored.values.filterKeys { covers(query, it) }
+            environment.stored.values.found(query)
         } else {
             null
         }
@@ -258,7 +260,9 @@ private class EngineValueReads(
 
     override fun <T : Live> liveAll(declaration: String): List<T> = reads.read(LiveAll(LiveQuery<T>(declaration))).map { it.value }
 
-    override fun storedRow(query: StoredPlace): DataValue? = reads.read(StoredRows(query))[query]
+    override fun storedRow(query: StoredPlace): DataValue? = storedRows(query)[query]
+
+    override fun storedRows(query: StoredPlace): Map<StoredPlace, DataValue> = reads.read(StoredRows(query))
 
     override fun value(at: ValueLocation): Availability<DataValue> {
         reads.follow(RecordValues, at.valuePrefix)

@@ -7,12 +7,14 @@ import com.typewritermc.types.ResourceId
 import com.typewritermc.types.function
 import com.typewritermc.types.toTemplate
 import skirout.editor.v1.type_catalog.FunctionParameterTemplate
+import skirout.editor.v1.type_catalog.FunctionTypeUse
 import skirout.editor.v1.type_catalog.TypeUse
 
 // A variable keeps a value for each of its keys, which are its parameters in order. Named alone it takes every key from
 // what is called like it where the formula runs, so `coins` is short for `coins(protagonist)`. Called, as in
 // `rank(guild, victim)`, it takes the keys the call gives and the others as before. A dot is a call whose first key stands
-// before it, so `guild.rank(victim)` is the same. A live value and a function do the same with their context, so a creator
+// before it, so `guild.rank(victim)` is the same. A Definition that gives a function takes the parameters of that one, so
+// `club.members` is `members(club)`. A live value and a function do the same with their context, so a creator
 // never has to know which of these a name is.
 
 /**
@@ -94,17 +96,26 @@ private fun Checker.rememberedKey(
     return null
 }
 
-/** Whether a value of [type] before a dot can be the first key of the variable [id]. */
+/** What a dot before this gives: the first key of a variable, or the first parameter of the function a Definition gives. */
+private val ReferencedValue.first: Map.Entry<String, TypeUse>? get() = (given?.slots() ?: givenKeys).entries.firstOrNull()
+
+/** The function a Definition gives, whose parameters a call of its name takes. */
+private val ReferencedValue.given: FunctionTypeUse? get() = type.function.takeUnless { stored }
+
+/** Everything a call of this takes, by name. */
+private val ReferencedValue.taken: Map<String, TypeUse> get() = given?.slots() ?: context
+
+private fun FunctionTypeUse.slots(): Map<String, TypeUse> = (context + parameters).associate { it.name to it.type }
+
+/** Whether a value of [type] before a dot can be what [id] takes first. */
 internal fun Checker.takesFirst(
     id: ResourceId,
     type: TypeUse,
 ): Boolean =
     environment
         .reference(id)
-        ?.givenKeys
-        ?.values
-        ?.firstOrNull()
-        ?.let { fits(type, normalize(it)) } == true
+        ?.first
+        ?.let { fits(type, normalize(it.value)) } == true
 
 /** What [call] reads when [callee] is bound to a variable, or null when it is not. */
 internal fun Checker.keyedCall(
@@ -173,7 +184,8 @@ internal fun Checker.boundKeyedRead(
         notFirst(target, name, value, call)
         return Invalid(ERROR, call.span)
     }
-    return keyedRead(id, value, target, call)
+    val function = value.given ?: return keyedRead(id, value, target, call)
+    return invoke(ResourceRead(id, normalize(value.type), name.span, keysHere(value, name, call.scope)), function, call, target)
 }
 
 /** Reports that [target] before the dot is not the first key of [variable], and what to write when it is another one. */
@@ -184,7 +196,7 @@ private fun Checker.notFirst(
     call: CallSite,
 ) {
     val type = target.type.nonNull()
-    val first = variable.givenKeys.keys.firstOrNull()
+    val first = variable.first?.key
     if (first == null && variable.madeBy != null) {
         madeUnnamed(name)
         return
@@ -195,7 +207,7 @@ private fun Checker.notFirst(
     }
     val said = "The dot gives `${name.text}` its first key, `$first`, and this is a ${shown(type)}."
     val meant =
-        variable.context.entries
+        variable.taken.entries
             .firstOrNull { (_, key) -> fits(type, normalize(key)) }
             ?.key
     if (meant == null) {
@@ -204,7 +216,7 @@ private fun Checker.notFirst(
     }
     val others = call.arguments.map { written(it.span) }.iterator()
     val keys =
-        variable.context.keys.map {
+        variable.taken.keys.map {
             if (it == meant) {
                 written(target.span)
             } else if (others.hasNext()) {
@@ -252,7 +264,7 @@ private fun Checker.keptFor(
         called.filter { id ->
             environment
                 .reference(id)
-                ?.context
+                ?.taken
                 .orEmpty()
                 .values
                 .any { fits(type, normalize(it)) }

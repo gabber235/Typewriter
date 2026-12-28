@@ -1,6 +1,7 @@
 package com.typewritermc.engine.stored
 
 import com.typewritermc.engine.values.PublishedValues
+import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.formula.execution.encodeRow
 import com.typewritermc.formula.execution.ledger
 import com.typewritermc.formula.execution.mentions
@@ -177,7 +178,7 @@ private fun StoredCodec.mentioning(
     }
 }
 
-private fun Set<StoredPlace>.overlaps(place: StoredPlace) = any { covers(it, place) || covers(place, it) }
+private fun Set<StoredPlace>.overlaps(place: StoredPlace) = any { reaches(it, place) || reaches(place, it) }
 
 /** Without [mentioning] only the realm knows what a write that ends something empties, and [EvaluatedWrite] leaves it out. */
 internal fun StoredCodec.evaluation(
@@ -186,9 +187,22 @@ internal fun StoredCodec.evaluation(
     published: PublishedValues? = null,
     mentioning: (DataValue) -> Collection<StoredPlace> = { emptyList() },
     read: (StoredPlace) -> Unit = {},
-) = ledger(published?.execution, run, mentioning) { query ->
-    read(query)
-    rows[query]
+) = ledger(published?.execution, run, KnownRows(rows, read), mentioning)
+
+/** The [known] rows of this server, which tells what is [asked] of them. */
+private class KnownRows(
+    private val known: Map<StoredPlace, DataValue>,
+    private val asked: (StoredPlace) -> Unit,
+) : RowReader {
+    override fun row(place: StoredPlace): DataValue? {
+        asked(place)
+        return known[place]
+    }
+
+    override fun rows(query: StoredPlace): Map<StoredPlace, DataValue> {
+        asked(query)
+        return known.found(query)
+    }
 }
 
 /** A removed or incompatible declaration leaves the authoritative decision to the realm. */

@@ -138,9 +138,6 @@ fun readType(type: TypeUse): TypeUse =
 /** What a creator writes after a live value that may not exist. */
 private const val OR_NULL = "orNull"
 
-/** What a creator writes after the name of a live value for the values of everyone. */
-private const val ALL = "all"
-
 private val COLLECTIONS = setOf(StandardTypes.list, StandardTypes.set, StandardTypes.map)
 
 /** The case of [expected]'s closed record named [name]. */
@@ -158,7 +155,7 @@ internal fun Checker.caseNamed(
 internal fun Checker.closedCasesOf(type: TypeUse): List<TypeUse>? = schema(type)?.representation?.closedCases()?.map { it.use }
 
 /**
- * `health.all`, or null when [member] is anything else. The name alone is a read of one value, for which scope may hold
+ * `health.all` or `party.all`, or null when [member] is anything else. The name alone is a read of one value, for which scope may hold
  * nobody, so this comes before the target is read.
  */
 internal fun Checker.everyValue(
@@ -166,6 +163,7 @@ internal fun Checker.everyValue(
     expected: TypeUse?,
     scope: Scope,
 ): CheckedExpression? {
+    everyRow(member, scope)?.let { return it }
     val target = member.target as? Name ?: return null
     if (member.name.text != ALL || environment.functions(target.text).none { it.live?.all != null }) return null
     val named = lookup(target, null, scope) as? Named.Functions ?: return null

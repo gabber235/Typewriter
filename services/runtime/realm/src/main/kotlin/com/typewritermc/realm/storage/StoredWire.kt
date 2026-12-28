@@ -39,6 +39,10 @@ internal fun StoredPlace.address(): StoredAddress {
     return StoredAddress(StoredDeclaration.serializer.toJsonCode(declaration), encoded, ValuePath.serializer.toJsonCode(path))
 }
 
+/** The query this place is when it does not say one row for certain. */
+internal fun StoredPlace.query(): StoredQuery =
+    address().let { StoredQuery(it.declaration, it.keys, it.path, holding?.let(DataValue.serializer::toJson)) }
+
 internal fun DataValue.ownerKey(): String = DataValue.serializer.toJsonCode(this)
 
 internal fun StoredAddress.wire(): StoredPlace =
@@ -58,4 +62,5 @@ internal fun StoredAddress.wire(): StoredPlace =
                     StoredKey(role = role.drop(1), value = value)
                 }.sortedBy { it.role },
         path = ValuePath.serializer.fromJsonCode(path),
+        holding = null,
     )

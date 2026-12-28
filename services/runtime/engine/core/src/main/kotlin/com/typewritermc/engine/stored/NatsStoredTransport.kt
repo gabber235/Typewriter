@@ -294,7 +294,7 @@ private fun matches(
             }
 
             query is FollowKey.Row && key is FollowKey.Row -> {
-                covers(query.place, key.place)
+                reaches(query.place, key.place)
             }
 
             else -> {

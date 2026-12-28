@@ -121,7 +121,7 @@ fun List<FormulaSite>.slots(
     return slots
 }
 
-private fun <T> List<T>.startsWith(prefix: List<T>): Boolean = size >= prefix.size && subList(0, prefix.size) == prefix
+internal fun <T> List<T>.startsWith(prefix: List<T>): Boolean = size >= prefix.size && subList(0, prefix.size) == prefix
 
 /** A continuation is supplied on demand. Ordinary declared context remains required even if unused. */
 internal fun FormulaSite.inputs(used: Set<String>) = given.filterNot { inherits && it.name == "inherited" && it.name !in used }

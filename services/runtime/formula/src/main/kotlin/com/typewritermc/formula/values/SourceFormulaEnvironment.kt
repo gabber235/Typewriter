@@ -17,6 +17,7 @@ import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.readType
 import com.typewritermc.formula.execution.HoldsOf
 import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.rowType
 import com.typewritermc.formula.execution.thingType
 import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.execution.variableOfThing
@@ -78,7 +79,8 @@ class SourceFormulaEnvironment(
         val type = reads.read(NamedAs(target.toSkir())) ?: return null
         if (!values.writable(target.toSkir())) return ReferencedValue(type)
         val fields = (reads.read(HoldsOf(target.toSkir())) as? VariableHolds.Things)?.fields?.associate { it.name to it.type }
-        return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, stored = true, fields = fields)
+        val row = if (fields == null) rowType(target.toSkir()) else type
+        return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, row, fields)
     }
 
     override fun thingOf(type: TypeUse): AuthorResourceId? = variableOfThing(type)?.toResourceId()

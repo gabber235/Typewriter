@@ -95,6 +95,10 @@ val InterpreterTest by testSuite {
         Triple("[21, 12, 11, 22].maxByOrNull { it / 10 }", nullable(int), 21),
         Triple("[1].filter { it > 1 }.maxByOrNull { it }", nullable(int), null),
         Triple("[1].filter { it > 1 }.sorted()", listType(int), emptyList<Int>()),
+        Triple("3.follow { it > 0 ? it - 1 : null }", listType(int), listOf(2, 1, 0)),
+        Triple("1.follow { from -> [1, 2, 3].filter { it > from } }", listType(int), listOf(2, 3)),
+        // The start is reached only because something leads back to it.
+        Triple("1.follow { it % 3 + 1 }", listType(int), listOf(2, 3, 1)),
     )) {
         test("$source evaluates to $value") { run(source, expected) shouldBe Evaluation.Value(value) }
     }
@@ -119,6 +123,7 @@ val InterpreterTest by testSuite {
 
     test("a very long computation stops at the step limit") {
         run("(1..1000).sumOf { a -> (1..1000).sumOf { b -> 1 } }", int).failure shouldBe FormulaFailure.StepLimit
+        run("1.follow { it + 1 }.size", int).failure shouldBe FormulaFailure.StepLimit
     }
 
     test("a range costs no steps until it is walked, and walking it costs a step per item") {

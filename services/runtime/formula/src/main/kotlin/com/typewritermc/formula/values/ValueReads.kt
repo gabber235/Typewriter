@@ -26,6 +26,7 @@ import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import skirout.editor.v1.compiled_content.CompiledExport
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -80,7 +81,18 @@ interface ValueReads {
     /** The fields that were written of the thing at [place], or null when none was. */
     fun storedFields(place: Place): StoredFields? = storedRow(StoredCodec(catalog, bindings).wire(place))?.storedFields()
 
-    fun storedRow(query: skirout.editor.v1.stored.StoredPlace): DataValue? = error("Stored values require a runtime view")
+    /** The rows that have the keys of [within], and maybe not those that hold something else than [holding]. */
+    fun storedRows(
+        within: Place,
+        holding: DataValue?,
+    ): Map<Place, DataValue> {
+        val codec = StoredCodec(catalog, bindings)
+        return storedRows(codec.wire(within).copy(holding = holding)).mapKeys { (at, _) -> codec.place(at) }
+    }
+
+    fun storedRow(query: StoredPlace): DataValue? = error("Stored values require a runtime view")
+
+    fun storedRows(query: StoredPlace): Map<StoredPlace, DataValue> = error("Stored values require a runtime view")
 
     /**
      * What the last report of [engine] says of each value [about] is about, or null when it never reported or cannot tell

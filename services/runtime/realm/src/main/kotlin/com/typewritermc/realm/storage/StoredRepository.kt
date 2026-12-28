@@ -6,6 +6,7 @@ import com.surrealdb.Transaction
 import com.surrealdb.Value
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.execution.Mention
+import com.typewritermc.services.libs.utils.sha256Hex
 import com.typewritermc.stored.Committed
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Refused
@@ -1474,7 +1475,7 @@ private fun Transaction.put(
         "declaration" to address.declaration,
         "path" to address.path,
         "owners" to address.within.toList(),
-        "bindings" to address.bindings,
+        "bindings" to address.bindings + holdingBinding(value),
         "value" to value.toString(),
         "mentions" to mentions.flatMapTo(linkedSetOf()) { it.foundBy }.toList(),
         "mentioned" to mentions.takeIf { it.isNotEmpty() }?.let(::encodeMentions),
@@ -1485,15 +1486,22 @@ private fun Transaction.put(
 private fun Transaction.addressRecords(
     table: String,
     query: StoredQuery,
+    holding: List<String> = emptyList(),
 ): List<Value> =
     rows(
         "SELECT * FROM $table WHERE declaration = \$declaration AND bindings CONTAINSALL \$bindings" +
             (if (query.path == null) ";" else " AND path = \$path;"),
-        mapOf("declaration" to query.declaration, "bindings" to query.bindings) + (query.path?.let { mapOf("path" to it) } ?: emptyMap()),
+        mapOf("declaration" to query.declaration, "bindings" to query.bindings + holding) +
+            (query.path?.let { mapOf("path" to it) } ?: emptyMap()),
     )
 
 private fun Transaction.queryRows(query: StoredQuery): Map<StoredAddress, JsonElement> =
-    read(addressRecords("stored_value", query)).filter { query.matches(it.address) }.present()
+    read(addressRecords("stored_value", query, listOfNotNull(query.holding?.let(::holdingBinding)))).present().filter { (address, value) ->
+        query.finds(address, value)
+    }
+
+/** What finds the rows that hold exactly [value], beside what their keys are found by. It has one length, however long that is. */
+private fun holdingBinding(value: JsonElement): String = "=${value.toString().sha256Hex()}"
 
 private fun Transaction.decision(submission: StoredSubmission): Decision? {
     val row = record("stored_decision", submission.encoded)

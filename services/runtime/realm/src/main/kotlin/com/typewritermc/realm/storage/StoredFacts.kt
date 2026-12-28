@@ -2,6 +2,7 @@ package com.typewritermc.realm.storage
 
 import com.typewritermc.events.RuleAnswer
 import com.typewritermc.formula.execution.Mention
+import com.typewritermc.formula.execution.RowReader
 import com.typewritermc.identity.ThingDefinition
 import com.typewritermc.stored.Decision
 import com.typewritermc.stored.Refused
@@ -11,11 +12,13 @@ import com.typewritermc.stored.restsOn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeId
 import java.time.Instant
@@ -59,11 +62,20 @@ internal class StoredAddress(
     }
 }
 
+/** Asks for the rows with the keys in [partial] and, with [holding], for those among them that hold exactly that. */
 internal data class StoredQuery(
     val declaration: String,
     val partial: Map<String, Set<String>> = emptyMap(),
     val path: String? = null,
+    val holding: JsonElement? = null,
 ) {
+    /** Whether this asks for a row that holds [value] at [address]. */
+    fun finds(
+        address: StoredAddress,
+        value: JsonElement?,
+    ) = value != null && matches(address) && (holding == null || holding == value)
+
+    /** Whether this can ask for the row at [address], which depends on what that holds when this says a value. */
     fun matches(address: StoredAddress) =
         address.declaration == declaration && (path == null || path == address.path) &&
             partial.all { (role, identities) ->
@@ -76,7 +88,8 @@ internal data class StoredQuery(
             listOf(
                 JsonPrimitive(declaration),
                 partial.json(),
-                path?.let(::JsonPrimitive) ?: kotlinx.serialization.json.JsonNull,
+                path?.let(::JsonPrimitive) ?: JsonNull,
+                holding ?: JsonNull,
             ),
         ).toString()
     val bindings: List<String> get() = partial.bindings()
@@ -87,12 +100,8 @@ internal data class StoredQuery(
             return StoredQuery(
                 parts[0].jsonPrimitive.content,
                 parts[1].keys(),
-                parts[2]
-                    .takeUnless {
-                        it ==
-                            kotlinx.serialization.json.JsonNull
-                    }?.jsonPrimitive
-                    ?.content,
+                parts[2].takeUnless { it == JsonNull }?.jsonPrimitive?.content,
+                parts[3].takeUnless { it == JsonNull },
             )
         }
     }
@@ -192,6 +201,16 @@ internal sealed interface StoredCommit {
     data object OutOfOrder : StoredCommit
 }
 
+private class ViewRows(
+    private val row: (StoredAddress) -> JsonElement?,
+    private val rows: (StoredQuery) -> Map<StoredAddress, JsonElement>,
+) : RowReader {
+    override fun row(place: StoredPlace): DataValue? = row(place.address())?.let(DataValue.serializer::fromJson)
+
+    override fun rows(query: StoredPlace): Map<StoredPlace, DataValue> =
+        rows(query.query()).entries.associate { (address, row) -> address.wire() to DataValue.serializer.fromJson(row) }
+}
+
 /** Reads retain their first observed value and become expectations at the short atomic commit boundary. */
 internal class StoredView(
     private val repository: StoredRepository,
@@ -244,6 +263,12 @@ internal class StoredView(
     private val providers = mutableMapOf<String, String>()
     private var pendingProvider = false
     private var executable = repository.executable()
+
+    /** What formulas of published fields read here. */
+    val fieldRows: RowReader = ViewRows(::fieldRow, ::fieldRows)
+
+    /** What the body of a write or a rule reads here. */
+    val directRows: RowReader = ViewRows(::get, ::query)
 
     fun usingExecutable(fingerprint: String) {
         executable = fingerprint
@@ -315,6 +340,17 @@ internal class StoredView(
     @Synchronized
     fun query(query: StoredQuery): Map<StoredAddress, JsonElement> {
         directMembership += query
+        return rows(query, ::get)
+    }
+
+    /** The rows [query] asks for, for a formula of a published field, as [fieldRow] is one of them. */
+    @Synchronized
+    fun fieldRows(query: StoredQuery): Map<StoredAddress, JsonElement> = rows(query, ::fieldRow)
+
+    private fun rows(
+        query: StoredQuery,
+        read: (StoredAddress) -> JsonElement?,
+    ): Map<StoredAddress, JsonElement> {
         observeOwners(query.partial.owners())
         if (query !in membership) {
             val rows =
@@ -325,19 +361,17 @@ internal class StoredView(
                     throw waiting
                 }
             proposed.filterKeys(query::matches).forEach { (address, value) ->
-                if (value ==
-                    null
-                ) {
-                    rows.remove(address)
-                } else {
-                    rows[address] = value
-                }
+                if (value != null && query.finds(address, value)) rows[address] = value else rows.remove(address)
             }
             membership[query] = rows.keys.toSet()
             rows.forEach { (address, value) -> if (!expected.containsKey(address)) expected[address] = value }
         }
         val addresses = membership.getValue(query) + changes.keys.filter(query::matches)
-        return addresses.mapNotNull { address -> get(address)?.let { address to it } }.toMap()
+        return addresses
+            .mapNotNull { address ->
+                read(address)?.let { address to it }
+            }.toMap()
+            .filter { (address, value) -> query.finds(address, value) }
     }
 
     /** The row at [address] as it is stored, also while a rule still has to bring it up to date. */
@@ -458,9 +492,7 @@ internal class StoredView(
         val reader =
             execution?.let { values ->
                 StoredFieldReads(
-                    values.withStoredRows(values.now) { place ->
-                        probe.fieldRow(place.address())?.let(skirout.editor.v1.type_catalog.DataValue.serializer::fromJson)
-                    },
+                    values.withStoredRows(values.now, stored = probe.fieldRows),
                     probe,
                 )
             }

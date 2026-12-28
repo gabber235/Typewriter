@@ -4,6 +4,7 @@ import com.typewritermc.authoring.Availability
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.root
+import com.typewritermc.events.KEPT_VALUE
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.InputValueDefinition
 import com.typewritermc.formula.LINK_CONDITION
@@ -24,11 +25,16 @@ import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.eval.FailedEvaluation
 import com.typewritermc.formula.eval.FunctionValue
 import com.typewritermc.formula.eval.evaluate
+import com.typewritermc.formula.execution.HoldsOf
+import com.typewritermc.formula.execution.VariableHolds
+import com.typewritermc.formula.execution.thingType
+import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.field
 import com.typewritermc.types.named
+import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
@@ -77,8 +83,31 @@ data class FormulasOf(
     override fun compute(): List<FormulaSite> {
         val values = valuesOf(reads)
         val record = values.input(resource, defaultsOf) ?: return emptyList()
-        return record.formulaSites(resource, values.catalog)
+        val sites = record.formulaSites(resource, values.catalog)
+        val rules = values.requirements(resource)?.path ?: return sites
+        return sites.map {
+            if (it.at.path.segments
+                    .startsWith(rules.segments)
+            ) {
+                values.asRule(it)
+            } else {
+                it
+            }
+        }
     }
+}
+
+/**
+ * This formula in a requirement, which also reads the keys of what it judges by name. With fields that is a thing, which
+ * has a name of its own, so `value` can be compared and what is asked of a thing can be asked of it.
+ */
+context(reads: QueryReads<ValueSource>)
+private fun ValueReads.asRule(site: FormulaSite): FormulaSite {
+    val variable = site.at.resource
+    val isThing = reads.read(HoldsOf(variable)) is VariableHolds.Things
+    val own = site.expected.context.map { if (isThing && it.name == KEPT_VALUE) it.copy(type = thingType(variable)) else it }
+    val keys = variableKeys(variable.toResourceId()).map { FunctionParameterUse(name = it.name, type = it.type) }
+    return site.copy(expected = site.expected.copy(context = own + keys.filter { key -> own.none { it.name == key.name } }))
 }
 
 /**

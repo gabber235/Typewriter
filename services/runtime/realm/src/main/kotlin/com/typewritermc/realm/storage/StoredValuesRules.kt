@@ -257,9 +257,7 @@ internal class StoredValuesRules(
         val values = values(rule, selected).toMutableMap()
         val resource = values.getValue("resource") as ResourceIdentity<Resource>
         val execution =
-            load(view.publication, catalog).withStoredRows(clock.evaluationTime()) { place ->
-                view.fieldRow(place.address())?.let(DataValue.serializer::fromJson)
-            }
+            load(view.publication, catalog).withStoredRows(clock.evaluationTime(), stored = view.fieldRows)
         val published =
             execution.records[
                 skirout.kernel.v1.resource_id

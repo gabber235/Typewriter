@@ -129,7 +129,11 @@ data class Place(
     val declaration: Declaration,
     val keys: Keys,
     val path: ValuePath,
-)
+) {
+    /** Whether [row] has every key of this, which may leave some out. */
+    fun covers(row: Place): Boolean =
+        declaration == row.declaration && path == row.path && keys.all { (role, key) -> row.keys[role] == key }
+}
 
 data class PlaceQuery(
     val declaration: Declaration,

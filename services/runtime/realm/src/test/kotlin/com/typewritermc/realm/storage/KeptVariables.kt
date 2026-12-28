@@ -108,6 +108,7 @@ internal class Kept(
     private val named: Map<String, ResourceId>,
     private val store: StoredRepository,
 ) {
+    private var runs = 0L
     private var writes = 0L
     var published: ExecutionValues? = null
 
@@ -117,10 +118,11 @@ internal class Kept(
         published = realm.publishToEngine().execution
     }
 
-    /** Runs the changes [name] for [who]. */
+    /** Runs the changes [name] for [who], and [beforeCommit] once they ran for the first time. */
     suspend fun act(
         name: String,
         who: Protagonist = ALICE,
+        beforeCommit: suspend () -> Unit = {},
     ): Decision {
         val values = checkNotNull(published)
         val at = ValueLocation(resource = named(name), path = EventEntryFields.changes.path)
@@ -128,10 +130,25 @@ internal class Kept(
         val codec = StoredCodec(values.catalog, values.bindings)
         val owner = codec.encode(who).ownerKey()
         store.admit(owner)
-        val seen = store.follow("engine", emptyList(), emptySet()).sequence
-        val view = store.view("first", mapOf(owner to checkNotNull(store.lifetime(owner))), seen = seen)
-        view.execute(codec, codec.encode(values.read(at, mapOf(event)) as Changes), WriteRun("write:${++writes}", Instant.EPOCH), values)
-        return (store.commit(StoredSubmission("engine", writes), view.result()) as StoredCommit.Decided).decision
+        val changes = codec.encode(values.read(at, mapOf(event)) as Changes)
+        val run = WriteRun("write:${++runs}", Instant.EPOCH)
+
+        fun evaluated(): StoredEvaluation {
+            val seen = store.follow("engine", emptyList(), emptySet()).sequence
+            val view = store.view("first", mapOf(owner to checkNotNull(store.lifetime(owner))), seen = seen)
+            view.execute(codec, changes, run, values)
+            return view.result()
+        }
+
+        var result = evaluated()
+        beforeCommit()
+        while (true) {
+            when (val commit = store.commit(StoredSubmission("engine", writes + 1), result)) {
+                is StoredCommit.Decided -> return commit.decision.also { writes++ }
+                StoredCommit.Retry -> result = evaluated()
+                StoredCommit.OutOfOrder -> error("The changes $name were handed in out of order")
+            }
+        }
     }
 
     /** Resets [who], which ends every row that is theirs. */
@@ -217,11 +234,26 @@ internal class Kept(
     ) = variableValue(ResourceIdentity<Variable<Any, Int>>(named(name).toResourceId()), key).place
 }
 
-/** One variable of the page, for each set of [keys]. */
+/** The edit that gives [variable] the [rules], by what they ask, with what they say. */
+private fun RealmFixture.ruling(
+    named: Map<String, ResourceId>,
+    variable: String,
+    rules: Map<String, String>,
+): EditIntent {
+    val judged = RequirementDefinition.id.use(listOf(TypeDefinitionId.derived(named.getValue(variable), "T").use()))
+    val requirements = rules.map { (asked, said) -> Requirement<Any>(Var.Computed(boundFormula(asked, named)), Var.Value(said)) }
+    return EditIntent.createSetValue(
+        at = VariableFields.requirements.path.on(named.getValue(variable)),
+        value = encoder.encode(StandardTypes.list.use(listOf(judged)), requirements),
+    )
+}
+
+/** One variable of the page, for each set of [keys]. The [rules] on it are its requirements by what they ask, with what they say. */
 internal class KeptVariable(
     val keys: List<Parameter> = emptyList(),
     val holds: SetupHolds = oneValue(intUse, Var.Value(0)),
     val requirements: List<Requirement<Any>> = emptyList(),
+    val rules: Map<String, String> = emptyMap(),
 )
 
 /** An event that runs the changes [act] for each change of [variable], which holds a [type] for each player, that [condition] is true for. */
@@ -259,6 +291,7 @@ internal suspend fun keeping(
     body: suspend RealmFixture.(Kept) -> Unit,
 ) {
     val named = linkedMapOf<String, ResourceId>()
+    val ruled = linkedMapOf<String, Map<String, String>>()
     val page =
         setup(name) {
             library {
@@ -275,7 +308,9 @@ internal suspend fun keeping(
                                 value(input = computed("Calm"))
                             }
                         }
-                        for ((key, variable) in variables { elements.idOf(it).toSkir() }) {
+                        val kept = variables { elements.idOf(it).toSkir() }
+                        kept.forEach { (key, variable) -> if (variable.rules.isNotEmpty()) ruled[key] = variable.rules }
+                        for ((key, variable) in kept) {
                             named[key] =
                                 elements
                                     .variable<Any, Any>(key, ScalarKind.UNIT.use, ScalarKind.UNIT.use) {
@@ -322,6 +357,8 @@ internal suspend fun keeping(
             }
         }
     withSetup(page, catalog = routeFixtureCatalog) {
+        // A rule can name what reads its own variable, so all of that is there first.
+        for ((variable, rules) in ruled) commit(ruling(named, variable, rules)).shouldBeCommitted()
         settle()
         storedDatabase("first", emptiedAtOnce = emptiedAtOnce) { store -> body(Kept(this, named, store).also { it.publish() }) }
     }

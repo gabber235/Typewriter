@@ -9,6 +9,7 @@ import com.typewritermc.formula.testing.checkerResources
 import com.typewritermc.formula.testing.function
 import com.typewritermc.formula.testing.int
 import com.typewritermc.formula.testing.item
+import com.typewritermc.formula.testing.listType
 import com.typewritermc.formula.testing.npc
 import com.typewritermc.formula.testing.nullable
 import com.typewritermc.formula.testing.player
@@ -31,6 +32,8 @@ val KeyedReadsTest by testSuite {
             WorldResource("friendship", int, keys = mapOf("from" to player, "to" to player)),
             WorldResource("everyone", int, keys = emptyMap()),
             WorldResource("title", nullable(string), keys = mapOf("guild" to item, "protagonist" to player)),
+            WorldResource("members", function("club" to item, result = listType(player))),
+            WorldResource("ranked", function("club" to item, "least" to int, result = listType(player))),
         )
     val world = CheckerWorld(checkerResources + kept)
 
@@ -95,6 +98,23 @@ val KeyedReadsTest by testSuite {
             message(source) shouldBe
                 "The dot gives `rank` its first key, `guild`, and this is a Player. Write `rank(guild, alice)`"
         }
+    }
+
+    test("a dot also gives the first parameter of the function a Definition gives") {
+        val people = arrayOf("club" to item, "maybe" to nullable(item), "alice" to player)
+        val members = listType(player)
+        for (source in listOf("members(club)", "club.members", "club.members()")) {
+            reading(source, *people, result = members) shouldAnswer type(members)
+        }
+        reading("maybe?.members", *people, result = nullable(members)) shouldAnswer type(nullable(members))
+        reading("maybe.members", *people, result = members) shouldAnswer problem("formula_nullable_read")
+        reading("club.ranked(3)", *people, result = members) shouldAnswer type(members)
+        reading("club.ranked", *people, result = members) shouldAnswer problem("formula_missing_argument")
+        reading("alice.members", *people, result = members) shouldAnswer problem("formula_unknown_member", at = 6..13)
+        val swapped = reading("least.ranked(club)", *people, "least" to int, result = members)
+        swapped shouldAnswer problem("formula_key_mismatch", at = 6..12)
+        swapped.problems.single().message shouldBe
+            "The dot gives `ranked` its first key, `club`, and this is a Int. Write `ranked(club, least)`"
     }
 
     test("a call of a variable refuses what is no key of it") {

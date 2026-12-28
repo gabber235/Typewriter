@@ -19,7 +19,8 @@ import skirout.editor.v1.type_catalog.ValuePath
 import kotlin.time.Duration
 
 val ColdReadTest by testSuite {
-    val place = StoredPlace(declaration = StoredDeclaration.DeclaredWrapper("coins"), keys = emptyList(), path = ValuePath.root)
+    val place =
+        StoredPlace(declaration = StoredDeclaration.DeclaredWrapper("coins"), keys = emptyList(), path = ValuePath.root, holding = null)
 
     test("a closed gate releases a suspended prerequisite even when the missing input never arrives") {
         coroutineScope {

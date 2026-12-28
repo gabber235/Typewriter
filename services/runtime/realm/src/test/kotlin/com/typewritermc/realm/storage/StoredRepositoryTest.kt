@@ -637,6 +637,32 @@ val StoredRepositoryTest by testSuite {
         }
     }
 
+    test("a query for a value finds the rows that hold it, also as a write changed them, and a row that joins them makes it run again") {
+        storedDatabase { store ->
+            val (red, blue) = JsonPrimitive("red") to JsonPrimitive("blue")
+            val rows =
+                listOf("first", "second", "third").map {
+                    store.admit(it)
+                    StoredAddress("team", mapOf("1player" to setOf(it)))
+                }
+            val seed = store.view("publication", emptyMap())
+            rows.zip(listOf(red, red, blue)).forEach { (row, team) -> seed.set(row, team) }
+            store.commit(StoredSubmission("engine", 1), seed.result()) shouldBe StoredCommit.Decided(Committed)
+
+            val reds = StoredQuery("team", holding = red)
+            val view = store.view("publication", emptyMap())
+            view.query(reds).keys shouldBe setOf(rows[0], rows[1])
+            view.set(rows[0], blue)
+            view.set(rows[2], red)
+            view.query(reds).keys shouldBe setOf(rows[1], rows[2])
+
+            val counting = store.view("publication", emptyMap())
+            counting.set(StoredAddress("count"), JsonPrimitive(counting.query(reds).size))
+            store.commit(StoredSubmission("engine", 2), view.result()) shouldBe StoredCommit.Decided(Committed)
+            store.commit(StoredSubmission("engine", 3), counting.result()) shouldBe StoredCommit.Retry
+        }
+    }
+
     test("a snapshot marks a maintained answer pending before its invalidation is scheduled") {
         storedDatabase { store ->
             val source = StoredAddress("source")

@@ -10,6 +10,7 @@ import com.typewritermc.formula.syntax.parseChanges
 import com.typewritermc.formula.syntax.parseExpression
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.StandardTypes
 import com.typewritermc.types.called
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.function
@@ -357,17 +358,28 @@ private fun Checker.memberOffers(
             ?.takeIf { ENGINE_NAME !in known }
             ?.let { Offer(ENGINE_NAME, CompletionKind.Value, it.type) }
     if (engine != null) known += ENGINE_NAME
-    val kept =
-        (names.scopeNames() - known).mapNotNull { name ->
-            environment
-                .inScope(name)
-                .filter { takesFirst(it, receiver) }
-                .singleOrNull()
-                ?.let { resourceOffer(name, it) }
-        }
+    val kept = (names.scopeNames() - known).mapNotNull { name -> keptOffer(name, receiver) }
     known += kept.map { it.label }
+    val rows = everyRowOffer(target)?.takeIf { ALL !in known }
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }
-    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) }
+    return (fields + given + listOfNotNull(engine) + kept + functions).map { it.copy(throughNull = throughNull) } + listOfNotNull(rows)
+}
+
+/** The one variable or Definition called [name] that takes a [receiver] before its dot. */
+private fun Checker.keptOffer(
+    name: String,
+    receiver: TypeUse,
+): Offer? =
+    environment
+        .inScope(name)
+        .filter { takesFirst(it, receiver) }
+        .singleOrNull()
+        ?.let { resourceOffer(name, it) }
+
+/** Every stored row of [target] when that is a variable. */
+private fun Checker.everyRowOffer(target: CheckedExpression): Offer? {
+    val row = (target as? ResourceRead)?.let { environment.reference(it.id)?.row } ?: return null
+    return Offer(ALL, CompletionKind.Value, StandardTypes.list.use(listOf(normalize(row))))
 }
 
 /** The first function called [name] that takes a [receiver] before its dot. */

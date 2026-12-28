@@ -109,13 +109,17 @@ data class FunctionReference(
     override val parts: List<CheckedExpression> get() = emptyList()
 }
 
-/** A call of a function value, with one argument per context slot and parameter of its type, context first. */
+/**
+ * A call of a function value, with one argument per context slot and parameter of its type, context first. A [safe] one is
+ * null when what stands before its dot is: the function itself, or its first argument when it [isDotted].
+ */
 data class Invoke(
     val function: CheckedExpression,
     val arguments: List<CheckedExpression>,
     val safe: Boolean,
     override val type: TypeUse,
     override val span: TextSpan,
+    val isDotted: Boolean = false,
 ) : CheckedExpression {
     override val parts: List<CheckedExpression> get() = listOf(function) + arguments
 }

@@ -18,6 +18,7 @@ import com.typewritermc.engine.values.testing.FixtureCatalog
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.Said
+import com.typewritermc.engine.values.testing.TestRows
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.saidEntry
@@ -175,8 +176,8 @@ val RequirementsTest by testSuite {
                 .ledger(
                     values.execution,
                     WriteRun.first(Instant.EPOCH),
-                ) { values.execution.encode(xp.place.declaration as Declaration.Content, held) }
-                .evaluate(
+                    TestRows(mapOf(codec.wire(xp.place) to values.execution.encode(xp.place.declaration as Declaration.Content, held))),
+                ).evaluate(
                     object : Write {
                         override fun WriteContext.run() = clear(xp)
                     },
@@ -211,10 +212,12 @@ val RequirementsTest by testSuite {
         attempt(everywhere("purse = 100", "purse"), purse, limit, within).changes shouldBe mapOf("purse" to 100)
     }
 
-    test("a requirement that reads another variable is never guessed, so the write is refused") {
-        val purse = number("purse", 0, rule("value <= cap", names = arrayOf("cap")))
-        attempt(everywhere("purse = 1", "purse"), purse, number("cap", 5)).refusal shouldBe
-            Refused("A requirement could not be checked")
+    test("a requirement reads another variable as the whole write leaves it, whichever of them was written first") {
+        val purse = number("purse", 0, rule("value <= cap", Var.Value("Full"), "cap"))
+        val cap = number("cap", 5)
+        attempt(everywhere("purse = 6", "purse"), purse, cap).refusal shouldBe Refused("Full")
+        attempt(everywhere("purse = 6\ncap = 6", "purse", "cap"), purse, cap).changes shouldBe mapOf("purse" to 6, "cap" to 6)
+        attempt(everywhere("purse = 6", "purse"), purse, cap, stored = mapOf("cap" to 9)).changes shouldBe mapOf("purse" to 6)
     }
 
     test("changes wait for the realm when a branch they skipped could be refused, and otherwise do not") {

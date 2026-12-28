@@ -18,6 +18,7 @@ import com.typewritermc.realm.storage.StoredView
 import com.typewritermc.realm.storage.StoredWriter
 import com.typewritermc.realm.storage.address
 import com.typewritermc.realm.storage.ownerKey
+import com.typewritermc.realm.storage.query
 import com.typewritermc.services.libs.communicator.client.Communicator
 import com.typewritermc.services.libs.communicator.router.CommunicatorRoutesBuilder
 import com.typewritermc.services.libs.filetransfer.blob.BlobEndpoint
@@ -101,10 +102,7 @@ internal class StoredRoutes(
         val origin = origin(engine, request.epoch)
         val owners = request.owners.map { it.ownerKey() }.toSet()
         val queries =
-            request.demand.map { place ->
-                val key = place.address()
-                StoredQuery(key.declaration, key.keys, key.path)
-            }
+            request.demand.map { it.query() }
 
         fun read() = repository.follow(origin, queries, owners)
 

@@ -479,7 +479,7 @@ internal fun Checker.callFunctions(
     trace.providers += function.name
     readsWith(function, span)
     val result = if (safe && receiver?.type?.isNullable == true) trial.result.orNull() else trial.result
-    return FunctionCall(function, trial.solved, trial.arguments, safe, result, span)
+    return askingLess(FunctionCall(function, trial.solved, trial.arguments, safe, result, span))
 }
 
 /**
@@ -615,18 +615,26 @@ private fun Trial.takes(
     type: TypeUse,
 ): Boolean = arguments.any { it != null && it.span == span && it.type == type }
 
-/** Calls the function value [callee] of [type] as [call]. */
+/** Calls the function value [callee] of [type] as [call], its first argument [receiver] when a dot wrote it. */
 internal fun Checker.invoke(
     callee: CheckedExpression,
     type: FunctionTypeUse,
     call: CallSite,
+    receiver: CheckedExpression? = null,
 ): CheckedExpression {
     val (span, safe) = call.span to call.safe
-    val trial = attempt(type.callSignature, null, null, call)
+    val signature = if (receiver == null) type.callSignature else type.callSignature.afterDot()
+    val expected = if (safe) call.expected?.nonNull() else call.expected
+    val trial = attempt(signature, receiver, receiver?.type?.nonNull(), call.copy(expected = expected))
     absorb(trial.trace)
-    if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span, listOf(callee) + trial.written(span))
-    return Invoke(callee, trial.arguments.map { it ?: Invalid(ERROR, span) }, safe, if (safe) type.result.orNull() else type.result, span)
+    if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, span, listOfNotNull(callee, receiver) + trial.written(span))
+    val throughNull = safe && receiver?.type?.isNullable != false
+    val result = if (throughNull) type.result.orNull() else type.result
+    return Invoke(callee, trial.arguments.map { it ?: Invalid(ERROR, span) }, safe, result, span, isDotted = receiver != null)
 }
+
+/** This signature as a call whose first argument stands before a dot. */
+private fun Signature.afterDot(): Signature = Signature(slots.take(1), slots.drop(1), result, defaulted, typeParameters)
 
 /** A formula function as a function value of the [expected] function type, when one of [functions] fits it. */
 internal fun Checker.functionValue(

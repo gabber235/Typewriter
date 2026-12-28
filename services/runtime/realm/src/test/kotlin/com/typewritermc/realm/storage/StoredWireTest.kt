@@ -22,6 +22,7 @@ val StoredWireTest by testSuite {
                 declaration = StoredDeclaration.DeclaredWrapper("coins"),
                 keys = listOf(role),
                 path = ValuePath.root,
+                holding = null,
             )
         place(key).address().wire() shouldBe place(key)
         place(group).address().wire() shouldBe place(group)
@@ -34,7 +35,12 @@ val StoredWireTest by testSuite {
         val name = StoredKey(role = "name", value = StoredKeyValue.PlainWrapper(DataValue.StringValueWrapper("Red")))
         val leader = StoredKey(role = "leader", value = StoredKeyValue.OneWrapper(DataValue.StringValueWrapper("one")))
         val place =
-            StoredPlace(declaration = StoredDeclaration.DeclaredWrapper("clan"), keys = listOf(leader, name), path = ValuePath.root)
+            StoredPlace(
+                declaration = StoredDeclaration.DeclaredWrapper("clan"),
+                keys = listOf(leader, name),
+                path = ValuePath.root,
+                holding = null,
+            )
         place.address().wire() shouldBe place
         place.address().owners shouldBe setOf(DataValue.StringValueWrapper("one").ownerKey())
         place.owners shouldBe listOf(DataValue.StringValueWrapper("one"))
@@ -60,6 +66,7 @@ val StoredWireTest by testSuite {
                 declaration = StoredDeclaration.DeclaredWrapper("coins"),
                 keys = emptyList(),
                 path = ValuePath.root,
+                holding = null,
             )
         val value = DataValue.serializer.toJson(DataValue.StringValueWrapper("coin"))
         val first = StoredSnapshot("stream", 10, 0, mapOf(place.address() to value), emptyMap())

@@ -423,9 +423,9 @@ private class StoredActivation(
                 current
                     .first {
                         it.ready && it.demand.places.any { covered -> covers(covered, query) } &&
-                            it.pending.none { pending -> covers(query, pending) || covers(pending, query) }
+                            it.pending.none { pending -> reaches(query, pending) || reaches(pending, query) }
                     }.values
-                    .filterKeys { covers(query, it) }
+                    .found(query)
             } finally {
                 retained.close()
             }
@@ -658,7 +658,18 @@ internal class CaptureRefused(
     message: String,
 ) : Exception(message)
 
+/** Whether [query] asks for every row [other] asks for. */
 internal fun covers(
+    query: StoredPlace,
+    other: StoredPlace,
+): Boolean = reaches(query, other) && (query.holding == null || query.holding == other.holding)
+
+/** The rows among these that [query] asks for. */
+internal fun Map<StoredPlace, DataValue>.found(query: StoredPlace): Map<StoredPlace, DataValue> =
+    filter { (row, value) -> reaches(query, row) && (query.holding == null || query.holding == value) }
+
+/** Whether [query] can ask for [row], which depends on what that holds when the query says a value. */
+internal fun reaches(
     query: StoredPlace,
     row: StoredPlace,
 ): Boolean =
@@ -690,7 +701,7 @@ internal fun StoredView.observedPurge(
 internal fun StoredView.canPredict(wanted: StoredDemand): Boolean =
     ready && lifetimes.keys.containsAll(wanted.owners) &&
         wanted.places.all { query ->
-            demand.places.any { covers(it, query) } && pending.none { covers(query, it) || covers(it, query) }
+            demand.places.any { covers(it, query) } && pending.none { reaches(query, it) || reaches(it, query) }
         }
 
 internal suspend fun Flow<StoredView>.awaitAdmission(owner: DataValue): StoredView =

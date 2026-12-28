@@ -135,6 +135,12 @@ internal class ChangeEnvironment(
         return field.read(transaction.read(field.address))
     }
 
+    override fun everyRow(
+        variable: ResourceId,
+        keys: Map<String, Any?>,
+        value: Any?,
+    ): List<Any?> = base().everyRow(variable, keys, value)
+
     /** Changes one field and leaves the others, so two changes of one thing both count, also when they come at once. */
     fun assign(
         target: ResourceId,

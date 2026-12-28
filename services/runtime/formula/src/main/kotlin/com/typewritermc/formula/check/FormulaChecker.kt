@@ -73,14 +73,16 @@ interface FormulaEnvironment {
 
 /**
  * The value an exported resource gives and the execution inputs that reading it requires. A variable that holds [fields]
- * gives the thing they belong to.
+ * gives the thing they belong to. [row] is what each of its stored rows is, or null when it stores nothing.
  */
 data class ReferencedValue(
     val type: TypeUse,
     val context: Map<String, TypeUse> = emptyMap(),
-    val stored: Boolean = false,
+    val row: TypeUse? = null,
     val fields: Map<String, TypeUse>? = null,
-)
+) {
+    val stored: Boolean get() = row != null
+}
 
 /**
  * One problem the checker found, at [span] of the source. It [needsInput] when it is that only some ways bring a value, which

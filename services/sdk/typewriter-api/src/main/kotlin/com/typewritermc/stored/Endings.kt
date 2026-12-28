@@ -54,8 +54,17 @@ interface Mentions {
     }
 }
 
-/** A write that can also make things and end them, as [Changes] do. */
+/** A write that can also list what is stored, make things and end them, as [Changes] do. */
 interface ThingTransaction : GuardedTransaction {
+    /**
+     * The rows that have the keys of [within], as changed so far, and maybe not those that hold something else than [holding].
+     * They are no reads of this write, so it does not depend on what each of them says.
+     */
+    fun rows(
+        within: Place,
+        holding: DataValue?,
+    ): Map<Place, Any>
+
     /** What the next thing made at [origin] is called. The same write calls it the same on every host. */
     fun nextId(origin: String): String
 

@@ -1,8 +1,6 @@
 package com.typewritermc.engine.runtime
 
-import com.typewritermc.authoring.descendants
-import com.typewritermc.engine.dataValue
-import com.typewritermc.types.actualType
+import com.typewritermc.engine.storedTypes
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.Resolution
 import com.typewritermc.types.catalog.namesFieldKey
@@ -13,7 +11,6 @@ import com.typewritermc.types.relation
 import com.typewritermc.types.use
 import skirout.editor.v1.catalog.RelationContract
 import skirout.editor.v1.compiled_content.RuntimeCompilationFacts
-import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeUse
 
 internal fun RuntimeCompilationFacts.requireAccepted(
@@ -56,11 +53,7 @@ internal fun RuntimeCompilationFacts.requireAccepted(
 }
 
 /** Every type the resources and the values inside them are stored with. */
-internal fun RuntimeCompilationFacts.storedTypes(): List<TypeUse> =
-    resources.flatMap { resource ->
-        sequenceOf(resource.actualType.use) +
-            resource.dataValue.descendants().mapNotNull { located -> (located.value as? DataValue.NamedWrapper)?.actualType?.use }
-    }
+internal fun RuntimeCompilationFacts.storedTypes(): List<TypeUse> = resources.flatMap { it.storedTypes() }
 
 /** Checks that these facts describe exactly the relations their edges use, each once. */
 internal fun RuntimeCompilationFacts.requireRelationsCovered() {

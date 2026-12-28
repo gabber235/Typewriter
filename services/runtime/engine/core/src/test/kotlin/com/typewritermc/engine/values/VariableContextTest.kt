@@ -7,6 +7,7 @@ import com.typewritermc.engine.pages.VariableDefinition
 import com.typewritermc.engine.pages.VariableFields
 import com.typewritermc.engine.values.testing.FormulaPublication
 import com.typewritermc.engine.values.testing.PublishedResource
+import com.typewritermc.engine.values.testing.TestRows
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
@@ -45,7 +46,7 @@ val VariableContextTest by testSuite {
             checkNotNull(reads.read(CheckFormula(audience.at))).problems shouldBe emptyList()
             reads.read(Evaluate(audience.holder)) shouldBe Evaluation.NotEvaluated
         }
-        val runtime = values.execution.withStoredRows(now = null) { null }
+        val runtime = values.execution.withStoredRows(now = null, stored = TestRows())
         runtime.read(
             skirout.editor.v1.type_catalog.ValueLocation(
                 resource = ResourceId("audience").toSkir(),

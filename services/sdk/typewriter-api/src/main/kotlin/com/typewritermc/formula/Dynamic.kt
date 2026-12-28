@@ -196,7 +196,18 @@ class BindParameter<D>
     constructor(
         val key: BindKey,
         internal val draft: DraftType<D>,
-    )
+    ) {
+        /** Whether this is a type the content gives beside its type parameters, and none of those. */
+        internal var isBeside: Boolean = false
+            private set
+
+        /**
+         * Another type the content of a resource gives, which no type parameter means. A bind computes it as it does the
+         * type of a parameter, and formulas that read what the resource stores are given values of it.
+         */
+        @OptIn(GeneratedSdkApi::class)
+        fun beside(name: String): BindParameter<D> = BindParameter(key.copy(name = name), draft).also { it.isBeside = true }
+    }
 
 /**
  * The type one bind block computes for one resource: a record it declares field by field, or a type it answers whole.

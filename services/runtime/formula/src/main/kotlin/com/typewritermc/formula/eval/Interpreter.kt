@@ -21,6 +21,7 @@ import com.typewritermc.formula.check.Construct
 import com.typewritermc.formula.check.Drop
 import com.typewritermc.formula.check.Elvis
 import com.typewritermc.formula.check.Equals
+import com.typewritermc.formula.check.EveryRow
 import com.typewritermc.formula.check.ExpressionLine
 import com.typewritermc.formula.check.FieldRead
 import com.typewritermc.formula.check.FunctionCall
@@ -127,6 +128,10 @@ private class Interpreter(
 
             is ThingRead -> {
                 thingRead(node, locals)
+            }
+
+            is EveryRow -> {
+                everyRow(node, locals)
             }
 
             is FunctionCall -> {
@@ -332,6 +337,17 @@ private class Interpreter(
         return environment.resolve(environment.partOf(node.variable, thing, node.name))
     }
 
+    /** No row holds null, so one that is asked for by a null is not there. */
+    private fun everyRow(
+        node: EveryRow,
+        locals: Map<String, Any?>,
+    ): List<Any?> {
+        val keys = node.keys.mapValues { (_, key) -> environment.force(evaluate(key, locals)) }
+        val value = node.value?.let { environment.force(evaluate(it, locals)) }
+        if (keys.containsValue(null) || (node.value != null && value == null)) return emptyList()
+        return environment.everyRow(node.variable, keys, value)
+    }
+
     private fun make(
         node: Make,
         locals: Map<String, Any?>,
@@ -438,6 +454,7 @@ private class Interpreter(
     ): Any? {
         val function = evaluate(node.function, locals) ?: return nullTarget(node.safe)
         val arguments = node.arguments.map { evaluate(it, locals) }
+        if (node.safe && node.isDotted && arguments.first() == null) return null
         return enter(function as FunctionValue, arguments)
     }
 
