@@ -51,6 +51,7 @@ class ResourceDropTarget extends ConsumerStatefulWidget {
     required this.destinations,
     required this.builder,
     this.canMutate,
+    this.accepts,
     super.key,
   });
 
@@ -61,12 +62,14 @@ class ResourceDropTarget extends ConsumerStatefulWidget {
     required Widget Function(BuildContext context, ResourceDropHover hover)
     builder,
     bool Function()? canMutate,
+    bool Function(ResourceDrag drag)? accepts,
     Key? key,
   }) : this(
          scope: scope,
          destinations: (_) => [destination],
          builder: builder,
          canMutate: canMutate,
+         accepts: accepts,
          key: key,
        );
 
@@ -77,6 +80,10 @@ class ResourceDropTarget extends ConsumerStatefulWidget {
 
   /// Whether the view may edit. Defaults to the Realm editing state.
   final bool Function()? canMutate;
+
+  /// Which drags this looks at. The others are left to what is around it, such
+  /// as a list that puts its own lines in another order.
+  final bool Function(ResourceDrag drag)? accepts;
   final Widget Function(BuildContext context, ResourceDropHover hover) builder;
 
   @override
@@ -110,7 +117,10 @@ class _ResourceDropTargetState extends ConsumerState<ResourceDropTarget> {
   bool _canMutate() => mounted && (widget.canMutate?.call() ?? true);
 
   bool _eligible(GraphDragPayload<ResourceDrag> offered) =>
-      offered.canHover && offered.value.scope == widget.scope && _canMutate();
+      offered.canHover &&
+      offered.value.scope == widget.scope &&
+      (widget.accepts?.call(offered.value) ?? true) &&
+      _canMutate();
 
   /// Offers at the pointer, or null while candidates load and a resource
   /// destination might still offer an operation. Failed candidates still
@@ -283,7 +293,9 @@ class _ResourceDropTargetState extends ConsumerState<ResourceDropTarget> {
                 accepted: accepting && offers != null && offers.isNotEmpty,
                 rejected:
                     rejected.whereType<GraphDragPayload<ResourceDrag>>().any(
-                      (offered) => offered.canHover,
+                      (offered) =>
+                          offered.canHover &&
+                          (widget.accepts?.call(offered.value) ?? true),
                     ) ||
                     accepting && offers != null && offers.isEmpty,
                 hint: accepting ? ResourceDropHover.hintFor(offers) : null,
@@ -323,23 +335,27 @@ class ResourceDropHighlight extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final color = hover.rejected
+        ? Theme.of(context).colorScheme.error
+        : context.colors.contentBrand;
+    final shows = hover.accepted || hover.rejected;
     return Semantics(
       label: hover.hint,
       child: Stack(
         fit: StackFit.passthrough,
         clipBehavior: Clip.none,
         children: [
-          DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
+          AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 140),
+            foregroundDecoration: BoxDecoration(
               borderRadius: context.shapes.mediumBorderRadius,
-              border: hover.accepted || hover.rejected
-                  ? Border.all(
-                      width: 2,
-                      color: hover.accepted ? scheme.primary : scheme.error,
-                    )
-                  : null,
+              color: color.withValues(alpha: shows ? 0.10 : 0),
+              border: Border.all(
+                width: 2,
+                color: color.withValues(alpha: shows ? 1 : 0),
+              ),
             ),
             child: child,
           ),
@@ -403,47 +419,22 @@ class DropChooser extends StatelessWidget {
         onInvoke: (_) => onChoose(null),
       ),
     ],
-    child: FocusTraversalGroup(
-      policy: ReadingOrderTraversalPolicy(
-        requestFocusCallback: FollowsFocus.onlyFocus,
-      ),
-      child: Material(
-        elevation: 8,
-        borderRadius: context.shapes.mediumBorderRadius,
-        clipBehavior: Clip.antiAlias,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 200, maxWidth: 320),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  context.spacing.space3,
-                  context.spacing.space2,
-                  context.spacing.space3,
-                  context.spacing.space1,
-                ),
-                child: Text(
-                  "Drop to",
-                  style: Theme.of(context).textTheme.labelSmall
-                      ?.copyWith(color: context.colors.contentDisabled),
-                ),
+    child: ChoiceMenu(
+      searchable: false,
+      width: 260,
+      sections: [
+        ChoiceMenuSection(
+          title: "Drop to",
+          entries: [
+            for (final offer in offers)
+              ChoiceMenuEntry(
+                label: offer.label,
+                icon: offer.icon.isEmpty ? null : Icones(offer.icon, size: 18),
+                onSelected: () => onChoose(offer),
               ),
-              for (final (index, offer) in offers.indexed)
-                MenuItemButton(
-                  autofocus: index == 0,
-                  leadingIcon: offer.icon.isEmpty
-                      ? null
-                      : Icones(offer.icon, size: 18),
-                  onPressed: () => onChoose(offer),
-                  child: Text(offer.label),
-                ),
-              SizedBox(height: context.spacing.space1),
-            ],
-          ),
+          ],
         ),
-      ),
+      ],
     ),
   );
 }
@@ -454,41 +445,15 @@ Future<DropOffer?> showDropChooser(
   BuildContext context,
   Offset position,
   List<DropOffer> offers,
-) => PanelRoot.navigatorOf(context).push(
-  GrowingRoute<DropOffer>(
-    from: position & Size.zero,
-    barrierLabel: "Cancel drop",
-    barrierColor: Colors.transparent,
-    builder: (dialogContext) => CustomSingleChildLayout(
-      delegate: _DropChooserLayout(position),
-      child: DropChooser(
-        offers: offers,
-        onChoose: (offer) => Navigator.of(dialogContext).pop(offer),
-      ),
-    ),
+) => showMenuAt(
+  context,
+  position,
+  label: "Cancel drop",
+  builder: (context) => DropChooser(
+    offers: offers,
+    onChoose: (offer) => Navigator.of(context).pop(offer),
   ),
 );
-
-/// Places the chooser at the pointer, kept inside the screen.
-class _DropChooserLayout extends SingleChildLayoutDelegate {
-  const _DropChooserLayout(this.position);
-
-  final Offset position;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen();
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) => Offset(
-    position.dx.clamp(0, max(0, size.width - childSize.width)),
-    position.dy.clamp(0, max(0, size.height - childSize.height)),
-  );
-
-  @override
-  bool shouldRelayout(_DropChooserLayout oldDelegate) =>
-      position != oldDelegate.position;
-}
 
 /// The avatar of a dragged resource outside a graph: its name, and how many
 /// resources the drag carries.
@@ -507,29 +472,79 @@ class ResourceDragFeedback extends StatelessWidget {
   final Color? accent;
 
   @override
-  Widget build(BuildContext context) => Material(
-    elevation: 6,
-    borderRadius: context.shapes.mediumBorderRadius,
-    child: Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.spacing.space3,
-        vertical: context.spacing.space2,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: context.spacing.space2,
+  Widget build(BuildContext context) {
+    final color = context.isDarkMode
+        ? context.colors.surfaceRaised
+        : context.colors.surface;
+    final corners = context.shapes.mediumBorderRadius;
+    BoxDecoration card({required double shadow}) => BoxDecoration(
+      color: color,
+      borderRadius: corners,
+      boxShadow: [
+        BoxShadow(
+          color: context.colors.shadow.withValues(alpha: shadow),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
+        ),
+      ],
+    );
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          ResourceIcon(
-            icon: icon,
-            color: accent ?? context.colors.contentDisabled,
-            size: 18,
+          // Another card behind it tells that more come along.
+          if (count > 1)
+            Positioned.fill(
+              child: Transform.translate(
+                offset: const Offset(4, 5),
+                child: DecoratedBox(decoration: card(shadow: 0.10)),
+              ),
+            ),
+          DecoratedBox(
+            decoration: card(shadow: 0.18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 280),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.space3,
+                  vertical: context.spacing.space2,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: context.spacing.space2,
+                  children: [
+                    ResourceIcon(
+                      icon: icon,
+                      color: accent ?? context.colors.contentSecondary,
+                      size: 18,
+                    ),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+                    if (count > 1)
+                      Text(
+                        "$count",
+                        style: Theme.of(context).textTheme.labelLarge!.copyWith(
+                          color: context.colors.contentBrand,
+                          fontVariations: const [.weight(700)],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          Text(label, style: Theme.of(context).textTheme.bodyMedium),
-          if (count > 1) Badge(label: Text("$count"), backgroundColor: accent),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Makes [child] draggable as [drag], and keeps the drag's candidates
@@ -585,8 +600,12 @@ class ResourceDragSource extends HookConsumerWidget {
       data: offered,
       key: ObjectKey(offered),
       maxSimultaneousDrags: 1,
-      dragAnchorStrategy: (widget, context, position) =>
-          dragSource.anchor(offered, widget, context, position),
+      dragAnchorStrategy: (widget, context, position) {
+        final grabbed = dragSource.anchor(offered, widget, context, position);
+        // The card is smaller than what it stands for, so it goes beside the
+        // pointer instead of where the drag took hold.
+        return feedback == null ? const Offset(-14, -12) : grabbed;
+      },
       rootOverlay: true,
       onDragStarted: () {
         candidates.value?.close();

@@ -52,6 +52,16 @@ class AuthoredResourcesInteractions extends StatelessWidget {
             label: member.appearance.label,
             child: content,
           ),
+        PortableResourcesLayoutKind.grid => AuthoredResourceItem(
+          identifier: identifier,
+          resources: resources,
+          child: Column(
+            children: [
+              Expanded(child: content),
+              ResourceFacts(scope: authoringScope, resource: member.resource),
+            ],
+          ),
+        ),
         _ => AuthoredResourceItem(
           identifier: identifier,
           resources: resources,

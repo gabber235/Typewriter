@@ -13,8 +13,8 @@ Actor _grown(
   Joint? inHand,
 }) {
   final looks = face ?? Face(pixels);
-  final arm = pixels.all("$name arm");
-  final leg = pixels.all("$name leg");
+  final arm = pixels.limb("$name arm");
+  final leg = pixels.limb("$name leg");
   final leftArm = Joint(x: -5, y: 10, boxes: [Box(-1, -10, 0, 4, 12, 4, arm)]);
   final rightArm = Joint(
     x: 5,
@@ -116,12 +116,12 @@ Actor babyZombie(Pixels pixels) {
   Joint arm(double side) => Joint(
     x: side * 2,
     y: 5,
-    boxes: [Box(side, -5, 0, 2, 6, 2, pixels.all("pip arm"))],
+    boxes: [Box(side, -5, 0, 2, 6, 2, pixels.limb("pip arm"))],
   );
   Joint leg(double side) => Joint(
     x: side,
     y: 6,
-    boxes: [Box(0, -6, 0, 2, 6, 2, pixels.all("pip leg"))],
+    boxes: [Box(0, -6, 0, 2, 6, 2, pixels.limb("pip leg"))],
   );
   final leftArm = arm(-1);
   final rightArm = arm(1);

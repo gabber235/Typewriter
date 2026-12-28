@@ -161,3 +161,31 @@ class PortableResourcesInteractionScope extends InheritedWidget {
       linkFieldBuilder != oldWidget.linkFieldBuilder ||
       selectableFor != oldWidget.selectableFor;
 }
+
+/// Lets what is around a resources layout choose which members show and in
+/// which order, such as a search above it. The edited order stays as it is.
+class PortableMemberArrangement extends InheritedWidget {
+  const PortableMemberArrangement({
+    required this.arrange,
+    required super.child,
+    super.key,
+  });
+
+  final List<PortableResourceMember> Function(
+    List<PortableResourceMember> members,
+  )
+  arrange;
+
+  static List<PortableResourceMember> of(
+    BuildContext context,
+    List<PortableResourceMember> members,
+  ) =>
+      context
+          .dependOnInheritedWidgetOfExactType<PortableMemberArrangement>()
+          ?.arrange(members) ??
+      members;
+
+  @override
+  bool updateShouldNotify(PortableMemberArrangement old) =>
+      arrange != old.arrange;
+}

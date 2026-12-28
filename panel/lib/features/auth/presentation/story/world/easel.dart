@@ -69,8 +69,15 @@ class Easel {
   }
 
   /// Draws them all in one go, who is behind before who is in front. Only a
-  /// [share] of the light gets to them, and less of them can be [seen].
-  void players(Iterable<Thing> things, {double share = 1, double seen = 1}) {
+  /// [share] of the light gets to them, and less of them can be [seen]. Only
+  /// what is [above] a height shows, for who is in water goes under in it.
+  void players(
+    Iterable<Thing> things, {
+    double share = 1,
+    double seen = 1,
+    double above = double.negativeInfinity,
+  }) {
+    _triangles.above = above;
     final troupe = Troupe();
     for (final thing in things) {
       if (thing.shown) troupe.add(thing.whole, thing.place);
@@ -82,6 +89,7 @@ class Easel {
       seen: seen,
     );
     _flush();
+    _triangles.above = double.negativeInfinity;
   }
 
   /// A shadow on the floor under everybody, longer away from each lamp, and
@@ -174,6 +182,9 @@ class Easel {
   /// floor, which a real one would not, but it has to be read at once. It never
   /// grows to more than [most] times as large as they are. Up to one it [rises]
   /// from the floor. In the [recess] of the wall it lies as deep as that is.
+  ///
+  /// As they [near] who sees them, up to one, it shrinks to what they really are
+  /// and stays with them, instead of growing across the whole wall.
   void wallShadow(
     Thing who,
     Lamp lamp, {
@@ -182,12 +193,17 @@ class Easel {
     required double strength,
     required double rises,
     double most = 9,
+    double near = 0,
   }) {
     if (strength <= 0 || rises <= 0 || lens.shot.eye.z < 1) return;
     if (who.z < 0.2 || who.z > lamp.at.z - 0.2) return;
     final nears = lamp.at.z / (lamp.at.z - who.z);
-    final middle = lamp.at.x + (who.x - lamp.at.x) * nears;
-    final grows = min(nears, most);
+    final middle = _mix(
+      lamp.at.x + (who.x - lamp.at.x) * nears,
+      who.x + 0.5,
+      near,
+    );
+    final grows = _mix(min(nears, most), 1.1, near);
     final only = Troupe()
       ..add(who.whole, Place.at(0, who.y * 0.6, 0, turn: pi));
     Path opening(double half, double high) => Path()

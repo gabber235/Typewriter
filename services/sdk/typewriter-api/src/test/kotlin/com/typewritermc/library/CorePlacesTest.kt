@@ -182,11 +182,12 @@ val CorePlacesTest by testSuite {
             ?.required shouldBe listOf(PresentationInteractionState.SELECTED)
     }
 
-    test("the book outline groups pages by chapter and creates a page into the book from each group") {
+    test("the book outline groups pages by chapter in the creator's order and creates a page into the book from each group") {
         val material = assembly.material(BookDefinition.id, PresentationRole.NAVIGATOR)
         val resources = material.layout.resourcesElement()
         resources.control.binding.path.segments shouldBe listOf(PathSegment.createField(name = "pages"))
-        (resources.order != null) shouldBe true
+        // The creator drags pages into their order.
+        resources.order shouldBe null
         val tree = resources.layout.shouldBeInstanceOf<ResourcesLayout.TreeWrapper>().value
         tree.path.segments shouldBe listOf(PathSegment.createField(name = "chapter"))
         material.dependencies.types shouldContain HierarchyGroupDefinition.id.use()

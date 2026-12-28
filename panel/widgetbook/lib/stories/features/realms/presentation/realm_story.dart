@@ -13,19 +13,20 @@ final showcaseScope = AuthoringScope(
   realmId: skir.recordId("realm_instance:main"),
 );
 
-/// The showcase Realm opened at [target] as Ada sees it, with knobs for
+/// The showcase Realm, or [realm], opened at [target] as Ada sees it, with knobs for
 /// how the Realm answers, plus [traits] of the story. [presses]
 /// tells what to press at the start in a window.
 Widget realmStory(
   BuildContext context, {
   SurfaceTarget target = const SurfaceTarget.home(),
+  Trait? realm,
   List<Trait> traits = const [],
   List<Press> Function(StoryWindow window)? presses,
 }) {
   return Story(
     [
       signedIn(ada, organization: acme),
-      showcaseRealm(),
+      realm ?? showcaseRealm(),
       ...traits,
       ...context.knobs.traits("Realm", {
         "Online": const [],

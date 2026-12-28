@@ -24,6 +24,12 @@ const commandGroups = [
         GeneralCommands.showShortcuts,
       ]),
       CommandSection([
+        PlaceCommands.back,
+        PlaceCommands.forward,
+        PlaceCommands.up,
+        PlaceCommands.recent,
+      ], title: "Between books and pages"),
+      CommandSection([
         NavigationCommands.openOrganization,
       ], title: "Your organizations"),
       CommandSection([
@@ -81,6 +87,12 @@ const commandGroups = [
         FieldCommands.moveEarlier,
         FieldCommands.moveLater,
       ], title: "Working in a list"),
+      CommandSection([
+        OutlineCommands.filter,
+        OutlineCommands.rename,
+        OutlineCommands.moveTo,
+        OutlineCommands.closeAll,
+      ], title: "The pages of a book"),
     ],
   ),
   CommandGroup(
@@ -342,6 +354,79 @@ abstract final class ItemCommands {
         "Select this group. Press it once more for every group in the list.",
     place: CommandPlace.list,
     keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyA, primary: true)]),
+  );
+}
+
+/// Commands that go from one book or page to another.
+abstract final class PlaceCommands {
+  static const back = ItemCommand(
+    id: "place_back",
+    label: "Back to where you were",
+    description: "Open the book or page you had open before this one.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.bracketLeft)]),
+    reach: CommandReach.page,
+  );
+  static const forward = ItemCommand(
+    id: "place_forward",
+    label: "Forward again",
+    description: "Return to the book or page you went back from.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.bracketRight)]),
+    reach: CommandReach.page,
+  );
+  static const up = ItemCommand(
+    id: "place_up",
+    label: "Go up",
+    description: "Go from a page to its book and from a book to the library.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyU)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+  static const recent = ItemCommand(
+    id: "place_recent",
+    label: "Open something recent",
+    description: "Choose from the books and pages you opened last.",
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyE)]),
+    repeats: false,
+    reach: CommandReach.page,
+  );
+}
+
+/// Commands for the tree of a book in the sidebar.
+abstract final class OutlineCommands {
+  static const filter = ItemCommand(
+    id: "outline_filter",
+    label: "Find a page",
+    description: "Type a part of a name to see only the pages that have it.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyF)]),
+    repeats: false,
+  );
+  static const rename = ItemCommand(
+    id: "outline_rename",
+    label: "Rename",
+    description: "Give the page or chapter another name where it stands.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([
+      KeyChord(LogicalKeyboardKey.f2),
+      KeyChord(LogicalKeyboardKey.keyR),
+    ]),
+    repeats: false,
+  );
+  static const moveTo = ItemCommand(
+    id: "outline_move_to",
+    label: "Move to a chapter",
+    description: "Choose the chapter that takes in what you selected.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyM)]),
+    repeats: false,
+  );
+  static const closeAll = ItemCommand(
+    id: "outline_close_all",
+    label: "Close all chapters",
+    description: "Leave only the chapters around the page you have open.",
+    place: CommandPlace.outline,
+    keys: EditableKeys([KeyChord(LogicalKeyboardKey.keyC)]),
+    repeats: false,
   );
 }
 

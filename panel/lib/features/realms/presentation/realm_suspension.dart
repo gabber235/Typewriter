@@ -149,70 +149,77 @@ class _ConnectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
     final content = _content;
-    return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
-      elevation: 24,
-      shadowColor: context.colors.shadow.withValues(alpha: 0.28),
-      borderRadius: context.shapes.largeBorderRadius,
-      clipBehavior: Clip.hardEdge,
+    final color = context.isDarkMode
+        ? context.colors.surfaceRaised
+        : context.colors.surface;
+    final retry =
+        connectionState == RealmConnectionState.offline ||
+            connectionState == RealmConnectionState.unavailable
+        ? onRetry
+        : null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: context.shapes.largeBorderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: context.colors.shadow.withValues(alpha: 0.16),
+            blurRadius: 32,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
       child: Surface(
-        color: theme.colorScheme.surfaceContainerHigh,
-        child: Column(
-          children: [
-            if (connectionState == RealmConnectionState.checking)
-              LinearProgressIndicator(backgroundColor: Colors.transparent),
-
-            Padding(
-              padding: EdgeInsets.all(context.spacing.space6),
-              child: Column(
-                crossAxisAlignment: .start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    crossAxisAlignment: .start,
-                    children: [
-                      _ConnectionMark(connectionState: connectionState),
-                      if (connectionState == RealmConnectionState.offline &&
-                          realm != null)
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: ConnectionIndicator(
-                              isOnline: false,
-                              lastSeen: realm?.state.updatedAt,
-                            ),
-                          ),
-                        )
-                      else
-                        const Spacer(),
-                      if ((connectionState == RealmConnectionState.offline ||
-                              connectionState ==
-                                  RealmConnectionState.unavailable) &&
-                          onRetry != null) ...[
-                        SizedBox(width: context.spacing.space4),
-                        Button(
-                          label: "Check again",
-                          icon: const Icon(Icons.refresh),
-                          onPressed: onRetry,
-                        ),
-                      ],
-                    ],
-                  ),
-                  SizedBox(height: context.spacing.space4),
-                  Text(content.title, style: theme.textTheme.headlineSmall),
-                  SizedBox(height: context.spacing.space2),
-                  Text(
-                    content.description,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+        color: color,
+        child: Padding(
+          padding: EdgeInsets.all(context.spacing.space6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: context.spacing.space2,
+            children: [
+              SizedBox(
+                height: 132,
+                child: TypewriterCharacter(
+                  doing: switch (connectionState) {
+                    // It comes back by itself, so somebody is working on it.
+                    RealmConnectionState.checking ||
+                    RealmConnectionState.offline => TypewriterAct.reconnecting,
+                    _ => TypewriterAct.disconnected,
+                  },
+                ),
               ),
-            ),
-          ],
+              SizedBox(height: context.spacing.space1),
+              Text(
+                content.title,
+                style: text.headlineSmall,
+                textAlign: TextAlign.center,
+              ),
+              Text(
+                content.description,
+                style: text.bodyMedium?.copyWith(
+                  color: context.colors.contentSecondary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (connectionState == RealmConnectionState.offline &&
+                  realm != null)
+                ConnectionIndicator(
+                  isOnline: false,
+                  lastSeen: realm?.state.updatedAt,
+                ),
+              if (retry != null)
+                Padding(
+                  padding: EdgeInsets.only(top: context.spacing.space2),
+                  child: Button(
+                    label: "Check again",
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: retry,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -238,22 +245,4 @@ class _ConnectionCard extends StatelessWidget {
       description: "The realm is ready.",
     ),
   };
-}
-
-class _ConnectionMark extends StatelessWidget {
-  const _ConnectionMark({required this.connectionState});
-
-  final RealmConnectionState connectionState;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = switch (connectionState) {
-      RealmConnectionState.checking => context.colors.info,
-      RealmConnectionState.offline => context.colors.offline,
-      RealmConnectionState.unavailable => context.colors.danger,
-      RealmConnectionState.notSelected ||
-      RealmConnectionState.online => context.colors.online,
-    };
-    return Icon(Icons.cloud_off_rounded, size: 42, color: color);
-  }
 }

@@ -86,7 +86,7 @@ extension AsyncValueExtension<T> on AsyncValue<T> {
     loading: () => (content: null, cover: loading),
     error: (e, _) => (
       content: null,
-      cover: error("${name.formatted} did not load", e.toString()),
+      cover: error("${name.formatted} did not load", "${_causeOf(e)}"),
     ),
   );
 
@@ -169,3 +169,8 @@ extension RefExtension on Ref {
     return notifier;
   }
 }
+
+/// What went wrong in the first place, without the providers that passed it
+/// on.
+Object _causeOf(Object error) =>
+    error is ProviderException ? _causeOf(error.exception) : error;

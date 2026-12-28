@@ -43,6 +43,21 @@ class Pixels {
   /// A box that looks the same on every side.
   Skin all(String name) => Skin(this[name]);
 
+  /// An arm or a leg, which ends in what its lowest pixels are: a hand or a
+  /// sole.
+  Skin limb(String name) {
+    final all = this[name];
+    return Skin(
+      all,
+      bottom: Rect.fromLTRB(
+        all.left,
+        all.bottom - all.width,
+        all.right,
+        all.bottom,
+      ),
+    );
+  }
+
   /// A box with a front, and what the sheet has for its other sides.
   Skin of(String name) => Skin(
     this["$name front"],

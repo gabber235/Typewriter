@@ -30,10 +30,11 @@ Tag tag(
 );
 
 /// A Page named [name], owned by [book] when given.
-Page page(String name, {Book? book}) => Page(
+Page page(String name, {Book? book, String chapter = ""}) => Page(
   pageId: skir.ResourceId(value: "page:${name.snakeCase()}"),
   name: name,
   bookId: book?.bookId,
+  chapter: chapter,
 );
 
 /// A scene named [name] whose timeline shows [tracks], identified by its
@@ -106,8 +107,8 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
 /// A Realm named [name] on the real definitions of the engine and its
 /// extensions, holding the example content the Kotlin side wrote: created
 /// resources start as the Realm starts them, and its Delete works. Everything a
-/// story or test finds in it comes from [ExampleRealm], unless it holds other
-/// [content] of the same definitions.
+/// story or test finds in it comes from [ExampleRealm]. With [content] it holds
+/// that instead, such as an [exampleLibrary].
 Trait exampleRealm({String name = "Main", AuthoringDocument? content}) =>
     _Realm(
       RealmSeed(

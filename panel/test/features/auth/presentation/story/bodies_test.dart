@@ -132,6 +132,30 @@ void main() {
     expect(tip.z, closeTo(-0.14, 0.06));
   });
 
+  testWidgets("the dirt for the path stays clear of the legs", (tester) async {
+    final pixels = (await tester.runAsync(Pixels.painted))!;
+    final scene = MeadowScene(pixels);
+    final you = scene.you;
+    final faults = <String, double>{};
+    var carried = 0;
+    for (var at = 0.0; at < const AnkleDeep().ends; at += 1 / 60) {
+      scene.play(Take(at: at, life: at, chosen: 0));
+      if (!you.dirt.shown) continue;
+      carried++;
+      _Solid of(Joint joint) => _Solid(
+        joint.boxes.first,
+        you.actor.whole.find(joint, you.actor.place)!,
+      );
+      final dirt = of(you.dirt);
+      for (final leg in [you.actor.leftLeg, you.actor.rightLeg]) {
+        final deep = dirt.into(of(leg));
+        if (deep > 1) faults["at ${at.toStringAsFixed(2)}"] = deep;
+      }
+    }
+    expect(carried, greaterThan(0));
+    expect(faults, isEmpty);
+  });
+
   testWidgets("the lines begin at the rods and both hands stay on them", (
     tester,
   ) async {

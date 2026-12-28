@@ -1,8 +1,12 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 import "package:widgetbook_workspace/stories/features/realms/presentation/resource_route.stories.dart";
 
 import "support/stories.dart";
+
+Finder _inTrail(String step) =>
+    find.descendant(of: find.byType(PlaceTrail), matching: find.text(step));
 
 void main() {
   for (final (routed, resource, title) in [
@@ -44,7 +48,7 @@ void main() {
       "Library",
       "The Lost Village",
       "Arrival",
-    ].map((crumb) => tester.getTopLeft(find.text(crumb).first).dx).toList();
+    ].map((crumb) => tester.getTopLeft(_inTrail(crumb)).dx).toList();
     expect(crumbs, orderedEquals([...crumbs]..sort()));
     await tester.runStory();
   });
