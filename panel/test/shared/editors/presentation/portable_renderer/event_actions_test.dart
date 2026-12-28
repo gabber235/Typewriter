@@ -227,6 +227,8 @@ void main() {
       if (name == "menu item") {
         await tester.tap(find.byTooltip("More"));
         await tester.pump();
+        // The menu grows open, and a press beside it would close it.
+        await tester.pump(const Duration(milliseconds: 500));
       }
       // A menu item shows its reason below its name, any other control as its
       // tooltip.
