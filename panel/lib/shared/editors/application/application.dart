@@ -1,11 +1,19 @@
 library;
 
 export "bound_presentation_host.dart";
+export "formula_advice.dart";
+export "formula_change.dart";
 export "formula_completion.dart";
 export "formula_display.dart";
 export "formula_edit.dart";
 export "formula_explanation.dart";
+export "formula_help.dart";
+export "formula_history.dart";
 export "formula_language/formula_language.dart";
+export "formula_meaning.dart";
+export "formula_snippet.dart";
+export "formula_type_name.dart";
+export "formula_typing.dart";
 export "multi_edit_owner.dart";
 export "portable_candidates.dart";
 export "portable_found_resources.dart";
