@@ -25,7 +25,7 @@ class SharesResourcePicks : SharedEvent<ResourcePicked> {
     override val event = ResourcePicked::class
 }
 
-/** Lets every member of the organization follow what a player selects, once that player shares it with them. */
+/** Lets every member of the organization follow what a player selects. The player is not asked. */
 class ResourcePicks : ExposedPick<ResourcePicked> {
     override val event = ResourcePicked::class
 

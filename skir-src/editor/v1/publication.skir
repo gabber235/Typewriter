@@ -95,13 +95,14 @@ struct PublicationBlocker(84190011) {
 /// format, independently of blob storage location or a newly allocated publication identity.
 enum PublicationChange(84190012) {
   root_added: CompilationRoot = 1;
-  root_updated: CompilationRoot = 2;
+  /// As it was released, so a person can see what changed since.
+  root_updated: PublishedRoot = 2;
   root_removed: PublishedRoot = 3;
   requirements_changed = 4;
 }
 /// A root as a publication released it: record is the authored record it was compiled from, which
-/// the Realm stores with the publication so editors can still name a root that saved content has
-/// since deleted.
+/// the Realm stores with the publication so editors can compare saved content with it, and still
+/// name a root that was deleted since.
 struct PublishedRoot(84190013) {
   root: CompilationRoot = 0;
   record: AuthoringRecord = 1;

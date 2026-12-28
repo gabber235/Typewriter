@@ -41,7 +41,7 @@ val PublicationComparisonTest by testSuite {
                     published = ::publishedPage,
                 ).shouldBeInstanceOf<PublicationComparison.Changed>()
                 .delta.allChanges shouldBe
-                listOf(PublicationChange.RootUpdatedWrapper(original.root))
+                listOf(PublicationChange.RootUpdatedWrapper(PublishedRoot(root = original.root, record = publishedPage(original.root))))
         }
     }
     test("token changes are meaningful even with no roots") {

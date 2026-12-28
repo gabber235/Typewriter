@@ -278,6 +278,8 @@ val RealmPublicationCoordinatorTest by testSuite {
             val fixture = PublicationFixture()
             fixture.publisher.refresh()
             val candidate = fixture.ready()
+            // The saved page is called "Story" by the time each change is told.
+            val updated = PublicationChange.RootUpdatedWrapper(PublishedRoot(root = fixture.root, record = publicationPageRecord("Quest")))
             val storing = CompletableDeferred<Unit>()
             val proceed = CompletableDeferred<Unit>()
             fixture.onStore = {
@@ -293,12 +295,12 @@ val RealmPublicationCoordinatorTest by testSuite {
                 fixture.publisher.views.value.status
                     .shouldBeInstanceOf<PublicationStatus.PublishingWrapper>()
                     .value
-            active.next.confirmedChanges shouldBe listOf(PublicationChange.RootUpdatedWrapper(fixture.root))
+            active.next.confirmedChanges shouldBe listOf(updated)
             proceed.complete(Unit)
             val published = first.await().shouldBeInstanceOf<PublicationResult.Activated>()
             fixture.publishedPageValue(published.content) shouldBe DataValue.StringValueWrapper("Quest")
             fixture.publisher.refresh()
-            fixture.ready().changes.allChanges shouldBe listOf(PublicationChange.RootUpdatedWrapper(fixture.root))
+            fixture.ready().changes.allChanges shouldBe listOf(updated)
             fixture.results.latestReport()?.id shouldBe published.publication
             fixture.close()
         }

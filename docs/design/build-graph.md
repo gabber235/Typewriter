@@ -177,7 +177,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 4p | Creating event entries: one palette choice per allowed event ("On block break" creates `EventEntry<BlockBreak>`), or a type argument question during creation; until then a creator cannot author a trigger in the panel (node 4 PR, known issues; [events-and-handlers.md](events-and-handlers.md)) | 4, P | open |
 | 6p | Variable editor, `WatchGuards`, the refused row | 2, 6 | roughly designed |
 | 7p | Requirement, deadline and schedule editors. Check what remains after the Calendar Event picker in #677. | 2, 7 | partial (#677 merged) |
-| 9p | Player targeting, consent, picks, watches, actions and individual outcomes shipped in #671. Check publication progress for the intended targets and integrate with P. | 9b, P, G | partial (#671) |
+| 9p | Player targeting, picks, watches, actions and individual outcomes shipped in #671. Check publication progress for the intended targets and integrate with P. | 9b, P, G | partial (#671) |
 | 10p | Nested formula editing, rich picker rows, value editors and primary and alternative actions | 2, 4p, 9p, 10C, G | design for review |
 | 12p | Remaining editor work after #629, including formula editing via 2. Verify grouping, nullable controls and item summaries against the merged inspector before scheduling | 2, 12 | open |
 | 13p | Book variable type picker and instance editor | 2, 13 | open |

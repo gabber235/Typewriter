@@ -48,8 +48,6 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.minecraftSession
 import com.typewritermc.playtest.BlockPos
 import com.typewritermc.playtest.GameCompartment
-import com.typewritermc.playtest.Perceivable
-import com.typewritermc.playtest.Stimulus
 import com.typewritermc.playtest.camera
 import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.held
@@ -60,7 +58,6 @@ import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
-import kotlinx.coroutines.delay
 import skirout.editor.v1.event.EmitEventResponse
 import skirout.editor.v1.event.EmitRefusal
 import skirout.editor.v1.event.EventOutcome
@@ -71,7 +68,6 @@ import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
 import skirout.editor.v1.view.FollowState
 import skirout.harness.v1.wire.KeyboardKey
-import skirout.harness.v1.wire.Perception
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 import com.typewritermc.playtest.Position as PlaytestPosition
@@ -105,36 +101,18 @@ val PanelActionRequirements by testSuite(compartment = { GameCompartment }) {
 
     requirement(
         "GAME-D2",
-        "a pick in the game reaches only the pane that follows the player, from when they accept until they stop",
+        "a pick in the game reaches only the pane that follows the player",
     ) {
         openPanelTab {
             pane(ResourcePickedDefinition.id) {
                 val following = this
                 pane(ResourcePickedDefinition.id) {
                     val other = this
-                    val invitation = Invitation()
-                    probe.selectSlot(player, 0)
                     following.follow(minecraftSession(player.uuid))
-                    eventually(5.seconds) { player sees invitation }
-                    player.hold(KeyboardKey.LEFT_SHIFT, 5.ticks)
-
-                    player.typeInChat("follow ${invitation.code}")
-                    player.press(KeyboardKey.ENTER)
                     following.awaitFollow { it is FollowState.FollowingWrapper }
-                    eventually(5.seconds) {
-                        player sees chat("now follows what you select")
-                        // The answer is for the panel and not for the other players.
-                        player.never sees chat("> follow ${invitation.code}")
-                    }
 
                     player.hold(KeyboardKey.LEFT_SHIFT, 5.ticks)
                     following.awaitPicks(1)
-
-                    player.typeInChat("stop following")
-                    player.press(KeyboardKey.ENTER)
-                    following.awaitFollow { (it as? FollowState.EndedWrapper)?.value?.code == "sharing_stopped" }
-                    player.hold(KeyboardKey.LEFT_SHIFT, 5.ticks)
-                    delay(1.seconds)
 
                     check(following.picks.size == 1) { "the following pane got ${following.picks}" }
                     check(other.picks.isEmpty()) { "the pane that follows nobody got ${other.picks}" }
@@ -305,23 +283,3 @@ internal val FERRY_TICKET =
 internal fun <Value> ValueLocation.takes(type: TypeUse): BoundPath<Value> = boundPath(this, type)
 
 private fun EmitEventResponse.outcome(): EventOutcome? = (this as? EmitEventResponse.DeliveredWrapper)?.value?.singleOrNull()?.outcome
-
-/** The invitation a player reads in chat, with the [code] it asks them to type. */
-private class Invitation : Perceivable {
-    override val description = "an invitation to share what they select"
-    lateinit var code: String
-        private set
-
-    override fun shownIn(
-        perception: Perception,
-        stimulus: Stimulus,
-    ): Boolean {
-        val asked = perception.chat.filter { it.sequence > stimulus.sequence }.firstNotNullOfOrNull { CODE.find(it.text) }
-        asked?.let { code = it.groupValues[1] }
-        return asked != null
-    }
-
-    private companion object {
-        val CODE = Regex("Type \"follow ([A-Z2-9]{6})\"")
-    }
-}

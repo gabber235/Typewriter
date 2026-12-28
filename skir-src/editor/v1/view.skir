@@ -53,16 +53,11 @@ enum WatchedState(84250004) {
   unavailable: EventReason;
 }
 
-/// Whether the player a view asked to follow shares their picks with this tab.
+/// Whether a view hears what the player it follows picks.
 enum FollowState(84250005) {
   none;
-  /// The player was asked and has not answered. The invitation works once and ends at [expires].
-  invited: struct {
-    player: Session;
-    expires: timestamp;
-  };
   following: Session;
-  /// The player is not connected, left, stopped sharing or never answered.
+  /// The player is not connected, left, or has no tool to pick with.
   ended: EventReason;
 }
 
@@ -126,8 +121,8 @@ method WatchView(
         gateway: string;
       };
       /// Makes this the one view of the tab that hears what the player picks; the view that did before hears
-      /// `none`. A player who does not share with this tab yet is asked in the game. The answer to this
-      /// call only says that it was taken, and the changes of the view say how it goes.
+      /// `none`. The answer to this call only says that it was taken, and the changes of the view say
+      /// how it goes.
       follow: struct {
         gateway: string;
         player: Session;
@@ -144,8 +139,6 @@ method WatchView(
   opened: struct {
     gateway: string;
     lease_milliseconds: int64;
-    /// The player who shares with this tab already, so this view may follow without asking again.
-    sharing: Session?;
   };
   /// Last update this view published. Reveals a missed update even when the stream goes quiet.
   renewed: int64;
