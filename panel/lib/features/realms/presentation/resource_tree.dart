@@ -1052,6 +1052,7 @@ class _ResourceTreeState extends ConsumerState<ResourceTree>
       ActionShortcut(
         command: ItemCommands.openMenu,
         priority: 1,
+        show: false,
         onInvoke: (_) => _openMenu(
           current,
           Offset(
