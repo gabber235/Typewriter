@@ -80,6 +80,36 @@ void main() {
     expect(panel.container.read(storyClockProvider).at, 0);
   });
 
+  // A blur needs a texture as large as what it blurs. The engine leaves out
+  // what does not fit in one, and then the light flashes.
+  testWidgets("no light goes far outside the picture", (tester) async {
+    final panel = await show(tester);
+    tester.view.devicePixelRatio = 2;
+    await tester.pump();
+    final clock = panel.container.read(storyClockProvider);
+    final world = tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(StoryStage),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .firstWhere(
+          (paint) => paint.size == Size.infinite && paint.painter != null,
+        );
+    final near = place.inflate(place.longestSide);
+    final canvas = _KeepsBlurred();
+    while (clock.at < tale.ends - 0.1) {
+      world.painter!.paint(canvas, place.size);
+      clock.advance(const Duration(milliseconds: 50));
+    }
+    expect(canvas.blurred, isNotEmpty);
+    expect(
+      canvas.blurred.where((blurred) => near.expandToInclude(blurred) != near),
+      isEmpty,
+    );
+  });
+
   testWidgets("without motion it is one picture, with both endings", (
     tester,
   ) async {
@@ -115,4 +145,17 @@ final class _TellsTheGatekeeper extends Trait {
       return clock;
     }),
   );
+}
+
+/// Keeps where blurred shapes are, and draws nothing.
+class _KeepsBlurred implements Canvas {
+  final blurred = <Rect>[];
+
+  @override
+  void drawPath(Path path, Paint paint) {
+    if (paint.maskFilter != null) blurred.add(path.getBounds());
+  }
+
+  @override
+  void noSuchMethod(Invocation invocation) {}
 }

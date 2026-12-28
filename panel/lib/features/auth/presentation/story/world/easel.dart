@@ -264,14 +264,18 @@ class Easel {
     final from = lens.of(Spot(x: 0, y: high, z: 0));
     final to = lens.of(const Spot(x: 0, y: 0, z: 4.6));
     if ((from - to).distance < 1) return;
+    // Next to the camera it goes on far outside the picture. A blur needs a
+    // texture for all of that, and the engine draws nothing if it is too large.
+    final soft = min(
+      lens.sizeAt(const Spot(x: 0, y: 0, z: 2)) * 0.22,
+      lens.picture.longestSide * 0.1,
+    );
+    final seen = Path()..addRect(lens.picture.inflate(soft * 3));
     _canvas.drawPath(
-      path,
+      Path.combine(PathOperation.intersect, path, seen),
       Paint()
         ..blendMode = BlendMode.plus
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          lens.sizeAt(const Spot(x: 0, y: 0, z: 2)) * 0.22,
-        )
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, soft)
         ..shader = ui.Gradient.linear(from, to, [
           color.withValues(alpha: strength * outside),
           color.withValues(alpha: 0),
