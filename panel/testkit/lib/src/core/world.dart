@@ -64,6 +64,8 @@ final class RealmSeed {
     this.scenes = const [],
     this.catalog,
     this.saved,
+    this.starts = const {},
+    this.operations = const [],
   });
 
   final String name;
@@ -81,6 +83,12 @@ final class RealmSeed {
   /// The whole saved document, for content the library catalog cannot
   /// describe; replaces [books], [tags], [pages] and [catalog].
   final AuthoringDocument? saved;
+
+  /// How the Realm starts a record of each type it knows a start of.
+  final RealmStarts starts;
+
+  /// The operations the content's own catalog declares.
+  final List<RealmOperation> operations;
 
   /// The document the Realm starts with.
   AuthoringDocument get document =>
@@ -176,7 +184,8 @@ final class World {
         ),
         name: seed.name,
         document: seed.document,
-        operations: builder.operations,
+        operations: [...seed.operations, ...builder.operations],
+        starts: seed.starts,
       )..latency = builder.latency;
     }
     final nats = FakeNats();

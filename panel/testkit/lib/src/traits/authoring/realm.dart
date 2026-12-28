@@ -2,6 +2,7 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/authoring/application/application.dart";
+import "package:typewriter_testkit/src/authoring/example_realm.dart";
 import "package:typewriter_testkit/src/core/trait.dart";
 import "package:typewriter_testkit/src/core/world.dart";
 import "package:typewriter_testkit/src/doubles/realm.dart";
@@ -93,6 +94,19 @@ List<Trait> adaServing(AuthoringDocument document, {String name = "Main"}) => [
   signedIn(ada, organization: acme),
   realmServing(document, name: name),
 ];
+
+/// A Realm named [name] on the real definitions of the engine and its
+/// extensions, holding the example content the Kotlin side wrote: created
+/// resources start as the Realm starts them, and its Delete works. Everything a
+/// story or test finds in it comes from [ExampleRealm].
+Trait exampleRealm({String name = "Main"}) => _Realm(
+  RealmSeed(
+    name: name,
+    saved: ExampleRealm.document,
+    starts: ExampleRealm.starts,
+    operations: ExampleRealm.operations,
+  ),
+);
 
 /// The worlds an [AuthoredDraft] is edited in.
 extension AuthoredDraftWorlds on AuthoredDraft {
