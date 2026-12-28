@@ -61,6 +61,14 @@ Cue cue(String name, {required int from, required int to}) => Cue(
   endFrame: to,
 );
 
+/// A cue named [name] that happens in the frame [at], identified by its snake
+/// cased name.
+Cue moment(String name, {required int at}) => Cue(
+  cueId: skir.ResourceId(value: "cue:${name.snakeCase()}"),
+  name: name,
+  startFrame: at,
+);
+
 /// A Realm named [name] in the signed in user's organization, holding
 /// [books], [tags] and [pages] in its Library and tags sections, and each of
 /// [scenes] as a section of its own. Without a

@@ -1,5 +1,81 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "graph_surface.freezed.dart";
+part "graph_surface_painting.dart";
+
+/// The colors and the type of what a graph draws itself.
+@freezed
+abstract class GraphSurfaceStyle with _$GraphSurfaceStyle {
+  const factory GraphSurfaceStyle({
+    required Color dot,
+
+    /// What the graph stands on. Words on a line cover the line with it.
+    required Color ground,
+
+    /// What a person looks at: lit lines, the place of a drop, the selection.
+    required Color light,
+    required Color shadow,
+    required TextStyle label,
+  }) = _GraphSurfaceStyle;
+}
+
+/// What a person looks at or holds in a graph. Its lines are lit, and the
+/// others step back.
+@freezed
+abstract class GraphLight with _$GraphLight {
+  const factory GraphLight({
+    /// The elements whose lines are lit.
+    @Default(<GraphIdentifier>{}) Set<GraphIdentifier> elements,
+
+    /// One line that is lit by itself.
+    String? edge,
+    @Default(<GraphIdentifier>{}) Set<GraphIdentifier> selected,
+
+    /// The elements that take what a person holds, or null while all of them
+    /// are as they are. The others step back.
+    Set<GraphIdentifier>? open,
+
+    /// The lines of a [GraphTrail], which are lit whatever a person looks at.
+    @Default(<String>{}) Set<String> trail,
+  }) = _GraphLight;
+
+  const GraphLight._();
+
+  static const none = GraphLight();
+
+  bool lights(GraphEdge line) =>
+      trail.contains(line.id) ||
+      (edge == null
+          ? elements.contains(line.source) || elements.contains(line.target)
+          : line.id == edge);
+
+  bool lightsAny(Iterable<GraphPlacedEdge> lines) =>
+      lines.any((placed) => lights(placed.edge));
+}
+
+/// What a graph draws around its elements while a person works in it.
+@freezed
+abstract class GraphMarks with _$GraphMarks {
+  const factory GraphMarks({
+    /// Where what a person holds would come to stand.
+    @Default(<Rect>[]) List<Rect> slots,
+
+    /// Lines that tell which elements stand in line with it, from end to end.
+    @Default(<(Offset, Offset)>[]) List<(Offset, Offset)> guides,
+
+    /// The box that selects what it touches.
+    Rect? box,
+
+    /// What that box touches.
+    @Default(<Rect>[]) List<Rect> rings,
+
+    /// The corners of a line that a person draws.
+    List<Offset>? draft,
+  }) = _GraphMarks;
+
+  static const none = GraphMarks();
+}
+
 /// Widget bridge for the graph render object and its visible node children.
 ///
 /// Children are culled before construction, but [layout] still contains every
@@ -8,9 +84,15 @@ class GraphSurface extends MultiChildRenderObjectWidget {
   GraphSurface({
     required this.layout,
     required this.viewport,
-    required this.dotColor,
+    required this.style,
     required List<GraphPlacedElement> visibleElements,
     required Widget Function(GraphPlacedElement placed) buildChild,
+    this.scale = 1,
+    this.light = GraphLight.none,
+    this.lightBefore = GraphLight.none,
+    this.turned = 1,
+    this.detail = 1,
+    this.marks = GraphMarks.none,
     super.key,
   }) : visibleIds = Set.unmodifiable(
          visibleElements.map((placed) => placed.id),
@@ -28,16 +110,35 @@ class GraphSurface extends MultiChildRenderObjectWidget {
 
   final GraphLayoutResult layout;
   final Rect viewport;
-  final Color dotColor;
+  final GraphSurfaceStyle style;
   final Set<GraphIdentifier> visibleIds;
+
+  /// How large the scene shows on screen.
+  final double scale;
+  final GraphLight light;
+  final GraphLight lightBefore;
+
+  /// How far the light went from [lightBefore] to [light].
+  final double turned;
+
+  /// How much of an element with a sketch shows, from 0 for only its sketch to
+  /// 1 for all of it.
+  final double detail;
+  final GraphMarks marks;
 
   @override
   RenderGraphSurface createRenderObject(BuildContext context) {
     return RenderGraphSurface(
       layout: layout,
       viewport: viewport,
-      dotColor: dotColor,
+      style: style,
       visibleIds: visibleIds,
+      scale: scale,
+      light: light,
+      lightBefore: lightBefore,
+      turned: turned,
+      detail: detail,
+      marks: marks,
     );
   }
 
@@ -49,8 +150,14 @@ class GraphSurface extends MultiChildRenderObjectWidget {
     renderObject
       ..graphLayout = layout
       ..viewport = viewport
-      ..dotColor = dotColor
-      ..visibleIds = visibleIds;
+      ..style = style
+      ..visibleIds = visibleIds
+      ..scale = scale
+      ..light = light
+      ..lightBefore = lightBefore
+      ..turned = turned
+      ..detail = detail
+      ..marks = marks;
   }
 }
 
@@ -67,10 +174,13 @@ class GraphSurfaceChild extends ParentDataWidget<GraphSurfaceParentData> {
   @override
   void applyParentData(RenderObject renderObject) {
     final parentData = renderObject.parentData! as GraphSurfaceParentData;
-    if (parentData.placed == placed) return;
+    final before = parentData.placed;
     parentData.placed = placed;
     final parent = renderObject.parent;
-    if (parent is RenderObject) parent.markNeedsLayout();
+    if (before == placed || parent is! RenderObject) return;
+    before?.bounds == placed.bounds
+        ? parent.markNeedsPaint()
+        : parent.markNeedsLayout();
   }
 
   @override
@@ -85,7 +195,8 @@ class GraphSurfaceParentData extends ContainerBoxParentData<RenderBox> {
 /// Lays out, paints, and hit tests visible graph nodes and connections.
 ///
 /// Node widgets own their content. This render object owns scene coordinates,
-/// grid dots, edge arrows, and visibility dependent edge painting.
+/// grid dots, lines, what a person draws or holds, and the sketches that stand
+/// for elements which are too small to read or not built yet.
 class RenderGraphSurface extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, GraphSurfaceParentData>,
@@ -93,8 +204,14 @@ class RenderGraphSurface extends RenderBox
   RenderGraphSurface({
     required this._layout,
     required this._viewport,
-    required this._dotColor,
+    required this._style,
     required this._visibleIds,
+    this._scale = 1,
+    this._light = GraphLight.none,
+    this._lightBefore = GraphLight.none,
+    this._turned = 1,
+    this._detail = 1,
+    this._marks = GraphMarks.none,
   });
 
   GraphLayoutResult _layout;
@@ -113,11 +230,12 @@ class RenderGraphSurface extends RenderBox
     markNeedsPaint();
   }
 
-  Color _dotColor;
-  Color get dotColor => _dotColor;
-  set dotColor(Color value) {
-    if (_dotColor == value) return;
-    _dotColor = value;
+  GraphSurfaceStyle _style;
+  GraphSurfaceStyle get style => _style;
+  set style(GraphSurfaceStyle value) {
+    if (_style == value) return;
+    _style = value;
+    _words.clear();
     markNeedsPaint();
   }
 
@@ -129,10 +247,64 @@ class RenderGraphSurface extends RenderBox
     markNeedsPaint();
   }
 
+  double _scale;
+  double get scale => _scale;
+  set scale(double value) {
+    if (_scale == value) return;
+    _scale = value;
+    markNeedsPaint();
+  }
+
+  GraphLight _light;
+  GraphLight get light => _light;
+  set light(GraphLight value) {
+    if (_light == value) return;
+    _light = value;
+    markNeedsPaint();
+  }
+
+  GraphLight _lightBefore;
+  GraphLight get lightBefore => _lightBefore;
+  set lightBefore(GraphLight value) {
+    if (_lightBefore == value) return;
+    _lightBefore = value;
+    markNeedsPaint();
+  }
+
+  double _detail;
+  double get detail => _detail;
+  set detail(double value) {
+    if (_detail == value) return;
+    _detail = value;
+    markNeedsPaint();
+  }
+
+  double _turned;
+  double get turned => _turned;
+  set turned(double value) {
+    if (_turned == value) return;
+    _turned = value;
+    markNeedsPaint();
+  }
+
+  GraphMarks _marks;
+  GraphMarks get marks => _marks;
+  set marks(GraphMarks value) {
+    if (_marks == value) return;
+    _marks = value;
+    markNeedsPaint();
+  }
+
+  final _words = <Object, TextPainter>{};
+  final _children = LayerHandle<OpacityLayer>();
+
   /// Edges attached to currently mounted nodes, exposed for render tests.
   @visibleForTesting
   List<GraphPlacedEdge> get visibleEdges =>
       graphLayout.edgesFor(visibleIds, viewport: viewport);
+
+  /// Below this size only the sketch of an element shows, if it has one.
+  static const readable = 0.43;
 
   @override
   void setupParentData(RenderBox child) {
@@ -150,9 +322,9 @@ class RenderGraphSurface extends RenderBox
       assert(placed != null, "Graph placement must be provided");
       child.layout(
         BoxConstraints(
-          minWidth: graphLayout.data.cellSize,
-          minHeight: graphLayout.data.cellSize,
-          maxWidth: placed!.bounds.width,
+          minWidth: min(graphLayout.data.cellSize, placed!.bounds.width),
+          minHeight: min(graphLayout.data.cellSize, placed.bounds.height),
+          maxWidth: placed.bounds.width,
           maxHeight: placed.bounds.height,
         ),
       );
@@ -164,119 +336,16 @@ class RenderGraphSurface extends RenderBox
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) {
-    _paintDots(context, offset);
-    _paintEdges(context, offset);
-    defaultPaint(context, offset);
-  }
+  void paint(PaintingContext context, Offset offset) =>
+      _paintScene(context, offset);
 
-  void _paintDots(PaintingContext context, Offset offset) {
-    final cellSize = graphLayout.data.cellSize;
-    final pattern = _dotPattern;
-    final spacing = cellSize * pattern.stride;
-    final nextStride = pattern.stride * 2;
-
-    final startX = (viewport.left / spacing).ceil() * spacing;
-
-    final startY = (viewport.top / spacing).ceil() * spacing;
-
-    final opaquePaint = Paint()..color = dotColor;
-    final fadingPaint = Paint()
-      ..color = dotColor.withValues(alpha: dotColor.a * pattern.fadingOpacity);
-    for (var x = startX; x <= viewport.right; x += spacing) {
-      final column = (x / cellSize).round();
-      for (var y = startY; y <= viewport.bottom; y += spacing) {
-        final row = (y / cellSize).round();
-        final isRetained = column % nextStride == 0 && row % nextStride == 0;
-        if (!isRetained && pattern.fadingOpacity <= 0) continue;
-        context.canvas.drawCircle(
-          offset + Offset(x, y),
-          pattern.radius,
-          isRetained ? opaquePaint : fadingPaint,
-        );
-      }
+  @override
+  void dispose() {
+    for (final painter in _words.values) {
+      painter.dispose();
     }
-  }
-
-  _DotPattern get _dotPattern {
-    const maximumDotsAcross = 32;
-    final visibleGridIntervals =
-        max(viewport.width, viewport.height) / graphLayout.data.cellSize;
-    final level = max(0.0, log(visibleGridIntervals / maximumDotsAcross) / ln2);
-    final completedLevels = level.floor();
-    return _DotPattern(
-      stride: 1 << completedLevels,
-      fadingOpacity: 1 - (level - completedLevels),
-      radius: (2 * pow(2, level)).toDouble(),
-    );
-  }
-
-  void _paintEdges(PaintingContext context, Offset offset) {
-    final paint = Paint()
-      ..strokeWidth = min(graphLayout.data.cellSize / 10, 3)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    for (final placed in visibleEdges) {
-      if (placed.path case final corners?) {
-        _paintLed(
-          context.canvas,
-          offset,
-          corners,
-          paint..color = placed.edge.color.withValues(alpha: placed.presence),
-        );
-        continue;
-      }
-      final source = offset + placed.sourcePoint;
-      final target = offset + placed.targetPoint;
-      _paintArrow(
-        context.canvas,
-        source,
-        target,
-        paint..color = placed.edge.color.withValues(alpha: placed.presence),
-      );
-    }
-  }
-
-  void _paintLed(
-    Canvas canvas,
-    Offset offset,
-    List<Offset> corners,
-    Paint paint,
-  ) {
-    canvas
-      ..save()
-      ..translate(offset.dx, offset.dy)
-      ..drawPath(roundedPath(corners, radius: 12), paint)
-      ..restore();
-  }
-
-  void _paintArrow(Canvas canvas, Offset source, Offset target, Paint paint) {
-    final edgeVector = target - source;
-    final edgeLength = edgeVector.distance;
-    if (edgeLength == 0) {
-      canvas.drawLine(source, target, paint);
-      return;
-    }
-
-    final direction = edgeVector / edgeLength;
-    final targetClearance = min(8.0, edgeLength / 4);
-    final arrowTip = target - direction * targetClearance;
-    final availableLength = edgeLength - targetClearance;
-    final arrowLength = min(
-      min(graphLayout.data.cellSize / 4, 12.0),
-      availableLength / 2,
-    );
-
-    final arrowWidth = arrowLength * 0.75;
-
-    final arrowBase = arrowTip - direction * arrowLength;
-    final perpendicular = Offset(-direction.dy, direction.dx) * arrowWidth;
-
-    canvas
-      ..drawLine(source, arrowTip, paint)
-      ..drawLine(arrowTip, arrowBase + perpendicular, paint)
-      ..drawLine(arrowTip, arrowBase - perpendicular, paint);
+    _children.layer = null;
+    super.dispose();
   }
 
   @override
@@ -290,18 +359,6 @@ class RenderGraphSurface extends RenderBox
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     return defaultHitTestChildren(result, position: position);
   }
-}
-
-class _DotPattern {
-  const _DotPattern({
-    required this.stride,
-    required this.fadingOpacity,
-    required this.radius,
-  });
-
-  final int stride;
-  final double fadingOpacity;
-  final double radius;
 }
 
 /// A line along [corners] that turns with [radius], or tighter where the way

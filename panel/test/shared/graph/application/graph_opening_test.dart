@@ -1,0 +1,40 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:typewriter_panel/typewriter_panel.dart";
+
+void main() {
+  const window = Size(1000, 600);
+  Rect shown(Matrix4 view, Rect card) => MatrixUtils.transformRect(view, card);
+
+  test("a canvas that fits opens whole and in the middle", () {
+    const cards = [
+      Rect.fromLTWH(0, 0, 200, 50),
+      Rect.fromLTWH(500, 200, 200, 50),
+    ];
+
+    final view = GraphViewportController.opening(cards, window);
+
+    final all = shown(view, cards[0].expandToInclude(cards[1]));
+    expect(all.center, offsetMoreOrLessEquals(const Offset(500, 300)));
+    expect(all.width, 700);
+  });
+
+  test("a larger canvas opens on cards that can be read, not on a corner "
+      "without any", () {
+    // Nothing stands in the top left corner.
+    const alone = Rect.fromLTWH(6000, 0, 200, 50);
+    const first = [
+      Rect.fromLTWH(0, 2000, 200, 50),
+      Rect.fromLTWH(250, 2000, 200, 50),
+      Rect.fromLTWH(500, 2000, 200, 50),
+    ];
+
+    final view = GraphViewportController.opening([alone, ...first], window);
+
+    for (final card in first) {
+      final at = shown(view, card);
+      expect((Offset.zero & window).contains(at.topLeft), isTrue);
+      expect((Offset.zero & window).contains(at.bottomRight), isTrue);
+      expect(at.width, greaterThanOrEqualTo(150));
+    }
+  });
+}

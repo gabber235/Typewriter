@@ -54,6 +54,6 @@ void main() {
 
     await panel.press(LogicalKeyboardKey.minus);
 
-    expect(scale(), closeTo(pinched / 1.1, 1e-3));
+    expect(scale(), closeTo(pinched / 1.25, 1e-3));
   });
 }

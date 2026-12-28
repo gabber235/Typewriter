@@ -408,7 +408,11 @@ String _joinPath(List<String> segments) =>
   skir.ValueLocation source,
   skir.ResourceId target,
 ) {
-  final plans = view.linkPlans(catalog: catalog, source: source);
+  final plans = view.linkPlans(
+    catalog: catalog,
+    source: source,
+    among: [target],
+  );
   if (plans is! PortableLinkPlanReady) return null;
   final matches = [
     for (final plan in plans.plans)

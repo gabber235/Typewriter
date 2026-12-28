@@ -115,11 +115,34 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
     final edges = <PortableResourceEdge>[];
     for (final link in authored.links) {
       if (!ids.contains(link.first) || !ids.contains(link.second)) continue;
+      final relation = relations[link.contract];
+      final at = link.firstLocation;
       edges.add(
         PortableResourceEdge(
-          id: _linkOccurrenceKey(link, relations[link.contract]),
+          id: _linkOccurrenceKey(link, relation),
           source: link.first,
           target: link.second,
+          outlet: switch (at?.segments.firstOrNull) {
+            skir.PathSegment_fieldWrapper(:final value) => value.name,
+            _ => null,
+          },
+          at: at == null || relation == null
+              ? null
+              : skir.LinkOccurrence(
+                  id: skir.LinkOccurrenceId(
+                    endpoint: relation.first.id,
+                    location: skir.ValueLocation(
+                      resource: link.first,
+                      path: at,
+                    ),
+                  ),
+                  source: link.first,
+                  target: skir.LinkTarget(
+                    resource: link.second,
+                    opposite: link.secondLocation,
+                  ),
+                ),
+          share: at == null ? null : _shareAt(link.first, at),
         ),
       );
     }
@@ -144,6 +167,32 @@ extension _AuthoredPresentationResources on AuthoredPresentationHost {
         _ => null,
       },
     );
+  }
+
+  /// The part of the weights in its list that the item around the link at
+  /// [link] has, or null where nothing weighs the links.
+  double? _shareAt(skir.ResourceId resource, skir.ValuePath link) {
+    if (link.segments.length < 3) return null;
+    final list = switch (authored
+        .resource(resource)
+        ?.readAt(skir.ValuePath(segments: link.segments.take(1).toList()))) {
+      PortablePathValue(:final value) => value.authoredItems,
+      _ => null,
+    };
+    double weight(skir.ListItem item) => max(
+      0,
+      item.value.authoredField("weight")?.authoredInteger?.toDouble() ?? 0,
+    );
+    final all = [
+      for (final item in list ?? const <skir.ListItem>[]) weight(item),
+    ];
+    final whole = all.sum;
+    final own = list?.firstWhereOrNull(
+      (item) =>
+          link.segments.elementAt(1) ==
+          skir.PathSegment.createItem(id: item.id),
+    );
+    return own == null || whole == 0 ? null : weight(own) / whole;
   }
 
   PortablePresentationWriteResult _moveGraphNodes(

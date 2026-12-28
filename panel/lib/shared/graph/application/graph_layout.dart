@@ -25,7 +25,9 @@ abstract class GraphDragSession with _$GraphDragSession {
 abstract class GraphInteractionPreview with _$GraphInteractionPreview {
   const factory GraphInteractionPreview({
     @Default(<GraphIdentifier>{}) Set<GraphIdentifier> movingIds,
-    @Default((0, 0)) (int, int) moveDelta,
+
+    /// How far they are from their place, in scene pixels.
+    @Default(Offset.zero) Offset moveOffset,
     GraphResizePreview? resize,
   }) = _GraphInteractionPreview;
 }
@@ -71,22 +73,54 @@ abstract class GraphPlacedEdge with _$GraphPlacedEdge {
     required Offset sourcePoint,
     required Offset targetPoint,
 
-    /// The corners of a led line in scene pixels, or null for a straight arrow.
-    List<Offset>? path,
+    /// The corners of the line in scene pixels, from end to end.
+    required List<Offset> path,
     @Default(1.0) double presence,
   }) = _GraphPlacedEdge;
 
   const GraphPlacedEdge._();
 
-  bool isVisibleIn(Rect viewport) {
-    final corners = path;
-    if (corners == null || corners.isEmpty) return false;
-    var area = Rect.fromPoints(corners.first, corners.first);
-    for (final corner in corners) {
+  Rect get bounds {
+    if (path.isEmpty) return Rect.zero;
+    var area = Rect.fromPoints(path.first, path.first);
+    for (final corner in path) {
       area = area.expandToInclude(Rect.fromPoints(corner, corner));
     }
-    // A line that goes straight up has no width of its own.
-    return area.inflate(1).overlaps(viewport);
+    return area;
+  }
+
+  // A line that goes straight up has no width of its own.
+  bool isVisibleIn(Rect viewport) => bounds.inflate(1).overlaps(viewport);
+
+  /// How far [point] is from the line.
+  double distanceTo(Offset point) {
+    var least = double.infinity;
+    for (var i = 1; i < path.length; i++) {
+      final from = path[i - 1];
+      final way = path[i] - from;
+      final along = way.distanceSquared == 0
+          ? 0.0
+          : clampDouble(
+              ((point.dx - from.dx) * way.dx + (point.dy - from.dy) * way.dy) /
+                  way.distanceSquared,
+              0,
+              1,
+            );
+      least = min(least, (from + way * along - point).distance);
+    }
+    return least;
+  }
+
+  /// The middle of the longer one of its last two stretches, where only this
+  /// line runs and not one that shares its start.
+  Offset get ownMiddle {
+    if (path.length < 2) return path.firstOrNull ?? sourcePoint;
+    (Offset, Offset) stretch(int end) => (path[end - 1], path[end]);
+    double length((Offset, Offset) it) => (it.$2 - it.$1).distance;
+    final last = stretch(path.length - 1);
+    final before = path.length < 3 ? last : stretch(path.length - 2);
+    final longer = length(before) > length(last) ? before : last;
+    return (longer.$1 + longer.$2) / 2;
   }
 }
 
@@ -98,8 +132,11 @@ class GraphLayoutResult {
   GraphLayoutResult({
     required this.data,
     required Map<GraphIdentifier, GraphPlacedElement> placementsById,
+    this.movingIds = const {},
+    GraphRoutes? routes,
     this._movingEdges,
-  }) : placementsById = Map.unmodifiable(placementsById),
+  }) : _routes = routes ?? GraphRoutes(),
+       placementsById = Map.unmodifiable(placementsById),
        paintOrder = List.unmodifiable(
          placementsById.values.sortedBy((placed) => placed.element),
        );
@@ -126,32 +163,40 @@ class GraphLayoutResult {
         },
     };
     final edgesBefore = {for (final edge in from._allEdges) edge.edge.id: edge};
-    final moving = GraphLayoutResult(data: to.data, placementsById: placements);
     final edges = <String, GraphPlacedEdge>{
       for (final MapEntry(key: id, value: edge) in edgesBefore.entries)
         if (edge.presence * (1 - t) > 0)
           id: edge.copyWith(presence: edge.presence * (1 - t)),
     };
-    for (final edge in to.data.edges) {
-      final placed = moving._placeEdge(edge);
-      if (placed == null) continue;
-      final before = edgesBefore[edge.id];
-      edges[edge.id] = placed.copyWith(
+    for (final placed in to._allEdges) {
+      final before = edgesBefore[placed.edge.id];
+      final path = _pathBetween(before?.path, placed.path, t);
+      edges[placed.edge.id] = placed.copyWith(
+        source: placements[placed.source.id]!,
+        target: placements[placed.target.id]!,
+        sourcePoint: path.first,
+        targetPoint: path.last,
         presence: before == null
             ? t
             : before.presence + (1 - before.presence) * t,
-        path: _pathBetween(before?.path, placed.path, t),
+        path: path,
       );
     }
     return GraphLayoutResult(
       data: to.data,
       placementsById: placements,
+      movingIds: to.movingIds,
       movingEdges: edges,
     );
   }
 
   final GraphData data;
   final Map<GraphIdentifier, GraphPlacedElement> placementsById;
+
+  /// What a person holds. The lines of the others stay as they are until it
+  /// has a place.
+  final Set<GraphIdentifier> movingIds;
+  final GraphRoutes _routes;
 
   /// The edges of a layout on its way to another one, which no snapshot holds.
   final Map<String, GraphPlacedEdge>? _movingEdges;
@@ -181,7 +226,7 @@ class GraphLayoutResult {
   /// Edges with an unresolved endpoint are omitted because no connection point
   /// can be calculated for them.
   ///
-  /// A led line can be long, so one that crosses [viewport] comes along when
+  /// A line can be long, so one that crosses [viewport] comes along when
   /// neither of its ends is among [elementIds].
   List<GraphPlacedEdge> edgesFor(
     Iterable<GraphIdentifier> elementIds, {
@@ -189,34 +234,64 @@ class GraphLayoutResult {
   }) {
     final moving = _movingEdges;
     if (moving != null) return moving.values.toList(growable: false);
-    final edges = <String, GraphEdge>{};
-    for (final id in elementIds) {
-      for (final edge in data.elementsConnectedEdges[id] ?? const []) {
-        edges[edge.id] = edge;
-      }
-    }
-
+    final attached = {
+      for (final id in elementIds)
+        for (final edge in data.elementsConnectedEdges[id] ?? const []) edge.id,
+    };
     return [
-      ...edges.values.map(_placeEdge).nonNulls,
-      if (viewport != null)
-        for (final edge in data.edges)
-          if (edge.path != null && !edges.containsKey(edge.id))
-            if (_placeEdge(edge) case final placed?
-                when placed.isVisibleIn(viewport))
-              placed,
+      for (final placed in _placedEdges)
+        if (attached.contains(placed.edge.id) ||
+            (viewport != null && placed.isVisibleIn(viewport)))
+          placed,
     ];
   }
 
-  Iterable<GraphPlacedEdge> get _allEdges =>
-      _movingEdges?.values ?? data.edges.map(_placeEdge).nonNulls;
+  late final List<GraphPlacedEdge> _placedEdges = _routes.place(this);
 
-  static List<Offset>? _pathBetween(
+  Iterable<GraphPlacedEdge> get _allEdges =>
+      _movingEdges?.values ?? _placedEdges;
+
+  /// Where a line of elements begins. Their names tell the places of a large
+  /// graph apart when nothing else can be read.
+  late final List<GraphPlacedElement> landmarks = () {
+    final reached = {for (final edge in data.edges) edge.target};
+    return [
+      for (final placed in placementsById.values)
+        if (placed.element.sketch != null &&
+            !reached.contains(placed.id) &&
+            data.elementsConnectedEdges.containsKey(placed.id))
+          placed,
+    ];
+  }();
+
+  GraphPlacedEdge? edge(String id) =>
+      _allEdges.firstWhereOrNull((placed) => placed.edge.id == id);
+
+  /// A line that turns more often gets its new corners out of the middle of
+  /// the other one.
+  static List<Offset> _pathBetween(
     List<Offset>? from,
-    List<Offset>? to,
+    List<Offset> to,
     double t,
-  ) => from == null || to == null || from.length != to.length
-      ? to
-      : [for (var i = 0; i < to.length; i++) Offset.lerp(from[i], to[i], t)!];
+  ) {
+    if (from == null || from.isEmpty || to.isEmpty) return to;
+    List<Offset> filled(List<Offset> corners, int count) {
+      final half = corners.length ~/ 2;
+      final middle = corners.length == 1
+          ? corners.single
+          : (corners[half - 1] + corners[half]) / 2;
+      return [
+        ...corners.take(half),
+        for (var i = corners.length; i < count; i++) middle,
+        ...corners.skip(half),
+      ];
+    }
+
+    final count = max(from.length, to.length);
+    final start = filled(from, count);
+    final end = filled(to, count);
+    return [for (var i = 0; i < count; i++) Offset.lerp(start[i], end[i], t)!];
+  }
 
   /// Whether everything stands where it stands in [other].
   bool standsLike(GraphLayoutResult other) {
@@ -235,48 +310,6 @@ class GraphLayoutResult {
   Rect? get bounds => placementsById.values
       .map((placed) => placed.bounds)
       .fold<Rect?>(null, (all, one) => all?.expandToInclude(one) ?? one);
-
-  GraphPlacedEdge? _placeEdge(GraphEdge edge) {
-    final source = placementsById[edge.source];
-    final target = placementsById[edge.target];
-    if (source == null || target == null) return null;
-
-    return GraphPlacedEdge(
-      edge: edge,
-      source: source,
-      target: target,
-      sourcePoint: _connectionPoint(source.bounds, edge.sourceSide),
-      targetPoint: _connectionPoint(target.bounds, edge.targetSide),
-      path: edge.path
-          ?.map((corner) => corner * data.cellSize)
-          .toList(growable: false),
-    );
-  }
-
-  Offset get centerOfMass {
-    final center = graphCenterOfMass(
-      placementsById.values.map((placed) {
-        final bounds = placed.bounds;
-        return GraphGridRect(
-          x: (bounds.left / data.cellSize).round(),
-          y: (bounds.top / data.cellSize).round(),
-          width: (bounds.width / data.cellSize).round(),
-          height: (bounds.height / data.cellSize).round(),
-        );
-      }),
-      cellSize: data.cellSize,
-    );
-    return center == null ? Offset.zero : center * data.cellSize;
-  }
-
-  static Offset _connectionPoint(Rect bounds, EdgeSide side) {
-    return switch (side) {
-      EdgeSide.top => Offset(bounds.center.dx, bounds.top),
-      EdgeSide.bottom => Offset(bounds.center.dx, bounds.bottom),
-      EdgeSide.left => Offset(bounds.left, bounds.center.dy),
-      EdgeSide.right => Offset(bounds.right, bounds.center.dy),
-    };
-  }
 }
 
 /// Converts grid coordinates and transient interaction state into pixel
@@ -288,30 +321,32 @@ class GraphLayoutEngine {
   GraphLayoutResult build({
     required GraphData data,
     GraphInteractionPreview preview = const GraphInteractionPreview(),
+    GraphRoutes? routes,
   }) {
     final placements = <GraphIdentifier, GraphPlacedElement>{};
-    final (moveX, moveY) = preview.moveDelta;
 
     for (final element in data.elements) {
       final isMoving = preview.movingIds.contains(element.id);
       final resize = preview.resize?.id == element.id ? preview.resize : null;
-      final x = element.x + (isMoving ? moveX : 0);
-      final y = element.y + (isMoving ? moveY : 0);
-
       final width = resize?.width ?? element.width;
 
       final height = resize?.height ?? element.height;
       placements[element.id] = GraphPlacedElement(
         element: element,
         bounds: Rect.fromLTWH(
-          x * data.cellSize,
-          y * data.cellSize,
+          element.x * data.cellSize,
+          element.y * data.cellSize,
           width * data.cellSize,
           height * data.cellSize,
-        ),
+        ).shift(isMoving ? preview.moveOffset : Offset.zero),
       );
     }
 
-    return GraphLayoutResult(data: data, placementsById: placements);
+    return GraphLayoutResult(
+      data: data,
+      placementsById: placements,
+      movingIds: preview.movingIds,
+      routes: routes,
+    );
   }
 }

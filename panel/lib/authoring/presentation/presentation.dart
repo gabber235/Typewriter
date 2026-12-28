@@ -1,5 +1,6 @@
 library;
 
+export "authored_graph_linking_actions.dart";
 export "authored_resource_editor.dart";
 export "authored_resource_inspection.dart";
 export "authored_resource_items.dart";
@@ -19,6 +20,7 @@ export "resource_drop_target.dart";
 export "resource_facts.dart";
 export "resource_issue_badge.dart";
 export "resource_operation_button.dart";
+export "run_step_layer.dart";
 export "told_change.dart";
 export "value_words.dart";
 export "xray_card.dart";

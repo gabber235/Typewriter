@@ -131,7 +131,7 @@ void main() {
         expect(replacement.value.graphId, old.value.graphId);
         expect(replacement, isNot(same(old)));
         final position = controller.value!.globalPosition;
-        final preview = controller.preview(50);
+        final preview = controller.preview;
 
         await oldGesture.moveTo(const Offset(790, 590));
         await tester.pump();
@@ -146,7 +146,7 @@ void main() {
         expect(moves, isEmpty);
         expect(controller.value!.payload, same(replacement));
         expect(controller.value!.globalPosition, position);
-        expect(controller.preview(50), preview);
+        expect(controller.preview, preview);
         await newGesture.up();
         await tester.pumpAndSettle();
         expect(moves, hasLength(1));

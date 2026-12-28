@@ -29,7 +29,7 @@ const _tooMany = {
   "Dropdown": 15,
   "WorkEntryState": 15,
   "AuthoredResourceEditor": 15,
-  "AuthoredPresentationHost": 15,
+  "AuthoredPresentationHost": 13,
   "_CollectionHeaderFocus.collectionWithFocus": 15,
   "PortablePresentationDocument": 13,
   "PortablePresentationDocument._value": 13,

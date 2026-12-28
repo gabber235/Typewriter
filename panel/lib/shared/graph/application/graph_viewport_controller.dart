@@ -75,21 +75,41 @@ class GraphViewportController {
       ..forward();
   }
 
+  double get scale => transformation.value.getMaxScaleOnAxis();
+
+  /// Moves the scene along with a hand that holds its ground.
+  void pan(Offset by) {
+    hold();
+    transformation.value = Matrix4.translationValues(by.dx, by.dy, 0)
+      ..multiply(transformation.value);
+  }
+
   /// Zooms around a viewport point while respecting the scale limits.
-  void zoomAt(Offset focalPoint, double scaleFactor) {
-    final scenePoint = transformation.toScene(focalPoint);
-    final currentScale = transformation.value.getMaxScaleOnAxis();
+  ///
+  /// Steps that follow each other, such as those of a wheel, add up: each goes
+  /// on from where the last one ends.
+  void zoomAt(
+    Offset focalPoint,
+    double scaleFactor, {
+    Duration duration = const Duration(milliseconds: 250),
+  }) {
+    final from = _goal ?? transformation.value;
+    final scenePoint = MatrixUtils.transformPoint(
+      Matrix4.inverted(from),
+      focalPoint,
+    );
+    final currentScale = from.getMaxScaleOnAxis();
     final targetScale = (currentScale * scaleFactor).clamp(
       Graph.kGraphMinScale,
       Graph.kGraphMaxScale,
     );
     final appliedScale = targetScale / currentScale;
-    final target = Matrix4.copy(transformation.value)
+    final target = Matrix4.copy(from)
       ..translateByDouble(scenePoint.dx, scenePoint.dy, 0, 1)
       // The scale is read from the longest axis, so every axis takes it.
       ..scaleByDouble(appliedScale, appliedScale, appliedScale, 1)
       ..translateByDouble(-scenePoint.dx, -scenePoint.dy, 0, 1);
-    animateTo(target);
+    animateTo(target, duration: duration);
   }
 
   /// Keeps the scene point at the viewport's center there after the viewport
@@ -128,6 +148,76 @@ class GraphViewportController {
         1,
       )
       ..scaleByDouble(scale, scale, scale, 1);
+  }
+
+  /// Where a canvas with [elements] opens: with all of them on screen where
+  /// they can still be worked with, and otherwise where the first of them
+  /// stand together. An empty corner never shows first.
+  static Matrix4 opening(Iterable<Rect> elements, Size viewport) {
+    const side = 40.0;
+    const readable = 0.8;
+    const above = 60.0;
+    final all = elements.fold<Rect?>(
+      null,
+      (all, one) => all?.expandToInclude(one) ?? one,
+    );
+    if (all == null) return Matrix4.identity();
+    final whole = min(
+      max(1, viewport.width - side * 2) / all.width,
+      max(1, viewport.height - side * 2) / all.height,
+    );
+    if (whole >= readable) {
+      final scale = min(whole, 1.0);
+      final at = viewport.center(Offset.zero) - all.center * scale;
+      return Matrix4.identity()
+        ..translateByDouble(at.dx, at.dy, 0, 1)
+        ..scaleByDouble(scale, scale, scale, 1);
+    }
+
+    final room = Size(
+      max(1, viewport.width - side * 2) / readable,
+      max(1, viewport.height - side * 2) / readable,
+    );
+    var most = double.negativeInfinity;
+    var place = all.topLeft;
+    final corners = {
+      all.topLeft,
+      for (final one in elements) ...[
+        one.topLeft,
+        Offset(all.left, one.top),
+        Offset(one.left, all.top),
+      ],
+    };
+    for (final corner in corners) {
+      final shown = corner & room;
+      final held = elements.where(
+        (it) =>
+            it.left >= shown.left &&
+            it.top >= shown.top &&
+            it.right <= shown.right &&
+            it.bottom <= shown.bottom,
+      );
+      // One screen further away costs as much as four elements less.
+      final far =
+          (corner.dx - all.left) / room.width +
+          (corner.dy - all.top) / room.height;
+      final worth = held.length - far * 4;
+      if (held.isEmpty || worth <= most) continue;
+      most = worth;
+      final group = held.reduce((all, one) => all.expandToInclude(one));
+      place = Offset(
+        group.left,
+        group.top - clampDouble((room.height - group.height) / 2, 0, above),
+      );
+    }
+    return Matrix4.identity()
+      ..translateByDouble(
+        side - place.dx * readable,
+        side - place.dy * readable,
+        0,
+        1,
+      )
+      ..scaleByDouble(readable, readable, readable, 1);
   }
 
   /// Goes to where all of [content] shows in [viewport]. The way is long, so it

@@ -1,0 +1,215 @@
+import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
+    as skir;
+import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/typewriter_testkit.dart";
+import "package:widgetbook/widgetbook.dart";
+import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/data/authoring/busy_page.dart";
+import "package:widgetbook_workspace/stories/features/realms/presentation/realm_story.dart";
+import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/switchboard.dart";
+
+const _path = "Library and pages/Page canvas";
+
+/// Made once: the largest takes a moment, and every knob starts a new world.
+final _pages = <int, AuthoringDocument>{};
+
+AuthoringDocument _pageOf(int entries) => _pages[entries] ??= busyPage(entries);
+
+Widget _page(
+  int entries, {
+  List<Trait> traits = const [],
+  WorldStates? states,
+}) => Story(
+  [
+    signedIn(ada, organization: acme),
+    exampleRealm(content: _pageOf(entries)),
+    ...traits,
+  ],
+  states: states,
+  at: PanelLocation.route(
+    const RealmRouteTree().surface(
+      showcaseScope,
+      _pageOf(entries).open(arrivalPage),
+    ),
+  ),
+);
+
+@widgetbook.UseCase(name: "A page of entries", type: Graph, path: _path)
+Widget pageOfEntriesUseCase(BuildContext context) {
+  final entries = context.knobs.object.segmented(
+    label: "Entries",
+    options: const [0, 1, 5, 40, 300],
+    initialOption: 40,
+    labelBuilder: (count) => "$count",
+  );
+  return _page(entries);
+}
+
+@widgetbook.UseCase(name: "Somebody else edits too", type: Graph, path: _path)
+Widget editedTogetherUseCase(BuildContext context) => _page(
+  5,
+  states: WorldStates(
+    names: const ["They move", "They rename", "They add", "They delete"],
+    current: (_) => 0,
+    go: (world, state) =>
+        world.requireRealm.remoteChange((edit) => _changes[state](edit)),
+  ),
+);
+
+skir.ValueLocation _nameOf(skir.ResourceId entry) =>
+    skir.ValueLocation(resource: entry, path: editorRootPath.field("name"));
+
+final _changes = <void Function(AuthoringEdit edit)>[
+  (edit) {
+    final entry = exampleResource(": calm_sea");
+    final at = edit.resource(entry)?.graphRect(edit.catalog!);
+    if (at != null) edit.moveGraphPlacement(entry, at.x, at.y - 2);
+  },
+  (edit) => edit.set(
+    _nameOf(exampleResource(": welcome")),
+    skir.DataValue.wrapStringValue("welcome_ashore"),
+  ),
+  (edit) {
+    final from = exampleResource(": weather");
+    final entry = skir.ResourceId(value: "entry:theirs_${const Uuid().v4()}");
+    edit
+      ..create(entry, blankOf(exampleResource(": calm_sea")))
+      ..linkDropped(
+        skir.ValueLocation(resource: entry, path: editorRootPath.field("page")),
+        [arrivalPage],
+      )
+      ..set(_nameOf(entry), skir.DataValue.wrapStringValue("fog_rolls_in"))
+      ..linkThrough(from, edit.toDocument().linkOutletsOf(from).last, entry)
+      ..placeNear(entry, const Offset(15, 6));
+  },
+  (edit) {
+    final entry = exampleResource(": storm_warning");
+    if (edit.resource(entry) != null) edit.delete(entry);
+  },
+];
+
+@widgetbook.UseCase(name: "X-ray follows a player", type: XRayCard, path: _path)
+Widget xRayOnCanvasUseCase(BuildContext context) => _page(
+  40,
+  traits: [const _Runs()],
+  states: WorldStates(
+    names: const ["Joins", "Greeted", "Weather", "Storm", "Asks"],
+    current: (ref) => ref.watch(_stepProvider),
+    go: (world, state) =>
+        world.container.read(_stepProvider.notifier).go(state),
+  ),
+);
+
+final _stepProvider = NotifierProvider<_Step, int>(_Step.new);
+
+/// How far the player came.
+final class _Step extends Notifier<int> {
+  @override
+  int build() => 3;
+
+  void go(int step) {
+    if (state != step) state = step;
+  }
+}
+
+/// The game tells what it runs for the player Steve on the page.
+final class _Runs extends Trait {
+  const _Runs();
+
+  @override
+  Slot get slot => const Slot("runs");
+
+  @override
+  String get description => "runs";
+
+  @override
+  void applyTo(WorldBuilder world) => world.overrides.add(
+    pageRunProvider.overrideWith(
+      (ref, arguments) => _runUntil(ref.watch(_stepProvider)),
+    ),
+  );
+}
+
+PageRun _runUntil(int now) {
+  final way = [
+    (": steps_ashore", "Steve joined at 21:04"),
+    (": welcome", "Welcome ashore. You carry 25 coins."),
+    (": weather", "Went to storm_warning, 1 in 4"),
+    (": storm_warning", "Black clouds gather behind the lighthouse."),
+    (": ask_about_the_light", "Ask the keeper why the light went out."),
+  ];
+  return PageRun(
+    player: "Steve",
+    steps: [
+      for (final (index, (name, shown)) in way.take(now + 1).indexed)
+        RunStep(
+          entry: exampleResource(name),
+          from: index == 0 ? null : exampleResource(way[index - 1].$1),
+          state: index == now ? RunStepState.running : RunStepState.done,
+          shown: shown,
+          gave: const {
+            "player": "Steve",
+            "player.name": "Steve",
+            "coins": "25",
+            "weather": "Storm",
+          },
+        ),
+    ],
+  );
+}
+
+@widgetbook.UseCase(
+  name: "A scene on its timeline",
+  type: Timeline,
+  path: _path,
+)
+Widget sceneUseCase(BuildContext context) => Story(
+  [
+    signedIn(ada, organization: acme),
+    realm(scenes: [_lampGoesOut]),
+  ],
+  at: PanelLocation.route(
+    const RealmRouteTree().surface(
+      showcaseScope,
+      SurfaceTarget.resource(routed: _lampGoesOut.sceneId),
+    ),
+  ),
+);
+
+final _lampGoesOut = scene(
+  "The lamp goes out",
+  tracks: [
+    track(
+      "Camera",
+      cues: [
+        cue("Over the water", from: 0, to: 90),
+        cue("Up the stairs", from: 91, to: 190),
+        cue("The empty lamp room", from: 210, to: 320),
+      ],
+    ),
+    track(
+      "Keeper",
+      cues: [
+        cue("Climbs the stairs", from: 60, to: 180),
+        cue("Finds the lamp cold", from: 200, to: 270),
+        cue("Calls for help", from: 285, to: 330),
+      ],
+    ),
+    track(
+      "Sound",
+      cues: [
+        cue("Waves", from: 0, to: 330),
+        cue("Door slams", from: 176, to: 192),
+        moment("The bell", at: 272),
+      ],
+    ),
+    track(
+      "Subtitles",
+      cues: [
+        cue("It was lit an hour ago", from: 205, to: 250),
+        cue("Who was here?", from: 255, to: 300),
+      ],
+    ),
+  ],
+);
