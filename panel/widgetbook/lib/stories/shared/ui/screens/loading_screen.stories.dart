@@ -82,7 +82,12 @@ class _Switch extends Notifier<_Switched> {
     );
     switch (shown) {
       case _Shown.loading:
-        nats.move(const NatsConnectionState.connecting());
+        // A panel that failed only loads again once it was connected.
+        nats.reconnect();
+        _answer = Timer(
+          const Duration(milliseconds: 50),
+          () => nats.move(const NatsConnectionState.connecting()),
+        );
       case _Shown.page || _Shown.empty:
         nats.reconnect();
       case _Shown.failed:

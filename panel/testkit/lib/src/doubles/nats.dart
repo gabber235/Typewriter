@@ -241,6 +241,22 @@ final class FakeNatsClient implements NatsClient {
     _handlers[subject] = handler;
   }
 
+  /// Waits while it connects, as a real client does, and fails when that does
+  /// not end in a connection.
+  Future<void> _ready() async {
+    if (_connectionState is NatsConnecting) {
+      await connectionStateChanges.firstWhere(
+        (state) => state is! NatsConnecting,
+        orElse: () => const NatsClosed(),
+      );
+    }
+    if (_connectionState is NatsConnected) return;
+    throw const NatsClientException(
+      kind: NatsFailureKind.unavailable,
+      message: "NATS client is not connected",
+    );
+  }
+
   /// Answers with the handler registered for [subject]; completing
   /// [cancelled] first fails the request with [TransferCancelled].
   @override
@@ -260,12 +276,7 @@ final class FakeNatsClient implements NatsClient {
         timeout: timeout,
       ),
     );
-    if (_connectionState is! NatsConnected) {
-      throw const NatsClientException(
-        kind: NatsFailureKind.unavailable,
-        message: "NATS client is not connected",
-      );
-    }
+    await _ready();
     final handler = _handlers[subject];
     if (handler == null) {
       throw TimeoutException("No handler for subject: $subject", timeout);
@@ -283,12 +294,7 @@ final class FakeNatsClient implements NatsClient {
 
   @override
   Future<void> publish(String subject, Uint8List payload) async {
-    if (_connectionState is! NatsConnected) {
-      throw const NatsClientException(
-        kind: NatsFailureKind.unavailable,
-        message: "NATS client is not connected",
-      );
-    }
+    await _ready();
     publications.add(FakeNatsPublication(subject, payload));
   }
 

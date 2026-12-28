@@ -68,6 +68,9 @@ void main() {
         if (index == shown().state) continue;
         shown().onChanged(index);
         await watch(tester, "$story, $name");
+        // What arrives in steps takes no more than a short one per frame.
+        await tester.runStory(frame: const Duration(milliseconds: 25));
+        shown.record(tester);
       }
     }
   }

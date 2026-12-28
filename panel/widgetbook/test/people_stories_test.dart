@@ -8,10 +8,8 @@ void main() {
   testWidgets("whoever is let in in the story becomes a member", (
     tester,
   ) async {
-    final panel = await tester.pumpStory(
-      peoplePageUseCase,
-      knobs: {"Selected": "Everyone who wants to join"},
-    );
+    final panel = await tester.pumpStory(peoplePageUseCase);
+    await tester.tapInStory(find.text("Everyone who wants to join"));
     await tester.eventually(
       () => expect(panel.shows("3 people want to join"), isTrue),
     );

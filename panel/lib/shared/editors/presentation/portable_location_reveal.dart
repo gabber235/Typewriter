@@ -7,7 +7,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// specific mounted target wins, optionally restricted to a presentation role.
 /// One that only surrounds the location and has no control yet does not count:
 /// that is a card of the resource, or a page whose fields still come. Neither
-/// does one on a page that another page covers.
+/// does one on a page that another page covers or takes the place of.
 /// The caller owns disposal and can invalidate a request through isCurrent.
 class PortableLocationRevealController {
   final Map<Object, _LocationTarget> _targets = {};
@@ -101,7 +101,7 @@ final class _LocationTarget {
   /// Brings it into view, and tells whether something there took the keyboard.
   final bool Function() reveal;
 
-  /// Whether another page lies over the page it stands on.
+  /// Whether another page lies over the page it stands on, or that page leaves.
   final bool Function() isCovered;
 }
 
@@ -187,4 +187,10 @@ class PortableLocationTarget extends HookWidget {
       child: child,
     );
   }
+}
+
+extension on FocusNode {
+  /// Whether nothing around it keeps the keyboard out.
+  bool get isReachable =>
+      ancestors.every((around) => around.descendantsAreFocusable);
 }

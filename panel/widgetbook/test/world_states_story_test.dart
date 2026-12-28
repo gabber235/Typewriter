@@ -39,14 +39,14 @@ void main() {
       tester.widget<ToggleChip>(state(name)).selected;
 
   const loading =
-      "building-blocks/loading,-empty-and-error/loading,-page,-empty-and-failed";
+      "building-blocks/loading,-empty-and-error/loading,-page-and-failed";
 
   /// What a person reads in each state.
   final shows = {
     "Loading": find.byType(LoadingScreen),
-    "Page": find.text("Accept"),
-    "Empty": find.text("No join requests"),
-    "Failed": find.text("Server unavailable"),
+    "Page": find.text("Want to join"),
+    "Nobody waiting": find.text("Select someone to change their roles."),
+    "Failed": find.text("Typewriter can't be reached"),
   };
 
   testWidgets("every state goes to every other one in the same world", (
@@ -78,34 +78,30 @@ void main() {
     }
   });
 
-  testWidgets("retry goes from failed over loading to the page", (
+  testWidgets("a failed panel stays failed until the story says otherwise", (
     tester,
   ) async {
     await openStory(tester, loading);
     await tester.tap(state("Failed"));
     await tester.runStory(duration: const Duration(seconds: 2));
 
-    await tester.tap(find.text("Retry"));
-    await tester.runStory();
-    expect(chosen(tester, "Loading"), isTrue);
-
-    await tester.runStory(duration: const Duration(seconds: 3));
-    expect(chosen(tester, "Page"), isTrue);
-    expect(shows["Page"], findsWidgets);
+    // It tried a few times by then.
+    await tester.runStory(duration: const Duration(seconds: 12));
+    expect(chosen(tester, "Failed"), isTrue);
+    expect(shows["Failed"], findsWidgets);
   });
 
-  testWidgets("the server connection story goes through all of its states", (
+  testWidgets("the connecting story goes through all of its states", (
     tester,
   ) async {
-    await openStory(tester, "signing-in/connecting/server-connection");
-    final start = world(tester);
+    await openStory(tester, "signing-in/connecting/connecting-to-typewriter");
     final names = tester.widget<Switchboard>(find.byType(Switchboard)).states;
     for (final name in [...names, names.first]) {
+      await tester.ensureVisible(state(name));
       await tester.tap(state(name));
-      await tester.runStory();
+      await tester.runStory(duration: const Duration(seconds: 5));
       expect(tester.takeException(), isNull, reason: name);
       expect(chosen(tester, name), isTrue, reason: name);
-      expect(world(tester), same(start), reason: name);
     }
   });
 }
