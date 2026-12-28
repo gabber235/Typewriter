@@ -68,11 +68,7 @@ class _MenuAnchorState extends State<_MenuAnchor>
   @override
   void initState() {
     super.initState();
-    _motion = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-      reverseDuration: const Duration(milliseconds: 90),
-    )..addStatusListener(_motionChanged);
+    _motion = Grows.clock(this)..addStatusListener(_motionChanged);
   }
 
   @override
@@ -108,11 +104,7 @@ class _MenuAnchorState extends State<_MenuAnchor>
           _openingWithKeyboard ||
           (widget.owner == null && ItemCommands.activate.isPressed);
     });
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _motion.value = 1;
-    } else {
-      unawaited(_motion.forward(from: 0));
-    }
+    unawaited(_motion.forward(from: 0));
   }
 
   void _closeRequested(VoidCallback hide) {
@@ -126,8 +118,7 @@ class _MenuAnchorState extends State<_MenuAnchor>
     }
     setState(() => _closing = true);
     widget.onClose?.call();
-    if (MediaQuery.disableAnimationsOf(context) || _motion.isDismissed) {
-      _motion.value = 0;
+    if (_motion.isDismissed) {
       hide();
     } else {
       _hide = hide;
@@ -184,12 +175,16 @@ class _MenuAnchorState extends State<_MenuAnchor>
         onTapOutside: widget.owner == null
             ? (_) => widget.controller.close()
             : null,
-        child: MenuSurface(
-          child: _MenuPanel(
-            key: _panel,
-            anchor: this,
-            items: _items,
-            highlightFirst: _highlightFirst,
+        child: Grows(
+          presence: _motion,
+          from: () => _openedAt(pointer),
+          child: MenuSurface(
+            child: _MenuPanel(
+              key: _panel,
+              anchor: this,
+              items: _items,
+              highlightFirst: _highlightFirst,
+            ),
           ),
         ),
       ),
@@ -200,30 +195,20 @@ class _MenuAnchorState extends State<_MenuAnchor>
         ignoring: _closing,
         child: ExcludeSemantics(
           excluding: _closing,
-          child: ExcludeFocus(
-            excluding: _closing,
-            child: FadeTransition(
-              opacity: _motion.drive(CurveTween(curve: Curves.easeOut)),
-              // Growing around the trigger keeps the motion pointing at it, on
-              // whichever side of it the menu found room.
-              child: AnimatedBuilder(
-                animation: _motion,
-                builder: (context, child) => Transform.scale(
-                  scale:
-                      0.96 +
-                      0.04 * Curves.easeOutCubic.transform(_motion.value),
-                  origin: pointer ?? anchor.center,
-                  alignment: Alignment.topLeft,
-                  child: child,
-                ),
-                child: panel,
-              ),
-            ),
-          ),
+          child: ExcludeFocus(excluding: _closing, child: panel),
         ),
       ),
     );
   }
+
+  /// The place in the window where the menu was asked for.
+  Rect? _openedAt(Offset? pointer) => switch (pointer) {
+    final pointer? => MatrixUtils.transformRect(
+      Overlay.of(context).context.findRenderObject()!.getTransformTo(null),
+      pointer & Size.zero,
+    ),
+    null => Grows.placeOf(context),
+  };
 
   @override
   Widget build(BuildContext context) {

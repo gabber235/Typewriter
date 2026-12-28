@@ -80,6 +80,7 @@ final class _PortableHeaderOverflow extends HookWidget {
     final triggerFocus = useFocusNode();
     final controller = useMemoized(MenuController.new);
     return MenuAnchor(
+      animated: true,
       controller: controller,
       childFocusNode: triggerFocus,
       menuChildren: [

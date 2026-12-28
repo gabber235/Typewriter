@@ -78,7 +78,9 @@ class AnchoredPopup extends StatefulWidget {
   State<AnchoredPopup> createState() => _AnchoredPopupState();
 }
 
-class _AnchoredPopupState extends State<AnchoredPopup> {
+class _AnchoredPopupState extends State<AnchoredPopup>
+    with SingleTickerProviderStateMixin {
+  late final _presence = Grows.clock(this)..addStatusListener(_moved);
   final _portal = OverlayPortalController();
   final _focus = FocusScopeNode(
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
@@ -113,6 +115,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
     if (widget.controller == oldWidget.controller) return;
     _controller.removeListener(_changed);
     _retire();
+    _presence.value = 0;
     if (oldWidget.controller == null) _controller.dispose();
     _controller = widget.controller ?? AnchoredPopupController();
     _controller.addListener(_changed);
@@ -133,6 +136,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
         _focus.unfocus(disposition: UnfocusDisposition.scope);
       }
       _retire();
+      unawaited(_presence.reverse());
       if (restore && previous?.context != null && previous!.canRequestFocus) {
         previous.requestFocus();
       }
@@ -159,7 +163,14 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
       WidgetsBinding.instance.addPostFrameCallback(_takeFocus);
     }
     if (!_portal.isShowing) _portal.show();
+    unawaited(_presence.forward());
     setState(() {});
+  }
+
+  void _moved(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && _portal.isShowing) {
+      _portal.hide();
+    }
   }
 
   /// What opens the popup may only be appearing itself, and until it stands
@@ -205,7 +216,6 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
     final history = _history;
     _history = null;
     history?.remove();
-    if (_portal.isShowing) _portal.hide();
   }
 
   void _enter(PointerEnterEvent event) {
@@ -244,6 +254,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
     _retire();
     _controller.close(reason: PopupCloseReason.scopeChanged);
     if (widget.controller == null) _controller.dispose();
+    _presence.dispose();
     _focus.dispose();
     _entry.dispose();
     super.dispose();
@@ -264,6 +275,7 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
       );
       final focused =
           widget.takesFocus && _presentation == PopupPresentation.focused;
+      final leaving = _presentation == PopupPresentation.closed;
       return Positioned.fill(
         // The barrier blocks the semantics of everything painted before it
         // up to the nearest boundary; this one keeps that inside the popup,
@@ -289,51 +301,20 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
                   maxHeight: widget.maxHeight,
                   side: widget.takesFocus ? null : _side,
                 ),
-                child: MouseRegion(
-                  onEnter: _enter,
-                  onExit: _exit,
-                  child: Listener(
-                    onPointerDown: (_) => _controller.openFocused(),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: 1),
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 60),
-                      builder: (context, opacity, child) =>
-                          Opacity(opacity: opacity, child: child),
-                      child: MenuSurface(
-                        color: widget.color,
-                        shape: widget.shape,
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: RegisteredActionShortcuts(
-                            shortcuts: [
-                              ActionShortcut(
-                                command: NavigationCommands.dismiss,
-                                priority: 0,
-                                onInvoke: (_) => _controller.close(),
-                              ),
-                            ],
-                            child: PopupFocusHold(
-                              active: focused,
-                              child: FocusScope(
-                                node: _focus,
-                                canRequestFocus: focused,
-                                descendantsAreFocusable: focused,
-                                descendantsAreTraversable: focused,
-                                autofocus: focused,
-                                child: Focus(
-                                  focusNode: _entry,
-                                  child: Builder(
-                                    builder: (context) => widget.popupBuilder(
-                                      context,
-                                      _controller.close,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                // While it leaves it is only a picture of itself.
+                child: IgnorePointer(
+                  ignoring: leaving,
+                  child: ExcludeSemantics(
+                    excluding: leaving,
+                    child: MouseRegion(
+                      onEnter: _enter,
+                      onExit: _exit,
+                      child: Listener(
+                        onPointerDown: (_) => _controller.openFocused(),
+                        child: Grows(
+                          presence: _presence,
+                          from: () => Grows.placeOf(this.context),
+                          child: _surface(focused: focused, leaving: leaving),
                         ),
                       ),
                     ),
@@ -346,6 +327,42 @@ class _AnchoredPopupState extends State<AnchoredPopup> {
       );
     },
   );
+
+  Widget _surface({required bool focused, required bool leaving}) =>
+      MenuSurface(
+        color: widget.color,
+        shape: widget.shape,
+        child: Material(
+          type: MaterialType.transparency,
+          child: RegisteredActionShortcuts(
+            shortcuts: [
+              if (!leaving)
+                ActionShortcut(
+                  command: NavigationCommands.dismiss,
+                  priority: 0,
+                  onInvoke: (_) => _controller.close(),
+                ),
+            ],
+            child: PopupFocusHold(
+              active: focused,
+              child: FocusScope(
+                node: _focus,
+                canRequestFocus: focused,
+                descendantsAreFocusable: focused,
+                descendantsAreTraversable: focused,
+                autofocus: focused,
+                child: Focus(
+                  focusNode: _entry,
+                  child: Builder(
+                    builder: (context) =>
+                        widget.popupBuilder(context, _controller.close),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Where a list that changes while it is open hangs. It would jump from one

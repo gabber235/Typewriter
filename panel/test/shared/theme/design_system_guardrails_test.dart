@@ -277,7 +277,6 @@ void main() {
     const drawn = {
       "lib/dependencies.dart",
       "lib/shared/ui/components/controls/dropdown.dart",
-      "lib/shared/ui/components/popups.dart",
       "lib/shared/ui/input/editor_text_field.dart",
     };
     expect(

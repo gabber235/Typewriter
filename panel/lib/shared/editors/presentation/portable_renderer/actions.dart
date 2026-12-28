@@ -205,6 +205,7 @@ extension _PortableActionRendering on PortablePresentationNodeRenderer {
     final constraints = _popupConstraints(childScope, popup);
     final shape = _popupShape(context, childScope, popup);
     return MenuAnchor(
+      animated: true,
       style: MenuStyle(
         minimumSize: constraints == null
             ? null

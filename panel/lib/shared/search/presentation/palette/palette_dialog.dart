@@ -16,30 +16,31 @@ Future<T?> showPalette<T>(
     return session.push(request, cancelled: cancelled);
   }
   final navigator = Navigator.of(context);
-  late final PopupRoute<T> route;
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  late final _PaletteRoute<T> route;
   route = _PaletteRoute<T>(
-    themes: InheritedTheme.capture(from: context, to: navigator.context),
-    barrierColor:
-        DialogTheme.of(context).barrierColor ??
-        Theme.of(context).dialogTheme.barrierColor ??
-        context.colors.scrim,
-    child: UncontrolledProviderScope(
-      container: ProviderScope.containerOf(context),
-      child: SelectionOperationsRoot(
-        source: SelectionOperationsRoot.of(context),
-        child: GlobalModeShortcut(
-          child: GlobalOperationShortcuts(
-            child: _PaletteDialog<T>(
-              request: request,
-              surface: surface,
-              cancelled: cancelled,
-              onDone: (value) {
-                if (route.isCurrent) {
-                  navigator.pop(value);
-                } else if (route.isActive) {
-                  navigator.removeRoute(route, value);
-                }
-              },
+    from: Grows.placeOf(context),
+    barrierColor: dialogBarrierColorOf(context),
+    builder: (_) => themes.wrap(
+      UncontrolledProviderScope(
+        container: ProviderScope.containerOf(context),
+        child: SelectionOperationsRoot(
+          source: SelectionOperationsRoot.of(context),
+          child: GlobalModeShortcut(
+            child: GlobalOperationShortcuts(
+              child: _PaletteDialog<T>(
+                request: request,
+                surface: surface,
+                cancelled: cancelled,
+                from: () => route.from,
+                onDone: (value) {
+                  if (route.isCurrent) {
+                    navigator.pop(value);
+                  } else if (route.isActive) {
+                    navigator.removeRoute(route, value);
+                  }
+                },
+              ),
             ),
           ),
         ),
@@ -52,9 +53,6 @@ Future<T?> showPalette<T>(
 /// Where the window starts, as a part of the height of the page.
 const _fromTop = 0.08;
 
-final _eased = CurveTween(curve: PaletteFold.curve);
-final _drop = Tween(begin: const Offset(0, -0.02), end: Offset.zero);
-
 /// Holds the palette near the top of the window, where its query stays while
 /// the results under it change.
 class _PaletteDialog<T> extends ConsumerStatefulWidget {
@@ -62,12 +60,16 @@ class _PaletteDialog<T> extends ConsumerStatefulWidget {
     required this.request,
     required this.surface,
     required this.cancelled,
+    required this.from,
     required this.onDone,
   });
 
   final PaletteRequest<T> request;
   final SearchSurfaceStyle surface;
   final Future<void>? cancelled;
+
+  /// Where in the window the thing is that asks.
+  final Rect? Function() from;
   final ValueChanged<T?> onDone;
 
   @override
@@ -103,7 +105,7 @@ class _PaletteDialogState<T> extends ConsumerState<_PaletteDialog<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final opening = ModalRoute.of(context)!.animation!.drive(_eased);
+    final opening = ModalRoute.of(context)!.animation!;
     return PopupFocusHold(
       child: PaletteScope(
         session: _session,
@@ -116,20 +118,17 @@ class _PaletteDialogState<T> extends ConsumerState<_PaletteDialog<T>> {
                   bottom: false,
                   child: Align(
                     alignment: Alignment.topCenter,
-                    child: FadeTransition(
-                      opacity: opening,
-                      child: Slide(
-                        position: opening.drive(_drop),
-                        child: Padding(
-                          padding: EdgeInsets.all(context.spacing.space4)
-                              .copyWith(
-                                top: max(
-                                  context.spacing.space4,
-                                  MediaQuery.sizeOf(context).height * _fromTop,
-                                ),
-                              ),
-                          child: PaletteTraversal(child: _window(context)),
+                    child: Padding(
+                      padding: EdgeInsets.all(context.spacing.space4).copyWith(
+                        top: max(
+                          context.spacing.space4,
+                          MediaQuery.sizeOf(context).height * _fromTop,
                         ),
+                      ),
+                      child: Grows(
+                        presence: opening,
+                        from: widget.from,
+                        child: PaletteTraversal(child: _window(context)),
                       ),
                     ),
                   ),
@@ -212,32 +211,19 @@ class _PaletteDialogState<T> extends ConsumerState<_PaletteDialog<T>> {
   }
 }
 
-class _PaletteRoute<T> extends PopupRoute<T> {
+/// Only the window of the palette grows. The keys below it stay in their place.
+class _PaletteRoute<T> extends GrowingRoute<T> {
   _PaletteRoute({
-    required this.child,
-    required this.themes,
-    required this.barrierColor,
-  }) : super(traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop);
-
-  final Widget child;
-  final CapturedThemes themes;
+    required super.from,
+    required super.builder,
+    required super.barrierColor,
+  });
 
   @override
-  final Color barrierColor;
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  String? get barrierLabel => null;
-
-  @override
-  Duration get transitionDuration => const Duration(milliseconds: 220);
-
-  @override
-  Widget buildPage(
+  Widget buildTransitions(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => themes.wrap(child);
+    Widget child,
+  ) => child;
 }

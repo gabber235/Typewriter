@@ -451,17 +451,17 @@ Future<DropOffer?> showDropChooser(
   BuildContext context,
   Offset position,
   List<DropOffer> offers,
-) => showGeneralDialog<DropOffer>(
-  context: PanelRoot.navigatorOf(context).context,
-  useRootNavigator: false,
-  barrierDismissible: true,
-  barrierLabel: "Cancel drop",
-  barrierColor: Colors.transparent,
-  pageBuilder: (dialogContext, _, _) => CustomSingleChildLayout(
-    delegate: _DropChooserLayout(position),
-    child: DropChooser(
-      offers: offers,
-      onChoose: (offer) => Navigator.of(dialogContext).pop(offer),
+) => PanelRoot.navigatorOf(context).push(
+  GrowingRoute<DropOffer>(
+    from: position & Size.zero,
+    barrierLabel: "Cancel drop",
+    barrierColor: Colors.transparent,
+    builder: (dialogContext) => CustomSingleChildLayout(
+      delegate: _DropChooserLayout(position),
+      child: DropChooser(
+        offers: offers,
+        onChoose: (offer) => Navigator.of(dialogContext).pop(offer),
+      ),
     ),
   ),
 );
