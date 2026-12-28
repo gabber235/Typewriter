@@ -13,6 +13,11 @@ DEFINE FIELD OVERWRITE founder ON organization TYPE record<user>
     REFERENCE ON DELETE REJECT
     DEFAULT $auth;
 
+-- Grows with every change of the organization itself, so a change based on an older one is noticed.
+DEFINE FIELD OVERWRITE revision ON organization TYPE int
+    DEFAULT 1
+    ASSERT $value >= 1;
+
 DEFINE FIELD OVERWRITE members_sequence ON organization TYPE int
     DEFAULT 0
     ASSERT $value >= 0;

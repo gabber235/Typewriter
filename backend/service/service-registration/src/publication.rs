@@ -6,7 +6,7 @@
 
 use otel_wasi::ResultWithSlug;
 use wasmcloud_utils::{
-    database::{RecordId, organization::OrganizationRecord, read_query},
+    database::{RecordId, read_query},
     publication::{ProjectionRefresh, ProjectionRefresher, PublicationEffect},
     skir::base::service::v1::{
         organization::OrganizationServicesChanged, registration::ServiceBoundNotification,
@@ -18,6 +18,8 @@ use wasmcloud_utils::{
         OrganizationServicesWatchRoute, OrganizationTopologyWatchRoute, ServiceBindingQueryRoute,
     },
 };
+
+use crate::utils::BoundOrganization;
 
 pub struct ServiceProjectionRefresher;
 
@@ -65,7 +67,7 @@ async fn refresh_binding(service: RecordId) -> Result<(), otel_wasi::Error> {
         .execute()
         .await
         .error_with_slug("service-binding-snapshot-query-failed")?
-        .parse::<Option<OrganizationRecord>>()
+        .parse::<Option<BoundOrganization>>()
         .error_with_slug("service-binding-snapshot-parse-failed")?;
     if let Some(organization) = organization {
         let service_id = service.key.raw_identity()?;
