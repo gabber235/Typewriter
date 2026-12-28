@@ -18,16 +18,18 @@ extension PortableItemSummary on PortablePresentationScope {
     if (value case skir.DataValue_namedWrapper(value: final named)) {
       final words = _wordsOf(named.payload, inside: inside);
       final definition = named.actualType.definition;
-      if (named.payload is! skir.DataValue_recordWrapper ||
-          !_isOneOfSeveralKinds(named.actualType)) {
-        return words;
+      if (value.colorOf(null) case final color?) {
+        return color.formatHex(includeAlpha: false);
       }
-      final kind = catalog?.typeDefinitionName(definition).sentenceCase();
+      final kind = named.payload is skir.DataValue_recordWrapper
+          ? kindNameOf(definition)?.sentenceCase()
+          : null;
+      if (kind == null) return words;
       return words == null ? kind : "$kind: $words";
     }
     return switch (value) {
       skir.DataValue_stringValueWrapper(:final value) =>
-        value.trim().split("\n").first.nullIfEmpty,
+        value.trim().split("\n").first.withoutMarkup.plainKey.nullIfEmpty,
       // On its own a yes or no says nothing.
       skir.DataValue_booleanWrapper(:final value) =>
         inside ? null : (value ? "Yes" : "No"),
@@ -41,6 +43,9 @@ extension PortableItemSummary on PortablePresentationScope {
       ),
       skir.DataValue_setValueWrapper(:final value) => _wordsOfAll(
         value.items.map((item) => item.value),
+      ),
+      skir.DataValue_mapValueWrapper(:final value) => _wordsOfAll(
+        value.rows.map((row) => row.key),
       ),
       skir.DataValue_integerWrapper() ||
       skir.DataValue_floatWrapper() ||
@@ -69,13 +74,4 @@ extension PortableItemSummary on PortablePresentationScope {
         .take(3);
     return words.isEmpty ? null : words.join(", ");
   }
-
-  /// Whether a value of [type] could also have been of another kind, so its
-  /// kind is worth saying.
-  bool _isOneOfSeveralKinds(skir.NamedTypeUse type) =>
-      catalog
-          ?.published(type.definition)
-          ?.ancestorTemplates
-          .any((ancestor) => catalog!.hasKinds(ancestor.definition)) ??
-      false;
 }

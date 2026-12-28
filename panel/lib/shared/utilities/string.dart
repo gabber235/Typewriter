@@ -9,6 +9,21 @@ extension StringX on String {
 
   /// The words of a name from code the way a person writes them in a sentence,
   /// such as `spawnLocation` as "Spawn location". Names in capitals stay so.
+  /// A name out of the game as a person says it: "Night vision" for
+  /// `minecraft:night_vision`, and "Oil lamp (harbour)" for what comes from
+  /// somewhere else. Any other text stays as it is.
+  String get plainKey {
+    final key = RegExp(r"^([a-z0-9_.-]+):([a-z0-9_.-]+)$").firstMatch(this);
+    if (key == null) return this;
+    final name = key[2]!.replaceAll(RegExp("[_.-]+"), " ").trim();
+    final words = "${name.substring(0, 1).toUpperCase()}${name.substring(1)}";
+    return key[1] == "minecraft" ? words : "$words (${key[1]})";
+  }
+
+  /// The text without the tags that style it, such as `<gold>`.
+  String get withoutMarkup =>
+      replaceAll(RegExp(r"</?[a-z#!?][^<>]*>", caseSensitive: false), "");
+
   String sentenceCase() => (contains(" ") ? this : titleCase())
       .split(" ")
       .mapIndexed(

@@ -229,6 +229,20 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       }
     }
     if (_onlyField(selection, nested) case final only?) {
+      // In a list, one of several kinds is known by its kind, not by what it
+      // holds. Elsewhere the name of the field stands above it.
+      final inList =
+          controlScope
+                  .location(element.control.binding)
+                  ?.path
+                  .segments
+                  .lastOrNull
+              is skir.PathSegment_itemWrapper;
+      final named = inList && association.label == null && selection != null
+          ? association.withFallbackLabel(
+              controlScope.kindNameOf(selection.definition),
+            )
+          : association;
       return EditorSelection.ready(
         node: skir.PresentationNode(
           nodeId: "${node.nodeId}.$only",
@@ -240,7 +254,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
           header: null,
         ),
         scope: controlScope,
-        fieldAssociation: association,
+        fieldAssociation: named,
         // What is wrong with the record still shows here.
         guidance: ScopedEditorGuidance(
           control: element.control,
@@ -354,6 +368,17 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
     if (inherited != null) return inherited;
     final excluded = claims.reservedFields;
     final children = <Widget>[];
+    final numbers = <Widget>[];
+    void placeNumbers() {
+      if (numbers.isEmpty) return;
+      children.add(
+        numbers.length == 1
+            ? numbers.single
+            : _NumbersBeside(children: [...numbers]),
+      );
+      numbers.clear();
+    }
+
     for (final field in checked.fieldsInReadingOrder(selection)) {
       if (excluded.contains(field.template.key)) continue;
       final reference = skir.BindingRef(
@@ -363,7 +388,9 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         ),
       );
       if (childScope.isLeftOut(reference)) continue;
-      children.add(
+      final small = childScope.isPlainNumber(reference);
+      if (!small) placeNumbers();
+      (small ? numbers : children).add(
         PortablePresentationNodeRenderer(
           key: ValueKey("${node.nodeId}.${field.template.key}"),
           node: skir.PresentationNode(
@@ -379,6 +406,7 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
         ),
       );
     }
+    placeNumbers();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: context.spacing.space4,
@@ -464,6 +492,15 @@ extension _PortableDelegationRendering on PortablePresentationNodeRenderer {
       if (catalog?.enumCases(value.definition) != null) {
         return skir.PresentationElement.wrapEnumInput(
           (skir.EnumControl.defaultInstance.toMutable()..control = control)
+              .toFrozen(),
+        );
+      }
+      // A color is stored as a number nobody can read.
+      if (value.definition == expressionColorUse.definition) {
+        return skir.PresentationElement.wrapColorInput(
+          (skir.ColorControl.defaultInstance.toMutable()
+                ..control = control
+                ..includeAlpha = true)
               .toFrozen(),
         );
       }

@@ -57,25 +57,6 @@ extension DataValueWords on skir.DataValue {
   };
 }
 
-extension DataValueSwatch on skir.DataValue {
-  /// The color this is, when [type] or the value itself says that it is one.
-  Color? colorOf(skir.TypeUse? type) {
-    final color = expressionColorUse.definition;
-    return switch (this) {
-      skir.DataValue_namedWrapper(:final value)
-          when value.actualType.definition == color =>
-        value.payload.asColorOrNull,
-      skir.DataValue_integerWrapper() => switch (type.withoutNullableWrappers) {
-        skir.TypeUse_namedWrapper(:final value)
-            when value.definition == color =>
-          asColorOrNull,
-        _ => null,
-      },
-      _ => null,
-    };
-  }
-}
-
 extension FieldTypeIn on AuthoringDocument {
   /// What the value at [at] may be, as far as the definitions say.
   skir.TypeUse? typeAt(skir.ValueLocation at) {

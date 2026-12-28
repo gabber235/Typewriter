@@ -12,7 +12,7 @@ void main() {
       "query and aligned choices", (tester) async {
     final panel = await SearchInputScenario().show(tester);
     final field = tester._field;
-    expect(field.height, 40);
+    expect(field.height, 36);
 
     await panel.searchInput.open();
 
@@ -159,7 +159,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(tester._field.height, 40);
+    expect(tester._field.height, 36);
     await panel.settle();
   }, variant: desktop);
 
@@ -183,7 +183,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     final closing = await tester._heights();
     expect(closing._largestStep, lessThan(32));
-    expect(closing.last, 40);
+    expect(closing.last, 36);
   }, variant: desktop);
 
   testWidgets("clearing the query keeps the search open and focused", (

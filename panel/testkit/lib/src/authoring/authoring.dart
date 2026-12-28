@@ -5,6 +5,7 @@ export "authored_fields.dart";
 export "document_builder.dart";
 export "document_facts.dart";
 export "example_realm.dart";
+export "example_values.dart";
 export "formula_fixture.dart";
 export "inspector_fixture.dart";
 export "presentation/presentation.dart";

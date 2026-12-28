@@ -22,6 +22,7 @@ part "portable_renderer/diagnostic_tree.dart";
 part "portable_renderer/diagnostic_placement.dart";
 part "portable_renderer/diagnostic_chrome.dart";
 part "portable_renderer/delegation.dart";
+part "portable_renderer/field_groups.dart";
 part "portable_renderer/field_presentations.dart";
 part "portable_renderer/inspector_layouts.dart";
 part "portable_renderer/expression_resolution.dart";

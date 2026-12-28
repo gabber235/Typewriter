@@ -201,11 +201,3 @@ Widget _semanticInput(
     ),
   ),
 );
-
-Widget? _fieldLabel(
-  skir.BoundControl control,
-  PortablePresentationScope scope,
-) {
-  final label = scope.associationFor(control).label;
-  return label == null || label.isEmpty ? null : Text(label);
-}
