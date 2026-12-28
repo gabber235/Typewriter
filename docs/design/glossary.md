@@ -2,6 +2,8 @@
 
 Every type, annotation, and term used in the design set, one line each, with the file that explains it. The primitives on one page are in [overview.md](overview.md).
 
+An entry here does not mean that it is built. The state is in [build-graph.md](build-graph.md). Dialogues, waits, scenes and playing together are being designed again as a whole, and holds have their own topic, so do not build from those entries.
+
 ## Symbols
 
 **`@As` and `@From`**: typed roles; an event marks two fields of one kind with `@As(Role::class)` and a handler picks one with `@From(Role::class)`. See [events-and-handlers.md](events-and-handlers.md#resolution).
@@ -56,9 +58,9 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **`AudienceMember`**: one protagonist in an audience, with when they entered and whether they are on this engine. See [live-data.md](live-data.md#audiences).
 
-**`AuthoringCatalog`**: the checked catalog of one generation as an authoring client sees it, resolving types, schemas, and concrete forms. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+**`AuthoringCatalog`**: designed for a client that knows only the catalog, not built. The checked catalog of one generation, resolving types, schemas, and concrete forms. V1 has `ClientCatalog`, which the shared planner uses. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
-**`AuthoringCommit`**: one record of the realm commit history: id, actor, session, and a `ValueChange` (before and after) per changed value; it stores attribution and drives undo. See [panel-engine-communication.md](panel-engine-communication.md) question 12.
+**`AuthoringCommit`**: one record of the realm commit history: id, position, actor, time, and a `SavedChange` (the place, with before and after) per change; it stores attribution and drives undo. See [panel-engine-communication.md](panel-engine-communication.md) question 12.
 
 **`AuthoringTransaction`**: the `EditContext` of an authored write block, adding untyped reads and writes by path that are checked before commit. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
@@ -84,17 +86,17 @@ Every type, annotation, and term used in the design set, one line each, with the
 
 **Book instance**: one entry in a book's `instances` map, or a `New` embed of the book; publishing makes a thin copy of the book's resources for it, identified by source plus instance path. See [formula-language.md](formula-language.md#copies-at-publish).
 
-**Book narrowing**: the check inside `fire` that only follows links into books that apply to the subject. See [book-composition.md](book-composition.md#6-conditions).
+**Book narrowing**: the check that only follows a link into a book that applies to the protagonist that link fills in. See [book-composition.md](book-composition.md#6-conditions).
 
 **`BookOutlet`**: authored relay where a link leaves a book; entries inside link into it and an embed's `outlets` field links out of it; publish removes it. See [book-composition.md](book-composition.md#2-inlets-and-outlets).
 
 **`BookVariable`**: a book variable's type and optional default. See [formula-language.md](formula-language.md#variables).
 
-**`BookConfiguration`**: the existing configuration system whose key rules apply to a book's `variables`. See [formula-language.md](formula-language.md#variables).
+**`BookConfigurationProvider`**: the field rules of a book (`BookDefinition.rules`), where the key rules of its `variables` will go. See [formula-language.md](formula-language.md#variables).
 
 **`BoundPath<T>`**: a place in authored content, such as where a capture or mode writes; its portable form is the `value_location` representation, so stored values can keep it, and it is an identity that ends when the place is gone. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
 
-**Bridge**: the conversion of one Typewriter value type to and from an engine's own type (`toPlatform`, `fromPlatform`), registered per engine kind. See [engines.md](engines.md#bridges).
+**Bridge**: a sketch that was not built, for converting a Typewriter value to and from an engine's own type. V1 uses plain functions in the Paper engine and `ItemAdapters`. See [engines.md](engines.md#bridges).
 
 ## C
 
@@ -123,10 +125,6 @@ Every type, annotation, and term used in the design set, one line each, with the
 **`Candidate<E>`**: handler parameter that runs once per published entry of type `E` whose book applies to the subject; it is a `Values<E>`, so its fields are read on it (`entry.condition()`). See [events-and-handlers.md](events-and-handlers.md#parameters).
 
 **Capability**: an engine specific feature set (such as `Tick` or the Minecraft traits) kept out of the engine neutral core. See [live-data.md](live-data.md#engines-and-traits).
-
-**`Capture`**: core event that runs a formula on a player and writes the result into a field; `captureButton` sends it from a presentation. See [capture.md](capture.md).
-
-**`CaptureContext`**: core formula context of a `Capture` formula, providing `protagonist` and `engine`. See [capture.md](capture.md).
 
 **`CatmullRomCameraSegment`**: camera segment that passes through every one of its `CameraPoint`s, as legacy cinematics do. See [scenes.md](scenes.md#3-camera-kinds).
 
@@ -186,7 +184,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`ContentCommandRan`**: event a content command node runs; its handler fires the node's triggers with the arguments as context. See [commands.md](commands.md#end-to-end-in-content).
 
-**`ContentDelivery`**: `Live` value keyed by `Engine` with the publication the engine applied or its delivery failure, so the panel shows "applied on N of M engines". See [panel-engine-communication.md](panel-engine-communication.md) question 10.
+**`ContentReport`**: what an engine reports about its content: the publication it applied, or why it failed, so the panel shows "applied on N of M engines". See [panel-engine-communication.md](panel-engine-communication.md) question 10.
 
 **`ContentTypes`**: where a catalog finds content types: the declarations each resource writes, the type each field holds, and what each bind computes. The realm answers binds by running them; published content answers from the declarations it carries. See [formula-language.md](formula-language.md#bind).
 
@@ -212,6 +210,8 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Deadline Event**: event entry that runs once at the instant it reads from a stored variable, also with nobody online. See [stored-data.md](stored-data.md#waiting-for-a-moment-in-a-variable).
 
+**`DeadlineScope`**, **`DeadlineContext`**, **`CalendarContext`**, **`RequirementScope`**: what the formulas of a deadline event, a calendar event and a requirement read. See [formula-language.md](formula-language.md#formula-contexts).
+
 **Decision phase**: the phase of handlers returning a `Verdict`; pure, never suspending, taking part in allow, deny, change, or pass. See [events-and-handlers.md](events-and-handlers.md#return-value-decides-the-phase).
 
 **Dedupe key**: (connection, kind, client sequence number) when a packet has one, otherwise per connection order; never timing guesses. See [events-and-handlers.md](events-and-handlers.md#occurrences-and-dedupe).
@@ -230,13 +230,9 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`DialogueView`**: `Live` interface shared by the dialogue kinds, with `doneAt` and `render`; not core. See [dialogue.md](dialogue.md#3-the-dialogue-package).
 
-**`DomainCheck`**: realm check that warns when a domain value or formula use names an id that no engine reports. See [domains.md](domains.md#8-the-realm-check-looks-for-typos).
+**Domain check**: the realm check that judges every server that runs a book on its own, and finds a key that a server lacks. See [domains.md](domains.md).
 
-**`Domain<T>`**: the formula type of a name such as `minecraft.item`; any name on it gives a `T`, such as `ItemType("diamond")`. See [domains.md](domains.md).
-
-**`DomainValue`**: interface of a type whose valid values live elsewhere (`World`, `ItemType`, `MythicSkill`), so one picker and one check serve them all; `OpenDomainValue` makes an unknown value a warning. See [domains.md](domains.md).
-
-**`DomainValuePicker`**: the one presentation on `DomainValue` that gives every domain a searchable id picker. See [domains.md](domains.md#4-the-creator-picks-it).
+**Domain**: a type whose valid values live elsewhere, such as the items or worlds a server has. A name on it in a formula gives a value, such as `minecraft.item.diamond`. See [domains.md](domains.md).
 
 **`drop`**: formula function for `Changes` that ends a thing: its fields go, what has it as a key goes, and what points to it is emptied. See [stored-data.md](stored-data.md#drop).
 
@@ -252,7 +248,7 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`EditExpectation.exists`**: authoring guard that a value location exists or not; it replaces `resource_exists`, and list operations guard only the items they name with it. See [panel-engine-communication.md](panel-engine-communication.md) question 12.
 
-**`EditOutcome`**: result of an authored write block: `Committed` with the block's result, or `Refused` with a message and problems. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+**`EditOutcome`**: result of an authored write block: `Committed` with the block's result, `Refused` with a message and problems, or `Unknown` when it is not certain that it was saved. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
 **`EmbedBook<V, I, O>`**: entry that places a book inside another book; `instance` picks a new or listed instance, `inlets` and `outlets` come from the book's relays through `bind`. See [book-composition.md](book-composition.md#3-the-embed).
 
@@ -262,13 +258,15 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Engine**: runs published content through extensions (Paper, panel, future engines); engines share stored state only through the realm; cross-engine events travel directly between engine inboxes in 9a. `Engine(id)` is also an identity, keyed by the stable topology engine id, so what an engine knows (`Stored`) and is doing (`Live`) are ordinary values keyed by it. See [live-data.md](live-data.md#engines-and-traits).
 
-**Engine kind**: the engine artifact an engine runs (`EngineKind`, the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Bridges register per kind, each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
+**Engine kind**: the engine artifact an engine runs (the topology `EngineTarget.engine_id`, such as `typewritermc:paper`); open to third party engines and stored once in the topology. Each kind supplies its session ids and its `SessionTimings`, among them the vacancy, and interactions stay inside one kind. See [live-data.md](live-data.md#session).
+
+**Equal starts**: starts of the same entry, for the same player, with the same values, in one tick. They count once only when that player is actively the one causing them, as with an autoclicker, which `Origin` tells. Everything else always runs: variable changes, deadlines, calendar moments, ticks, events without a player, and events a player undergoes. Decided 2026-12-28, being built. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
 
 **`EnginePart`**: marker for a class or object an extension adds to an engine; KSP finds it by supertype and generates its `EnginePartProvider`, which asks for each constructor parameter by its class. See [events-and-handlers.md](events-and-handlers.md#engine-parts).
 
 **Resource reader** (`ResourceReader`): the one reader every accessor resolves through (`read`, `has`, `items` at a path from the entry's root): a plain stored value, a `Var`, and a nested record field. See [events-and-handlers.md](events-and-handlers.md#reading-entry-values).
 
-**Entry record**: a chain context record keyed by producing entry plus type, add only. See [events-and-handlers.md](events-and-handlers.md#context).
+**Entry record**: what an entry gave a chain, keyed by that entry and the name. A second visit replaces it, and a drop takes it away. See [events-and-handlers.md](events-and-handlers.md#context).
 
 **`Values<R : Resource>`** exposes the resource identity, subject and context. Generated accessors select nested records and suspending calls read their leaves. See [reading entry values](events-and-handlers.md#reading-entry-values).
 
@@ -322,11 +320,11 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **`FormulaReads`**: what a formula or part can read, computed by the checker at publish. It decides the formula's kind and its memo key, so a formula is identified by what it reads, not by who asked. See [formula-language.md](formula-language.md#what-a-formula-reads).
 
-**`FormulaReference`**: one reference in formula source: a text span and the resource it points at. See [formula-language.md](formula-language.md#the-formula-primitive-in-kotlin).
+**`FormulaReference`**: one reference in formula source: a text span, the resource it points at, and for a value of the chain the name under which that entry gives it. See [formula-language.md](formula-language.md#the-formula-primitive-in-kotlin).
 
 **Formula start**: a chain start that fires when a formula turns true or whenever its output changes. See [formula-language.md](formula-language.md#formula-starts).
 
-**`FormulaSnapshot`**: one streamed answer to `WatchFormula` with diagnostics, result type, completions, and hover. See [formula-language.md](formula-language.md#watchformula).
+**`FormulaSnapshot`**: one streamed answer to `WatchFormula` with diagnostics, result type, completions, and hover. Planned for node 2, not built. V1 has the calls `CompleteFormula`, `DisplayFormula` and `ExplainFormula`, for completions, for the text with current names, and for problems and types. See [formula-language.md](formula-language.md#watchformula).
 
 **Forwarding**: a start fired into an entry already in a running interaction joins that interaction when the trigger type is marked forwardable. See [interactions.md](interactions.md#creation-and-membership).
 
@@ -374,6 +372,8 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`HoldersOf`**: engine graph query naming the engines that hold a subject now, from this engine's claims and the sessions it follows; a vacant session has no holder, and `Online` says whether a subject has a live session. See [live-data.md](live-data.md#session-presence).
 
+**Holds** (of a variable): what is in it: one value of a type with a default, or fields. Not the same as a Hold. See [stored-data.md](stored-data.md#variables).
+
 **`HoldType`**: the id of a Hold's type, the unit clashes compare. See [interactions.md](interactions.md#clashes).
 
 **Hot publish**: publishing content while things run; content is a tracked input, so whatever read it reruns. See [live-data.md](live-data.md#hot-publish).
@@ -412,7 +412,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Interaction**: the running group of steps that one start produced, and an identity. See [interactions.md](interactions.md#interactions).
 
-**`InteractionContext`**: core formula context of an entry in a chain: `chain`, its inputs, and what the entries before it gave. It promises no `protagonist`. See [formula-language.md](formula-language.md#formula-contexts).
+**`InteractionContext`**: core formula context of an entry in a chain: `engine`, its inputs, and what the entries before it gave. It promises no `protagonist`. See [formula-language.md](formula-language.md#formula-contexts).
 
 **`InteractionStart`**: stored value keyed by the interaction: the entry and context it began with, for restarting it. See [interactions.md](interactions.md#steps).
 
@@ -438,13 +438,11 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`KeyPressed`**: raw event for one of the confirmation keys. See [dialogue.md](dialogue.md#6-the-key).
 
-**Keys**: the identities a stored value is about: none (global), one, several (ordered), or a `Set` (symmetric). See [stored-data.md](stored-data.md#keys).
+**Keys**: what says which one a stored value is: none (one for everyone), one, or several in order. A key is an identity, an `Id`, text, a whole number, a world or a choice. In Kotlin it can also be a `Set` of identities (symmetric). Only identities are built. See [stored-data.md](stored-data.md#keys).
 
 **`KeysLeft`**: `Live` value saying which keys a camera or lock leaves usable. See [dialogue.md](dialogue.md#6-the-key).
 
 **`KeyWayOutEntry`**: way out that offers a key whose press emits `LeaveAsked`, offered only while leaving is allowed. See [scenes.md](scenes.md#9-the-key-way-out).
-
-**`KnownIds`**: stored value `KnownIds(engine, type, ids)` with the ids one engine reports for one domain; the shared picker and the domain check read it. See [domains.md](domains.md).
 
 ## L
 
@@ -470,7 +468,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Live anchor**: the one live trait parameter that pins a handler to an engine; a second one is read through its mirror. See [events-and-handlers.md](events-and-handlers.md#where-a-handler-runs).
 
-**Live capability trait**: an engine provided interface (`HasChat`, `HasInventory`, `Player`) giving live access and effects; the engine's implementation places each one on a worker or the owner thread. See [live-data.md](live-data.md#live-capability-traits).
+**Live capability trait**: an engine provided interface (`HasChat`, `HasInventory`) giving live access and effects; the engine's implementation places each one on a worker or the owner thread. See [live-data.md](live-data.md#live-capability-traits).
 
 **Lookup order**: names resolve innermost first: lambdas, context, element, page, book, imports, top level providers. See [formula-language.md](formula-language.md#lookup-order).
 
@@ -478,9 +476,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`MayEnter`**: `Live` mirror for a protagonist being able to take a place in an audience node, decided by the engine they are on. See [live-data.md](live-data.md#audiences).
 
-**`MemberContext`**: core formula context read for one player, adding `protagonist` to `InteractionContext`. See [formula-language.md](formula-language.md#formula-contexts).
-
-**`MinecraftItem`**: the item form built from an item type, an amount, and a set of components. See [minecraft-types.md](minecraft-types.md#item-forms).
+**`MinecraftItem`**: the item form built from an item type, an amount, and its `ItemComponents`: what it changes on the defaults of its type (`Inherited`), or exactly these components (`Exact`). See [minecraft-types.md](minecraft-types.md#item-forms).
 
 A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key leaves the field to another source. An explicit null supplies a value when the field is nullable. See [defaults and authoring](configurations.md#defaults-and-authoring).
 
@@ -538,7 +534,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Online`**: engine graph query saying whether a subject has a live session, held or vacant, from this engine's claims and the sessions it follows. See [live-data.md](live-data.md#session-presence).
 
-**`OnlinePlayer`**: `Live` mirror in the Minecraft capability with an online protagonist's name and its `Engine`, read by the panel's target list. See [panel-engine-communication.md](panel-engine-communication.md) question 9.
+**`OnlinePlayer`**: `Live` value of the basic extension for one connection of a player, keyed by its `Session`, with the name they show now, read by the panel's target list. See [panel-engine-communication.md](panel-engine-communication.md) question 9.
 
 **`OnlineSessions`**: the sessions an engine has right now, one observable set its engine kind supplies (Paper's online players, the panel's open tabs), each with the instant it connected, which its claim carries; the engine claims each session added, leaves each one removed vacant, and refreshes only sessions in the set. See [live-data.md](live-data.md#session).
 
@@ -550,7 +546,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`OptionView`**: the view of an option dialogue: its format, text, options, selection, and typing times, which render to chat. See [dialogue.md](dialogue.md#4-what-the-option-dialogue-asks-for).
 
-**Origin**: who caused an occurrence (session and `PrincipalId`), filled by the source beside the event, never an event field; handlers ask for it as the `Origin` parameter. See [events-and-handlers.md](events-and-handlers.md).
+**Origin**: who caused an occurrence (session and `PrincipalId`), filled by the source beside the event, never an event field. A source must leave it out when nobody did it, also when a player is only involved, because it decides whether equal starts count once; handlers ask for it as the `Origin` parameter. See [events-and-handlers.md](events-and-handlers.md).
 
 **`Outcome`**: handler parameter with the final outcome; it lets an after handler also see denied events. See [events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel).
 
@@ -568,13 +564,13 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`PaperWire`**: the Paper engine's helper that turns packets into sources and sends Typewriter's own packets, like `PaperEvents` for Paper events. See [packets.md](packets.md).
 
-**`PaperPlayer`, `PaperProtagonist`**: the Paper engine's live object for a protagonist, implementing traits such as `Player` and `HasChat`. See [live-data.md](live-data.md#live-capability-traits).
+**`PaperProtagonist`**: the Paper engine's live object for a protagonist, implementing traits such as `HasChat` and `HasInventory`. See [live-data.md](live-data.md#live-capability-traits).
 
 **`PaperPlayerState`**: what an online player is like now on Paper, such as `health`. It only reads, so a [writer](live-data.md#writers) takes it where it may not take `PaperProtagonist`.
 
 **`PaperPlayerFormulas`**: example engine implementation of a capability's formula function interface, checked for completeness by KSP. See [formula-language.md](formula-language.md#members-and-providers).
 
-**`PaperServer`**: the live trait of the `Engine` identity on Paper, as `PaperPlayer` is for a protagonist. See [panel-engine-communication.md](panel-engine-communication.md) question 10.
+**`PaperServer`**: the live trait of the `Engine` identity on Paper, as `PaperProtagonist` is for a protagonist. See [panel-engine-communication.md](panel-engine-communication.md) question 10.
 
 **`papi(...)`**: PlaceholderAPI provider function, backed by a `Tick` mirror polled only where used. Takes `engine: Engine` as a context parameter. See [formula-language.md](formula-language.md#standard-library).
 
@@ -582,7 +578,9 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Phase**: decision or after, chosen by a handler's return type. See [events-and-handlers.md](events-and-handlers.md#return-value-decides-the-phase).
 
-**`Player`**: Minecraft capability trait; core code says protagonist, never player. See [events-and-handlers.md](events-and-handlers.md#event).
+**`Player`**: a trait in older examples that does not exist. Code asks for a small one, such as `HasChat`, and core code says protagonist, never player. See [events-and-handlers.md](events-and-handlers.md#event).
+
+**`PlayerContext`**: core formula context read for one player, adding `protagonist` to `InteractionContext`. See [formula-language.md](formula-language.md#formula-contexts).
 
 **`PlayerMove`**: example Paper event that really moves the player. See [events-and-handlers.md](events-and-handlers.md#event).
 
@@ -604,7 +602,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Preview**: adds a `Simulating(mode)` stored value to the previewed step; handlers run for real unless they check it. See [interactions.md](interactions.md#preview-and-recording).
 
-**`PrincipalId`**: an authenticated party, `kind` plus `id` (user, service, minecraft), derived from the transport credential. See [authoring-writes.md](authoring-writes.md#skir-sketch).
+**`PrincipalId`**: an authenticated party, `kind` plus `id` (user, service, minecraft, realm), derived from the transport credential. See [authoring-writes.md](authoring-writes.md#the-contract).
 
 **Priority (hold)**: the highest priority derive wins when several produce the same hold type, holder, and key; a tie is a check warning. See [interactions.md](interactions.md#priority).
 
@@ -646,7 +644,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Readiness`**: the result of a preparation wait: `Ready`, `Failed(reason)`, or `TimedOut`. See [scenes.md](scenes.md#7-preparation-waits).
 
-**`RealmAuthoring`**: one realm seen by one principal, with catalog, scoped read, prepare, and commit; routed or in process. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+**`RealmAuthoring`**: the saved authoring of one realm as an engine part uses it, with `follow`, `read` and `edit`. A client that knows only the catalog, with `catalog()` and `prepare`, is not built. See [authoring-writes.md](authoring-writes.md#kotlin-api).
 
 **`RealmMembership`**: who belongs to a Realm right now, the hosts its rollout converges, with lease semantics (a host stays a member until silent for longer than a short grace); read from repeated presence probes today (`ProbedRealmMembership`), from leased presence rows later. See [realm-rollout.md](realm-rollout.md#members).
 
@@ -662,7 +660,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`RealmCheckProvider`**: the existing realm check interface through which core and extensions report findings. See [live-data.md](live-data.md#checks).
 
-**`Ref<Endpoint, T>`**: an authored relation to resource `T` through endpoint `E` of a `@ReferenceContract`; runtime values name the entry type directly instead (`npc: NpcEntry`). See [stored-data.md](stored-data.md#identity).
+**`Ref<Endpoint, T>`**: an authored relation to resource `T` through endpoint `E` of a `@ReferenceContract`; runtime values hold the identity of the entry instead (`npc: ResourceIdentity<NpcEntry>`). See [stored-data.md](stored-data.md#identity).
 
 **`Removed<T>`**: lifecycle event fired when a value is removed; for mirrors it cancels suspended handlers that resolved it. See [stored-data.md](stored-data.md#lifecycle-events).
 
@@ -698,6 +696,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Server move**: a leave plus a rejoin; the session is kept and everything else follows its own rule. See [live-data.md](live-data.md#multiple-servers).
 
+**`ServerReport`**, **`Reporter`**, **`Reported`**: how a server tells which keys it has, such as worlds and items, and facts about them. The picker, formula completion and the domain check read those reports. See [domains.md](domains.md).
+
 **`Serving<S>`**: an open source as the engine keeps it, told each net change of its keys through `changed(opened, closed)` and closed when none is left. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
 **`Session`**: identity for one connection of a protagonist, `Session(protagonist, id: SessionId)`. See [live-data.md](live-data.md#session).
@@ -728,7 +728,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Standard library**: ordinary Kotlin formula providers (`Int.plus`, `sumOf`, units, `format`). See [formula-language.md](formula-language.md#standard-library).
 
-**Start**: an entry that begins a chain, such as an event or a calendar moment. No link leads to it, and it gives only its own fields. See [events-and-handlers.md](events-and-handlers.md#starts-and-what-can-be-linked-to).
+**Start**: an entry that begins a chain, such as an event or a calendar moment. No link leads to it. It gives its own fields, and each top level `let` in its changes. See [events-and-handlers.md](events-and-handlers.md#starts-and-what-can-be-linked-to).
 
 **Static entry**: an entry that declares data and is never triggered (`Variable`, `Definition`). See [stored-data.md](stored-data.md#variables).
 
@@ -740,9 +740,9 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`StepRules`**: the step's rules: `onClash`, `onRejoin`, `protected`, `giveUp`. Collapsed in the inspector, and `giveUp` hidden when the entry cannot queue. See [interactions.md](interactions.md#steps).
 
-**`Stored`**: saved data keyed by identities and removed when any key identity ends. See [stored-data.md](stored-data.md#stored-values).
+**`Stored`**: saved data with keys that say which one it is, removed when an identity among its keys ends. See [stored-data.md](stored-data.md#stored-values).
 
-**`stored(name, keys, value, default)`**: the one storage declaration both Kotlin `@Key` types and creator variables compile to. See [stored-data.md](stored-data.md#stored-values).
+**`stored(default, requirements)`**: the one storage declaration both Kotlin `@Key` types and creator variables compile to. See [stored-data.md](stored-data.md#stored-values).
 
 **Stored derive**: a `@Rule` with a `Stored` result that keeps a saved value in sync; an equal result writes nothing. See [stored-data.md](stored-data.md#derive-with-a-stored-result).
 
@@ -768,7 +768,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Threads**: there is no main thread; live access runs on the thread that owns the identity. See [events-and-handlers.md](events-and-handlers.md#threads).
 
-**Tick pipeline**: how chains run: starts queue and merge during a tick, one worker runs them at tick end, world changes share one owner visit, and only `require` guards wait for the realm. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
+**Tick pipeline**: how chains run: starts queue during a tick, and [equal starts](events-and-handlers.md#tick-pipeline) that a player actively causes count once, one worker runs them at tick end, world changes share one owner visit, and only `require` guards wait for the realm. See [events-and-handlers.md](events-and-handlers.md#tick-pipeline).
 
 **`Tick<S : TickSubscription>`**: subscribed capability event for timed work; it accepts only after handlers. See [events-and-handlers.md](events-and-handlers.md#subscribed-events).
 
@@ -784,7 +784,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`Triggered<E>`**: the scope a handler on a fired step runs on: the engine builds it from a `TriggeredEvent<E>`, the chain's context and its own entry reader. It is a `Values<E>`, so its handler reads the entry's fields bare. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
-**`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, and the `identity` it runs for, the protagonist its link filled in; the chain's context travels beside it, and chains merge on the event and its context. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
+**`TriggeredEvent<E>`**: event emitted per linked entry when a link fires, with the entry's resource, the entry, and the `identity` it runs for, the protagonist its link filled in; the chain's context travels beside it. Two equal ones in one tick count once only when the player actively caused both. See [events-and-handlers.md](events-and-handlers.md#firing-and-triggered).
 
 **`Type`**: the value type of a type field; a `TypeUse` stored as `DataValue.type_use`, whose declarations sit on the resource's `types` list. `Var<Type, TypeScope>` holds a type picked or written as text. See [formula-language.md](formula-language.md#type-fields).
 
@@ -810,13 +810,17 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`value_location`**: the representation and `DataValue` variant for a place in authored content, the portable form of `BoundPath<T>`; named so it never reads as the Minecraft `Location`. See [panel-engine-communication.md](panel-engine-communication.md#two-way-editing).
 
-**`ValueResult`**: result of converting portable JSON to a `DataValue`: `Valid` with the value, or `Invalid` with problems. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+**`ValueResult`**: designed for a client that knows only the catalog, not built. The result of converting portable JSON to a `DataValue`: `Valid` with the value, or `Invalid` with problems. See [authoring-writes.md](authoring-writes.md#kotlin-api).
+
+**Values** (of a link): what a link fills in for the inputs of the entry it leads to, `protagonist` included. Each is a value or a formula, worked out only when the chain goes that way. See [events-and-handlers.md](events-and-handlers.md#inputs-and-values).
 
 **`Var<T, C>`**: the one formula field kind, a closed record of `Value` (a plain value) and `Computed` (a formula); `T` decides what the text may be and `C` what it sees. See [formula-language.md](formula-language.md#vart-c-the-one-field-kind).
 
 **`Variable<K, T>`**: creator declared stored data as a static entry: a name, keys that say which one it is, what it holds (one value or fields), and requirements. See [stored-data.md](stored-data.md#variables).
 
 **`VariableContext<T>`**: core formula context of an entry or requirement about one variable, providing the `value` a change left, the `previous` one, and the variable's keys. See [stored-data.md](stored-data.md#reacting-to-a-variable).
+
+**Variable Event**: event entry that runs on every change of one variable, on the realm, also with nobody online. It works for a variable of a player or of everyone; every other variable is designed, not built. See [stored-data.md](stored-data.md#reacting-to-a-variable).
 
 **Version layer**: a part of an extension or engine with `since`, loaded on that Minecraft release and newer, holding only what changed. See [engines.md](engines.md#version-layers).
 
@@ -832,13 +836,13 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`WaitDue`**: `Due` that releases a preparation wait as `TimedOut` after `waitAtMost`. See [scenes.md](scenes.md#7-preparation-waits).
 
-**`WatchValues`**: how a tab reads a mirror or stored value: one watch on the panel engine, with values as `DataValue`. See [panel-engine-communication.md](panel-engine-communication.md) (question 15).
+**`WatchView`**: how a tab reads live values and picks: each open pane has one view on the panel engine, with values as `DataValue`. See [panel-engine-communication.md](panel-engine-communication.md) (question 15).
 
 **`Watched<T>`**: the mirror of a watched formula, keyed by its field and subject; its `Changed` is a real change and is what formula starts use. See [live-data.md](live-data.md#formula-changes).
 
 **`WatchedEntry`**: an entry with a formula a handler watches; the answer is kept for a player, so a roll in it stays and the creator is warned. See [formula-language.md](formula-language.md#time-and-randomness).
 
-**`WatchFormula`**: realm subscription that streams diagnostics, type, completions, and hover per keystroke. See [formula-language.md](formula-language.md#watchformula).
+**`WatchFormula`**: realm subscription that streams diagnostics, type, completions, and hover per keystroke. Planned for node 2, not built. See [formula-language.md](formula-language.md#watchformula).
 
 **Way out**, **`WayOut`**: an explicit way for the player to leave an interaction: a gesture (an audience child hold, such as the leash) or the `LeaveEntry` action. Replaces legacy interaction bounds. See [interactions.md](interactions.md#ways-out).
 

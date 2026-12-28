@@ -2,7 +2,7 @@
 
 The realm owns one ordered collection of configuration sets. A creator can work on a set from that collection or change a single field while inspecting a book or entry. Both paths edit the same resources.
 
-This is the design for draft #629. The draft includes checked patches, defaults, removal, contextual reads, publication checks and working inspector observations. Check [the build graph](build-graph.md) for integration status. The workspace and inspector interactions below describe the intended outcome.
+Built in #629, which includes checked patches, defaults, removal, contextual reads, publication checks and working inspector observations. Check [the build graph](build-graph.md) for integration status. The workspace and inspector interactions below describe the intended outcome.
 
 ## A message in the Dragon book
 
@@ -23,7 +23,7 @@ The entry retains its formatting function through every step. Removing that last
 
 An extension defines an ordinary typed record. A named binding on the owning type identifies which style to read and gives the use a stable slot. Two slots on an entry may read the same style. A field that happens to have that type does not opt in.
 
-The intended binding looks like this.
+The basic extension binds its message style like this.
 
 ```kotlin
 object MessageAuthoring : Authoring {

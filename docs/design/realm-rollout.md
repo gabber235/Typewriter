@@ -25,7 +25,7 @@ Decided with a maintainer on 2026-11-28.
 - **The committed record keeps exact projection references** (review, 2026-11-28): recorded hosts converge without
   manifests; see "When the committed deployment can no longer be projected".
 - **A recorded reference applies only to the basis it was recorded for** (second review, 2026-11-28): the record keeps
-  each host's host API and roles beside its reference; a host that returns with another host API or other roles is
+  each host's host API, roles and enabled plugins beside its reference; a host that returns with any of these changed is
   projected fresh from current content, or left alone when that cannot be done.
 - **A returning host is judged by what it runs now** (second review, 2026-11-28): a member seen running its projection
   healthy is never late, so a host whose deadline passed while it was away proves its projection instead of being
@@ -63,9 +63,9 @@ every pass (1 s)
 - Dropping a real member is not free: it stops counting for the commit, and its window restarts when it returns. The
   grace is there so that a late answer never does that.
 - A host whose host API the target's runtimes cannot run is not a member of that target; the next content resolution
-  includes it. A recorded projection does not change that: it applies only while the host announces the host API and
-  roles it was recorded for.
-- A member that answers with another host API or other roles than its projection was made for joins again for that
+  includes it. A recorded projection does not change that: it applies only while the host announces the host API,
+  roles and enabled plugins it was recorded for.
+- A member that answers with another host API, other roles or other enabled plugins than its projection was made for joins again for that
   basis: a fresh projection, deadline and attempt.
 
 ### Why the grace is 10 s
@@ -130,11 +130,11 @@ its new attempts are newer), it is staged again under the member's attempt befor
 Decided with a maintainer on 2026-11-28 (option A).
 
 - The committed record keeps each host's exact projection reference, not only its digest, and the basis it was made
-  for: the host API and roles the host announced.
+  for: the host API, roles and enabled plugins the host announced.
 - A recorded host converges to exactly that reference while it announces that basis: a revert rolls it back, and a
   host that lost its projection gets it again, without the deployment's manifests.
-- A host without a projection recorded for its basis (a new host, or a recorded one that returns with another host API
-  or other roles) needs the manifests to be projected. When one of the committed deployment's artifacts is no longer
+- A host without a projection recorded for its basis (a new host, or a recorded one that returns with another host API,
+  other roles or other enabled plugins) needs the manifests to be projected. When one of the committed deployment's artifacts is no longer
   accepted (a newer import of the same release replaced it), such a host is left alone, the same rule as a host whose
   host API cannot run the target, and a degraded `artifact-rollout-host-unprojectable` span records it once per target
   and basis.

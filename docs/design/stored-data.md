@@ -6,23 +6,23 @@ This file covers identities, stored values and their keys, change operations, tr
 
 ## Identity
 
-An identity is something stored data can be about, and that can end. A creator makes identities of their own with a [variable that has an `Id` key](#making-one).
+An identity is something stored data can be about, and that can end. A creator makes identities of their own with a [variable that holds fields](#one-value-or-the-thing).
 
 | Identity | What it is |
 | --- | --- |
 | `Protagonist` | The engine neutral person: a Minecraft player, also the panel user. Owns stored data. Its id is the account it comes from, `Protagonist(PrincipalId("minecraft", <uuid>))` or `Protagonist(PrincipalId("user", <user id>))`, so an engine knows it at join without asking the realm. |
 | `Step` | One running step of an interaction. |
 | `Interaction` | The running group of steps (see [interactions.md](interactions.md)). |
-| `Holder` | An identity that can run a step or hold a Hold: `Protagonist`, `Session`, or `Engine`. Whether several players can share one is [open](interactions.md#several-players-in-one-interaction). |
+| `Holder` | An identity that can run a step or hold a Hold: `Protagonist`, `Session`, or `Engine`. How an interaction behaves for several players is [settled](interactions.md#several-players-in-one-interaction). How that is built, also what its holder is, is part of the new design. |
 | `Session` | One connection of a protagonist (see [live-data.md](live-data.md)). |
 | `Engine` | One engine, by its stable topology engine id; survives restarts and ends when the engine leaves the topology (see [live-data.md](live-data.md#session)). |
-| An entry type (`NpcEntry`) | A published entry: a `Resource` typed field in a runtime value (stored data, holds, live values, events) is that entry's identity, stored as its `ResourceId` plus its instance path, read as the current published version, and ended when the entry is unpublished. Authored fields keep `Ref<Contract.Side, T>`; KSP rejects a `Resource` typed field in an authored type. |
+| An entry type (`NpcEntry`) | A published entry: a `ResourceIdentity<NpcEntry>` field in a runtime value (stored data, holds, live values, events) is that entry's identity, stored as its `ResourceId` plus its instance path, read as the current published version, and ended when the entry is unpublished. Authored fields keep `Ref<Contract.Side, T>`; KSP rejects a `Resource` typed field in an authored type. |
 | `BoundPath<T>` | A place in authored content: an entry plus a path through fields, list items, and map rows, in its portable `value_location` form. Reads the current published value. Only the location is its identity. |
 | A variable's own type (`Party`, `Expedition`) | One thing a variable with fields holds, by the variable and its keys. It ends when it is [dropped](#drop), or with a thing in its keys. |
 | An extension's own (`Island`) | Something an extension owns, such as an island of another plugin: `data class Island(val id: UUID) : Identity`. Only the extension can end it. |
 | Book instance | One instance of a book, a path on the identity of each [copy](formula-language.md#copies-at-publish). |
 
-`Identity` is a catalog parent type. Every type above has it as a parent, so the catalog, KSP, and realm admission can all ask "is this an identity?" the same way.
+`Identity` is a catalog parent type. Every type above has it as a parent, so the catalog, KSP, and realm admission can all ask "is this an identity?" the same way. Built today: `Protagonist`, `Session`, `Engine`, and an entry (`ResourceIdentity`). `Step`, `Interaction` and `Holder` belong to the interactions, which are being designed again, so do not build from them. The others are designed and not built.
 
 ### Identities end
 
@@ -115,7 +115,7 @@ Every stored value, whether written by a derive, by a step, or by code, emits:
 | `Changed<T>(old, new)` | The value at those keys changes. |
 | `Removed<T>` | The value is removed (cleared, or a key identity ended), or a live handler stops tracking it (`because`). |
 
-`Changed<T>` also works on a storage declaration: `Changed<Reputation>`, or `Changed<Variable<K, T>>` for a creator variable. `Changed` handlers run after the commit of the transaction that caused the change. `because` is defined in [live-data.md](live-data.md#added-changed-removed-and-because).
+`Changed<T>` also works on a storage declaration: `Changed<Reputation>`. A creator variable is followed with a [Variable Event](#reacting-to-a-variable), not with a Kotlin handler. `Changed` handlers run after the commit of the transaction that caused the change. `because` is defined in [live-data.md](live-data.md#added-changed-removed-and-because).
 
 ### Reading
 
@@ -123,18 +123,18 @@ Handlers take a stored type as a parameter; the keys are filled from the event (
 
 ```kotlin
 @Rule
-fun Confirm.advance(running: Running<SpokenDialogueEntry>) = ...
+suspend fun Elapsed<Wage>.payInto(wallet: Wallet): Write? = if (due.coins == 0) null else FillWallet(wallet.player, due.coins)
 ```
 
 Kotlin reads a `Settable` only inside a [transaction function](#transaction-functions) (decided 2026-11-04). A `get()` anywhere else does not compile, so a handler cannot read a value and write it back by accident. Kotlin cannot see where a plain value came from, so `Set(event.new + 1).attempt()` with a value from an event or parameter still compiles.
 
-Formulas read stored values through generated readers. Each `stored()` declaration generates a `Settable<T>` reader that takes the keys as parameters filled from scope, and `.all` reads every key:
+Formulas read a creator variable by its name. Designed and not built: reading a Kotlin `Stored` type in a formula, and `.all`, which reads every row. In Kotlin, each `Stored` type gets a generated accessor that takes its keys and gives a `Settable` of the whole record:
 
 ```kotlin
-reputation(protagonist, npc): Settable<Int>
+reputation(protagonist, npc): Settable<Reputation>
 ```
 
-In formula text a key that is left out is filled by name and type, so a dialogue line reads `reputation` and a changes field writes `reputation += 5`. Giving one is the dot or a call: `alice.reputation(smith)`, `reputation(alice, smith)` ([formula-language.md](formula-language.md#one-way-to-call)). When a key cannot be filled from scope, the realm reports it on the field.
+In formula text a key that is left out is filled by name and type, so a dialogue line reads `reputation` and a changes field writes `reputation += 5`. Giving one is the dot or a call: `alice.reputation(smith)`, `reputation(alice, smith)` ([formula-language.md](formula-language.md#one-way-to-call)). The dot with one key, as in `victim.coins`, is built and not merged. Writing keys between brackets is not built, so until then a variable with two keys of the same type cannot be read with a dot. When a key cannot be filled from scope, the realm reports it on the field.
 
 Stored values are indexed per type, so finding every value of a type, or every value for one key, costs about the number of values found.
 
@@ -148,7 +148,7 @@ Stored data and `Due` are never put on NATS streams: they need transactions and 
 
 ## Change operations
 
-Stored data changes only through a small native set of operations. The realm's storage applies them itself, also when no engine is running.
+Stored data changes through the operations below. Each one reads the value, works out the new one and sets it inside a transaction. The realm stores the result only when everything the transaction read is still the same, and otherwise evaluates it again on the fresh values. This also works when no engine is running.
 
 | Operation | Applies to | Effect |
 | --- | --- | --- |
@@ -165,18 +165,18 @@ Stored data changes only through a small native set of operations. The realm's s
 
 An operation can target a path inside a value: `stats.kills += 1`, `notes[npc] = "met"`. Formulas write only whole values today ([Variables: not built](#variables-not-built)).
 
-There is no general `update { old -> new }`, no bounded add, no list insert or move, and no toggle. `add` being native is what fixes the legacy lost update: two engines adding coins at once both count, where read, compute, write would lose one.
+There is no general `update { old -> new }`, no bounded add, no list insert or move, and no toggle. The check on what was read is what fixes the legacy lost update: when two engines add coins at once, the second addition is worked out again, so both count.
 
 ### Operators are providers
 
-Formula operators are plain provider functions in the standard library. They need the `Transaction` context and record the operation on it (decided 2026-11-04), so Kotlin and formula text share one set, and assigning in a pure field is an error because no `Transaction` is in scope:
+Formula operators are plain provider functions in the standard library (decided 2026-11-04). They need the `WriteContext` and set the new value in it, so an assignment in a pure field is an error because no `WriteContext` is in scope:
 
 ```kotlin
-context(tx: Transaction)
-operator fun Settable<Int>.plusAssign(amount: Int) = tx.add(this, amount)
+context(_: WriteContext)
+operator fun Settable<Int>.plusAssign(amount: Int) = set((get() ?: 0) + amount)
 ```
 
-`+=` and `-=` are stored as `add`; `=` is `set`; `*=` is `multiply`; `?=` is `setIfAbsent`.
+`+=`, `-=` and `*=` read the value, work out the new one and set it. `=` sets it, and `?=` sets it only when nothing is stored.
 
 ### Changes fields
 
@@ -196,20 +196,23 @@ The engine predicts and the realm decides (decided 2026-11-04):
 
 1. The engine evaluates the changes formula against its local view and applies the result there, so the next entry reads it.
 2. The engine captures live inputs once and syncs admitted work to a bounded outbox. The engine epoch and sequence identify the same submission across retries and restarts. Its `run`, made at the capture, is what its random choices come from.
-3. Realm workers evaluate against the current publication. The short database transaction validates the expected values, absence, membership, publication and owner lifetimes before recording either decision. Success commits the values and the work they invalidate together.
+3. Realm workers evaluate against the current publication. The short database transaction validates the expected values, absence, membership, publication and owner lifetimes before recording either decision. A submission names the lifetimes of the owners it knew. It may also reach an owner that is found only while it runs, as in `victim.coins`, when the lifetime of that owner began at or before the last realm change the engine had seen. A submission and each batch of the stream carry the number of that change (built, not merged). Success commits the values and the work they invalidate together.
 4. A conflict retries on the realm with fresh stored values and the original captures. A duplicate returns its recorded decision. A lost reply leaves the result uncertain until recovered.
 
 A transaction fails as a whole when a `require` guard is false, or when evaluating the formula throws (a provider error, the recursion limit). A failed transaction applies nothing. `Changed<T>` handlers run only after a successful commit.
 
 ### Transaction functions
 
-Decided 2026-11-04. Kotlin writes a stored value only inside a transaction function, also for a single operation. The write operations need the `Transaction` context, so a write anywhere else does not compile. Codegen generates the call a handler uses, and the same function runs on the engine as the prediction and on the realm as the decision.
+Decided 2026-11-04. Kotlin writes a stored value only inside a transaction function, also for a single operation. The write operations need the `WriteContext`, so a write anywhere else does not compile. Codegen generates the call a handler uses, and the same function runs on the engine as the prediction and on the realm as the decision.
 
 ```kotlin
+data class Coins(@Key val protagonist: Protagonist, val value: Int) : Stored
+
 @Transaction
-context(tx: Transaction)
+context(tx: WriteContext)
 fun addCoins(protagonist: Protagonist, amount: Int) {
-    coins(protagonist) += amount
+    val purse = coins(protagonist)
+    purse.set(Coins(protagonist, (purse.get()?.value ?: 0) + amount))
 }
 ```
 
@@ -219,8 +222,10 @@ fun addCoins(protagonist: Protagonist, amount: Int) {
 @Transaction
 context(tx: GuardedTransaction)
 fun pay(protagonist: Protagonist, price: Int) {
-    tx.require(coins(protagonist).get() >= price, "Too poor")
-    coins(protagonist) -= price
+    val purse = coins(protagonist)
+    val held = purse.get()?.value ?: 0
+    tx.require(held >= price, "Too poor")
+    purse.set(Coins(protagonist, held - price))
 }
 
 when (val paid = Pay(protagonist, 10).ensure()) {
@@ -238,7 +243,13 @@ An ordinary `attempt()` returns an `Attempt`. It can return `Local` after durabl
 Kotlin reaches a creator variable only as an argument, never by looking one up (decided 2026-11-04), and stored types declared in Kotlin have no authored requirements. So the guard is known from the signature and the arguments, without running the function or depending on which branch it takes.
 
 ```kotlin
-AddCoins(entry.coins(context), 5).attempt()
+@Transaction
+context(tx: WriteContext)
+fun addTo(variable: ResourceIdentity<Variable<Protagonist, Int>>, protagonist: Protagonist, amount: Int) {
+    variableValue(variable, protagonist) += amount
+}
+
+AddTo(variable, protagonist, 5).attempt()
 ```
 
 ### Which fields are guarded
@@ -256,9 +267,9 @@ fun guardedVariable(variable): Boolean = requirements(variable).isNotEmpty()
 
 An edit reruns only what read the change, so adding a requirement reaches every field that writes that variable, on any page.
 
-The panel gets the answers from the realm through a `WatchGuards` subscription per page and reads them as `expressions.changes.guarded`. The `refused` row (under `changes` in the inspector) and port (on the graph node) appear only when the field is guarded. When the guard goes away but `refused` links remain, the row stays with a warning, so no links silently disappear.
+Designed, not built: the panel gets the answers from the realm through a subscription per page, and shows the `refused` row (under `changes` in the inspector) and port (on the graph node) only when the field is guarded. When the guard goes away but `refused` links remain, the row stays with a warning, so no links silently disappear. Today the row and port always show.
 
-With a link on `refused`, the link wins and the next entry can read `refused.message`. With no link stored, the message goes to the entry's own `protagonist`. Without one it is only in the event history. An entry whose refused links are all closed by a condition stays silent.
+With a link on `refused`, the link wins and the next entry can read `refusal.message`. With no link stored, the message goes to the entry's own `protagonist`. Without one it is only in the event history. An entry whose refused links are all closed by a condition stays silent.
 
 KSP generates a portable call record for each `@Transaction`. A `WriteContext` parameter generates a `Write`. A `GuardedTransaction` parameter generates a `GuardedWrite`.
 
@@ -310,7 +321,7 @@ club.bank += 50           // the bank of that party
 
 - The name of a variable with fields is also a type. That is how a player points to a party: `party`, keyed by `protagonist`, holds a `Party?`.
 - Keys never change. Fields change one at a time: `club.bank = 0`. They are never replaced all at once, so `alice.stats = bob.stats` is an error.
-- A field always needs its dot: `club.bank`, never only `bank`.
+- A field always needs its dot: `club.bank`, never only `bank`. A key is read the same way, as in `trip.club.title`, and can never be written.
 - To remember an old number, keep the number: `let k = alice.stats.kills`.
 - Turning one value into fields changes what the name means, so the editor lists each formula that must change.
 - Two variables cannot be each other's key. A field with the same name as a variable that has the thing as its first key is an error, since `club.bank` could then mean both.
@@ -343,7 +354,7 @@ Party.all.filter { it.bank > 100 }                              // with fields, 
 
 - A `filter` with `==` on a key or the value fetches only those rows. Any other reads them all, and the editor says so.
 - With an `Id`, a row exists from when it is made until it is dropped. Without one, from its first write until it is emptied or dropped.
-- Something between two players, such as a friendship, is a variable with an `Id` and the fields `first` and `second`. A creator gets no key for a pair.
+- Something between two players, such as a friendship, can be a variable with an `Id` and the fields `first` and `second`. V1 also accepts a set of identities as one key, as Kotlin has it. Whether a creator keeps that key is open.
 - One party per player follows from the keys: one value cannot be two parties. Several guilds per player is `rank`, with both as keys.
 
 ### `drop`
@@ -362,7 +373,7 @@ Party.all.filter { it.bank > 100 }                              // with fields, 
 
 ### What is dropped leaves the chain
 
-This is about a thing with an `Id`. One without an `Id` never leaves, since it only starts again.
+A thing without an `Id` that is dropped itself does not leave, since it starts again with its defaults. When a thing in its keys was dropped, it leaves as well, with or without an `Id`.
 
 | When | What `club` is afterwards | What a creator sees |
 | --- | --- | --- |
@@ -374,12 +385,11 @@ A line in the same `Changes` that uses the thing after its drop is an error. Whe
 
 ### Variables: not built
 
-Built today: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Not built, with the largest first:
+What is merged and what waits in a pull request is told in [build-graph.md](build-graph.md). In V1: a variable for everyone, a player, an entry or several identities, with any type as one value, its default, requirements that read `value` and `previous`, and the variable, deadline and calendar events. Variable and deadline events work for a variable of a player or of everyone; any other is a `variable_event_key` finding. Their links get the `protagonist` and not yet `value` and `previous`. Everything else in this section is designed and not built, also what this list does not name: **fields**, **a `let` that goes on to the links**, **what is dropped leaves the chain**, **`follow`**, and **requirements that read keys and other variables**. The largest parts first:
 
-- **`Id`, text, number and choice keys**, and a call that makes a new one inside a change.
+- **`Id`, text, whole number, world and choice keys**, writing keys in a call such as `rank(guild, alice)`, and a call that makes a new one inside a change.
 - **`drop` inside a change.** The [purge](#purging-a-subject) is a transaction of its own today.
 - **Emptying what points to a thing** needs an index of the things inside each stored value. With very many values it has to be cleaned up in parts and read as empty at once.
-- **Finding a row while the change runs** (`victim.coins`). Today each variable has one row, found before the body.
 - **Writing one field.** Today a change writes the whole value.
 - **`.all` on a variable**, and fetching only the rows a `filter` needs. Today it lists live values only.
 - **Events for every variable**, with its keys by name.
@@ -387,9 +397,11 @@ Built today: a variable for everyone, a player, an entry or several identities, 
 - **Ending an entry's identity when it is unpublished** is the rule above, but the realm does not do it yet.
 - **An editor for keys and fields** in the panel.
 
+Built and not merged: a change finds a row while it runs, from any value that can be a key, as in `victim.coins += 5` and `players.forEach { it.coins += 25 }`. V1 has one row for each variable, found before the body.
+
 ### Reacting to a variable
 
-A `VariableEventEntry` selects a variable and runs its changes on the realm for every change of it, also when no engine watches. It works for every variable and gives its keys, `value` and `previous`. With fields, `value` is the thing itself and `previous` its fields as they were:
+A `VariableEventEntry` selects a variable and runs its changes on the realm for every change of it, also when no engine watches. Today it follows a variable of a player or of everyone, its condition and changes read `value` and `previous`, and its links get the `protagonist`. Designed, not built: it works for every variable and gives its keys, `value` and `previous` to its links. With fields, `value` is the thing itself and `previous` its fields as they were:
 
 ```text
 variable   kills
@@ -404,7 +416,7 @@ triggers   Praise
 - **Once.** Its changes commit together with the end of their work, so they are made once whichever realm runs them. Refused changes keep their reason ([node-7.md](node-7.md#durable-occurrences)) and are not tried again.
 - **Other values** are read as they are when it runs, not as they were at the change.
 - **The book** decides for the player when it runs. A variable without a player has nobody to ask, so its event runs whatever the book says. With two players among the keys, such as `debt(from, to)`, the protagonist that each link fills in decides for the entry behind it, as in [any chain](events-and-handlers.md#firing-and-triggered).
-- **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. Without a player among the keys they start once, on the [server the event names](#which-server). They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. A refusal starts the refused links.
+- **Links** start on the engine that holds the player, after its reads see what the changes wrote, and nowhere when the player is not there. They are told once, with the rows the engine [follows](#where-values-live-at-runtime). What reaches an engine while it renews that follow waits for the rows that cover it. What was sent while it was disconnected is lost. Without a player among the keys the links start once, on the [server the event names](#which-server), and that start is stored together with the change. The links give a `protagonist` only when the variable is kept for a player. Each change starts them on its own, also when several come in one tick (decided 2026-12-28, being built). A refusal starts the refused links.
 
 A creator is told while writing when an event cannot work: the variable has no player among its keys but the event uses a player's values, or its changes lead back to the variable they follow.
 
@@ -446,7 +458,7 @@ triggers   New offer
 - **Late runs once.** When moments passed while the realm was down, it runs for the last of them, and the schedule goes on from there. When a moment comes while the event is still running, it waits. The last one that passed by then runs next.
 - **Once, with one choice.** Its changes commit together with the end of their work. Trying again gives the same random choice, and the next moment another.
 - **A refusal** keeps its reason, and the next moment comes as usual.
-- **The book** has no player to decide for. **Links** start once, on the server below, and give no `protagonist`. A message to everyone goes through Continue For Each Member.
+- **The book** has no player to decide for. **Links** start once, on the server below, and give no `protagonist` (built, not merged; in V1 they start for every player a server holds). A message to everyone goes through Continue For Each Member, which is not built.
 - **Deleting** the event ends its schedule. While it is running, the review asks to wait until that is done.
 
 A schedule is a `Recurrence`, which an extension implements by saying the next moment and the last one that passed. One that fails stands still until the next publication or restart, and holds up nothing else. Basic has two:
@@ -456,14 +468,14 @@ A schedule is a `Recurrence`, which an extension implements by saying the next m
 
 ### Which server
 
-A calendar moment, and a change of a variable without a player, belongs to no server. So the event has two fields for its links:
+A calendar moment, a change of a variable without a player, and a deadline in one belong to no server. So the Calendar Event, the Variable Event and the Deadline Event have two fields for their links. When the variable is kept for a player, the links run where that player is and the two fields do nothing:
 
 | Field | Means |
 | --- | --- |
 | **Server** | The server that runs the links. Empty means any one that is on |
 | **When it is off** | **Skip** the links (the default), or **run them once when it starts**. After several missed moments they still run once |
 
-Its changes always run on the realm, whatever is on. The fields are accepted and not built; today the links start for everyone each engine holds.
+Its changes always run on the realm, whatever is on. The realm stores each start together with the change, one server takes it, and then the links start there. The fields are built and not merged, see [build-graph.md](build-graph.md). In V1 the links start for everyone each engine holds.
 
 ## Requirements
 
@@ -528,15 +540,13 @@ data class RewardDue(
 ) : Due
 
 @Transaction
-context(tx: Transaction)
+context(tx: WriteContext)
 fun promiseReward(protagonist: Protagonist, amount: Int) {
-    rewardDue(protagonist).set(RewardDue(protagonist, amount, at = now + 1.hours))
+    rewardDue(protagonist).set(RewardDue(protagonist, amount, at = tx.now + 1.hours))
 }
 
 @Rule // realm, exactly once
-fun Elapsed<RewardDue>.pay() {
-    val _ = AddCoins(due.protagonist, due.amount).attempt()
-}
+suspend fun Elapsed<RewardDue>.pay(): Write = AddCoins(due.protagonist, due.amount)
 ```
 
 The realm is the clock. It keeps an index on `at` and looks once a second for the ones that passed, the earliest first. Admission enqueues work for that one deadline. The handler's writes, its work token and the removal of that `Due` row settle in one transaction.
@@ -558,9 +568,7 @@ data class ReminderDue(@Key val protagonist: Protagonist, override val at: Insta
 data class Reminder(@Key val protagonist: Protagonist) : Stored
 
 @Rule // realm, exactly once
-fun Elapsed<ReminderDue>.owe() {
-    val _ = OweReminder(due.protagonist).attempt()
-}
+suspend fun Elapsed<ReminderDue>.owe(): Write = OweReminder(due.protagonist)
 
 @Rule // engine: at once if online, otherwise at join
 fun Added<Reminder>.send(reminder: Reminder, chat: HasChat) {
@@ -573,7 +581,7 @@ fun Added<Reminder>.send(reminder: Reminder, chat: HasChat) {
 @Transaction
 context(tx: GuardedTransaction)
 fun claimReminder(protagonist: Protagonist) {
-    require(reminder(protagonist).get() != null)
+    tx.require(reminder(protagonist).get() != null)
     reminder(protagonist).clear()
 }
 ```
@@ -609,7 +617,7 @@ Rules:
 - Replace the recorded dependencies even when the answer stays equal. Only a value change emits `Added`, `Changed` or `Removed`. Observe absence, query membership and closed gates so a later change can make the rule applicable.
 - Stored derives are pure over their tracked inputs and rerun only when an input changes.
 - A cycle between derives is a realm check error.
-- A stored derive that reads a mirror keeps its last result when that input vanished by `Tracking` (a quit or server move). The realm warns that such a derive cannot run offline.
+- A stored derive that reads a mirror keeps its last result when that input vanished by `Tracking` (a quit or server move). A warning in the realm that such a derive cannot run offline is designed and not built.
 
 The same `@Rule` shape with a `Hold` result is live and never saved (see [interactions.md](interactions.md)); with a `Live` result it is a computed mirror (see [live-data.md](live-data.md)).
 
@@ -620,8 +628,8 @@ Stored data can change while its protagonist is offline, for example through a p
 - A stored event rule returning a portable `Write?` or `GuardedWrite?` runs on the realm. The realm evaluates that call as part of completing the pending work. Returning null finishes the work without a write. Calling `ensure()` inside this rule would wait on the work currently being completed.
 - A live event rule returning `Unit` runs on eligible engines. Acquiring or losing an observation produces `Because.Tracking`. A change to confirmed data produces `Because.Value`. Predictions never emit stored events.
 - Each committed journal occurrence keeps its original values for the realm handler. If a value changes from 9 to 10 and back to 9, both occurrences remain distinct. The returned write and completion of that work commit together. A delayed occurrence cannot write into a recipient lifetime created after it occurred. A maintained rule instead recomputes the current answer from its tracked inputs. Passing time is not one of them, so a rule whose fields read `now` answers for the moment an input last changed. A live observer recovering from a gap can miss both transitions.
-- To pay every member, also those who are offline, write it as one change: `club.members.forEach { it.coins += 25 }`. A [`ContinueForEachMember`](events-and-handlers.md#protagonist-is-an-ordinary-value) reaches only who is on the network (decided 2026-12-27).
-- Firing links needs an engine, because a chain may need a player (decided 2026-11-04). A handler that fires links runs where its subject is live, so it does not run while the subject is offline; firing from the realm is an error, not a silent no-op. This matches legacy, which watches facts only for online players.
+- To pay every member, also those who are offline, write it as one change: `club.members.forEach { it.coins += 25 }`. A [`ContinueForEachMember`](events-and-handlers.md#protagonist-is-an-ordinary-value) reaches only who is on the network (decided 2026-12-27). Changing a value for each player in a list is built and not merged. `members` over a stored party and `ContinueForEachMember` are not built.
+- Firing links needs an engine (decided 2026-11-04). For a player that is the engine that holds the player, so the links do not start while the player is offline. An event without a player starts its links once, on [one server](#which-server), and can wait until that server is on. Firing from the realm is an error, not a silent no-op. This matches legacy, which watches facts only for online players.
 - Live reactions to a moment can be missed, and missed events are never replayed. The guideline is **store what is owed, not what happened**: a derive produces owed state, and a live handler acts on it whenever the protagonist is online.
 
 The handler asks for a live trait, so it runs only while the protagonist is online. Like a hold's `Added<H>`, it fires per live connection while the value exists: when `SwordOwed` appears (`because = Value`), and again at each join or server move (`because = Tracking`). So it must be safe to repeat. A stored only handler fires once, on the realm.
@@ -636,7 +644,7 @@ fun Coins.owed(given: SwordGiven?): SwordOwed? =
 @Transaction
 context(tx: GuardedTransaction)
 fun claimSword(protagonist: Protagonist) {
-    require(swordGiven(protagonist).get() == null)
+    tx.require(swordGiven(protagonist).get() == null)
     swordGiven(protagonist).set(SwordGiven(protagonist))
 }
 
@@ -651,7 +659,7 @@ fun Added<SwordOwed>.give(owed: SwordOwed, inventory: HasInventory) {
 
 The realm and the inventory cannot commit together, so a crash between the two steps costs something. This is the pattern to teach and the one the layer 6 demo uses: claim first, so a crash can lose a reward but never duplicate one. It is not a framework rule; an extension may choose the other order.
 
-A realm check warns about live handlers on `Changed<T>` when T can change offline.
+Designed, not built: a realm check warns about live handlers on `Changed<T>` when T can change offline.
 
 ## Checks
 
@@ -663,8 +671,8 @@ The stored data checks from the one check list:
 | KSP | build error | A live parameter on an `Elapsed<D>` handler. |
 | Realm | error | Keys of a stored reader that cannot be filled from scope. |
 | Realm | error | A cycle between derives. |
-| Realm | warning | A live handler on `Changed<T>` when T can change offline. |
-| Realm | warning | A stored derive reading mirrors (not offline capable). |
+| Realm | warning, not built | A live handler on `Changed<T>` when T can change offline. |
+| Realm | warning, not built | A stored derive reading mirrors (not offline capable). |
 
 Errors block publication; warnings never do.
 

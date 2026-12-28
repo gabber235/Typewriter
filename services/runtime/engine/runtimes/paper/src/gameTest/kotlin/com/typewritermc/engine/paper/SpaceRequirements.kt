@@ -196,6 +196,9 @@ val SpaceRequirements by testSuite(compartment = { GameCompartment }) {
             ),
     ) {
         standOnFloor()
+        // The peaceful server heals a point every second, as often as fire takes one. When both fall on the same tick, the
+        // player never looks hurt, so they stand where nobody heals.
+        probe.fill(BlockPos(0, 99, 0), BlockPos(0, 99, 0), "netherrack")
         say("touch")
         eventually(10.seconds) {
             player sees chat("The stove is hot")

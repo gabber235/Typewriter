@@ -54,7 +54,7 @@ A writer copies a small engine property, so it runs on the owner thread at tick 
 @Rule
 fun Tick<EveryTick>.health(player: PaperPlayerState): Health = Health(player.protagonist, player.health)
 
-// A big value: a slower poll, plus the events that change it. PaperPlayerState has no inventory yet.
+// A big value: a slower poll, plus the events that change it. The inventory Basic ships is polled every tick, so this only shows the form.
 @Rule fun Tick<EverySecond>.inventory(player: PaperPlayerState) = player.inventoryMirror()
 @Rule fun InventoryClick.inventory(player: PaperPlayerState) = player.inventoryMirror()
 @Rule fun PlayerDropItem.inventory(player: PaperPlayerState) = player.inventoryMirror()
@@ -115,13 +115,13 @@ data class Health(@Key val protagonist: Protagonist, val value: Double) : Live
 live("health", keys = { protagonist: Protagonist }, value = Double)
 // health(protagonist): Double
 
-data class InRegion(@Key val protagonist: Protagonist, @Key val region: RegionEntry) : Live
-live("inRegion", keys = { protagonist: Protagonist, region: RegionEntry }, value = Boolean)
+data class InRegion(@Key val protagonist: Protagonist, @Key val region: ResourceIdentity<RegionEntry>) : Live
+live("inRegion", keys = { protagonist: Protagonist, region: ResourceIdentity<RegionEntry> }, value = Boolean)
 // inRegion(protagonist, region): Boolean
 ```
 
 ```
-health                        // protagonist from scope
+health                        // short for protagonist.health, an error where nothing is called protagonist
 it.protagonist.health         // a dot call fills the first key
 inRegion(arena)              // a key scope cannot fill is an argument, here an entry by its name
 health.all                    // every key, on every engine
@@ -130,6 +130,7 @@ health.orNull                 // null when there is no value
 
 - **Shape:** one `value` field gives that value, several fields give a record (`location.x`), keys only gives `Boolean` (does the value exist).
 - **Everyone:** `health.all` is a list of the records, so each says whose it is: `health.all.any { it.protagonist != protagonist && it.value < 5 }`. It needs nobody in scope. While one value is still loading, the list has no answer. Every value in it is demanded. A `Mirror` has no `.all` yet: it is no type of the catalog, so a formula has no name for its records.
+- **Whose value it is:** a key that is left out is filled by name and type, as the key of a variable is ([formula-language.md](formula-language.md#one-way-to-call)). So `health` alone reads the `protagonist` of the chain or of the field, and in a chain with only a `killer` and a `victim` it is an error and `victim.health` works. The key of a mirror has no name of its own, so it is called after its type: `protagonist` for a `Mirror<Protagonist, Position>`. Built with the chains of node 11 and not merged. V1 fills a key by its type alone.
 - **Name:** a `Mirror<K, V>` reader is named after `V`, so `Mirror<Protagonist, Position>` gives `protagonist.position` and `Mirror<Npc, Position>` gives `npc.position`.
 - **Read only:** there is no `Settable`, since a mirror has one writer.
 - **Engine only:** a reader also takes `engine` from scope, so a formula on the realm, such as a durable event's `Changes`, gets a normal resolution error.
@@ -170,17 +171,19 @@ A computed mirror is a derive over a copy, with one graph node per demanded key 
 ```kotlin
 data class InRegion(
     @Key val protagonist: Protagonist,
-    @Key val region: RegionEntry,
+    @Key val region: ResourceIdentity<RegionEntry>,
 ) : Live
 
 @Rule
 fun Tick<EveryTick>.position(player: PaperPlayerState): PlayerPosition =
-    Mirror(player.protagonist, player.location.fromPlatform<Position>())
+    Mirror(player.protagonist, player.position)
 
 @Rule
 fun PlayerPosition.inRegion(region: RegionEntry): InRegion? =
     InRegion(key, region).takeIf { region.contains(value) }
 ```
+
+This example is a sketch and cannot be built in V1. A live rule takes only identities and live values, so it gets the identity of the region and cannot read the fields of that entry. Audience membership does read its entry, with a `ComputedLive` inside engine core, and an extension cannot write one like it, because what it reads is internal. `RegionEntry` and `InRegion` do not exist and belong to node 22, which has no rough design yet. What works in V1 is a Formula Audience whose criterion asks whether a `Box` or a `Sphere` holds the player's position, with a Trigger Audience below it for entering and leaving.
 
 The check runs on the worker and reruns only when the position changes. Entering and leaving a region is `Added<InRegion>` and `Removed<InRegion>`; there are no separate enter and exit events.
 
@@ -225,7 +228,7 @@ A parameter is a key, and a key is an identity. Content configuration is an entr
 ```kotlin
 data class NearbyNpcs(
     @Key val protagonist: Protagonist,
-    @Key val trigger: NearbyTriggerEntry,
+    @Key val trigger: ResourceIdentity<NearbyTriggerEntry>,
     val npcs: List<Npc>,
 ) : Live
 ```
@@ -240,7 +243,7 @@ Derive inputs are tracked; incrementality comes from read tracking and early cut
 
 ### Stored derives over mirrors
 
-A stored derive that reads a mirror keeps its last result when the input vanished with `because = Tracking`. So what it stored about a player, such as their last world, stays while they are offline. A stored derive that reads mirrors cannot run offline; the realm flags it (see checks).
+A stored derive that reads a mirror keeps its last result when the input vanished with `because = Tracking`. So what it stored about a player, such as their last world, stays while they are offline. A stored derive that reads mirrors cannot run offline. A warning in the realm about that is designed and not built.
 
 ## Formula changes
 
@@ -285,14 +288,14 @@ suspend fun Changed<Watched<Boolean>>.start(entry: Candidate<FormulaEventEntry>)
 - A trigger handles `Changed` only, so a formula that is already true at join does not fire; handling `Added` too is an "also at join" option. A crossing while offline is missed; when it must arrive, use owed state ([stored-data.md](stored-data.md#offline-changes)).
 - Like every mirror, at most one `Changed` fires per tick, so a flip and back inside one tick fires nothing. Legacy `FactChangeEventEntry` watched every change.
 - The handler takes one `Candidate`, and watches the one field of that entry that is a formula of type `T`. KSP refuses an entry with none or with several. A formula that reads its event has nothing to read while nobody asks, so it is never watched. Two paths to the same place that expect the same type are one key.
-- A formula that reads `protagonist` is watched for each protagonist here, any other once for the engine.
+- A field whose context has a `protagonist` is watched for each protagonist here, any other once for the engine. A Formula Event has one, so it starts once for each player here, also when its formula reads only what everyone shares. Use a Variable Event to start something once for a shared variable.
 - Only formulas that read `now` recheck on a timer. `Watched` stays one mirror per subject, and computing is shared underneath by what a formula reads ([formula-language.md](formula-language.md#what-a-formula-reads)).
 
-PlaceholderAPI is a provider function (`context(engine: Engine) fun papi(name: String)`) backed by a `Tick` mirror that is polled only where a formula uses it.
+PlaceholderAPI is planned as a provider function (`context(engine: Engine) fun papi(name: String)`) backed by a `Tick` mirror that is polled only where a formula uses it. It is not built and cannot be written today: a provider function can take only `FormulaCall` in `context(...)`, and the key of a mirror must be an identity, so not a name. A value of another plugin for each player, such as a balance, is an ordinary `Live` record: `data class Balance(@Key val protagonist: Protagonist, val value: Double) : Live` in the common part, and its writer in the part that uses the plugin. A formula reads it as `balance`.
 
 ## Audiences
 
-Audience entries stay their own entry system: trees, enter and leave, children. There is one formula audience (decided 2026-11-04), and one running audience that is in while one of its steps runs ([interactions.md](interactions.md#lifetime-running-audiences)). Its criterion runs per protagonist on that protagonist's engine, and membership is a mirror. Objectives likewise stay their own entry system (display, tracking, progress); only their criteria become formulas.
+Audience entries stay their own entry system: trees, enter and leave, children. There is one formula audience (decided 2026-11-04), and one running audience that is in while one of its steps runs ([interactions.md](interactions.md#lifetime-running-audiences)). Its criterion runs per protagonist on that protagonist's engine, and membership is a mirror. Objectives are not built. They belong to node 23, which has no design yet. The intent is entries of their own for display, tracking and progress, with formulas over stored values as their criteria.
 
 ```kotlin
 data class AudienceMember(val protagonist: Protagonist, val since: Instant, val here: Boolean)
@@ -304,24 +307,24 @@ interface AudienceContext {
 }
 
 data class FormulaAudienceEntry(
-    override val children: List<Ref<AudienceEntry>> = emptyList(),
+    override val children: Set<Ref<AudienceTree.Parent, AudienceEntry>> = emptySet(),
     val criterion: Var<Boolean, AudienceContext>,
 ) : AudienceEntry
 
 data class InAudience(
     @Key val protagonist: Protagonist,
-    @Key val node: AudienceEntry,
+    @Key val node: ResourceIdentity<AudienceEntry>,
 ) : Live
 
-data class Members(@Key val node: AudienceEntry, val value: List<AudienceMember>) : Live
+data class Members(@Key val node: ResourceIdentity<AudienceEntry>, val value: List<AudienceMember>) : Live
 
 data class MayEnter(
     @Key val protagonist: Protagonist,
-    @Key val node: AudienceEntry,
+    @Key val node: ResourceIdentity<AudienceEntry>,
 ) : Live // they can take a place in the node, so they are in its `considered`
 
 interface AudienceEntry : Entry {
-    val children: List<Ref<AudienceEntry>>
+    val children: Set<Ref<AudienceTree.Parent, AudienceEntry>>
     @As(Parent::class) val parents: List<AudienceEntry> // computed from children in published content
 }
 
@@ -329,9 +332,10 @@ interface AudienceEntry : Entry {
 fun AudienceEntry.inside(
     protagonist: Protagonist,
     @From(Parent::class) inParents: List<InAudience>,
-    criterion: Boolean,
-): InAudience? = ...
+): InAudience? = ...   // reads criterion() in its body
 ```
+
+The rule `inside` shows the idea only. In V1 engine core works membership out itself (`AudienceMembership`). `@As`, `@From` and a live rule on an entry are not built.
 
 ```
 health > 5                                                                      // this player
@@ -341,7 +345,7 @@ spawn.members                                                                   
 spawn.contains(it.protagonist)                                                  // one key read
 ```
 
-- A criterion is one kind of formula, so it can read anything a formula can: stored values, mirrors, also a mirror on another engine. A read that crosses engines costs publishes; the `info` finding for `All<T>` of a frequently changing mirror flags it.
+- A criterion is one kind of formula, so it can read anything a formula can: stored values, mirrors, also a mirror on another engine. A read that crosses engines costs publishes; an `info` finding that flags this is designed and not built.
 - `considered` is who can take a place: every game session on the network at a root, otherwise the members of its parents. Panel users take no place. `here` means this engine holds their session: the engine that reads works it out, and it is never sent.
 - The engine that holds a player decides whether they can take a place (`MayEnter`) and whether they are in (`InAudience`). `considered` and `members` list those values of every engine, so one player who enters or leaves sends one row, and only while something reads that audience.
 - A player held by two engines during a move is listed once, where they connected last. The move is no leave.
@@ -362,7 +366,7 @@ spawn.contains(it.protagonist)                                                  
 - A parent removed with `because = Value` removes the child with `because = Value`, and a quit removes both with `because = Tracking`.
 - There is no offline last known audience.
 
-Enter and exit triggers stay separate entries: `TriggerAudienceEntry(onEnter, onExit, fireOnJoin = true)`. Like legacy, enter fires on every join by default. Exit fires only on `because == Value`, so quitting or moving servers does not count as leaving.
+Enter and exit triggers stay separate entries: `TriggerAudienceEntry(onEnter, onExit, fireOnJoin = true)`. Both are lists of the same [links](events-and-handlers.md#starts-and-what-can-be-linked-to) a chain has, with a condition and values (built and not merged; in V1 they are plain references), and they give the player as `protagonist`. No link leads to such an entry. Like legacy, enter fires on every join by default. Exit fires only on `because == Value`, so quitting or moving servers does not count as leaving.
 
 Displays derive from membership: a `SidebarHold` is derived from `InAudience` with its text as a tracked parameter, and a handler on `Changed<SidebarHold>` updates the game. Competing displays of the same hold type are settled by hold priority ([interactions.md](interactions.md#holds)).
 
@@ -457,7 +461,7 @@ Typewriter's Paper engine owes two things on that event:
 - It clears its live state for the protagonist as if the player had never joined: mirrors keyed by the protagonist, holds and their snapshots, running steps, queued chain starts, and session values.
 - It asks the realm to [purge the subject](stored-data.md#purging-a-subject), so stored values go too.
 
-The framework starts the next requirement once every listener returned, and Paper fires the event on its main thread, so the listener cannot wait there for the realm. How the next requirement starts only after the purge committed is open for the event core; whatever it picks must not block Paper's main thread on the realm. The event exists only on the test Paper, so the engine's listener lives in a part that loads there and nowhere else (how that part ships is for the plan).
+The framework starts the next requirement once every listener returned, and Paper fires the event on its main thread, so the listener cannot wait there for the realm. It hands the event a future with `await` and completes it once the purge committed. The harness starts the requirement after that, and Paper's main thread never waits. The listener lives in the game bridge, an extension that only the test Paper loads.
 
 ## Engines and traits
 
@@ -470,7 +474,7 @@ An engine runs published content through extensions ([../vision/engines.md](../v
 
 ### Live capability traits
 
-An engine provides live traits for its identities, such as `PaperProtagonist : Player, HasChat, ...`. A trait gives live access and effects (teleport, packets, inventory). Traits are small, one per capability (`HasChat`, `HasPotionEffects`), so handlers combine them; there is no large trait such as `Living`. Optional capabilities are plain Kotlin type checks.
+An engine provides live traits for its identities, such as `PaperProtagonist : HasChat, CanMove, CanBurn, ...`. A trait gives live access and effects (teleport, packets, inventory). Traits are small, one per capability (`HasChat`, `HasPotionEffects`), so handlers combine them; there is no large trait such as `Living`. Optional capabilities are plain Kotlin type checks.
 
 A handler asks for one parameter per trait, ECS style. Parameters of the same identity kind refer to the same identity; typed roles (`@As`, `@From`) split them when an event has two.
 
@@ -485,11 +489,11 @@ Where a handler runs, threads, wire verdicts, live anchors, and cancelling follo
 
 ## Routing
 
-Approved in the [implementation plan](live-gameplay-and-editing.md). Local event dispatch and demand driven presence are shipped. Start delivery from v1. The earlier delivery PR is closed.
+Approved in the [implementation plan](live-gameplay-and-editing.md). Delivery between engines, watches and panel actions are in V1 (#649, #670, #671). A step of a chain that goes to another engine is built with node 11 and not merged ([build graph](build-graph.md)).
 
 The realm decides stored commits, pushes demanded changes and fires due work. Engines manage session, mirror and demand leases. Direct live actions can continue during a realm outage while transport, the active publication and the required authorization remain available. Refuse work that needs fresh realm authority.
 
-**Choose the destinations once.** Read `HoldersOf(subject)` and the matching session claims at one graph revision. A cold follow means loading. A vacant session has no holder. A specific player action names the selected Minecraft session, an engine action names its engine, and a view action names the registered view in its tab. If a single action is ambiguous, ask for a specific target. A protagonist notification can fan out to the fixed set of eligible holders, once per engine. Explicit per session operations keep each session separate. Return one outcome per intended destination. No holders gives `NotHandled` once known. Never add a new holder after success or uncertain execution.
+**Choose the destinations once.** Read `HoldersOf(subject)` and the matching session claims at one graph revision. A cold follow means loading. A vacant session has no holder. A specific player action names the selected Minecraft session, an engine action names its engine, and a view action names the registered view in its tab. If a single action is ambiguous, ask for a specific target. A step of a chain is different, since nobody is there to ask. When a link fills in a player this engine does not hold, the step goes with the values of the chain to one holder of that player, never to all. The one that has held the player longest is asked first, and the next only after `NotHandled`. That order is provisional until account linking. When this engine holds the player too, the step stays here. The engine that gets the step reads the book and the condition of the entry when it arrives there, with the publication it has then, and answers `NotHandled` when it does not have the entry. The condition and the values of the link are read before, on the engine it leaves. When no engine holds the player, that way ends and the ways beside it go on. A protagonist notification can fan out to the fixed set of eligible holders, once per engine. Explicit per session operations keep each session separate. Return one outcome per intended destination. No holders gives `NotHandled` once known. Never add a new holder after success or uncertain execution.
 
 **Live work ends with its connection.** An emitted or sent event is for the connections its subject had when they were selected. When one quits, moves or connects again before the rules start, the event is dropped, also after a tick or a permission check. The same goes for everything a waiting rule then starts about that player: `emit`, `send` and links. It never follows a player to the next connection. Code that already runs is not cancelled. Use owed state ([stored-data.md](stored-data.md)) for what must still arrive.
 
@@ -507,15 +511,17 @@ The realm decides stored commits, pushes demanded changes and fires due work. En
 
 ### Routes
 
-Use `services/protocol/transport-routes.yaml`, generated grants and encoded free segments. No engine id rewrite. These names describe planned additions except the stored route already delivered by node 6.
+Use `services/protocol/transport-routes.yaml`, generated grants and encoded free segments. No engine id rewrite. All of these exist.
 
 | Route | Scope | Purpose |
 | --- | --- | --- |
 | `engine.{engine}.event.service.{service}` | Realm service | What the rules of another engine send. The broker binds the sender's service |
 | `engine.{engine}.action` | Sent by the realm's host only | What a panel user asked for. The panel engine checked the user and the tab |
 | `event.emit.user.{user}` | Realm actor | User bound client action, session checked by the panel engine |
-| `session.user.{user}.{session}` | User restricted receive, trusted panel engine publishes | View instructions and watch batches with registration id and sequence |
-| Watch, cancel and view registration | Realm actor | Authorized projection and subscription management |
+| `view.watch.user.{user}` | Realm actor | Opens, renews and closes the views of a tab, checked by the panel engine |
+| `view.changed.user.{user}` | User restricted receive, the panel engine publishes | What those views show, with the tab, the view and a sequence |
+| `engine.{engine}.observe.service.{service}` | Realm service | Occurrences of a source, sent to an engine that watches it |
+| `evidence.read.user.{user}`, `engine.{engine}.evidence.service.{service}` | Realm actor, realm service | Decision history |
 | `engine.{engine}.changed` | Realm | Existing stored batches and heartbeats |
 
 An engine asks for permission exactly for what arrives as an action. An event names its origin on the word of the sending engine: it is recorded and permits nothing. An inbox keeps the occurrences of each service apart, so no service can join or block an event of another. An engine is trusted with the events its own rules send.
@@ -536,7 +542,7 @@ After a loss, several steps can arrive as one `Changed(old, new)`, and a value t
 
 ## NATS JetStream
 
-The session row below describes the shipped lease. Delivery adds the [activation and claim](#routing) to its held state.
+The session row below describes the shipped lease. The held state also carries the [activation and claim](#routing) that delivery checks: `held { holder; connected; activation; claim }`.
 
 Short lived data lives on NATS JetStream. This needs NATS 2.11 or newer with JetStream, for per message TTL and per key TTL with expiry markers. The realm creates these resources at startup. A bucket holds one realm only, so realms stay apart by construction and an owner's optional NATS leaf can hold its realm's bucket. All bucket access goes through one function, because the bucket's JetStream domain will differ on a leaf. Engines get read and write rights through a bucket declaration in `transport-routes.yaml`; the realm coordinator alone may create it, and engines retry until it exists.
 
@@ -598,24 +604,26 @@ All checks form one list. Errors block publication; warnings and info never bloc
 **Build time (KSP)**
 
 - unresolvable handler parameters
-- key fields that are not identities
-- live access in wire verdicts, or two live anchors
-- command nodes whose event fields do not match the path arguments
+- key fields that are not identities. Stored data will also take `Id`, text, whole numbers, worlds and choices ([stored-data.md](stored-data.md#keys)), which is designed and not built
+- designed, not built: live access in wire verdicts (14), two live anchors, and command nodes whose event fields do not match the path arguments (5)
 - incomplete capability implementations
 - Kotlin exhaustiveness
 
-**Realm while editing** (existing `RealmCheckProvider`, computed through the query graph)
+**Realm while editing** (existing `RealmCheckProvider`, computed through the query graph). Built and not merged: the rows about a value that only some ways bring and about inputs. Not built: the rows about migrations, tied priorities, live handlers on `Changed<T>`, stored derives that read mirrors, and all `info` rows.
 
 | Level | Finding |
 | --- | --- |
 | error | formula type errors (unhandled union kinds, non exhaustive `when`) |
 | error | formulas needing engine or stored data in realm run fields |
-| error | keys not fillable from scope |
+| error | keys not fillable from scope by name and type |
+| error | a value of a chain that only some ways bring, fixed by an input where they come together |
+| error | an input that needs a value and that a link leaves open |
+| error | an input named like a variable, another input or something the entry itself gives |
 | error | `dynamic()` cycles |
 | error | derive cycles |
 | error | unfinished migration inputs |
 | error | failing migration dry runs |
-| warning or error | a [domain](domains.md) value no engine reports (`KnownIds`): a warning while no engine has reported the type, an error once one has (always a warning for `OpenDomainValue`) |
+| warning or error | a key such as a world or an item that a server running the book does not have: an error when that server reported and lacks it, a warning when it never reported, cannot tell, or the key is of an open kind |
 | warning | tied allow and deny priorities |
 | warning | tied hold priorities for the same hold type, holder, and key |
 | warning | live handlers on `Changed<T>` when T can change offline |

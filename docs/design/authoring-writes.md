@@ -1,6 +1,6 @@
 # Authoring writes from any client
 
-> **Decided** for the actor, tiers A and B and saved drafts. The open questions at the end remain. Names marked *(proposed)* do not exist yet. Where a later sketch differs from [what is built](#what-is-built), that section is right.
+> **Decided** for the actor, tiers A and B and saved drafts. The open questions at the end remain. Names marked *(proposed)* are sketches from before the build. Some exist now in another form, and some were never built. Where a later sketch differs from [what is built](#what-is-built), that section is right.
 
 How any client writes authored state (entries, fields, resources, list items, records of any catalog type) to the realm through the one existing edit contract, `CommitPreparedEdit`. Related: [engines.md](engines.md#engine-communication) (engines write authored state directly), [stored-data.md](stored-data.md#transactions) (the optimistic transaction pattern this mirrors), [live-data.md](live-data.md#session) (sessions).
 
@@ -27,6 +27,7 @@ Approved for [live editing](live-gameplay-and-editing.md). Keep the existing adm
 - **Who may undo.** Only the principal that made the commit, and for a service only in the name of the same `initiated_by`. Undoing a game edit from the panel needs a verified link between the two identities and is not built.
 - **Scoped reads.** `QueryAuthoringState` takes `AuthoringScope`: `whole`, or a list of resources, which returns those resources, every link at either end of them and the ids that do not exist, without findings. A save names the scope of its reply the same way. A scope reads no links of other resources, and an empty scope reads none.
 - **Hints.** `AuthoringChanged` names recent commits with their actor and resources, at most 16 commits and 64 resources, and says when it left something out. It can be lost, merged or repeated, so clients only use it to decide to read again.
+- **Field fills.** From the panel, a creator can fill a field with a value from the game, such as where they stand or the item they hold. The extension exposes an event with a `BoundPath<T>` and its rule answers with `fill(value)` or `unavailable(reason)`. The realm saves the answer with `CommitFieldEdit` as a commit of that panel user, so they undo it like any other.
 
 An engine reaches this through `RealmAuthoring` in `typewriter-api`, which every engine part can inject:
 
@@ -55,19 +56,19 @@ authoring.edit(gesture, initiatedBy = player) { ... }      // on release
 ### Not built
 
 - The generated `Saved<T>` binding of an editor activity, with its preview on release.
-- Captures and takes that write through this path.
-- Undo across a user's panel and game identities, and undo in the panel.
+- Takes, and tools used inside the game, that write through this path. Filling a field from the panel is built.
+- Undo across a user's panel and game identities.
 - Tier A for services that know only the catalog: untyped paths, `valueFromJson`, automatic replanning, and scopes by type.
 
 ## Problem
 
-Today only the panel writes authored state, and only the panel knows how:
+This is how it was before the work under [what is built](#what-is-built). Only the panel wrote authored state, and only the panel knew how:
 
 - The contract is general. `PreparedEdit{catalog, expectations, intents}` (`skir-src/editor/v1/authoring.skir` `PreparedEdit`) carries ordered `EditIntent`s (`authoring.skir` `EditIntent`) and the original facts they relied on (`authoring_facts.skir` `EditExpectation`). Admission (`RealmAuthoringOwner.kt` `admit`) compares facts, plans, derives the **required** guards itself (`EditExpectations.kt` `requiredExpectations`) and rejects any edit that lacks one with `missing_expectation` (also in `admit`).
-- The knowledge to build a valid edit lives in two places: the panel's Dart model (`panel/lib/authoring/application/authoring_expectations.dart`, `realm_edit_model.dart`) and the realm's in process path (`WorkingViewEditContext`, `AuthoringPlanningSession`, used by `RealmStructureProvisioning.kt` `ensure`). Neither is usable by another service.
-- Reads are all or nothing. `QueryAuthoringState` (`authoring.skir` `QueryAuthoringState`, `AuthoringState.findings`) returns every resource and link of the realm and every finding set with findings, an unfinished outcome, or an outdated status, each judged against the reply's view first (`FindingFreshness.kt` `forReply`); a check missing from the list has no findings known: it is clean, or it has not run yet. A set's evidence is `CheckEvidence` (`checking.skir` `CheckEvidence`): `fact` entries hold an `EditExpectation` an editor can judge, `scope` entries record a name lookup only the realm judges.
-- Only `organization_member` (a panel user) may call the authoring routes (`transport-routes.yaml:465-525`).
-- The realm does not know who committed. Realm routes have no caller identity in the subject, and handlers see only `IncomingUnaryCall{address, request, headers, ...}` (`CommunicatorRouter.kt` `IncomingUnaryCall`).
+- The knowledge to build a valid edit lived in two places: the panel's Dart model (`panel/lib/authoring/application/authoring_expectations.dart`, `realm_edit_model.dart`) and the realm's in process path (`WorkingViewEditContext`, `AuthoringPlanningSession`, used by `RealmStructureProvisioning.kt` `ensure`). Neither could be used by another service.
+- Reads were all or nothing. `QueryAuthoringState` (`authoring.skir` `QueryAuthoringState`, `AuthoringState.findings`) returned every resource and link of the realm and every finding set with findings, an unfinished outcome, or an outdated status, each judged against the reply's view first (`FindingFreshness.kt` `forReply`); a check missing from the list has no findings known: it is clean, or it has not run yet. A set's evidence is `CheckEvidence` (`checking.skir` `CheckEvidence`): `fact` entries hold an `EditExpectation` an editor can judge, `scope` entries record a name lookup only the realm judges.
+- Only `organization_member` (a panel user) could call the authoring routes (`transport-routes.yaml:465-525`).
+- The realm did not know who committed. Realm routes had no caller identity in the subject, and handlers saw only `IncomingUnaryCall{address, request, headers, ...}` (`CommunicatorRouter.kt` `IncomingUnaryCall`).
 
 Two kinds of clients need to write:
 
@@ -84,7 +85,7 @@ Two kinds of clients need to write:
 
 Tier B adds no new mechanism: it is codegen over tier A, the same way `XDraft.setX` (generated by `DraftEmitter.kt:139-163`) is codegen over `EditContext.set`.
 
-The core move: **extract the realm's in process edit machinery into a shared library** and make it work over a scoped view. Realm provisioning, operations, the SDK and the engines then build edits with the same code that admission uses to check them.
+The core move, now built in `services/runtime/authoring`: **the realm's edit machinery is a shared library** that also works over a scoped view. Realm provisioning, operations, the SDK and the engines then build edits with the same code that admission uses to check them.
 
 ## The actor
 
@@ -100,95 +101,20 @@ The core move: **extract the realm's in process edit machinery into a shared lib
 
 - Panel connections: the permission component grants the user's own scope and reply inbox (`backend/access/auth-typewriter-permissions/src/users.rs:95-127`, `panel_reply_inbox_prefix(&actor, ...)`).
 - Services: grants come from the service's messaging scope; an owned realm gives `realm_coordinator` and `realm_participant`, an attached realm gives `realm_participant` (`services.rs:171-189`).
-- Roles declare a `personal` identifier that the grant generator binds into subjects (`transport-routes.yaml:19-23`; `services/protocol/skir-gen/src/routes/grants.ts:72-82`). `authenticated_user` and `organization_member` bind `user`; `registered_service` binds `service`; the realm roles bind nothing.
+- Roles declare a `personal` identifier that the grant generator binds into subjects (`transport-routes.yaml:19-23`; `services/protocol/skir-gen/src/routes/grants.ts:72-82`). `authenticated_user` and `organization_member` bind `user`; `registered_service` binds `service`; `realm_coordinator` and `realm_participant` bind `service`.
 
 The broker enforces publish permissions. So a subject token bound from the caller's own grant **is** verified identity, as strong as the credential. The reply inbox is not: a publisher sets `reply_to` freely.
 
 ### Caller bound subjects
 
-Use the existing `realm_actor` scope for users. Bind a service caller to its service id as well as the organization and realm. Pass the authenticated service id through `grant_realm` in the permission component. Use the same admission path for each caller. Apply these checks to scoped reads, commits, reconciliation and history. The following sketch illustrates the binding. The generator spelling is open.
+Built as two routes to the same admission path. `authoring_edit_commit` has the scope `realm_actor` and a subject that ends in `.user.{user}`. `authoring_service_edit_commit` has the scope `realm_service` and a subject that ends in `.service.{service}`. Each grant binds its own id, so a service cannot publish under another service or a user, and the handler reads the caller from the route address.
 
-```yaml
-roles:
-  realm_participant: { side: service, tenant: [organization, realm], personal: service }   # proposed: personal added
-  realm_coordinator: { side: service, tenant: [organization, realm], personal: service }   # proposed: personal added
+### The contract
 
-  - name: authoring_edit_commit
-    scope: realm
-    caller: bound                                        # proposed
-    callers: [{ role: organization_member }, { role: realm_participant }]
-    server: { role: realm_coordinator }
-```
-
-```
-service.to.{realm}.organization.{organization}.realm.by.user.{user}.editor.authoring.edit.commit
-service.to.{realm}.organization.{organization}.realm.by.service.{service}.editor.authoring.edit.commit
-```
-
-Each role's grant binds its own personal token, so a service cannot publish under another service or a user. The router parses the token into the call:
-
-```kotlin
-data class IncomingUnaryCall<Address : Any, Request : Any, Response : Any>(
-    val address: Address,
-    val request: Request,
-    val caller: PrincipalId?,          // proposed: present on caller bound routes
-    val headers: MessageHeaders,
-    // ...
-)
-```
-
-A new principal kind (a host, a future agent kind) is a new identity in the generator (`manifest.ts:25-30`, `subject.ts:4`) and a grant in the permission component. The Skir contract does not change.
-
-### Skir sketch
-
-Reuse the existing `PrincipalId` from `service/v1/session.skir` across sessions and authoring. Move its declaration to a common package if required. Only the transport supplies the authenticated caller.
-
-`editor/v1/authoring.skir` additions *(proposed)*:
-
-```skir
-/// Who made a change: the transport derived principal, plus who initiated it when a service says so.
-struct Actor {
-  principal: PrincipalId = 0;
-  initiated_by: PrincipalId? = 1;
-}
-
-struct AuthoringReceipt {
-  commit: CommitId = 0;
-  state: AuthoringState = 1;
-}
-
-method CommitPreparedEdit(
-  struct {
-    edit: PreparedEdit = 0;
-    submission: string = 1;  // includes the admission window from the saved baseline
-    initiated_by: PrincipalId? = 2;  // accepted only from service principals
-  }
-): enum {
-  committed: AuthoringReceipt = 1;
-  conflict_error: [ExpectationConflict] = 2;
-  rejected_error: [ValueProblem] = 3;
-  catalog_changed_error: CatalogGeneration = 4;
-  invalid_error: AuthoringInvalid = 5;
-  internal_error: InternalError = 6;
-  forbidden_error = 7;
-  unknown_submission = 8;
-} = 940203;
-
-struct ChangedCommit {
-  commit: AuthoringCommitId = 0;
-  actor: AuthoringActor = 1;
-  resources: [ResourceId] = 2;
-}
-
-struct AuthoringChanged {
-  generation: CatalogGeneration = 0;
-  commits: [ChangedCommit] = 1;
-  more: bool = 2;
-}
-```
+Sessions and authoring share `PrincipalId` from `kernel/v1/principal_id.skir`. The rest is in `editor/v1/authoring.skir`: `AuthoringActor`, `EditSubmission`, `AuthoringReceipt` and `CommitPreparedEdit`.
 
 - `PreparedEdit` stays as is: it is also embedded in `TypeArgumentChangePreview` and `PreparedEditReady`, where an actor makes no sense.
-- Examples: a panel user: `Actor{user:u1}`. An engine committing a player's capture: `Actor{service:paper-1, initiated_by: protagonist:abc}`. An MCP server: it logs in as the user, so `Actor{user:u1}`. Realm provisioning in process: `Actor{service:<realm service>}`.
+- Examples: a panel user: `Actor{user:u1}`. An engine committing a player's capture: `Actor{service:paper-1, initiated_by: minecraft:<player uuid>}`. An MCP server: it logs in as the user, so `Actor{user:u1}`. Realm provisioning in process: the principal has kind `realm` and the id of the realm.
 - `initiated_by` from a non service principal is `forbidden_error`.
 - `forbidden_error` also covers a later realm side policy on which principals may author (team management, beta).
 
@@ -206,30 +132,33 @@ struct AuthoringChanged {
 
 ### Shared machinery
 
-Move from `services/runtime/realm` into the proposed module `services/sdk/typewriter-authoring-client` (or into `typewriter-api`, see open questions):
+Built in `services/runtime/authoring`, which the realm and the engines depend on:
 
 - `requiredExpectations` and `sameFact` (`edit/EditExpectations.kt:24-195`)
 - `AuthoringPlanningSession` and `AuthoringMutationPlanner` (`edit/AuthoringPlanningSession.kt`, `edit/AuthoringMutationPlanner.kt`)
-- `WorkingViewEditContext` (`edit/WorkingViewEditContext.kt`), generalized from `AuthoringView` to `AuthoringBaseline` *(proposed interface)*: catalog, observation id, the resources in scope, their links
+- `WorkingEditContext` (`edit/WorkingEditContext.kt`), over an `AuthoringBaseline`: catalog, observation id, the resources in scope, their links
 - the parts of `ResourceValueMapper` and `AuthoringFacts` that read values and links
 
 Admission keeps calling the same `requiredExpectations`. Client and server can no longer drift.
 
 ### Kotlin API
 
+Built in `typewriter-api` as `com.typewritermc.authoring.RealmAuthoring`, with three functions:
+
+| Function | What it does |
+| --- | --- |
+| `follow(resources)` | Gives the saved state and its changes |
+| `read(resources)` | Gives one baseline |
+| `edit(...)` | Plans and commits. `reads` are the facts the edit relies on, `initiatedBy` is who asked |
+
+An outcome is `Committed`, `Refused` or `Unknown`, and `Unknown` carries a `PendingEdit` to find or resend. A generic client that knows only the catalog is designed and not built. It adds:
+
 ```kotlin
-package com.typewritermc.authoring.client // proposed
+// Designed, not built.
+suspend fun RealmAuthoring.catalog(): AuthoringCatalog
+suspend fun RealmAuthoring.prepare(target: PreparationTarget, supplied: DataValue? = null): PrepareValueResult
 
-/** One realm, seen by one principal. Implementations: routed (any service) and in process (the realm itself). */
-interface RealmAuthoring {                                            // proposed
-    suspend fun catalog(): AuthoringCatalog
-    suspend fun read(scope: AuthoringScope): ScopedRead
-    suspend fun prepare(target: PreparationTarget, supplied: DataValue? = null): PrepareValueResult
-    suspend fun commit(edit: PreparedEdit, submission: String, initiatedBy: PrincipalId? = null): CommitPreparedEditResponse
-}
-
-/** The checked catalog of one generation, built from FetchEditorCatalog. */
-class AuthoringCatalog(                                               // proposed
+class AuthoringCatalog(
     val generation: CatalogGeneration,
     val checked: CheckedCatalog,
     val relations: List<RelationContract>,
@@ -240,41 +169,25 @@ class AuthoringCatalog(                                               // propose
     fun concreteForms(of: TypeDefinitionId): List<NamedTypeUse>
 }
 
-/** Converts portable JSON (what an MCP tool receives) to a DataValue of [expected], with schema problems. */
-fun AuthoringCatalog.valueFromJson(expected: TypeUse, json: JsonElement): ValueResult            // proposed
-fun AuthoringCatalog.validate(expected: TypeUse, value: DataValue): List<ValueProblem>          // proposed
+/** Converts portable JSON, such as what an MCP tool receives, to a DataValue of [expected]. */
+fun AuthoringCatalog.valueFromJson(expected: TypeUse, json: JsonElement): ValueResult
+fun AuthoringCatalog.validate(expected: TypeUse, value: DataValue): List<ValueProblem>
 
-sealed interface ValueResult {                                        // proposed
+sealed interface ValueResult {
     data class Valid(val value: DataValue) : ValueResult
     data class Invalid(val problems: List<ValueProblem>) : ValueResult
 }
 
-/**
- * Scoped planning reads once by default. Only opt in to replanning repeatable operations.
- * For a gesture use the baseline overload below. A resend keeps the key and bytes unchanged.
- */
-suspend fun <R> RealmAuthoring.edit(                                  // proposed
+/** Reads once by default. Only repeatable operations may ask for more attempts. */
+suspend fun <R> RealmAuthoring.edit(
     scope: AuthoringScope,
     initiatedBy: PrincipalId? = null,
     attempts: Int = 1,
     block: suspend context(AuthoringTransaction) () -> R,
 ): EditOutcome<R>
-
-// Saved reads supply the original facts. Each gesture adds its own stable submission key.
-// Admission derives required guards and checks access again even for client supplied facts.
-suspend fun <R> RealmAuthoring.edit(
-    baseline: EditBaseline,
-    initiatedBy: PrincipalId? = null,
-    block: suspend context(AuthoringTransaction) () -> R,
-): EditOutcome<R>
-
-sealed interface EditOutcome<out R> {                                 // proposed
-    data class Committed<R>(val result: R, val commit: CommitId) : EditOutcome<R>
-    data class Unknown(val submission: String) : EditOutcome<Nothing>
-    /** Invalid edit, conflicts after every attempt, or no right to write; `problems` is empty unless the edit was invalid. */
-    data class Refused(val message: String, val problems: List<ValueProblem>) : EditOutcome<Nothing>
-}
 ```
+
+`ClientCatalog` in the shared authoring module already holds the generation, the checked types and the relations, so build `AuthoringCatalog` from it.
 
 An authoring block prepares one edit. The realm decides admission, records the commit identity and returns the saved view. While evidence remains, a repeated submission with identical input returns the same commit identity even if the current view has advanced. Surface an unresolved submission separately from refusal. Do not lose or resample a gesture when a reply disappears.
 
@@ -303,7 +216,7 @@ fun ResourceId.at(vararg fields: String): ValueLocation =            // proposed
 ```
 
 - `create` and `createRecord` call the realm's `PrepareValue` (`catalog.skir:352-354`, route `editor_value_prepare`) for defaults, then overlay `fields`. Native defaults are code inside extension artifacts; only the realm and hosts with those artifacts can run them. A host with generated bindings prepares locally with `DefaultInitializationRuntime` as `RealmStructureProvisioning.kt:122-129` does.
-- `ItemId`s are allocated client side, deterministic per attempt, as `WorkingViewEditContext.insert` does today.
+- `ItemId`s are allocated client side, deterministic per attempt, as `WorkingEditContext.insert` does today.
 - **Batching** is the block: everything staged before it returns is one `PreparedEdit`, one atomic commit.
 
 ### Guard collection
@@ -316,43 +229,11 @@ val required = baseline.facts.requiredExpectations(edit, plan)
 edit.copy(expectations = (capturedReads.observations() + required).distinct())
 ```
 
-This is `WorkingViewEditContext.finish()` unchanged, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, the configuration chain and value of each written location, and, for a delete, the links its cascade and restrict policies read (`AuthoringMutationPlan.deletionReads`). Every other link a preparation decides on is a read it records itself. The scope request therefore widens to "resources written, plus the links a delete cascades through or is restricted by" (see below).
+This is `WorkingEditContext.finish()`, over a scoped baseline. The scoped read must contain every fact `requiredExpectations` touches: each written resource, the configuration chain and value of each written location, and, for a delete, the links its cascade and restrict policies read (`AuthoringMutationPlan.deletionReads`). Every other link a preparation decides on is a read it records itself. The scope request therefore widens to "resources written, plus the links a delete cascades through or is restricted by" (see below).
 
 ### Wire: scoped reads
 
-Replace the request of `QueryAuthoringState` rather than add a method; the panel asks for `all`.
-
-```skir
-enum AuthoringScope {                                                // proposed
-  all = 1;
-  resources: [ResourceId] = 2;
-  /// Every resource whose configuration is a concrete form of one of these definitions.
-  types: [TypeDefinitionId] = 3;
-}
-
-method QueryAuthoringState(
-  struct {
-    generation: CatalogGeneration = 0;
-    scope: AuthoringScope = 1;
-    include_findings: bool = 2;
-  }
-): enum {
-  state: AuthoringState = 1;
-  catalog_changed_error: CatalogChanged = 2;
-  internal_error: InternalError = 3;
-} = 940201;
-
-struct AuthoringState {
-  generation: CatalogGeneration = 0;
-  resources: [AuthoringResource] = 1;
-  /// Every projection touching a returned resource, including links to resources outside the scope.
-  links: [LinkProjection] = 2;
-  findings: [FindingSet] = 3;
-  confirmed_observation: AuthoringObservationId = 4;
-  /// Requested ids that do not exist; a valid observation for exists guards.
-  absent: [ResourceId] = 5;
-}
-```
+Built. `QueryAuthoringState` takes an `AuthoringScope`, which is `whole` or a list of `resources`. The panel asks for `whole`. A scoped reply has every link that touches a returned resource and the ids that do not exist, and no findings. A scope by type is not built.
 
 Finding a resource by name is `ReadCollection` (`collection.skir`) over the authored resources; a client searches, then reads the found resources by id.
 
@@ -363,7 +244,7 @@ Finding a resource by name is `ReadCollection` (`collection.skir`) over the auth
 ```kotlin
 @TypewriterType(id = "b0000000000000000000000000000101")
 data class TeleportActionEntry(
-    val to: Var<Position, MemberContext>,
+    val to: Var<WorldPoint, InteractionContext>,
     override val triggers: List<Link> = emptyList(),
 ) : ActionEntry
 
@@ -384,14 +265,9 @@ data class RoadNode(
 
 Existing today: `TeleportActionEntryDefinition`, `TeleportActionEntryFields` (one `TypedPath` per field, `FieldsEmitter.kt`), `TeleportActionEntryDraft` with `to` as `Availability<...>` and `setTo`/`clearTo` (`DraftEmitter.kt:66-163`), and the native binding (`NativeBindingEmitter.kt`, which already has `encode`; `NativeBinding.encode` is in `NativeBindingRegistry.kt:32-40`).
 
-New *(proposed)*, emitted into the same file:
+Opening a draft by id is built as `TeleportActionEntryDraftType.draft(resource)`. The generated `create`, `insertX`, `removeX` and `moveX` below are not built:
 
 ```kotlin
-// Resource lookup and typed creation for every non generic resource declaration.
-context(reads: AuthoredReads)
-fun TeleportActionEntry.Companion.draft(id: ResourceId): Availability<TeleportActionEntryDraft> =
-    reads.resourceDraft(id, TeleportActionEntryDefinition.use, ::TeleportActionEntryDraft)
-
 context(edits: EditContext)
 suspend fun TeleportActionEntry.Companion.create(
     value: TeleportActionEntry,
@@ -414,7 +290,7 @@ class RoadNetworkDraft internal constructor(/* existing */) : ResourceDraft {
 }
 ```
 
-Hand written support in `typewriter-api` *(proposed)*: `AuthoredReads.resourceDraft`, `EditContext.createNative`, `EditContext.encode` (looks up the binding in the transaction's catalog, as `WorkingViewEditContext.set` does at `:73-87`), `DraftBinding.collectionPath`, `ResourceId.random()`, and `Var.value(x)` for the `Value(value)` stored form of [formula-language.md](formula-language.md#stored-form).
+Hand written support in `typewriter-api` *(proposed)*: `AuthoredReads.resourceDraft`, `EditContext.createNative`, `EditContext.encode` (looks up the binding in the transaction's catalog, as `WorkingEditContext.set` does), `DraftBinding.collectionPath`, `ResourceId.random()`, and `Var.value(x)` for the `Value(value)` stored form of [formula-language.md](formula-language.md#stored-form).
 
 `Var` fields need nothing special: `setTo(Var.value(position))` encodes through the `Var` binding. A generated `setToValue(position)` shortcut is possible but doubles every setter; left open.
 
@@ -458,32 +334,35 @@ The MCP service logs in as the user, so its commits carry the user as principal.
 
 ### 2. In game capture: write the player's Position into a field
 
-Common captures use the core `Capture` event ([capture.md](capture.md)); this form is for custom steps.
+Common fills use an exposed event with a `BoundPath<T>`, such as `UseLocation`, and answer it with `fill(value)`. This form is for custom steps.
 
 ```kotlin
 class CapturePositionTool(private val realm: RealmAuthoring) {
-    suspend fun capture(player: PaperPlayer, entry: ResourceId, origin: Origin, gesture: EditReads) {
-        val position = player.bukkit.location.fromPlatform<Position>()
+    suspend fun capture(player: PaperSample, chat: HasChat, entry: ResourceId, origin: Origin, gesture: EditReads) {
+        val position = when (val found = player.of(NO_PLACE) { position }) {   // NO_PLACE is an EventReason of the tool
+            is Sampled.Found -> found.value
+            is Sampled.Missing -> return
+        }
         val outcome = realm.edit(
             reads = gesture,
             initiatedBy = origin.principal,
         ) {
-            when (val draft = TeleportActionEntry.draft(entry)) {
+            when (val draft = TeleportActionEntryDraftType.draft(entry)) {
                 is Availability.Available -> draft.value.setTo(Var.value(position))
                 is Availability.Unavailable -> error("Entry $entry is not a teleport action")
                 is Availability.Failed -> error(draft.diagnostic.toString())
             }
         }
         when (outcome) {
-            is EditOutcome.Committed -> player.sendMessage("Captured position into ${entry.value}")
-            is EditOutcome.Unknown -> player.sendMessage("Checking the original submission")
-            is EditOutcome.Refused -> player.sendMessage("Capture refused: ${outcome.message}")
+            is EditOutcome.Committed -> chat.send("Captured position into ${entry.value}")
+            is EditOutcome.Unknown -> chat.send("Checking the original submission")
+            is EditOutcome.Refused -> chat.send("Capture refused: ${outcome.message}")
         }
     }
 }
 ```
 
-The tool runs from a handler that asks for `origin: Origin` and passes it on, so `initiatedBy = origin.principal` names whoever caused the occurrence ([events-and-handlers.md](events-and-handlers.md)). Capturing a type's value is an event owned by that type, such as `CaptureLocation` ([panel-engine-communication.md](panel-engine-communication.md) question 6); this tool only shows the write. The panel needs no open tab; `AuthoringChanged{actor}` tells open panels who changed the entry.
+The tool runs from a handler that asks for `origin: Origin` and passes it on, so `initiatedBy = origin.principal` names whoever caused the occurrence ([events-and-handlers.md](events-and-handlers.md)). Filling a field with a type's value is an exposed event for that type, such as `UseLocation` ([panel-engine-communication.md](panel-engine-communication.md) question 6); this tool only shows the write. The panel needs no open tab; `AuthoringChanged{actor}` tells open panels who changed the entry.
 
 ### 3. Road network tool: insert and update node records
 
@@ -578,38 +457,18 @@ A catalog change returns `catalog_changed_error` and the current generation. Ref
 
 A missing guard (`missing_expectation`) means a client bug in a non SDK client; the SDK cannot produce it because it uses the same `requiredExpectations` as admission. A scoped read that missed a fact (for example a link outside the scope) is the one exception, covered by the scope widening rule.
 
-## What changes in existing code
+## What is still to change in existing code
 
 | Where | Change |
 | --- | --- |
-| `skir-src/service/v1/session.skir` | Share `PrincipalId` with authoring |
-| `skir-src/editor/v1/authoring.skir:85-91` | `AuthoringState.absent` |
-| `authoring.skir:183-185` | `AuthoringChanged.actor`, `.resources` |
-| `authoring.skir:226-234` | `QueryAuthoringState` takes `AuthoringScope`, `include_findings` |
-| `authoring.skir:255-263` | `CommitPreparedEdit` request struct with `initiated_by`; `forbidden_error` |
-| `authoring.skir` (new decls) | `Actor` |
-| `authoring.skir` (new decls) | `AuthoringCommit` and `ValueChange`, the realm commit history ([panel-engine-communication.md](panel-engine-communication.md) question 12) |
-| `skir-src/editor/v1/authoring_facts.skir:34-58` | `EditExpectation.exists` already guards item existence; list operations guard only the items they name ([panel-engine-communication.md](panel-engine-communication.md) question 12) |
-| representation and value contracts, `StandardTypes.kt` | `value_location` representation and `DataValue.value_location`; `BoundPath<T>` as a standard generic type ([panel-engine-communication.md](panel-engine-communication.md), Draft) |
-| `services/protocol/transport-routes.yaml:19-23` | `personal: service` on `realm_coordinator`, `realm_participant` |
-| `transport-routes.yaml:365-397, 465-525` | `realm_participant` callers on catalog fetch, value prepare, state query, edit commit, search; `caller: bound` on edit commit |
-| `services/protocol/skir-gen/src/routes/manifest.ts:118-123`, `subject.ts:146-148`, `grants.ts:72-82` | `caller: bound` key, `by.<kind>.{id}` subject tokens, grants binding them |
-| `services/platform/messaging/.../CommunicatorRouter.kt:103-110` | `IncomingUnaryCall.caller` |
-| `services/runtime/realm/.../routes/AuthoringRoutes.kt:48-53, 56-87` | pass `Actor` to commit; filter the view by scope |
-| `.../edit/RealmAuthoringOwner.kt` | built: admission with the caller, receipts, history, undo and the commits `AuthoringChanged` names |
-| `.../edit/EditExpectations.kt`, `AuthoringPlanningSession.kt`, `AuthoringMutationPlanner.kt`, `WorkingViewEditContext.kt`, parts of `authoring/ResourceValueMapper.kt`, `authoring/AuthoringFacts.kt` | move to the shared module over `AuthoringBaseline` |
-| `.../edit/RealmStructureProvisioning.kt:58-62` | use `InProcessRealmAuthoring.edit` *(proposed)* with the realm's own principal |
-| `services/sdk/typewriter-api/.../authoring/EditContext.kt` | `createNative`, `encode`; `AuthoredReads.resourceDraft` |
-| `services/sdk/typewriter-codegen/.../emit/DraftEmitter.kt:66-163` | `Companion.draft`, `Companion.create`, `insertX`/`removeX`/`moveX` for list fields; fixtures in `src/test/fixtures/accepted` |
-| `backend/access/auth-typewriter-permissions/src/services.rs:171-189` | grant the bound `by.service.{service}` subjects (generated grants) |
-| `panel/lib/authoring/application/authoring_resource_repository.dart:164-176` | wrap `PreparedEdit` in the new request; query with `AuthoringScope.all` |
+| `transport-routes.yaml` | `realm_participant` as a caller of value prepare and search |
+| `services/sdk/typewriter-api/.../authoring/EditContext.kt` | `createNative` and `encode` |
+| `services/sdk/typewriter-codegen/.../emit/DraftEmitter.kt:66-163` | `create`, and `insertX`/`removeX`/`moveX` for list fields; fixtures in `src/test/fixtures/accepted` |
 
 ## Costs
 
-- **Extraction** is the largest item: about 1,000 lines of realm edit code plus the read helpers it depends on (`authoring/` is about 4,400 lines; only part moves). It must lose its dependency on the full `AuthoringView`.
 - **Scoped planning is weaker than admission.** A rule that needs facts outside the scope (a link judged against a resource the client did not read) can only be checked by the realm. The client planner reports what it can; admission stays authoritative, and such rejections arrive as `Refused` after a round trip. Structure rules that need the whole realm (`singleton_exists`, relation cycles across unread resources) are not refusals: the realm reports them as findings after the commit.
 - **List guards.** Built (Open 8): list operations guard only the items they name through `EditExpectation.exists`. An insert guards its `after` anchor, a remove its item, a move its item and anchor, and a write under an item guards each item its path passes through; nothing guards a whole list. A new counterpart that joins a collection names no item and guards none there; one that fills a single slot guards the value it replaces.
-- **Transport generator work** for caller bound subjects, plus a second principal kind in grants.
 - **`valueFromJson`** is a new converter over every `ResolvedRepresentation` (scalar, record, sequence, mapping, link, named wrappers).
 - **`EditorCatalog` to `CheckedCatalog`**: a generic client needs a checked catalog. Whether `FetchEditorCatalog` carries enough to build `DefaultCheckedCatalog` needs verification.
 
@@ -617,8 +476,8 @@ A missing guard (`missing_expectation`) means a client bug in a non SDK client; 
 
 1. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 11): `organization_member` and `realm_participant` may commit, through the existing route roles; per player rights are engine deny handlers; per user permissions are team management (beta).
 2. **Delegated login for services.** How a service such as an MCP server logs in as a user (OAuth style delegation through the backend).
-3. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 12): a realm commit history (`AuthoringCommit` with actor, session, and before and after values) stores attribution and drives undo.
-4. Settled 2026-11-04: a new `authoring` module holds the shared machinery; the realm and engines depend on it, the same pattern as `formula`. Extensions see only `RealmAuthoring` and `EditContext` in `typewriter-api`, with no transport client.
+3. Settled 2026-11-01 ([panel-engine-communication.md](panel-engine-communication.md) question 12): a realm commit history (`AuthoringCommit` with position, actor, time, and before and after values) stores attribution and drives undo.
+4. Settled 2026-11-04: the module `services/runtime/authoring` holds the shared machinery (built); the realm and engines depend on it, the same pattern as `formula`. Extensions see only `RealmAuthoring` and `EditContext` in `typewriter-api`, with no transport client.
 5. Settled 2026-11-04: no generated `Var` shortcut. `setTo(Var.value(...))` stays until tools show it repeating.
 6. Settled 2026-11-04: a scoped read returns no findings, because engines do not use them.
 7. Settled 2026-11-04: an engine fetches the editor catalog on its first `edit` and caches it per `CatalogGeneration`, the same path as any other service. An engine that never writes never fetches it. Binding from the running publication was rejected: a second path, and writes fail whenever the editor catalog has moved ahead of the publication.

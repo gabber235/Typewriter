@@ -7,13 +7,14 @@ import com.typewritermc.events.EnginePart
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.event.entity.EntityPotionEffectEvent
+import org.bukkit.event.entity.EntityRegainHealthEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.event.player.PlayerVelocityEvent
 
 /**
  * Stands in for a plugin that protects land: nobody can teleport onto obsidian, nothing pushes a player who stands on
- * crying obsidian, and no plugin gives a potion effect to one on gilded blackstone. A game requirement lays such a block
- * where it wants Paper to stop an action.
+ * crying obsidian, no plugin gives a potion effect to one on gilded blackstone, and nobody on netherrack regains health.
+ * A game requirement lays such a block where it wants Paper to stop an action.
  */
 class ProtectedGround(
     private val paper: PaperEvents,
@@ -35,6 +36,11 @@ class ProtectedGround(
             paper.listen(EntityPotionEffectEvent::class) { change ->
                 val given = change.cause == EntityPotionEffectEvent.Cause.PLUGIN && change.newEffect != null
                 if (given && change.entity.location.ground == Material.GILDED_BLACKSTONE) change.isCancelled = true
+            },
+        )
+        scope.own(
+            paper.listen(EntityRegainHealthEvent::class) { healing ->
+                if (healing.entity.location.ground == Material.NETHERRACK) healing.isCancelled = true
             },
         )
     }

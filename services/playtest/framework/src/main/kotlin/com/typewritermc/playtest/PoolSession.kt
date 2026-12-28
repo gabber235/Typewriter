@@ -439,6 +439,8 @@ internal class PoolSession private constructor(
 
 /**
  * How long an attempt waits for the pool to lease it its players. The pool runs one attempt at a time and each step of
- * one is bounded, so the attempts queued before it and the game's boot end well within it; past it the pool hangs.
+ * one is bounded, so the attempts queued before it and the game's boot end within it; past it the pool hangs. The whole
+ * suite waits in this queue, about 10 minutes of it on a slow CI runner. When the suite outgrows this limit, make the
+ * suite faster instead of raising it.
  */
-internal val LEASE_LIMIT: Duration = 10.minutes
+internal val LEASE_LIMIT: Duration = 15.minutes

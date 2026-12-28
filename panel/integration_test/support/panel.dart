@@ -35,7 +35,11 @@ const _refocus = Duration(seconds: 2);
 /// transitions still run, and its recording has to show that result.
 const _result = Duration(milliseconds: 1500);
 const _resultFrames = 20;
-const _resultLimit = Duration(seconds: 10);
+
+/// How long after its last proof a scenario may still wait for those frames.
+/// A snack bar shows its message for four seconds, and the recording has to
+/// end while what the scenario proved still shows.
+const _resultLimit = Duration(seconds: 3);
 
 /// How long a step waits for what no scrollable built before it looks through
 /// them, since what is missing is mostly still loading; and how long it waits
@@ -82,11 +86,11 @@ final class Panel {
 
   var _inStep = false;
 
+  /// What the last step proved the screen shows, until another step begins.
+  ({String text, String? outside, DateTime at})? _proof;
+
   /// Runs [act] as one step of the scenario, saying what a reader would call
   /// it. What it does through other actions belongs to this step.
-  /// What the last step proved the screen shows, until another step begins.
-  ({String text, String? outside})? _proof;
-
   Future<T> _step<T>(String says, Future<T> Function() act) async {
     if (_inStep) return act();
     _inStep = true;
@@ -187,10 +191,12 @@ final class Panel {
   /// It counts frames as well as time, since a transition that rasterizes
   /// slowly, as on a runner without a GPU, is still on screen after the time.
   Future<void> holdResult() async {
-    final watch = Stopwatch()..start();
+    final start = clock.now();
+    final shown = start.add(_result);
+    final limit = (_proof?.at ?? start).add(_resultLimit);
     var frames = 0;
-    while ((watch.elapsed < _result || frames < _resultFrames) &&
-        watch.elapsed < _resultLimit) {
+    while (clock.now().isBefore(shown) ||
+        frames < _resultFrames && clock.now().isBefore(limit)) {
       await tester.pump(_frame);
       frames++;
     }
@@ -483,7 +489,7 @@ final class Panel {
       shown: () => _bringIntoView(text),
       within: within,
     );
-    _proof = (text: text, outside: outside);
+    _proof = (text: text, outside: outside, at: clock.now());
   });
 
   /// The semantics nodes that say [text], leaving out those in [outside].
@@ -755,9 +761,11 @@ final class Panel {
     if (entry != null) return _tap(entry);
     final target = _centerOf(reached);
     await tester.tapAt(target);
-    await tester.pump(const Duration(milliseconds: 80));
+    // Waits for time alone. Waiting for a slow frame makes the first click count
+    // as a single click, whose selection moves the card away from the second.
+    await tester.binding.delayed(const Duration(milliseconds: 80));
     await tester.tapAt(target);
-    await tester.pump(_frame);
+    await until("\"$place\" opens", () => cards().isEmpty);
   }
 
   /// Activates [node] the way assistive technology does, through its tap

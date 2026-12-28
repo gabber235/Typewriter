@@ -53,7 +53,7 @@ Read syntax is `entry.variable(identity)`, with generated shortcuts such as `coi
 
 - The entry is one identity, plus others: `times_talked(protagonist)`, `friendship(ann, smith)`. Several identities, also of the same kind, are allowed.
 - Others belong to everyone at once, on all servers, or to something a creator made, such as a party.
-- Other identities are possible, for example a Minecraft world or a region.
+- A variable can also be kept for something that is no identity and never ends, such as a Minecraft world or a name. Other identities are possible, for example a region.
 
 **Not every stored value is tied to an entry.** Extension code can also store **global data**, or data directly on a protagonist or other identity, without an entry. Creators cannot create these; only extension code can.
 

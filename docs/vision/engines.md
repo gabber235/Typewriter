@@ -14,8 +14,8 @@ An engine is the thing that actually executes content. It takes published conten
 - **Version dependent features are capabilities, not version numbers.** Core defines a small capability per feature that only some versions have (for example `NativeDialogs`, `Mannequins`). An engine implements the ones its running version supports. The panel catalog for a book shows the entries whose **required** capabilities every engine running that book has; entries that use them **optionally** stay and fall back at runtime. Like feature detection over version sniffing in browsers, this also works for engines without Minecraft versions. Tradeoff: core's list of small capabilities grows over time.
 
   ```
-  Paper 1.21.6:  NativeDialogs, Mannequins
-  Paper 1.20.4:  neither
+  Paper 1.21.11: NativeDialogs, Mannequins
+  Paper 1.21.4:  neither
   book on both   -> catalog hides entries that require NativeDialogs
   ```
 - **Mixed engines in one realm:** if a Paper and a Fabric engine both support a book, the book runs on both at once, sharing stored data.
@@ -28,7 +28,7 @@ Example: a `Minecraft` capability. The basic extension targets it. If a Fabric e
 | Engine | Status | Purpose |
 | --- | --- | --- |
 | Paper engine | exists | Runs on a Paper server; serves protagonists |
-| Panel engine | planned, not started | Runs interactive content inside the panel itself |
+| Panel engine | exists for sessions and actions of panel users; tutorials not started | Runs interactive content inside the panel itself |
 | Fabric engine | hypothetical | Not planned; used as the example of why capabilities exist |
 | Hytale engine | someday idea | A non Minecraft game; content there has no Minecraft capability |
 
