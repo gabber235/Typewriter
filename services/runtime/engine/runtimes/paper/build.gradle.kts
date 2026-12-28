@@ -107,6 +107,10 @@ dependencies {
     testFixturesImplementation(project(":telemetry"))
     // The unit tests check what an attempt writes on a Realm without the network.
     testImplementation(testFixtures(project(":realm")))
+    // Who the event sources of the basic extension say caused an event, on Paper's own events.
+    testImplementation(project(":basic-extension")) {
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR)) }
+    }
     // One value of every item component, which must survive every release.
     testImplementation(testFixtures(project(":engine-minecraft")))
 }
