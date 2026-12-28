@@ -221,9 +221,14 @@ internal fun holdingRelation(families: Set<RelationFamilyId> = emptySet()) =
         families,
     )
 
-/** The link inside `wrapper` to `nestedSecond`; [second] limits how many links one wrapper side may hold. */
-internal fun nestedRelation(second: EndpointCardinality = EndpointCardinality.ONE) =
-    relation("nested", NESTED_FIRST, EndpointCardinality.ONE, RelationDeletePolicy.CLEAR, NESTED_SECOND, second, RelationDeletePolicy.CLEAR)
+/**
+ * The link inside `wrapper` to `nestedSecond`; [second] limits how many links one wrapper side may hold, and
+ * [secondDelete] applies when the node at `nestedSecond` is deleted.
+ */
+internal fun nestedRelation(
+    second: EndpointCardinality = EndpointCardinality.ONE,
+    secondDelete: RelationDeletePolicy = RelationDeletePolicy.CLEAR,
+) = relation("nested", NESTED_FIRST, EndpointCardinality.ONE, RelationDeletePolicy.CLEAR, NESTED_SECOND, second, secondDelete)
 
 private fun relation(
     id: String,

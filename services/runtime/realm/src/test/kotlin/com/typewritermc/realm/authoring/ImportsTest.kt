@@ -5,9 +5,12 @@ package com.typewritermc.realm.authoring
 import com.typewritermc.authoring.GeneratedSdkApi
 import com.typewritermc.authoring.GraphPlacementDefinition
 import com.typewritermc.authoring.boundCollectionPath
+import com.typewritermc.authoring.edit.itemsOrNull
+import com.typewritermc.authoring.edit.valueAt
 import com.typewritermc.authoring.field
 import com.typewritermc.authoring.of
 import com.typewritermc.authoring.patch
+import com.typewritermc.authoring.root
 import com.typewritermc.authoring.x
 import com.typewritermc.configurations.ConfigurationScope
 import com.typewritermc.library.Book
@@ -44,6 +47,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import skirout.editor.v1.authoring.EditIntent
 import skirout.editor.v1.type_catalog.ValueLocation
+import skirout.editor.v1.type_catalog.ValuePath
 
 val ImportsTest by testSuite {
     // The tag "money" stands below "utility". Economy has "money", Party has "utility", Dragon and Guild have none.
@@ -172,6 +176,22 @@ val ImportsTest by testSuite {
 
             importedBy(shelf.dragon) shouldBe setOf(shelf.party)
             importersOf(shelf.economy).shouldBeEmpty()
+        }
+    }
+
+    test("deleting an imported book takes its line out of the imports and leaves the other lines") {
+        withSetup(shelf) { shelf ->
+            imports(shelf.dragon, Imports(books = listOf(BookImport(Ref(shelf.party.id), "friends"), BookImport(Ref(shelf.guild.id)))))
+
+            commit(EditIntent.createDeleteResource(id = shelf.party.id.toSkir())).shouldBeCommitted()
+
+            val lines = ValuePath.root.field("imports").field("books")
+            resources
+                .getValue(shelf.dragon.id.toSkir())
+                .valueAt(lines)
+                ?.itemsOrNull()
+                ?.size shouldBe 1
+            importedBy(shelf.dragon) shouldBe setOf(shelf.guild)
         }
     }
 

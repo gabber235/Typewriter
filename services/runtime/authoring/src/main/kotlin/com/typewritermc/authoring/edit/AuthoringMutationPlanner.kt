@@ -320,6 +320,7 @@ class AuthoringMutationPlanner<V : AuthoringBaseline<V>>(
                     RelationDeletePolicy.RESTRICT -> problems += problem(current, "relation_restricts_deletion")
                     RelationDeletePolicy.CASCADE -> error("Cascade closure is incomplete.")
                     RelationDeletePolicy.CLEAR -> relations.clearCounterpart(resources, current, link, problems)
+                    RelationDeletePolicy.REMOVE_ITEM -> relations.removeCounterpartItem(resources, current, link, problems)
                     else -> unknownVariant(endpoint.onDelete)
                 }
             }

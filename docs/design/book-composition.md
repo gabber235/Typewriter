@@ -47,6 +47,7 @@ A book can use nothing of another book unless it imports that book. This is stri
 - A **configuration set** is in no book, so it has its own list, with the same rules.
 - When two imported books bring the same name, the book gives one of the imports a short name.
 - Importing is not using. Importing Economy gives a book the one `coins` there is. Only a [use](#a-use) makes another gate. A book that imports or excludes a book that an engine leaves out still runs there, as long as it uses nothing of it.
+- Deleting a book or a tag takes its line out of every list, short name included. A place that really used something of the book shows its own error.
 - An ordinary book shows everything it has to the books that import it. A [reusable book](#a-reusable-book) shows only what it chooses.
 
 What an import has to give, from [node 11](build-graph.md#node-11) and [overrides](overrides.md#other-books):

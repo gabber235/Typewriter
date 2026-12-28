@@ -1,9 +1,11 @@
 package com.typewritermc.library
 
 import com.typewritermc.authoring.CompilationUnit
+import com.typewritermc.types.DeletionPolicy
 import com.typewritermc.types.Many
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ReferenceContract
+import com.typewritermc.types.RelationDeletePolicy
 import com.typewritermc.types.TypewriterRecordContract
 import com.typewritermc.types.TypewriterRelationFamily
 import com.typewritermc.types.TypewriterType
@@ -52,6 +54,8 @@ val RelationContract.isImportRule: Boolean
 interface BookImportsContract : ImportRule {
     interface Importer : Many<com.typewritermc.library.Importer>
 
+    /** An import says nothing without its book, so it goes with the book, short name included. */
+    @DeletionPolicy(RelationDeletePolicy.REMOVE_ITEM)
     interface Book : Many<com.typewritermc.library.Book>
 }
 
