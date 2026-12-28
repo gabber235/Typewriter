@@ -47,65 +47,69 @@ class _ApplyBar extends HookConsumerWidget {
               opacity: changed ? 1 : 0,
               duration: _takes,
               child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.surfaceRaised,
-                    borderRadius: context.shapes.largeBorderRadius,
-                    boxShadow: [
-                      BoxShadow(
-                        color: colors.shadow.withValues(alpha: 0.12),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Surface(
-                    color: colors.surfaceRaised,
-                    foreground: colors.contentPrimary,
-                    secondaryForeground: colors.contentSecondary,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        spacing.space4,
-                        spacing.space2,
-                        spacing.space2,
-                        spacing.space2,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: spacing.space2,
-                        children: [
-                          Flexible(
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                context.isMobile
-                                    ? "Only you see this"
-                                    : "Only you see this so far",
-                                style: context.theme.textTheme.bodyMedium
-                                    ?.copyWith(color: colors.contentSecondary),
+                child: FloatsOver(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceRaised,
+                      borderRadius: context.shapes.largeBorderRadius,
+                      boxShadow: [
+                        BoxShadow(
+                          color: colors.shadow.withValues(alpha: 0.12),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Surface(
+                      color: colors.surfaceRaised,
+                      foreground: colors.contentPrimary,
+                      secondaryForeground: colors.contentSecondary,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          spacing.space4,
+                          spacing.space2,
+                          spacing.space2,
+                          spacing.space2,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: spacing.space2,
+                          children: [
+                            Flexible(
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  context.isMobile
+                                      ? "Only you see this"
+                                      : "Only you see this so far",
+                                  style: context.theme.textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: colors.contentSecondary,
+                                      ),
+                                ),
                               ),
                             ),
-                          ),
-                          SizedBox(width: spacing.space2),
-                          Button(
-                            label: "Discard",
-                            strength: ButtonStrength.plain,
-                            onPressed: applying.running
-                                ? null
-                                : ref
-                                      .read(
-                                        organizationDraftingProvider.notifier,
-                                      )
-                                      .discard,
-                          ),
-                          Button(
-                            label: "Apply",
-                            busyLabel: "Applying",
-                            strength: ButtonStrength.solid,
-                            controller: applying,
-                            onPressed: ready ? apply : null,
-                          ),
-                        ],
+                            SizedBox(width: spacing.space2),
+                            Button(
+                              label: "Discard",
+                              strength: ButtonStrength.plain,
+                              onPressed: applying.running
+                                  ? null
+                                  : ref
+                                        .read(
+                                          organizationDraftingProvider.notifier,
+                                        )
+                                        .discard,
+                            ),
+                            Button(
+                              label: "Apply",
+                              busyLabel: "Applying",
+                              strength: ButtonStrength.solid,
+                              controller: applying,
+                              onPressed: ready ? apply : null,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

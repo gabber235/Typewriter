@@ -68,11 +68,9 @@ class PeoplePage extends HookConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Rises(
-                          child: PageHeading(
-                            title: "People",
-                            subtext: _status(people.value),
-                          ),
+                        PageHeading(
+                          title: "People",
+                          subtext: _status(people.value),
                         ),
                         Expanded(
                           child: DragToSelect(

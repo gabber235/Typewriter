@@ -168,37 +168,37 @@ class _Settings extends HookConsumerWidget {
                   ),
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: side),
-                    child: Rises(
-                      child: Align(
-                        alignment: Alignment.topLeft,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: _widest),
-                          child: LayoutBuilder(
-                            builder: (context, place) => Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (place.maxWidth >= _twoColumns)
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    spacing: spacing.space8,
-                                    children: [
-                                      SizedBox(width: _stageWidth, child: look),
-                                      Expanded(child: words),
-                                    ],
-                                  )
-                                else ...[
-                                  look,
-                                  SizedBox(height: spacing.space6),
-                                  words,
-                                ],
-                                SizedBox(height: spacing.space8),
-                                _LastingThings(organization),
-                                const SizedBox(
-                                  height: OrganizationSettingsPage._belowPage,
-                                ),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: _widest),
+                        child: LayoutBuilder(
+                          builder: (context, place) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (place.maxWidth >= _twoColumns)
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  spacing: spacing.space8,
+                                  children: [
+                                    SizedBox(
+                                      width: _stageWidth,
+                                      child: Rises(child: look),
+                                    ),
+                                    Expanded(child: Rises(child: words)),
+                                  ],
+                                )
+                              else ...[
+                                Rises(child: look),
+                                SizedBox(height: spacing.space6),
+                                Rises(child: words),
                               ],
-                            ),
+                              SizedBox(height: spacing.space8),
+                              Rises(child: _LastingThings(organization)),
+                              const SizedBox(
+                                height: OrganizationSettingsPage._belowPage,
+                              ),
+                            ],
                           ),
                         ),
                       ),

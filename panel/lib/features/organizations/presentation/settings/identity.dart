@@ -52,17 +52,7 @@ class _NameField extends HookConsumerWidget {
     useEffect(() {
       if (wrong == null) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        unawaited(
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.2,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-          ),
-        );
+        if (context.mounted) glideToMiddle(context);
       });
       return null;
     }, [wrong != null]);

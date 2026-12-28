@@ -3,7 +3,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Establishes the title and explanatory context for a page or route.
 ///
 /// Its lines may wrap, change or come and go, also while the page itself
-/// changes its width: words never flash and what stands below glides along.
+/// changes its width: words never flash and what stands below glides along. It
+/// comes in with the page.
 /// Default spacing and typography follow the panel's responsive theme. Pass
 /// [padding] only when the parent owns the page's inset; otherwise the
 /// component chooses an inset for the current screen class.
@@ -39,52 +40,54 @@ class PageHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final side = inset(context);
     final texts = Theme.of(context).textTheme;
-    return Padding(
-      padding:
-          padding ??
-          EdgeInsets.fromLTRB(side, side, side, context.spacing.space5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            spacing: context.spacing.space3,
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: GlidingText(
-                    title,
-                    style: texts.headlineMedium?.copyWith(
-                      letterSpacing: -1,
-                      fontSize: context.responsive(
-                        mobile: 24,
-                        tablet: 26,
-                        desktop: 28,
+    return Rises(
+      child: Padding(
+        padding:
+            padding ??
+            EdgeInsets.fromLTRB(side, side, side, context.spacing.space5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              spacing: context.spacing.space3,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: GlidingText(
+                      title,
+                      style: texts.headlineMedium?.copyWith(
+                        letterSpacing: -1,
+                        fontSize: context.responsive(
+                          mobile: 24,
+                          tablet: 26,
+                          desktop: 28,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              ?trailing,
-            ],
-          ),
-          if (subtext case final subtext?)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: GlidingText(
-                subtext,
-                style: texts.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ?trailing,
+              ],
+            ),
+            if (subtext case final subtext?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: GlidingText(
+                  subtext,
+                  style: texts.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-          if (below case final below?)
-            Padding(
-              padding: EdgeInsets.only(top: context.spacing.space3),
-              child: below,
-            ),
-        ],
+            if (below case final below?)
+              Padding(
+                padding: EdgeInsets.only(top: context.spacing.space3),
+                child: below,
+              ),
+          ],
+        ),
       ),
     );
   }

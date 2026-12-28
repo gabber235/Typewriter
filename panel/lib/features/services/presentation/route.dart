@@ -74,19 +74,15 @@ class ServicesPage extends HookConsumerWidget {
               ),
             ),
             if (!guiding)
-              Positioned(
-                right: context.spacing.space4,
-                bottom: context.spacing.space4,
-                child: Rises(
-                  child: Builder(
-                    builder: (context) => Button(
-                      label: "Connect a server",
-                      icon: const Icon(Icons.add_rounded),
-                      strength: ButtonStrength.solid,
-                      size: ButtonSize.large,
-                      command: ItemCommands.create,
-                      onPressed: () => showConnectServerGuide(context),
-                    ),
+              PageAction(
+                child: Builder(
+                  builder: (context) => Button(
+                    label: "Connect a server",
+                    icon: const Icon(Icons.add_rounded),
+                    strength: ButtonStrength.solid,
+                    size: ButtonSize.large,
+                    command: ItemCommands.create,
+                    onPressed: () => showConnectServerGuide(context),
                   ),
                 ),
               ),
