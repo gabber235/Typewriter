@@ -16,7 +16,7 @@ import com.typewritermc.types.RelationDeletePolicy
 interface SequenceTriggersContract {
     interface Entry : Many<ChainEntry>
 
-    @DeletionPolicy(RelationDeletePolicy.REMOVE)
+    @DeletionPolicy(RelationDeletePolicy.REMOVE_ITEM)
     interface Trigger : Many<Triggerable>
 }
 

@@ -31,6 +31,8 @@ extension _AuthoringLinkStaging on AuthoringEdit {
       }
     }
     _observeDeletionRelations(deleting);
+    // A removed item drops the links in it, so the links to visit are fixed
+    // before the first one goes.
     final severed = _links
         .where(
           (link) =>
@@ -41,17 +43,22 @@ extension _AuthoringLinkStaging on AuthoringEdit {
       final contract = contracts[link.contract]!;
       final firstDeleted = deleting.contains(link.first);
       final endpoint = firstDeleted ? contract.first : contract.second;
-      final survivor = firstDeleted ? link.second : link.first;
       final path = firstDeleted ? link.secondLocation : link.firstLocation;
-      if (path == null) continue;
-      // Taking out the item of another link can have taken this one along.
-      if (_resources[survivor]?.readAt(path) is! PortablePathValue) continue;
-      final location = skir.ValueLocation(resource: survivor, path: path);
+      final location = path == null
+          ? null
+          : skir.ValueLocation(
+              resource: firstDeleted ? link.second : link.first,
+              path: path,
+            );
       switch (endpoint.onDelete) {
         case skir.RelationDeletePolicy.clear:
-          _stageLinkClear(location);
-        case skir.RelationDeletePolicy.remove:
-          _stageLinkRemoval(location);
+          if (location != null && _holdsValue(location)) {
+            _stageLinkClear(location);
+          }
+        case skir.RelationDeletePolicy.removeItem:
+          if (location != null && _holdsValue(location)) {
+            _stageItemRemoval(location);
+          }
         default:
           throw StateError("A relation prevents deletion of this resource");
       }
@@ -500,6 +507,32 @@ extension _AuthoringLinkStaging on AuthoringEdit {
     _resources[location.resource] = appended.value;
   }
 
+  /// Whether [location] is still there: a removed item takes the places in it
+  /// along.
+  bool _holdsValue(skir.ValueLocation location) =>
+      _resources[location.resource]?.readAt(location.path)
+          is PortablePathValue<skir.DataValue>;
+
+  /// Removes the innermost collection item around the link at [link], or clears
+  /// the link when no item holds it.
+  void _stageItemRemoval(skir.ValueLocation link) {
+    final segments = link.path.segments.toList(growable: false);
+    final depth =
+        segments.lastIndexWhere(
+          (segment) => segment is skir.PathSegment_itemWrapper,
+        ) +
+        1;
+    final removed = depth == 0
+        ? link
+        : skir.ValueLocation(
+            resource: link.resource,
+            path: skir.ValuePath(segments: segments.take(depth)),
+          );
+    final before = _resources[link.resource]!;
+    _stageLinkClear(removed);
+    _dropLostLinks(removed, before);
+  }
+
   void _stageLinkClear(skir.ValueLocation location) {
     final record = _resources[location.resource];
     if (record == null) throw StateError("The resource is absent");
@@ -538,18 +571,6 @@ extension _AuthoringLinkStaging on AuthoringEdit {
       throw StateError("The link location is unavailable");
     }
     _resources[location.resource] = updated.value;
-  }
-
-  /// Takes out the innermost item that stores the link at [location], with
-  /// everything else that item stores. A link in no item is cleared.
-  void _stageLinkRemoval(skir.ValueLocation location) {
-    final item = location.path.innermostItem;
-    if (item == null) return _stageLinkClear(location);
-    final before = _resources[location.resource];
-    if (before == null) throw StateError("The resource is absent");
-    final stored = skir.ValueLocation(resource: location.resource, path: item);
-    _stageLinkClear(stored);
-    _dropLostLinks(stored, before);
   }
 
   bool _projectionContainsOccurrence(

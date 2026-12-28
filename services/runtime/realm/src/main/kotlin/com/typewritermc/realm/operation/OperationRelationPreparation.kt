@@ -154,7 +154,7 @@ internal class OperationRelationPreparation(
     private fun LinkOccurrence.itemThatGoesWithIt(): StoredItem? {
         val relation = relations.contract(id.endpoint)
         val opposite = if (relation.first.id == id.endpoint) relation.second else relation.first
-        if (opposite.onDelete != RelationDeletePolicy.REMOVE) return null
+        if (opposite.onDelete != RelationDeletePolicy.REMOVE_ITEM) return null
         val segments = id.location.path.segments
         val at = segments.indexOfLast { it is PathSegment.ItemWrapper }
         val item = segments.getOrNull(at) as? PathSegment.ItemWrapper ?: return null

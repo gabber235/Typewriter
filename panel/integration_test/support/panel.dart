@@ -388,8 +388,8 @@ final class Panel {
         await tester.pump(_frame);
       });
 
-  /// The row of the list on screen that shows [name], such as a member or a
-  /// join request.
+  /// The part of the screen that shows [name], such as the row of a member or a
+  /// join request, or a section of an inspector.
   PanelRow row(String name) => PanelRow._(this, name);
 
   /// Presses the button [label]; with a dialog open, its button wins over one
