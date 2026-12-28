@@ -42,9 +42,8 @@ void main() {
     await panel.eventually(() => expect(service.waiting, hasLength(1)));
 
     service.answer(service.waiting.single, accepted: true);
-    await panel.eventually(
-      () => expect(panel.shows("Welcome to Globex"), isTrue),
-    );
+    await panel.eventually(() => expect(find.text("Go to Globex"), findsOne));
+    expect(panel.shows("Welcome to Globex"), isTrue);
     await panel.tapOn(find.text("Go to Globex"));
 
     await panel.eventually(
@@ -75,12 +74,69 @@ void main() {
     final panel = await openInvite(tester, FakeUserService());
     await panel.tapOn(find.text("Accept the invite"));
     await panel.eventually(
-      () => expect(panel.shows("This invite no longer works"), isTrue),
+      () => expect(find.text("Your organizations"), findsOne),
     );
+    expect(panel.shows("This invite no longer works"), isTrue);
 
     await panel.tapOn(find.text("Your organizations"));
 
     await panel.eventually(() => expect(panel.path, "/"));
+  });
+
+  testWidgets("the button never offers the next thing below the old words", (
+    tester,
+  ) async {
+    final panel = await openInvite(
+      tester,
+      FakeUserService(
+        invited: (_) => organization("globex"),
+        letsIn: (_) => true,
+      ),
+    );
+    await panel.settle();
+    const old = "Some teams let you in at once. Others answer you first.";
+    Finder button() => find.byType(Button).last;
+    final place = tester.getCenter(button());
+
+    await tester.tap(find.text("Accept the invite"));
+    for (var frame = 0; frame < 200; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (tester.widget<Button>(button()).label == "Go to Globex") {
+        expect(panel.shows(old), isFalse, reason: "frame $frame");
+      }
+      expect(tester.getCenter(button()), place, reason: "frame $frame");
+    }
+
+    expect(panel.shows("Go to Globex"), isTrue);
+  });
+
+  testWidgets("another link on the same page is another invite", (
+    tester,
+  ) async {
+    final panel = await openInvite(
+      tester,
+      FakeUserService(
+        invited: (code) => code == "k3y" ? null : organization("globex"),
+      ),
+    );
+    await panel.tapOn(find.text("Accept the invite"));
+    await panel.eventually(
+      () => expect(panel.shows("This invite no longer works"), isTrue),
+    );
+
+    unawaited(
+      panel.world.container
+          .read(appRouterProvider)
+          .navigate(InviteRoute(code: "0ther")),
+    );
+    await panel.eventually(
+      () => expect(find.text("Accept the invite"), findsOne),
+    );
+    await panel.tapOn(find.text("Accept the invite"));
+
+    await panel.eventually(
+      () => expect(panel.shows("Globex has your request"), isTrue),
+    );
   });
 
   testWidgets("somebody who is not signed in sees the invite and can sign in", (

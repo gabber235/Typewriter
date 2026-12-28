@@ -13,8 +13,14 @@ class InvitePage extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authSessionProvider).value?.user;
-    final opened = useState<_Opened?>(null);
+    final signedIn = ref.watch(
+      authSessionProvider.select((session) => session.value?.user != null),
+    );
+    // Another link on the same page is another invite.
+    final opened = useMemoized(() => ValueNotifier<_Opened?>(null), [code]);
+    useListenable(opened);
+    final current = useRef(opened)..value = opened;
+    final opening = useState(false);
     final answer = switch (opened.value) {
       final asked? when _isIn(ref, asked.organization) => _Opened(
         _InviteState.letIn,
@@ -22,6 +28,10 @@ class InvitePage extends HookConsumerWidget {
       ),
       final opened => opened,
     };
+    if (signedIn) ref.watch(userJoinRequestsProvider);
+    final scene = _Scene(answer ?? _Opened.closed, signedIn: signedIn);
+    final change = _useChange(scene);
+    final shown = change.shown;
 
     Future<void> signIn() async {
       try {
@@ -34,16 +44,22 @@ class InvitePage extends HookConsumerWidget {
     }
 
     Future<void> open() async {
-      final _Opened next;
+      final slow = Timer(_slow, () => opening.value = true);
+      _Opened next;
       try {
         next = _Opened.of(
           await ref.read(userJoinRequestsProvider.notifier).requestToJoin(code),
         );
       } on JoinRefusal catch (refusal) {
-        if (context.mounted) opened.value = _Opened.refused(refusal);
-        return;
+        next = _Opened.refused(refusal);
+      } finally {
+        slow.cancel();
+        if (context.mounted) opening.value = false;
       }
-      if (context.mounted) opened.value = next;
+      if (!context.mounted || current.value != opened) return;
+      opened.value = next;
+      // The button is busy until it says what comes next.
+      await change.turned();
     }
 
     void home() => unawaited(context.router.replaceAll([const IndexRoute()]));
@@ -54,10 +70,6 @@ class InvitePage extends HookConsumerWidget {
       ]),
     );
 
-    if (user != null) ref.watch(userJoinRequestsProvider);
-    final state = answer?.state ?? _InviteState.closed;
-    final organization = answer?.organization;
-    final name = organization?.name.formatted ?? "";
     return _EntryScaffold(
       child: _Middle(
         child: ConstrainedBox(
@@ -68,13 +80,15 @@ class InvitePage extends HookConsumerWidget {
               SizedBox(
                 height: min(400, MediaQuery.sizeOf(context).height * 0.46),
                 child: TypewriterCharacter(
-                  doing: state.act,
-                  page: switch (state) {
-                    _InviteState.closed => _Paper(
-                      key: const ValueKey("letter"),
-                      child: _Letter(to: user?.name),
+                  doing: opening.value
+                      ? TypewriterAct.writing
+                      : shown.state.act,
+                  page: switch (scene) {
+                    _Scene(state: _InviteState.closed) => const _Paper(
+                      key: ValueKey("letter"),
+                      child: _Letter(),
                     ),
-                    _ when organization != null => _Paper(
+                    _Scene(:final organization?) => _Paper(
                       key: ValueKey(organization.organizationId),
                       child: SizedBox(
                         height: _standingHeight,
@@ -86,45 +100,31 @@ class InvitePage extends HookConsumerWidget {
                 ),
               ),
               SizedBox(height: context.spacing.space5),
-              _InviteWords(
-                title: state.title(name),
-                text: state == _InviteState.closed && user == null
-                    ? "Sign in to open it. Your team builds quests, "
-                          "conversations and cutscenes for its Minecraft "
-                          "server here."
-                    : state.text,
-              ),
+              _InviteWords(scene: scene, shown: shown, there: change.there),
               SizedBox(height: context.spacing.space4),
-              switch (state) {
-                _InviteState.closed when user == null => _InviteAction(
-                  key: const ValueKey("sign in"),
-                  label: "Sign in",
-                  busyLabel: "Signing in",
-                  onPressed: signIn,
-                ),
-                _InviteState.closed => _InviteAction(
-                  key: const ValueKey("open"),
-                  label: "Accept the invite",
-                  busyLabel: "Opening",
-                  onPressed: open,
-                ),
-                _InviteState.letIn => _InviteAction(
-                  key: const ValueKey("enter"),
-                  label: "Go to $name",
-                  onPressed: () => enter(organization!),
-                ),
-                _ => _InviteAction(
-                  key: const ValueKey("home"),
-                  label: "Your organizations",
-                  onPressed: home,
-                ),
-              },
+              // One button for all of them, so it goes on from what it says.
+              _InviteAction(
+                label: shown.action,
+                // Once the answer is there it says that, or a quick one would
+                // make it small and then large.
+                busyLabel: scene == shown ? shown.busyAction : scene.action,
+                onPressed: switch (shown) {
+                  _Scene(state: _InviteState.closed, signedIn: false) => signIn,
+                  _Scene(state: _InviteState.closed) => open,
+                  _Scene(state: _InviteState.letIn, :final organization?) =>
+                    () => enter(organization),
+                  _ => home,
+                },
+              ),
             ],
           ),
         ),
       ),
     );
   }
+
+  /// An answer that takes longer than this has the typewriter work on it.
+  static const _slow = Duration(milliseconds: 400);
 
   static bool _isIn(WidgetRef ref, skir.Organization? organization) =>
       organization != null &&
@@ -166,10 +166,123 @@ final class _Opened {
     JoinRefusal.waitsForTooMany => _InviteState.waitsForTooMany,
   });
 
+  static const closed = _Opened(_InviteState.closed);
+
   final _InviteState state;
 
   /// Whose invite it is, once that is known.
   final skir.Organization? organization;
+}
+
+/// All that the page says and does at one moment.
+@immutable
+final class _Scene {
+  _Scene(_Opened opened, {required this.signedIn})
+    : state = opened.state,
+      organization = opened.organization;
+
+  final _InviteState state;
+  final skir.Organization? organization;
+  final bool signedIn;
+
+  String get _name => organization?.name.formatted ?? "";
+  bool get _mustSignIn => state == _InviteState.closed && !signedIn;
+
+  String get title => state.title(_name);
+
+  String get text => _mustSignIn
+      ? "Sign in to open it. Your team builds quests, conversations and "
+            "cutscenes for its Minecraft server here."
+      : state.text;
+
+  String get action => switch (state) {
+    _ when _mustSignIn => "Sign in",
+    _InviteState.closed => "Accept the invite",
+    _InviteState.letIn => "Go to $_name",
+    _ => "Your organizations",
+  };
+
+  String? get busyAction => switch (state) {
+    _ when _mustSignIn => "Signing in",
+    _InviteState.closed => "Opening",
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Scene &&
+      other.state == state &&
+      other.signedIn == signedIn &&
+      other.organization?.organizationId == organization?.organizationId;
+
+  @override
+  int get hashCode =>
+      Object.hash(state, signedIn, organization?.organizationId);
+}
+
+/// One scene that makes room for the next.
+///
+/// Title and paper know themselves how to leave and arrive, and begin at once.
+/// All else follows [shown], which turns once the text of the scene before is
+/// gone. The text then comes last. It can turn around at any moment.
+@immutable
+final class _Change {
+  const _Change(this.shown, this.there, this.turned);
+
+  final _Scene shown;
+
+  /// How much of the text is there.
+  final Animation<double> there;
+
+  /// Waits until the next scene is [shown].
+  final Future<void> Function() turned;
+}
+
+_Change _useChange(_Scene scene) {
+  final still = MediaQuery.disableAnimationsOf(useContext());
+  final there = useAnimationController(
+    duration: const Duration(milliseconds: 620),
+    reverseDuration: const Duration(milliseconds: 260),
+    initialValue: 1,
+  );
+  final shown = useState(scene);
+  final waiting = useRef<Completer<void>?>(null);
+  void turn() {
+    shown.value = scene;
+    waiting.value?.complete();
+    waiting.value = null;
+  }
+
+  useEffect(
+    () =>
+        () => waiting.value?.complete(),
+    const [],
+  );
+  useEffect(() {
+    if (still) {
+      turn();
+      there.value = 1;
+      return null;
+    }
+    if (shown.value == scene) {
+      unawaited(there.forward());
+      return null;
+    }
+    void gone(AnimationStatus status) {
+      if (!status.isDismissed) return;
+      turn();
+      unawaited(there.forward());
+    }
+
+    there.addStatusListener(gone);
+    unawaited(there.reverse());
+    return () => there.removeStatusListener(gone);
+  }, [scene, still]);
+  return _Change(
+    shown.value,
+    there,
+    () => (waiting.value ??= Completer<void>()).future,
+  );
 }
 
 enum _InviteState {
@@ -209,6 +322,10 @@ enum _InviteState {
   final TypewriterAct act;
   final String text;
 
+  /// Whether the invite did not do what the person came for. Being in already,
+  /// or waiting for an answer, is only good to know.
+  bool get failed => this == gone || this == waitsForTooMany;
+
   String title(String organization) => switch (this) {
     closed => "You are invited",
     asked => "$organization has your request",
@@ -216,20 +333,35 @@ enum _InviteState {
     gone => "This invite no longer works",
     alreadyIn => "You are already in",
     alreadyAsked => "They have your request",
-    waitsForTooMany => "You wait for ${UserJoinRequests.mostPending} answers",
+    waitsForTooMany =>
+      "You already wait for ${UserJoinRequests.mostPending} teams",
   };
 }
 
-/// Title and text keep their room, so the button below never moves.
+/// What the page says. The text keeps its room, so the button below stands
+/// still, and glides along with a title that needs another line.
 class _InviteWords extends StatelessWidget {
-  const _InviteWords({required this.title, required this.text});
+  const _InviteWords({
+    required this.scene,
+    required this.shown,
+    required this.there,
+  });
 
-  final String title;
-  final String text;
+  final _Scene scene;
+  final _Scene shown;
+  final Animation<double> there;
+
+  /// The text waits for the beginning of the title.
+  static final _comes = CurveTween(
+    curve: const Interval(0.4, 1, curve: Curves.easeInOut),
+  );
 
   @override
   Widget build(BuildContext context) {
     final texts = Theme.of(context).textTheme;
+    final title = context.isMobile
+        ? texts.headlineSmall!
+        : texts.headlineLarge!;
     return DefaultTextStyle.merge(
       textAlign: TextAlign.center,
       child: Column(
@@ -237,25 +369,27 @@ class _InviteWords extends StatelessWidget {
           Semantics(
             header: true,
             liveRegion: true,
-            child: TypedText.told(
-              title,
-              style: context.isMobile
-                  ? texts.headlineSmall
-                  : texts.headlineLarge,
+            child: ChangingSize(
+              duration: const Duration(milliseconds: 320),
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: double.infinity,
+                child: TypedText.told(
+                  scene.title,
+                  style: scene.state.failed
+                      ? title.copyWith(color: context.colors.contentDanger)
+                      : title,
+                ),
+              ),
             ),
           ),
           SizedBox(height: context.spacing.space3),
           SizedBox(
             height: MediaQuery.textScalerOf(context).scale(76),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
-              layoutBuilder: (current, before) => Stack(
-                alignment: Alignment.topCenter,
-                children: [...before, ?current],
-              ),
+            child: FadeTransition(
+              opacity: there.drive(_comes),
               child: Text(
-                text,
-                key: ValueKey(text),
+                shown.text,
                 style: texts.bodyLarge!.copyWith(
                   color: context.colors.contentSecondary,
                 ),
@@ -274,7 +408,6 @@ class _InviteAction extends HookWidget {
     required this.label,
     required this.onPressed,
     this.busyLabel,
-    super.key,
   });
 
   final String label;
@@ -307,12 +440,10 @@ class _InviteAction extends HookWidget {
   }
 }
 
-/// The invite before it is opened: a closed envelope with the name of whoever
-/// it is for.
+/// The invite before it is opened: a closed envelope. Whose it is only shows
+/// once it is used.
 class _Letter extends StatelessWidget {
-  const _Letter({required this.to});
-
-  final String? to;
+  const _Letter();
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -321,19 +452,6 @@ class _Letter extends StatelessWidget {
       painter: _EnvelopePainter(
         seal: context.colors.contentBrand,
         corners: context.shapes.mediumRadius,
-      ),
-      child: Align(
-        alignment: const Alignment(0, 0.8),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: context.spacing.space3),
-          child: Text(
-            to == null ? "For you" : "For $to",
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall!
-                .copyWith(color: _PaperColors.ink),
-          ),
-        ),
       ),
     ),
   );

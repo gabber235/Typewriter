@@ -30,9 +30,9 @@ final class FakeUserService {
   final List<skir.Organization> _organizations;
   final List<skir.UserJoinRequest> _requests;
 
-  /// The organization an invite belongs to, by its code. Without it every code
-  /// is one nobody knows.
-  final skir.Organization Function(String code)? invited;
+  /// The organization an invite belongs to, by its code, or null for one that
+  /// nobody knows. Without it that is every code.
+  final skir.Organization? Function(String code)? invited;
 
   /// Whether an invite lets a person in at once, by its code. Without it all of
   /// them ask first.
@@ -254,6 +254,47 @@ final class FakeUserService {
         logoUrl: request.organizationLogoUrl,
       ),
     );
+  }
+
+  /// Puts the user somewhere else: in [organizations] and waiting on
+  /// [joinRequests], and nowhere besides. A running panel hears it.
+  void move({
+    required List<skir.Organization> organizations,
+    List<skir.UserJoinRequest> joinRequests = const [],
+  }) {
+    final organizationChanges = skir.UserOrganizationsChanged(
+      sequence: ++_organizationSequence,
+      changes: [
+        for (final old in _organizations)
+          skir.UserOrganizationsChange.wrapRemove(old.organizationId),
+        for (final organization in organizations)
+          skir.UserOrganizationsChange.wrapAdd(organization),
+      ],
+    );
+    final requestChanges = skir.UserJoinRequestsChanged(
+      sequence: ++_requestSequence,
+      changes: [
+        for (final old in _requests)
+          skir.UserJoinRequestsChange.wrapRemove(old.requestId),
+        for (final request in joinRequests)
+          skir.UserJoinRequestsChange.wrapAdd(request),
+      ],
+    );
+    _organizations
+      ..clear()
+      ..addAll(organizations);
+    _requests
+      ..clear()
+      ..addAll(joinRequests);
+    _nats.connection
+      ..emitMessageOnSubject(
+        "cloud.from.user.${_user.transportIdentity}.organizations.changed",
+        skir.UserOrganizationsChanged.serializer.toBytes(organizationChanges),
+      )
+      ..emitMessageOnSubject(
+        "cloud.from.user.${_user.transportIdentity}.join_requests.changed",
+        skir.UserJoinRequestsChanged.serializer.toBytes(requestChanges),
+      );
   }
 
   skir.UserOrganizationsChanged _letIn(skir.Organization organization) {

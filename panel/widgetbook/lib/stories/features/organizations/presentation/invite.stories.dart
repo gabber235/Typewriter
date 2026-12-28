@@ -10,21 +10,58 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 
 /// The page behind an invite link somebody sent.
 ///
-/// Choose what the invite does and accept it. An invite that asks first is
-/// answered with "They say yes", also while the page is still open.
+/// Accept the invite and see what comes of it. The buttons below open another
+/// link on the same page, each with its own end. After "Asks first", "They say
+/// yes" answers while the page is still open. "Answers in" is how long the
+/// server takes.
 @widgetbook.UseCase(
   name: "Invite link",
   type: InvitePage,
   path: "Organization/Organizations",
 )
-Widget invitePageUseCase(BuildContext context) => _InviteStory(
-  begin: context.knobs.object.dropdown(
+Widget invitePageUseCase(BuildContext context) {
+  final invite = context.knobs.object.dropdown(
     label: "The invite",
     options: _Invite.values,
     labelBuilder: (invite) => invite.label,
-  ),
-  accepted: context.knobs.boolean(label: "Accepted"),
-);
+  );
+  final answers = context.knobs.object.dropdown(
+    label: "Answers in",
+    options: _Answers.values,
+    initialOption: _Answers.usual,
+    labelBuilder: (answers) => answers.label,
+  );
+  final accepted = context.knobs.boolean(label: "Accepted");
+  final service = _serviceFor(invite);
+  return Story(
+    [
+      latency(answers.takes),
+      if (invite == _Invite.signedOut)
+        const _SignsInHere()
+      else ...[
+        signedIn(ada),
+        userService(service),
+      ],
+    ],
+    at: PanelLocation.route(InviteRoute(code: invite.name)),
+    presses: [
+      if (accepted && invite != _Invite.signedOut)
+        Press.on("Accept the invite"),
+    ],
+    states: invite == _Invite.signedOut ? null : _links(service),
+  );
+}
+
+enum _Answers {
+  atOnce("At once", Duration.zero),
+  usual("Under a second", Duration(milliseconds: 700)),
+  slowly("Three seconds", Duration(seconds: 3));
+
+  const _Answers(this.label, this.takes);
+
+  final String label;
+  final Duration takes;
+}
 
 enum _Invite {
   asksFirst("Asks first"),
@@ -38,109 +75,84 @@ enum _Invite {
   const _Invite(this.label);
 
   final String label;
+
+  static _Invite of(String code) => values.byName(code);
 }
 
-class _InviteStory extends HookWidget {
-  _InviteStory({required this.begin, required this.accepted})
-    : super(key: ValueKey((begin, accepted)));
-
-  final _Invite begin;
-  final bool accepted;
-
-  static const _answersAfter = Duration(milliseconds: 900);
-
-  @override
-  Widget build(BuildContext context) {
-    final invite = useState(begin);
-    final service = useMemoized(() => _serviceFor(invite.value), [
-      invite.value,
-    ]);
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ProviderScope(
-            child: Container(
-              color: context.colors.canvas,
-              padding: EdgeInsets.all(context.spacing.space3),
-              child: Switchboard(
-                states: [for (final invite in _Invite.values) invite.label],
-                state: invite.value.index,
-                onChanged: (next) => invite.value = _Invite.values[next],
-                more: [
-                  Button(
-                    label: "They say yes",
-                    size: ButtonSize.small,
-                    onPressed: () {
-                      if (service.waiting.firstOrNull case final request?) {
-                        service.answer(request, accepted: true);
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, place) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(size: place.biggest),
-                child: Story(
-                  key: ValueKey(invite.value),
-                  [
-                    latency(_answersAfter),
-                    if (invite.value == _Invite.signedOut)
-                      const _SignsInHere()
-                    else ...[
-                      signedIn(ada),
-                      userService(service),
-                    ],
-                  ],
-                  at: PanelLocation.route(InviteRoute(code: "k3y")),
-                  presses: [
-                    if (accepted && invite.value != _Invite.signedOut)
-                      Press.on("Accept the invite"),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  static FakeUserService _serviceFor(_Invite invite) => FakeUserService(
-    organizations: [if (invite == _Invite.alreadyIn) _team],
-    joinRequests: switch (invite) {
-      _Invite.alreadyAsked => [_requestFor(_team)],
-      _Invite.waitsForTooMany => [
-        for (var number = 1; number <= UserJoinRequests.mostPending; number++)
-          _requestFor(organization("Guild $number")),
-      ],
-      _ => const [],
+/// Every link somebody who is signed in can open, and the yes of the team.
+WorldStates _links(FakeUserService service) {
+  final links = [
+    for (final invite in _Invite.values)
+      if (invite != _Invite.signedOut) invite,
+  ];
+  return WorldStates(
+    names: [for (final link in links) link.label, "They say yes"],
+    current: (ref) {
+      final code = ref.watch(routeParamProvider("code"));
+      return max(0, links.indexWhere((link) => link.name == code));
     },
-    invited: invite == _Invite.gone ? null : (_) => _team,
-    letsIn: (_) => invite == _Invite.letsIn,
+    go: (world, state) {
+      if (state == links.length) {
+        if (service.waiting.firstOrNull case final request?) {
+          service.answer(request, accepted: true);
+        }
+        return;
+      }
+      unawaited(_open(links[state], world, service));
+    },
   );
-
-  static skir.Organization get _team => organizationToShow(
-    organizationId: skir.recordId("organization:night_market"),
-    name: "night_market",
-    logoUrl: generateOrganizationIconUrl("night market"),
-  );
-
-  static skir.UserJoinRequest _requestFor(skir.Organization asked) =>
-      skir.UserJoinRequest(
-        requestId: skir.recordId("request_to_join:${asked.name}"),
-        organizationId: asked.organizationId,
-        organizationName: asked.name,
-        organizationLogoUrl: asked.logoUrl,
-        requestedAt: clock.now().subtract(const Duration(days: 1)),
-        expiresAt: clock.now().add(const Duration(days: 6)),
-      );
 }
+
+/// The page goes first. A membership that ends has the router look at its pages
+/// again, and that takes back a page that is only just opening.
+Future<void> _open(_Invite link, World world, FakeUserService service) async {
+  unawaited(
+    world.container
+        .read(appRouterProvider)
+        .navigate(InviteRoute(code: link.name)),
+  );
+  await WidgetsBinding.instance.endOfFrame;
+  service.move(
+    organizations: _organizationsOf(link),
+    joinRequests: _requestsOf(link),
+  );
+}
+
+FakeUserService _serviceFor(_Invite invite) => FakeUserService(
+  organizations: _organizationsOf(invite),
+  joinRequests: _requestsOf(invite),
+  invited: (code) => _Invite.of(code) == _Invite.gone ? null : _team,
+  letsIn: (code) => _Invite.of(code) == _Invite.letsIn,
+);
+
+List<skir.Organization> _organizationsOf(_Invite invite) => [
+  if (invite == _Invite.alreadyIn) _team,
+];
+
+List<skir.UserJoinRequest> _requestsOf(_Invite invite) => switch (invite) {
+  _Invite.alreadyAsked => [_requestFor(_team)],
+  _Invite.waitsForTooMany => [
+    for (var number = 1; number <= UserJoinRequests.mostPending; number++)
+      _requestFor(organization("Guild $number")),
+  ],
+  _ => const [],
+};
+
+skir.Organization get _team => organizationToShow(
+  organizationId: skir.recordId("organization:night_market"),
+  name: "night_market",
+  logoUrl: generateOrganizationIconUrl("night market"),
+);
+
+skir.UserJoinRequest _requestFor(skir.Organization asked) =>
+    skir.UserJoinRequest(
+      requestId: skir.recordId("request_to_join:${asked.name}"),
+      organizationId: asked.organizationId,
+      organizationName: asked.name,
+      organizationLogoUrl: asked.logoUrl,
+      requestedAt: clock.now().subtract(const Duration(days: 1)),
+      expiresAt: clock.now().add(const Duration(days: 6)),
+    );
 
 /// Nobody is signed in, and the browser takes a moment to do that.
 final class _SignsInHere extends Trait {
