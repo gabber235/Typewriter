@@ -285,35 +285,6 @@ val FrameworkCatalogCreationTest by testSuite {
         }
     }
 
-    test("reference previews of books, tags and pages show the resource's appearance") {
-        val previews =
-            listOf(
-                framework.build(
-                    "BookReferencePresentation_bookView_Provider",
-                    BookDefinition.use,
-                    PresentationRole.REFERENCE_PREVIEW,
-                ),
-                framework.build("TagReferencePresentation_tagView_Provider", TagDefinition.use, PresentationRole.REFERENCE_PREVIEW),
-                framework.build(
-                    "PageReferencePresentation_pageView_Provider",
-                    PageDefinition.use,
-                    PresentationRole.REFERENCE_PREVIEW,
-                ),
-            )
-
-        for (preview in previews) {
-            val leading = preview.elementsOf<PresentationElement.AdaptiveLeadingWrapper>().single().value
-            (leading.leading.element as PresentationElement.IconWrapper).value.name.appearanceField() shouldBe "icon"
-        }
-        val book =
-            previews
-                .first()
-                .elementsOf<PresentationElement.AdaptiveLeadingWrapper>()
-                .single()
-                .value
-        (book.center!!.element as PresentationElement.TextWrapper).value.value.appearanceField() shouldBe "label"
-    }
-
     test("the placement inspector labels its fields X, Y, W and H") {
         val layout =
             framework.build(

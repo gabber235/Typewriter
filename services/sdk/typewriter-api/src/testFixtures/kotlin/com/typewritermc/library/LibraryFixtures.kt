@@ -291,13 +291,6 @@ internal fun SearchProvider.wrappedChild(): SearchProvider? =
         else -> null
     }
 
-/** The field of the presented resource's appearance this expression reads directly, or null for any other expression. */
-internal fun WireExpressionNode.appearanceField(): String? {
-    val input = (this as? WireExpressionNode.InputWrapper)?.value ?: return null
-    if (input.binding.value != "presentation.subject.appearance") return null
-    return (input.path.segments.single() as WirePathSegment.FieldWrapper).value.name
-}
-
 /**
  * The panel's compiled control fixtures from the framework: the assembled control catalog and the encoded book, tag,
  * placement, element and inherited inspector values, by file name.
