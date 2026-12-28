@@ -62,14 +62,37 @@ class EagerInitialization extends HookConsumerWidget {
           ),
           false => null,
         };
-        return StateSwitch(
-          content: missing.isEmpty ? child : null,
-          cover: missing.isEmpty
-              ? null
-              : _StartupShell(child: StateSwitch(content: null, cover: cover)),
+        return _StartupGround(
+          child: StateSwitch(
+            content: missing.isEmpty ? child : null,
+            cover: missing.isEmpty
+                ? null
+                : _StartupShell(
+                    child: StateSwitch(content: null, cover: cover),
+                  ),
+          ),
         );
       },
     );
+  }
+}
+
+/// Lies below the startup and the app. While one makes way for the other both
+/// are partly there, and the window behind them would shine through.
+class _StartupGround extends HookConsumerWidget {
+  const _StartupGround({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final brightness = switch (ref.watch(appearanceProvider)) {
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+    };
+    final theme = useMemoized(() => buildTheme(brightness), [brightness]);
+    return ColoredBox(color: theme.scaffoldBackgroundColor, child: child);
   }
 }
 
