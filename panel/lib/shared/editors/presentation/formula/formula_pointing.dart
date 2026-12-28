@@ -95,6 +95,7 @@ final class FormulaCallHint {
 final class FormulaPointing extends ChangeNotifier {
   FormulaPointing({required this.session, required this.focus}) {
     session.addListener(_changed);
+    session.watcher.addListener(_watchAgain);
     focus.addListener(_focusChanged);
     _seen = session.text.value;
     _hadFocus = focus.hasFocus;
@@ -230,6 +231,16 @@ final class FormulaPointing extends ChangeNotifier {
     }
   }
 
+  void _watchAgain() {
+    if (_disposed) return;
+    _watched = null;
+    if (session.help.watch == null && _now != null) {
+      _now = null;
+      notifyListeners();
+    }
+    unawaited(_watch());
+  }
+
   Future<void> _watch() async {
     final watch = session.help.watch;
     final at = remark?.meaning?.at;
@@ -239,7 +250,7 @@ final class FormulaPointing extends ChangeNotifier {
     _watched = (source: source, at: at);
     try {
       final value = await watch(source, at);
-      if (_disposed) return;
+      if (_disposed || watch != session.help.watch) return;
       _now = (source: source, at: at, value: value);
       notifyListeners();
     } on Object {
@@ -332,6 +343,7 @@ final class FormulaPointing extends ChangeNotifier {
     _disposed = true;
     _rest?.cancel();
     session.removeListener(_changed);
+    session.watcher.removeListener(_watchAgain);
     focus.removeListener(_focusChanged);
     super.dispose();
   }

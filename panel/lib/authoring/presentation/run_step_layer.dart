@@ -24,14 +24,14 @@ class RunStepLayer extends StatelessWidget {
           PositionedDirectional(
             top: 0,
             bottom: 0,
-            start: 8,
+            start: 4,
             end: 0,
             child: IgnorePointer(
               child: Slide(
                 position: const AlwaysStoppedAnimation(Offset(0, 1)),
                 child: Align(
                   alignment: AlignmentDirectional.topStart,
-                  child: _Shown(text: shown, state: step.state),
+                  child: _Shown(shown),
                 ),
               ),
             ),
@@ -114,42 +114,34 @@ class _StepMark extends HookWidget {
   }
 }
 
+/// What it came to, in words under the entry. It stands on the canvas, where a
+/// line may pass.
 class _Shown extends StatelessWidget {
-  const _Shown({required this.text, required this.state});
+  const _Shown(this.text);
 
   final String text;
-  final RunStepState state;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 6,
-      children: [
-        Container(
-          width: 3,
-          height: 14,
-          margin: const EdgeInsets.only(top: 1),
-          decoration: BoxDecoration(
-            color: _colorOf(context, state),
-            borderRadius: BorderRadius.circular(2),
+    padding: const EdgeInsets.only(top: 4),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Surface.colorOf(context).withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: context.theme.textTheme.bodySmall?.copyWith(
+            fontSize: 12,
+            height: 1.3,
+            color: context.colors.contentPrimary,
           ),
         ),
-        Flexible(
-          child: Text(
-            text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.theme.textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              height: 1.3,
-              color: context.colors.contentPrimary,
-            ),
-          ),
-        ),
-      ],
+      ),
     ),
   );
 }
