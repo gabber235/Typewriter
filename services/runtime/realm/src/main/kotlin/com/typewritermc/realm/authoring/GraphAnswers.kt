@@ -8,8 +8,6 @@ import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.graph.GraphWork
 import com.typewritermc.imprint.EntryTypeId
-import com.typewritermc.realm.formula.MissedAlong
-import com.typewritermc.realm.formula.MissedValue
 import com.typewritermc.types.actualType
 import com.typewritermc.types.canonicalText
 import com.typewritermc.types.named
@@ -60,7 +58,7 @@ internal class GraphAnswers(
     ): CheckEvidence = chainEvidence(entry, place, outputs(entry, place))
 
     /** What each link of [entry] does not bring though an entry further on reads it, as a check's evidence holds it. */
-    fun missed(entry: ResourceId): CheckEvidence = missedEvidence(entry, view.answers.reading(view, work) { it.read(MissedAlong(entry)) })
+    fun missed(entry: ResourceId): CheckEvidence = missedEvidence(entry, view.answers.missedAlong(view, entry, work))
 
     /** Why no engine runs entries of [type] in this view, or nothing when one does or nothing is known. */
     fun coverage(type: TypeDefinitionId): List<String> = view.coverage.unrun[EntryTypeId(type.canonicalText)].orEmpty()
@@ -136,21 +134,5 @@ internal fun chainEvidence(
 /** The one evidence entry of a check that read what the links of [entry] do not bring as [missed]. */
 internal fun missedEvidence(
     entry: ResourceId,
-    missed: List<MissedValue>,
-): CheckEvidence =
-    CheckEvidence.createMissed(
-        entry = entry,
-        expected =
-            missed.map {
-                MissedOutput(
-                    field = it.link.field,
-                    target =
-                        it.link.target.resource
-                            .toSkir(),
-                    reader = it.reader,
-                    producer = it.output.producer.toSkir(),
-                    name = it.output.output,
-                    called = it.called,
-                )
-            },
-    )
+    missed: List<MissedOutput>,
+): CheckEvidence = CheckEvidence.createMissed(entry = entry, expected = missed)

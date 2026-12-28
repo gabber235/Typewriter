@@ -9,7 +9,9 @@ import com.typewritermc.formula.check.ExtensionName
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.values.ValueReads
 import com.typewritermc.realm.authoring.OwnerOf
+import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
+import com.typewritermc.realm.authoring.RealmValues
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.formulaExtensions
 import com.typewritermc.realm.authoring.formulaTypeNames
@@ -19,11 +21,19 @@ import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.CheckedType
 import com.typewritermc.types.catalog.ResourceType
 import com.typewritermc.types.definition
+import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
+
+/** What the formula layer gives the queries of a realm. */
+internal object FormulaValues : RealmValues {
+    override fun of(reads: RealmReads): ValueReads = RealmValueReads(reads)
+
+    override fun missedAlong(entry: ResourceId): RealmQuery<List<MissedOutput>> = MissedAlong(entry)
+}
 
 /**
  * The realm's answers to the shared value queries, built per query run: records, values and the catalog through the

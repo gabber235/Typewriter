@@ -9,7 +9,6 @@ import com.typewritermc.authoring.edit.ResourceValueMapper
 import com.typewritermc.authoring.edit.expectations
 import com.typewritermc.authoring.edit.projectionKey
 import com.typewritermc.authoring.edit.sortedByKeyOnce
-import com.typewritermc.checking.InputIdentity
 import com.typewritermc.formula.chain.FormulaPlace
 import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.graph.GraphLimits
@@ -23,8 +22,6 @@ import com.typewritermc.realm.catalog.ViewCatalogLease
 import com.typewritermc.realm.catalog.code
 import com.typewritermc.realm.catalog.over
 import com.typewritermc.services.libs.utils.closeAll
-import com.typewritermc.types.catalog.contentTypesOf
-import com.typewritermc.types.immutableMapCopy
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,10 +30,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import skirout.editor.v1.authoring.LinkOccurrence
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.authoring_facts.LinkProjection
+import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.compiled_content.CompiledExport
 import skirout.editor.v1.type_catalog.AuthoringRecord
 import skirout.editor.v1.type_catalog.RelationId
-import skirout.editor.v1.type_catalog.SelectionId
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.kernel.v1.resource_id.ResourceId
 import java.util.IdentityHashMap
@@ -266,6 +263,13 @@ internal interface ViewAnswers {
         work: GraphWork,
     ): List<FormulaOutput>
 
+    /** What each link of [entry] does not bring, though an entry further on reads it. */
+    fun missedAlong(
+        view: AuthoringView,
+        entry: ResourceId,
+        work: GraphWork,
+    ): List<MissedOutput>
+
     /** Where the value naming [resource] gives sits, as its hooks export it, or null when naming it gives a reference. */
     fun exportOf(
         view: AuthoringView,
@@ -309,6 +313,12 @@ internal interface ViewAnswers {
                     place: FormulaPlace,
                     work: GraphWork,
                 ): List<FormulaOutput> = throw IllegalStateException("Only a view of the realm's store can say what chains bring along.")
+
+                override fun missedAlong(
+                    view: AuthoringView,
+                    entry: ResourceId,
+                    work: GraphWork,
+                ): List<MissedOutput> = throw IllegalStateException("Only a view of the realm's store can say what links do not bring.")
 
                 override fun exportOf(
                     view: AuthoringView,
@@ -475,6 +485,12 @@ class InMemoryAuthoringViewStore(
                 place: FormulaPlace,
                 work: GraphWork,
             ): List<FormulaOutput> = reading(view, work) { services.values.of(it).outputs(entry, place) }
+
+            override fun missedAlong(
+                view: AuthoringView,
+                entry: ResourceId,
+                work: GraphWork,
+            ): List<MissedOutput> = reading(view, work) { it.read(services.values.missedAlong(entry)) }
 
             override fun exportOf(
                 view: AuthoringView,

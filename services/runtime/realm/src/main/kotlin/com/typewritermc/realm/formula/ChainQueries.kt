@@ -45,6 +45,7 @@ import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.persistentHashMapOf
 import skirout.editor.v1.authoring.LinkOccurrenceId
 import skirout.editor.v1.checking.CheckEvidence
+import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.RelationId
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -87,14 +88,6 @@ internal fun joinedInputs(
     return reads.read(SequenceOutputs(sequence)).joining(produced, reader.chained) { asking(it.resource.toSkir()) }
 }
 
-/** The [output] that a formula of [reader] reads and [link] does not bring, though other ways to [reader] do. */
-internal data class MissedValue(
-    val link: ChainLink,
-    val reader: ResourceId,
-    val output: OutputName,
-    val called: String,
-)
-
 /**
  * What each link of [resource] into a chain does not bring, though an entry further on reads it.
  * The firewall between a sequence and what its links are told, as [ReadableOutputs] is for its formulas.
@@ -102,10 +95,10 @@ internal data class MissedValue(
 internal data class MissedAlong(
     override val resource: ResourceId,
 ) : ResourceKey(),
-    RealmQuery<List<MissedValue>>,
+    RealmQuery<List<MissedOutput>>,
     EvidenceEntry {
     context(reads: RealmReads)
-    override fun compute(): List<MissedValue> {
+    override fun compute(): List<MissedOutput> {
         val sequence = reads.read(SequenceOf(resource)) ?: return emptyList()
         return reads.read(SequenceMisses(sequence))[resource.chained].orEmpty()
     }
@@ -117,17 +110,31 @@ internal data class MissedAlong(
 /** What the links of the sequence named [sequence] do not bring, by the entry each starts from. */
 private data class SequenceMisses(
     val sequence: ResourceId,
-) : RealmQuery<Map<ResourceIdentity<*>, List<MissedValue>>> {
+) : RealmQuery<Map<ResourceIdentity<*>, List<MissedOutput>>> {
     context(reads: RealmReads)
-    override fun compute(): Map<ResourceIdentity<*>, List<MissedValue>> =
+    override fun compute(): Map<ResourceIdentity<*>, List<MissedOutput>> =
         reads
             .read(SequenceLinks(sequence))
             .mapTo(sortedSetOf(compareBy { it.value })) { it.target.resource.toSkir() }
             .flatMap { reader ->
                 reads.read(UncertainReadsOf(reader)).flatMap { (output, called) ->
-                    joinedInputs(reader, output) { false }?.unfilled().orEmpty().map { MissedValue(it, reader, output, called) }
+                    joinedInputs(reader, output) { false }?.unfilled().orEmpty().map { it.source to it.missing(output, called, reader) }
                 }
-            }.groupBy { it.link.source }
+            }.groupBy({ it.first }, { it.second })
+
+    /** The [output] that a formula of [reader] reads and this link does not bring, though other ways to [reader] do. */
+    private fun ChainLink.missing(
+        output: OutputName,
+        called: String,
+        reader: ResourceId,
+    ) = MissedOutput(
+        field = field,
+        target = target.resource.toSkir(),
+        reader = reader,
+        producer = output.producer.toSkir(),
+        name = output.output,
+        called = called,
+    )
 
     private fun JoinedInputs.unfilled(): List<ChainLink> =
         asked.values.flatMap { filled -> filled.filterValues { it == ValueOrigin.Nowhere }.keys }

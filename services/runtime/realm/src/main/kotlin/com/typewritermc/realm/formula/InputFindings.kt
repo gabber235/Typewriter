@@ -6,8 +6,8 @@ import com.typewritermc.authoring.item
 import com.typewritermc.authoring.of
 import com.typewritermc.events.StoredVariableDefinition
 import com.typewritermc.formula.EntryInput
-import com.typewritermc.formula.chain.chainLink
 import com.typewritermc.formula.chain.filledIn
+import com.typewritermc.formula.chain.ownField
 import com.typewritermc.formula.check.shown
 import com.typewritermc.formula.values.ResourceKey
 import com.typewritermc.realm.authoring.LinkJudgements
@@ -15,8 +15,8 @@ import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.extensions
 import com.typewritermc.realm.authoring.tracked
-import com.typewritermc.types.toSkir
 import com.typewritermc.types.unwrapNamed
+import skirout.editor.v1.checking.MissedOutput
 import skirout.editor.v1.diagnostic.DiagnosticSeverity
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
@@ -83,7 +83,7 @@ internal fun isVariable(
 context(reads: RealmReads)
 private fun linkFindings(resource: ResourceId): List<ContentFinding> {
     val chains = extensions.chains.relations
-    val missed = reads.read(MissedAlong(resource)).groupBy { it.link }
+    val missed = reads.read(MissedAlong(resource)).groupBy { it.field to it.target }
     return reads.read(LinkJudgements.rows(listOf(resource))).values.flatMap { judged ->
         val link = judged.projection?.takeIf { it.contract in chains && it.first == resource } ?: return@flatMap emptyList()
         val stored = link.firstLocation ?: return@flatMap emptyList()
@@ -103,7 +103,7 @@ private fun linkFindings(resource: ResourceId): List<ContentFinding> {
                     )
                 }
         missing +
-            missed[link.chainLink(chains)].orEmpty().missedAt(at) +
+            missed[stored.ownField to link.second].orEmpty().missedAt(at) +
             filled.mapNotNull { value ->
                 val item = at.copy(path = at.path.field(value.field).item(value.item))
                 val input = inputs[value.input] ?: return@mapNotNull unknown(target, item)
@@ -116,14 +116,14 @@ private fun linkFindings(resource: ResourceId): List<ContentFinding> {
 
 /** One finding for each value entries further on read and the link at [at] does not bring, whichever of them read it. */
 context(reads: RealmReads)
-private fun List<MissedValue>.missedAt(at: ValueLocation): List<ContentFinding> =
-    groupBy { it.output to it.called }.map { (value, missed) ->
-        val (output, called) = value
+private fun List<MissedOutput>.missedAt(at: ValueLocation): List<ContentFinding> =
+    groupBy { Triple(it.producer, it.name, it.called) }.map { (value, missed) ->
+        val (producer, _, called) = value
         val readers = missed.map { "`${nameOf(it.reader)}`" }.distinct().sorted()
         val use = if (readers.size == 1) "uses" else "use"
         val message = "${readers.joinToString(
             " and ",
-        )} $use `$called` of `${nameOf(output.producer.toSkir())}`, which this link does not bring."
+        )} $use `$called` of `${nameOf(producer)}`, which this link does not bring."
         ContentFinding(LINK_MISSES, message, at, severity = DiagnosticSeverity.WARNING)
     }
 
