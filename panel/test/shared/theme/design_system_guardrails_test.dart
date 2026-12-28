@@ -128,7 +128,6 @@ final exemptions = <Exemption>[
     "lib/features/members/presentation/member_table.dart",
     "lib/features/members/presentation/role_multiselect_chips.dart",
     "lib/features/services/presentation/route.dart",
-    "lib/features/organizations/presentation/join_organization.dart",
     "lib/shared/ui/components/grid_selectable_card.dart",
     "lib/shared/ui/components/panel_sheet.dart",
     "lib/shared/ui/components/focus_highlight.dart",

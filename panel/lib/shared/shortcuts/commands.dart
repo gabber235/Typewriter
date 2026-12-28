@@ -242,7 +242,10 @@ enum CommandPlace {
   search,
   sidePanel,
   picker,
-  field;
+  field,
+
+  /// The cards a person chooses an organization from.
+  organizations;
 
   /// Whether the user can be in both places at once, since one can hold the
   /// other. [RegisteredActionShortcuts] asserts this for every place that is
@@ -256,7 +259,7 @@ enum CommandPlace {
     picker => {field},
     search => {field},
     board => {timeline, list},
-    timeline || field => const {},
+    timeline || field || organizations => const {},
   };
 }
 

@@ -19,6 +19,17 @@ extension UserJoinRequestExpiry on skir.UserJoinRequest {
   bool get isExpired => remainingDuration == Duration.zero;
 }
 
+/// The code in what a person pasted from an invite, or null when there is none.
+///
+/// People paste a whole link, a link that lost its beginning, or only the code.
+String? joinCodeIn(String pasted) {
+  final text = pasted.trim();
+  if (text.isEmpty || text.contains(RegExp(r"\s"))) return null;
+  final path = text.split(RegExp("[?#]")).first;
+  if (!path.contains("/")) return path.nullIfEmpty;
+  return RegExp(r"(?:^|/)join/([^/]+)/?$").firstMatch(path)?.group(1);
+}
+
 /// Owns the authenticated user's pending join request projection.
 ///
 /// Snapshot and change events are reconciled by the user scoped sequence. A gap
@@ -49,20 +60,20 @@ class UserJoinRequests extends _$UserJoinRequests {
         ),
   );
 
-  /// Submits a request using either an invite code or an invite URL.
+  /// The most answers a person can wait for at once.
+  static const mostPending = 5;
+
+  /// Asks to join the organization that [code] belongs to, see [joinCodeIn].
   ///
-  /// The caller supplies user input, while this owner extracts the code, submits
-  /// the mutation, and applies the success event.
   /// Server rejection remains an [ApiException], including already joined,
   /// duplicate pending, expired code, and pending limit outcomes.
-  Future<void> requestToJoin(String urlOrCode) async {
+  Future<void> requestToJoin(String code) async {
     final userId = await ref.read(userIdProvider.future);
     if (userId == null) {
       throw ApiException.notAuthenticated();
     }
 
     state.ensureReady();
-    final code = _extractCode(urlOrCode);
     final codeId = skir.recordId("organization_join_code:$code");
 
     final request = skir.SubmitUserJoinRequestRequest(code: codeId);
@@ -166,15 +177,6 @@ class UserJoinRequests extends _$UserJoinRequests {
       case SequencedEventResult.gap:
         ref.invalidateSelf();
     }
-  }
-
-  /// Extracts the final path segment from a URL, or preserves a raw code.
-  String _extractCode(String urlOrCode) {
-    final uri = Uri.tryParse(urlOrCode);
-    if (uri != null && uri.hasScheme && uri.pathSegments.isNotEmpty) {
-      return uri.pathSegments.last;
-    }
-    return urlOrCode;
   }
 
   /// Removes expired rows from the local projection without contacting the server.

@@ -71,10 +71,6 @@ extension LabeledGeometry on ComponentDriver {
   /// The screen rectangle of the widget whose semantics carry [label].
   Rect boundsOf(String label) => tester.getRect(labeled(label));
 
-  /// How far the top left of [label] lies from the top left of [outer].
-  Offset positionIn(String label, String outer) =>
-      boundsOf(label).topLeft - boundsOf(outer).topLeft;
-
   /// Whether this component reads [part] to assistive technology inside any
   /// label; a button, for one, merges its icon and text into one label.
   bool says(String part) => this
@@ -88,11 +84,6 @@ extension LabeledGeometry on ComponentDriver {
       .byPredicate((node) => node.label == text || node.value == text)
       .evaluate()
       .isNotEmpty;
-
-  /// The scroll position of the one scrollable in this component.
-  ScrollPosition get scrollPosition => tester
-      .state<ScrollableState>(this.within(find.byType(Scrollable)))
-      .position;
 }
 
 /// Dragging parts of a component with the pointer.
@@ -102,39 +93,4 @@ extension Dragging on ComponentDriver {
     await tester.drag(target, offset);
     await settle();
   }
-}
-
-/// An 800 by 600 viewport labeled "Viewport" scrolling, in [reverse] when
-/// asked, a centered group of [slivers] followed by the [trailing] slivers.
-final class CenteredScrollStage extends StatelessWidget {
-  /// A stage centering [slivers] before [trailing].
-  const CenteredScrollStage({
-    required this.slivers,
-    this.trailing = const [],
-    this.reverse = false,
-    super.key,
-  });
-
-  /// The slivers the group centers.
-  final List<Widget> slivers;
-
-  /// The slivers after the centered group.
-  final List<Widget> trailing;
-
-  /// Whether the viewport scrolls in reverse.
-  final bool reverse;
-
-  @override
-  Widget build(BuildContext context) => LabeledBox(
-    "Viewport",
-    width: 800,
-    height: 600,
-    child: CustomScrollView(
-      reverse: reverse,
-      slivers: [
-        CenteredSliverMainAxisGroup(slivers: slivers),
-        ...trailing,
-      ],
-    ),
-  );
 }

@@ -1,17 +1,26 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Says what a person waits for. It is typed letter by letter, and then a wave
-/// runs through it, as through everything that is at work.
+/// Words that are typed letter by letter.
+///
+/// By itself it says what a person waits for: once it is typed, a wave runs
+/// through it, as through everything that is at work. [TypedText.told] only has
+/// something to say, so then the caret goes out and it stands still.
 ///
 /// The letters have their place from the start, so nothing moves while they
 /// come. A screen reader hears the whole text at once, also when it changes.
 class TypedText extends HookWidget {
-  const TypedText(this.text, {this.style, super.key});
+  const TypedText(this.text, {this.style, super.key}) : _waits = true;
+
+  const TypedText.told(this.text, {this.style, super.key}) : _waits = false;
 
   final String text;
   final TextStyle? style;
+  final bool _waits;
 
   static const _letter = Duration(milliseconds: 42);
+
+  /// How long the caret stays once there is nothing left to type.
+  static const _lingers = Duration(milliseconds: 1400);
 
   @override
   Widget build(BuildContext context) {
@@ -29,10 +38,22 @@ class TypedText extends HookWidget {
       unawaited(typing.forward(from: 0));
       return () => typing.removeStatusListener(done);
     }, [text, still]);
-    final wave = useButtonWave(active: typed.value);
+    final wave = useButtonWave(active: _waits && typed.value);
+    final rest = useAnimationController(duration: _lingers);
+    useEffect(() {
+      if (_waits || !typed.value) {
+        rest.value = 0;
+      } else if (still) {
+        rest.value = 1;
+      } else {
+        unawaited(rest.forward(from: 0));
+      }
+      return null;
+    }, [typed.value, still]);
     final style = DefaultTextStyle.of(context).style.merge(this.style);
+    final align = DefaultTextStyle.of(context).textAlign ?? TextAlign.center;
     return Semantics(
-      liveRegion: true,
+      liveRegion: _waits,
       label: text,
       excludeSemantics: true,
       child: CustomPaint(
@@ -40,17 +61,19 @@ class TypedText extends HookWidget {
           letters: _Letters(
             text,
             style: style,
+            align: align,
             scaler: MediaQuery.textScalerOf(context),
             direction: Directionality.of(context),
           ),
           caret: context.colors.brand,
           typing: typing,
           wave: wave,
+          rest: rest,
         ),
         // Holds the place of the letters.
         child: Text(
           text,
-          textAlign: TextAlign.center,
+          textAlign: align,
           style: style.copyWith(color: style.color?.withValues(alpha: 0)),
         ),
       ),
@@ -64,12 +87,14 @@ class _Letters {
   const _Letters(
     this.text, {
     required this.style,
+    required this.align,
     required this.scaler,
     required this.direction,
   });
 
   final String text;
   final TextStyle style;
+  final TextAlign align;
   final TextScaler scaler;
   final TextDirection direction;
 
@@ -80,7 +105,7 @@ class _Letters {
         color: style.color?.withValues(alpha: style.color!.a * opacity),
       ),
     ),
-    textAlign: TextAlign.center,
+    textAlign: align,
     textScaler: scaler,
     textDirection: direction,
   );
@@ -90,11 +115,12 @@ class _Letters {
       other is _Letters &&
       other.text == text &&
       other.style == style &&
+      other.align == align &&
       other.scaler == scaler &&
       other.direction == direction;
 
   @override
-  int get hashCode => Object.hash(text, style, scaler, direction);
+  int get hashCode => Object.hash(text, style, align, scaler, direction);
 }
 
 class _TypedPainter extends CustomPainter {
@@ -103,12 +129,16 @@ class _TypedPainter extends CustomPainter {
     required this.caret,
     required this.typing,
     required this.wave,
-  }) : super(repaint: Listenable.merge([typing, wave.listenable]));
+    required this.rest,
+  }) : super(repaint: Listenable.merge([typing, wave.listenable, rest]));
 
   final _Letters letters;
   final Color caret;
   final Animation<double> typing;
   final ButtonWave wave;
+  final Animation<double> rest;
+
+  static const _goesOut = Interval(0.75, 1);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -130,8 +160,8 @@ class _TypedPainter extends CustomPainter {
       offset += character.length;
     }
 
-    // The wave takes over from the caret.
-    final lit = 1 - wave.force;
+    // The wave takes over from the caret, or it goes out.
+    final lit = (1 - wave.force) * (1 - _goesOut.transform(rest.value));
     if (lit > 0) {
       final at = placeOf(offset);
       canvas.drawRRect(

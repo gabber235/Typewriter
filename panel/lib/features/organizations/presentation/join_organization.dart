@@ -1,236 +1,69 @@
 part of "route.dart";
 
-/// Form and pending request list for the authenticated user's memberships.
-///
-/// Expired rows disappear locally, while submit and cancel operations delegate to
-/// [UserJoinRequests]. A successful submission clears input; failures remain
-/// visible through the shared panel error surface.
-class _JoinOrganization extends HookConsumerWidget {
-  const _JoinOrganization({required this.joinRequests});
+/// Asks to join an organization with an invite somebody sent.
+class _JoinCard extends HookConsumerWidget {
+  const _JoinCard({required this.waiting, required this.onAsked});
 
-  final List<skir.UserJoinRequest> joinRequests;
-
-  static const _inviteLinkPrefix = "https://panel.typewritermc.com/join/";
-  static const _maxPendingRequests = 5;
+  /// How many answers a person waits for already.
+  final int waiting;
+  final VoidCallback onAsked;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final controller = useTextEditingController();
-    final joining = useButtonController();
-    final formKey = useMemoized(GlobalKey<FormState>.new);
-    final theme = Theme.of(context);
-    final activeRequests = joinRequests.where((request) {
-      return !request.isExpired;
-    }).toList();
-    final hasActiveRequests = activeRequests.isNotEmpty;
-    final hasReachedLimit = activeRequests.length >= _maxPendingRequests;
+    final invite = useTextEditingController();
+    final asking = useButtonController();
+    useListenable(invite);
+    final code = joinCodeIn(invite.text);
+    final full = waiting >= UserJoinRequests.mostPending;
 
-    Future<void> submitJoinRequest() => _submitJoinRequest(
-      context: context,
-      ref: ref,
-      formKey: formKey,
-      controller: controller,
-    );
+    Future<void> ask() async {
+      await ref.read(userJoinRequestsProvider.notifier).requestToJoin(code!);
+      if (context.mounted) onAsked();
+    }
 
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Text(
-            "Join organization",
-            style: theme.textTheme.headlineMedium,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          "Join with a link",
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        SizedBox(height: context.spacing.space1),
+        Text(
+          full
+              ? "You already wait for ${UserJoinRequests.mostPending} answers. "
+                    "Take one back to ask somewhere else."
+              : "Paste the link somebody sent you. Only the code works too.",
+          style: Theme.of(context).textTheme.bodyMedium!
+              .copyWith(color: Surface.secondaryForegroundOf(context)),
+        ),
+        SizedBox(height: context.spacing.space4),
+        EditorTextField(
+          controller: invite,
+          autofocus: true,
+          enabled: !full,
+          // Whoever has the link can use it.
+          entry: const TextEntry(hidden: true, suggestions: false),
+          semanticLabel: "Invite link or code",
+          look: FieldLook(
+            hint: "Invite link or code",
+            leading: const Icon(Icons.link_rounded),
+            error: code == null && invite.text.trim().length > 3
+                ? "There is no invite in this."
+                : null,
           ),
+          onSubmitted: (_) => asking.press(),
         ),
-        spacer(8),
-        SliverToBoxAdapter(
-          child: Text(
-            "Enter an invite URL or code to request to join an organization.",
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        spacer(16),
-        SliverToBoxAdapter(
-          child: Rises(
-            child: Form(
-              key: formKey,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: EditorTextField(
-                      controller: controller,
-                      enabled: !hasReachedLimit,
-                      look: const FieldLook(hint: "Invite URL or code"),
-                      validator: _validateInput,
-                      onSubmitted: hasReachedLimit
-                          ? null
-                          : (_) => joining.press(),
-                    ),
-                  ),
-                  SizedBox(width: context.spacing.space3),
-                  Button(
-                    label: "Join",
-                    strength: ButtonStrength.solid,
-                    busyLabel: "Asking",
-                    doneLabel: "Asked",
-                    controller: joining,
-                    onPressed: hasReachedLimit ? null : submitJoinRequest,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SliverAnimatedContent(
-          child: hasReachedLimit
-              ? Padding(
-                  padding: EdgeInsets.only(top: context.spacing.space2),
-                  child: Text(
-                    "You have reached the maximum of $_maxPendingRequests pending requests. Please wait for approval or cancel an existing request.",
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colors.contentDanger,
-                    ),
-                  ),
-                )
-              : null,
-        ),
-        spacer(hasActiveRequests ? 24 : 0),
-        SliverAnimatedContent(
-          child: hasActiveRequests
-              ? Align(
-                  alignment: .centerLeft,
-                  child: SectionTitle(title: "Pending requests"),
-                )
-              : null,
-        ),
-        spacer(hasActiveRequests ? 8 : 0),
-        AnimatedSliverList<skir.UserJoinRequest>(
-          items: activeRequests,
-          identity: (item) => item.requestId,
-          itemBuilder: (context, item) => _PendingJoinRequestTile(
-            request: item,
-            onCancel: () => ref
-                .read(userJoinRequestsProvider.notifier)
-                .cancelRequest(item.requestId),
-            onExpire: () => ref
-                .read(userJoinRequestsProvider.notifier)
-                .cleanupExpiredRequests(),
-          ),
+        SizedBox(height: context.spacing.space4),
+        Button(
+          label: "Ask to join",
+          strength: ButtonStrength.solid,
+          busyLabel: "Asking",
+          controller: asking,
+          onPressed: full || code == null ? null : ask,
         ),
       ],
-    );
-  }
-
-  Widget spacer(double height) => SliverAnimatedGap(extent: height);
-
-  String _extractCode(String input) {
-    final trimmedInput = input.trim();
-    if (!trimmedInput.startsWith(_inviteLinkPrefix)) {
-      return trimmedInput;
-    }
-    return trimmedInput.substring(_inviteLinkPrefix.length);
-  }
-
-  String? _validateInput(String? value) {
-    if (value == null || value.isEmpty) {
-      return "Please enter an invite URL or code.";
-    }
-    if (_extractCode(value).isEmpty) {
-      return "Invalid invite URL or code.";
-    }
-    return null;
-  }
-
-  Future<void> _submitJoinRequest({
-    required BuildContext context,
-    required WidgetRef ref,
-    required GlobalKey<FormState> formKey,
-    required TextEditingController controller,
-  }) async {
-    if (formKey.currentState?.validate() != true) {
-      return;
-    }
-
-    await ref
-        .read(userJoinRequestsProvider.notifier)
-        .requestToJoin(_extractCode(controller.text));
-    if (context.mounted) controller.clear();
-  }
-}
-
-/// Displays one pending request and exposes its cancellation operation.
-///
-/// The countdown only triggers local cleanup when expiry is reached. It does not
-/// imply that the server request was cancelled.
-class _PendingJoinRequestTile extends HookWidget {
-  const _PendingJoinRequestTile({
-    required this.request,
-    required this.onCancel,
-    required this.onExpire,
-  });
-
-  final skir.UserJoinRequest request;
-  final Future<void> Function() onCancel;
-  final VoidCallback onExpire;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cancelling = useButtonController();
-
-    return Material(
-      color: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: context.shapes.mediumBorderRadius,
-      ),
-      child: ManagedActionSet(
-        shortcuts: [
-          ActionShortcut(
-            command: ItemCommands.delete,
-            label: "Cancel request",
-            priority: 2,
-            onInvoke: (_) => cancelling.press(),
-          ),
-        ],
-        child: ManagedFocusHighlight(
-          borderRadius: context.shapes.mediumBorderRadius,
-          child: ListTile(
-            leading: OrganizationLogo(
-              logoUrl: request.organizationLogoUrl,
-              size: 40,
-            ),
-            title: Text(request.organizationName.formatted),
-            subtitle: Text(
-              "Awaiting approval",
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CountdownBadge(
-                  start: request.requestedAt,
-                  end: request.expiresAt,
-                  onExpired: onExpire,
-                ),
-                SizedBox(width: context.spacing.space2),
-                Button.icon(
-                  label: "Cancel request",
-                  icon: const Icon(Icons.close),
-                  color: context.colors.danger,
-                  command: ItemCommands.delete,
-                  hold: ButtonHold.light(
-                    "You can ask ${request.organizationName.formatted} again.",
-                  ),
-                  controller: cancelling,
-                  onPressed: onCancel,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

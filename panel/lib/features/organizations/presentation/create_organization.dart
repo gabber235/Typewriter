@@ -1,163 +1,151 @@
 part of "route.dart";
 
-/// Form for creating an organization and entering its workspace.
-///
-/// Validation protects the local identifier format before the provider performs
-/// the authenticated mutation. The provider owns server errors and membership
-/// reconciliation; this widget only reports them and navigates on success.
-class _CreateOrganization extends HookConsumerWidget {
-  const _CreateOrganization();
+/// Makes a new organization, and shows its card while a person thinks of a
+/// name.
+class _CreateCard extends HookConsumerWidget {
+  const _CreateCard({required this.onCreated});
+
+  final ValueChanged<skir.RecordId> onCreated;
+
+  static String _anySeed() => Random().nextInt(1000000).toString();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final nameController = useTextEditingController();
-    final formKey = useMemoized(GlobalKey<FormState>.new);
-    final randomSeed = useState(_generateSeed());
-    final theme = Theme.of(context);
+    final name = useTextEditingController();
+    final creating = useButtonController();
+    final picture = useState(generateOrganizationIconUrl(_anySeed()));
+    useListenable(name);
+    final needs = organizationNameNeeds(name.text);
 
-    useListenable(nameController);
-    final iconUrl = _buildIconUrl(nameController.text, randomSeed.value);
+    // The old one stays until the new one is there, so nothing blinks.
+    Future<void> another() async {
+      final next = generateOrganizationIconUrl(_anySeed());
+      await precacheImage(NetworkImage(next), context, onError: (_, _) {});
+      if (context.mounted) picture.value = next;
+    }
 
-    return SliverToBoxAdapter(
-      child: Rises(
-        child: Form(
-          key: formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Create organization",
-                style: theme.textTheme.headlineMedium,
-              ),
-              SizedBox(height: context.spacing.space6),
-              const SectionTitle(title: "Name"),
-              EditorTextField(
-                controller: nameController,
-                entry: TextEntry(formatters: identifierInputFormatters),
-                look: const FieldLook(hint: "Enter organization name"),
-                validator: _validateName,
-              ),
-              SizedBox(height: context.spacing.space6),
-              _OrganizationIconPicker(
-                iconUrl: iconUrl,
-                onRandomize: () => randomSeed.value = _generateSeed(),
-              ),
-              SizedBox(height: context.spacing.space8),
-              SizedBox(
-                width: double.infinity,
-                child: Button(
-                  label: "Create",
-                  strength: ButtonStrength.solid,
-                  busyLabel: "Creating",
-                  onPressed: () => _createOrganization(
-                    ref: ref,
-                    formKey: formKey,
-                    nameController: nameController,
-                    seed: randomSeed.value,
+    Future<void> create() async {
+      final id = await ref
+          .read(organizationsProvider.notifier)
+          .createOrganization(name: name.text, logoUrl: picture.value);
+      if (context.mounted) onCreated(id);
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(
+          child: _PieceOfPage(
+            child: SizedBox(
+              width: 212,
+              height: _standingHeight,
+              child: _TiltedCard(
+                identity: "new",
+                builder: (context, settled) => _OrganizationFace(
+                  identity: "new",
+                  name: name.text.isEmpty
+                      ? "Your organization"
+                      : name.text.formatted,
+                  logoUrl: picture.value,
+                  logo: (size) => _TurningPicture(
+                    url: picture.value,
+                    child: OrganizationLogo(
+                      logoUrl: picture.value,
+                      size: size,
+                      borderRadius: size * 0.24,
+                    ),
                   ),
+                  settled: settled,
                 ),
               ),
-            ],
+            ),
           ),
         ),
-      ),
+        SizedBox(height: context.spacing.space2),
+        Center(
+          child: Button(
+            label: "Another picture",
+            icon: const Icon(Icons.casino_outlined),
+            strength: ButtonStrength.plain,
+            size: ButtonSize.small,
+            onPressed: another,
+          ),
+        ),
+        SizedBox(height: context.spacing.space3),
+        EditorTextField(
+          controller: name,
+          autofocus: true,
+          entry: TextEntry(
+            suggestions: false,
+            formatters: identifierInputFormatters,
+          ),
+          semanticLabel: "Name",
+          look: FieldLook(
+            hint: "Name",
+            help: needs ?? "People will see ${name.text.formatted}.",
+          ),
+          onSubmitted: (_) => creating.press(),
+        ),
+        SizedBox(height: context.spacing.space4),
+        Button(
+          label: "Create",
+          strength: ButtonStrength.solid,
+          busyLabel: "Creating",
+          controller: creating,
+          onPressed: needs == null ? create : null,
+        ),
+      ],
     );
-  }
-
-  static String _generateSeed() => Random().nextInt(1000000).toString();
-
-  String _buildIconUrl(String name, String seed) {
-    final iconSeed = name.isEmpty ? seed : name + seed;
-    return generateOrganizationIconUrl(iconSeed);
-  }
-
-  String? _validateName(String? value) {
-    if (value == null || value.isEmpty) {
-      return "Please enter an organization name.";
-    }
-    if (value.length < 3) {
-      return "Name must be at least 3 characters long.";
-    }
-    if (!RegExp("^[a-z0-9]").hasMatch(value)) {
-      return "Name must start with a lowercase letter or number.";
-    }
-    if (!RegExp(r"[a-z0-9]$").hasMatch(value)) {
-      return "Name must end with a lowercase letter or number.";
-    }
-    if (!RegExp(r"^[a-z0-9_]+$").hasMatch(value)) {
-      return "Name can only contain lowercase letters, numbers, and underscores.";
-    }
-    if (!RegExp(r"^[a-z0-9][a-z0-9_]{1,}[a-z0-9]$").hasMatch(value)) {
-      return "Name must be at least 3 characters, start and end with a letter or number, and only contain underscores in between.";
-    }
-
-    return null;
-  }
-
-  Future<void> _createOrganization({
-    required WidgetRef ref,
-    required GlobalKey<FormState> formKey,
-    required TextEditingController nameController,
-    required String seed,
-  }) async {
-    if (formKey.currentState?.validate() != true) {
-      return;
-    }
-
-    final navigator = ref.read(navigationRouterProvider);
-    final logoUrl = _buildIconUrl(nameController.text, seed);
-
-    final organizationId = await ref
-        .read(organizationsProvider.notifier)
-        .createOrganization(name: nameController.text, logoUrl: logoUrl);
-    await navigator.push(OrganizationRoute(organizationId: organizationId.id));
   }
 }
 
-/// Presents the generated logo preview and lets the user choose another seed.
-class _OrganizationIconPicker extends StatelessWidget {
-  const _OrganizationIconPicker({
-    required this.iconUrl,
-    required this.onRandomize,
-  });
+/// A little of the page the card is going to lie on.
+class _PieceOfPage extends StatelessWidget {
+  const _PieceOfPage({required this.child});
 
-  final String iconUrl;
-  final VoidCallback onRandomize;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Material(
-      borderRadius: context.shapes.largeBorderRadius,
-      child: InkWell(
-        borderRadius: context.shapes.largeBorderRadius,
-        onTap: onRandomize,
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(_TiltedCard.radius),
+    child: ColoredBox(
+      color: context.colors.canvas,
+      child: _Dotted(
         child: Padding(
-          padding: EdgeInsets.all(context.spacing.space3),
-          child: Row(
-            children: [
-              OrganizationLogo(logoUrl: iconUrl, size: 64),
-              SizedBox(width: context.spacing.space4),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionTitle(title: "Icon"),
-                    SizedBox(height: context.spacing.space1),
-                    Text(
-                      "For now, generated and can be randomized again by clicking the icon.",
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          padding: EdgeInsets.symmetric(vertical: context.spacing.space5),
+          child: Center(child: child),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// Turns one picture over into the next.
+class _TurningPicture extends StatelessWidget {
+  const _TurningPicture({required this.url, required this.child});
+
+  final String url;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 460),
+    switchInCurve: const Interval(0.35, 1, curve: Curves.easeOutBack),
+    switchOutCurve: const Interval(0.65, 1, curve: Curves.easeIn),
+    transitionBuilder: (child, turn) => AnimatedBuilder(
+      animation: turn,
+      child: child,
+      builder: (context, child) => Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..rotateZ(0.5 * (1 - turn.value))
+          ..scaleByDouble(max(0, turn.value), max(0, turn.value), 1, 1),
+        child: child,
+      ),
+    ),
+    child: KeyedSubtree(key: ValueKey(url), child: child),
+  );
 }

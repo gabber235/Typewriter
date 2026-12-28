@@ -8,10 +8,6 @@ void main() {
   final submit = skir.SubmitUserJoinRequestRequest(
     code: skir.recordId("organization_join_code:any"),
   ).operation(userId: ada.id).subject;
-  final create = skir.CreateOrganizationRequest(
-    name: "any",
-    logoUrl: "",
-  ).operation(userId: ada.id).subject;
 
   testWidgets("a user waiting on five organizations cannot ask to join "
       "another", (tester) async {
@@ -25,15 +21,17 @@ void main() {
     ]);
 
     await panel.eventually(
-      () => expect(semanticsButton("Join").isEnabled, isFalse),
+      () => expect(panel.shows("Join with a link"), isTrue),
     );
+    await panel.tapOn(find.text("Join with a link"));
+
     expect(
       panel.shows(
-        "You have reached the maximum of 5 pending requests. Please wait for "
-        "approval or cancel an existing request.",
+        "You already wait for 5 answers. Take one back to ask somewhere else.",
       ),
       isTrue,
     );
+    expect(semanticsButton("Ask to join").isEnabled, isFalse);
   });
 
   testWidgets("a join request answered after its screen closed still lands "
@@ -47,16 +45,17 @@ void main() {
     // before the providers the screen used are disposed.
     final requests = panel.watch(userJoinRequestsProvider);
     await panel.eventually(
-      () => expect(semanticsButton("Join").isEnabled, isTrue),
+      () => expect(panel.shows("Join with a link"), isTrue),
     );
-    await panel.field("Invite URL or code").type("k3y");
-    await panel.activateWithScreenReader("Join", settle: false);
+    await panel.tapOn(find.text("Join with a link"));
+    await panel.field("Invite link or code").type("k3y");
+    await panel.activateWithScreenReader("Ask to join", settle: false);
     await panel.eventually(() => expect(answers, hasLength(1)));
 
     await panel.router.replaceAll([OrganizationRoute(organizationId: "acme")]);
     await panel.eventually(() {
       expect(panel.path, "/organization/acme/services");
-      expect(find.text("Join", skipOffstage: false), findsNothing);
+      expect(find.text("Ask to join", skipOffstage: false), findsNothing);
     });
     final made = userJoinRequest("acme");
     answers.single.complete(
@@ -76,44 +75,103 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  final invalidInvites = {
-    "": "Please enter an invite URL or code.",
-    "https://panel.typewritermc.com/join/": "Invalid invite URL or code.",
+  final invites = {
+    "k3y": "k3y",
+    "  k3y\n": "k3y",
+    "https://panel.typewritermc.com/join/k3y": "k3y",
+    "panel.typewritermc.com/join/k3y/": "k3y",
+    "https://panel.typewritermc.com/join/k3y?from=mail": "k3y",
+    "": null,
+    "https://panel.typewritermc.com/join/": null,
+    "https://typewritermc.com/docs": null,
+    "come join us": null,
   };
-  for (final MapEntry(key: input, value: reason) in invalidInvites.entries) {
-    testWidgets("asking to join with \"$input\" is refused before anything is "
-        "sent", (tester) async {
-      final panel = await tester.pumpPanel([signedIn(ada), userBackend()]);
-      await panel.eventually(
-        () => expect(semanticsButton("Join").isEnabled, isTrue),
-      );
-
-      await panel.field("Invite URL or code").type(input);
-      await panel.tapOn(find.text("Join"));
-
-      expect(panel.shows(reason), isTrue);
-      expect(panel.world.nats.requestsTo(submit), isEmpty);
+  for (final MapEntry(key: pasted, value: code) in invites.entries) {
+    test("pasting \"$pasted\" gives ${code ?? "no invite"}", () {
+      expect(joinCodeIn(pasted), code);
     });
   }
 
-  final invalidNames = {
-    "ab": "Name must be at least 3 characters long.",
-    "_abc": "Name must start with a lowercase letter or number.",
-    "abc_": "Name must end with a lowercase letter or number.",
-  };
-  for (final MapEntry(key: name, value: reason) in invalidNames.entries) {
-    testWidgets("an organization named \"$name\" is refused before anything "
-        "is sent", (tester) async {
-      final panel = await tester.pumpPanel([signedIn(ada), userBackend()]);
-      await panel.eventually(
-        () => expect(panel.field("Enter organization name").exists, isTrue),
-      );
+  testWidgets("a request that is accepted becomes an organization to open", (
+    tester,
+  ) async {
+    final service = FakeUserService(invited: (_) => organization("globex"));
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(service),
+    ], at: const PanelLocation.route(IndexRoute()));
+    await panel.eventually(
+      () => expect(panel.shows("Join with a link"), isTrue),
+    );
+    await panel.tapOn(find.text("Join with a link"));
+    await panel
+        .field("Invite link or code")
+        .type("https://panel.typewritermc.com/join/k3y");
+    await panel.tapOn(find.text("Ask to join"));
+    await panel.eventually(
+      () => expect(panel.shows("Waiting for an answer"), isTrue),
+    );
 
-      await panel.field("Enter organization name").type(name);
-      await panel.tapOn(find.text("Create"));
+    service.answer(service.waiting.single, accepted: true);
+    await panel.eventually(
+      () => expect(panel.shows("Waiting for an answer"), isFalse),
+    );
+    await panel.press(LogicalKeyboardKey.digit1);
 
-      expect(panel.shows(reason), isTrue);
-      expect(panel.world.nats.requestsTo(create), isEmpty);
-    });
-  }
+    await panel.eventually(
+      () => expect(panel.path, startsWith("/organization/globex")),
+    );
+  });
+
+  testWidgets("the arrows and Enter open an organization", (tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(
+        FakeUserService(
+          organizations: [organization("acme"), organization("globex")],
+        ),
+      ),
+    ], at: const PanelLocation.route(IndexRoute()));
+    await panel.eventually(() => expect(panel.shows("Globex"), isTrue));
+
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await panel.press(LogicalKeyboardKey.keyL);
+    await panel.press(LogicalKeyboardKey.enter);
+
+    await panel.eventually(
+      () => expect(panel.path, startsWith("/organization/globex")),
+    );
+  });
+
+  testWidgets("a number typed to find an organization opens none", (
+    tester,
+  ) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada),
+      userService(
+        FakeUserService(
+          organizations: [
+            for (var number = 1; number < 12; number++)
+              organization("server $number"),
+          ],
+        ),
+      ),
+    ], at: const PanelLocation.route(IndexRoute()));
+    await panel.eventually(
+      () => expect(panel.field("Find an organization").exists, isTrue),
+    );
+
+    await panel.field("Find an organization").type("1");
+    await panel.press(LogicalKeyboardKey.digit1);
+
+    expect(panel.path, isNot(contains("organization")));
+    expect(panel.shows("Server 2"), isFalse);
+    expect(panel.shows("Server 11"), isTrue);
+  });
+
+  test("the greeting follows the clock", () {
+    expect(greetingAt(DateTime(2026, 1, 1, 9)), startsWith("Good morning"));
+    expect(greetingAt(DateTime(2026, 1, 1, 21)), startsWith("Good evening"));
+    expect(greetingAt(DateTime(2026, 1, 1, 3)), startsWith("Still up"));
+  });
 }

@@ -16,10 +16,10 @@ void main() {
     tester.reduceMotion();
     final panel = await tester.pumpStory(indexPageUseCase);
 
-    await tester.tap(find.text("Acme"));
+    await tester.tap(find.text("Riverside"));
 
     await tester.eventually(
-      () => expect(panel.path, startsWith("/organization/acme")),
+      () => expect(panel.path, startsWith("/organization/riverside")),
     );
     await tester.runStory();
   });

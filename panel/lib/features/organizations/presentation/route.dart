@@ -1,16 +1,21 @@
+import "dart:ui" as ui;
+
 import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
     as skir;
 import "package:typewriter_panel/typewriter_panel.dart";
 
+part "choices.dart";
 part "create_organization.dart";
+part "first_day.dart";
 part "join_organization.dart";
+part "organization_card.dart";
 part "organizations.dart";
 
-/// Entry route for selecting an organization, joining one, or creating one.
+/// Where a person lands after signing in: their organizations, and the way into
+/// another one.
 ///
-/// This page waits on the user scoped organization and join request projections,
-/// then composes their ready values into the three entry actions. It does not
-/// mutate either projection directly; child forms call their provider owners.
+/// This page waits on the user scoped organization and join request projections.
+/// It does not change either of them itself; the cards call their owners.
 @RoutePage()
 class IndexPage extends ConsumerWidget {
   const IndexPage({super.key});
@@ -20,7 +25,7 @@ class IndexPage extends ConsumerWidget {
     final organizations = ref.watch(organizationsProvider);
     final joinRequests = ref.watch(userJoinRequestsProvider);
 
-    final content = Center(
+    final content = _Dotted(
       child: organizations(
         name: "organizations",
         loading: const _EntryLoading(),
@@ -32,7 +37,7 @@ class IndexPage extends ConsumerWidget {
             primary: true,
             highlightOnFocus: false,
             trapFocus: false,
-            child: _IndexPageContent(
+            child: _YourOrganizations(
               organizations: organizations,
               joinRequests: joinRequests,
             ),
@@ -84,12 +89,10 @@ class IndexPage extends ConsumerWidget {
   }
 }
 
-/// Layout for the organization entry actions once their projections are ready.
-///
-/// The list, join form, and create form share one scroll surface so loading and
-/// error handling stay at the provider boundary above this widget.
-class _IndexPageContent extends StatelessWidget {
-  const _IndexPageContent({
+/// The page once it knows where a person belongs. On their first day that is
+/// nowhere yet.
+class _YourOrganizations extends HookConsumerWidget {
+  const _YourOrganizations({
     required this.organizations,
     required this.joinRequests,
   });
@@ -97,68 +100,106 @@ class _IndexPageContent extends StatelessWidget {
   final List<skir.Organization> organizations;
   final List<skir.UserJoinRequest> joinRequests;
 
-  Widget spacer(BuildContext context) => SliverGap(context.spacing.space6);
+  /// A new card is seen to land before it opens.
+  static const _landing = Duration(milliseconds: 900);
 
   @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 600),
-      child: CustomScrollView(
-        primary: true,
-        slivers: [
-          CenteredSliverMainAxisGroup(
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space4,
-                  vertical: context.spacing.space6,
-                ),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    if (organizations.isNotEmpty) ...[
-                      _OrganizationsSelector(organizations: organizations),
-                      spacer(context),
-                      const SliverToBoxAdapter(child: LabeledDivider()),
-                      spacer(context),
-                    ],
-                    _JoinOrganization(joinRequests: joinRequests),
-                    spacer(context),
-                    const SliverToBoxAdapter(child: LabeledDivider()),
-                    spacer(context),
-                    const _CreateOrganization(),
-                  ],
-                ),
-              ),
-            ],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final places = _usePlaces(organizations, joinRequests);
+    final creating = _usePopup();
+    final joining = _usePopup();
+    useListenable(Listenable.merge([creating, joining]));
+    final cardOpen =
+        creating.presentation != PopupPresentation.closed ||
+        joining.presentation != PopupPresentation.closed;
+    final typing = ref.watch(activeCommandModeProvider) == CommandMode.typing;
+    final joined = [
+      for (final place in places)
+        if (place case JoinedPlace(:final organization)) organization,
+    ];
+
+    void open(skir.RecordId organization) => context.pushRoute(
+      OrganizationRoute(organizationId: organization.id),
+      onFailure: (error) =>
+          debugPrint("Failed to navigate to organization route: $error"),
+    );
+
+    Future<void> land(skir.RecordId organization) async {
+      final route = ModalRoute.of(context);
+      creating.close();
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        await Future<void>.delayed(_landing);
+      }
+      // They may have gone somewhere else already.
+      if (context.mounted && (route?.isCurrent ?? true)) open(organization);
+    }
+
+    final create = _Choice(creating, _CreateCard(onCreated: land));
+    final join = _Choice(
+      joining,
+      _JoinCard(
+        waiting: joinRequests.where((request) => !request.isExpired).length,
+        onAsked: joining.close,
+      ),
+    );
+    return ManagedActionSet(
+      shortcuts: [
+        ActionShortcut(
+          command: ItemCommands.create,
+          label: "New organization",
+          priority: 1,
+          onInvoke: (_) => creating.openFocused(),
+        ),
+        if (joined.isNotEmpty && !typing && !cardOpen)
+          ActionShortcut.number(
+            command: NavigationCommands.openOrganization,
+            priority: 1,
+            count: min(9, joined.length),
+            onNumber: (_, index) => open(joined[index].organizationId),
           ),
-        ],
+      ],
+      child: StateSwitch(
+        content: places.isEmpty
+            ? null
+            : _OrganizationDesk(
+                places: places,
+                onOpen: (organization) => open(organization.organizationId),
+                create: create,
+                join: join,
+              ),
+        cover: places.isNotEmpty ? null : _FirstDay(create: create, join: join),
       ),
     );
   }
 }
 
+AnchoredPopupController _usePopup() {
+  final popup = useMemoized(AnchoredPopupController.new);
+  useEffect(() => popup.dispose, [popup]);
+  return popup;
+}
+
 class _EntryLoading extends StatelessWidget {
   const _EntryLoading();
 
-  static final _organizations = [
+  static final _places = [
     for (final (index, name) in const [
       "Riverside",
       "Night market",
       "The old harbor",
     ].indexed)
-      skir.Organization(
-        organizationId: skir.recordId("organization:sample_$index"),
-        name: name,
-        logoUrl: "",
+      OrganizationPlace.joined(
+        skir.Organization(
+          organizationId: skir.recordId("organization:sample_$index"),
+          name: name,
+          logoUrl: "",
+        ),
       ),
   ];
 
   @override
   Widget build(BuildContext context) => Shimmer(
     label: "organizations",
-    child: _IndexPageContent(
-      organizations: _organizations,
-      joinRequests: const [],
-    ),
+    child: _OrganizationDesk(places: _places, onOpen: (_) {}),
   );
 }

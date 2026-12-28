@@ -31,7 +31,6 @@ const _tooMany = {
   "AuthoredResourceEditor": 15,
   "AuthoredPresentationHost": 15,
   "_CollectionHeaderFocus.collectionWithFocus": 15,
-  "ManagedFocusHighlight": 13,
   "PortablePresentationDocument": 13,
   "PortablePresentationDocument._value": 13,
   "PortableSearchEnvironment": 13,

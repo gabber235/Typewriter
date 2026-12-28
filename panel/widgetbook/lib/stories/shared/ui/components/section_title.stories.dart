@@ -4,11 +4,10 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/support/story.dart";
 
-/// The small text that groups what is around it, on a form like the one that
-/// joins or creates an organization: a [SectionTitle] above each part and a
-/// [LabeledDivider] between the two alternatives.
+/// The small text that groups what is around it: a [SectionTitle] above each
+/// part of a form.
 @widgetbook.UseCase(
-  name: "Section titles and dividers",
+  name: "Section titles",
   type: SectionTitle,
   path: "Building blocks/Headings",
 )
@@ -42,7 +41,6 @@ Widget sectionTitleUseCase(BuildContext context) {
                   onPressed: () {},
                 ),
               ),
-              const LabeledDivider(),
               _Section(
                 title: "Start your own",
                 child: Button(label: "Create organization", onPressed: () {}),

@@ -24,7 +24,7 @@ class OrganizationLogo extends StatelessWidget {
         child: SizedBox.square(dimension: size),
       );
     }
-    if (logoUrl == null) {
+    if (logoUrl?.isEmpty ?? true) {
       return _buildPlaceholder(context);
     }
 

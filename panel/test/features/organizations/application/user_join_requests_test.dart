@@ -139,7 +139,7 @@ void main() {
       });
     }
 
-    test("an invite link requests the code at its end and shows the new "
+    test("asking with a code sends that code and shows the new "
         "request", () async {
       final created = userJoinRequest(
         "acme",
@@ -168,7 +168,7 @@ void main() {
 
       await world.container
           .read(userJoinRequestsProvider.notifier)
-          .requestToJoin("https://panel.typewritermc.com/join/k3y");
+          .requestToJoin("k3y");
 
       expect(requested, skir.recordId("organization_join_code:k3y"));
       expect(world.container.read(userJoinRequestsProvider).value, [created]);

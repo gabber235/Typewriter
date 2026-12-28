@@ -27,6 +27,8 @@ const _cannotBeShown = {
   "MissingSearchResultRendererRow":
       "stands in for a kind of result nobody registered a row for, which is a "
       "mistake in the code and not a state of the panel",
+  "_ReadingStart":
+      "holds the keyboard when the organizations page opens and draws nothing",
 };
 
 /// The window of an iPhone, one of the viewports Widgetbook offers.

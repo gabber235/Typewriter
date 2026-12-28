@@ -24,6 +24,9 @@ const commandGroups = [
         GeneralCommands.showShortcuts,
       ]),
       CommandSection([
+        NavigationCommands.openOrganization,
+      ], title: "Your organizations"),
+      CommandSection([
         NavigationCommands.goLeft,
         NavigationCommands.goDown,
         NavigationCommands.goUp,
@@ -514,6 +517,15 @@ abstract final class NavigationCommands {
         type: ScrollIncrementType.page,
       ),
     ),
+  );
+  static const openOrganization = ItemCommand(
+    place: CommandPlace.organizations,
+    id: "open_organization",
+    label: "Open by number",
+    description: "Go into one of your first nine organizations.",
+    keys: NumberKeys(),
+    repeats: false,
+    reach: CommandReach.page,
   );
   static const dismiss = GlobalCommand(
     id: "dismiss",

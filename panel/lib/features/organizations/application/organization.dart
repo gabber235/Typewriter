@@ -143,10 +143,19 @@ class Organization extends _$Organization {
   }
 }
 
-/// Builds the deterministic placeholder logo URL used during organization setup.
-///
-/// The seed is derived by the caller from the organization name and a random
-/// value. The resulting URL is persisted as display data by the create mutation.
+/// The generated picture of an organization. Every [seed] gives another one.
 String generateOrganizationIconUrl(String seed) {
   return "https://api.dicebear.com/9.x/shapes/webp?seed=$seed";
 }
+
+/// What [name] still needs before an organization can have it, or null when it
+/// is fine. The field already keeps every other letter out, see
+/// [identifierInputFormatters].
+String? organizationNameNeeds(String name) => switch (name) {
+  "" => "Letters and numbers. A space becomes an underscore.",
+  _ when name.startsWith("_") => "Start with a letter or a number.",
+  _ when name.length == identifierMinimumLength - 1 => "One more letter.",
+  _ when name.length < identifierMinimumLength => "Two more letters.",
+  _ when name.endsWith("_") => "Now end with a letter or a number.",
+  _ => null,
+};

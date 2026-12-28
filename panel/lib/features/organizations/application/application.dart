@@ -5,6 +5,8 @@
 /// transport or cache ownership.
 library;
 
+export "logo_color.dart";
 export "organization.dart";
+export "organization_places.dart";
 export "organization_presence.dart";
 export "user_join_requests.dart";

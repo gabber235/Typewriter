@@ -33,6 +33,19 @@ void main() {
     expect(tester.hasRunningAnimations, isTrue);
   });
 
+  testWidgets("text that is only told stands still once it is typed", (
+    tester,
+  ) async {
+    await tester.mountComponent(
+      const Center(child: TypedText.told("Good morning")),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
   testWidgets("the text stands still with reduced motion", (tester) async {
     tester.reduceMotion();
     await tester.mountComponent(const Center(child: TypedText("Connecting")));
