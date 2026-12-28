@@ -82,7 +82,10 @@ class RoleNames extends StatelessWidget {
     }
     return FoldRow(
       spacing: spacing,
-      folded: (count) => _MoreRoles(roles.skip(names.length - count).toList()),
+      folded: (count) => _MoreRoles(
+        roles.skip(names.length - count).toList(),
+        label: count == names.length ? "$count roles" : "+$count",
+      ),
       children: names,
     );
   }
@@ -90,9 +93,10 @@ class RoleNames extends StatelessWidget {
 
 /// Stands for roles without room, and names them when a person points at it.
 class _MoreRoles extends StatelessWidget {
-  const _MoreRoles(this.roles);
+  const _MoreRoles(this.roles, {required this.label});
 
   final List<skir.OrganizationRole> roles;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -105,7 +109,7 @@ class _MoreRoles extends StatelessWidget {
           for (final role in roles.take(3)) ColorDot(role.displayColor),
         ],
       ),
-      label: "+${roles.length}",
+      label: label,
     ),
   );
 }

@@ -152,6 +152,31 @@ void main() {
     await panel.settle();
   });
 
+  testWidgets("a press makes a link last a day longer, and the card says until "
+      "when", (tester) async {
+    tester.recordClipboard();
+    final panel = await open(tester);
+    final before = find.textContaining("Until");
+    expect(before, findsOneWidget);
+    final until = tester.widget<Text>(before).data;
+
+    await panel.tapOn(find.byTooltip("Increase duration"));
+
+    expect(tester.widget<Text>(before).data, isNot(until));
+    await panel.tapOn(find.text("Copy invite link"));
+    await panel.eventually(() {
+      final link = panel.container
+          .read(organizationJoinCodesProvider)
+          .requireValue
+          .single;
+      expect(
+        link.expiresAt!.difference(link.createdAt),
+        const Duration(days: 8),
+      );
+    });
+    await panel.settle();
+  });
+
   testWidgets("the new link has the keyboard and is selected once the card is "
       "gone, also at the end of a long page", (tester) async {
     tester.recordClipboard();

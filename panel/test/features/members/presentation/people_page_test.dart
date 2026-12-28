@@ -519,6 +519,41 @@ void main() {
       expect(line.didExceedMaxLines, isFalse);
     });
 
+    testWidgets("folds its roles before it cuts who made it", (tester) async {
+      final maker = member("Grace");
+      final panel = await open(
+        tester,
+        members: [maker],
+        links: [
+          joinCode(
+            "one",
+            createdBy: maker.userId,
+            roles: [for (final role in _roles) role.roleId],
+          ),
+        ],
+        more: [window(const Size(1600, 900))],
+      );
+      final made = row("Made by Grace,");
+      bool isWhole() =>
+          !tester.renderObject<RenderParagraph>(made).didExceedMaxLines;
+      debugPrint(
+        "ROW ${tester.getSize(find.byType(InviteLinkFace))} ${tester.getSize(made)}",
+      );
+      expect(isWhole(), isTrue);
+      expect(row("Guest").hitTestable(), findsOneWidget);
+
+      await panel.tapOn(made);
+      await panel.settle();
+
+      expect(isWhole(), isTrue);
+      expect(row("Founder").hitTestable(), findsOneWidget);
+      expect(row("Guest").hitTestable(), findsNothing);
+      expect(
+        find.textContaining(RegExp(r"^\+\d$")).hitTestable(),
+        findsOneWidget,
+      );
+    });
+
     testWidgets("shows a new use while the page is open", (tester) async {
       final grace = member("Grace");
       final link = joinCode("one", singleUse: false, createdBy: grace.userId);

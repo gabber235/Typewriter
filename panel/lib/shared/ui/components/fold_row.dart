@@ -3,7 +3,8 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// Small things in one line, of which the last ones fold into one when there is
 /// no room for all, such as "+2".
 ///
-/// [folded] makes what stands for that many of the last [children].
+/// [folded] makes what stands for that many of the last [children], up to all
+/// of them. A single one never folds, since that says less in as much room.
 class FoldRow extends StatelessWidget {
   const FoldRow({
     required this.children,
@@ -81,7 +82,11 @@ class _RenderFold extends RenderBox
       ];
       if (wide(shown) <= room + precisionErrorTolerance) return shown;
     }
-    return count == 0 ? const [] : [2 * count - 1];
+    return switch (count) {
+      0 => const [],
+      1 => const [0],
+      _ => [2 * count - 1],
+    };
   }
 
   List<double> get _wishes => [
@@ -99,14 +104,8 @@ class _RenderFold extends RenderBox
   @override
   double computeMaxIntrinsicWidth(double height) => _widthIn(double.infinity);
 
-  /// The first one, and what stands for the others.
   @override
-  double computeMinIntrinsicWidth(double height) {
-    if (count == 0) return 0;
-    final widths = _wishes;
-    return widths.first +
-        (count == 1 ? 0 : spacing + widths[count + (count - 1) - 1]);
-  }
+  double computeMinIntrinsicWidth(double height) => _widthIn(0);
 
   @override
   double computeMinIntrinsicHeight(double width) => getChildrenAsList()

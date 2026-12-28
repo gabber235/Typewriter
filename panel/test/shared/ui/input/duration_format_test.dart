@@ -68,4 +68,21 @@ void main() {
     expect(0.durationText, "0s");
     expect(30.days.inMilliseconds.durationText, "30d");
   });
+
+  test("a step takes the unit people think in at that length", () {
+    const format = DurationFormat(
+      minimum: Duration(minutes: 5),
+      maximum: Duration(days: 30),
+    );
+    for (final (from, less, more) in [
+      (7.days, 6.days, 8.days),
+      (1.days, 23.hours, 2.days),
+      (1.hours, 59.minutes, 2.hours),
+      (5.minutes, null, 6.minutes),
+      (30.days, 29.days, null),
+    ]) {
+      expect(format.next(from, -1), less, reason: "less than $from");
+      expect(format.next(from, 1), more, reason: "more than $from");
+    }
+  });
 }

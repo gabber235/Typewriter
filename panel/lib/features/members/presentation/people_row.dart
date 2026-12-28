@@ -71,7 +71,7 @@ class PeopleRowFace extends StatelessWidget {
   final Widget? trailing;
 
   /// A narrower row has no room beside a name.
-  static const _beside = 400.0;
+  static const _beside = 500.0;
 
   /// Fits the longest time left, so that what stands before it lines up from
   /// row to row.
