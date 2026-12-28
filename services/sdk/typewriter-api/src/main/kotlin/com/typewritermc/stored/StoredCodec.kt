@@ -23,7 +23,7 @@ import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.stored.StoredDeclaration
 import skirout.editor.v1.stored.StoredKey
-import skirout.editor.v1.stored.StoredOwner
+import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.TypeDefinitionId
@@ -37,6 +37,18 @@ data class StoredInputs(
     val resources: Set<ResourceId>,
     val changes: Set<Changes>,
 )
+
+/** The identities that own this row. */
+val StoredPlace.owners: List<DataValue>
+    get() =
+        keys.flatMap { key ->
+            when (val value = key.value) {
+                is StoredKeyValue.OneWrapper -> listOf(value.value)
+                is StoredKeyValue.GroupWrapper -> value.value
+                is StoredKeyValue.PlainWrapper -> emptyList()
+                is StoredKeyValue.Unknown -> error("Unknown stored key")
+            }
+        }
 
 /** Uses the deployment's own record bindings for the same calls on the engine and the realm. */
 class StoredCodec(
@@ -180,19 +192,23 @@ class StoredCodec(
                 },
             keys =
                 place.keys.toSortedMap().map { (role, key) ->
-                    val owner =
+                    val value =
                         when (key) {
                             is Owner.One -> {
-                                StoredOwner.OneWrapper(encode(key.identity))
+                                StoredKeyValue.OneWrapper(encode(key.identity))
                             }
 
                             is Owner.Group -> {
-                                StoredOwner.GroupWrapper(
+                                StoredKeyValue.GroupWrapper(
                                     key.identities.map { encode(it) }.sortedBy { DataValue.serializer.toJsonCode(it) },
                                 )
                             }
+
+                            is KeyValue.Plain -> {
+                                StoredKeyValue.PlainWrapper(key.value)
+                            }
                         }
-                    StoredKey(role = role, owner = owner)
+                    StoredKey(role = role, value = value)
                 },
             path = place.path,
         )

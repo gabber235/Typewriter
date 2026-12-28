@@ -146,10 +146,12 @@ enum CompiledExport(84110019) {
   value: ValuePath = 1;
   stored: StoredExport = 2;
 }
-/// A value stored per owner while the server runs. default is what an owner without a stored value
-/// reads. requirements is the list of rules every written value must meet, absent when the resource
-/// can declare none.
+/// A value stored while the server runs, one for each set of keys. default is what is read where none is
+/// stored. requirements is the list of rules every written value must meet, absent when the resource
+/// can declare none. keys is the list of parameters that say which value is meant, absent when there is
+/// only one.
 struct StoredExport(84110020) {
   default: ValuePath = 0;
   requirements: ValuePath? = 1;
+  keys: ValuePath? = 2;
 }

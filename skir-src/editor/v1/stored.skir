@@ -12,14 +12,17 @@ enum StoredDeclaration(84220001) {
   content: ValueLocation = 3;
 }
 
-enum StoredOwner(84220002) {
+/// What one key of a row says. One and group hold identities, which own the row: it goes when one of them ends. Plain is
+/// any other value, such as text or a number, and owns nothing.
+enum StoredKeyValue(84220002) {
   one: DataValue = 1;
   group: [DataValue] = 2;
+  plain: DataValue = 3;
 }
 
 struct StoredKey(84220003) {
   role: string = 0;
-  owner: StoredOwner = 1;
+  value: StoredKeyValue = 1;
 }
 
 /// A query may leave roles open. A row supplies all roles.

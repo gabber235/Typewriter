@@ -11,7 +11,7 @@ import com.typewritermc.stored.WriteRun
 import com.typewritermc.stored.waitingStarts
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
-import skirout.editor.v1.stored.StoredOwner
+import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.type_catalog.DataValue
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -68,7 +68,7 @@ internal fun StoredView.followed(
 /** The player the row at this address is kept for, or null when it is not kept for one. */
 internal fun StoredAddress.protagonist(codec: StoredCodec): Protagonist? =
     wire().keys.firstNotNullOfOrNull { key ->
-        (key.owner as? StoredOwner.OneWrapper)?.value?.let(codec::identity) as? Protagonist
+        (key.value as? StoredKeyValue.OneWrapper)?.value?.let(codec::identity) as? Protagonist
     }
 
 /** What [read] gives, or null with this evaluation refused when it cannot be answered. */

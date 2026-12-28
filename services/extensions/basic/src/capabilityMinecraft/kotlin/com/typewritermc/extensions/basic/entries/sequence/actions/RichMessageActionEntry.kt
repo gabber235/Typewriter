@@ -16,7 +16,7 @@ import com.typewritermc.events.Triggered
 import com.typewritermc.expression.literal
 import com.typewritermc.expression.orElse
 import com.typewritermc.extensions.basic.events.ShowRichMessageAction
-import com.typewritermc.formula.EntryInput
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.library.PageElements
 import com.typewritermc.presentation.EditorContext
@@ -43,7 +43,7 @@ class RichMessageActionEntry(
     override val page: Ref<PageElements.Element, SequencePage>,
     override val name: String,
     override val placement: GraphPlacement,
-    override val inputs: List<EntryInput> = emptyList(),
+    override val inputs: List<Parameter> = emptyList(),
     override val condition: Var<Boolean, InteractionContext> = Var.Value(true),
     override val triggers: List<Link> = emptyList(),
     val message: Var<RichText, InteractionContext> = Var.Value(RichText("")),

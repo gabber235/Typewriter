@@ -3,20 +3,22 @@ package com.typewritermc.engine.events
 import com.typewritermc.authoring.PlacementSdkProvider
 import com.typewritermc.configuration.initialize
 import com.typewritermc.discovery.Authoring
+import com.typewritermc.events.StoredVariable
 import com.typewritermc.events.WhenServerOff
+import com.typewritermc.events.fields
+import com.typewritermc.expression.eq
 import com.typewritermc.expression.literal
-import com.typewritermc.formula.EntryInputDefinition
+import com.typewritermc.expression.orElse
+import com.typewritermc.expression.size
+import com.typewritermc.formula.ParameterDefinition
 import com.typewritermc.identity.Engine
 import com.typewritermc.identity.EnginePresentationScope
 import com.typewritermc.presentation.EnumControl
 import com.typewritermc.presentation.NullableControl
 import com.typewritermc.presentation.PresentedField
 import com.typewritermc.presentation.ResourceExpr
-import com.typewritermc.presentation.hasArgument
 import com.typewritermc.presentation.resource
 import com.typewritermc.stored.Changes
-import com.typewritermc.types.use
-import skirout.editor.v1.type_catalog.ScalarKind
 
 /** What a creator starts from when adding an entry. A constructor default is not visible to the editor. */
 object EventEntryAuthoring : Authoring {
@@ -37,7 +39,7 @@ object EventEntryAuthoring : Authoring {
 
     /** A folded input still shows its name, which can be edited there. */
     val inputView =
-        EntryInputDefinition.presentation {
+        ParameterDefinition.presentation {
             node("input", header = { title { name() } }) { remainingFields() }
         }
 
@@ -120,4 +122,4 @@ internal fun chooseWhenOff(field: PresentedField<WhenServerOff, EnumControl<When
     }
 
 /** Whether everyone shares the variable [followed], so an event about it has no player whose server runs the links. */
-private fun isShared(followed: ResourceExpr<*>) = followed.configuration.hasArgument(parameter = 0, ScalarKind.UNIT.use)
+private fun isShared(followed: ResourceExpr<StoredVariable>) = (followed.fields.keys.size eq literal(0)).orElse(literal(false))

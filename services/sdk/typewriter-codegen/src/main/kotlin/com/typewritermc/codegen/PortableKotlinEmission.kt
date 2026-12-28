@@ -6,6 +6,7 @@ import com.squareup.kotlinpoet.MemberName
 import com.typewritermc.types.catalog.referencedDefinitions
 import com.typewritermc.types.named
 import com.typewritermc.types.unknownVariant
+import skirout.editor.v1.type_catalog.ClosedCase
 import skirout.editor.v1.type_catalog.CollectionKind
 import skirout.editor.v1.type_catalog.DeclaredTypeId
 import skirout.editor.v1.type_catalog.EndpointId
@@ -454,7 +455,7 @@ internal fun RecordForm.kotlinCode(): CodeBlock =
                 RecordForm::class,
                 value.cases
                     .map {
-                        it.kotlinCode()
+                        CodeBlock.of("%T(type·=·%L, name·=·%S)", ClosedCase::class, it.type.kotlinCode(), it.name)
                     }.listCode(),
             )
         }

@@ -284,7 +284,7 @@ private suspend fun <T : Any> written(
         PublishedResource(
             name,
             VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, type)),
-            Variable<Unit, T>(Ref(ResourceId("page")), GraphPlacement(), name, Var.Value(default)),
+            Variable<Unit, T>(Ref(ResourceId("page")), GraphPlacement(), name, default = Var.Value(default)),
             export = VariableFields.default.path,
         )
     val publication = FormulaPublication(fixture.copy(value = entry), variable).content()

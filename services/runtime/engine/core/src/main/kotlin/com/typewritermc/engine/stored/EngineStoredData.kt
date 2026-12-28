@@ -33,6 +33,7 @@ import com.typewritermc.stored.Submissions
 import com.typewritermc.stored.WaitingStarts
 import com.typewritermc.stored.Write
 import com.typewritermc.stored.WriteRun
+import com.typewritermc.stored.owners
 import com.typewritermc.stored.waitingStarts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -62,9 +63,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.toByteString
 import skirout.editor.v1.stored.PurgeKind
+import skirout.editor.v1.stored.StoredKeyValue
 import skirout.editor.v1.stored.StoredLifetime
 import skirout.editor.v1.stored.StoredOutcome
-import skirout.editor.v1.stored.StoredOwner
 import skirout.editor.v1.stored.StoredPlace
 import skirout.editor.v1.stored.StoredSubmission
 import skirout.editor.v1.type_catalog.DataValue
@@ -475,7 +476,7 @@ private class StoredActivation(
                 // What this server says of itself replaces what it said before unread, so the realm need not send that here.
                 val reports = probed.changes.filterValues { it is ServerReport }.keys
                 val read = queries - reports.mapTo(hashSetOf(), codec::wire)
-                val wanted = StoredDemand(read, inputOwners + queries.flatMapTo(linkedSetOf(), ::owners))
+                val wanted = StoredDemand(read, inputOwners + queries.flatMapTo(linkedSetOf()) { it.owners })
                 held.update(wanted)
                 if (view.canPredict(wanted)) {
                     val result = codec.capture(encoded, view, guarded, run, publication).copy(retained = held)
@@ -527,7 +528,7 @@ private class StoredActivation(
             }
         return synchronized(lock) {
             val allPlaces = graphQueries + places + retained.values.flatMap { it.places }
-            val allOwners = owners + retained.values.flatMap { it.owners } + allPlaces.flatMap(::owners) + knownHeld(identities)
+            val allOwners = owners + retained.values.flatMap { it.owners } + allPlaces.flatMap { it.owners } + knownHeld(identities)
             StoredDemand(allPlaces, allOwners)
         }
     }
@@ -663,23 +664,14 @@ internal fun covers(
 ): Boolean =
     query.declaration == row.declaration && row.path.segments.take(query.path.segments.size) == query.path.segments &&
         query.keys.all { expected ->
-            val owner = expected.owner
+            val value = expected.value
             if (expected in row.keys) return@all true
-            owner is StoredOwner.OneWrapper &&
+            value is StoredKeyValue.OneWrapper &&
                 row.keys.any { key ->
-                    val group = key.owner
-                    key.role == expected.role && group is StoredOwner.GroupWrapper && owner.value in group.value
+                    val group = key.value
+                    key.role == expected.role && group is StoredKeyValue.GroupWrapper && value.value in group.value
                 }
         }
-
-private fun owners(place: StoredPlace): List<DataValue> =
-    place.keys.flatMap { key ->
-        when (val owner = key.owner) {
-            is StoredOwner.OneWrapper -> listOf(owner.value)
-            is StoredOwner.GroupWrapper -> owner.value
-            is StoredOwner.Unknown -> error("Unknown stored owner")
-        }
-    }
 
 internal fun StoredView.observedPurge(
     previous: StoredLifetime,

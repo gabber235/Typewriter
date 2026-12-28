@@ -8,6 +8,7 @@ import com.typewritermc.engine.events.deadline
 import com.typewritermc.engine.events.deadlineEventEntry
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -27,7 +28,9 @@ import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.booleanUse
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.keyed
 import com.typewritermc.realm.testing.lootUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.stockRef
 import com.typewritermc.realm.testing.withSetup
@@ -79,6 +82,7 @@ private suspend fun problemsOf(
                         }
                         variables["ready"] =
                             elements.variable<Protagonist, Instant>("ready", ProtagonistDefinition.id.use(), moment) {
+                                keys(perPlayer)
                                 this.name("ready")
                                 default(start)
                             }
@@ -89,10 +93,12 @@ private suspend fun problemsOf(
                             }
                         variables["visit"] =
                             elements.variable<Session, Instant>("visit", SessionDefinition.id.use(), moment) {
+                                keys(keyed("session" to SessionDefinition.id.use()))
                                 this.name("visit")
                                 default(start)
                             }
                         elements.variable<Protagonist, Int>("finished", ProtagonistDefinition.id.use(), intUse) {
+                            keys(perPlayer)
                             this.name("finished")
                             default(Var.Value(0))
                         }

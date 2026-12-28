@@ -131,7 +131,13 @@ private fun Checker.keyedRead(
     trace.stored = trace.stored || value.stored
     val type = normalize(value.type)
     val keys = value.context.map { (key, declared) -> FunctionParameterTemplate(name = key, type = normalize(declared).toTemplate()) }
-    val trial = attempt(Signature(keys, emptyList(), type.toTemplate(), emptySet()), receiver, receiver?.type?.nonNull(), call.copy(expected = null))
+    val trial =
+        attempt(
+            Signature(keys, emptyList(), type.toTemplate(), emptySet()),
+            receiver,
+            receiver?.type?.nonNull(),
+            call.copy(expected = null),
+        )
     absorb(trial.trace)
     if (trial.trace.problems.isNotEmpty()) return Invalid(ERROR, call.span, listOfNotNull(receiver) + trial.written(call.span))
     val throughNull = call.safe && receiver?.type?.isNullable == true
@@ -183,13 +189,25 @@ private fun Checker.notFirst(
         return
     }
     val said = "The dot gives `${name.text}` its first key, `$first`, and this is a ${shown(type)}."
-    val meant = variable.context.entries.firstOrNull { (_, key) -> fits(type, normalize(key)) }?.key
+    val meant =
+        variable.context.entries
+            .firstOrNull { (_, key) -> fits(type, normalize(key)) }
+            ?.key
     if (meant == null) {
         report(name.span, "formula_key_mismatch", said)
         return
     }
     val others = call.arguments.map { written(it.span) }.iterator()
-    val keys = variable.context.keys.map { if (it == meant) written(target.span) else if (others.hasNext()) others.next() else it }
+    val keys =
+        variable.context.keys.map {
+            if (it == meant) {
+                written(target.span)
+            } else if (others.hasNext()) {
+                others.next()
+            } else {
+                it
+            }
+        }
     report(name.span, "formula_key_mismatch", "$said Write `${name.text}(${keys.joinToString()})`")
 }
 

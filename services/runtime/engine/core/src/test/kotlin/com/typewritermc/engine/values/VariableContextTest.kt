@@ -10,6 +10,7 @@ import com.typewritermc.engine.values.testing.PublishedResource
 import com.typewritermc.engine.values.testing.book
 import com.typewritermc.engine.values.testing.definition
 import com.typewritermc.engine.values.testing.formula
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.Var
 import com.typewritermc.formula.eval.Evaluation
 import com.typewritermc.formula.graph.GraphWork
@@ -22,6 +23,7 @@ import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.types.Ref
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.Type
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -36,7 +38,7 @@ val VariableContextTest by testSuite {
             PublishedResource(
                 "selected",
                 VariableDefinition.id.use(listOf(ScalarKind.UNIT.use, ScalarKind.BOOLEAN.use)),
-                Variable<Unit, Boolean>(Ref(ResourceId("page")), GraphPlacement(), "selected", Var.Value(false)),
+                Variable<Unit, Boolean>(Ref(ResourceId("page")), GraphPlacement(), "selected", default = Var.Value(false)),
                 export = VariableFields.default.path,
             )
         val values = FormulaPublication(selected, book("audience", Var.Computed(formula("selected", "selected")))).content().values
@@ -61,7 +63,13 @@ val VariableContextTest by testSuite {
             PublishedResource(
                 "selected",
                 VariableDefinition.id.use(listOf(ProtagonistDefinition.id.use(), ScalarKind.BOOLEAN.use)),
-                Variable<Protagonist, Boolean>(Ref(ResourceId("page")), GraphPlacement(), "selected", Var.Value(false)),
+                Variable<Protagonist, Boolean>(
+                    Ref(ResourceId("page")),
+                    GraphPlacement(),
+                    "selected",
+                    keys = listOf(Parameter("protagonist", Type(ProtagonistDefinition.id.use()))),
+                    default = Var.Value(false),
+                ),
                 export = VariableFields.default.path,
             )
         val values =

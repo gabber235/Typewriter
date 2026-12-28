@@ -7,6 +7,7 @@ import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
@@ -22,6 +23,7 @@ import com.typewritermc.playtest.GameCompartment
 import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.requirement
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -45,6 +47,7 @@ val WatchedFormulaRequirements by testSuite(compartment = { GameCompartment }) {
                                     ProtagonistDefinition.id.use(),
                                     integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                                 ) {
+                                    keys(perPlayer)
                                     name("built")
                                     default(Var.Value(0))
                                 }

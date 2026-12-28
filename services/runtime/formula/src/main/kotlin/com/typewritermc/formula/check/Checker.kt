@@ -15,12 +15,14 @@ import com.typewritermc.formula.syntax.Parsed
 import com.typewritermc.formula.syntax.Shorthand
 import com.typewritermc.formula.syntax.StringTemplate
 import com.typewritermc.formula.syntax.Unary
+import com.typewritermc.types.caseName
 import com.typewritermc.types.function
 import com.typewritermc.types.memberName
 import skirout.editor.v1.type_catalog.AppliedSchema
 import skirout.editor.v1.type_catalog.FloatWidth
 import skirout.editor.v1.type_catalog.FunctionParameterUse
 import skirout.editor.v1.type_catalog.ScalarKind
+import skirout.editor.v1.type_catalog.TypeDefinitionId
 import skirout.editor.v1.type_catalog.TypeId
 import skirout.editor.v1.type_catalog.TypeTemplate
 import skirout.editor.v1.type_catalog.TypeUse
@@ -98,6 +100,11 @@ internal class Checker(
 
     private val once = IdentityHashMap<Expression, IdentityHashMap<Scope, Shared>>()
     private var depth = 0
+
+    /** A short name for [type], for messages, with the name its creator gave a case. */
+    fun shown(type: TypeUse): String =
+        com.typewritermc.formula.check
+            .shown(type) { id -> id.caseName { schema(it)?.representation } }
 
     fun run(
         parsed: Parsed<Expression>,
@@ -296,32 +303,39 @@ internal class Checker(
         }
 }
 
-/** A short name for a type, for messages. */
-fun shown(type: TypeUse): String =
+/** A short name for a type, for messages. [caseName] says what a case of a closed record is called. */
+fun shown(
+    type: TypeUse,
+    caseName: (TypeDefinitionId) -> String? = TypeDefinitionId::memberName,
+): String =
     when (type) {
         ERROR -> "value"
 
         NULL -> "null"
 
-        is TypeUse.NullableWrapper -> "${shown(type.value.value)}?"
+        is TypeUse.NullableWrapper -> "${shown(type.value.value, caseName)}?"
 
         is TypeUse.ScalarWrapper -> scalarNames[type.value] ?: "number"
 
         is TypeUse.FunctionWrapper -> "(${type.value.parameters.joinToString {
             "${it.name}: ${shown(
                 it.type,
+                caseName,
             )}"
-        }}) -> ${shown(type.value.result)}"
+        }}) -> ${shown(type.value.result, caseName)}"
 
-        is TypeUse.NamedWrapper -> shownNamed(type)
+        is TypeUse.NamedWrapper -> shownNamed(type, caseName)
 
         else -> "value"
     }
 
-private fun shownNamed(type: TypeUse.NamedWrapper): String {
+private fun shownNamed(
+    type: TypeUse.NamedWrapper,
+    caseName: (TypeDefinitionId) -> String?,
+): String {
     val id = type.value.definition
-    val name = id.memberName ?: (id.typeId as? TypeId.QualifiedWrapper)?.value?.name?.substringAfterLast('.') ?: "record"
-    return if (type.value.arguments.isEmpty()) name else "$name<${type.value.arguments.joinToString { shown(it) }}>"
+    val name = caseName(id) ?: (id.typeId as? TypeId.QualifiedWrapper)?.value?.name?.substringAfterLast('.') ?: "record"
+    return if (type.value.arguments.isEmpty()) name else "$name<${type.value.arguments.joinToString { shown(it, caseName) }}>"
 }
 
 internal fun shownTemplate(template: TypeTemplate): String = template.applied(emptyMap())?.let(::shown) ?: "a matching value"

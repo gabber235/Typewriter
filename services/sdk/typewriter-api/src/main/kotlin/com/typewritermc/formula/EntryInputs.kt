@@ -1,19 +1,7 @@
 package com.typewritermc.formula
 
 import com.typewritermc.events.InteractionContext
-import com.typewritermc.types.Type
 import com.typewritermc.types.TypewriterType
-
-/**
- * A value an entry asks of every link into it. The formulas of the entry and of all behind it read it by its [name]. The
- * [type] says whether it is needed: only one that can be null may stay empty. Links and formulas remember an input by its
- * place in the list, so a creator can rename it.
- */
-@TypewriterType(id = "c00e8cbbf29a47a6b271d281a2ea8249")
-data class EntryInput(
-    val name: String,
-    val type: Type,
-)
 
 /** The field of a link that says when a chain goes along it. What the link fills in is worked out only then. */
 const val LINK_CONDITION = "condition"

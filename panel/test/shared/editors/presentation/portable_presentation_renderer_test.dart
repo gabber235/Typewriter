@@ -1731,7 +1731,9 @@ void main() {
         control: fixture.control,
         presentationId: null,
       ),
-      catalog: authoredCatalog(declaredEnum("Door", ["Shut", "Open", "Ajar"])),
+      catalog: authoredCatalog(
+        declaredEnum("Door", ["Shut", "Open", "k3"], called: {"k3": "Ajar"}),
+      ),
     );
     bool chosen(String name) => semanticsLabeled(name).any(
       (node) =>

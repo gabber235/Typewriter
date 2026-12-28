@@ -41,7 +41,7 @@ List<skir.PublishedType> get formulaTypes => [
 final inputValueDefinition = _engineType("8c0f3c2577774928835394a385d945b5");
 
 /// The record an entry stores each of its inputs as.
-final entryInputDefinition = _engineType("c00e8cbbf29a47a6b271d281a2ea8249");
+final parameterDefinition = _engineType("c00e8cbbf29a47a6b271d281a2ea8249");
 
 /// The record a chain stores each of its links as.
 final chainLinkDefinition = _engineType("01a2c5d83f107b648e219d4b7c60aa11");

@@ -567,7 +567,9 @@ internal fun PublishedResource.compiled(assembly: CatalogAssembly): CompiledReso
         export =
             export?.let {
                 if (value is com.typewritermc.engine.pages.Variable<*, *>) {
-                    CompiledExport.StoredWrapper(StoredExport(default = it, requirements = VariableFields.requirements.path))
+                    CompiledExport.StoredWrapper(
+                        StoredExport(default = it, requirements = VariableFields.requirements.path, keys = VariableFields.keys.path),
+                    )
                 } else {
                     CompiledExport.ValueWrapper(it)
                 }

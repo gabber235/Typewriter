@@ -1,7 +1,11 @@
 package com.typewritermc.realm.formula
 
+import com.typewritermc.authoring.Availability
+import com.typewritermc.events.StoredVariableFields
 import com.typewritermc.events.VariableLinks
 import com.typewritermc.events.VariableSubscriberFields
+import com.typewritermc.formula.chain.ListedParameter
+import com.typewritermc.formula.chain.parameters
 import com.typewritermc.formula.check.writes
 import com.typewritermc.formula.graph.GraphKey
 import com.typewritermc.formula.values.CheckFormula
@@ -14,12 +18,10 @@ import com.typewritermc.identity.ProtagonistDefinition
 import com.typewritermc.realm.authoring.RealmQuery
 import com.typewritermc.realm.authoring.RealmReads
 import com.typewritermc.realm.authoring.linksAtEnd
-import com.typewritermc.types.named
 import com.typewritermc.types.toResourceId
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
 import skirout.editor.v1.authoring_facts.TraversalDirection
-import skirout.editor.v1.type_catalog.ScalarKind
 import skirout.editor.v1.type_catalog.TypeUse
 import skirout.editor.v1.type_catalog.ValueLocation
 import skirout.editor.v1.type_catalog.ValuePath
@@ -38,7 +40,7 @@ internal data class VariableEventFindings(
     context(reads: RealmReads)
     override fun compute(): List<ContentFinding> {
         val variable = linksAtEnd(resource, VariableLinks.id, TraversalDirection.FORWARD).singleOrNull()?.second ?: return emptyList()
-        if (keyOf(variable) == null) return emptyList()
+        if (keysOf(variable) == null) return emptyList()
         return buildList {
             addAll(playerFindings(resource, variable, VariableSubscriberFields.variable.path, RUN_ON_REALM))
             addAll(liveConditions())
@@ -70,9 +72,9 @@ internal fun playerFindings(
     link: ValuePath,
     runs: List<ValuePath>,
 ): List<ContentFinding> =
-    when (keyOf(variable)) {
-        null, PLAYER -> emptyList()
-        SHARED -> withoutPlayer(resource, variable, runs)
+    when (keysOf(variable)?.map { it.type }) {
+        null, listOf(PLAYER) -> emptyList()
+        emptyList<TypeUse>() -> withoutPlayer(resource, variable, runs)
         else -> listOf(ContentFinding(EVENT_KEY, KEY_MESSAGE, link.on(resource)))
     }
 
@@ -121,19 +123,18 @@ private data class LeadsBack(
     override fun onCycle(members: Set<GraphKey<*>>): Boolean = true
 }
 
-/** What the variable [resource] keeps a value for each of, or null when it is not a complete variable. */
+/** The keys of the variable [resource], or null when it is not a complete variable. */
 context(reads: RealmReads)
-private fun keyOf(resource: ResourceId): TypeUse? =
-    valuesOf(reads)
-        .resourceType(resource)
-        ?.use
-        ?.named
-        ?.arguments
-        ?.firstOrNull()
+private fun keysOf(resource: ResourceId): List<ListedParameter>? {
+    val values = valuesOf(reads)
+    if (values.resourceType(resource) == null) return null
+    val listed = (values.value(StoredVariableFields.keys.path.on(resource)) as? Availability.Available)?.value
+    return listed?.parameters()
+}
 
 /** Whether everyone shares the variable [resource]. */
 context(reads: RealmReads)
-internal fun isShared(resource: ResourceId): Boolean = keyOf(resource) == SHARED
+internal fun isShared(resource: ResourceId): Boolean = keysOf(resource)?.isEmpty() == true
 
 context(reads: RealmReads)
 internal fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).resourceName(resource.toResourceId())
@@ -141,7 +142,6 @@ internal fun nameOf(resource: ResourceId) = SourceEvaluationEnvironment(reads).r
 internal fun ValuePath.on(resource: ResourceId) = ValueLocation(resource = resource, path = this)
 
 private val PLAYER = ProtagonistDefinition.id.use()
-private val SHARED = ScalarKind.UNIT.use
 private val RUN_ON_REALM = listOf(VariableSubscriberFields.condition.path, VariableSubscriberFields.changes.path)
 private const val PROTAGONIST = "protagonist"
 private const val EVENT_KEY = "variable_event_key"

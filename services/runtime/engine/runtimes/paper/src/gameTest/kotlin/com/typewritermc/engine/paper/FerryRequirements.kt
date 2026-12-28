@@ -19,6 +19,7 @@ import com.typewritermc.engine.minecraft.space.World
 import com.typewritermc.engine.minecraft.text.RichText
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.requirements
 import com.typewritermc.engine.pages.sequencePage
@@ -61,6 +62,7 @@ import com.typewritermc.playtest.held
 import com.typewritermc.playtest.requirement
 import com.typewritermc.playtest.ticks
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.stored.Requirement
 import com.typewritermc.types.ResourceId
 import com.typewritermc.types.integerScalar
@@ -271,6 +273,7 @@ val FerryRequirements by testSuite(compartment = { GameCompartment }) {
                                 ProtagonistDefinition.id.use(),
                                 integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                             ) {
+                                keys(perPlayer)
                                 name("coins")
                                 default(Var.Value(10))
                                 requirements(listOf(Requirement(Var.Computed(Formula("value >= 0")), Var.Value("Insufficient funds"))))

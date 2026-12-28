@@ -3,6 +3,7 @@ package com.typewritermc.realm.formula
 import com.typewritermc.authoring.of
 import com.typewritermc.events.DeadlineSubscriberDefinition
 import com.typewritermc.events.StartsOnServerDefinition
+import com.typewritermc.events.StoredVariableDefinition
 import com.typewritermc.events.VariableSubscriberDefinition
 import com.typewritermc.formula.FormulaFailure
 import com.typewritermc.formula.check.CheckedFormula
@@ -98,9 +99,9 @@ internal data class ContentFindings(
 
 /**
  * What only some kinds of entry can have wrong: the warning that no engine runs the type of [resource], what is wrong
- * with its requirements, with how it follows or waits for a variable, with the server its links run on, and with its
- * inputs and those its links fill in. The graph keeps a result and its reads for every resource, so each kind is asked
- * here, once it applies, and costs every other resource no result of its own.
+ * with its requirements and its keys, with how it follows or waits for a variable, with the server its links run on, and
+ * with its inputs and those its links fill in. The graph keeps a result and its reads for every resource, so each kind is
+ * asked here, once it applies, and costs every other resource no result of its own.
  */
 internal data class EntryFindings(
     override val resource: ResourceId,
@@ -113,6 +114,7 @@ internal data class EntryFindings(
         return buildList {
             noEngineRuns(type)?.let(::add)
             if (valuesOf(reads).requirements(resource) != null) addAll(reads.read(RequirementFindings(resource)))
+            if (authored.typeCatalog.isNominalSubtype(type, StoredVariableDefinition.id)) addAll(reads.read(KeyFindings(resource)))
             if (authored.typeCatalog.isNominalSubtype(type, VariableSubscriberDefinition.id)) {
                 addAll(reads.read(VariableEventFindings(resource)))
             }

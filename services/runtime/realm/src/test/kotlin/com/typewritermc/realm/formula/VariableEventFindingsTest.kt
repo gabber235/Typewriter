@@ -11,6 +11,7 @@ import com.typewritermc.engine.events.server
 import com.typewritermc.engine.events.triggers
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -32,6 +33,8 @@ import com.typewritermc.loader.api.GameServer
 import com.typewritermc.realm.testing.RealmFixture
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.keyed
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.serve
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.warningsOn
@@ -97,6 +100,7 @@ private suspend fun <T> findingsOf(
                             val held =
                                 listOf("kills", "trophies").associateWith { name ->
                                     elements.variable<Protagonist, Int>(name, ProtagonistDefinition.id.use(), intUse) {
+                                        keys(perPlayer)
                                         this.name(name)
                                         default(Var.Value(0))
                                     }
@@ -110,6 +114,7 @@ private suspend fun <T> findingsOf(
                                 }
                             val streak =
                                 elements.variable<Session, Int>("streak", SessionDefinition.id.use(), intUse) {
+                                    keys(keyed("session" to SessionDefinition.id.use()))
                                     this.name("streak")
                                     default(Var.Value(0))
                                 }

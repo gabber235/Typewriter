@@ -20,8 +20,8 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.randomGateEntr
 import com.typewritermc.extensions.basic.entries.sequence.actions.refused
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleActionEntry
 import com.typewritermc.extensions.basic.entries.sequence.actions.triggers
-import com.typewritermc.formula.EntryInput
 import com.typewritermc.formula.Formula
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.Var
 import com.typewritermc.library.book
@@ -115,7 +115,7 @@ val ChainLinksTest by testSuite {
                                 val first =
                                     shore.elements.simpleActionEntry("first") {
                                         name("first")
-                                        inputs(listOf(EntryInput("amount", Type(intUse))))
+                                        inputs(listOf(Parameter("amount", Type(intUse))))
                                         triggers(listOf(linkTo(between)))
                                     }
                                 Triple(this@crossing.pages.idOf("shore").toSkir(), first, between)

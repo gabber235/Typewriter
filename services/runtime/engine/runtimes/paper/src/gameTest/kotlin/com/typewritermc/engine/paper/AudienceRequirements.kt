@@ -10,6 +10,7 @@ import com.typewritermc.engine.audiences.onExit
 import com.typewritermc.engine.audiences.triggerAudienceEntry
 import com.typewritermc.engine.events.linkTo
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -31,6 +32,7 @@ import com.typewritermc.playtest.Position
 import com.typewritermc.playtest.chat
 import com.typewritermc.playtest.requirement
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.types.integerScalar
 import com.typewritermc.types.toSkir
 import com.typewritermc.types.use
@@ -55,6 +57,7 @@ val AudienceRequirements by testSuite(compartment = { GameCompartment }) {
                                         ProtagonistDefinition.id.use(),
                                         integerScalar(IntegerWidth.SIGNED_THIRTY_TWO).use,
                                     ) {
+                                        keys(perPlayer)
                                         name(counter)
                                         default(Var.Value(0))
                                     }.id

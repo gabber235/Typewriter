@@ -3,6 +3,7 @@ package com.typewritermc.engine.paper
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.default
 import com.typewritermc.engine.pages.definition
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.staticPage
 import com.typewritermc.engine.pages.value
@@ -22,6 +23,7 @@ import com.typewritermc.playtest.ContentLeftLive
 import com.typewritermc.playtest.GamePlayer
 import com.typewritermc.playtest.WrittenContent
 import com.typewritermc.realm.testing.boundFormula
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.setup.Setup
 import com.typewritermc.setup.SetupHandle
 import com.typewritermc.setup.setup
@@ -68,6 +70,7 @@ internal fun sharedSetup(
                             ProtagonistDefinition.id.use(),
                             ScalarKind.BOOLEAN.use,
                         ) {
+                            keys(perPlayer)
                             name("playtest_content")
                             default(Var.Value(false))
                         }

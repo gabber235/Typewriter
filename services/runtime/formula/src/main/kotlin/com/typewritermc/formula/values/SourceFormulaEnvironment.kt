@@ -15,7 +15,7 @@ import com.typewritermc.formula.check.FormulaOutput
 import com.typewritermc.formula.check.ReadPart
 import com.typewritermc.formula.check.ReferencedValue
 import com.typewritermc.formula.check.readType
-import com.typewritermc.formula.execution.variableContext
+import com.typewritermc.formula.execution.variableKeys
 import com.typewritermc.formula.graph.Query
 import com.typewritermc.formula.graph.QueryReads
 import com.typewritermc.types.catalog.CheckedType
@@ -73,7 +73,7 @@ class SourceFormulaEnvironment(
         if (at == null) return null
         val type = reads.read(NamedAs(target.toSkir())) ?: return null
         if (!values.writable(target.toSkir())) return ReferencedValue(type)
-        return ReferencedValue(type, values.variableContext(target), stored = true)
+        return ReferencedValue(type, values.variableKeys(target).associate { it.name to it.type }, stored = true)
     }
 
     override fun catalogTypeNamed(name: String): List<CatalogType> = values.typeNames[name].orEmpty()

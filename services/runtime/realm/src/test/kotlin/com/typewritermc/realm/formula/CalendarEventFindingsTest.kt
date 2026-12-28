@@ -5,6 +5,7 @@ import com.typewritermc.engine.events.changes
 import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.schedule
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
 import com.typewritermc.engine.pages.staticPage
@@ -18,6 +19,7 @@ import com.typewritermc.library.library
 import com.typewritermc.realm.routeFixtureCatalog
 import com.typewritermc.realm.testing.errorsOn
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
 import com.typewritermc.setup.setup
@@ -50,6 +52,7 @@ val CalendarEventFindingsTest by testSuite {
                                 default(Var.Value(Instant.fromEpochSeconds(0)))
                             }
                             elements.variable<Protagonist, Int>("coins", ProtagonistDefinition.id.use(), intUse) {
+                                keys(perPlayer)
                                 this.name("coins")
                                 default(Var.Value(0))
                             }

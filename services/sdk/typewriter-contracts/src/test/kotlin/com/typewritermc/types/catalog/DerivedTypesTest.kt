@@ -3,6 +3,7 @@ package com.typewritermc.types.catalog
 import com.typewritermc.authoring.MisfitCause
 import com.typewritermc.authoring.of
 import com.typewritermc.types.TEXT
+import com.typewritermc.types.asCase
 import com.typewritermc.types.catalog
 import com.typewritermc.types.closedCases
 import com.typewritermc.types.id
@@ -80,7 +81,7 @@ val DerivedTypesTest by testSuite {
                 representation =
                     RepresentationTemplate.createRecord(
                         fields = emptyList(),
-                        form = RecordForm.createClosed(cases = listOf(red.namedTemplate())),
+                        form = RecordForm.createClosed(cases = listOf(red.namedTemplate().asCase())),
                     ),
             )
         val case =

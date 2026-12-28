@@ -10,11 +10,11 @@ import com.typewritermc.formula.syntax.parseChanges
 import com.typewritermc.formula.syntax.parseExpression
 import com.typewritermc.formula.syntax.writtenName
 import com.typewritermc.types.ResourceId
+import com.typewritermc.types.called
 import com.typewritermc.types.catalog.Resolution
-import com.typewritermc.types.closedCases
 import com.typewritermc.types.function
 import com.typewritermc.types.isInstantiable
-import com.typewritermc.types.memberName
+import com.typewritermc.types.listedCases
 import com.typewritermc.types.use
 import skirout.editor.v1.type_catalog.FunctionParameterTemplate
 import skirout.editor.v1.type_catalog.FunctionParameterUse
@@ -281,8 +281,8 @@ private fun typeOffer(name: String) = Offer(name, CompletionKind.Type, TYPE_VALU
 private fun Checker.caseOffers(type: TypeUse): List<Offer> {
     val owner = type.nonNull()
     if (owner == ERROR) return emptyList()
-    return schema(owner)?.representation?.closedCases().orEmpty().mapNotNull { case ->
-        case.definition.memberName?.let { Offer(it, CompletionKind.Value, case.use, detail = shown(owner)) }
+    return schema(owner)?.representation?.listedCases().orEmpty().mapNotNull { case ->
+        case.called?.let { Offer(it, CompletionKind.Value, case.type.use, detail = shown(owner)) }
     }
 }
 
@@ -359,7 +359,11 @@ private fun Checker.memberOffers(
     if (engine != null) known += ENGINE_NAME
     val kept =
         (names.scopeNames() - known).mapNotNull { name ->
-            environment.inScope(name).filter { takesFirst(it, receiver) }.singleOrNull()?.let { resourceOffer(name, it) }
+            environment
+                .inScope(name)
+                .filter { takesFirst(it, receiver) }
+                .singleOrNull()
+                ?.let { resourceOffer(name, it) }
         }
     known += kept.map { it.label }
     val functions = (names.functionNames() - known).mapNotNull { name -> takingOffer(name, receiver) }

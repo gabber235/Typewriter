@@ -11,6 +11,7 @@ import com.typewritermc.engine.events.name
 import com.typewritermc.engine.events.variableEventEntry
 import com.typewritermc.engine.pages.Variable
 import com.typewritermc.engine.pages.default
+import com.typewritermc.engine.pages.keys
 import com.typewritermc.engine.pages.manifestPage
 import com.typewritermc.engine.pages.name
 import com.typewritermc.engine.pages.sequencePage
@@ -42,6 +43,7 @@ import com.typewritermc.realm.storage.storedClock
 import com.typewritermc.realm.testing.FormulaPageBuilder
 import com.typewritermc.realm.testing.RealmCatalog
 import com.typewritermc.realm.testing.intUse
+import com.typewritermc.realm.testing.perPlayer
 import com.typewritermc.realm.testing.refTo
 import com.typewritermc.realm.testing.settle
 import com.typewritermc.realm.testing.withSetup
@@ -232,6 +234,7 @@ private fun smithy(
                 for (key in listOf("visits", "count")) {
                     variables[key] =
                         elements.variable<Protagonist, Int>(key, ProtagonistDefinition.id.use(), intUse) {
+                            keys(perPlayer)
                             this.name(key)
                             default(Var.Value(0))
                         }
@@ -239,6 +242,7 @@ private fun smithy(
                 for (key in listOf("ready", "delivered")) {
                     variables[key] =
                         elements.variable<Protagonist, Instant>(key, ProtagonistDefinition.id.use(), moment) {
+                            keys(perPlayer)
                             this.name(key)
                             default(Var.Value(Instant.fromEpochSeconds(0)))
                         }

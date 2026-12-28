@@ -1185,6 +1185,11 @@ final class CheckedEditorCatalog {
       published(id)?.definition
           .enumCases((caseId) => published(caseId)?.definition);
 
+  /// What a creator reads for the case [name] of the enum [id].
+  String enumCaseLabel(skir.TypeDefinitionId id, String name) =>
+      published(id)?.definition.representation.givenCaseName(id.member(name)) ??
+      name;
+
   skir.RepresentationKind? _representationKind(
     skir.TypeDefinition? definition,
   ) => definition != null && enumCases(definition.id) != null

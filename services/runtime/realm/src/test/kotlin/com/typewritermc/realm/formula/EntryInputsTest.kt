@@ -12,7 +12,7 @@ import com.typewritermc.extensions.basic.entries.sequence.actions.condition
 import com.typewritermc.extensions.basic.entries.sequence.actions.inputs
 import com.typewritermc.extensions.basic.entries.sequence.actions.name
 import com.typewritermc.extensions.basic.entries.sequence.actions.simpleMessageActionEntry
-import com.typewritermc.formula.EntryInput
+import com.typewritermc.formula.Parameter
 import com.typewritermc.formula.TextSpan
 import com.typewritermc.formula.chain.DeclaredOutput
 import com.typewritermc.formula.values.FormulasOf
@@ -177,7 +177,7 @@ val EntryInputsTest by testSuite {
                     "twice" to
                         simpleMessageActionEntry("twice") {
                             name("twice")
-                            inputs(listOf(EntryInput("protagonist", Type(player))))
+                            inputs(listOf(Parameter("protagonist", Type(player))))
                         },
                 )
             }
