@@ -11,6 +11,9 @@ import "realm_story.dart";
 
 const _noRealm = "No realm open";
 
+/// The large review, on a book of what a person looked for.
+const _searched = "Large review, searched";
+
 /// Where nothing asks for attention, so there is no button.
 const _quiet = {
   _noRealm,
@@ -32,7 +35,7 @@ const _quiet = {
 Widget realmChangesButtonUseCase(BuildContext context) {
   final review = context.knobs.object.dropdown(
     label: "Review",
-    options: [...storyPublications.keys, _noRealm],
+    options: [...storyPublications.keys, _searched, _noRealm],
     initialOption: "Ready",
   );
   final asked = context.knobs.boolean(label: "Details open");
@@ -47,12 +50,17 @@ Widget realmChangesButtonUseCase(BuildContext context) {
       : context.knobs.startsOpen([
           Press.first<RealmChangesButton>(),
           if (details) Press.on("Arrival"),
+          // On a phone the search waits for a press of its own.
+          if (review == _searched &&
+              StoryWindow.of(context) != StoryWindow.phone)
+            Press.typing("dawn"),
         ]);
   return Story(
     presses: open,
     [
       signedIn(ada, organization: acme),
-      ...storyPublications[review] ?? [showcaseRealm()],
+      ...storyPublications[review == _searched ? "Large review" : review] ??
+          [showcaseRealm()],
     ],
     at: PanelLocation.route(
       review == _noRealm

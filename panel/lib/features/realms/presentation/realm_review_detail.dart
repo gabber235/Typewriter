@@ -9,6 +9,7 @@ class RealmReviewDetail extends HookWidget {
     required this.line,
     required this.review,
     required this.openLocation,
+    required this.onChosen,
     required this.scroll,
     this.leading,
     super.key,
@@ -17,18 +18,21 @@ class RealmReviewDetail extends HookWidget {
   final ReviewLine line;
   final RealmReview review;
   final void Function(skir.ValueLocation) openLocation;
+
+  /// Goes to one of the resources of a page or a book.
+  final ValueChanged<ReviewedResource> onChosen;
   final ScrollController scroll;
 
   /// Goes before the name, such as the way back to the list.
   final Widget? leading;
 
+  /// The most parts of one resource that go together in a block.
+  static const _together = 6;
+
   @override
   Widget build(BuildContext context) {
-    final rows = useMemoized(() => _rowsOf(line), [review, line.id, line]);
+    final rows = useMemoized(_rowsOf, [review, line.id, line]);
     final space = context.spacing;
-    final beside =
-        review.document != null &&
-        line.resources.any((it) => it.kind == ReviewedKind.changed);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -42,32 +46,12 @@ class RealmReviewDetail extends HookWidget {
           child: _title(context),
         ),
         Expanded(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              space.space2,
-              space.space1,
-              space.space2,
-              space.space2,
-            ),
-            child: FocusArea(
-              child: CustomScrollView(
-                controller: scroll,
-                slivers: [
-                  if (line case ReviewedLine(:final reviewed))
-                    SliverList.builder(
-                      itemCount: reviewed.findings.length,
-                      itemBuilder: (context, index) => FindingRow(
-                        reviewed.findings[index],
-                        openLocation: openLocation,
-                      ),
-                    ),
-                  if (beside) const PinnedHeaderSliver(child: _Columns()),
-                  SliverList.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (context, index) => _row(context, rows[index]),
-                  ),
-                ],
-              ),
+          child: FocusArea(
+            child: ListView.builder(
+              controller: scroll,
+              padding: EdgeInsets.symmetric(horizontal: space.space2),
+              itemCount: rows.length,
+              itemBuilder: (context, index) => _row(context, rows[index]),
             ),
           ),
         ),
@@ -75,103 +59,77 @@ class RealmReviewDetail extends HookWidget {
     );
   }
 
-  List<_DetailRow> _rowsOf(ReviewLine line) => [
-    for (final reviewed in line.resources) ...[
-      if (line is! ReviewedLine) ...[
-        _ResourceRow(reviewed),
-        for (final finding in reviewed.findings) _FindingRow(finding),
+  List<_DetailRow> _rowsOf() {
+    if (line case ReviewedLine(:final reviewed)) {
+      final parts = review.partsOf(reviewed);
+      return [
+        if (reviewed.findings.isNotEmpty) _FindingsRow(reviewed.findings),
+        if (parts.isEmpty && reviewed.kind == ReviewedKind.changed)
+          const _NoteRow("Something it uses changed"),
+        if (parts.length <= _together) ...[
+          if (parts.isNotEmpty) _PartsRow(reviewed, parts),
+        ] else
+          for (final part in parts) _PartsRow(reviewed, [part]),
+      ];
+    }
+    skir.ResourceId? pageOf(ReviewedResource it) => review.placeOf(it.id).page;
+    final several = line.resources.map(pageOf).toSet().length > 1;
+    skir.ResourceId? page;
+    return [
+      for (final MapEntry(key: around, value: resources)
+          in line.resources.groupListsBy(pageOf).entries) ...[
+        if (several && (page = around) != null) _PlaceRow(page!),
+        for (final reviewed in resources) _ResourceRow(reviewed),
       ],
-      ..._fieldsOf(reviewed),
-    ],
-  ];
-
-  Iterable<_DetailRow> _fieldsOf(ReviewedResource reviewed) sync* {
-    final differences = review.differencesOf(reviewed);
-    if (differences.isEmpty) {
-      if (reviewed.kind == ReviewedKind.changed) {
-        yield const _NoteRow("Something it uses changed");
-      }
-      return;
-    }
-    var part = "";
-    for (final difference in differences) {
-      final names = difference.names;
-      final of = names.take(names.length - 1).join(", ");
-      if (of != part && of.isNotEmpty) yield _PartRow(of);
-      part = of;
-      yield _FieldRow(reviewed, difference);
-    }
+    ];
   }
 
   Widget _row(BuildContext context, _DetailRow row) {
     final space = context.spacing;
-    final texts = context.theme.textTheme;
     return switch (row) {
-      _ResourceRow(:final reviewed) => Padding(
-        padding: EdgeInsets.only(top: space.space3),
-        child: Pressable(
-          radius: context.shapes.medium,
-          onPressed: reviewed.kind == ReviewedKind.removed
-              ? null
-              : () => openLocation(reviewed.id.whole),
-          child: Padding(
-            padding: EdgeInsets.all(space.space2),
-            child: Row(
-              spacing: space.space2,
-              children: [
-                ResourceIcon(
-                  icon: review.appearanceOf(reviewed.id)?.icon,
-                  size: 18,
-                  color: context.colors.contentSecondary,
-                ),
-                Expanded(
-                  child: Text(
-                    review.labelOf(reviewed.id),
-                    style: texts.titleSmall?.copyWith(
-                      color: context.colors.contentPrimary,
-                    ),
-                  ),
-                ),
-                ReviewedWord(reviewed),
-              ],
-            ),
-          ),
+      _PlaceRow(:final place) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          space.space2,
+          space.space3,
+          space.space2,
+          space.space2,
         ),
-      ),
-      _FindingRow(:final finding) => FindingRow(
-        finding,
-        openLocation: openLocation,
-      ),
-      _PartRow(:final name) => Padding(
-        padding: EdgeInsets.fromLTRB(space.space2, space.space3, 0, 2),
         child: Text(
-          name,
-          style: texts.labelMedium?.copyWith(
+          review.labelOf(place),
+          style: context.theme.textTheme.titleSmall?.copyWith(
             color: context.colors.contentPrimary,
           ),
         ),
       ),
-      _NoteRow(:final text) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: space.space2, vertical: 6),
-        child: Text(
-          text,
-          style: texts.bodySmall?.copyWith(
-            color: context.colors.contentSecondary,
-          ),
+      _ResourceRow(:final reviewed) => ReviewedBlock(
+        reviewed: reviewed,
+        review: review,
+        openLocation: openLocation,
+        onMore: () => onChosen(reviewed),
+      ),
+      _FindingsRow(:final findings) => ReviewBlock(
+        child: Column(
+          children: [
+            for (final finding in findings)
+              FindingRow(finding, openLocation: openLocation),
+          ],
         ),
       ),
-      _FieldRow(:final reviewed, :final difference) => FieldDifferenceRow(
-        difference: difference,
-        document: review.document!,
-        name: difference.names.last,
-        onPressed: reviewed.kind == ReviewedKind.removed
-            ? null
-            : () => openLocation(
-                skir.ValueLocation(
-                  resource: reviewed.id,
-                  path: difference.path,
-                ),
+      _NoteRow(:final text) => ReviewNote(text),
+      _PartsRow(:final reviewed, :final parts) => ReviewBlock(
+        child: Column(
+          spacing: space.space1,
+          children: [
+            for (final part in parts)
+              ChangedPart(
+                part: part,
+                kind: reviewed.kind,
+                onPressed: reviewed.kind == ReviewedKind.removed
+                    ? null
+                    : (it) => openLocation(it.locationIn(reviewed)),
               ),
+          ],
+        ),
       ),
     };
   }
@@ -182,7 +140,7 @@ class RealmReviewDetail extends HookWidget {
     final id = switch (line) {
       ReviewedLine(:final reviewed) => reviewed.id,
       ReviewPlaceLine(:final place) => place,
-      ReviewHeadingLine() => null,
+      ReviewHeadingLine() || ReviewGapLine() => null,
     };
     final (:book, :page) = id == null
         ? (book: null, page: null)
@@ -252,46 +210,14 @@ class RealmReviewDetail extends HookWidget {
   }
 }
 
-/// Names the columns of the [FieldDifferenceRow]s below, where they have them.
-class _Columns extends StatelessWidget {
-  const _Columns();
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final space = context.spacing;
-      final width = constraints.maxWidth;
-      if (width < FieldDifferenceRow.beside) return const SizedBox.shrink();
-      Widget name(String text) => Text(
-        text,
-        maxLines: 1,
-        style: context.theme.textTheme.labelSmall?.copyWith(
-          color: context.colors.contentSecondary,
-        ),
-      );
-      return Container(
-        color: Surface.colorOf(context),
-        padding: EdgeInsets.symmetric(
-          horizontal: space.space2,
-          vertical: space.space1,
-        ),
-        child: Row(
-          spacing: space.space4,
-          children: [
-            SizedBox(
-              width: FieldDifferenceRow.nameWidth(width - 2 * space.space2),
-            ),
-            Expanded(child: name("Players have")),
-            Expanded(child: name("After you publish")),
-          ],
-        ),
-      );
-    },
-  );
-}
-
 sealed class _DetailRow {
   const _DetailRow();
+}
+
+/// The page the resources below it are on.
+final class _PlaceRow extends _DetailRow {
+  const _PlaceRow(this.place);
+  final skir.ResourceId place;
 }
 
 final class _ResourceRow extends _DetailRow {
@@ -299,21 +225,15 @@ final class _ResourceRow extends _DetailRow {
   final ReviewedResource reviewed;
 }
 
-final class _FindingRow extends _DetailRow {
-  const _FindingRow(this.finding);
-  final RealmChangesFinding finding;
+final class _FindingsRow extends _DetailRow {
+  const _FindingsRow(this.findings);
+  final List<RealmChangesFinding> findings;
 }
 
-/// The part of a resource the fields below it are in.
-final class _PartRow extends _DetailRow {
-  const _PartRow(this.name);
-  final String name;
-}
-
-final class _FieldRow extends _DetailRow {
-  const _FieldRow(this.reviewed, this.difference);
+final class _PartsRow extends _DetailRow {
+  const _PartsRow(this.reviewed, this.parts);
   final ReviewedResource reviewed;
-  final FieldDifference difference;
+  final List<ToldPart> parts;
 }
 
 final class _NoteRow extends _DetailRow {

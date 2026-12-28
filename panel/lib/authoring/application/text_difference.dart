@@ -26,8 +26,9 @@ final class TextPiece {
 /// changed is cut to the words next to a change, with [TextChange.skipped]
 /// where the rest was.
 ///
-/// Texts that hardly share a word are one replaced by the other, since marks
-/// on every second word only make both hard to read.
+/// Only a text that is still mostly the same gets marks. Of one that was
+/// largely written again the whole old text goes and the whole new one comes,
+/// since two texts beside each other read better than marks on every other word.
 List<TextPiece> textDifference(String before, String after) {
   if (before == after) return [TextPiece(TextChange.kept, before)];
   final old = _wordsOf(before);
@@ -44,26 +45,31 @@ List<TextPiece> textDifference(String before, String after) {
     oldEnd--;
     nowEnd--;
   }
-  final pieces = [
+  final pieces = _withoutSpecks([
     for (final word in old.take(start)) TextPiece(TextChange.kept, word),
     ..._between(old.sublist(start, oldEnd), now.sublist(start, nowEnd)),
     for (final word in old.skip(oldEnd)) TextPiece(TextChange.kept, word),
-  ];
+  ]);
   final kept = pieces
       .where((it) => it.change == TextChange.kept)
-      .map((it) => it.text.trim().length)
+      .map((it) => it.text.length)
       .sum;
-  if (kept * _leastShared < max(before.length, after.length)) {
+  // Something put in or taken out leaves the rest as easy to read as it was.
+  final oneWay = pieces.where((it) => it.change != TextChange.kept).length == 1;
+  final longest = max(before.length, after.length);
+  if (kept < longest * (oneWay ? _leastBeside : _leastShared)) {
     return [
       if (before.isNotEmpty) TextPiece(TextChange.removed, before),
       if (after.isNotEmpty) TextPiece(TextChange.added, after),
     ];
   }
-  return _shortened(_joined(pieces));
+  return _shortened(pieces);
 }
 
-/// Texts that share less than one part in this many are different texts.
-const _leastShared = 4;
+/// How much of a text has to stay for it to still be the same text, in general
+/// and when words only came or only went in one place.
+const _leastShared = 0.6;
+const _leastBeside = 0.25;
 
 /// The most pairs of words worth comparing. Above it the middle of a text
 /// counts as rewritten, so a whole book cannot stop the panel.
@@ -113,6 +119,43 @@ List<TextPiece> _between(List<String> old, List<String> now) {
   }
   return pieces;
 }
+
+/// The pieces with every stretch that stayed between two bigger changes made
+/// part of them: a shared "the" in a sentence that was written again is chance.
+List<TextPiece> _withoutSpecks(List<TextPiece> words) {
+  var pieces = _joined(words);
+  while (true) {
+    int changed(Iterable<TextPiece> around) => max(
+      _lengthOf(around, TextChange.removed),
+      _lengthOf(around, TextChange.added),
+    );
+    final speck = pieces.indexed.firstWhereOrNull((it) {
+      final (index, piece) = it;
+      if (piece.change != TextChange.kept) return false;
+      final before = pieces
+          .take(index)
+          .toList()
+          .reversed
+          .takeWhile((it) => it.change != TextChange.kept);
+      final after = pieces
+          .skip(index + 1)
+          .takeWhile((it) => it.change != TextChange.kept);
+      final length = piece.text.trim().length;
+      return length < changed(before) && length < changed(after);
+    });
+    if (speck == null) return pieces;
+    final (index, piece) = speck;
+    pieces = _joined([
+      ...pieces.take(index),
+      TextPiece(TextChange.removed, piece.text),
+      TextPiece(TextChange.added, piece.text),
+      ...pieces.skip(index + 1),
+    ]);
+  }
+}
+
+int _lengthOf(Iterable<TextPiece> pieces, TextChange change) =>
+    pieces.where((it) => it.change == change).map((it) => it.text.length).sum;
 
 /// Neighbours of the same kind as one piece. A lone space between two changes
 /// belongs to them, so a changed sentence reads as one mark.

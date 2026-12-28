@@ -99,12 +99,12 @@ void main() {
     await tester.enterText(find.byType(EditableText), "gone");
     await panel.press(LogicalKeyboardKey.arrowDown);
 
-    expect(panel.shows("Said 0"), isTrue);
+    expect(find.textContaining("Said 0"), findsOne);
     expect(
-      find.byType(FieldDifferenceRow).evaluate(),
-      hasLength(inInclusiveRange(5, 60)),
+      find.byType(ValueChange).evaluate(),
+      hasLength(inInclusiveRange(5, 200)),
     );
-    expect(panel.shows("Said 499"), isFalse);
+    expect(find.textContaining("Said 499"), findsNothing);
   });
 
   testWidgets("a person goes through a large review without leaving its "
@@ -112,7 +112,7 @@ void main() {
     final panel = await review(tester, count: 40);
     bool searches() =>
         FocusManager.instance.primaryFocus?.context
-            ?.findAncestorWidgetOfExactType<FilterField>() !=
+            ?.findAncestorWidgetOfExactType<EditorTextField>() !=
         null;
     expect(searches(), isTrue);
     expect(_tellsOf("Village"), isTrue);
@@ -142,5 +142,32 @@ void main() {
     await panel.press(LogicalKeyboardKey.enter);
     expect(panel.path, contains(page("Page 7").pageId.value));
     expect(find.byType(RealmReviewBrowser), findsNothing);
+  });
+
+  testWidgets("holding the key that opens a review does nothing in it", (
+    tester,
+  ) async {
+    final panel = await review(tester, count: 40);
+    final page = find.descendant(
+      of: find.byType(SliverReviewOutline),
+      matching: find.text("Page 0"),
+    );
+    // Out of the search first, and then out of the review.
+    await panel.press(LogicalKeyboardKey.escape);
+    await panel.press(LogicalKeyboardKey.escape);
+    expect(find.byType(RealmReviewBrowser), findsNothing);
+    Focus.of(tester.element(find.textContaining("41 changes").first))
+        .requestFocus();
+    await panel.settle();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+    expect(find.byType(RealmReviewBrowser), findsOne);
+    expect(page, findsOne);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await panel.settle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+
+    expect(page, findsOne);
   });
 }

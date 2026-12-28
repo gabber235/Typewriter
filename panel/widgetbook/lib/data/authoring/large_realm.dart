@@ -130,7 +130,14 @@ final class _LargeRealm {
     // Some of it is new, and some of what was there is gone.
     if (number % 9 == 4) return _add(id, page.pageId, kind, now: now);
     if (number % 23 == 7) return _add(id, page.pageId, kind, before: before);
-    _add(id, page.pageId, kind, before: before, now: now);
+    // Of a few only something they use changed.
+    _add(
+      id,
+      page.pageId,
+      kind,
+      before: number % 90 == 3 ? now : before,
+      now: now,
+    );
   }
 
   void _add(
@@ -365,6 +372,12 @@ const _lines = [
         "his hands when he answers.",
     "The chapel has been locked since autumn. Ask the mayor why, and watch "
         "his hands when he answers.",
+  ),
+  (
+    "The bell rings at six. After that nobody may leave the square until the "
+        "guard says so.",
+    "The bell rings at six. Run home when you hear it, and do not look back "
+        "at the well.",
   ),
   ("Welcome, stranger.", "You again?"),
   (

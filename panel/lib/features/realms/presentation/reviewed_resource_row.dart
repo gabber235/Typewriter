@@ -26,57 +26,73 @@ class ReviewedResourceRow extends StatelessWidget {
         : const <FieldDifference>[];
     final findings = reviewed.findings;
     final leads = reviewed.kind != .removed;
-    final label = review.labelOf(reviewed.id);
-    void open() => openLocation(reviewed.id.whole);
+    final parts = reviewed.kind == .changed
+        ? review.partsOf(reviewed)
+        : const <ToldPart>[];
+    // One small change needs no opening to be read.
+    final only = switch (parts) {
+      [ToldPart(texts: [], values: [final value])] when findings.isEmpty =>
+        value,
+      _ => null,
+    };
+    final unfolds = findings.length > _told || parts.isNotEmpty && only == null;
+    Widget row(RealmChangesFinding finding) =>
+        FindingRow(finding, openLocation: openLocation);
+    void open() =>
+        openLocation(findings.firstOrNull?.primary ?? reviewed.id.whole);
     return ReviewRow(
       icon: ResourceIcon(
         icon: review.appearanceOf(reviewed.id)?.icon,
         color: context.colors.contentSecondary,
       ),
-      title: label,
-      detail: switch (findings) {
-        [_, ...] => [
-          for (final finding in findings.take(_told)) finding.message,
-          if (findings.length > _told) "And ${findings.length - _told} more",
-        ].join("\n"),
-        [] when differences.isNotEmpty => _placesOf(differences),
+      title: review.labelOf(reviewed.id),
+      detail: switch (differences) {
+        // What is wrong with it matters more than where it changed.
+        _ when findings.isNotEmpty => null,
+        [_, ...] => _placesOf(differences),
         // What it is made of changed, and nothing in it.
         [] when reviewed.kind == .changed && review.document != null =>
           "Something it uses changed",
         [] => null,
       },
-      trailing: ReviewedWord(reviewed),
-      onPressed: switch (findings) {
-        [RealmChangesFinding(:final primary?)] => () => openLocation(primary),
-        _ => leads ? open : null,
+      trailing: switch (only) {
+        final only? => ValueChange(only, kind: reviewed.kind),
+        null when findings.isEmpty => ReviewedWord(reviewed),
+        null when findings.length > _told => Text(
+          "${findings.length} ${reviewed.isBroken ? "problems" : "warnings"}",
+          style: context.theme.textTheme.labelMedium?.copyWith(
+            color: reviewed.isBroken
+                ? context.colors.contentDanger
+                : context.colors.contentWarning,
+          ),
+        ),
+        null => null,
       },
-      unfolds: findings.length < 2 && differences.isEmpty
+      action: unfolds && leads
+          ? Button.icon(
+              label: "Open",
+              icon: const Icon(Icons.arrow_outward_rounded),
+              strength: ButtonStrength.plain,
+              size: ButtonSize.small,
+              onPressed: open,
+            )
+          : null,
+      onPressed: leads || findings.isNotEmpty ? open : null,
+      below: findings.isEmpty
+          ? null
+          : Column(children: [...findings.take(_told).map(row)]),
+      unfolds: !unfolds
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
               children: [
-                for (final finding in findings)
-                  FindingRow(finding, openLocation: openLocation),
-                for (final difference in differences)
-                  FieldDifferenceRow(
-                    difference: difference,
-                    document: review.document!,
-                    onPressed: () => openLocation(
-                      skir.ValueLocation(
-                        resource: reviewed.id,
-                        path: difference.path,
-                      ),
-                    ),
-                  ),
-                if (leads)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Button(
-                      label: "Open $label",
-                      strength: ButtonStrength.plain,
-                      size: ButtonSize.small,
-                      onPressed: open,
-                    ),
+                ...findings.skip(_told).map(row),
+                for (final part in parts)
+                  ChangedPart(
+                    part: part,
+                    kind: reviewed.kind,
+                    onPressed: (it) => openLocation(it.locationIn(reviewed)),
                   ),
               ],
             ),

@@ -57,14 +57,17 @@ class RealmChangesView extends HookWidget {
         maxHeight: size.height,
       ),
       child: large
-          ? _LargeReview(
-              heading: _heading(context),
-              action: button,
+          ? Surface(
+              color: context.colors.surfaceRaised,
+              foreground: context.colors.contentPrimary,
+              secondaryForeground: context.colors.contentSecondary,
               child: RealmReviewBrowser(
                 review: review,
                 view: view,
                 look: look,
                 openLocation: openLocation,
+                heading: _heading(context),
+                action: button,
                 above: _problemsElsewhere(context),
                 below: _workElsewhere(context),
               ),
@@ -312,53 +315,6 @@ class RealmChangesView extends HookWidget {
         ),
         RealmChangesFinding() => const SizedBox.shrink(),
       };
-}
-
-/// The heading with the action beside it, and the review in the rest. On a
-/// phone the action is at the bottom, in reach of a thumb.
-class _LargeReview extends StatelessWidget {
-  const _LargeReview({
-    required this.heading,
-    required this.action,
-    required this.child,
-  });
-
-  final Widget heading;
-  final Widget? action;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Surface(
-    color: context.colors.surfaceRaised,
-    foreground: context.colors.contentPrimary,
-    secondaryForeground: context.colors.contentSecondary,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.spacing.space4,
-            context.spacing.space4,
-            context.spacing.space4,
-            context.spacing.space2,
-          ),
-          child: Row(
-            spacing: context.spacing.space3,
-            children: [
-              Expanded(child: heading),
-              if (!context.isMobile) ?action,
-            ],
-          ),
-        ),
-        Expanded(child: child),
-        if (action case final action? when context.isMobile)
-          Padding(
-            padding: EdgeInsets.all(context.spacing.space4),
-            child: action,
-          ),
-      ],
-    ),
-  );
 }
 
 /// The typewriter beside what it is doing. Without an [act] nobody is there.

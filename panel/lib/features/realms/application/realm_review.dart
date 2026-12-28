@@ -49,15 +49,29 @@ sealed class ReviewLine {
 
 /// Names the lines below it, such as those with a problem.
 final class ReviewHeadingLine extends ReviewLine {
-  const ReviewHeadingLine(this.title, this.resources);
+  const ReviewHeadingLine(this.title, this.resources, {required this.severe});
 
   final String title;
+
+  /// Whether nothing can go out before these are fixed.
+  final bool severe;
 
   @override
   final List<ReviewedResource> resources;
 
   @override
   Object? get id => null;
+}
+
+/// Keeps what needs a look apart from the rest.
+final class ReviewGapLine extends ReviewLine {
+  const ReviewGapLine();
+
+  @override
+  Object? get id => null;
+
+  @override
+  List<ReviewedResource> get resources => const [];
 }
 
 /// A book, or a page in it, with what changed there.
@@ -83,10 +97,13 @@ final class ReviewPlaceLine extends ReviewLine {
 
 /// One resource that changed.
 final class ReviewedLine extends ReviewLine {
-  const ReviewedLine(this.reviewed, {required this.depth});
+  const ReviewedLine(this.reviewed, {required this.depth, this.last = false});
 
   final ReviewedResource reviewed;
   final int depth;
+
+  /// Whether it is the last of what needs the same kind of look.
+  final bool last;
 
   @override
   Object get id => reviewed.id;
@@ -131,7 +148,14 @@ final class RealmReview {
   };
   final _appearances = <skir.ResourceId, skir.ResourceAppearance?>{};
   final _differences = <skir.ResourceId, List<FieldDifference>>{};
+  final _parts = <skir.ResourceId, List<ToldPart>>{};
   final _texts = <skir.ResourceId, String>{};
+  final _places =
+      <skir.ResourceId, ({skir.ResourceId? book, skir.ResourceId? page})>{};
+  final _declared = <(skir.TypeSelection, skir.PresentationRole), bool>{};
+
+  /// Finding it goes through the whole realm.
+  late final skir.ResourceId? _root = document?.realmRoot;
 
   int count(ReviewFocus focus) => resources.where(focus.admits).length;
 
@@ -185,6 +209,25 @@ final class RealmReview {
               ];
       });
 
+  /// What changed in [reviewed] in words, by the part it is in. What names
+  /// something new or gone is not told, since its name stands above it.
+  List<ToldPart> partsOf(ReviewedResource reviewed) =>
+      _parts.putIfAbsent(reviewed.id, () {
+        final document = this.document;
+        if (document == null) return const [];
+        final found = differencesOf(reviewed);
+        if (reviewed.kind == ReviewedKind.changed) {
+          return toldParts(found, document);
+        }
+        final label = labelOf(reviewed.id);
+        return toldParts(
+          found.where(
+            (it) => (it.after ?? it.before)?.describe(document) != label,
+          ),
+          document,
+        );
+      });
+
   /// The ends of ownerships at which something links to its owner.
   late final Set<skir.EndpointId> _ownerEnds = {
     for (final it in document!.catalog.ownershipRelations) it.member.id,
@@ -192,13 +235,19 @@ final class RealmReview {
 
   /// The book something is in and the page of that book. Something that is a
   /// book or a page itself is its own place.
-  ({skir.ResourceId? book, skir.ResourceId? page}) placeOf(skir.ResourceId id) {
+  ({skir.ResourceId? book, skir.ResourceId? page}) placeOf(
+    skir.ResourceId id,
+  ) => _places.putIfAbsent(id, () => _findPlace(id));
+
+  ({skir.ResourceId? book, skir.ResourceId? page}) _findPlace(
+    skir.ResourceId id,
+  ) {
     final document = this.document;
     if (document == null) return (book: null, page: null);
     final around = <skir.ResourceId>{};
     skir.ResourceId? next = id;
     while (next != null &&
-        next != document.realmRoot &&
+        next != _root &&
         _recordOf(next) != null &&
         around.add(next)) {
       next = document.relations.ownerOf(next) ?? _formerOwners[next];
@@ -211,17 +260,20 @@ final class RealmReview {
     return (book: book, page: book == page ? null : page);
   }
 
-  bool _declares(skir.ResourceId id, skir.PresentationRole role) {
-    final record = _recordOf(id);
-    return record != null &&
-        document!.catalog.declaresPresentation(record.configuration, role);
-  }
-
   bool _hasNavigator(skir.ResourceId id) =>
       _declares(id, skir.PresentationRole.navigator);
 
   bool _hasSurface(skir.ResourceId id) =>
       _hasNavigator(id) || _declares(id, skir.PresentationRole.workspace);
+
+  bool _declares(skir.ResourceId id, skir.PresentationRole role) {
+    final type = _recordOf(id)?.configuration;
+    return type != null &&
+        _declared.putIfAbsent((
+          type,
+          role,
+        ), () => document!.catalog.declaresPresentation(type, role));
+  }
 
   /// What owned the resources that are gone, as the published records tell:
   /// from the link they had to their owner, or the one their owner had to them.
@@ -254,7 +306,7 @@ final class RealmReview {
   late final Map<skir.ResourceId, int> _order = () {
     final order = <skir.ResourceId, int>{};
     final relations = document?.relations;
-    final root = document?.realmRoot;
+    final root = _root;
     if (relations == null || root == null) return order;
     final open = [root];
     while (open.isNotEmpty) {
@@ -320,12 +372,16 @@ final class RealmReview {
 
     return [
       if (broken.isNotEmpty) ...[
-        ReviewHeadingLine("Fix before you publish", broken),
-        for (final reviewed in broken) ReviewedLine(reviewed, depth: 0),
+        ReviewHeadingLine("Fix before you publish", broken, severe: true),
+        for (final reviewed in broken)
+          ReviewedLine(reviewed, depth: 0, last: reviewed == broken.last),
+        if (doubtful.isNotEmpty || books.isNotEmpty) const ReviewGapLine(),
       ],
       if (doubtful.isNotEmpty) ...[
-        ReviewHeadingLine("Look at these", doubtful),
-        for (final reviewed in doubtful) ReviewedLine(reviewed, depth: 0),
+        ReviewHeadingLine("Look at these", doubtful, severe: false),
+        for (final reviewed in doubtful)
+          ReviewedLine(reviewed, depth: 0, last: reviewed == doubtful.last),
+        if (books.isNotEmpty) const ReviewGapLine(),
       ],
       for (final MapEntry(key: book, value: shelf)
           in books.entries.toList().sortedBy<num>((it) => place(it.key))) ...[

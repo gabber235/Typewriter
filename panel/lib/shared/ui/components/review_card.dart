@@ -5,7 +5,6 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class ReviewCard extends StatelessWidget {
   const ReviewCard({
     required this.heading,
-    this.search,
     this.slivers = const [],
     this.action,
     super.key,
@@ -13,9 +12,6 @@ class ReviewCard extends StatelessWidget {
 
   /// Usually a [ReviewHeading].
   final Widget heading;
-
-  /// Filters [slivers], for more of them than fit at once.
-  final Widget? search;
 
   /// What the heading is about, usually a [ReviewSection] for each kind.
   final List<Widget> slivers;
@@ -36,11 +32,6 @@ class ReviewCard extends StatelessWidget {
           padding: EdgeInsets.all(context.spacing.space4),
           child: heading,
         ),
-        if (search case final search?)
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-            child: search,
-          ),
         Flexible(
           child: CustomScrollView(
             shrinkWrap: true,
@@ -186,6 +177,7 @@ class ReviewRow extends HookWidget {
     this.detail,
     this.trailing,
     this.action,
+    this.below,
     this.unfolds,
     this.onPressed,
     super.key,
@@ -198,6 +190,9 @@ class ReviewRow extends HookWidget {
 
   /// The one thing to do about it, beside the row.
   final Widget? action;
+
+  /// What a person always sees under the title, with presses of its own.
+  final Widget? below;
 
   /// Everything else about it, shown below once a person opens the row.
   final Widget? unfolds;
@@ -257,9 +252,9 @@ class ReviewRow extends HookWidget {
               curve: Curves.easeInOutCubic,
               child: Icon(
                 unfolds == null
-                    ? Icons.chevron_right_rounded
+                    ? Icons.arrow_outward_rounded
                     : Icons.expand_more_rounded,
-                size: _icon,
+                size: unfolds == null ? 16 : _icon,
                 color: context.colors.contentSecondary,
               ),
             ),
@@ -281,22 +276,38 @@ class ReviewRow extends HookWidget {
     final row = action == null
         ? pressed
         : Row(
-            spacing: context.spacing.space2,
             children: [
               Expanded(child: pressed),
-              action!,
+              // In line with the arrows of the rows that lead somewhere.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: _icon + context.spacing.space2 * 2,
+                ),
+                child: Center(widthFactor: 1, heightFactor: 1, child: action),
+              ),
             ],
           );
+    // In line with the title.
+    final inset = context.spacing.space2 + _icon + context.spacing.space3;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row,
+        if (below case final below?)
+          Padding(
+            padding: EdgeInsets.only(
+              // What it holds has room around it for its own press.
+              left: inset - context.spacing.space2,
+              right: context.spacing.space2,
+              bottom: context.spacing.space2,
+            ),
+            child: below,
+          ),
         ElasticMessageSwitcher(
           child: opened
               ? Padding(
                   padding: EdgeInsets.fromLTRB(
-                    // In line with the title.
-                    context.spacing.space2 + _icon + context.spacing.space3,
+                    inset,
                     context.spacing.space1,
                     context.spacing.space2,
                     context.spacing.space3,

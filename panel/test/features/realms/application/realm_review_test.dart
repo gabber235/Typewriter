@@ -63,6 +63,7 @@ void main() {
     for (final line in review.outline(view))
       switch (line) {
         ReviewHeadingLine(:final title) => "$title:",
+        ReviewGapLine() => "",
         ReviewPlaceLine(:final place, :final depth) =>
           "${"  " * depth}${review.labelOf(place!)}/",
         ReviewedLine(:final reviewed, :final depth) =>
@@ -74,6 +75,7 @@ void main() {
     expect(shown(const ReviewView()), [
       "Look at these:",
       "Harbour",
+      "",
       "Village/",
       "  Market",
       "Court/",

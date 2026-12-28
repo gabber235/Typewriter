@@ -132,6 +132,8 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     onKeyEvent: (_, event) => _keyPressed(event),
   );
 
+  late final _field = InputFieldController.fromInputFocusNode(_focus);
+
   /// Whether the highlight was last moved with the keyboard.
   bool _byKeys = false;
 
@@ -192,6 +194,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
 
   @override
   void dispose() {
+    _field.dispose();
     _focus.dispose();
     _query.removeListener(_typedMore);
     if (widget.search case final search?) {
@@ -379,15 +382,23 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_searches && widget.search == null) ...[
-          FilterField(
-            controller: _query,
-            focusNode: _focus,
-            autofocus: true,
-            hint: widget.searchHint,
-          ),
-          SizedBox(
-            height: 1,
-            child: ColoredBox(color: context.colors.borderSubtle),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              menuPadding,
+              menuPadding,
+              menuPadding,
+              0,
+            ),
+            child: EditorTextField(
+              controller: _query,
+              inputFieldController: _field,
+              autofocus: true,
+              semanticLabel: widget.searchHint,
+              look: FieldLook(
+                hint: widget.searchHint,
+                leading: const Icon(Icons.search),
+              ),
+            ),
           ),
         ],
         if (rows.isEmpty)

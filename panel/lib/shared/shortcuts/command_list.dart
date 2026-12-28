@@ -583,6 +583,7 @@ abstract final class SearchCommands {
     label: "Choose result",
     description: "Open the highlighted result or fill in the suggestion.",
     keys: FixedKeys([KeyChord(LogicalKeyboardKey.enter)]),
+    repeats: false,
   );
   static const selectResult = ItemCommand(
     place: CommandPlace.search,

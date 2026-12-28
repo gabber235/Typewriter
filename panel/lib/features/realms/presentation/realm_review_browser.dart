@@ -14,6 +14,8 @@ class RealmReviewBrowser extends HookWidget {
     required this.view,
     required this.look,
     required this.openLocation,
+    required this.heading,
+    this.action,
     this.above = const [],
     this.below = const [],
     super.key,
@@ -24,11 +26,17 @@ class RealmReviewBrowser extends HookWidget {
   final RealmReviewView look;
   final void Function(skir.ValueLocation) openLocation;
 
+  /// Says how things stand, above everything else.
+  final Widget heading;
+
+  /// The one thing to do. On a phone it is at the bottom, in reach of a thumb.
+  final Widget? action;
+
   /// What the list starts with besides the changes themselves.
   final List<Widget> above;
   final List<Widget> below;
 
-  static const _listWidth = 408.0;
+  static const _listWidth = 404.0;
 
   /// The narrowest place that fits the list and the differences.
   static const _beside = 820.0;
@@ -99,6 +107,7 @@ class RealmReviewBrowser extends HookWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final beside = constraints.maxWidth >= _beside;
+        final space = context.spacing;
         void go() {
           switch (chosen) {
             case null:
@@ -116,64 +125,57 @@ class RealmReviewBrowser extends HookWidget {
           }
         }
 
-        final list = ManagedActionSet(
-          shortcuts: [
-            if (chosen != null) ...[
-              ActionShortcut.direction(
-                command: SearchCommands.highlightResult,
-                label: "Go through",
-                priority: 90,
-                onDirection: (_, direction) => step(direction),
-              ),
-              ActionShortcut(
-                command: SearchCommands.useResult,
-                label: switch (chosen) {
-                  _ when !beside => "Look at it",
-                  ReviewPlaceLine(open: true) => "Close",
-                  _ => "Open",
-                },
-                priority: 80,
-                onInvoke: (_) => go(),
-              ),
-            ],
-          ],
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        final search = _Search(
+          query: query,
+          onStep: chosen == null ? null : step,
+          onUse: chosen == null ? null : go,
+          useLabel: switch (chosen) {
+            _ when !beside => "Look at it",
+            ReviewPlaceLine(open: true) => "Close",
+            _ => "Open",
+          },
+        );
+        final list = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!beside)
               Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.spacing.space2,
+                padding: EdgeInsets.fromLTRB(
+                  space.space4,
+                  0,
+                  space.space4,
+                  space.space3,
                 ),
-                child: _Search(query: query, onStep: step, onUse: go),
+                child: search,
               ),
-              _Focuses(review: review, focus: view.focus, onFocus: look.look),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    context.spacing.space2,
-                    0,
-                    context.spacing.space2,
-                    context.spacing.space2,
-                  ),
-                  child: FocusBlock(
-                    onMove: step,
-                    onActivate: go,
-                    builder: (context, _, enter) => _list(
-                      context,
-                      lines: lines,
-                      chosen: chosen,
-                      outline: outline,
-                      onChosen: (line) {
-                        choose(line);
-                        if (beside) return enter();
-                        entered.value = true;
-                      },
-                    ),
+            _Focuses(review: review, focus: view.focus, onFocus: look.look),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  space.space2,
+                  0,
+                  space.space2,
+                  space.space2,
+                ),
+                child: FocusBlock(
+                  onMove: step,
+                  onActivate: go,
+                  builder: (context, _, enter) => _list(
+                    context,
+                    lines: lines,
+                    chosen: chosen,
+                    outline: outline,
+                    tellsNothing: !beside,
+                    onChosen: (line) {
+                      choose(line);
+                      if (beside) return enter();
+                      entered.value = true;
+                    },
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
         Widget? detail({Widget? leading}) => chosen == null
             ? null
@@ -181,6 +183,9 @@ class RealmReviewBrowser extends HookWidget {
                 line: chosen,
                 review: review,
                 openLocation: openLocation,
+                onChosen: (reviewed) {
+                  choose(ReviewedLine(reviewed, depth: 0));
+                },
                 scroll: scroll,
                 leading: leading,
               );
@@ -207,38 +212,107 @@ class RealmReviewBrowser extends HookWidget {
               },
             ),
           },
-          child: beside
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(width: _listWidth, child: list),
-                    Expanded(child: _DetailSheet(child: detail())),
-                  ],
-                )
-              : DrillIn(
-                  page: page == null ? "list" : "detail",
-                  depth: page == null ? 0 : 1,
-                  child: page == null
-                      ? list
-                      : detail(
-                          leading: Button.icon(
-                            label: "Back",
-                            icon: const Icon(Icons.arrow_back_rounded),
-                            strength: ButtonStrength.plain,
-                            onPressed: () => entered.value = false,
+          child: _frame(
+            context,
+            beside: beside,
+            search: beside ? search : null,
+            child: beside
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(width: _listWidth, child: list),
+                      Expanded(
+                        child: _DetailSheet(
+                          child: detail() ?? _nothing(context),
+                        ),
+                      ),
+                    ],
+                  )
+                : DrillIn(
+                    page: page == null ? "list" : "detail",
+                    depth: page == null ? 0 : 1,
+                    child: page == null
+                        ? list
+                        : _DetailSheet(
+                            alone: true,
+                            child: detail(
+                              leading: Button.icon(
+                                label: "Back",
+                                icon: const Icon(Icons.arrow_back_rounded),
+                                strength: ButtonStrength.plain,
+                                onPressed: () => entered.value = false,
+                              ),
+                            )!,
                           ),
-                        )!,
-                ),
+                  ),
+          ),
         );
       },
     );
   }
+
+  /// The heading and the action around [child]. The search stands between them
+  /// in line with the differences, where there is room for it.
+  Widget _frame(
+    BuildContext context, {
+    required bool beside,
+    required Widget? search,
+    required Widget child,
+  }) {
+    final space = context.spacing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            space.space4,
+            space.space4,
+            beside ? space.space2 : space.space4,
+            space.space3,
+          ),
+          child: Row(
+            children: [
+              if (search == null)
+                Expanded(child: heading)
+              else ...[
+                SizedBox(width: _listWidth - space.space4, child: heading),
+                Expanded(child: search),
+              ],
+              if (!context.isMobile)
+                if (action case final action?) ...[
+                  SizedBox(width: space.space3),
+                  action,
+                ],
+            ],
+          ),
+        ),
+        Expanded(child: child),
+        if (context.isMobile)
+          if (action case final action?)
+            Padding(padding: EdgeInsets.all(space.space4), child: action),
+      ],
+    );
+  }
+
+  Widget _nothing(BuildContext context) => Padding(
+    padding: EdgeInsets.all(context.spacing.space4),
+    child: Text(
+      view.typed.isEmpty
+          ? "Nothing of this kind changed"
+          : "Nothing matches “${view.typed}”",
+      textAlign: TextAlign.center,
+      style: context.theme.textTheme.bodySmall?.copyWith(
+        color: context.colors.contentSecondary,
+      ),
+    ),
+  );
 
   Widget _list(
     BuildContext context, {
     required List<ReviewLine> lines,
     required ReviewLine? chosen,
     required GlobalKey<SliverReviewOutlineState> outline,
+    required bool tellsNothing,
     required ValueChanged<ReviewLine> onChosen,
   }) => CustomScrollView(
     primary: false,
@@ -254,21 +328,8 @@ class RealmReviewBrowser extends HookWidget {
             onChosen: onChosen,
             onFolded: (line) => look.fold(line.place),
           ),
-          if (lines.isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(context.spacing.space4),
-                child: Text(
-                  view.typed.isEmpty
-                      ? "Nothing of this kind changed"
-                      : "Nothing matches “${view.typed}”",
-                  textAlign: TextAlign.center,
-                  style: context.theme.textTheme.bodySmall?.copyWith(
-                    color: context.colors.contentSecondary,
-                  ),
-                ),
-              ),
-            ),
+          if (lines.isEmpty && tellsNothing)
+            SliverToBoxAdapter(child: _nothing(context)),
           ...below,
         ],
       ),
@@ -276,56 +337,63 @@ class RealmReviewBrowser extends HookWidget {
   );
 }
 
-/// Narrows the list below it, and goes through it without leaving the text.
-class _Search extends HookWidget {
+/// Narrows the list, and goes through it without leaving the text.
+class _Search extends StatelessWidget {
   const _Search({
     required this.query,
     required this.onStep,
     required this.onUse,
+    required this.useLabel,
   });
 
   final TextEditingController query;
-  final ValueChanged<TraversalDirection> onStep;
-  final VoidCallback onUse;
+
+  /// Null while there is nothing to go through.
+  final ValueChanged<TraversalDirection>? onStep;
+  final VoidCallback? onUse;
+  final String useLabel;
 
   @override
-  Widget build(BuildContext context) => FilterField(
+  Widget build(BuildContext context) => EditorTextField(
     controller: query,
-    hint: "Find a change",
-    // A text field keeps these keys from every shortcut around it.
-    focusNode: useFocusNode(onKeyEvent: (_, event) => _pressed(event)),
+    semanticLabel: "Find a change",
+    look: const FieldLook(hint: "Find a change", leading: Icon(Icons.search)),
     // On a phone its keyboard would cover half of the list.
     autofocus: !context.isMobile,
+    keys: FieldKeys(
+      typing: [
+        if (onStep case final onStep?)
+          ActionShortcut.direction(
+            command: SearchCommands.highlightResult,
+            label: "Go through",
+            priority: 90,
+            onDirection: (_, direction) => onStep(direction),
+          ),
+        if (onUse case final onUse?)
+          ActionShortcut(
+            command: SearchCommands.useResult,
+            label: useLabel,
+            priority: 80,
+            onInvoke: (_) => onUse(),
+          ),
+      ],
+    ),
   );
-
-  KeyEventResult _pressed(KeyEvent event) {
-    final composing = query.value.composing;
-    if (event is KeyUpEvent || composing.isValid && !composing.isCollapsed) {
-      return KeyEventResult.ignored;
-    }
-    final arrow = SearchCommands.highlightResult.read(event)?.argument;
-    if (arrow is TraversalDirection) {
-      onStep(arrow);
-      return KeyEventResult.handled;
-    }
-    // Holding the key that opened the review must not open what is in it.
-    if (event is KeyDownEvent && SearchCommands.useResult.read(event) != null) {
-      onUse();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
 }
 
 /// The place of the differences, a little deeper than the list.
 class _DetailSheet extends StatelessWidget {
-  const _DetailSheet({required this.child});
+  const _DetailSheet({required this.child, this.alone = false});
 
-  final Widget? child;
+  final Widget child;
+
+  /// Whether the list is not beside it.
+  final bool alone;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(
+      left: alone ? context.spacing.space2 : 0,
       right: context.spacing.space2,
       bottom: context.spacing.space2,
     ),
@@ -337,7 +405,7 @@ class _DetailSheet extends StatelessWidget {
           color: context.colors.canvas,
           foreground: context.colors.contentPrimary,
           secondaryForeground: context.colors.contentSecondary,
-          child: child ?? const SizedBox.expand(),
+          child: SizedBox.expand(child: child),
         ),
       ),
     ),

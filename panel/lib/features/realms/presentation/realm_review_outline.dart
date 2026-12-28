@@ -97,7 +97,8 @@ class SliverReviewOutlineState extends State<SliverReviewOutline>
   double _heightOf(ReviewLine line) =>
       MediaQuery.textScalerOf(context).scale(1).clamp(1, 3) *
       switch (line) {
-        ReviewHeadingLine() => 32,
+        ReviewHeadingLine() => 36,
+        ReviewGapLine() => 28,
         ReviewPlaceLine(:final depth) => depth == 0 ? 40 : 32,
         ReviewedLine(:final reviewed) => reviewed.findings.isEmpty ? 32 : 48,
       };
@@ -144,7 +145,10 @@ class SliverReviewOutlineState extends State<SliverReviewOutline>
         itemBuilder: (context, index) {
           final line = _lines[index];
           final row = _OutlineRow(
-            key: ValueKey(line.id ?? (line as ReviewHeadingLine).title),
+            key: ValueKey(
+              line.id ??
+                  (line is ReviewHeadingLine ? line.title : line.runtimeType),
+            ),
             line: line,
             review: widget.review,
             chosen: line.id != null && line.id == widget.chosen,
@@ -188,20 +192,37 @@ class _OutlineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (line) {
-    ReviewHeadingLine(:final title, :final resources) => Padding(
-      padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: Text(
-          "$title, ${resources.length}",
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.theme.textTheme.labelMedium?.copyWith(
-            color: context.colors.contentSecondary,
-          ),
+    ReviewHeadingLine(:final title, :final severe) => _Concern(
+      first: true,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
+        child: Row(
+          spacing: context.spacing.space2,
+          children: [
+            Icon(
+              severe
+                  ? Icons.error_outline_rounded
+                  : Icons.warning_amber_rounded,
+              size: _icon,
+              color: severe ? context.colors.danger : context.colors.warning,
+            ),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.theme.textTheme.labelMedium?.copyWith(
+                  color: severe
+                      ? context.colors.contentDanger
+                      : context.colors.contentWarning,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     ),
+    ReviewGapLine() => const SizedBox.shrink(),
     final ReviewPlaceLine line => _pressable(
       context,
       depth: line.depth,
@@ -209,8 +230,24 @@ class _OutlineRow extends StatelessWidget {
       icon: line.place == null ? null : review.appearanceOf(line.place!)?.icon,
       title: line.place == null ? "Not in a book" : review.labelOf(line.place!),
       strong: line.depth == 0,
-      trailing: ReviewTally(line.resources),
+      trailing: line.depth == 0
+          ? ReviewTally(line.resources)
+          : _count(context, line.resources.length, "change"),
     ),
+    final ReviewedLine line
+        when line.reviewed.findings.isNotEmpty || line.reviewed.isBroken =>
+      _Concern(
+        last: line.last,
+        child: _pressable(
+          context,
+          depth: 0,
+          icon: review.appearanceOf(line.reviewed.id)?.icon,
+          title: review.labelOf(line.reviewed.id),
+          detail: line.reviewed.findings.firstOrNull?.message,
+          // The heading says what they have in common.
+          trailing: const SizedBox.shrink(),
+        ),
+      ),
     final ReviewedLine line => _pressable(
       context,
       depth: line.depth,
@@ -218,24 +255,28 @@ class _OutlineRow extends StatelessWidget {
       leading: line.depth == 0 ? null : const SizedBox(width: _FoldArrow.width),
       icon: review.appearanceOf(line.reviewed.id)?.icon,
       title: review.labelOf(line.reviewed.id),
-      detail: line.reviewed.findings.firstOrNull?.message,
       trailing: _mark(context, line.reviewed),
     ),
   };
 
+  /// The fewest changed fields worth telling: most resources have one or two.
+  static const _many = 10;
+
   Widget _mark(BuildContext context, ReviewedResource reviewed) {
-    if (reviewed.kind != ReviewedKind.changed || reviewed.findings.isNotEmpty) {
-      return ReviewedWord(reviewed);
-    }
+    if (reviewed.kind != ReviewedKind.changed) return ReviewedWord(reviewed);
     final count = review.differencesOf(reviewed).length;
-    return Text(
-      count == 0 ? "" : "$count",
-      semanticsLabel: "$count ${count == 1 ? "field" : "fields"} changed",
-      style: context.theme.textTheme.labelSmall?.copyWith(
-        color: context.colors.contentSecondary,
-      ),
-    );
+    return count < _many
+        ? const SizedBox.shrink()
+        : _count(context, count, "field");
   }
+
+  Widget _count(BuildContext context, int count, String what) => Text(
+    "$count",
+    semanticsLabel: "$count ${count == 1 ? what : "${what}s"}",
+    style: context.theme.textTheme.labelSmall?.copyWith(
+      color: context.colors.contentSecondary,
+    ),
+  );
 
   Widget _pressable(
     BuildContext context, {
@@ -299,6 +340,30 @@ class _OutlineRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What needs a look lies deeper than the rest, all of it in one piece.
+class _Concern extends StatelessWidget {
+  const _Concern({required this.child, this.first = false, this.last = false});
+
+  final Widget child;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final round = Radius.circular(context.shapes.medium);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colors.canvas,
+        borderRadius: BorderRadius.vertical(
+          top: first ? round : Radius.zero,
+          bottom: last ? round : Radius.zero,
+        ),
+      ),
+      child: child,
     );
   }
 }
