@@ -110,4 +110,5 @@ struct OperationDrop(84170013) {
 /// Keyboard gestures an operation can claim.
 enum OperationShortcut(84170014) {
   delete = 1;
+  duplicate = 2;
 }

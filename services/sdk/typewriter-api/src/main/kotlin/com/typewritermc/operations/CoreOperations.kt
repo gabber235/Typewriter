@@ -31,6 +31,7 @@ object Duplicate : ResourceOperation<Unit> {
             icon("mdi:content-copy")
             group(OperationGroup.ORGANIZE, order = 40)
         }
+        gestures { shortcut(OperationShortcut.DUPLICATE) }
         availableWhen {
             if (subjects.any { it.isSingleton }) OperationAvailability.HIDDEN else subjects.cloneability.availability()
         }
