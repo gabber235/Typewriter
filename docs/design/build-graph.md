@@ -18,7 +18,7 @@ At `5286a04be74` on `features/v1`, node 10 (#684) and the [live gameplay and edi
 | Work | First usable slice | What still gates completion |
 | --- | --- | --- |
 | 11 · being built | See [node 11](#node-11) | Nothing. Both halves are designed: [chains](events-and-handlers.md#chain) and [variables](stored-data.md#variables). |
-| 13 | Imports, in [four pieces](book-composition.md#part-1-in-pieces). The list and the one place that answers what a book sees come first. | The pieces are proposed and not agreed. The dot form of variables of another book needs 11. |
+| 13 | Imports, in [four pieces](book-composition.md#part-1-in-pieces). The list and the one place that answers what a book sees come first. | The dot form of variables of another book needs 11. |
 | 14 | `PaperWire` and the wire sources, on the text and position types of #684. | Nothing. 14b and 15w follow it. |
 | 15 · designed, next after 11 | An [Override](overrides.md) on a variable: a gate that reads as open while somebody stands on a plate. | 11 has to be merged, since it needs its variables with keys and fields. |
 | 16 · to be designed again | Interactions, dialogues, waits, scenes and playing together get one new design, in a topic of their own. | That design, then 11 and 15. Nodes 16d, 17, 18a, 18b, 18c and 31b wait for it. |
@@ -172,7 +172,7 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 11 | Shared data and addressing: chains with inputs and conditions, then variables with keys, fields, `Id` and `drop` | 1b, 6, 7, 8, 9a, G; demo 10A | engine, realm, codegen, panel | first half built, not merged (#688, #691, #695 to #701, gathered in #702), except what [node 11](#node-11) lists as being built or not built; second half designed, not built. See [node 11](#node-11) |
 | 12 | Catalog defaults, sparse patches, named uses, ordered sets, lazy `inherited`, managed overrides, configuration workspace and contributed inspectors | 1, 4, G; finish 6 | realm, engine, contract, codegen, panel | built (#629) |
 | C | [Collections](collections.md) give search and pickers stable row keys. The realm filters authored rows with unsaved edits applied. | 6, 12 | realm, contract, codegen, panel | built (#651 authored rows, #684 value rows) |
-| 13 | [Imports](book-composition.md#imports): books and tags, with excludes, on books and configuration sets, and the check that a book uses only what it imports. V1 checks this for names in formulas, not for links and pickers | 1b, 4, 12, G; finish 11 | realm, engine, panel | designed, not built. Its pieces wait for an agreement |
+| 13 | [Imports](book-composition.md#imports): books and tags, with excludes, on books and configuration sets, and the check that a book uses only what it imports. V1 checks this for names in formulas, not for links and pickers | 1b, 4, 12, G; finish 11 | realm, engine, panel | designed, being built |
 | 14 | Packets: `PaperWire`, wire sources and verdicts, version layers against Paper internals | 3, 4, 10A, G | engine, codegen | roughly designed |
 | 14b | Base of per viewer entities: `FakeEntity` with spawn, move, remove, `lookThrough` | 14, G | engine | roughly designed |
 | 15 | [Overrides](overrides.md): a variable or a thing of the game that reads as something else for a while. The entry, three values, one priority, events, the first things of the game and those that are given back | 6, 8, 10A, 11, 12, G; finish 10B (hotbar slot) | engine, realm, codegen, panel | designed, not built. Starts when 11 is merged |

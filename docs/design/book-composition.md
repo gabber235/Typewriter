@@ -40,7 +40,7 @@ Book City, imports Gate
 
 A book can use nothing of another book unless it imports that book. This is strict and covers every use: a name in a formula, a link, a type, a key, and any field that selects a resource, with the pickers and the search that offer one. It keeps the check of a book small, tells which books a server needs together, and keeps connections easy to follow.
 
-- An import names **a book or a tag**. A tag brings in every book that has it.
+- An import names **a book or a tag**. A tag brings in every book that has it, or that has a tag below it. An exclude of a tag works the same way.
 - Books and tags can also be **excluded**. An exclude always wins.
 - Imports **do not pass on**. When Dragon imports Party, and Party imports Guild, Dragon still imports Guild itself to use `club.guild.bank`.
 - Two books **may import each other**, each with an import of its own.
@@ -56,7 +56,7 @@ What an import has to give, from [node 11](build-graph.md#node-11) and [override
 - The dot form, such as `victim.coins` for a `coins` of an imported book.
 - Entries as keys, such as an NPC of another book.
 - One value for all: importing a book never makes a second `coins`.
-- What a server needs along. A book can need another one that the importer cannot name, such as Guild through Party. The server gets it, and the importer still cannot use it.
+- What a server misses. A server gets only the books it selects, and never another book by itself. When a selected book needs one that the server does not have, that is an error that names both. This also holds for a book that the importer cannot name, such as Guild through Party.
 - Removing an import, or moving an entry to another book, shows everything that breaks.
 - Which books import this one, as a quick question in the editor and on a server.
 
@@ -261,7 +261,6 @@ Not tried:
 ## Open
 
 - A use on the timeline of a scene needs a time as well. It waits for [scenes](scenes.md).
-- Whether importing a tag also brings in books that have a tag below it.
 - Something that is made while playing, such as a dungeon for each party, is not covered. Much of it works with a Variable that has the party as its key.
 
 ## Order of work
@@ -279,11 +278,11 @@ Each part is usable by itself.
 
 ### Part 1 in pieces
 
-Proposed, not agreed yet. Nothing is built before that.
+Agreed 2026-12-28.
 
 1. **The list.** Imports and excludes on a book and on a configuration set, with short names. One place in the realm answers which books a book sees and which books see it, and follows a change of a tag. Everything below asks that place.
 2. **Names.** Formulas and suggestions find what imported books have: names, types and the dot form. The same name twice is an error that offers a short name.
 3. **Links and fields.** A link or a field to a book that is not imported is an error that offers the import. Pickers and search only offer what fits. In V1 they offer every book, which is a mistake. Removing an import or moving an entry shows what breaks, which follows from this check.
-4. **Servers.** A server that gets a book also gets the books it needs. V1 sends every book to every server, so until [books go to chosen servers](node-10.md) this only has to be known, not acted on.
+4. **Servers.** A server gets only the books it selects. When one of them needs a book that the server does not have, that is an error, and nothing is added by itself. V1 sends every book to every server, so the error can only appear once a server [selects its books](node-10.md).
 
 Piece 1 comes first. After it, 2 and 3 can be built side by side.
