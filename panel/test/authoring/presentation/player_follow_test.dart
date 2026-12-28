@@ -361,4 +361,84 @@ void main() {
     await panel.pressShifted(LogicalKeyboardKey.keyF);
     expect(on, findsOneWidget);
   });
+
+  group("the light over the panel", () {
+    setUpAll(XRayLight.load);
+
+    Future<PanelDriver> open(WidgetTester tester, {String? remembered}) =>
+        tester.pumpPanel([
+          signedIn(ada, organization: acme),
+          realm(books: [atlas]),
+          playersOnline(const ["Steve", "Alex"]),
+          if (remembered != null) remembersPlayer(remembered),
+        ]);
+
+    /// Which way the light went in the next second, or null without one.
+    Future<bool?> lightAfter(
+      WidgetTester tester,
+      Future<void> Function() act,
+    ) async {
+      bool? seen;
+      await act();
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        final playing = tester
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((paint) => paint.painter)
+            .whereType<PlayingEffect>()
+            .firstOrNull;
+        seen ??= (playing?.effect as XRayLight?)?.on;
+      }
+      return seen;
+    }
+
+    testWidgets("goes out with the first player, and with each turn", (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.byType(PlayerSelector));
+      await tester.pump(const Duration(seconds: 1));
+      Future<void> press(Finder finder) => tester.tap(finder);
+
+      expect(
+        await lightAfter(
+          tester,
+          () => press(find.widgetWithText(MenuRow, "Steve")),
+        ),
+        isTrue,
+      );
+      expect(await lightAfter(tester, () => press(on)), isFalse);
+      expect(
+        await lightAfter(
+          tester,
+          () => press(followButton("Follow what Steve selects")),
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets("stays away from an X-ray that was on already", (tester) async {
+      late final PanelDriver panel;
+      expect(
+        await lightAfter(tester, () async {
+          panel = await open(tester, remembered: "Steve");
+        }),
+        isNull,
+      );
+      expect(on, findsOneWidget);
+
+      // The game loses the player and has them back.
+      final engines = panel.world.requireEngines;
+      expect(
+        await lightAfter(tester, () async => engines.leave("Steve")),
+        isNull,
+      );
+      expect(on, findsNothing);
+      expect(
+        await lightAfter(tester, () async => engines.join("Steve")),
+        isNull,
+      );
+      expect(on, findsOneWidget);
+    });
+  });
 }

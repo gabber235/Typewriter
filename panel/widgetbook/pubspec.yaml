@@ -39,6 +39,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+  shaders:
+    - shaders/x_ray.frag
   fonts:
     - family: IBMPlexSans
       fonts:

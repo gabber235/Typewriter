@@ -21,3 +21,4 @@ export "resource_operation_button.dart";
 export "told_change.dart";
 export "value_words.dart";
 export "xray_card.dart";
+export "xray_light.dart";

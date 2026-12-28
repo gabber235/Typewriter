@@ -63,17 +63,31 @@ class FollowPane extends _$FollowPane {
 /// a player turns it on. From one player to the next it stays as it is.
 @riverpod
 class XRay extends _$XRay {
+  /// What a person asked for that the game has not answered yet.
+  bool? _asked;
+
   @override
   bool build(AuthoringScope scope) {
     ref
       ..keepAlive()
       ..listen(chosenPlayerProvider(scope), (before, now) {
-        if (before == null && now != null) state = true;
+        if (before != null || now == null) return;
+        // A choice that another tab made names no connection.
+        if (now.session != null) _asked = true;
+        state = true;
       });
     return true;
   }
 
-  bool turn({required bool on}) => state = on;
+  bool turn({required bool on}) => state = _asked = on;
+
+  /// Whether a person asked for the X-ray to be [on], now that it is. It may
+  /// also go and come back by itself, with the connection to the game.
+  bool answered({required bool on}) {
+    final asked = _asked == on;
+    _asked = null;
+    return asked;
+  }
 }
 
 /// Whether a pane that declares what picks do there hears them.
@@ -182,8 +196,11 @@ PlayerFollow _follow(
   }
   // Turning it on follows by itself. Otherwise the last attempt ended, or
   // another pane of this tab took the follow over.
-  Future<void> start() async =>
-      wanted ? await view.follow(target.session) : turn(on: true);
+  Future<void> start() async {
+    turn(on: true);
+    if (wanted) await view.follow(target.session);
+  }
+
   return switch (state?.follow) {
     skir.FollowState_endedWrapper(:final value) => follows(
       PlayerFollowStatus.ended,

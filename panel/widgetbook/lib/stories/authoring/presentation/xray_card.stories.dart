@@ -2,11 +2,13 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+import "package:widgetbook_workspace/data/authoring/showcase.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The player at the foot of the sidebar. Choose one, and the X-ray turns on:
-/// whatever that player selects in the game then opens here.
+/// whatever that player selects in the game then opens here. The eye turns it
+/// off and on again, which goes over the whole page.
 @widgetbook.UseCase(
   name: "Player and X-ray",
   type: XRayCard,
@@ -18,7 +20,7 @@ Widget xrayCardUseCase(BuildContext context) => Story(
   ),
   [
     signedIn(ada, organization: acme),
-    realm(books: [book("Atlas")]),
+    showcaseRealm(),
     ...context.knobs.traits("Players", {
       "Several": [
         playersOnline(const ["Steve", "Alex", "Notch"]),

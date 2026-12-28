@@ -26,14 +26,16 @@ class TypewriterPanel extends HookConsumerWidget {
           color: Theme.of(context).scaffoldBackgroundColor,
           foreground: context.colors.contentPrimary,
           secondaryForeground: context.colors.contentSecondary,
-          child: AppOverlay(
-            child: Scaffold(
-              body: AppRequiredWidgets(
-                child: Responsive(
-                  child: NoticeBoard(
-                    child: RequiredNatsConnection(
-                      child: FirstLight(
-                        child: child ?? const SizedBox.shrink(),
+          child: PanelEffects(
+            child: AppOverlay(
+              child: Scaffold(
+                body: AppRequiredWidgets(
+                  child: Responsive(
+                    child: NoticeBoard(
+                      child: RequiredNatsConnection(
+                        child: FirstLight(
+                          child: child ?? const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),

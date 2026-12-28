@@ -119,6 +119,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/typewriter_character.json
+  shaders:
+    - shaders/x_ray.frag
   fonts:
     - family: IBMPlexSans
       fonts:

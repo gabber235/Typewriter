@@ -20,6 +20,7 @@ class XRayCard extends HookConsumerWidget {
     final seen = _seen(ref, follow);
     final (:line, :tone) = _line(context, ref, follow, seen);
     final corners = BorderRadius.circular(context.shapes.large);
+    _useLight(context, ref, follow.status);
 
     return _Scanner(
       on: on,
@@ -91,6 +92,41 @@ class XRayCard extends HookConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Sends the light over the panel when the X-ray goes on or off because a
+  /// person asked for that.
+  void _useLight(
+    BuildContext context,
+    WidgetRef ref,
+    PlayerFollowStatus status,
+  ) {
+    useEffect(() {
+      unawaited(XRayLight.load());
+      return null;
+    }, const []);
+    final before = usePrevious(status);
+    useEffect(() {
+      final on = status == PlayerFollowStatus.following;
+      final asked = ref.read(xRayProvider(scope).notifier).answered(on: on);
+      final turned =
+          before != null && on != (before == PlayerFollowStatus.following);
+      if (!asked || !turned) return null;
+      // The card has its place only after this frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        PanelEffects.play(
+          context,
+          XRayLight(
+            on: on,
+            glow: context.colors.brand,
+            brightness: Theme.of(context).brightness,
+            corner: context.shapes.large,
+          ),
+        );
+      });
+      return null;
+    }, [status]);
   }
 
   static String _action(PlayerFollow follow) => switch (follow.status) {
