@@ -172,7 +172,9 @@ val ChangeFormulaTest by testSuite {
         val write =
             object : GuardedWrite {
                 override fun GuardedTransaction.run() {
-                    val source = "other.coins += 2\ncoins(other) += 3\ncoins = coins(other) * 2\n[\"blue\", \"green\"].forEach { it.coins += 1 }"
+                    val source =
+                        "other.coins += 2\ncoins(other) += 3\ncoins = coins(other) * 2\n" +
+                            "[\"blue\", \"green\"].forEach { it.coins += 1 }"
                     scoring(source).applyChanges(this, rows, { scores.evaluating }, locals, evaluationSite)
                 }
             }
