@@ -1,4 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
+import "package:typewriter_testkit/typewriter_testkit.dart";
 
 /// Goes to any state of what a story shows, so every change between two of them
 /// can be seen. "Next" walks through all of them in order.
@@ -38,5 +39,96 @@ class Switchboard extends StatelessWidget {
       ),
       ...more,
     ],
+  );
+}
+
+/// Shows one thing in each of its [states], with a [Switchboard] below it.
+class Switched extends HookWidget {
+  const Switched({
+    required this.states,
+    required this.builder,
+    this.initial = 0,
+    super.key,
+  });
+
+  final List<String> states;
+  final int initial;
+  final Widget Function(BuildContext context, int state) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = useState(initial);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: context.spacing.space6,
+      children: [
+        Flexible(child: builder(context, state.value)),
+        Switchboard(
+          states: states,
+          state: state.value,
+          onChanged: (next) => state.value = next,
+        ),
+      ],
+    );
+  }
+}
+
+/// What the running world of a story can go between.
+///
+/// [current] reads where the panel is now, since it also gets somewhere by
+/// itself, such as after Retry.
+final class WorldStates {
+  const WorldStates({
+    required this.names,
+    required this.current,
+    required this.go,
+  });
+
+  final List<String> names;
+  final int Function(WidgetRef ref) current;
+  final void Function(World world, int state) go;
+}
+
+/// The [Switchboard] of [world], below its panel and out of its reach, so it
+/// can be pressed whatever covers the panel.
+class WorldSwitchboard extends StatelessWidget {
+  const WorldSwitchboard({
+    required this.world,
+    required this.states,
+    super.key,
+  });
+
+  final World world;
+  final WorldStates states;
+
+  @override
+  Widget build(BuildContext context) => UncontrolledProviderScope(
+    container: world.container,
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: PanelRoot(
+        child: Surface(
+          color: context.colors.ground,
+          foreground: context.colors.contentPrimary,
+          secondaryForeground: context.colors.contentSecondary,
+          child: ColoredBox(
+            color: context.colors.ground,
+            child: Padding(
+              padding: EdgeInsets.all(context.spacing.space3),
+              child: Center(
+                heightFactor: 1,
+                child: Consumer(
+                  builder: (context, ref, _) => Switchboard(
+                    states: states.names,
+                    state: states.current(ref),
+                    onChanged: (next) => states.go(world, next),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }

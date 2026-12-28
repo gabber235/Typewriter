@@ -6,6 +6,7 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/stories/authoring/presentation/realm_story.dart";
 import "package:widgetbook_workspace/support/story.dart";
+import "package:widgetbook_workspace/support/switchboard.dart";
 
 @widgetbook.UseCase(
   name: "Dragging entries onto a page",
@@ -89,26 +90,25 @@ void _moveToEvening(AuthoringEdit edit, List<skir.ResourceId> targets) {
   path: "Library and pages/Dragging",
 )
 Widget resourceDropHighlightStory(BuildContext context) {
-  final state = context.knobs.object.dropdown(
-    label: "State",
-    options: const ["Idle", "Accepted", "Rejected"],
-    initialOption: "Accepted",
-  );
   final hint = context.knobs.string(label: "Hint", initialValue: "Move here");
   return Story(
     const [],
     at: PanelLocation.component(
-      SizedBox(
-        width: 280,
-        child: ResourceDropHighlight(
-          hover: switch (state) {
-            "Accepted" => ResourceDropHover(accepted: true, hint: hint),
-            "Rejected" => const ResourceDropHover(rejected: true),
-            _ => ResourceDropHover.idle,
-          },
-          child: const ListTile(
-            leading: Icon(Icons.article_outlined),
-            title: Text("Village evening"),
+      Switched(
+        states: const ["Idle", "Accepted", "Rejected"],
+        initial: 1,
+        builder: (context, state) => SizedBox(
+          width: 280,
+          child: ResourceDropHighlight(
+            hover: switch (state) {
+              1 => ResourceDropHover(accepted: true, hint: hint),
+              2 => const ResourceDropHover(rejected: true),
+              _ => ResourceDropHover.idle,
+            },
+            child: const ListTile(
+              leading: Icon(Icons.article_outlined),
+              title: Text("Village evening"),
+            ),
           ),
         ),
       ),

@@ -3,6 +3,7 @@ import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story_keyboard.dart";
+import "package:widgetbook_workspace/support/switchboard.dart";
 
 /// The real panel over a world built from [traits], opened [at] a location,
 /// as a Widgetbook story.
@@ -11,6 +12,7 @@ import "package:widgetbook_workspace/support/story_keyboard.dart";
 /// widget test pumps. The world lives as long as the story's knobs keep their
 /// values, so clicks through a story (saves, creations, failures) stay in its
 /// doubles; changing a knob, or the Widgetbook theme, starts a fresh world.
+/// To go from one state to another in the same world, use [states].
 ///
 /// The Widgetbook theme chooses the appearance unless [traits] set one. A
 /// window trait renders the panel at that window's size, scaled down when
@@ -21,7 +23,7 @@ class Story extends HookWidget {
     this.traits, {
     this.at,
     this.presses = const [],
-    this.live,
+    this.states,
     super.key,
   });
 
@@ -35,8 +37,10 @@ class Story extends HookWidget {
   /// starts open. See [StoryKnobs.startsOpen].
   final List<Press> presses;
 
-  /// A knob that changes the world instead of starting a fresh one.
-  final LiveKnob? live;
+  /// What the running world can go between, with a button for each below the
+  /// panel. A knob cannot do this: Widgetbook builds the whole story again for
+  /// every knob that changes, so the change itself never shows.
+  final WorldStates? states;
 
   /// How often the running services of a story report in, well within the time
   /// the panel lets one be silent. A story may stay open for hours.
@@ -49,8 +53,7 @@ class Story extends HookWidget {
     final darkTheme =
         !setsAppearance && Theme.of(context).brightness == Brightness.dark;
     // A new story, knob value or theme starts a new world.
-    final knobs = FieldCodec.decodeQueryGroup(widgetbook?.queryParams["knobs"])
-      ..remove(live?.label);
+    final knobs = FieldCodec.decodeQueryGroup(widgetbook?.queryParams["knobs"]);
     final identity = "${widgetbook?.path}?$knobs&dark=$darkTheme";
     // It starts after a frame without a panel. While the one before it still
     // stands, no provider may change during a build, and both would use what
@@ -67,7 +70,6 @@ class Story extends HookWidget {
             neglectWhen: (_) => true,
           );
       world.start();
-      live?.apply(world);
       shown.value = (identity: identity, world: world);
     }
 
@@ -88,18 +90,21 @@ class Story extends HookWidget {
       });
       return reports.cancel;
     }, [world]);
-    useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (world != null && context.mounted) live?.apply(world);
-      });
-      return null;
-    }, [live?.value]);
     if (world == null) return const SizedBox.expand();
-    final stage = PressedAtStart(
+    final panel = PressedAtStart(
       key: ValueKey(identity),
       presses: presses,
       child: StoryKeyboard(child: PanelStage.world(world, at: at)),
     );
+    final stage = switch (states) {
+      final states? => Column(
+        children: [
+          Expanded(child: panel),
+          WorldSwitchboard(world: world, states: states),
+        ],
+      ),
+      null => panel,
+    };
     // A viewport chosen in Widgetbook is the window. Drawing one of its own
     // inside of that would show the panel at neither size.
     final viewport = widgetbook?.queryParams["viewport"];
@@ -117,21 +122,6 @@ class Story extends HookWidget {
       ),
     );
   }
-}
-
-/// The knob named [label], whose [value] the running world of a [Story] takes
-/// over with [apply]. What the panel shows then goes from one to the other the
-/// way it really does.
-final class LiveKnob {
-  const LiveKnob({
-    required this.label,
-    required this.value,
-    required this.apply,
-  });
-
-  final String label;
-  final Object value;
-  final void Function(World world) apply;
 }
 
 /// Knobs that choose the traits of a [Story].

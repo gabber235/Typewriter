@@ -4,6 +4,7 @@ import "package:typewriter_testkit/architecture.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_workspace/main.directories.g.dart";
 import "package:widgetbook_workspace/support/catalog.dart";
+import "package:widgetbook_workspace/support/switchboard.dart";
 
 import "support/shown_widgets.dart";
 import "support/stories.dart";
@@ -32,8 +33,9 @@ const _cannotBeShown = {
 const phoneWindow = Size(390, 844);
 
 /// Renders every story with each option of its choice knobs (dropdowns,
-/// segments and switches) in turn, its initial knobs and its loading state in
-/// the window of a phone, and its initial knobs in the dark theme.
+/// segments and switches) and each state of its switchboards in turn, its
+/// initial knobs, its loading state and its switchboards again in the window of
+/// a phone, and its initial knobs in the dark theme.
 ///
 /// A story fails when it throws or overflows in any variant. A widget of the
 /// panel fails when none of them shows it.
@@ -53,6 +55,19 @@ void main() {
     }
     expect(tester.takeException(), isNull, reason: story);
     shown.record(tester);
+  }
+
+  /// Goes to each state of every switchboard the story shows, and watches it.
+  Future<void> watchStates(WidgetTester tester, String story) async {
+    final boards = find.byType(Switchboard);
+    for (var board = 0; board < boards.evaluate().length; board++) {
+      Switchboard shown() => tester.widget(boards.at(board));
+      for (final (index, name) in shown().states.indexed) {
+        if (index == shown().state) continue;
+        shown().onChanged(index);
+        await watch(tester, "$story, $name");
+      }
+    }
   }
 
   // Widgetbook opens a story by its path, so it cannot show the second of two
@@ -84,6 +99,7 @@ void main() {
       await tester.pumpStory(story.builder, path: path);
       await watch(tester, "$path (initial)");
       final variants = storyVariants(tester.storyKnobs.values);
+      await watchStates(tester, "$path (initial)");
 
       for (final variant in variants) {
         final name = variant.entries
@@ -112,6 +128,7 @@ void main() {
           viewport: true,
         );
         await watch(tester, "$path (phone $knobs)");
+        if (knobs.isEmpty) await watchStates(tester, "$path (phone)");
       }
 
       await tester.pumpStory(story.builder, path: path, dark: true);
@@ -141,7 +158,7 @@ void main() {
       isEmpty,
       reason:
           "no story shows these widgets. Let a story start with them open, or "
-          "add an option for their state to a knob",
+          "add their state to a knob or a switchboard",
     );
     expect(
       _cannotBeShown.keys.toSet().difference({
