@@ -61,18 +61,13 @@ void main() {
 
     // The answers of the first search come in meanwhile, so let them build.
     await tester.pump(const Duration(milliseconds: 1));
-    final rebuilt = <String>[];
-    debugOnRebuildDirtyWidget = (element, _) =>
-        rebuilt.add("${element.widget.runtimeType}");
     final tops = <double>[];
-    try {
+    final rebuilt = await _rebuiltDuring(() async {
       for (var frame = 0; frame < 10; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
         tops.add(tester.getRect(_workspace).top);
       }
-    } finally {
-      debugOnRebuildDirtyWidget = null;
-    }
+    });
     expect(tops.last, greaterThan(rested));
     expect(tops, orderedEquals([...tops]..sort()));
     expect(
@@ -85,6 +80,46 @@ void main() {
       isEmpty,
     );
     await tester.pumpAndSettle();
+  });
+
+  group("only what changed is built again when", () {
+    Future<PanelDriver> open(WidgetTester tester) async {
+      final panel = await tester._showRealm();
+      await panel.pressPrimary(LogicalKeyboardKey.keyK);
+      await tester.pump(const Duration(milliseconds: 200));
+      await panel.settle();
+      expect(
+        tester.widgetList(find.byType(SearchResultCard)).length,
+        greaterThan(4),
+      );
+      return panel;
+    }
+
+    testWidgets("the mark moves to the next result", (tester) async {
+      final panel = await open(tester);
+      final rebuilt = await _rebuiltDuring(
+        () => panel.press(LogicalKeyboardKey.arrowDown),
+      );
+      expect(rebuilt.where((name) => name == "SearchResultCard"), hasLength(2));
+    });
+
+    testWidgets("a letter is typed and its answer is not there yet", (
+      tester,
+    ) async {
+      await open(tester);
+      final rebuilt = await _rebuiltDuring(() async {
+        tester.testTextInput.enterText("dragon");
+        await tester.pump();
+      });
+      expect(rebuilt, contains("EditableText"));
+      expect(
+        rebuilt.where((name) => name == "SearchResultCard").length,
+        lessThanOrEqualTo(1),
+        reason: "only the mark can leave a result",
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    });
   });
 
   testWidgets("reduced motion opens in one step", (tester) async {
@@ -174,6 +209,19 @@ void main() {
 }
 
 final _workspace = find.byType(InspectorScaffold);
+
+/// The types of the widgets that are built while [act] runs.
+Future<List<String>> _rebuiltDuring(Future<void> Function() act) async {
+  final rebuilt = <String>[];
+  debugOnRebuildDirtyWidget = (element, _) =>
+      rebuilt.add("${element.widget.runtimeType}");
+  try {
+    await act();
+  } finally {
+    debugOnRebuildDirtyWidget = null;
+  }
+  return rebuilt;
+}
 
 extension on WidgetTester {
   Future<PanelDriver> _showRealm() => pumpPanel([

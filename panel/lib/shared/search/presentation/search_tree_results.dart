@@ -193,6 +193,38 @@ class SearchTreeResults extends HookConsumerWidget {
       afterFrame(() => keyboard.restore(focused));
     }
 
+    // The controller also tells about the mark, the query and commands. None of
+    // that changes the groups, and each row follows its own part of it.
+    final groups = useMemoized(
+      () => [
+        for (final (index, group) in viewModel.groups.indexed)
+          SearchTreeSectionSliver(
+            key: ValueKey(group.section?.key ?? "root_group:$index"),
+            group: group,
+            rowRenderers: rowRenderers,
+            visibleRows: visibleRows,
+            glide: glide,
+            opened: openedId != null && group.section?.id == openedId,
+            onOpenChanged: !openableSections
+                ? null
+                : (context, section) => section.id == openedId
+                      ? closeSection()
+                      : openSection(context, section.id),
+          ),
+      ],
+      [
+        controller,
+        viewModel,
+        rowRenderers,
+        visibleRows,
+        glide,
+        openedId,
+        openableSections,
+        scroll,
+        keyboard,
+      ],
+    );
+
     if (viewModel.rowCount == 0) {
       return switch (snapshot.status) {
         .loading => loading,
@@ -234,24 +266,7 @@ class SearchTreeResults extends HookConsumerWidget {
               if (!guidance.offersNewOrder)
                 SearchGuidanceSliver(guidance: guidance),
             SliverToBoxAdapter(key: groupsStart),
-            for (var i = 0; i < viewModel.groups.length; i++)
-              SearchTreeSectionSliver(
-                key: ValueKey(
-                  viewModel.groups[i].section?.key ?? "root_group:$i",
-                ),
-                group: viewModel.groups[i],
-                rowRenderers: rowRenderers,
-                visibleRows: visibleRows,
-                glide: glide,
-                opened:
-                    openedId != null &&
-                    viewModel.groups[i].section?.id == openedId,
-                onOpenChanged: !openableSections
-                    ? null
-                    : (group, section) => section.id == openedId
-                          ? closeSection()
-                          : openSection(group, section.id),
-              ),
+            ...groups,
           ],
         ),
       ),
@@ -490,7 +505,11 @@ class _SearchTreeGapRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final loading = ref.watch(searchProvider)!.snapshot.status == .loading;
+    final loading = ref.watch(
+      searchProvider.select(
+        (controller) => controller!.snapshot.status == .loading,
+      ),
+    );
     final borderRadius = context.shapes.mediumBorderRadius;
     return Container(
       height: height,
@@ -555,12 +574,17 @@ class _SearchTreeResultRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final focused = useState(false);
-    final controller = ref.watch(searchProvider)!;
     final result = row.result;
+    final layout = SearchResultLayout.of(context);
+    final standing = ref.watch(
+      searchProvider.select(
+        (controller) => SearchResultStanding.of(controller!, result, layout),
+      ),
+    );
+    final controller = ref.watch(searchProvider.notifier)!;
     final activator = searchResultShortcutActivator(row.shortcutNumber);
 
-    final commands = controller.commandsFor(result);
-    final commandState = controller.commandState;
+    final commandState = standing.commandState;
     final commandsBusy = commandState is SearchCommandRunning;
     final commandResults = switch (commandState) {
       SearchCommandIdle() => null,
@@ -572,14 +596,8 @@ class _SearchTreeResultRow extends HookConsumerWidget {
 
     final rowContext = SearchResultRowContext(
       result: result,
-      selected: controller.isSelected(result.id),
-      focused:
-          focused.value ||
-          switch (SearchResultLayout.of(context)) {
-                SearchResultLayout.palette => controller.submitTarget?.id,
-                SearchResultLayout.inline => controller.currentPreview?.id,
-              } ==
-              result.id,
+      selected: standing.selected,
+      focused: focused.value || standing.marked,
       loading: commandsBusy && commandConcernsThis,
       onTap: () {
         if (controller.selectionMode == .single) {
@@ -599,12 +617,8 @@ class _SearchTreeResultRow extends HookConsumerWidget {
       controller.executeCommand(commandId, resultId: result.id);
     }
 
-    final inPalette =
-        SearchResultLayout.of(context) == SearchResultLayout.palette;
-    final verb = controller.activationState(result) is SearchActivationEnabled
-        ? controller.verbFor(result)
-        : null;
-    final secondary = controller.secondaryCommandsFor(result);
+    final inPalette = layout == SearchResultLayout.palette;
+    final SearchResultStanding(:verb, :commands, :secondary, :busy) = standing;
     final showActions = SearchActionsScope.maybeOf(context);
 
     Widget? commandIcon(SearchCommand command) {
@@ -701,10 +715,7 @@ class _SearchTreeResultRow extends HookConsumerWidget {
                 label: verb,
                 priority: 0,
                 show: inPalette && verb != null,
-                onInvoke:
-                    controller.isBusy ||
-                        controller.activationState(result)
-                            is! SearchActivationEnabled
+                onInvoke: busy || verb == null
                     ? null
                     : (_) => controller.activate(result),
               ),
@@ -734,8 +745,7 @@ class _SearchTreeResultRow extends HookConsumerWidget {
                             label: resolved.command.presentation.label,
                             icon: resolved.command.presentation.icon,
                             onPressed:
-                                controller.isBusy ||
-                                    resolved.state is! SearchCommandEnabled
+                                busy || resolved.state is! SearchCommandEnabled
                                 ? null
                                 : () => execute(resolved.command.id),
                           ),

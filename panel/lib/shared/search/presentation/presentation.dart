@@ -12,6 +12,7 @@ export "search_result_focus.dart";
 export "search_result_palette.dart";
 export "search_result_renderers.dart";
 export "search_result_row.dart";
+export "search_result_standing.dart";
 export "search_result_visuals.dart";
 export "search_root.dart";
 export "search_shortcuts.dart";

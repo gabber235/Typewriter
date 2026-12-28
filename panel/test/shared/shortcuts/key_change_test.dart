@@ -3,7 +3,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/testing.dart";
 
 void main() {
-  const defaults = KeyBindings();
+  final defaults = KeyBindings();
   const g = KeyChord(LogicalKeyboardKey.keyG);
   const d = KeyChord(LogicalKeyboardKey.keyD);
 
@@ -17,6 +17,13 @@ void main() {
   };
   Iterable<LogicalKeyboardKey> keysOf(KeyBindings bindings, Command command) =>
       bindings.chordsOf(command).map((chord) => chord.key);
+
+  test("the direction keys of a command are found once for all who ask", () {
+    final asked = defaults.boundChordsOf(NavigationCommands.moveFocus);
+
+    expect(asked, isNotEmpty);
+    expect(defaults.boundChordsOf(NavigationCommands.moveFocus), same(asked));
+  });
 
   test("a free key takes the place of the old one", () {
     final change = possible(

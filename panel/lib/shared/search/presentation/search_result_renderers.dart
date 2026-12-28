@@ -31,7 +31,7 @@ ShortcutActivator? searchResultShortcutActivator(int? shortcutNumber) {
   if (shortcutNumber == null || shortcutNumber < 1 || shortcutNumber > 9) {
     return null;
   }
-  return const KeyBindings()
+  return KeyBindings()
       .chordsOf(SearchCommands.openResult)[shortcutNumber - 1]
       .shown;
 }
