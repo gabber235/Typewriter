@@ -104,6 +104,70 @@ path = ""
 equals = true
 
 [[cases]]
+name = "a_new_join_code_is_unused"
+kind = "sql_expect"
+actor = "root"
+sql = "RETURN organization_join_code:manual_acme.uses;"
+allow = true
+[[cases.assertions]]
+path = ""
+equals = 0
+
+[[cases]]
+name = "each_recorded_use_of_a_reusable_join_code_counts"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization_join_code:open SET organization = organization:acme, single_use = false, expires_at = NULL;
+    LET $before = organization:acme.join_codes_sequence;
+    LET $first = fn::organization::join_codes::record_use(organization_join_code:open);
+    LET $second = fn::organization::join_codes::record_use(organization_join_code:open);
+    RETURN $first.code.uses = 1 AND $second.code.uses = 2 AND organization_join_code:open.uses = 2
+        AND $second.code.expires_at = NULL
+        AND $second.sequence = $before + 2 AND organization:acme.join_codes_sequence = $before + 2;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "the_use_of_a_single_use_join_code_deletes_it"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization_join_code:once SET organization = organization:acme;
+    LET $before = organization:acme.join_codes_sequence;
+    LET $use = fn::organization::join_codes::record_use(organization_join_code:once);
+    RETURN $use.code = NONE AND $use.sequence = $before + 1 AND organization_join_code:once.id = NONE;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
+name = "a_join_code_outlives_the_account_that_made_it"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE user:code_maker SET email = 'code_maker@example.com';
+    CREATE organization_join_code:orphaned SET organization = organization:acme, created_by = user:code_maker;
+    DELETE user:code_maker;
+    RETURN organization_join_code:orphaned.id != NONE AND organization_join_code:orphaned.created_by = NONE;
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = true
+
+[[cases]]
 name = "join_code_auto_accept_roles_must_be_assignable_same_org"
 kind = "sql_expect"
 actor = "root"

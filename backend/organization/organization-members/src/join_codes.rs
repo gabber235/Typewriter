@@ -192,7 +192,7 @@ async fn create_join_code(
 
             RETURN {
                 outcome: 'created',
-                code: (SELECT id, created_at, expires_at, single_use, auto_accept_roles FROM ONLY $code),
+                code: (SELECT id, created_at, expires_at, single_use, auto_accept_roles, created_by, uses FROM ONLY $code),
                 sequence: $sequence
             };
         };

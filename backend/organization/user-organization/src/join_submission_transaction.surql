@@ -1,9 +1,9 @@
--- A code either admits the user immediately or creates a moderation request. Admission, single
--- use consumption, and all affected projection sequences commit together. Returned facts let the
+-- A code either admits the user immediately or creates a moderation request. Admission, the
+-- use of the code, and all affected projection sequences commit together. Returned facts let the
 -- handler publish the user and organization views without rereading later database state.
 BEGIN TRANSACTION;
 RETURN {
-    LET $codes = SELECT organization.*, single_use, auto_accept_roles
+    LET $codes = SELECT organization.*, auto_accept_roles
         FROM $code
         WHERE expires_at IS NONE OR expires_at IS NULL OR expires_at > time::now();
 
@@ -31,26 +31,18 @@ RETURN {
             RETURN { kind: 'pending_request_exists_error' }
         };
 
-        IF $join_code.single_use {
-            DELETE $code;
-        };
-
         LET $request = RELATE ONLY $user->request_to_join->$org;
         LET $user_sequence = UPDATE ONLY $user SET join_requests_sequence += 1
             RETURN VALUE join_requests_sequence;
         LET $organization_sequence = UPDATE ONLY $org SET join_requests_sequence += 1
             RETURN VALUE join_requests_sequence;
-        LET $join_codes_sequence = IF $join_code.single_use {
-            UPDATE ONLY $org SET join_codes_sequence += 1 RETURN VALUE join_codes_sequence
-        } ELSE { NONE };
+        LET $code_use = fn::organization::join_codes::record_use($code);
 
         RETURN {
             kind: 'request_made',
-            single_use: $join_code.single_use,
-            code_id: $code,
             user_sequence: $user_sequence,
             organization_sequence: $organization_sequence,
-            join_codes_sequence: $join_codes_sequence,
+            code_use: $code_use,
             request: (SELECT
                 id,
                 in.* AS user,
@@ -69,26 +61,18 @@ RETURN {
         RETURN { kind: 'no_assignable_roles_error' }
     };
 
-    IF $join_code.single_use {
-        DELETE $code;
-    };
-
     LET $member = RELATE ONLY $user->member_of->$org SET roles = $roles;
     LET $user_sequence = UPDATE ONLY $user SET organizations_sequence += 1
         RETURN VALUE organizations_sequence;
     LET $organization_sequence = UPDATE ONLY $org SET members_sequence += 1
         RETURN VALUE members_sequence;
-    LET $join_codes_sequence = IF $join_code.single_use {
-        UPDATE ONLY $org SET join_codes_sequence += 1 RETURN VALUE join_codes_sequence
-    } ELSE { NONE };
+    LET $code_use = fn::organization::join_codes::record_use($code);
 
     RETURN {
         kind: 'auto_accepted',
-        single_use: $join_code.single_use,
-        code_id: $code,
         user_sequence: $user_sequence,
         organization_sequence: $organization_sequence,
-        join_codes_sequence: $join_codes_sequence,
+        code_use: $code_use,
         organization: $organization,
         member: (SELECT
             in.id AS user_id,

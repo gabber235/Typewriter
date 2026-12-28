@@ -34,8 +34,8 @@ abstract class JoinCodeOptions with _$JoinCodeOptions {
 /// Owns the panel's live read model of invitation codes for the selected organization.
 ///
 /// The provider waits for authentication and organization selection, then
-/// watches the service for one snapshot followed by sequenced add and remove
-/// changes. Duplicate changes are ignored. A sequence gap invalidates the
+/// watches the service for one snapshot followed by sequenced add, update and
+/// remove changes. Duplicate changes are ignored. A sequence gap invalidates the
 /// provider so the next subscription can recover from a fresh snapshot.
 /// [MembershipResourceRepository] owns commands and supplies confirmed facts.
 /// Derived visibility hides expired and pending rows without changing this
@@ -86,7 +86,7 @@ skir.OrganizationJoinCodesSnapshot _joinCodeSnapshot(
 };
 
 // The reducer is shared by initial event delivery and mutation responses so
-// both paths apply add and remove changes with the same ordering and identity
+// both paths apply every change with the same ordering and identity
 // rules.
 List<skir.JoinCode> _reduceJoinCodes(
   List<skir.JoinCode> codes,
@@ -96,8 +96,10 @@ List<skir.JoinCode> _reduceJoinCodes(
     return switch (change) {
       skir.OrganizationJoinCodesChange_unknown() =>
         throw ApiException.unknownResponseMessage(),
-      skir.OrganizationJoinCodesChange_addWrapper(:final value) =>
-        current.upsertByKey((code) => code.code, value),
+      skir.OrganizationJoinCodesChange_addWrapper(:final value) ||
+      skir.OrganizationJoinCodesChange_updateWrapper(
+        :final value,
+      ) => current.upsertByKey((code) => code.code, value),
       skir.OrganizationJoinCodesChange_removeWrapper(:final value) =>
         current.where((code) => code.code != value).toList(),
     };

@@ -14,6 +14,8 @@ const WRITER: &[&str] = &["writer"];
 const STANDING: &str = "RETURN { requests: count(SELECT id FROM request_to_join WHERE in = $user), members: count(SELECT id FROM member_of WHERE in = $user) }";
 /// The number of join codes left.
 const CODES: &str = "RETURN count(SELECT id FROM organization_join_code)";
+/// How often the only join code was used.
+const USES: &str = "RETURN (SELECT VALUE uses FROM ONLY organization_join_code LIMIT 1)";
 /// What is left of a race of Grace and Hedy for one code.
 const RACE: &str = "RETURN { codes: count(SELECT id FROM organization_join_code), requests: count(SELECT id FROM request_to_join), members: count(SELECT id FROM member_of WHERE in IN [user:user_grace, user:user_hedy]) }";
 
@@ -239,6 +241,65 @@ async fn a_single_use_code_admits_one_of_two_people_racing_for_it(
 }
 
 #[component_test(UserOrganization)]
+async fn two_people_using_a_reusable_code_at_once_are_both_counted(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+    let hedy = StackUser::new("hedy");
+    Seed::new().user(grace()).user(&hedy).apply(context).await?;
+    seed_join_code(context, &acme, JoinCode::new("open").expiring()).await?;
+
+    let (first, second) = tokio::join!(
+        join_transaction(context, grace(), "open"),
+        join_transaction(context, &hedy, "open"),
+    );
+
+    assert_eq!([first?, second?], ["request_made", "request_made"]);
+    assert_jm!(context.database()?.query_json(USES).await?, 2);
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
+async fn a_request_through_a_reusable_code_is_counted_once_and_told(
+    context: &mut TestContext<UserOrganization>,
+) -> TestResult {
+    let acme = found(context, ada(), "acme").await?;
+    Seed::new().user(grace()).apply(context).await?;
+    let code = JoinCode::new("open").made_by(ada()).expiring();
+    seed_join_code(context, &acme, code).await?;
+    let mock = context.messaging_mock()?;
+    mock.expect_persisted_publish(to_user(grace(), "join_requests.changed"));
+    mock.expect_persisted_publish(to_organization(&acme, "join_requests.changed"));
+    context.expect_publish(
+        to_organization(&acme, "join_codes.changed"),
+        |event: &OrganizationJoinCodesChanged| {
+            matches!(event.changes.as_slice(), [OrganizationJoinCodesChange::Update(code)]
+                if code.code == join_code_id("open")
+                    && code.uses == 1
+                    && code.created_by == Some(ada().id())
+                    && code.expires_at.is_some())
+        },
+    )?;
+
+    let first = submit_join_request(context, grace(), "open").await?;
+    let again = submit_join_request(context, grace(), "open").await?;
+
+    assert!(
+        matches!(first, SubmitUserJoinRequestResponse::RequestMade(_)),
+        "{first:?}"
+    );
+    assert!(
+        matches!(
+            again,
+            SubmitUserJoinRequestResponse::PendingRequestExistsError(_)
+        ),
+        "{again:?}"
+    );
+    assert_jm!(context.database()?.query_json(USES).await?, 1);
+    Ok(())
+}
+
+#[component_test(UserOrganization)]
 async fn one_person_joining_twice_at_once_becomes_one_member(
     context: &mut TestContext<UserOrganization>,
 ) -> TestResult {
@@ -309,6 +370,13 @@ async fn joining_twice_at_once_answers_both_and_makes_one_member(
     let code = JoinCode::new("automatic").auto_accept(WRITER).expiring();
     seed_join_code(context, &acme, code).await?;
     expect_joined(context, &acme, grace(), "writer")?;
+    context.expect_publish(
+        to_organization(&acme, "join_codes.changed"),
+        |event: &OrganizationJoinCodesChanged| {
+            matches!(event.changes.as_slice(), [OrganizationJoinCodesChange::Update(code)]
+                if code.uses == 1)
+        },
+    )?;
 
     let (first, second) = tokio::join!(
         submit_join_request(context, grace(), "automatic"),
@@ -358,6 +426,9 @@ async fn a_role_an_automatic_code_hands_out_stays_assignable(
     seed_join_code(context, &acme, code).await?;
 
     expect_joined(context, &acme, grace(), "writer")?;
+    context
+        .messaging_mock()?
+        .expect_persisted_publish(to_organization(&acme, "join_codes.changed"));
     let refused = Seed::new()
         .unassignable(&acme, "writer")
         .apply(context)

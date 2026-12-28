@@ -4,14 +4,22 @@ use wasmcloud_utils::{
     database::{
         RecordId as DatabaseRecordId, TransactionOutcome, transaction_query, transaction_query_file,
     },
-    skir::base::organization::v1::{join_request::*, role::OrganizationRole, user::*},
+    skir::base::{
+        kernel::v1::record_id::RecordId,
+        organization::v1::{
+            join_codes::{OrganizationJoinCodesChange, OrganizationJoinCodesChanged},
+            join_request::*,
+            role::OrganizationRole,
+            user::*,
+        },
+    },
     skir_domain_result,
     skir_utils::RecordIdKeyIdentity,
     skir_variant,
 };
 
 use wasmcloud_utils::database::organization::{
-    OrganizationRecord,
+    JoinCodeRecord, OrganizationRecord,
     projections::{JoinRequestProjection, OrganizationMemberProjection},
 };
 
@@ -19,7 +27,7 @@ use wasmcloud_utils::database::organization::{
 ///
 /// The successful variants carry the projection values and sequence numbers produced by the
 /// same transaction. The handler uses those values to publish the user view, the organization
-/// view, and, for a single use code, the code removal without rereading mutable state.
+/// view, and the use of the code without rereading mutable state.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum JoinSubmissionOutcome {
@@ -30,21 +38,25 @@ enum JoinSubmissionOutcome {
     PendingRequestExistsError,
     RequestMade {
         request: JoinRequestProjection,
-        single_use: bool,
-        code_id: DatabaseRecordId,
+        code_use: JoinCodeUse,
         user_sequence: i64,
         organization_sequence: i64,
-        join_codes_sequence: Option<i64>,
     },
     AutoAccepted {
         organization: OrganizationRecord,
         member: OrganizationMemberProjection,
-        single_use: bool,
-        code_id: DatabaseRecordId,
+        code_use: JoinCodeUse,
         user_sequence: i64,
         organization_sequence: i64,
-        join_codes_sequence: Option<i64>,
     },
+}
+
+/// The use of a join code, recorded by `fn::organization::join_codes::record_use`.
+#[derive(Debug, Deserialize)]
+struct JoinCodeUse {
+    /// The code with its new number of uses, or none when its only use consumed it.
+    code: Option<JoinCodeRecord>,
+    sequence: i64,
 }
 
 /// Database result from deleting a pending request and advancing both request view sequences.
@@ -79,7 +91,8 @@ pub async fn handle_watch(
 ///
 /// The transaction rejects expired or invalid admission state, then either creates a pending
 /// request or creates membership with the code's assignable roles. It also advances every affected
-/// projection sequence and atomically consumes a single use code. Successful outcomes publish the
+/// projection sequence and records the use of the code, which
+/// consumes a single use code. Successful outcomes publish the
 /// resulting user and organization changes after commit and return the user scoped event.
 #[tracing::instrument(skip_all)]
 pub async fn handle_request(
@@ -123,18 +136,15 @@ pub async fn handle_request(
         ),
         JoinSubmissionOutcome::RequestMade {
             request,
-            single_use,
-            code_id,
+            code_use,
             user_sequence,
             organization_sequence,
-            join_codes_sequence,
         } => {
             let organization_id = request.organization.id.key.raw_identity()?;
             let (user_request, user_event) =
                 publish_request_made(user_key, &request, user_sequence, organization_sequence)
                     .await?;
-            publish_consumed_code(organization_id, single_use, code_id, join_codes_sequence)
-                .await?;
+            publish_code_use(organization_id, code, code_use).await?;
 
             otel_wasi::main_attribute!("join_request.outcome" = "request_made");
             Ok(skir_variant!(SubmitUserJoinRequestResponse::RequestMade {
@@ -145,11 +155,9 @@ pub async fn handle_request(
         JoinSubmissionOutcome::AutoAccepted {
             organization,
             member,
-            single_use,
-            code_id,
+            code_use,
             user_sequence,
             organization_sequence,
-            join_codes_sequence,
         } => {
             let organization_id = organization.id.key.raw_identity()?;
             let roles = member
@@ -166,8 +174,7 @@ pub async fn handle_request(
                 organization_sequence,
             )
             .await?;
-            publish_consumed_code(organization_id, single_use, code_id, join_codes_sequence)
-                .await?;
+            publish_code_use(organization_id, code, code_use).await?;
 
             otel_wasi::main_attribute!("join_request.outcome" = "auto_accepted");
             Ok(skir_variant!(SubmitUserJoinRequestResponse::AutoAccepted {
@@ -187,7 +194,7 @@ pub async fn handle_request(
 /// Runs the join submission transaction for one user and code.
 async fn submit_join_code(
     user_id: DatabaseRecordId,
-    code: &wasmcloud_utils::skir::base::kernel::v1::record_id::RecordId,
+    code: &RecordId,
 ) -> Result<TransactionOutcome<JoinSubmissionOutcome>, otel_wasi::Error> {
     transaction_query_file!(
         JoinSubmissionOutcome,
@@ -289,33 +296,27 @@ async fn publish_auto_accepted(
     Ok(user_event)
 }
 
-/// Persists the removal event for a consumed single use code.
-///
-/// A sequence is mandatory when the transaction deleted the code. A missing sequence indicates a
-/// mismatch between the transaction result and the publication contract, so it fails rather than
-/// emitting an unsequenced change.
-async fn publish_consumed_code(
+/// Persists what the use of a code changed: its new number of uses, or its removal when that was
+/// its only use.
+async fn publish_code_use(
     organization_id: &str,
-    single_use: bool,
-    code_id: DatabaseRecordId,
-    sequence: Option<i64>,
+    code: RecordId,
+    code_use: JoinCodeUse,
 ) -> Result<(), otel_wasi::Error> {
-    if single_use {
-        let event = wasmcloud_utils::skir::base::organization::v1::join_codes::OrganizationJoinCodesChanged {
-            sequence: sequence.ok_or_else(|| otel_wasi::Error::new(
-                "join-code-sequence-missing",
-                "single use code mutation omitted its sequence",
-            ))?,
-            changes: vec![wasmcloud_utils::skir::base::organization::v1::join_codes::OrganizationJoinCodesChange::Remove(Box::new(code_id.into()))],
-            ..Default::default()
-        };
-        wasmcloud_utils::transport_routes::OrganizationJoinCodesWatchRoute::delivery(
-            &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
-        )
-        .persist(event)
-        .await?;
-    }
-    Ok(())
+    let change = match code_use.code {
+        Some(used) => OrganizationJoinCodesChange::Update(Box::new(used.into())),
+        None => OrganizationJoinCodesChange::Remove(Box::new(code)),
+    };
+    let event = OrganizationJoinCodesChanged {
+        sequence: code_use.sequence,
+        changes: vec![change],
+        ..Default::default()
+    };
+    wasmcloud_utils::transport_routes::OrganizationJoinCodesWatchRoute::delivery(
+        &wasmcloud_utils::transport::OrganizationScope::try_from(organization_id)?,
+    )
+    .persist(event)
+    .await
 }
 
 /// Cancels one pending request owned by the user in the message subject.

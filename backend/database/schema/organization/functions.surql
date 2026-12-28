@@ -295,3 +295,25 @@ DEFINE FUNCTION OVERWRITE fn::organization::members::approve_requests(
 
     RETURN $result;
 } PERMISSIONS NONE;
+
+-- Records one use of $code, as `organization_join_code.uses` defines it. A single use code is
+-- deleted by it, and then `code` is NONE.
+DEFINE FUNCTION OVERWRITE fn::organization::join_codes::record_use(
+    $code: record<organization_join_code>
+) {
+    LET $organization = $code.organization;
+    LET $used = IF $code.single_use {
+        DELETE $code;
+        NONE
+    } ELSE {
+        UPDATE ONLY $code SET uses += 1
+            RETURN id, created_at, expires_at, single_use, auto_accept_roles, created_by, uses
+    };
+    LET $sequence = UPDATE ONLY $organization SET join_codes_sequence += 1
+        RETURN VALUE join_codes_sequence;
+
+    RETURN {
+        code: $used,
+        sequence: $sequence
+    };
+} PERMISSIONS NONE;

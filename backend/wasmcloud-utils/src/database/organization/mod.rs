@@ -51,6 +51,9 @@ pub struct JoinCodeRecord {
     pub expires_at: Option<Datetime>,
     pub single_use: bool,
     pub auto_accept_roles: Vec<RecordId>,
+    /// None once the account of whoever made the code is gone.
+    pub created_by: Option<RecordId>,
+    pub uses: i32,
 }
 
 /// Uses an empty logo URL when the stored organization has no logo.
@@ -90,6 +93,8 @@ impl From<JoinCodeRecord> for JoinCode {
                 role_ids: value.auto_accept_roles.into_skir_record_ids(),
                 _unrecognized: None,
             },
+            created_by: value.created_by.map(Into::into),
+            uses: value.uses,
             _unrecognized: None,
         }
     }

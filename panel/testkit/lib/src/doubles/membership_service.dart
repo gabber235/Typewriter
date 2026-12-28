@@ -142,7 +142,7 @@ final class FakeMembershipService {
         organizationId: organization,
       ),
       skir.GenerateOrganizationJoinCodeRequest.serializer,
-      _generate,
+      (request) => _generate(request, skir.recordId("user:$user")),
     );
     command(
       skir.RevokeOrganizationJoinCodeRequest.defaultInstance.operation(
@@ -188,6 +188,7 @@ final class FakeMembershipService {
 
   skir.GenerateOrganizationJoinCodeResponse _generate(
     skir.GenerateOrganizationJoinCodeRequest request,
+    skir.RecordId maker,
   ) {
     final now = clock.now();
     final code = skir.JoinCode(
@@ -202,6 +203,8 @@ final class FakeMembershipService {
       },
       singleUse: request.singleUse,
       autoAccept: skir.JoinCode_AutoAccept(roleIds: request.autoAccept.roleIds),
+      createdBy: maker,
+      uses: 0,
     );
     _codes?.add(code);
     return skir.GenerateOrganizationJoinCodeResponse.createSuccess(
