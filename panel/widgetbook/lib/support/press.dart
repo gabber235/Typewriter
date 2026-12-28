@@ -151,6 +151,14 @@ class PressedAtStart extends StatefulWidget {
   final List<Press> presses;
   final Widget child;
 
+  /// Whether a story made [event], and not the person looking at it.
+  static bool made(PointerEvent event) =>
+      event.device == PressedAtStartState._device;
+
+  /// Whether [context] is inside of a story.
+  static bool holds(BuildContext context) =>
+      context.findAncestorStateOfType<PressedAtStartState>() != null;
+
   @override
   State<PressedAtStart> createState() => PressedAtStartState();
 }
@@ -220,9 +228,19 @@ class PressedAtStartState extends State<PressedAtStart> {
     _checkNextFrame();
   }
 
-  /// Makes [text] what the input holds, or returns false while no input has the keyboard.
+  /// What has the keyboard in this story, or null while that is outside of it,
+  /// such as in a knob.
+  FocusNode? get _focused {
+    final focused = FocusManager.instance.primaryFocus;
+    final story = focused?.context
+        ?.findAncestorStateOfType<PressedAtStartState>();
+    return identical(story, this) ? focused : null;
+  }
+
+  /// Makes [text] what the input holds, or returns false while no input of the
+  /// story has the keyboard.
   bool _type(String text) {
-    final input = FocusManager.instance.primaryFocus?.context
+    final input = _focused?.context
         ?.findAncestorStateOfType<EditableTextState>();
     if (input == null) return false;
     input.userUpdateTextEditingValue(
@@ -235,19 +253,15 @@ class PressedAtStartState extends State<PressedAtStart> {
     return true;
   }
 
-  /// Gives [key] to whatever has the keyboard, or returns false while nothing
-  /// waits for a key.
+  /// Gives [key] to what has the keyboard in the story, or returns false while
+  /// nothing there waits for a key.
   bool _pressKey(LogicalKeyboardKey key) {
     final event = KeyDownEvent(
       logicalKey: key,
       physicalKey: PhysicalKeyboardKey.f24,
       timeStamp: Duration.zero,
     );
-    for (
-      var node = FocusManager.instance.primaryFocus;
-      node != null;
-      node = node.parent
-    ) {
+    for (var node = _focused; node != null; node = node.parent) {
       final result = node.onKeyEvent?.call(node, event);
       if (result == KeyEventResult.handled) return true;
     }

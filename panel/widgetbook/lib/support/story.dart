@@ -2,6 +2,7 @@ import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/typewriter_testkit.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_workspace/support/press.dart";
+import "package:widgetbook_workspace/support/story_keyboard.dart";
 
 /// The real panel over a world built from [traits], opened [at] a location,
 /// as a Widgetbook story.
@@ -62,7 +63,7 @@ class Story extends HookWidget {
     final stage = PressedAtStart(
       key: ValueKey(identity),
       presses: presses,
-      child: PanelStage.world(world, at: at),
+      child: StoryKeyboard(child: PanelStage.world(world, at: at)),
     );
     // A viewport chosen in Widgetbook is the window. Drawing one of its own
     // inside of that would show the panel at neither size.
