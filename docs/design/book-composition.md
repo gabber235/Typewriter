@@ -46,7 +46,7 @@ A book can use nothing of another book unless it imports that book. This is stri
 - Two books **may import each other**, each with an import of its own.
 - A **configuration set** is in no book, so it has its own list, with the same rules.
 - When two imported books bring the same name, the book gives one of the imports a short name.
-- Importing is not using. Importing Economy gives a book the one `coins` there is. Only a [use](#a-use) makes another gate.
+- Importing is not using. Importing Economy gives a book the one `coins` there is. Only a [use](#a-use) makes another gate. A book that imports or excludes a book that an engine leaves out still runs there, as long as it uses nothing of it.
 - An ordinary book shows everything it has to the books that import it. A [reusable book](#a-reusable-book) shows only what it chooses.
 
 What an import has to give, from [node 11](build-graph.md#node-11) and [overrides](overrides.md#other-books):
@@ -280,7 +280,7 @@ Each part is usable by itself.
 
 Agreed 2026-12-28.
 
-1. **The list.** Imports and excludes on a book and on a configuration set, with short names. One place in the realm answers which books a book sees and which books see it, and follows a change of a tag. Everything below asks that place.
+1. **The list.** Imports and excludes on a book and on a configuration set, with short names. One place in the realm answers which books a book sees and which books see it, and follows a change of a tag. Everything below asks that place. **Built:** `Imports` on every `Importer`, asked through `ImportedBooks` and `ImportersOf`.
 2. **Names.** Formulas and suggestions find what imported books have: names, types and the dot form. The same name twice is an error that offers a short name.
 3. **Links and fields.** A link or a field to a book that is not imported is an error that offers the import. Pickers and search only offer what fits. In V1 they offer every book, which is a mistake. Removing an import or moving an entry shows what breaks, which follows from this check.
 4. **Servers.** A server gets only the books it selects. When one of them needs a book that the server does not have, that is an error, and nothing is added by itself. V1 sends every book to every server, so the error can only appear once a server [selects its books](node-10.md).

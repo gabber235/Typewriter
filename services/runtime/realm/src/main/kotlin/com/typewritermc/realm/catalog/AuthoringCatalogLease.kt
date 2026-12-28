@@ -8,6 +8,7 @@ import com.typewritermc.discovery.OwnedProviderRegistry
 import com.typewritermc.formula.ContentReferences
 import com.typewritermc.formula.check.CatalogType
 import com.typewritermc.formula.check.ExtensionName
+import com.typewritermc.library.isImportRule
 import com.typewritermc.operations.OperationCatalog
 import com.typewritermc.types.NativeBindingRegistry
 import com.typewritermc.types.catalog.CheckedCatalog
@@ -78,7 +79,10 @@ val AuthoringCatalogLease.ownershipRelationIds: Set<RelationId>
 
 /**
  * The relations an author links resources with: every non owning relation except the content references, which say
- * where content names a resource and are read as usages.
+ * where content names a resource and are read as usages, and the import rules, which are set in the import list.
  */
 val AuthoringCatalogLease.graphLinkRelationIds: Set<RelationId>
-    get() = relations.filter { !it.ownsResources && it.id != ContentReferences.id }.mapTo(hashSetOf(), RelationContract::id)
+    get() =
+        relations
+            .filter { !it.ownsResources && !it.isImportRule && it.id != ContentReferences.id }
+            .mapTo(hashSetOf(), RelationContract::id)

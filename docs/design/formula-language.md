@@ -451,7 +451,7 @@ Units and formatting are ordinary providers through existing sugar (`5.seconds` 
 
 ## Book
 
-A `Book` is a `Resource` (`LibraryModel.kt`), not an entry. In V1 it has its pages, tags and `condition`. [Books](book-composition.md) describes the rest, which is designed and not built: imports, reusable books, uses, inlets and outlets.
+A `Book` is a `Resource` (`LibraryModel.kt`), not an entry. In V1 it has its pages, tags, `condition` and its list of `imports`, which formulas do not read yet. [Books](book-composition.md) describes the rest, which is designed and not built: reusable books, uses, inlets and outlets.
 
 For a formula that means:
 
