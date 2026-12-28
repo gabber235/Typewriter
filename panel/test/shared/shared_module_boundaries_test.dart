@@ -5,6 +5,14 @@ final disallowedSharedPackageImport = RegExp(
   r'import "package:typewriter_panel/(?!typewriter_panel\.dart";|infrastructure/protocols/skir/skir\.dart"\s+as skir;)',
 );
 
+/// A library that only native platforms have, also as the default of a
+/// conditional import or export. The tests and the analyzer run natively, so
+/// they accept its names in code that does not compile for the web.
+final nativeLibrary = RegExp(
+  r"""^(?:import|export)\s+['"]dart:(?:io|ffi|isolate|mirrors)['"]""",
+  multiLine: true,
+);
+
 /// Libraries that own direct imports of the generated protocol tree: the Skir
 /// library, which imports it relatively beside its exports, and the Skir
 /// operation runtime it exports. The dependency library is a barrel and needs
@@ -51,5 +59,15 @@ void main() {
         reason: file.path,
       );
     }
+  });
+
+  test("what the panel uses everywhere exists on the web", () {
+    final targets = conditionalTargets();
+    expect([
+      for (final file in dartFiles("lib"))
+        if (!targets.contains(file.path) &&
+            file.readAsStringSync().contains(nativeLibrary))
+          file.path,
+    ], isEmpty);
   });
 }

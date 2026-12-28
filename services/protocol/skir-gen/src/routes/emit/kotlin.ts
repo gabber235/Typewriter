@@ -115,6 +115,7 @@ function deeper(lines: string): string {
  */
 function routeLimits(route: ResolvedRoute, defaults: TransportLimits): string {
   const changed = [
+    ...(route.limits.chunkBytes === defaults.chunkBytes ? [] : [`chunkBytes = ${route.limits.chunkBytes}`]),
     ...(route.limits.requestMaxBytes === defaults.requestMaxBytes ? [] : [`requestMaxBytes = ${route.limits.requestMaxBytes}`]),
     ...(route.limits.replyMaxBytes === defaults.replyMaxBytes ? [] : [`replyMaxBytes = ${route.limits.replyMaxBytes}`]),
     ...(route.limits.replyCredit === defaults.replyCredit ? [] : [`replyCredit = ${route.limits.replyCredit}`]),

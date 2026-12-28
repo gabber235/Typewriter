@@ -124,7 +124,6 @@ class Passes extends InheritedWidget {
 
   test("only the dependency library and main own root files", () {
     expect(tryModuleOf("dependencies.dart")?.path, "dependencies");
-    expect(tryModuleOf("dependencies_io_stub.dart")?.path, "dependencies");
     expect(tryModuleOf("main.dart")?.path, "app");
     expect(tryModuleOf("helpers.dart"), isNull);
   });

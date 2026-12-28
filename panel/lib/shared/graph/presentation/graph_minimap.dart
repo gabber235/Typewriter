@@ -1,7 +1,7 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The whole graph in the corner of its place, with the part that is on screen
-/// lit. Pressing or dragging in it goes there.
+/// lit. Pressing or dragging in it goes there, and a double click shows all.
 ///
 /// Every [Graph] has one by itself. It steps back while all of the graph shows
 /// and where it would take too much of a small place. It only repeats what the
@@ -50,6 +50,9 @@ class GraphMinimap extends HookWidget {
     final still = MediaQuery.disableAnimationsOf(context);
     // How far the pointer holds the lit part from its middle, on the map.
     final held = useRef(Offset.zero);
+    final pressed = useRef<PointerDownEvent?>(null);
+    // From a double click on, the press moves nothing anymore.
+    final showsAll = useRef(false);
     if (all == null || context.isMobile) return const SizedBox.shrink();
 
     final colors = context.colors;
@@ -104,6 +107,15 @@ class GraphMinimap extends HookWidget {
                   child: Listener(
                     behavior: HitTestBehavior.translucent,
                     onPointerDown: (down) {
+                      final before = pressed.value;
+                      showsAll.value =
+                          before != null &&
+                          down.timeStamp - before.timeStamp <
+                              kDoubleTapTimeout &&
+                          (down.position - before.position).distance <
+                              kDoubleTapSlop;
+                      pressed.value = showsAll.value ? null : down;
+                      if (showsAll.value) return viewport.showAll(all, size);
                       final part = lit();
                       final grabs = part.contains(down.localPosition);
                       held.value = grabs
@@ -111,11 +123,14 @@ class GraphMinimap extends HookWidget {
                           : Offset.zero;
                       if (!grabs) lookAt(down.localPosition, jumps: true);
                     },
-                    onPointerMove: (move) => lookAt(
-                      move.localPosition,
-                      // It catches up with a pointer that went ahead.
-                      jumps: viewport.moving,
-                    ),
+                    onPointerMove: (move) {
+                      if (showsAll.value) return;
+                      lookAt(
+                        move.localPosition,
+                        // It catches up with a pointer that went ahead.
+                        jumps: viewport.moving,
+                      );
+                    },
                     child: MouseRegion(
                       cursor: SystemMouseCursors.click,
                       hitTestBehavior: HitTestBehavior.translucent,

@@ -5,9 +5,18 @@ import "package:typewriter_panel/typewriter_panel.dart";
 part "logo_color.g.dart";
 
 /// The picture of an organization at [url], which may hold the picture itself.
-ImageProvider organizationPicture(String url) {
+///
+/// One a person uploaded is stored at two sizes. The small one comes unless
+/// more [pixels] than it has are to be filled.
+ImageProvider organizationPicture(String url, {double pixels = 0}) {
   final held = Uri.tryParse(url)?.data;
-  return held == null ? NetworkImage(url) : MemoryImage(held.contentAsBytes());
+  if (held != null) return MemoryImage(held.contentAsBytes());
+  const large = "/512.webp";
+  return NetworkImage(
+    pixels <= 256 && url.endsWith(large)
+        ? "${url.substring(0, url.length - large.length)}/256.webp"
+        : url,
+  );
 }
 
 /// The color that stands out in the picture at [url], or null when the picture

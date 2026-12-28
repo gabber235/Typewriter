@@ -21,12 +21,11 @@ class InvitePage extends HookConsumerWidget {
     useListenable(opened);
     final current = useRef(opened)..value = opened;
     final opening = useState(false);
-    final answer = switch (opened.value) {
-      final asked? when _isIn(ref, asked.organization) => _Opened(
-        _InviteState.letIn,
-        asked.organization,
-      ),
-      final opened => opened,
+    final answer = switch (opened.value?.waitsOn.firstWhereOrNull(
+      (it) => _isIn(ref, it),
+    )) {
+      final organization? => _Opened(_InviteState.letIn, organization),
+      null => opened.value,
     };
     if (signedIn) ref.watch(userJoinRequestsProvider);
     final scene = _Scene(answer ?? _Opened.closed, signedIn: signedIn);
@@ -56,7 +55,14 @@ class InvitePage extends HookConsumerWidget {
           ),
         );
       } on JoinRefusal catch (refusal) {
-        next = _Opened.refused(refusal);
+        next = _Opened.refused(
+          refusal,
+          waiting: [
+            for (final request
+                in ref.read(userJoinRequestsProvider).value ?? [])
+              _organizationOf(request),
+          ],
+        );
       } finally {
         slow.cancel();
         if (context.mounted) opening.value = false;
@@ -131,28 +137,31 @@ class InvitePage extends HookConsumerWidget {
   /// An answer that takes longer than this has the typewriter work on it.
   static const _slow = Duration(milliseconds: 400);
 
-  static bool _isIn(WidgetRef ref, skir.Organization? organization) =>
-      organization != null &&
-      (ref
-              .watch(organizationsProvider)
-              .value
-              ?.any((it) => it.organizationId == organization.organizationId) ??
-          false);
+  static bool _isIn(WidgetRef ref, skir.Organization organization) =>
+      ref
+          .watch(organizationsProvider)
+          .value
+          ?.any((it) => it.organizationId == organization.organizationId) ??
+      false;
 }
 
 /// What came out of the invite.
 @immutable
 final class _Opened {
-  const _Opened(this.state, [this.organization]);
+  _Opened(this.state, [this.organization])
+    : waitsOn = [if (state == _InviteState.asked) ?organization];
+
+  /// The person asked before. The server does not tell whom, so it is one of
+  /// those the person is [waiting] for.
+  _Opened.askedBefore(List<skir.Organization> waiting)
+    : state = _InviteState.alreadyAsked,
+      organization = waiting.singleOrNull,
+      waitsOn = waiting;
 
   factory _Opened.of(JoinAnswer answer) => switch (answer) {
     JoinAsked(:final request) => _Opened(
       _InviteState.asked,
-      organizationToShow(
-        organizationId: request.organizationId,
-        name: request.organizationName,
-        logoUrl: request.organizationLogoUrl,
-      ),
+      _organizationOf(request),
     ),
     JoinLetIn(:final member) => _Opened(
       _InviteState.letIn,
@@ -164,20 +173,33 @@ final class _Opened {
     ),
   };
 
-  factory _Opened.refused(JoinRefusal refusal) => _Opened(switch (refusal) {
-    JoinRefusal.gone || JoinRefusal.noRole => _InviteState.gone,
-    JoinRefusal.alreadyMember => _InviteState.alreadyIn,
-    JoinRefusal.alreadyAsked => _InviteState.alreadyAsked,
-    JoinRefusal.waitsForTooMany => _InviteState.waitsForTooMany,
-  });
+  factory _Opened.refused(
+    JoinRefusal refusal, {
+    required List<skir.Organization> waiting,
+  }) => switch (refusal) {
+    JoinRefusal.gone || JoinRefusal.noRole => _Opened(_InviteState.gone),
+    JoinRefusal.alreadyMember => _Opened(_InviteState.alreadyIn),
+    JoinRefusal.alreadyAsked => _Opened.askedBefore(waiting),
+    JoinRefusal.waitsForTooMany => _Opened(_InviteState.waitsForTooMany),
+  };
 
-  static const closed = _Opened(_InviteState.closed);
+  static final closed = _Opened(_InviteState.closed);
 
   final _InviteState state;
 
   /// Whose invite it is, once that is known.
   final skir.Organization? organization;
+
+  /// Who may still say yes while the page is open.
+  final List<skir.Organization> waitsOn;
 }
+
+skir.Organization _organizationOf(skir.UserJoinRequest request) =>
+    organizationToShow(
+      organizationId: request.organizationId,
+      name: request.organizationName,
+      logoUrl: request.organizationLogoUrl,
+    );
 
 /// All that the page says and does at one moment.
 @immutable
@@ -293,7 +315,7 @@ _Change _useChange(_Scene scene) {
 enum _InviteState {
   closed(
     TypewriterAct.idle,
-    "Some teams let you in at once. Others answer you first.",
+    "Some organizations let you in at once. Others answer you first.",
   ),
   asked(
     TypewriterAct.waiting,
@@ -308,18 +330,19 @@ enum _InviteState {
   ),
   alreadyIn(
     TypewriterAct.proud,
-    "This invite is for a team you are part of. You find it with your "
-    "organizations.",
+    "This invite is for an organization you are part of. You find it with your "
+    "other organizations.",
   ),
   alreadyAsked(
     TypewriterAct.waiting,
-    "You used an invite of this team before. Somebody there still has to say "
-    "yes.",
+    "You used an invite of this organization before. Somebody there still has "
+    "to say yes.",
   ),
   waitsForTooMany(
     TypewriterAct.worried,
-    "You can wait for ${UserJoinRequests.mostPending} teams at once. Take one "
-    "request back, then open this link again.",
+    "You can ask to join ${UserJoinRequests.mostPending} organizations at a "
+    "time. Take a request back or wait for an answer, then open this link "
+    "again.",
   );
 
   const _InviteState(this.act, this.text);
@@ -337,9 +360,10 @@ enum _InviteState {
     letIn => "Welcome to $organization",
     gone => "This invite no longer works",
     alreadyIn => "You are already in",
-    alreadyAsked => "They have your request",
+    alreadyAsked when organization.isEmpty => "They still have your request",
+    alreadyAsked => "$organization still has your request",
     waitsForTooMany =>
-      "You already wait for ${UserJoinRequests.mostPending} teams",
+      "You have ${UserJoinRequests.mostPending} unanswered join requests",
   };
 }
 

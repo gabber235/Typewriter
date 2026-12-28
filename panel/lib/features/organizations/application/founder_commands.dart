@@ -142,13 +142,8 @@ extension FounderCommands on ProviderContainer {
     SkirRouteOperation<TResponse> Function(String user) command,
   ) async {
     final session = read(resourceSessionProvider);
-    final operation = command(session.requireUserId());
     try {
-      return await session.transport.request(
-        operation.subject,
-        operation.requestBytes,
-        operation.responseSerializer,
-      );
+      return await session.transport.ask(command(session.requireUserId()));
     } on NatsClientException {
       throw const ToldFailure(
         "The server did not answer. Check your connection and try again.",

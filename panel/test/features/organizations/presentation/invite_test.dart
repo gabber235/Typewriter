@@ -51,6 +51,30 @@ void main() {
     );
   });
 
+  testWidgets("a yes also comes in for who asked before", (tester) async {
+    final service = FakeUserService(invited: (_) => organization("globex"));
+    final panel = await openInvite(tester, service);
+    await panel.tapOn(find.text("Accept the invite"));
+    await panel.eventually(() => expect(service.waiting, hasLength(1)));
+    // The same person opens another invite of the same organization.
+    unawaited(
+      panel.container
+          .read(appRouterProvider)
+          .navigate(InviteRoute(code: "other")),
+    );
+    await panel.eventually(
+      () => expect(find.text("Accept the invite"), findsOne),
+    );
+    await panel.tapOn(find.text("Accept the invite"));
+    await panel.eventually(
+      () => expect(panel.shows("Globex still has your request"), isTrue),
+    );
+
+    service.answer(service.waiting.single, accepted: true);
+    await panel.eventually(() => expect(find.text("Go to Globex"), findsOne));
+    expect(panel.shows("Welcome to Globex"), isTrue);
+  });
+
   testWidgets("an invite that lets everybody in does so at once", (
     tester,
   ) async {

@@ -131,4 +131,23 @@ void main() {
       expect(chosen(tester, name), isTrue, reason: name);
     }
   });
+
+  testWidgets("the yes of a team comes in on the invite page, every time", (
+    tester,
+  ) async {
+    await openStory(tester, "organization/organizations/invite-link");
+    Future<void> press(Finder button) async {
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.runStory(duration: const Duration(seconds: 4));
+      expect(tester.takeException(), isNull);
+    }
+
+    for (var time = 0; time < 2; time++) {
+      await press(state("Asks first"));
+      await press(find.text("Accept the invite"));
+      await press(find.widgetWithText(ToggleChip, "They say yes"));
+      expect(find.text("Go to Night Market"), findsOneWidget);
+    }
+  });
 }

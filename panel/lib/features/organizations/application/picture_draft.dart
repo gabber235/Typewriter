@@ -163,6 +163,8 @@ class PictureDraft extends ChangeNotifier {
       final stored = await pictures!.store(await cutPicture(own, fit));
       if (_own == own && _fit == fit) _stored = stored;
       return stored;
+    } on ToldFailure {
+      rethrow;
     } on Object catch (error) {
       debugPrint("Storing a picture failed: ${error.runtimeType}");
       throw const ToldFailure(

@@ -135,6 +135,8 @@ class _YourOrganizations extends HookConsumerWidget {
     final places = _usePlaces(organizations, joinRequests);
     final few = places.length <= _few;
     final mayCreate = ref.watch(mayCreateOrganizationsProvider);
+    // Asked before the form opens, so nothing in there changes place.
+    ref.listen(storesOwnPicturesProvider, (_, _) {});
     final making = useState(false);
     final creating = _usePopup();
     final joining = _usePopup();

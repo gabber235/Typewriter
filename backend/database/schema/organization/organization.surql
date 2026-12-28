@@ -40,6 +40,12 @@ DEFINE FIELD OVERWRITE updated_at ON organization TYPE datetime
     VALUE time::now();
 
 DEFINE INDEX OVERWRITE organization_name_unique ON organization FIELDS name UNIQUE;
+DEFINE INDEX OVERWRITE organization_logo_url ON organization FIELDS logo_url;
+
+-- Keeps the stored pictures told whether an organization uses them, in the transaction that changes it.
+DEFINE EVENT OVERWRITE follow_picture ON organization WHEN $before.logo_url != $after.logo_url THEN {
+    fn::organization::picture::follow([$before.logo_url, $after.logo_url]);
+};
 
 DEFINE EVENT OVERWRITE setup_organization ON organization WHEN $event = "CREATE" THEN {
     LET $founder_role = CREATE ONLY organization_role SET

@@ -642,3 +642,58 @@ RETURN fn::organization::delete(organization:acme, user:bob);
 """
 allow = false
 error_contains = "not-founder-error"
+
+[[cases]]
+name = "a_picture_knows_whether_an_organization_uses_it"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    fn::organization::picture::claim(organization_picture:followed, user:alice, 'https://example.com/followed.webp');
+    LET $before = organization_picture:followed.used;
+    CREATE organization:followed SET name = 'followed', logo_url = 'https://example.com/followed.webp', founder = user:alice;
+    LET $taken = organization_picture:followed.used;
+    CREATE organization:follows SET name = 'follows', logo_url = 'https://example.com/followed.webp', founder = user:alice;
+    UPDATE organization:followed SET logo_url = NONE;
+    LET $shared = organization_picture:followed.used;
+    DELETE organization:follows;
+    RETURN [$before, $taken, $shared, organization_picture:followed.used];
+};
+"""
+allow = true
+[[cases.assertions]]
+path = ""
+equals = [false, true, true, false]
+
+[[cases]]
+name = "an_organization_cannot_take_a_picture_that_is_being_deleted"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    CREATE organization:takes SET name = 'takes', founder = user:alice;
+    fn::organization::picture::claim(organization_picture:leaves, user:alice, 'https://example.com/leaves.webp');
+    UPDATE organization_picture:leaves SET leaving_at = time::now();
+    RETURN fn::organization::update(organization:takes, user:alice, 1, 'takes', 'https://example.com/leaves.webp');
+};
+"""
+allow = false
+error_contains = "logo-url-invalid-error"
+
+[[cases]]
+name = "a_picture_that_is_being_deleted_cannot_be_stored_again_until_it_is_given_up_on"
+kind = "sql_expect"
+actor = "root"
+sql = """
+RETURN {
+    fn::organization::picture::claim(organization_picture:busy, user:alice, 'https://example.com/busy.webp');
+    UPDATE organization_picture:busy SET leaving_at = time::now() - 2m;
+    fn::organization::picture::claim(organization_picture:busy, user:alice, 'https://example.com/busy.webp');
+    LET $back = organization_picture:busy.leaving_at = NONE;
+    UPDATE organization_picture:busy SET leaving_at = time::now();
+    IF !$back { RETURN 'it did not come back' };
+    RETURN fn::organization::picture::claim(organization_picture:busy, user:alice, 'https://example.com/busy.webp');
+};
+"""
+allow = false
+error_contains = "picture-leaving"

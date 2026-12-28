@@ -71,23 +71,30 @@ void main() {
     final tale = storyTales.first;
     final question = tale.question!;
 
-    test("begins with any story, and never tells one twice in a row", () {
+    test("begins with any story", () {
       final tales = [for (var i = 0; i < 3; i++) _ShortTale("$i")];
       final firsts = {
         for (var seed = 0; seed < 20; seed++)
           clockOf(StoryClock(tales: tales, random: Random(seed))).tale,
       };
       expect(firsts, tales.toSet());
+    });
 
-      final clock = clockOf(StoryClock(tales: tales, random: Random(1)));
-      final told = [clock.tale];
-      for (var i = 0; i < 30; i++) {
-        pass(clock, 4);
-        expect(clock.before, told.last);
-        expect(clock.tale, isNot(told.last));
-        told.add(clock.tale);
+    test("tells every story once before it tells one again", () {
+      final tales = [for (var i = 0; i < 4; i++) _ShortTale("$i")];
+      for (var seed = 0; seed < 20; seed++) {
+        final clock = clockOf(StoryClock(tales: tales, random: Random(seed)));
+        final told = [clock.tale];
+        while (told.length < tales.length * 5) {
+          pass(clock, 4);
+          expect(clock.before, told.last);
+          expect(clock.tale, isNot(told.last));
+          told.add(clock.tale);
+        }
+        for (final round in told.slices(tales.length)) {
+          expect(round.toSet(), tales.toSet());
+        }
       }
-      expect(told.toSet(), tales.toSet());
     });
 
     test("tells the only story over again, with the other answer", () {

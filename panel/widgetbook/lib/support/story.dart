@@ -58,8 +58,11 @@ class Story extends HookWidget {
     // It starts after a frame without a panel. While the one before it still
     // stands, no provider may change during a build, and both would use what
     // the story shares between them, such as a scroll controller.
-    final shown = useState<({String identity, World world})?>(null);
-    void start() {
+    // Widgetbook also builds a story again without a new world. Then the
+    // buttons still have to be those of the world that runs.
+    final shown =
+        useState<({String identity, World world, WorldStates? states})?>(null);
+    void start(WorldStates? states) {
       final world = World.build([...traits, if (darkTheme) dark]);
       // The panel's router would read and rewrite the browser address, where
       // Widgetbook keeps the open story and its knobs.
@@ -70,18 +73,18 @@ class Story extends HookWidget {
             neglectWhen: (_) => true,
           );
       world.start();
-      shown.value = (identity: identity, world: world);
+      shown.value = (identity: identity, world: world, states: states);
     }
 
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) start();
+        if (context.mounted) start(this.states);
       });
       return null;
     }, [identity]);
-    final world = switch (shown.value) {
-      final it? when it.identity == identity => it.world,
-      _ => null,
+    final (world, states) = switch (shown.value) {
+      final it? when it.identity == identity => (it.world, it.states),
+      _ => (null, null),
     };
     useEffect(() {
       if (world == null) return null;

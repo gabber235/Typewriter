@@ -3,7 +3,6 @@ import "dart:ui" as ui;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 part "own_picture.freezed.dart";
-part "own_picture.g.dart";
 
 /// Where a person gets a picture of their own, and where it goes.
 abstract interface class OwnPictures {
@@ -13,12 +12,6 @@ abstract interface class OwnPictures {
   /// Stores [png] and gives the address everybody can load it from.
   Future<String> store(Uint8List png);
 }
-
-/// The one switch of own pictures: without a place to store them nobody is
-/// offered to choose one.
-// TODO: Give the real one once the backend can store files.
-@riverpod
-OwnPictures? ownPictures(Ref ref) => null;
 
 /// The most a picture file may weigh. The panel only reads it, and never sends
 /// more than the small square it cuts out.

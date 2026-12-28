@@ -11,8 +11,9 @@ import "package:widgetbook_workspace/support/switchboard.dart";
 /// The page behind an invite link somebody sent.
 ///
 /// Accept the invite and see what comes of it. The buttons below open another
-/// link on the same page, each with its own end. After "Asks first", "They say
-/// yes" answers while the page is still open. "Answers in" is how long the
+/// link on the same page, each with its own end, and pressing one again begins it
+/// anew. Once you accepted "Asks first" or "Already asked", "They say yes"
+/// answers while the page is still open. "Answers in" is how long the
 /// server takes.
 @widgetbook.UseCase(
   name: "Invite link",
@@ -76,7 +77,8 @@ enum _Invite {
 
   final String label;
 
-  static _Invite of(String code) => values.byName(code);
+  /// A link that is opened again has a number behind its name.
+  static _Invite of(String code) => values.byName(code.split("-").first);
 }
 
 /// Every link somebody who is signed in can open, and the yes of the team.
@@ -89,27 +91,31 @@ WorldStates _links(FakeUserService service) {
     names: [for (final link in links) link.label, "They say yes"],
     current: (ref) {
       final code = ref.watch(routeParamProvider("code"));
-      return max(0, links.indexWhere((link) => link.name == code));
+      return code == null ? 0 : max(0, links.indexOf(_Invite.of(code)));
     },
     go: (world, state) {
       if (state == links.length) {
-        if (service.waiting.firstOrNull case final request?) {
-          service.answer(request, accepted: true);
-        }
-        return;
+        final request = service.waiting.firstOrNull;
+        if (request != null) return service.answer(request, accepted: true);
+        // Nobody asked yet, so this goes back to where a person can.
+        return unawaited(_open(_Invite.asksFirst, world, service));
       }
       unawaited(_open(links[state], world, service));
     },
   );
 }
 
+/// How many links were opened, so the same one again is a new letter.
+var _opened = 0;
+
 /// The page goes first. A membership that ends has the router look at its pages
 /// again, and that takes back a page that is only just opening.
 Future<void> _open(_Invite link, World world, FakeUserService service) async {
+  _opened++;
   unawaited(
     world.container
         .read(appRouterProvider)
-        .navigate(InviteRoute(code: link.name)),
+        .navigate(InviteRoute(code: "${link.name}-$_opened")),
   );
   await WidgetsBinding.instance.endOfFrame;
   service.move(
