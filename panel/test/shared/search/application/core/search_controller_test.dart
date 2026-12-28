@@ -211,7 +211,9 @@ void main() {
 
       final walked = [
         for (final step in [1, 1, -1, -1])
-          (controller..walk(step)).submitTarget?.id,
+          (controller..walk(step, from: controller.submitTarget))
+              .submitTarget
+              ?.id,
       ];
 
       expect(walked, ["b", "b", "a", "a"]);

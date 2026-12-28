@@ -33,15 +33,14 @@ List<QuerySelectorDefinition> selectorsLexerDefaults() {
   ];
 }
 
-/// Parses [input] with [selectors] (else [selectorsLexerDefaults]) at
-/// [cursorOffset], for a [QueryCheck] of the result.
+/// Parses [input] with [selectors] (else [selectorsLexerDefaults]), for a
+/// [QueryCheck] of the result.
 QueryCheck checkQuery(
   String input, {
   List<QuerySelectorDefinition>? selectors,
-  int? cursorOffset,
 }) {
   final result = QueryEngine(selectors ?? selectorsLexerDefaults())
-      .parse(input, cursorOffset: cursorOffset);
+      .parse(input);
   return QueryCheck._(result);
 }
 

@@ -348,13 +348,17 @@ class SearchController<T> extends ChangeNotifier
         visible.firstOrNull;
   }
 
-  /// Highlights the result [step] places from the [submitTarget].
-  void walk(int step) {
+  /// Highlights the result [step] places from [from], or without one the first
+  /// or the last.
+  void walk(int step, {required SearchResult? from}) {
     final visible = visibleResults;
     if (visible.isEmpty) return;
-    final target = submitTarget;
-    final at = visible.indexWhere((result) => result.id == target?.id);
-    preview(visible[(at + step).clamp(0, visible.length - 1)]);
+    final at = visible.indexWhere((result) => result.id == from?.id);
+    preview(
+      at < 0
+          ? (step > 0 ? visible.first : visible.last)
+          : visible[(at + step).clamp(0, visible.length - 1)],
+    );
   }
 
   void refresh() => _sourceController.triggerQuery();

@@ -26,20 +26,17 @@ const _tooMany = {
   "_DropdownField": 17,
   "Button.icon": 16,
   "AuthoredResourceCommands": 16,
-  "_QueryBarController": 16,
   "Dropdown": 15,
   "WorkEntryState": 15,
   "AuthoredResourceEditor": 15,
   "AuthoredPresentationHost": 15,
   "_CollectionHeaderFocus.collectionWithFocus": 15,
-  "QueryBar": 14,
   "ManagedFocusHighlight": 13,
   "PortablePresentationDocument": 13,
   "PortablePresentationDocument._value": 13,
   "PortableSearchEnvironment": 13,
   "RefNatsExtension.watchProjection": 13,
   "ProjectionWatcher": 13,
-  "SearchBody": 13,
 };
 
 void main() {

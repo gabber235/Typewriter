@@ -437,34 +437,4 @@ void main() {
     expect(selector.keyRange, const QueryRange(0, 6));
     expect(selector.valueRange, const QueryRange(6, 10));
   });
-
-  for (final quote in quotes) {
-    test(
-      "a cursor in a $quote quoted value edits the value with its quotes",
-      () {
-        final result = checkQuery("title:${quote}hello$quote", cursorOffset: 9)
-            .expectNoIssues()
-            .expectNoQuery()
-            .expectExpression((expression) {
-              expression.isSelector(id: "title", value: "hello");
-            })
-            .done();
-        expect(
-          result.cursorContext,
-          isA<SelectorValueCursorContext>()
-              .having((context) => context.selectorId, "selectorId", "title")
-              .having(
-                (context) => context.activeRange,
-                "activeRange",
-                const QueryRange(6, 13),
-              )
-              .having(
-                (context) => context.valueRange,
-                "valueRange",
-                const QueryRange(6, 13),
-              ),
-        );
-      },
-    );
-  }
 }

@@ -1,5 +1,8 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
+/// What assistive technology reads while the first results load.
+const searchLoadingSemanticLabel = "Loading results";
+
 /// Projects the controller snapshot into an interactive, scrollable result
 /// tree.
 ///

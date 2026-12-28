@@ -11,7 +11,7 @@ import "package:widgetbook_workspace/support/story.dart";
 @widgetbook.UseCase(
   name: "Search field",
   type: PortableSearchInput,
-  path: "Search/Search window",
+  path: "Inspector/Fields",
 )
 Widget authoredSearchInputUseCase(BuildContext context) {
   final width = context.knobs.double.slider(

@@ -133,7 +133,6 @@ final exemptions = <Exemption>[
     "lib/shared/ui/components/panel_sheet.dart",
     "lib/shared/ui/components/focus_highlight.dart",
     "lib/shared/ui/components/depth_box.dart",
-    "lib/shared/search/presentation/search_body.dart",
     "lib/features/realms/presentation/realm_suspension.dart",
     "lib/shared/editors/presentation/components/date_time_picker/date_time_calendar.dart",
     "lib/shared/editors/presentation/components/date_time_picker/date_time_calendar_selection_grid.dart",
@@ -149,7 +148,6 @@ final exemptions = <Exemption>[
     "lib/shared/ui/components/controls/slider.dart",
     "lib/shared/ui/components/controls/toggle_chip.dart",
     "lib/shared/editors/presentation/components/date_time_picker/date_time_day_cell.dart",
-    "lib/shared/search/presentation/search_body.dart",
   ])
     Exemption(
       path,
@@ -183,11 +181,6 @@ final layoutSpacingExemptions = <Exemption>[
     "lib/shared/ui/components/grid_selectable_card.dart",
     RegExp(r"EdgeInsets\.fromLTRB\(14, 12, 14, 12\)"),
     "public card fallback without a build context",
-  ),
-  Exemption(
-    "lib/shared/search/presentation/query_bar/query_bar_view.dart",
-    RegExp("spacing: 4"),
-    "anchored overlay placement geometry",
   ),
   Exemption(
     "lib/shared/ui/components/section.dart",

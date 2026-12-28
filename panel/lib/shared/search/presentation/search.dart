@@ -5,7 +5,6 @@
 library;
 
 export "palette/palette.dart";
-export "search_body.dart";
 export "search_command_info.dart";
 export "search_result_controls.dart";
 export "search_result_empty_state.dart";

@@ -1,7 +1,5 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-part "query_models.freezed.dart";
-
 /// Placement of an operator in the query grammar.
 enum QueryOperatorType { prefix, group }
 
@@ -49,71 +47,6 @@ class QueryParseIssue {
   final QueryRange? range;
 }
 
-@freezed
-/// Describes which query grammar element owns the editor cursor.
-sealed class QueryCursorContext with _$QueryCursorContext {
-  const factory QueryCursorContext.selectorKey({
-    required int cursorOffset,
-    required QueryRange activeRange,
-    required String partialKey,
-  }) = SelectorKeyCursorContext;
-
-  const factory QueryCursorContext.selectorValue({
-    required int cursorOffset,
-    required QueryRange activeRange,
-    required String selectorId,
-    required String partialValue,
-    required QueryRange keyRange,
-    required QueryRange? valueRange,
-  }) = SelectorValueCursorContext;
-
-  const factory QueryCursorContext.operator({
-    required int cursorOffset,
-    required QueryRange activeRange,
-    required String partialOperator,
-  }) = OperatorCursorContext;
-
-  const factory QueryCursorContext.unknown({
-    required int cursorOffset,
-    required QueryRange activeRange,
-    required String partial,
-    required QuerySide side,
-  }) = UnknownCursorContext;
-}
-
-/// Position of the cursor relative to the parsed selector expression.
-enum QuerySide { before, expression, after }
-
-@freezed
-/// An edit the query bar can apply to the active cursor range.
-sealed class QuerySuggestion with _$QuerySuggestion {
-  const factory QuerySuggestion.selectorKey({
-    required String label,
-    required QueryRange replaceRange,
-    required String selectorId,
-  }) = SelectorKeySuggestion;
-
-  const factory QuerySuggestion.selectorValue({
-    required String label,
-    required QueryRange replaceRange,
-    required String selectorId,
-    required String value,
-  }) = SelectorValueSuggestion;
-
-  const factory QuerySuggestion.operator({
-    required String label,
-    required QueryRange replaceRange,
-    required String operatorToken,
-  }) = OperatorSuggestion;
-}
-
-extension QuerySuggestionListX on List<QuerySuggestion> {
-  /// Stable concatenated label used to identify a suggestion set.
-  String get key => fold("", (previousValue, element) {
-    return "$previousValue${element.label}";
-  });
-}
-
 /// Complete parse output shared by search execution and query editing.
 ///
 /// [query] is the free text sent to sources. [expression] and [selectors]
@@ -129,7 +62,6 @@ class QueryParseResult {
     required this.tokens,
     required this.selectors,
     required this.issues,
-    required this.cursorContext,
   });
 
   factory QueryParseResult.empty() => const QueryParseResult(
@@ -141,22 +73,7 @@ class QueryParseResult {
     tokens: <QueryLexerToken>[],
     selectors: <QueryLexerSelectorToken>[],
     issues: <QueryParseIssue>[],
-    cursorContext: null,
   );
-
-  QueryParseResult withIssues(List<QueryParseIssue> issues) {
-    return QueryParseResult(
-      query: query,
-      queryBefore: queryBefore,
-      queryAfter: queryAfter,
-      raw: raw,
-      expression: expression,
-      tokens: tokens,
-      selectors: selectors,
-      issues: issues,
-      cursorContext: cursorContext,
-    );
-  }
 
   /// Non selector text remainder, normalized from queryBefore and queryAfter.
   final String query;
@@ -182,41 +99,8 @@ class QueryParseResult {
   /// Syntax and selector validation diagnostics.
   final List<QueryParseIssue> issues;
 
-  /// Cursor semantics, omitted when parsing without a cursor offset.
-  final QueryCursorContext? cursorContext;
-
-  /// The problem of the selector value at the cursor that choosing one of
-  /// [suggestions] can still solve, null when there is none.
-  ///
-  /// That is a missing value, or an invalid one that starts a suggested value.
-  /// The whole value counts, also what stands after the cursor.
-  QueryParseIssue? unfinishedValueAtCursor(List<QuerySuggestion> suggestions) {
-    final cursor = cursorContext;
-    if (cursor is! SelectorValueCursorContext) return null;
-
-    final valueRange = cursor.valueRange;
-    if (valueRange == null) {
-      return issues.firstWhereOrNull(
-        (issue) =>
-            issue.code == QueryIssueCode.missingSelectorValue &&
-            issue.range == cursor.keyRange,
-      );
-    }
-
-    final value = raw.substring(valueRange.start, valueRange.end).toLowerCase();
-    final startsSuggestion = suggestions
-        .whereType<SelectorValueSuggestion>()
-        .any((suggestion) => suggestion.value.toLowerCase().startsWith(value));
-    if (!startsSuggestion) return null;
-    return issues.firstWhereOrNull(
-      (issue) =>
-          issue.code == QueryIssueCode.invalidSelectorValue &&
-          issue.range == valueRange,
-    );
-  }
-
   @override
   String toString() {
-    return "QueryParseResult(query: '$query', queryBefore: '$queryBefore', queryAfter: '$queryAfter', raw: '$raw', expression: $expression, tokens: $tokens, selectors: $selectors, issues: $issues, cursorContext: $cursorContext)";
+    return "QueryParseResult(query: '$query', queryBefore: '$queryBefore', queryAfter: '$queryAfter', raw: '$raw', expression: $expression, tokens: $tokens, selectors: $selectors, issues: $issues)";
   }
 }

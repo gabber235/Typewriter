@@ -1,28 +1,6 @@
 import "package:typewriter_panel/typewriter_panel.dart";
 
-/// Adds keyboard commands for the current preview and source result tree.
-///
-/// Preview commands are exposed while a result is active, and the new order of
-/// the results while a source holds one back.
-class SearchShortcuts extends ConsumerWidget {
-  const SearchShortcuts({required this.child, super.key});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(searchProvider)!;
-    return ManagedActionSet(
-      shortcuts: [
-        if (controller.currentPreview case final result?)
-          searchSelectShortcut(controller, result),
-        ...searchListShortcuts(controller),
-      ],
-      child: child,
-    );
-  }
-}
-
+/// Selects [result], or takes it out of the selection.
 ActionShortcut searchSelectShortcut(
   SearchController<dynamic> controller,
   SearchResult result,

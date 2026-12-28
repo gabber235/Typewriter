@@ -13,7 +13,7 @@ final class SearchQueryReading {
     String text, {
     required List<QuerySelectorDefinition> definitions,
   }) {
-    final query = Query(definitions);
+    final query = QueryEngine(definitions);
     final definitionsById = {
       for (final definition
           in definitions.whereType<KeyValueSelectorDefinition>())

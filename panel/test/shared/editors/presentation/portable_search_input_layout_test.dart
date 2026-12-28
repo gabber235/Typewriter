@@ -88,7 +88,7 @@ void main() {
 
     // Both layers occupy the same space during the transition.
     final summary = find.byKey(const ValueKey("authored_search_summary"));
-    final query = find.byType(QueryBar);
+    final query = find.byType(PaletteQuery);
     expect(summary, findsOneWidget);
     expect(query, findsOneWidget);
     for (var frame = 0; frame < 32; frame++) {
@@ -137,7 +137,7 @@ void main() {
     for (var frame = 0; frame < 20; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
       final outlines = find.descendant(
-        of: find.byType(QueryBar),
+        of: find.byType(PaletteQuery),
         matching: find.byWidgetPredicate(
           (widget) => widget is FocusHighlight && widget.type != FocusType.none,
         ),
@@ -155,6 +155,8 @@ void main() {
     await tester.pump();
     expect(tester._field.height, 168);
 
+    // The keys follow the focus, which arrives after the frame that opens it.
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(tester._field.height, 40);

@@ -118,7 +118,13 @@ class PaletteQueryBar extends StatelessWidget {
             ),
           // Keyed, so the field keeps its focus while the buttons around it
           // come and go.
-          Expanded(key: const ValueKey("query"), child: _query(context)),
+          Expanded(
+            key: const ValueKey("query"),
+            child: PaletteQuery(
+              session: session,
+              look: style.look.copyWith(hint: request.hint),
+            ),
+          ),
           for (final suffix in style.look.trailing)
             PaletteTraversal._button(suffix),
           _button(
@@ -147,16 +153,37 @@ class PaletteQueryBar extends StatelessWidget {
       onPressed: onPressed,
     ),
   );
+}
+
+/// What a person types a search in: its filters, the words and the letters that
+/// complete the name of a filter.
+///
+/// It has the keys of the search while a person types, and can stand in any
+/// field. [look] gives its hint and shape.
+class PaletteQuery extends StatelessWidget {
+  const PaletteQuery({required this.session, required this.look, super.key});
+
+  final PaletteSession session;
+  final FieldLook look;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session,
+    builder: (context, _) => _query(context),
+  );
 
   Widget _query(BuildContext context) {
     final text = Theme.of(context).textTheme.bodyMedium
         ?.copyWith(fontSize: 15)
-        .merge(session.step.request.fieldStyle.look.shape.text);
-    final padding = EdgeInsets.symmetric(
-      horizontal: context.spacing.space1,
-      vertical: context.spacing.space2,
-    );
-    final missing = session.completion?.missing;
+        .merge(look.shape.text);
+    final padding =
+        (look.shape.padding ??
+                EdgeInsets.symmetric(
+                  horizontal: context.spacing.space1,
+                  vertical: context.spacing.space2,
+                ))
+            .resolve(Directionality.of(context));
+    final completion = session.completion;
     return LayoutBuilder(
       builder: (context, constraints) => Row(
         children: [
@@ -172,13 +199,17 @@ class PaletteQueryBar extends StatelessWidget {
               alignment: Alignment.centerLeft,
               children: [
                 PaletteTraversal._query(_field(text, padding)),
-                if (missing != null)
+                // The letters can only stand behind a text that starts here.
+                if (completion case (:final definition, :final missing)?
+                    when look.shape.align == TextAlign.start)
                   Positioned.fill(
                     child: PaletteCompletionHint(
                       typed: session.field.text,
                       missing: missing,
                       style: text,
                       inset: padding.left,
+                      label: _filterBy(definition),
+                      onComplete: session.completeName,
                     ),
                   ),
               ],
@@ -190,24 +221,24 @@ class PaletteQueryBar extends StatelessWidget {
   }
 
   Widget _field(TextStyle? text, EdgeInsets padding) {
-    final style = session.step.request.fieldStyle;
     final draft = session.draft;
+    final hint = session.menuHint ?? look.hint;
     return EditorTextField(
       controller: session.field,
       inputFieldController: session.queryField,
       semanticLabel: draft == null
-          ? session.hint
+          ? hint
           : "Filter by ${draft.definition.label.toLowerCase()}",
       look: FieldLook(
         // Filters already say that this is a search.
-        hint: draft != null || session.applied.isNotEmpty ? null : session.hint,
+        hint: draft != null || session.applied.isNotEmpty ? null : hint,
         shape: FieldShape(
           bare: true,
           compact: true,
           padding: padding,
           text: text,
-          hint: style.look.shape.hint,
-          align: style.look.shape.align,
+          hint: look.shape.hint,
+          align: look.shape.align,
         ),
       ),
       keys: FieldKeys(typing: _keys()),
@@ -315,7 +346,6 @@ class PaletteContent extends StatelessWidget {
           when !session.isOpen && listEquals(before, steps)) {
         return last;
       }
-      final filters = session.filters;
       final asked = session.choices;
       final waiting =
           asked != null &&
@@ -330,24 +360,7 @@ class PaletteContent extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (filters.isNotEmpty)
-            ManagedActionSet(
-              shortcuts: [_backToQuery],
-              child: PaletteTraversal._filters(
-                PaletteFilters(
-                  filters: filters,
-                  used: {
-                    for (final filter in session.applied) filter.definition.id,
-                  },
-                  open:
-                      (session.draft?.definition ??
-                              session.completion?.definition)
-                          ?.id,
-                  onFilter: session.startFilter,
-                  onMore: session.showFilters,
-                ),
-              ),
-            ),
+          PaletteFilterBar(session: session),
           ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: min(
@@ -355,14 +368,24 @@ class PaletteContent extends StatelessWidget {
                 max<double>(96, windowHeight - _reserved),
               ),
             ),
-            child: ManagedActionSet(
-              shortcuts: [_backToQuery, ?_select(session)],
+            child: PaletteListKeys(
+              session: session,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (choices != null)
-                    Flexible(child: _choices(context, choices)),
+                    Flexible(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: context.spacing.space2,
+                        ),
+                        child: PaletteShortList(
+                          session: session,
+                          choices: choices,
+                        ),
+                      ),
+                    ),
                   // A covered search keeps its place, groups and rows.
                   for (final step in session.steps)
                     _Covered(
@@ -388,36 +411,89 @@ class PaletteContent extends StatelessWidget {
       return content;
     },
   );
+}
 
-  ActionShortcut get _backToQuery => ActionShortcut(
-    command: NavigationCommands.leaveMode,
-    label: "Back to search",
-    description: "Return to the query",
-    priority: 2005,
-    onInvoke: (_) => session.focusQuery(),
-  );
+/// The filters of the search under its query, or nothing when it has none.
+class PaletteFilterBar extends StatelessWidget {
+  const PaletteFilterBar({required this.session, super.key});
 
-  static ActionShortcut? _select(PaletteSession session) {
+  final PaletteSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final filters = session.filters;
+    if (filters.isEmpty) return const SizedBox.shrink();
+    return ManagedActionSet(
+      shortcuts: [_backToQuery(session)],
+      child: PaletteTraversal._filters(
+        PaletteFilters(
+          filters: filters,
+          used: {for (final filter in session.applied) filter.definition.id},
+          open:
+              (session.draft?.definition ?? session.completion?.definition)?.id,
+          onFilter: session.startFilter,
+          onMore: session.showFilters,
+        ),
+      ),
+    );
+  }
+}
+
+/// Gives the list under the query the keys that work while the focus is in it.
+class PaletteListKeys extends StatelessWidget {
+  const PaletteListKeys({
+    required this.session,
+    required this.child,
+    super.key,
+  });
+
+  final PaletteSession session;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
     final controller = session.step.controller;
     final result = controller.currentPreview;
-    return session.choices != null || result == null
-        ? null
-        : searchSelectShortcut(controller, result);
+    return ManagedActionSet(
+      shortcuts: [
+        _backToQuery(session),
+        if (session.choices == null && result != null)
+          searchSelectShortcut(controller, result),
+      ],
+      child: child,
+    );
   }
+}
 
-  Widget _choices(BuildContext context, PaletteChoices choices) =>
-      choices.items.isEmpty
+ActionShortcut _backToQuery(PaletteSession session) => ActionShortcut(
+  command: NavigationCommands.leaveMode,
+  label: "Back to search",
+  description: "Return to the query",
+  priority: 2005,
+  onInvoke: (_) => session.focusQuery(),
+);
+
+/// The [choices] that take the place of the results, or why there are none.
+class PaletteShortList extends StatelessWidget {
+  const PaletteShortList({
+    required this.session,
+    required this.choices,
+    super.key,
+  });
+
+  final PaletteSession session;
+  final PaletteChoices choices;
+
+  @override
+  Widget build(BuildContext context) => choices.items.isEmpty
       ? PaletteMessage(
           height: choices.waiting ? session.step.listHeight : 0,
           child: Text(choices.message),
         )
-      : Padding(
-          padding: EdgeInsets.symmetric(horizontal: context.spacing.space2),
-          child: PaletteChoiceList(
-            key: ValueKey(choices.title),
-            choices: choices,
-            active: session.activeChoice,
-          ),
+      : PaletteChoiceList(
+          key: ValueKey(choices.title),
+          choices: choices,
+          active: session.activeChoice,
         );
 }
 
@@ -508,7 +584,9 @@ class _PaletteResults extends ConsumerWidget {
             empty: controller.snapshot.guidance.isNotEmpty
                 ? const SizedBox.shrink()
                 : session.filteredAway
-                ? _NothingInFilters(onEverywhere: session.searchEverywhere)
+                ? PaletteNothingInFilters(
+                    onEverywhere: session.searchEverywhere,
+                  )
                 : PaletteMessage(
                     child: Text(
                       controller.validationIssues.firstOrNull?.message ??
@@ -536,8 +614,8 @@ class _PaletteResults extends ConsumerWidget {
 }
 
 /// Says that the filters leave nothing, with a way to go on without them.
-class _NothingInFilters extends StatelessWidget {
-  const _NothingInFilters({required this.onEverywhere});
+class PaletteNothingInFilters extends StatelessWidget {
+  const PaletteNothingInFilters({required this.onEverywhere, super.key});
 
   final VoidCallback onEverywhere;
 

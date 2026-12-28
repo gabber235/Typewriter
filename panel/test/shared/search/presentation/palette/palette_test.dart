@@ -219,6 +219,30 @@ void main() {
       expect(panel.queryBar.isFocused, isTrue);
     });
 
+    testWidgets("are completed with a click on the key behind their name", (
+      tester,
+    ) async {
+      final (:panel, source: _, outcome: _) = await tester._openPalette(
+        selectors: const [kind],
+      );
+      await panel.queryBar.type("the k");
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PaletteCompletionHint),
+          matching: find.byType(CommandKeysDisplay),
+        ),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      expect(panel.queryBar.isFocused, isTrue);
+
+      await panel.queryBar.type("book ");
+      await panel.settle();
+      expect(panel.queryBar.filters, ["Kind: book"]);
+      expect(panel.queryBar.text, "the ");
+    });
+
     testWidgets("that are typed out become the same filters", (tester) async {
       final (:panel, :source, outcome: _) = await tester._openPalette(
         selectors: const [kind],

@@ -345,7 +345,7 @@ class SearchResultTypeLabel extends StatelessWidget {
 
 /// Hints at the keyboard shortcut that opens a search result.
 ///
-/// Shortcut registration belongs to [SearchShortcuts].
+/// Shortcut registration belongs to [searchListShortcuts].
 class SearchResultShortcut extends StatelessWidget {
   const SearchResultShortcut({required this.activator, super.key});
 

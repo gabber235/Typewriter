@@ -12,18 +12,20 @@ final class PaletteStep<T> {
         // The dependencies of the search may rebuild this provider, and the
         // person's session has to outlast that.
         searchProvider.overrideWith(
-          (ref) => _controller ??= _create(ref, session),
+          (ref) => _controller ??= request.borrowed ?? _create(ref, session),
         ),
       ],
     )..listen(searchProvider, (_, _) {});
     // A search that cannot start reports its own error here.
     container.read(searchProvider);
-    controller.addListener(() => session._controllerChanged(this));
+    _changed = () => session._controllerChanged(this);
+    controller.addListener(_changed);
     _read();
   }
 
   final PaletteRequest<T> request;
   late final ProviderContainer container;
+  late final VoidCallback _changed;
   final _completer = Completer<T?>();
   SearchController<T>? _controller;
   SearchController<T> get controller => _controller!;
@@ -60,7 +62,7 @@ final class PaletteStep<T> {
       session: search,
       :baseSelectors,
       :hostEffectExecutors,
-    ) = request.contributionBuilder(
+    ) = request.contributionBuilder!(
       ref,
     );
     return SearchController<T>(
@@ -82,7 +84,10 @@ final class PaletteStep<T> {
   void _release() {
     unawaited(_answers?.cancel());
     if (_answers != null) _suggestions.dispose();
-    if (controller.isApplyingOutcome) {
+    if (request.borrowed != null) {
+      controller.removeListener(_changed);
+      container.dispose();
+    } else if (controller.isApplyingOutcome) {
       unawaited(controller.outcomeApplied.whenComplete(_dispose));
     } else {
       _dispose();
@@ -114,9 +119,12 @@ final class PaletteSession extends ChangeNotifier {
     required this.parent,
     required this.prompts,
     required this.onClosed,
-  }) {
+    InputFieldController? queryField,
+  }) : queryField =
+           queryField ?? InputFieldController(inputDebugLabel: "Palette query"),
+       _ownsQueryField = queryField == null {
     field.addListener(_fieldChanged);
-    queryField.surroundingFocusNode.addListener(_queryFocusChanged);
+    this.queryField.surroundingFocusNode.addListener(_queryFocusChanged);
   }
 
   final ProviderContainer parent;
@@ -124,7 +132,10 @@ final class PaletteSession extends ChangeNotifier {
   final VoidCallback onClosed;
 
   final field = TextEditingController();
-  final queryField = InputFieldController(inputDebugLabel: "Palette query");
+
+  /// The focus of the [field]. A field that outlives this passes its own.
+  final InputFieldController queryField;
+  final bool _ownsQueryField;
 
   final _steps = <PaletteStep<dynamic>>[];
   List<PaletteStep<dynamic>> get steps => List.unmodifiable(_steps);
@@ -380,6 +391,16 @@ final class PaletteSession extends ChangeNotifier {
 
   void searchEverywhere() => _edit(step.query.everywhere());
 
+  /// Empties the field with everything that stands before it, null when there
+  /// is nothing.
+  VoidCallback? get clear =>
+      step._menu == null && step.query == const FilteredQuery()
+      ? null
+      : () {
+          step._menu = null;
+          _edit(const FilteredQuery());
+        };
+
   void showFilters() {
     final offered = filters;
     _openMenu(
@@ -460,7 +481,8 @@ final class PaletteSession extends ChangeNotifier {
     focusQuery();
   }
 
-  String get hint => step._menu?.hint ?? step.request.hint;
+  /// What to type for the menu that is open.
+  String? get menuHint => step._menu?.hint;
 
   // The short lists.
 
@@ -539,7 +561,15 @@ final class PaletteSession extends ChangeNotifier {
 
   void walk(int by) {
     final choices = this.choices;
-    if (choices == null) return step.controller.walk(by);
+    if (choices == null) {
+      final controller = step.controller;
+      return controller.walk(
+        by,
+        from: step.request.borrowed == null
+            ? controller.submitTarget
+            : controller.currentPreview,
+      );
+    }
     if (choices.items.isEmpty) return;
     _active = (_active + by) % choices.items.length;
     notifyListeners();
@@ -569,7 +599,8 @@ final class PaletteSession extends ChangeNotifier {
         .._release();
     }
     field.dispose();
-    queryField.dispose();
+    queryField.surroundingFocusNode.removeListener(_queryFocusChanged);
+    if (_ownsQueryField) queryField.dispose();
     super.dispose();
   }
 }

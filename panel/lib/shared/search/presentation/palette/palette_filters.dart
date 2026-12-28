@@ -10,7 +10,13 @@ const _iconSize = 15.0;
 const _iconGap = 5.0;
 const _moreGap = 2.0;
 
-/// The filters that can narrow the results, on one line.
+const _lead = "Filter by";
+const _leadGap = 8.0;
+
+/// From this width the words always stand beside the icon.
+const _roomForLead = 340.0;
+
+/// The filters that can narrow the results, on one line behind what they are.
 ///
 /// It offers as many as fit, and the rest are behind "More". A filter keeps its
 /// place while it is used, so the row never moves under the pointer.
@@ -47,10 +53,19 @@ class PaletteFilters extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final shown = _fitting(context, text, constraints.maxWidth);
+          final width = constraints.maxWidth;
+          // In a narrow place the words may not take the room of a filter.
+          final behindWords = _fitting(context, text, width, named: true);
+          final named =
+              behindWords == filters.length ||
+              width >= MediaQuery.textScalerOf(context).scale(_roomForLead);
+          final shown = named
+              ? behindWords
+              : _fitting(context, text, width, named: false);
           return Row(
             spacing: _gap,
             children: [
+              _FilterLead(named: named, text: text),
               for (final filter in filters.take(shown))
                 _FilterChip(
                   onPressed: () => onFilter(filter),
@@ -94,8 +109,14 @@ class PaletteFilters extends StatelessWidget {
     );
   }
 
-  /// How many of [filters] fit in [width], beside "More" when some do not.
-  int _fitting(BuildContext context, TextStyle? style, double width) {
+  /// How many of [filters] fit in [width] behind the lead, beside "More" when
+  /// some do not.
+  int _fitting(
+    BuildContext context,
+    TextStyle? style,
+    double width, {
+    required bool named,
+  }) {
     final scaler = MediaQuery.textScalerOf(context);
     double measure(String text) {
       final painter = TextPainter(
@@ -113,7 +134,8 @@ class PaletteFilters extends StatelessWidget {
     }
 
     // Every part but the last has a gap behind it, so one more gap fits.
-    final room = width + _gap;
+    final lead = _iconSize + (named ? _iconGap + measure(_lead) : 0) + _leadGap;
+    final room = width + _gap - lead;
     final ends = <double>[];
     for (final filter in filters.take(_mostFilters)) {
       ends.add(
@@ -130,6 +152,36 @@ class PaletteFilters extends StatelessWidget {
     }
     final more = measure("More") + _moreGap + _iconSize + 2 * _padding + _gap;
     return ends.where((end) => end + more <= room).length;
+  }
+}
+
+/// Says what the row is about. It cannot be pressed, so it is quieter than the
+/// filters behind it.
+class _FilterLead extends StatelessWidget {
+  const _FilterLead({required this.named, required this.text});
+
+  final bool named;
+  final TextStyle? text;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.colors.contentSecondary;
+    return Padding(
+      padding: const EdgeInsets.only(right: _leadGap - _gap),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: _iconGap,
+        children: [
+          Icon(
+            Icons.filter_list_rounded,
+            size: _iconSize,
+            color: color,
+            semanticLabel: named ? null : _lead,
+          ),
+          if (named) Text(_lead, style: text?.copyWith(color: color)),
+        ],
+      ),
+    );
   }
 }
 
@@ -155,9 +207,11 @@ class _FilterChip extends StatelessWidget {
       tooltip: tooltip,
       selected: look != _ChipLook.idle,
       radius: 8,
-      fill: look == _ChipLook.open ? colors.infoContainer : null,
+      fill: look == _ChipLook.open
+          ? colors.infoContainer
+          : colors.contentPrimary.withValues(alpha: 0.06),
       color: switch (look) {
-        _ChipLook.idle => colors.contentSecondary,
+        _ChipLook.idle => colors.contentPrimary,
         _ChipLook.used => colors.contentInfo,
         _ChipLook.open => colors.contentInfo.readableOn(colors.infoContainer),
       },

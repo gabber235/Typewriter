@@ -1,9 +1,7 @@
 library;
 
 export "palette/palette.dart";
-export "query_bar/query_bar.dart";
 export "search.dart";
-export "search_body.dart";
 export "search_command_info.dart";
 export "search_result_card.dart";
 export "search_result_controls.dart";

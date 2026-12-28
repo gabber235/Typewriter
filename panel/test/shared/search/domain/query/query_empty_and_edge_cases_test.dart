@@ -21,7 +21,6 @@ void main() {
 
     expect(result.raw, "");
     expect(result.issues, isEmpty);
-    expect(result.cursorContext, isNull);
   });
 
   test("whitespace only returns empty result", () {
@@ -37,19 +36,6 @@ void main() {
 
     expect(result.raw, "");
     expect(result.issues, isEmpty);
-    expect(result.cursorContext, isNull);
-  });
-
-  test("empty string with cursor returns unknown context", () {
-    final result = checkQuery(
-      "",
-      selectors: selectors,
-      cursorOffset: 0,
-    ).expectNoIssues().expectNoQuery().expectNoExpression().done();
-    expect(result.cursorContext, isA<UnknownCursorContext>());
-    final ctx = result.cursorContext! as UnknownCursorContext;
-    expect(ctx.side, QuerySide.before);
-    expect(result.raw, "");
   });
 
   test("non-empty query with no selectors is treated as plain text", () {
@@ -65,40 +51,6 @@ void main() {
     expect(result.queryBefore, "title:test #tag");
     expect(result.queryAfter, isEmpty);
     expect(result.raw, "  title:test #tag  ");
-  });
-
-  test("cursor beyond input length clamps", () {
-    final result = checkQuery(
-      "",
-      selectors: selectors,
-      cursorOffset: 100,
-    ).expectNoIssues().expectNoQuery().expectNoExpression().done();
-    expect(result.cursorContext, isA<UnknownCursorContext>());
-    final ctx = result.cursorContext! as UnknownCursorContext;
-    expect(ctx.cursorOffset, 0);
-    expect(ctx.side, QuerySide.before);
-    expect(result.raw, "");
-  });
-
-  test("a cursor past the end clamps into the last selector value", () {
-    final result = checkQuery("#a", selectors: selectors, cursorOffset: 10)
-        .expectNoIssues()
-        .expectNoQuery()
-        .expectExpression((token) {
-          token.isSelector(id: "tag", value: "a");
-        })
-        .done();
-    expect(
-      result.cursorContext,
-      const SelectorValueCursorContext(
-        cursorOffset: 2,
-        activeRange: QueryRange(1, 2),
-        selectorId: "tag",
-        partialValue: "a",
-        keyRange: QueryRange(0, 1),
-        valueRange: QueryRange(1, 2),
-      ),
-    );
   });
 
   test("a bare selector key reports a missing value", () {
