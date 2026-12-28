@@ -59,8 +59,8 @@ class FollowPane extends _$FollowPane {
   }
 }
 
-/// Whether this tab opens what the chosen player selects. It does until the
-/// user stops it, and again once they choose a player.
+/// Whether this tab opens what the chosen player selects. Going from nobody to
+/// a player turns it on. From one player to the next it stays as it is.
 @riverpod
 class XRay extends _$XRay {
   @override
@@ -68,7 +68,7 @@ class XRay extends _$XRay {
     ref
       ..keepAlive()
       ..listen(chosenPlayerProvider(scope), (before, now) {
-        if (now != null && now != before) state = true;
+        if (before == null && now != null) state = true;
       });
     return true;
   }

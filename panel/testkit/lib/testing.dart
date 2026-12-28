@@ -10,6 +10,9 @@
 /// local files live in `architecture.dart` and `unicode.dart`.
 library;
 
+// Tests find the text inside our own fields by it, and type into it.
+export "package:material_ui/material_ui.dart" show TextField;
+
 export "src/authoring/authored_draft_views.dart";
 export "src/authoring/compiled_entry_graph.dart";
 export "src/authoring/compiled_inheritance_section.dart";

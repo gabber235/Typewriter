@@ -321,7 +321,23 @@ class _FieldFrame extends StatelessWidget {
         child: field,
       ),
     };
-    if (shape.bare) return telling(body);
+    if (shape.bare) {
+      return telling(
+        DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: context.shapes.mediumBorderRadius,
+            border: Border.all(
+              width: 2,
+              color: colors.focusRing.withValues(
+                alpha: standing && !context.isMobile ? 1 : 0,
+              ),
+            ),
+          ),
+          child: body,
+        ),
+      );
+    }
     // A small window is used by touch, where nothing shows a keyboard.
     final keyboard = !context.isMobile;
     return telling(

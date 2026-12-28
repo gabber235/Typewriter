@@ -1,3 +1,4 @@
+import "package:material_ui/material_ui.dart" show TextField;
 import "package:flutter_test/flutter_test.dart";
 import "package:typewriter_panel/typewriter_panel.dart";
 import "package:typewriter_testkit/src/drivers/component_driver.dart";

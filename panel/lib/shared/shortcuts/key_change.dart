@@ -24,7 +24,9 @@ extension KeyChangesX on KeyBindings {
     final chord = (own ?? pressed).alsoWith(keys.alsoWith);
     final current = editableChordsOf(command);
     if (current.any((held) => held != replaced && chord.overlaps(held))) {
-      return KeyChange.refused("${command.label} already has this key.");
+      return KeyChange.refused(
+        "You already use this shortcut for “${command.label}”.",
+      );
     }
     if (own == null) {
       if (_whyRefused(command, pressed) case final reason?) {
@@ -35,7 +37,7 @@ extension KeyChangesX on KeyBindings {
       if (!command.worksAlongside(other)) continue;
       if (fixedChordsOf(other).any(chord.overlaps)) {
         return KeyChange.refused(
-          "${other.label} needs this key, and it always stays the same.",
+          "“${other.label}” needs this shortcut. Choose another.",
         );
       }
     }
@@ -99,23 +101,24 @@ extension KeyChangesX on KeyBindings {
             pressed.alt ||
             pressed.shift ||
             pressed.optionalShift)) {
-      return "Choose one key without anything held. Other commands add "
-          "Control, Alt or Shift to it.";
+      return "Press a single key. Other shortcuts combine it with Control, "
+          "Alt or Shift.";
     }
     if (pressed.isKeptByBrowser) {
-      return "The browser or your computer keeps this key for itself.";
+      return "Your browser or computer uses this shortcut. Try another.";
     }
     if (pressed.isKeptForText) {
-      return "This key is for copying, pasting and undoing text.";
+      return "This shortcut is reserved for editing text. Try another.";
     }
-    if (command.avoidsTyping && (pressed.writesText || pressed.editsText)) {
-      return "Hold ${isApple ? "Command or Control" : "Control or Alt"} with "
-          "the key, so that typing never sets this off.";
+    if (command.helpsTyping && pressed.writesText ||
+        command.avoidsTyping && pressed.editsText) {
+      return "You use this while typing, so hold "
+          "${isApple ? "Command or Control" : "Control or Alt"} with the key.";
     }
     if (pressed.needsShift &&
         (command.keys as EditableKeys).alsoWith.contains(HeldKey.shift)) {
-      return "This key needs Shift, and holding Shift already changes what "
-          "${command.label} does.";
+      return "Shift already changes how “${command.label}” works. Choose a key you "
+          "can press without Shift.";
     }
     return null;
   }

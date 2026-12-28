@@ -3,8 +3,8 @@ import "package:typewriter_panel/infrastructure/protocols/skir/skir.dart"
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// The player a person works with, and the X-ray: while it is on, whatever that
-/// player selects in the game opens in this tab. It is on for every player a
-/// person chooses, until they stop it.
+/// player selects in the game opens in this tab. It turns on with the first
+/// player a person chooses, and then stays as they leave it.
 class XRayCard extends HookConsumerWidget {
   const XRayCard({required this.scope, super.key});
 

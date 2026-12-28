@@ -94,11 +94,55 @@ void main() {
     await panel.unsaved.open("2 drafts");
     expect(panel.shows("You left 2 drafts open"), isTrue);
 
-    await panel.tapOn(find.text("Save all 2"));
+    await tester.tap(find.text("Save all 2"));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1500));
 
     expect(work.state.entries.values.any((entry) => entry.hasWork), isFalse);
+    expect(panel.shows("Everything is saved"), isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    await panel.settle();
     expect(panel.unsaved.isOpen, isFalse);
     expect(find.byType(StatusButton), findsNothing);
+  });
+
+  testWidgets("work stays in the card until its answer is in", (tester) async {
+    tester.reduceMotion();
+    final work = testWorkSession();
+    final answer = Completer<SubmissionResult<int>>();
+    var sent = 0;
+    work.start(
+      PreparedCommit<int>(
+        id: "code",
+        label: "New join code",
+        replay: SubmissionReplay.identicalRequest,
+        send: () async => sent++ == 0
+            ? SubmissionResult.uncertain(
+                message: "No answer",
+                cause: StateError("No answer"),
+                stackTrace: StackTrace.current,
+              )
+            : await answer.future,
+      ),
+    );
+    // The first try has failed by the time anyone looks.
+    await tester.pump();
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.unsaved.open("1 not saved");
+
+    await panel.tapOn(find.byTooltip("Try again"));
+    expect(sent, 2);
+    expect(panel.shows("New join code"), isTrue);
+    expect(panel.shows("Trying again"), isTrue);
+
+    answer.complete(const SubmissionResult.confirmed(1));
+    await panel.settle();
+    expect(panel.shows("New join code"), isFalse);
+    expect(panel.shows("Everything is saved"), isTrue);
+    await tester.pump(const Duration(seconds: 3));
+    await panel.settle();
+    expect(panel.unsaved.isOpen, isFalse);
+    await tester.pump(savedFeedbackDuration);
   });
 
   testWidgets("a failed save stays until it is dismissed", (tester) async {
@@ -114,7 +158,7 @@ void main() {
     await panel.unsaved.open("1 not saved");
     expect(panel.shows(failure), isTrue);
 
-    await panel.tapOn(panel.labeled("Dismiss").first);
+    await panel.tapOn(find.byTooltip("Dismiss"));
     expect(panel.shows(failure), isFalse);
     expect(find.byType(StatusButton), findsNothing);
   });

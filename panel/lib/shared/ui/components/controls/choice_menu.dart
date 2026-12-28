@@ -9,7 +9,6 @@ class ChoiceMenuEntry {
     this.icon,
     this.color,
     this.detail,
-    this.below,
     this.content,
     this.checked = false,
     this.enabled = true,
@@ -24,9 +23,6 @@ class ChoiceMenuEntry {
 
   /// Tells more about the entry, such as its status, at the end of its row.
   final Widget? detail;
-
-  /// Shown below its name, for what does not fit beside it.
-  final Widget? below;
 
   /// Draws the entry instead of [label].
   final Widget? content;
@@ -340,6 +336,8 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
   Widget build(BuildContext context) {
     final sections = _sections;
     final reserveIcon = _entries.any((entry) => entry.icon != null);
+    final reserveCheck =
+        !widget.several && _entries.any((entry) => entry.checked);
     // The entries can change while the menu is open.
     _highlighted = _highlighted.clamp(0, max(0, _entries.length - 1));
     _highlightedRow = null;
@@ -365,7 +363,12 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
         rows.add(
           () => KeyedSubtree(
             key: key,
-            child: _buildEntry(entry, own, reserveIcon: reserveIcon),
+            child: _buildEntry(
+              entry,
+              own,
+              reserveIcon: reserveIcon,
+              reserveCheck: reserveCheck,
+            ),
           ),
         );
       }
@@ -453,6 +456,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     ChoiceMenuEntry entry,
     int index, {
     required bool reserveIcon,
+    required bool reserveCheck,
   }) {
     final highlighted = index == _highlighted;
     final enabled = entry.enabled;
@@ -460,16 +464,7 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
     final color = entry.color ?? (picked ? context.colors.contentBrand : null);
     final row = MenuRow(
       label: entry.label,
-      content: switch ((entry.content ?? _matched(entry.label), entry.below)) {
-        (final content, null) => content,
-        (final content, final below?) => Padding(
-          padding: EdgeInsets.symmetric(vertical: context.spacing.space1),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [content ?? Text(entry.label), below],
-          ),
-        ),
-      },
+      content: entry.content ?? _matched(entry.label),
       color: enabled ? color : null,
       icon: widget.several && entry.onSelected != _typedEntry?.onSelected
           ? CheckMark(
@@ -489,9 +484,14 @@ class _ChoiceMenuState extends State<ChoiceMenu> {
       ring: highlighted && enabled && _byKeys,
       checked: picked,
       // Without its reason an unavailable entry only looks broken.
-      trailing:
-          entry.detail ??
-          (enabled || entry.note == null ? null : Text(entry.note!)),
+      trailing: switch (entry.detail) {
+        final detail? => Padding(
+          // Every detail ends where that of the ticked entry does.
+          padding: EdgeInsets.only(right: reserveCheck && !picked ? 30 : 0),
+          child: detail,
+        ),
+        null => enabled || entry.note == null ? null : Text(entry.note!),
+      },
     );
     return DecoratedBox(
       // The current choice stays easy to find while the highlight moves on.

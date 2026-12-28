@@ -107,7 +107,7 @@ final class _ApplyScenario extends HookWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
+        EditorTextField(
           key: ValueKey(owner),
           controller: text,
           onChanged: (text) => owner.update(

@@ -19,9 +19,11 @@ sealed class _KeyEdit with _$KeyEdit {
 /// One command: what it is called, what it does and its keys.
 ///
 /// The keys are where they are changed. Pressing one makes it wait for another,
-/// and whatever has to be said about that takes the place of the description, so
-/// the row stays where it is. A key another command has is only taken over after
-/// a question.
+/// and the cross on it takes it away. Whatever has to be said about that takes
+/// the place of the description, so the row stays where it is. A key another
+/// command has is only taken over after a question.
+///
+/// The keyboard moves over the row as one, and goes into it for the keys.
 class CommandRow extends HookConsumerWidget {
   const CommandRow(this.command, {super.key});
 
@@ -33,7 +35,7 @@ class CommandRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final edit = useState<_KeyEdit?>(null);
-    final addNode = useFocusNode(debugLabel: "Add a key");
+    final addNode = useFocusNode(debugLabel: "Add shortcut");
     final bindings = ref.watch(keyBindingsProvider);
 
     void stop() {
@@ -82,12 +84,15 @@ class CommandRow extends HookConsumerWidget {
         ? Tooltip(
             message: switch (command.keys) {
               DirectionKeys(arrowsOnly: false) =>
-                "Follows the keys for left, down, up and right.",
-              _ => "This key always stays the same.",
+                "Change these keys under Direction keys in Getting around.",
+              _ => "You can’t change this shortcut.",
             },
             child: Padding(
               // In line with the keys that can be pressed.
-              padding: EdgeInsets.all(context.spacing.space1),
+              padding: EdgeInsets.symmetric(
+                vertical: context.spacing.space1,
+                horizontal: context.spacing.space2,
+              ),
               child: CommandKeysList(command),
             ),
           )
@@ -108,7 +113,12 @@ class CommandRow extends HookConsumerWidget {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Name(command),
+        Text(
+          command.label,
+          style: context.theme.textTheme.labelLarge?.copyWith(
+            color: context.colors.contentPrimary,
+          ),
+        ),
         ElasticMessageSwitcher(
           child: question != null
               ? _Losses(question.change, key: const ValueKey("question"))
@@ -122,58 +132,37 @@ class CommandRow extends HookConsumerWidget {
         ),
       ],
     );
-    return RevealScope(
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.spacing.space3,
-          vertical: context.spacing.space2,
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => constraints.maxWidth < _keysBeside
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: context.spacing.space2,
-                  children: [words, keys],
-                )
-              : Row(
-                  spacing: context.spacing.space4,
-                  children: [
-                    Expanded(child: words),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth * 0.6,
+    return FocusArea(
+      enabled: command.keys is EditableKeys,
+      radius: context.shapes.medium,
+      child: RevealScope(
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.spacing.space3,
+            vertical: context.spacing.space2,
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                constraints.maxWidth < _keysBeside
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: context.spacing.space2,
+                    children: [words, keys],
+                  )
+                : Row(
+                    spacing: context.spacing.space4,
+                    children: [
+                      Expanded(child: words),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.6,
+                        ),
+                        child: keys,
                       ),
-                      child: keys,
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class _Name extends StatelessWidget {
-  const _Name(this.command);
-
-  final Command command;
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = context.theme.textTheme;
-    return Text.rich(
-      TextSpan(
-        text: command.label,
-        style: texts.labelLarge?.copyWith(color: context.colors.contentPrimary),
-        children: [
-          if (command.limitLabel case final limit?)
-            TextSpan(
-              text: "  $limit",
-              style: texts.labelSmall?.copyWith(
-                color: context.colors.contentSecondary,
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -228,6 +217,7 @@ class _Keys extends StatelessWidget {
   Widget build(BuildContext context) {
     final chords = bindings.editableChordsOf(command);
     final always = bindings.chordsOf(command).skip(chords.length);
+    void remove(KeyChord chord) => onUse(bindings.without(command, chord));
     final listener = _KeyListener(
       key: const ValueKey("listener"),
       onPressed: onPressed,
@@ -239,12 +229,11 @@ class _Keys extends StatelessWidget {
       child: Wrap(
         alignment: WrapAlignment.end,
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: context.spacing.space1,
         runSpacing: context.spacing.space1,
         children: [
           if (bindings.isCustom(command) && !listening)
             Button.icon(
-              label: "Back to the default keys",
+              label: "Restore default shortcuts",
               icon: const Icon(Icons.restart_alt_rounded),
               size: ButtonSize.small,
               onPressed: () => onUse(bindings.reset(command)),
@@ -252,7 +241,7 @@ class _Keys extends StatelessWidget {
           if (!listening)
             if (chords.isEmpty && always.isEmpty)
               Button(
-                label: "Add a key",
+                label: "Add shortcut",
                 icon: const Icon(Icons.add_rounded),
                 strength: ButtonStrength.plain,
                 size: ButtonSize.small,
@@ -262,7 +251,7 @@ class _Keys extends StatelessWidget {
             else
               Revealed(
                 child: Button.icon(
-                  label: "Add a key",
+                  label: "Add shortcut",
                   icon: const Icon(Icons.add_rounded),
                   size: ButtonSize.small,
                   focusNode: addNode,
@@ -271,27 +260,109 @@ class _Keys extends StatelessWidget {
               ),
           for (final chord in chords)
             if (listening && chord == replaced) ...[
-              Button.icon(
-                label: "Remove $chord",
-                icon: const Icon(Icons.close_rounded),
+              Button(
+                label: "Remove",
+                tooltip: "Remove $chord from this action",
+                icon: const Icon(Icons.delete_outline_rounded),
                 size: ButtonSize.small,
-                onPressed: () => onUse(bindings.without(command, chord)),
+                strength: ButtonStrength.plain,
+                color: context.colors.danger,
+                onPressed: () => remove(chord),
               ),
               listener,
             ] else
-              Pressable(
-                tooltip: "Change $chord",
-                radius: context.shapes.medium,
-                onPressed: () => onListen(chord),
-                child: _KeyFace(chord),
+              _ChangeableKey(
+                chord,
+                onChange: () => onListen(chord),
+                onRemove: () => remove(chord),
               ),
           for (final chord in always)
             Tooltip(
-              message: "This key always stays the same.",
-              child: _KeyFace(chord),
+              message: "You can’t change this shortcut.",
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.spacing.space1,
+                ),
+                child: _KeyFace(chord),
+              ),
             ),
           if (listening && !chords.contains(replaced)) listener,
         ],
+      ),
+    );
+  }
+}
+
+/// A key that listens for another once it is pressed. A small cross on its
+/// corner takes it away, and so does the key for deleting. A finger presses the
+/// key and finds the same there.
+class _ChangeableKey extends HookWidget {
+  const _ChangeableKey(
+    this.chord, {
+    required this.onChange,
+    required this.onRemove,
+  });
+
+  final KeyChord chord;
+  final VoidCallback onChange;
+  final VoidCallback onRemove;
+
+  static const _cross = 18.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final mouse = RendererBinding.instance.mouseTracker;
+    useListenable(mouse);
+    return ManagedActionSet(
+      shortcuts: [
+        ActionShortcut(
+          command: ItemCommands.delete,
+          label: "Remove",
+          priority: 100,
+          onInvoke: (_) => onRemove(),
+        ),
+      ],
+      child: RevealScope(
+        child: Stack(
+          children: [
+            Padding(
+              // Room for the cross, which would not hear a pointer outside.
+              padding: EdgeInsets.symmetric(
+                vertical: 3,
+                horizontal: context.spacing.space1,
+              ),
+              child: Pressable(
+                tooltip: "Replace $chord",
+                radius: context.shapes.medium,
+                onPressed: onChange,
+                child: _KeyFace(chord),
+              ),
+            ),
+            if (mouse.mouseIsConnected)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: Revealed(
+                  child: ExcludeFocus(
+                    child: Pressable(
+                      tooltip: "Remove $chord from this action",
+                      fill: context.colors.danger,
+                      color: context.colors.danger.readableOn(
+                        context.colors.danger,
+                        contrast: 4.8,
+                      ),
+                      radius: _cross / 2,
+                      onPressed: onRemove,
+                      child: const SizedBox.square(
+                        dimension: _cross,
+                        child: Icon(Icons.close_rounded, size: 12),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -357,7 +428,7 @@ class _KeyListener extends HookWidget {
             vertical: context.spacing.space1,
           ),
           child: ButtonLabel(
-            text: "Press a key",
+            text: "Press your shortcut",
             rippling: true,
             style: context.theme.textTheme.labelLarge!.copyWith(
               color: context.colors.contentBrand,
@@ -405,10 +476,10 @@ class _Answer extends HookWidget {
           onPressed: onCancel,
         ),
         Button(
-          label: "Use it here",
+          label: "Move shortcut here",
           strength: ButtonStrength.solid,
           size: ButtonSize.small,
-          focusNode: _useArrivingFocus("Use it here"),
+          focusNode: _useArrivingFocus("Move shortcut here"),
           onPressed: onAccept,
         ),
       ],
@@ -442,8 +513,8 @@ class _Losses extends StatelessWidget {
                 children: [
                   Text(
                     kept.isEmpty
-                        ? "${command.label} uses this key, and has no other."
-                        : "${command.label} uses this key. It keeps",
+                        ? "“${command.label}” will have no shortcut left."
+                        : "“${command.label}” will still work with",
                   ),
                   for (final hint in kept)
                     ShortcutDisplay(shortcut: hint, size: 10),

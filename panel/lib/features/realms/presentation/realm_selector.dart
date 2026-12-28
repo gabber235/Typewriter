@@ -87,7 +87,7 @@ class _RealmMenuContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => ChoiceMenu(
     searchHint: "Search realms",
-    width: 340,
+    width: 400,
     emptyMessage: "There are no realms yet",
     sections: [
       ChoiceMenuSection(
@@ -96,11 +96,15 @@ class _RealmMenuContent extends ConsumerWidget {
             ChoiceMenuEntry(
               label: realm.ownerHost.name.formatted,
               icon: Icon(Icons.cloud, color: realmServiceRoleColor),
-              below: ConnectionIndicator(
-                isOnline:
-                    realm.state.status == skir.ChildRuntimeStatus.active &&
-                    ref.watch(hostConnectedProvider(realm.ownerHost.id)),
-                lastSeen: realm.state.updatedAt,
+              // As wide as most of them, so their marks stand in one column.
+              detail: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 140),
+                child: ConnectionIndicator(
+                  isOnline:
+                      realm.state.status == skir.ChildRuntimeStatus.active &&
+                      ref.watch(hostConnectedProvider(realm.ownerHost.id)),
+                  lastSeen: realm.state.updatedAt,
+                ),
               ),
               checked: realm.realmId == selectedRealm?.realmId,
               onSelected: () => _open(context, ref, realm),

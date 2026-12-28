@@ -52,7 +52,7 @@ void main() {
 
       final width = mobile ? phone.width : desktopWindow.width;
       for (final action in [
-        find.text("Try again"),
+        find.byIcon(Icons.refresh_rounded),
         find.byIcon(Icons.delete_outline_rounded),
       ]) {
         final rect = tester.getRect(action);

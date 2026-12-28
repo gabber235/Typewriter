@@ -133,11 +133,16 @@ class EngineView extends _$EngineView {
     }
   }
 
+  /// Who this pane asked to follow last. The state only tells that a moment
+  /// later, which is too late to know whether a follow is still wanted.
+  skir.Session? _asked;
+
   /// Hears in this pane what [player] picks, in place of the pane that did
   /// before. The state says how it goes.
   Future<void> follow(skir.Session player) async {
     final open = _open;
     if (open == null) return;
+    _asked = player;
     await _ask(
       open,
       skir.WatchViewRequest_Action.createFollow(
@@ -151,9 +156,8 @@ class EngineView extends _$EngineView {
   Future<void> unfollow(skir.Session player) async {
     if (!ref.mounted) return;
     final open = _open;
-    if (open == null || open.follow != skir.FollowState.wrapFollowing(player)) {
-      return;
-    }
+    if (open == null || _asked != player) return;
+    _asked = null;
     await _ask(
       open,
       skir.WatchViewRequest_Action.createUnfollow(gateway: open.gateway),

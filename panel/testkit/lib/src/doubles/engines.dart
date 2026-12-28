@@ -122,6 +122,9 @@ final class FakeEngines {
   /// Simulates one lost transient update while renewal requests still work.
   bool loseNextChange = false;
 
+  /// How long after its answer an engine tells what changed.
+  Duration changesAfter = Duration.zero;
+
   /// Answers an event that asks for the value of a field; by default no engine
   /// here can fill one. The panel engine would save the value, so an answer
   /// that commits saves it with [FakeRealm.fill].
@@ -404,10 +407,12 @@ final class FakeEngines {
       loseNextChange = false;
       return;
     }
-    _nats.connection.emitMessageOnSubject(
+    void tell() => _nats.connection.emitMessageOnSubject(
       _changes,
       skir.ViewChanged.serializer.toBytes(changed),
     );
+    if (changesAfter == Duration.zero) return tell();
+    Timer(changesAfter, tell);
   }
 }
 

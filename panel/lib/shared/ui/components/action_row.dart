@@ -264,7 +264,9 @@ class _RenderActionRowLayout extends RenderBox
   }
 }
 
-class _ActionShortcutButton extends ConsumerWidget {
+/// One action with its key. It lies flat in the row, and only the light under
+/// the pointer says that it can be pressed.
+class _ActionShortcutButton extends HookConsumerWidget {
   const _ActionShortcutButton({
     required this.action,
     this.quiet = false,
@@ -278,56 +280,62 @@ class _ActionShortcutButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final color = quiet ? context.colors.contentSecondary : null;
-    if (action.pressInvoke case final invoke?) {
-      return Button(
-        label: action.shownLabel,
-        tooltip: action.shownDescription,
-        icon: action.icon,
-        command: action.command,
-        strength: ButtonStrength.plain,
-        size: ButtonSize.small,
-        color: color,
-        onPressed: () => invoke(ref),
-      );
+    final running = useState(false);
+    Future<void> run(FutureOr<void> Function(WidgetRef) invoke) async {
+      running.value = true;
+      try {
+        await invoke(ref);
+      } finally {
+        if (context.mounted) running.value = false;
+      }
     }
 
-    // Only its key does it, so there is nothing to press.
-    final content = color ?? context.colors.contentPrimary;
-    return Tooltip(
-      message: action.shownDescription,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: ButtonSize.small.side),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: context.spacing.space2,
-          children: [
-            if (action.icon case final icon?)
-              IconTheme(
-                data: IconThemeData(
-                  size: ButtonSize.small.icon,
-                  color: content,
-                ),
-                child: icon,
-              ),
-            Flexible(
-              child: Text(
-                action.shownLabel,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium!
-                    .copyWith(color: content),
-              ),
+    final content = quiet
+        ? context.colors.contentSecondary
+        : context.colors.contentPrimary;
+    final face = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: context.spacing.space2,
+        vertical: context.spacing.space1,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.spacing.space2,
+        children: [
+          if (action.icon case final icon?)
+            IconTheme.merge(
+              data: IconThemeData(size: ButtonSize.small.icon, color: content),
+              child: icon,
             ),
-            CommandKeysDisplay(
-              action.command,
-              style: KeyStyle.outline(
-                foregroundColor: content,
-                borderColor: content.withValues(alpha: 0.35),
-              ),
+          Flexible(
+            child: ButtonLabel(
+              text: action.shownLabel,
+              rippling: running.value,
+              style: Theme.of(context).textTheme.labelMedium!
+                  .copyWith(color: content),
             ),
-          ],
-        ),
+          ),
+          CommandKeysDisplay(
+            action.command,
+            style: KeyStyle.outline(
+              foregroundColor: content,
+              borderColor: content.withValues(alpha: 0.35),
+            ),
+          ),
+        ],
       ),
     );
+    return switch (action.pressInvoke) {
+      final invoke? => Pressable(
+        tooltip: action.shownDescription,
+        color: content,
+        radius: ButtonSize.small.radius,
+        label: running.value ? "${action.shownLabel}, in progress" : null,
+        onPressed: running.value ? null : () => run(invoke),
+        child: face,
+      ),
+      // Only its key does it, so there is nothing to press.
+      null => Tooltip(message: action.shownDescription, child: face),
+    };
   }
 }

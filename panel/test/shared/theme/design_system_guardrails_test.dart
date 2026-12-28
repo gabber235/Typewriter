@@ -273,6 +273,29 @@ void main() {
     expect(uses, isEmpty, reason: "Use Slide instead.");
   });
 
+  test("only our own components draw with a bare Material one", () {
+    const drawn = {
+      "lib/dependencies.dart",
+      "lib/shared/ui/components/controls/dropdown.dart",
+      "lib/shared/ui/components/popups.dart",
+      "lib/shared/ui/input/editor_text_field.dart",
+    };
+    expect(
+      {
+        for (final source in ["lib", "widgetbook/lib"])
+          for (final file in Directory(source).listSync(recursive: true))
+            if (file is File &&
+                file.path.endsWith(".dart") &&
+                file.readAsStringSync().contains("package:material_ui/"))
+              file.path,
+      },
+      drawn,
+      reason:
+          "A bare text field does not look, sound or leave with Escape like "
+          "ours. Use EditorTextField",
+    );
+  });
+
   test("no input uses a floating label", () {
     // A field is named by the fixed title above it.
     final uses = [

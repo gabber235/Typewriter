@@ -12,6 +12,15 @@ void main() {
     (widget) => widget is CommandRow && widget.command == command,
   );
 
+  Finder groupOf(Command command) => find.byWidgetPredicate(
+    (widget) =>
+        widget is NavigationRow &&
+        widget.label ==
+            commandGroups
+                .firstWhere((it) => it.commands.contains(command))
+                .title,
+  );
+
   testWidgets("the overview explains every command, one group at a time", (
     tester,
   ) async {
@@ -20,7 +29,7 @@ void main() {
     for (final group in commandGroups) {
       await panel.tapOn(
         find.byWidgetPredicate(
-          (widget) => widget is NavigationRow && widget.label == group.label,
+          (widget) => widget is NavigationRow && widget.label == group.title,
         ),
       );
       final explained = <Command>{};
@@ -47,7 +56,7 @@ void main() {
     expect(row(ItemCommands.create), findsNothing);
 
     // The search has the keyboard at once.
-    await tester.enterText(find.byType(TextField), "new item");
+    await tester.enterText(find.byType(TextField), ItemCommands.create.label);
     await panel.settle();
     expect(row(ItemCommands.create), findsOneWidget);
     expect(row(GeneralCommands.search), findsNothing);
@@ -58,33 +67,74 @@ void main() {
 
     await tester.enterText(find.byType(TextField), "no such thing");
     await panel.settle();
-    expect(panel.shows("Nothing matches “no such thing”"), isTrue);
+    expect(
+      panel.shows(
+        "No shortcuts match “no such thing”. Try another action or key.",
+      ),
+      isTrue,
+    );
 
-    await panel.tapOn(find.text(BoardCommands.group.label));
+    await panel.tapOn(groupOf(BoardCommands.move));
     expect(row(BoardCommands.move), findsOneWidget);
     expect(row(ItemCommands.create), findsNothing);
+  });
+
+  testWidgets(
+    "the help menu opens the overview, and Escape leaves its search first",
+    (tester) async {
+      final panel = await tester.pumpPanel([
+        signedIn(ada),
+      ], at: PanelLocation.component(const HelpMenu()));
+      await panel.tapOn(find.byType(HelpMenu));
+      await panel.tapOn(find.text("Keyboard shortcuts"));
+      await panel.tapOn(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), "undo");
+      await panel.settle();
+
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(find.byType(KeyboardShortcutsDialog), findsOneWidget);
+      expect(find.text("undo"), findsOneWidget);
+
+      await panel.press(LogicalKeyboardKey.escape);
+      expect(find.byType(KeyboardShortcutsDialog), findsNothing);
+    },
+  );
+
+  testWidgets("the keyboard goes from the search into what it found", (
+    tester,
+  ) async {
+    final panel = await overview(tester);
+    await tester.enterText(find.byType(TextField), ItemCommands.create.label);
+    await panel.settle();
+
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    await panel.press(LogicalKeyboardKey.enter);
+    await panel.press(LogicalKeyboardKey.enter);
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      focused.findAncestorWidgetOfExactType<CommandRow>()?.command,
+      ItemCommands.create,
+    );
+  });
+
+  testWidgets("standing on a group shows its commands", (tester) async {
+    final panel = await overview(tester);
+    final second = commandGroups[1].commands.first;
+    expect(row(second), findsNothing);
+
+    // Out of the search, over to the groups and into them.
+    await panel.press(LogicalKeyboardKey.escape);
+    await panel.press(LogicalKeyboardKey.arrowLeft);
+    await panel.press(LogicalKeyboardKey.enter);
+    await panel.press(LogicalKeyboardKey.arrowDown);
+    expect(row(second), findsOneWidget);
   });
 
   testWidgets("a phone shows all groups below each other", (tester) async {
     await overview(tester, size: const Size(390, 844));
     expect(find.byType(NavigationRow), findsNothing);
-    expect(row(GeneralCommands.search), findsOneWidget);
+    expect(row(commandGroups.first.commands.first), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets("the help menu opens the overview and Escape closes it", (
-    tester,
-  ) async {
-    final panel = await tester.pumpPanel([
-      signedIn(ada),
-    ], at: PanelLocation.component(const HelpMenu()));
-
-    await panel.tapOn(find.byType(HelpMenu));
-    await panel.tapOn(find.text("Keyboard shortcuts"));
-    expect(find.byType(KeyboardShortcutsDialog), findsOneWidget);
-
-    await panel.press(LogicalKeyboardKey.escape);
-    expect(find.byType(KeyboardShortcutsDialog), findsNothing);
   });
 
   testWidgets("the question mark opens the overview, but not while typing", (
@@ -110,14 +160,42 @@ void main() {
     await pressQuestionMark();
     expect(find.byType(KeyboardShortcutsDialog), findsOneWidget);
 
-    await panel.tapOn(find.text(BoardCommands.group.label));
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await panel.press(LogicalKeyboardKey.escape);
     await pressQuestionMark();
     expect(
       find.byType(KeyboardShortcutsDialog),
       findsNothing,
       reason: "The same key closes it instead of opening a second one",
     );
+  });
+
+  testWidgets("a letter a person chose rests while they type", (tester) async {
+    final panel = await tester.pumpPanel([signedIn(ada, organization: acme)]);
+    final change = panel.container
+        .read(keyBindingsProvider)
+        .change(
+          GeneralCommands.showShortcuts,
+          const KeyChord(LogicalKeyboardKey.keyJ, shift: true),
+        );
+    panel.container
+        .read(customKeysProvider.notifier)
+        .use((change as PossibleKeyChange).bindings);
+    await panel.settle();
+
+    Future<void> press() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await panel.settle();
+    }
+
+    await panel.enterMode(const InsertMode());
+    await press();
+    expect(find.byType(KeyboardShortcutsDialog), findsNothing);
+
+    await panel.enterMode(const NormalMode());
+    await press();
+    expect(find.byType(KeyboardShortcutsDialog), findsOneWidget);
   });
 
   group("changing a key", () {
@@ -138,8 +216,8 @@ void main() {
     ) async {
       final panel = await open(tester, ItemCommands.create);
 
-      await panel.tapOn(find.byTooltip("Change N"));
-      expect(panel.shows("Press a key"), isTrue);
+      await panel.tapOn(find.byTooltip("Replace N"));
+      expect(panel.shows("Press your shortcut"), isTrue);
       await panel.press(LogicalKeyboardKey.keyG);
 
       const g = [KeyChord(LogicalKeyboardKey.keyG)];
@@ -149,7 +227,7 @@ void main() {
         panel.world.deviceStorage.items[CustomKeys.storageKey],
         jsonEncode({"create": g}),
       );
-      expect(find.byTooltip("Change G"), findsOneWidget);
+      expect(find.byTooltip("Replace G"), findsOneWidget);
     });
 
     testWidgets("a taken key asks before it is taken over", (tester) async {
@@ -157,9 +235,12 @@ void main() {
       KeyBindings bindings() => panel.container.read(keyBindingsProvider);
       const d = KeyChord(LogicalKeyboardKey.keyD);
 
-      await panel.tapOn(find.byTooltip("Add a key"));
+      await panel.tapOn(find.byTooltip("Add shortcut"));
       await panel.press(LogicalKeyboardKey.keyD);
-      expect(panel.shows("Delete uses this key. It keeps"), isTrue);
+      expect(
+        panel.shows("“${ItemCommands.delete.label}” will still work with"),
+        isTrue,
+      );
       expect(bindings().custom, isEmpty);
 
       await panel.press(LogicalKeyboardKey.escape);
@@ -179,7 +260,7 @@ void main() {
     ) async {
       final panel = await open(tester, ItemCommands.create);
       const e = KeyChord(LogicalKeyboardKey.keyE);
-      await panel.tapOn(find.byTooltip("Add a key"));
+      await panel.tapOn(find.byTooltip("Add shortcut"));
       await panel.press(LogicalKeyboardKey.keyD);
 
       final other = panel.container
@@ -198,13 +279,13 @@ void main() {
       tester,
     ) async {
       final panel = await open(tester, ItemCommands.create);
-      await panel.tapOn(find.byTooltip("Add a key"));
+      await panel.tapOn(find.byTooltip("Add shortcut"));
 
       await panel.press(LogicalKeyboardKey.tab);
 
-      expect(panel.shows("Press a key"), isFalse);
+      expect(panel.shows("Press your shortcut"), isFalse);
       expect(
-        Focus.of(tester.element(find.byTooltip("Add a key"))).hasFocus,
+        Focus.of(tester.element(find.byTooltip("Add shortcut"))).hasFocus,
         isFalse,
       );
     });
@@ -212,15 +293,17 @@ void main() {
     testWidgets("a refused key says why and waits for another", (tester) async {
       final panel = await open(tester, ItemCommands.create);
 
-      await panel.tapOn(find.byTooltip("Add a key"));
+      await panel.tapOn(find.byTooltip("Add shortcut"));
       await panel.press(LogicalKeyboardKey.enter);
       expect(
-        panel.shows("Activate needs this key, and it always stays the same."),
+        panel.shows(
+          "“${ItemCommands.activate.label}” needs this shortcut. Choose another.",
+        ),
         isTrue,
       );
 
       await panel.press(LogicalKeyboardKey.keyG);
-      expect(find.byTooltip("Change G"), findsOneWidget);
+      expect(find.byTooltip("Replace G"), findsOneWidget);
     });
 
     testWidgets("a command can have no key, and gets its defaults back", (
@@ -228,24 +311,50 @@ void main() {
     ) async {
       final panel = await open(tester, ItemCommands.create);
 
-      await panel.tapOn(find.byTooltip("Change N"));
-      await panel.tapOn(find.byTooltip("Remove N"));
-      expect(panel.shows("Add a key"), isTrue);
+      await panel.tapOn(find.byTooltip("Replace N"));
+      await panel.tapOn(find.byTooltip("Remove N from this action"));
+      expect(panel.shows("Add shortcut"), isTrue);
 
-      await panel.tapOn(find.byTooltip("Back to the default keys"));
+      await panel.tapOn(find.byTooltip("Restore default shortcuts"));
       expect(panel.container.read(keyBindingsProvider).custom, isEmpty);
-      expect(find.byTooltip("Change N"), findsOneWidget);
+      expect(find.byTooltip("Replace N"), findsOneWidget);
+    });
+
+    testWidgets("Delete takes away the key the keyboard is on", (tester) async {
+      final panel = await open(tester, ItemCommands.delete);
+      final all = panel.container
+          .read(keyBindingsProvider)
+          .editableChordsOf(ItemCommands.delete);
+      expect(all.length, greaterThan(1));
+
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byTooltip("Replace ${all[1]}"),
+            matching: find.byType(ShortcutDisplay),
+          ),
+        ),
+      ).requestFocus();
+      await panel.settle();
+      await panel.press(LogicalKeyboardKey.delete);
+
+      expect(
+        panel.container
+            .read(keyBindingsProvider)
+            .editableChordsOf(ItemCommands.delete),
+        [...all]..removeAt(1),
+      );
     });
 
     testWidgets("pressing somewhere else stops waiting", (tester) async {
       final panel = await open(tester, ItemCommands.create);
-      await panel.tapOn(find.byTooltip("Change N"));
+      await panel.tapOn(find.byTooltip("Replace N"));
 
       await tester.tapAt(const Offset(4, 4));
       await panel.settle();
 
-      expect(panel.shows("Press a key"), isFalse);
-      expect(find.byTooltip("Change N"), findsOneWidget);
+      expect(panel.shows("Press your shortcut"), isFalse);
+      expect(find.byTooltip("Replace N"), findsOneWidget);
     });
 
     testWidgets("a key that always stays the same offers no change", (
@@ -253,8 +362,8 @@ void main() {
     ) async {
       await open(tester, ItemCommands.activate);
 
-      expect(find.byTooltip("This key always stays the same."), findsWidgets);
-      expect(find.byTooltip("Add a key"), findsNothing);
+      expect(find.byTooltip("You can’t change this shortcut."), findsWidgets);
+      expect(find.byTooltip("Add shortcut"), findsNothing);
     });
 
     testWidgets("resetting all keys takes a hold", (tester) async {
@@ -270,7 +379,10 @@ void main() {
           );
       await panel.settle();
 
-      await tester.hold(find.text("Reset all keys"), weight: HoldWeight.light);
+      await tester.hold(
+        find.text("Restore all defaults"),
+        weight: HoldWeight.light,
+      );
       await panel.settle();
       expect(panel.container.read(keyBindingsProvider).custom, isEmpty);
     });

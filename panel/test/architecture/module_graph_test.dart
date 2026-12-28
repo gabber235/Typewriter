@@ -8,7 +8,6 @@ const _comingUp = {
   "DifferingValues":
       "text fields in the inspector that edit several things at once",
   "FieldUnit": "number fields in the inspector whose value has a unit",
-  "FocusArea": "the sections of the inspector, which hold fields and lists",
 };
 
 void main() {

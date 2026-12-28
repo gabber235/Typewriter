@@ -63,7 +63,7 @@ void main() {
     expect(on, findsOneWidget, reason: "the next page keeps following");
   });
 
-  testWidgets("a stopped X-ray stays off until another player is chosen", (
+  testWidgets("a stopped X-ray stays off, also for the next player", (
     tester,
   ) async {
     final panel = await openRealm(tester);
@@ -83,10 +83,35 @@ void main() {
     await panel.settle();
     expect(panel.path, page);
 
-    await panel.tapOn(followButton("Follow what Steve selects"));
-    expect(on, findsOneWidget);
-    await panel.tapOn(on);
     await choose(panel, "Alex");
+    expect(followButton("Follow what Alex selects"), findsOneWidget);
+    await panel.tapOn(followButton("Follow what Alex selects"));
+    expect(on, findsOneWidget);
+  });
+
+  testWidgets("an X-ray that is on goes on with the next player", (
+    tester,
+  ) async {
+    final panel = await openRealm(tester);
+    final engines = panel.world.requireEngines;
+    await choose(panel, "Steve");
+    // The engine tells what changed a moment after it answers.
+    engines.changesAfter = const Duration(milliseconds: 40);
+    await choose(panel, "Alex");
+    await panel.settle();
+    expect(on, findsOneWidget);
+    expect(engines.followed, hasLength(2));
+  });
+
+  testWidgets("choosing a player after nobody turns the X-ray on again", (
+    tester,
+  ) async {
+    final panel = await openRealm(tester);
+    await choose(panel, "Steve");
+    await panel.tapOn(on);
+    await panel.tapOn(find.byType(PlayerSelector));
+    await panel.tapOn(find.widgetWithText(MenuRow, "Choose nobody"));
+    await choose(panel, "Steve");
     expect(on, findsOneWidget);
   });
 

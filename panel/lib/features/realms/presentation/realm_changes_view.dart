@@ -160,8 +160,7 @@ class RealmChangesView extends HookWidget {
             title: "Not saved yet",
             items: drafts.toList(),
             identity: (entry) => entry.id,
-            itemBuilder: (context, entry) =>
-                UnsavedEntryRow(entry: entry, work: work, onLeave: onClose),
+            itemBuilder: (context, entry) => _unsavedEntry(entry),
           ),
         ],
         action: ready == null
@@ -284,16 +283,21 @@ class RealmChangesView extends HookWidget {
     );
   }
 
+  Widget _unsavedEntry(WorkEntryState entry) => UnsavedEntryRow(
+    entry: entry,
+    work: work,
+    onSend: (save) => save(),
+    onDiscard: () => work.discard(entry.id),
+    onLeave: onClose,
+  );
+
   Widget _unsaved(BuildContext context, RealmChangesIssue issue) =>
       switch (issue) {
-        RealmChangesWorkIssue(:final entry) => UnsavedEntryRow(
-          entry: entry,
-          work: work,
-          onLeave: onClose,
-        ),
+        RealmChangesWorkIssue(:final entry) => _unsavedEntry(entry),
         RealmChangesSubmissionIssue(:final submission) => UnsavedSubmissionRow(
           submission: submission,
-          work: work,
+          onSend: () => work.retrySubmission(submission.id),
+          onDismiss: () => work.dismiss(submission.id),
         ),
         RealmChangesFinding() => const SizedBox.shrink(),
       };

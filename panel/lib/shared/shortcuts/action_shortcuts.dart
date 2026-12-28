@@ -268,6 +268,13 @@ class RegisteredActionShortcuts extends HookConsumerWidget {
       for (final bound in bindings.boundChordsOf(command)) {
         final invoke = action._invokeFor(bound);
         if (invoke == null) continue;
+        // The letter belongs to the text for as long as somebody types.
+        if (mode == CommandMode.typing &&
+            command.keys is EditableKeys &&
+            !command.helpsTyping &&
+            bound.chord.writesText) {
+          continue;
+        }
         final intent = command.intent;
         if (intent != null) {
           actions.putIfAbsent(

@@ -10,12 +10,16 @@ class NavigationRow extends StatelessWidget {
     required this.onPressed,
     this.selected = false,
     this.trailing,
+    this.onFocusChange,
     super.key,
   });
 
   final Widget icon;
   final String label;
   final VoidCallback? onPressed;
+
+  /// Told when the keyboard comes to it or leaves it.
+  final ValueChanged<bool>? onFocusChange;
   final bool selected;
 
   /// Stands at the end, such as a count.
@@ -26,6 +30,7 @@ class NavigationRow extends StatelessWidget {
     selected: selected,
     radius: context.shapes.medium,
     onPressed: onPressed,
+    onFocusChange: onFocusChange,
     child: NavigationRowFace(
       icon: icon,
       label: label,

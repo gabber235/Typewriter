@@ -66,12 +66,12 @@ sealed class Command {
         _ => false,
       };
 
-  /// Where or when this command works, or null when that is everywhere. Outside
-  /// of typing, moving and resizing is where people are, so that says nothing.
-  String? get limitLabel => switch (_mode) {
-    null || CommandMode.normal => _place?.label,
-    final mode => mode.label,
-  };
+  /// Whether it is there for somebody who types, so that a plain letter could
+  /// never be its key. Every other command rests until they are done.
+  bool get helpsTyping =>
+      _place == CommandPlace.search ||
+      _mode == CommandMode.typing ||
+      intent?.intent is CancelIntent;
 
   CommandMode? get _mode => switch (this) {
     ModeCommand(:final mode) => mode,
@@ -231,31 +231,18 @@ enum HeldKey {
 }
 
 /// The interaction modes commands belong to.
-enum CommandMode {
-  normal("Normal mode"),
-  typing("While typing"),
-  move("Move mode"),
-  resize("Resize mode");
-
-  const CommandMode(this.label);
-
-  final String label;
-}
+enum CommandMode { normal, typing, move, resize }
 
 /// A part of the panel some commands are limited to. Commands of places that
 /// never [overlaps] may share a key.
 enum CommandPlace {
-  list("In a list"),
-  board("On a page or graph"),
-  timeline("In a timeline"),
-  search("In search"),
-  sidePanel("In a side panel"),
-  picker("On a color or date"),
-  field("In a field");
-
-  const CommandPlace(this.label);
-
-  final String label;
+  list,
+  board,
+  timeline,
+  search,
+  sidePanel,
+  picker,
+  field;
 
   /// Whether the user can be in both places at once, since one can hold the
   /// other. [RegisteredActionShortcuts] asserts this for every place that is
@@ -344,9 +331,29 @@ final class NumberKeys extends CommandKeys {
 
 /// Commands shown together in the overview.
 final class CommandGroup {
-  const CommandGroup(this.label, this.icon, this.commands);
+  const CommandGroup({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.sections,
+  });
 
-  final String label;
+  final String title;
+
+  /// When these commands help, in one sentence.
+  final String subtitle;
   final IconData icon;
+  final List<CommandSection> sections;
+
+  Iterable<Command> get commands =>
+      sections.expand((section) => section.commands);
+}
+
+/// The part of a [CommandGroup] that works in one place or for one thing. The
+/// first one often has no [title], since that of the group says it all.
+final class CommandSection {
+  const CommandSection(this.commands, {this.title});
+
+  final String? title;
   final List<Command> commands;
 }

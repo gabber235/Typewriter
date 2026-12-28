@@ -210,6 +210,18 @@ void main() {
     expect(bindings.isCustom(ItemCommands.create), isTrue);
   });
 
+  test("a plain letter, also with Shift, can start a command", () {
+    for (final chord in [
+      g,
+      const KeyChord(LogicalKeyboardKey.keyJ, shift: true),
+    ]) {
+      expect(
+        defaults.change(GeneralCommands.search, chord),
+        isA<PossibleKeyChange>(),
+      );
+    }
+  });
+
   test("keys that would break something are refused with the reason", () {
     KeyChord key(LogicalKeyboardKey key) => KeyChord(key);
 
@@ -217,16 +229,16 @@ void main() {
       refused(
         defaults.change(ItemCommands.create, key(LogicalKeyboardKey.enter)),
       ),
-      contains("Activate"),
+      contains(ItemCommands.activate.label),
     );
     expect(
       refused(
         defaults.change(ItemCommands.create, key(LogicalKeyboardKey.arrowUp)),
       ),
-      contains("always stays the same"),
+      contains("needs this shortcut"),
     );
     expect(
-      refused(defaults.change(GeneralCommands.search, g)),
+      refused(defaults.change(SearchCommands.showNewOrder, g)),
       contains("typing"),
     );
     expect(
@@ -245,7 +257,7 @@ void main() {
           const KeyChord(LogicalKeyboardKey.keyV, primary: true),
         ),
       ),
-      contains("pasting"),
+      contains("editing text"),
     );
     expect(
       refused(
@@ -254,12 +266,12 @@ void main() {
           const KeyChord(LogicalKeyboardKey.keyG, shift: true),
         ),
       ),
-      contains("without anything held"),
+      contains("Press a single key"),
     );
     expect(
       refused(
         defaults.change(
-          GeneralCommands.search,
+          SearchCommands.showNewOrder,
           key(LogicalKeyboardKey.numpadMultiply),
         ),
       ),
@@ -272,13 +284,13 @@ void main() {
           const KeyChord(LogicalKeyboardKey.exclamation, optionalShift: true),
         ),
       ),
-      contains("needs Shift"),
+      contains("Shift already changes"),
     );
     expect(
       refused(
         defaults.change(ItemCommands.create, key(LogicalKeyboardKey.keyN)),
       ),
-      contains("already has"),
+      contains("already use"),
     );
   });
 

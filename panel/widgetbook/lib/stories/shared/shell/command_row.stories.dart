@@ -7,16 +7,19 @@ import "package:widgetbook_workspace/support/story.dart";
 
 final _doing = <String, List<Press>>{
   "Nothing": const [],
-  "Waiting for a key": [Press.on("Change N")],
+  "Waiting for a key": [Press.on("Replace N")],
   "Asking for a taken key": [
-    Press.on("Change N"),
+    Press.on("Replace N"),
     Press.key(LogicalKeyboardKey.keyD),
   ],
-  "Refusing a key": [Press.on("Change N"), Press.key(LogicalKeyboardKey.enter)],
+  "Refusing a key": [
+    Press.on("Replace N"),
+    Press.key(LogicalKeyboardKey.enter),
+  ],
 };
 
-/// A few commands with their keys. Press a key to change it, or add another
-/// with the plus beside it. Activate always keeps its key, and D belongs to
+/// A few commands with their keys. Press a key to replace it, remove it with
+/// its cross, or add another with the plus. Activate always keeps its key, and D belongs to
 /// Delete.
 @widgetbook.UseCase(
   name: "Changing the keys of a command",

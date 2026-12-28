@@ -181,7 +181,7 @@ void main() {
     await tester.tap(find.textContaining(RegExp(r"^\d+ not saved$")));
     await panel.settle();
     // The button shows progress until the held Realm answers.
-    await tester.tap(find.text("Try again"));
+    await tester.tap(find.byIcon(Icons.refresh_rounded));
     await tester.eventually(() => expect(saved.saves, hasLength(2)));
     saved.saves.last.confirm();
     await panel.settleChanges();
@@ -224,9 +224,12 @@ void main() {
     );
     // The resend shows progress until the held Realm answers, so the panel
     // cannot settle before then.
-    await tester.tap(find.text("Try again"));
+    await tester.tap(find.byIcon(Icons.refresh_rounded));
     await tester.eventually(() => expect(saved.saves, hasLength(2)));
     saved.saves.last.confirm();
+    await panel.settle();
+    // It tells that everything is saved before it leaves.
+    await tester.pump(const Duration(seconds: 3));
     await panel.settle();
 
     expect(find.byType(StatusButton), findsNothing);

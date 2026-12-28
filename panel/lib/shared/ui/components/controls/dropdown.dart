@@ -1,3 +1,5 @@
+// The bare field everything else in the panel is kept from, to draw our own.
+import "package:material_ui/material_ui.dart" show TextField;
 import "package:typewriter_panel/typewriter_panel.dart";
 
 /// How the list below a dropdown differs from every other list.

@@ -16,7 +16,7 @@ Future<void> showKeyboardShortcuts(BuildContext context) =>
 class KeyboardShortcutsDialog extends HookConsumerWidget {
   const KeyboardShortcutsDialog({super.key});
 
-  static const _size = Size(820, 600);
+  static const _size = Size(880, 640);
 
   /// The narrowest dialog that fits the groups beside their commands.
   static const _groupsBeside = 640.0;
@@ -27,15 +27,21 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
     final query = useTextEditingController();
     final typed = useValueListenable(query).text.trim();
     final chosen = useState(commandGroups.first);
+    final list = useFocusNode(
+      debugLabel: "Shortcuts",
+      canRequestFocus: false,
+      skipTraversal: true,
+    );
     final bindings = ref.watch(keyBindingsProvider);
     final hasCustomKeys = ref.watch(customKeysProvider).isNotEmpty;
+    final space = context.spacing;
     final reset = hasCustomKeys
         ? Button(
-            label: "Reset all keys",
+            label: "Restore all defaults",
             icon: const Icon(Icons.restart_alt_rounded),
             strength: ButtonStrength.plain,
             hold: const ButtonHold.light(
-              "Every shortcut gets its default keys again.",
+              "This removes all your custom shortcuts.",
             ),
             onPressed: ref.read(customKeysProvider.notifier).resetAll,
           )
@@ -47,24 +53,36 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
         style: context.theme.textTheme.titleMedium,
       ),
     );
-    final search = Row(
-      children: [
-        Expanded(
-          child: FilterField(
-            controller: query,
-            hint: "Search by name or key",
-            autofocus: true,
+    final search = EditorTextField(
+      controller: query,
+      autofocus: true,
+      semanticLabel: "Search shortcuts",
+      look: const FieldLook(
+        hint: "Search by action or key",
+        leading: Icon(Icons.search),
+      ),
+      keys: FieldKeys(
+        typing: [
+          ActionShortcut.direction(
+            command: SearchCommands.highlightResult,
+            priority: 100,
+            show: false,
+            onDirection: (_, direction) {
+              if (direction != TraversalDirection.down) return;
+              list.traversalDescendants
+                  .firstWhereOrNull((node) => node.context != null)
+                  ?.requestFocus();
+            },
           ),
-        ),
-        Button.icon(
-          label: "Close",
-          command: NavigationCommands.dismiss,
-          icon: const Icon(Icons.close_rounded),
-          onPressed: close,
-        ),
-      ],
+        ],
+      ),
     );
-    final space = context.spacing;
+    final closeButton = Button.icon(
+      label: "Close",
+      command: NavigationCommands.dismiss,
+      icon: const Icon(Icons.close_rounded),
+      onPressed: close,
+    );
 
     return ManagedActionSet(
       shortcuts: [
@@ -91,74 +109,79 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final beside = constraints.maxWidth >= _groupsBeside;
-                final commands = _Commands(
-                  // Another group is another page, which starts at its top.
-                  key: ValueKey(typed.isEmpty ? chosen.value : "found"),
-                  groups: typed.isNotEmpty
-                      ? _found(bindings, typed)
-                      : beside
-                      ? [chosen.value]
-                      : commandGroups,
-                  typed: typed,
+                final commands = Focus(
+                  focusNode: list,
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  child: FocusArea(
+                    radius: context.shapes.large,
+                    child: _Commands(
+                      // Another group is another page, which starts at its top.
+                      key: ValueKey(typed.isEmpty ? chosen.value : "found"),
+                      groups: typed.isNotEmpty
+                          ? _found(bindings, typed)
+                          : beside
+                          ? [chosen.value]
+                          : commandGroups,
+                      typed: typed,
+                    ),
+                  ),
                 );
                 if (!beside) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          space.space5,
-                          space.space4,
-                          space.space4,
-                          0,
+                  return Padding(
+                    padding: EdgeInsets.all(space.space4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: space.space3,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: title),
+                            closeButton,
+                          ],
                         ),
-                        child: title,
-                      ),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          space.space2,
-                          space.space2,
-                          space.space3,
-                          0,
-                        ),
-                        child: search,
-                      ),
-                      Expanded(child: commands),
-                      if (reset != null)
-                        Padding(
-                          padding: EdgeInsets.all(space.space3),
-                          child: reset,
-                        ),
-                    ],
+                        search,
+                        Expanded(child: commands),
+                        ?reset,
+                      ],
+                    ),
                   );
                 }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: 232,
-                      child: Padding(
-                        padding: EdgeInsets.all(space.space3),
+                return Padding(
+                  padding: EdgeInsets.all(space.space4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: space.space5,
+                    children: [
+                      SizedBox(
+                        width: 216,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: space.space3,
                           children: [
-                            Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                space.space3,
-                                space.space2,
-                                0,
-                                space.space4,
-                              ),
+                            Container(
+                              // In line with the search beside it.
+                              height: controlHeight,
+                              alignment: Alignment.centerLeft,
+                              padding: EdgeInsets.only(left: space.space3),
                               child: title,
                             ),
                             Expanded(
-                              child: SingleChildScrollView(
-                                child: _Groups(
-                                  chosen: typed.isEmpty ? chosen.value : null,
-                                  onChosen: (group) {
-                                    query.clear();
-                                    chosen.value = group;
-                                  },
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: FocusArea(
+                                  radius: context.shapes.large,
+                                  child: SingleChildScrollView(
+                                    child: _Groups(
+                                      chosen: typed.isEmpty
+                                          ? chosen.value
+                                          : null,
+                                      onChosen: (group) {
+                                        query.clear();
+                                        chosen.value = group;
+                                      },
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -166,25 +189,24 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
                           ],
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              0,
-                              space.space3,
-                              space.space3,
-                              0,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: space.space3,
+                          children: [
+                            Row(
+                              spacing: space.space2,
+                              children: [
+                                Expanded(child: search),
+                                closeButton,
+                              ],
                             ),
-                            child: search,
-                          ),
-                          Expanded(child: commands),
-                        ],
+                            Expanded(child: commands),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),
@@ -197,12 +219,12 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
   /// The commands [typed] is about, still in their groups.
   static List<CommandGroup> _found(KeyBindings bindings, String typed) {
     final words = typed.toLowerCase().split(RegExp(r"\s+"));
-    bool about(CommandGroup group, Command command) {
+    bool about(CommandGroup group, CommandSection section, Command command) {
       final text = [
-        group.label,
+        group.title,
+        ?section.title,
         command.label,
         command.description,
-        ?command.limitLabel,
         for (final chord in bindings.chordsOf(command)) "$chord",
       ].join(" ").toLowerCase();
       return words.every(text.contains);
@@ -210,14 +232,27 @@ class KeyboardShortcutsDialog extends HookConsumerWidget {
 
     return [
       for (final group in commandGroups)
-        if (group.commands.where((it) => about(group, it)).toList()
-            case final commands when commands.isNotEmpty)
-          CommandGroup(group.label, group.icon, commands),
+        if ([
+              for (final section in group.sections)
+                if (section.commands
+                        .where((it) => about(group, section, it))
+                        .toList()
+                    case final commands when commands.isNotEmpty)
+                  CommandSection(commands, title: section.title),
+            ]
+            case final sections when sections.isNotEmpty)
+          CommandGroup(
+            title: group.title,
+            subtitle: group.subtitle,
+            icon: group.icon,
+            sections: sections,
+          ),
     ];
   }
 }
 
-/// The groups to choose from. While searching none is chosen.
+/// The groups to choose from. The keyboard chooses the one it is on. While
+/// searching none is chosen.
 class _Groups extends StatelessWidget {
   const _Groups({required this.chosen, required this.onChosen});
 
@@ -232,9 +267,12 @@ class _Groups extends StatelessWidget {
         for (final group in commandGroups)
           NavigationRow(
             icon: Icon(group.icon),
-            label: group.label,
+            label: group.title,
             selected: group == chosen,
             onPressed: () => onChosen(group),
+            onFocusChange: (focused) {
+              if (focused) onChosen(group);
+            },
           ),
       ],
     ),
@@ -250,16 +288,16 @@ class _Commands extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final space = context.spacing;
+    final texts = context.theme.textTheme;
+    final quiet = context.colors.contentSecondary;
     if (groups.isEmpty) {
       return Center(
         child: Padding(
           padding: EdgeInsets.all(space.space6),
           child: Text(
-            "Nothing matches “$typed”",
+            "No shortcuts match “$typed”. Try another action or key.",
             textAlign: TextAlign.center,
-            style: context.theme.textTheme.bodyMedium?.copyWith(
-              color: context.colors.contentSecondary,
-            ),
+            style: texts.bodyMedium?.copyWith(color: quiet),
           ),
         ),
       );
@@ -269,36 +307,61 @@ class _Commands extends StatelessWidget {
       slivers: [
         for (final group in groups)
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(space.space2, 0, space.space3, 0),
+            padding: EdgeInsets.only(bottom: space.space5),
             sliver: SliverMainAxisGroup(
               slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
                       space.space3,
-                      space.space4,
+                      space.space2,
                       space.space3,
                       space.space2,
                     ),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        group.label,
-                        style: context.theme.textTheme.titleSmall,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(group.title, style: texts.titleMedium),
+                        ),
+                        Text(
+                          group.subtitle,
+                          style: texts.bodySmall?.copyWith(color: quiet),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                SliverList.list(
-                  children: [
-                    for (final command in group.commands)
-                      CommandRow(command, key: ValueKey(command.id)),
-                  ],
-                ),
+                for (final section in group.sections) ...[
+                  if (section.title case final title?)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          space.space3,
+                          space.space4,
+                          space.space3,
+                          space.space1,
+                        ),
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            style: texts.labelMedium?.copyWith(color: quiet),
+                          ),
+                        ),
+                      ),
+                    ),
+                  SliverList.list(
+                    children: [
+                      for (final command in section.commands)
+                        CommandRow(command, key: ValueKey(command.id)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-        SliverGap(space.space4),
       ],
     );
   }

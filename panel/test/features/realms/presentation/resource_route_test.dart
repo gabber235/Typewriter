@@ -75,7 +75,7 @@ void main() {
     expect(semanticsButtons("Intro").isNotEmpty, isTrue);
   });
 
-  testWidgets("the creation shortcut works with focus in the surface body", (
+  testWidgets("the creation shortcut rests while a field is typed in", (
     tester,
   ) async {
     final panel = await tester.pumpPanel([
@@ -84,7 +84,10 @@ void main() {
     ]);
     await panel.openSurface(route);
     await panel.tapOn(find.text("Route").last);
+    await panel.press(LogicalKeyboardKey.keyN);
+    expect(panel.working.relations.children[route], hasLength(1));
 
+    await panel.press(LogicalKeyboardKey.escape);
     await panel.press(LogicalKeyboardKey.keyN);
 
     expect(panel.working.relations.children[route], hasLength(2));
