@@ -590,7 +590,8 @@ val EventRequirements by testSuite(compartment = { GameCompartment }) {
         "a player who does nothing is told each time the offer everyone shares rotates on its schedule",
         content =
             listOf(
-                content("s5-market") {
+                // Shared content stays live for the whole run, and this schedule would then never rest.
+                mutableContent("s5-market") {
                     val names =
                         pages.staticPage("market") {
                             listOf("offer", "sign").associateWith { variable ->
