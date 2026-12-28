@@ -1,0 +1,1681 @@
+[
+  {
+    "grammar": "expression",
+    "source": "",
+    "tokens": "End@0-0",
+    "tree": "error(\"Expected a value\")@0-0",
+    "problems": [
+      "0-0: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "  ",
+    "tokens": "End@2-2",
+    "tree": "error(\"Expected a value\")@2-2",
+    "problems": [
+      "2-2: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "amount * 2",
+    "tokens": "Identifier(\"amount\")@0-6 Star(\"*\")@7-8 Integer(\"2\")@9-10 End@10-10",
+    "tree": "binary(\"*\")@0-10[name(\"amount\")@0-6 literal(\"integer\")@9-10]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "1 + 2 * 3",
+    "tokens": "Integer(\"1\")@0-1 Plus(\"+\")@2-3 Integer(\"2\")@4-5 Star(\"*\")@6-7 Integer(\"3\")@8-9 End@9-9",
+    "tree": "binary(\"+\")@0-9[literal(\"integer\")@0-1 binary(\"*\")@4-9[literal(\"integer\")@4-5 literal(\"integer\")@8-9]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "0 < x < 10",
+    "tokens": "Integer(\"0\")@0-1 Less(\"<\")@2-3 Identifier(\"x\")@4-5 Less(\"<\")@6-7 Integer(\"10\")@8-10 End@10-10",
+    "tree": "comparison(\"< <\")@0-10[literal(\"integer\")@0-1 name(\"x\")@4-5 literal(\"integer\")@8-10]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a ?: b ?: c",
+    "tokens": "Identifier(\"a\")@0-1 Elvis(\"?:\")@2-4 Identifier(\"b\")@5-6 Elvis(\"?:\")@7-9 Identifier(\"c\")@10-11 End@11-11",
+    "tree": "binary(\"?:\")@0-11[name(\"a\")@0-1 binary(\"?:\")@5-11[name(\"b\")@5-6 name(\"c\")@10-11]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a?.b.c",
+    "tokens": "Identifier(\"a\")@0-1 SafeDot(\"?.\")@1-3 Identifier(\"b\")@3-4 Dot(\".\")@4-5 Identifier(\"c\")@5-6 End@6-6",
+    "tree": "member(\".\")@0-6[member(\"?.\")@0-4[name(\"a\")@0-1 name(\"b\")@3-4] name(\"c\")@5-6]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a and not b or c",
+    "tokens": "Identifier(\"a\")@0-1 And(\"and\")@2-5 Not(\"not\")@6-9 Identifier(\"b\")@10-11 Or(\"or\")@12-14 Identifier(\"c\")@15-16 End@16-16",
+    "tree": "binary(\"or\")@0-16[binary(\"and\")@0-11[name(\"a\")@0-1 unary(\"not\")@6-11[name(\"b\")@10-11]] name(\"c\")@15-16]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a && !b || c",
+    "tokens": "Identifier(\"a\")@0-1 AndAnd(\"&&\")@2-4 Bang(\"!\")@5-6 Identifier(\"b\")@6-7 OrOr(\"||\")@8-10 Identifier(\"c\")@11-12 End@12-12",
+    "tree": "binary(\"or\")@0-12[binary(\"and\")@0-7[name(\"a\")@0-1 unary(\"not\")@5-7[name(\"b\")@6-7]] name(\"c\")@11-12]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "c ? a : b",
+    "tokens": "Identifier(\"c\")@0-1 Question(\"?\")@2-3 Identifier(\"a\")@4-5 Colon(\":\")@6-7 Identifier(\"b\")@8-9 End@9-9",
+    "tree": "ifElse@0-9[name(\"c\")@0-1 name(\"a\")@4-5 name(\"b\")@8-9]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "c ? a : d ? e : f",
+    "tokens": "Identifier(\"c\")@0-1 Question(\"?\")@2-3 Identifier(\"a\")@4-5 Colon(\":\")@6-7 Identifier(\"d\")@8-9 Question(\"?\")@10-11 Identifier(\"e\")@12-13 Colon(\":\")@14-15 Identifier(\"f\")@16-17 End@17-17",
+    "tree": "ifElse@0-17[name(\"c\")@0-1 name(\"a\")@4-5 ifElse@8-17[name(\"d\")@8-9 name(\"e\")@12-13 name(\"f\")@16-17]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "if (c) a else b",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 Identifier(\"c\")@4-5 RightParen(\")\")@5-6 Identifier(\"a\")@7-8 Else(\"else\")@9-13 Identifier(\"b\")@14-15 End@15-15",
+    "tree": "ifElse@0-15[name(\"c\")@4-5 name(\"a\")@7-8 name(\"b\")@14-15]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "if (c) { a } else { b }",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 Identifier(\"c\")@4-5 RightParen(\")\")@5-6 LeftBrace(\"{\")@7-8 Identifier(\"a\")@9-10 RightBrace(\"}\")@11-12 Else(\"else\")@13-17 LeftBrace(\"{\")@18-19 Identifier(\"b\")@20-21 RightBrace(\"}\")@22-23 End@23-23",
+    "tree": "ifElse@0-23[name(\"c\")@4-5 block@7-12[name(\"a\")@9-10] block@18-23[name(\"b\")@20-21]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "if (c)\n  a\nelse\n  b",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 Identifier(\"c\")@4-5 RightParen(\")\")@5-6 Newline@6-7 Identifier(\"a\")@9-10 Newline@10-11 Else(\"else\")@11-15 Newline@15-16 Identifier(\"b\")@18-19 End@19-19",
+    "tree": "block@0-19[ifElse@0-6[name(\"c\")@4-5 error(\"Expected a value\")@6-6] name(\"a\")@9-10 error(\"Expected a value, found `else`\")@11-15 name(\"b\")@18-19]",
+    "problems": [
+      "6-6: Expected a value",
+      "11-15: Expected a value, found `else`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "members.filter(.is_veteran).sumOf(.coins)",
+    "tokens": "Identifier(\"members\")@0-7 Dot(\".\")@7-8 Identifier(\"filter\")@8-14 LeftParen(\"(\")@14-15 Dot(\".\")@15-16 Identifier(\"is_veteran\")@16-26 RightParen(\")\")@26-27 Dot(\".\")@27-28 Identifier(\"sumOf\")@28-33 LeftParen(\"(\")@33-34 Dot(\".\")@34-35 Identifier(\"coins\")@35-40 RightParen(\")\")@40-41 End@41-41",
+    "tree": "call@0-41[member(\".\")@0-33[call@0-27[member(\".\")@0-14[name(\"members\")@0-7 name(\"filter\")@8-14] argument@15-26[shorthand@15-26[name(\"is_veteran\")@16-26]]] name(\"sumOf\")@28-33] argument@34-40[shorthand@34-40[name(\"coins\")@35-40]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "items.map { it.gold }",
+    "tokens": "Identifier(\"items\")@0-5 Dot(\".\")@5-6 Identifier(\"map\")@6-9 LeftBrace(\"{\")@10-11 Identifier(\"it\")@12-14 Dot(\".\")@14-15 Identifier(\"gold\")@15-19 RightBrace(\"}\")@20-21 End@21-21",
+    "tree": "call(\"{}\")@0-21[member(\".\")@0-9[name(\"items\")@0-5 name(\"map\")@6-9] lambda@10-21[block@12-19[member(\".\")@12-19[name(\"it\")@12-14 name(\"gold\")@15-19]]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "{ (k, v) -> k }",
+    "tokens": "LeftBrace(\"{\")@0-1 LeftParen(\"(\")@2-3 Identifier(\"k\")@3-4 Comma(\",\")@4-5 Identifier(\"v\")@6-7 RightParen(\")\")@7-8 Arrow(\"->\")@9-11 Identifier(\"k\")@12-13 RightBrace(\"}\")@14-15 End@15-15",
+    "tree": "lambda@0-15[destructuring@2-8[binding@3-4[name(\"k\")@3-4] binding@6-7[name(\"v\")@6-7]] block@12-13[name(\"k\")@12-13]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "items.fold(0) { total, item -> total + item.gold }",
+    "tokens": "Identifier(\"items\")@0-5 Dot(\".\")@5-6 Identifier(\"fold\")@6-10 LeftParen(\"(\")@10-11 Integer(\"0\")@11-12 RightParen(\")\")@12-13 LeftBrace(\"{\")@14-15 Identifier(\"total\")@16-21 Comma(\",\")@21-22 Identifier(\"item\")@23-27 Arrow(\"->\")@28-30 Identifier(\"total\")@31-36 Plus(\"+\")@37-38 Identifier(\"item\")@39-43 Dot(\".\")@43-44 Identifier(\"gold\")@44-48 RightBrace(\"}\")@49-50 End@50-50",
+    "tree": "call(\"{}\")@0-50[member(\".\")@0-10[name(\"items\")@0-5 name(\"fold\")@6-10] argument@11-12[literal(\"integer\")@11-12] lambda@14-50[binding@16-21[name(\"total\")@16-21] binding@23-27[name(\"item\")@23-27] block@31-48[binary(\"+\")@31-48[name(\"total\")@31-36 member(\".\")@39-48[name(\"item\")@39-43 name(\"gold\")@44-48]]]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "[a, b]",
+    "tokens": "LeftBracket(\"[\")@0-1 Identifier(\"a\")@1-2 Comma(\",\")@2-3 Identifier(\"b\")@4-5 RightBracket(\"]\")@5-6 End@6-6",
+    "tree": "list@0-6[name(\"a\")@1-2 name(\"b\")@4-5]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "[]",
+    "tokens": "LeftBracket(\"[\")@0-1 RightBracket(\"]\")@1-2 End@2-2",
+    "tree": "list@0-2",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "[:]",
+    "tokens": "LeftBracket(\"[\")@0-1 Colon(\":\")@1-2 RightBracket(\"]\")@2-3 End@3-3",
+    "tree": "map@0-3",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "[sword: 50, shield: 20,]",
+    "tokens": "LeftBracket(\"[\")@0-1 Identifier(\"sword\")@1-6 Colon(\":\")@6-7 Integer(\"50\")@8-10 Comma(\",\")@10-11 Identifier(\"shield\")@12-18 Colon(\":\")@18-19 Integer(\"20\")@20-22 Comma(\",\")@22-23 RightBracket(\"]\")@23-24 End@24-24",
+    "tree": "map@0-24[name(\"sword\")@1-6 literal(\"integer\")@8-10 name(\"shield\")@12-18 literal(\"integer\")@20-22]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "1 in 10..49",
+    "tokens": "Integer(\"1\")@0-1 In(\"in\")@2-4 Integer(\"10\")@5-7 Range(\"..\")@7-9 Integer(\"49\")@9-11 End@11-11",
+    "tree": "binary(\"in\")@0-11[literal(\"integer\")@0-1 binary(\"..\")@5-11[literal(\"integer\")@5-7 literal(\"integer\")@9-11]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "town !in [riverside]",
+    "tokens": "Identifier(\"town\")@0-4 NotIn(\"!in\")@5-8 LeftBracket(\"[\")@9-10 Identifier(\"riverside\")@10-19 RightBracket(\"]\")@19-20 End@20-20",
+    "tree": "binary(\"!in\")@0-20[name(\"town\")@0-4 list@9-20[name(\"riverside\")@10-19]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "door !is Open",
+    "tokens": "Identifier(\"door\")@0-4 NotIs(\"!is\")@5-8 Identifier(\"Open\")@9-13 End@13-13",
+    "tree": "typeTest(\"!is\")@0-13[name(\"door\")@0-4 namedType(\"1\")@9-13[name(\"Open\")@9-13]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "bonus(level = 10)",
+    "tokens": "Identifier(\"bonus\")@0-5 LeftParen(\"(\")@5-6 Identifier(\"level\")@6-11 Assign(\"=\")@12-13 Integer(\"10\")@14-16 RightParen(\")\")@16-17 End@17-17",
+    "tree": "call@0-17[name(\"bonus\")@0-5 argument(\"=\")@6-16[name(\"level\")@6-11 literal(\"integer\")@14-16]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "give(\n  sword,\n  amount = 3\n)",
+    "tokens": "Identifier(\"give\")@0-4 LeftParen(\"(\")@4-5 Newline@5-6 Identifier(\"sword\")@8-13 Comma(\",\")@13-14 Newline@14-15 Identifier(\"amount\")@17-23 Assign(\"=\")@24-25 Integer(\"3\")@26-27 Newline@27-28 RightParen(\")\")@28-29 End@29-29",
+    "tree": "call@0-29[name(\"give\")@0-4 argument@8-13[name(\"sword\")@8-13] argument(\"=\")@17-27[name(\"amount\")@17-23 literal(\"integer\")@26-27]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "`Dragon Quest`.stage",
+    "tokens": "Identifier(\"Dragon Quest\")@0-14 Dot(\".\")@14-15 Identifier(\"stage\")@15-20 End@20-20",
+    "tree": "member(\".\")@0-20[name(\"Dragon Quest\")@0-14 name(\"stage\")@15-20]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"Total: ${total:#,###}\"",
+    "tokens": "Text@0-23[Chars(\"Total: \")@1-8 Hole(\"#,###\")@8-22[Identifier(\"total\")@10-15 End@15-15]] End@23-23",
+    "tree": "template@0-23[chars@1-8 hole(\"#,###\")@8-22[name(\"total\")@10-15]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"Find $needed more\"",
+    "tokens": "Text@0-19[Chars(\"Find \")@1-6 Hole@6-13[Identifier(\"needed\")@7-13 End@13-13] Chars(\" more\")@13-18] End@19-19",
+    "tree": "template@0-19[chars@1-6 hole@6-13[name(\"needed\")@7-13] chars@13-18]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"${c ? a : b}\"",
+    "tokens": "Text@0-14[Hole@1-13[Identifier(\"c\")@3-4 Question(\"?\")@5-6 Identifier(\"a\")@7-8 Colon(\":\")@9-10 Identifier(\"b\")@11-12 End@12-12]] End@14-14",
+    "tree": "template@0-14[hole@1-13[ifElse@3-12[name(\"c\")@3-4 name(\"a\")@7-8 name(\"b\")@11-12]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"${c ? a : b:#}\"",
+    "tokens": "Text@0-16[Hole(\"#\")@1-15[Identifier(\"c\")@3-4 Question(\"?\")@5-6 Identifier(\"a\")@7-8 Colon(\":\")@9-10 Identifier(\"b\")@11-12 End@12-12]] End@16-16",
+    "tree": "template@0-16[hole(\"#\")@1-15[ifElse@3-12[name(\"c\")@3-4 name(\"a\")@7-8 name(\"b\")@11-12]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"Thanks for the ${amount} iron, \\\"${player.name}\\\"!\\n\"",
+    "tokens": "Text@0-54[Chars(\"Thanks for the \")@1-16 Hole@16-25[Identifier(\"amount\")@18-24 End@24-24] Chars(\" iron, \\\"\")@25-34 Hole@34-48[Identifier(\"player\")@36-42 Dot(\".\")@42-43 Identifier(\"name\")@43-47 End@47-47] Chars(\"\\\"!\\n\")@48-53] End@54-54",
+    "tree": "template@0-54[chars@1-16 hole@16-25[name(\"amount\")@18-24] chars@25-34 hole@34-48[member(\".\")@36-47[name(\"player\")@36-42 name(\"name\")@43-47]] chars@48-53]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"a ${\"b ${c} d\"} e\"",
+    "tokens": "Text@0-19[Chars(\"a \")@1-3 Hole@3-16[Text@5-15[Chars(\"b \")@6-8 Hole@8-12[Identifier(\"c\")@10-11 End@11-11] Chars(\" d\")@12-14] End@15-15] Chars(\" e\")@16-18] End@19-19",
+    "tree": "template@0-19[chars@1-3 hole@3-16[template@5-15[chars@6-8 hole@8-12[name(\"c\")@10-11] chars@12-14]] chars@16-18]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "let x = 5\nx + 1",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"x\")@4-5 Assign(\"=\")@6-7 Integer(\"5\")@8-9 Newline@9-10 Identifier(\"x\")@10-11 Plus(\"+\")@12-13 Integer(\"1\")@14-15 End@15-15",
+    "tree": "block@0-15[let@0-9[binding@4-5[name(\"x\")@4-5] literal(\"integer\")@8-9] binary(\"+\")@10-15[name(\"x\")@10-11 literal(\"integer\")@14-15]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "let x = 5; x + 1",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"x\")@4-5 Assign(\"=\")@6-7 Integer(\"5\")@8-9 Semicolon(\";\")@9-10 Identifier(\"x\")@11-12 Plus(\"+\")@13-14 Integer(\"1\")@15-16 End@16-16",
+    "tree": "block@0-16[let@0-9[binding@4-5[name(\"x\")@4-5] literal(\"integer\")@8-9] binary(\"+\")@11-16[name(\"x\")@11-12 literal(\"integer\")@15-16]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "let double(x: Int) = x * 2\ndouble(2)",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"double\")@4-10 LeftParen(\"(\")@10-11 Identifier(\"x\")@11-12 Colon(\":\")@12-13 Identifier(\"Int\")@14-17 RightParen(\")\")@17-18 Assign(\"=\")@19-20 Identifier(\"x\")@21-22 Star(\"*\")@23-24 Integer(\"2\")@25-26 Newline@26-27 Identifier(\"double\")@27-33 LeftParen(\"(\")@33-34 Integer(\"2\")@34-35 RightParen(\")\")@35-36 End@36-36",
+    "tree": "block@0-36[function@0-26[name(\"double\")@4-10 parameter@11-17[name(\"x\")@11-12 namedType(\"1\")@14-17[name(\"Int\")@14-17]] binary(\"*\")@21-26[name(\"x\")@21-22 literal(\"integer\")@25-26]] call@27-36[name(\"double\")@27-33 argument@34-35[literal(\"integer\")@34-35]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "let fact(n: Int): Int = n\nfact(2)",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"fact\")@4-8 LeftParen(\"(\")@8-9 Identifier(\"n\")@9-10 Colon(\":\")@10-11 Identifier(\"Int\")@12-15 RightParen(\")\")@15-16 Colon(\":\")@16-17 Identifier(\"Int\")@18-21 Assign(\"=\")@22-23 Identifier(\"n\")@24-25 Newline@25-26 Identifier(\"fact\")@26-30 LeftParen(\"(\")@30-31 Integer(\"2\")@31-32 RightParen(\")\")@32-33 End@33-33",
+    "tree": "block@0-33[function(\":\")@0-25[name(\"fact\")@4-8 parameter@9-15[name(\"n\")@9-10 namedType(\"1\")@12-15[name(\"Int\")@12-15]] namedType(\"1\")@18-21[name(\"Int\")@18-21] name(\"n\")@24-25] call@26-33[name(\"fact\")@26-30 argument@31-32[literal(\"integer\")@31-32]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "let (gold, xp) = split(100)\ngold",
+    "tokens": "Let(\"let\")@0-3 LeftParen(\"(\")@4-5 Identifier(\"gold\")@5-9 Comma(\",\")@9-10 Identifier(\"xp\")@11-13 RightParen(\")\")@13-14 Assign(\"=\")@15-16 Identifier(\"split\")@17-22 LeftParen(\"(\")@22-23 Integer(\"100\")@23-26 RightParen(\")\")@26-27 Newline@27-28 Identifier(\"gold\")@28-32 End@32-32",
+    "tree": "block@0-32[let@0-27[destructuring@4-14[binding@5-9[name(\"gold\")@5-9] binding@11-13[name(\"xp\")@11-13]] call@17-27[name(\"split\")@17-22 argument@23-26[literal(\"integer\")@23-26]]] name(\"gold\")@28-32]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "let price: Decimal = 1.50\nprice",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"price\")@4-9 Colon(\":\")@9-10 Identifier(\"Decimal\")@11-18 Assign(\"=\")@19-20 Decimal(\"1.50\")@21-25 Newline@25-26 Identifier(\"price\")@26-31 End@31-31",
+    "tree": "block@0-31[let@0-25[binding@4-18[name(\"price\")@4-9 namedType(\"1\")@11-18[name(\"Decimal\")@11-18]] literal(\"decimal\")@21-25] name(\"price\")@26-31]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "let q = find() else { 0 }\nq",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"q\")@4-5 Assign(\"=\")@6-7 Identifier(\"find\")@8-12 LeftParen(\"(\")@12-13 RightParen(\")\")@13-14 Else(\"else\")@15-19 LeftBrace(\"{\")@20-21 Integer(\"0\")@22-23 RightBrace(\"}\")@24-25 Newline@25-26 Identifier(\"q\")@26-27 End@27-27",
+    "tree": "block@0-27[let@0-25[binding@4-5[name(\"q\")@4-5] call@8-14[name(\"find\")@8-12] block@20-25[literal(\"integer\")@22-23]] name(\"q\")@26-27]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "if let q = find() { q } else { 0 }",
+    "tokens": "If(\"if\")@0-2 Let(\"let\")@3-6 Identifier(\"q\")@7-8 Assign(\"=\")@9-10 Identifier(\"find\")@11-15 LeftParen(\"(\")@15-16 RightParen(\")\")@16-17 LeftBrace(\"{\")@18-19 Identifier(\"q\")@20-21 RightBrace(\"}\")@22-23 Else(\"else\")@24-28 LeftBrace(\"{\")@29-30 Integer(\"0\")@31-32 RightBrace(\"}\")@33-34 End@34-34",
+    "tree": "ifElse@0-34[letCondition@3-17[binding@7-8[name(\"q\")@7-8] call@11-17[name(\"find\")@11-15]] block@18-23[name(\"q\")@20-21] block@29-34[literal(\"integer\")@31-32]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "if let q = find { q } else 0",
+    "tokens": "If(\"if\")@0-2 Let(\"let\")@3-6 Identifier(\"q\")@7-8 Assign(\"=\")@9-10 Identifier(\"find\")@11-15 LeftBrace(\"{\")@16-17 Identifier(\"q\")@18-19 RightBrace(\"}\")@20-21 Else(\"else\")@22-26 Integer(\"0\")@27-28 End@28-28",
+    "tree": "ifElse@0-28[letCondition@3-15[binding@7-8[name(\"q\")@7-8] name(\"find\")@11-15] block@16-21[name(\"q\")@18-19] literal(\"integer\")@27-28]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "when (door) { is Open -> 1\n is Money(amount) if amount > 100 -> 2\n else -> 3 }",
+    "tokens": "When(\"when\")@0-4 LeftParen(\"(\")@5-6 Identifier(\"door\")@6-10 RightParen(\")\")@10-11 LeftBrace(\"{\")@12-13 Is(\"is\")@14-16 Identifier(\"Open\")@17-21 Arrow(\"->\")@22-24 Integer(\"1\")@25-26 Newline@26-27 Is(\"is\")@28-30 Identifier(\"Money\")@31-36 LeftParen(\"(\")@36-37 Identifier(\"amount\")@37-43 RightParen(\")\")@43-44 If(\"if\")@45-47 Identifier(\"amount\")@48-54 Greater(\">\")@55-56 Integer(\"100\")@57-60 Arrow(\"->\")@61-63 Integer(\"2\")@64-65 Newline@65-66 Else(\"else\")@67-71 Arrow(\"->\")@72-74 Integer(\"3\")@75-76 RightBrace(\"}\")@77-78 End@78-78",
+    "tree": "when(\"subject\")@0-78[name(\"door\")@6-10 arm@14-26[isPattern@14-21[namedType(\"1\")@17-21[name(\"Open\")@17-21]] literal(\"integer\")@25-26] arm(\"if\")@28-65[isPattern@28-44[namedType(\"1\")@31-36[name(\"Money\")@31-36] binding@37-43[name(\"amount\")@37-43]] binary(\">\")@48-60[name(\"amount\")@48-54 literal(\"integer\")@57-60] literal(\"integer\")@64-65] arm@67-76[elsePattern@67-71 literal(\"integer\")@75-76]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "when (level) { in 0..9 -> \"Novice\"; else -> \"Hero\" }",
+    "tokens": "When(\"when\")@0-4 LeftParen(\"(\")@5-6 Identifier(\"level\")@6-11 RightParen(\")\")@11-12 LeftBrace(\"{\")@13-14 In(\"in\")@15-17 Integer(\"0\")@18-19 Range(\"..\")@19-21 Integer(\"9\")@21-22 Arrow(\"->\")@23-25 Text@26-34[Chars(\"Novice\")@27-33] Semicolon(\";\")@34-35 Else(\"else\")@36-40 Arrow(\"->\")@41-43 Text@44-50[Chars(\"Hero\")@45-49] RightBrace(\"}\")@51-52 End@52-52",
+    "tree": "when(\"subject\")@0-52[name(\"level\")@6-11 arm@15-34[inPattern@15-22[binary(\"..\")@18-22[literal(\"integer\")@18-19 literal(\"integer\")@21-22]] literal(\"text\")@26-34] arm@36-50[elsePattern@36-40 literal(\"text\")@44-50]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "when (let loc = smith.location) { is Spawned -> loc }",
+    "tokens": "When(\"when\")@0-4 LeftParen(\"(\")@5-6 Let(\"let\")@6-9 Identifier(\"loc\")@10-13 Assign(\"=\")@14-15 Identifier(\"smith\")@16-21 Dot(\".\")@21-22 Identifier(\"location\")@22-30 RightParen(\")\")@30-31 LeftBrace(\"{\")@32-33 Is(\"is\")@34-36 Identifier(\"Spawned\")@37-44 Arrow(\"->\")@45-47 Identifier(\"loc\")@48-51 RightBrace(\"}\")@52-53 End@53-53",
+    "tree": "when(\"subject\")@0-53[letCondition@6-30[binding@10-13[name(\"loc\")@10-13] member(\".\")@16-30[name(\"smith\")@16-21 name(\"location\")@22-30]] arm@34-51[isPattern@34-44[namedType(\"1\")@37-44[name(\"Spawned\")@37-44]] name(\"loc\")@48-51]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "when {\n  a, b -> 1\n  else -> 2\n}",
+    "tokens": "When(\"when\")@0-4 LeftBrace(\"{\")@5-6 Newline@6-7 Identifier(\"a\")@9-10 Comma(\",\")@10-11 Identifier(\"b\")@12-13 Arrow(\"->\")@14-16 Integer(\"1\")@17-18 Newline@18-19 Else(\"else\")@21-25 Arrow(\"->\")@26-28 Integer(\"2\")@29-30 Newline@30-31 RightBrace(\"}\")@31-32 End@32-32",
+    "tree": "when@0-32[arm@9-18[valuePattern@9-10[name(\"a\")@9-10] valuePattern@12-13[name(\"b\")@12-13] literal(\"integer\")@17-18] arm@21-30[elsePattern@21-25 literal(\"integer\")@29-30]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "x as? Money",
+    "tokens": "Identifier(\"x\")@0-1 SafeAs(\"as?\")@2-5 Identifier(\"Money\")@6-11 End@11-11",
+    "tree": "cast(\"as?\")@0-11[name(\"x\")@0-1 namedType(\"1\")@6-11[name(\"Money\")@6-11]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "x as Money",
+    "tokens": "Identifier(\"x\")@0-1 As(\"as\")@2-4 Identifier(\"Money\")@5-10 End@10-10",
+    "tree": "block@0-10[name(\"x\")@0-1 error(\"Expected the end of the line\")@2-10]",
+    "problems": [
+      "2-10: Expected the end of the line"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "x is Open ? 1 : 2",
+    "tokens": "Identifier(\"x\")@0-1 Is(\"is\")@2-4 Identifier(\"Open\")@5-9 Question(\"?\")@10-11 Integer(\"1\")@12-13 Colon(\":\")@14-15 Integer(\"2\")@16-17 End@17-17",
+    "tree": "ifElse@0-17[typeTest(\"is\")@0-9[name(\"x\")@0-1 namedType(\"1\")@5-9[name(\"Open\")@5-9]] literal(\"integer\")@12-13 literal(\"integer\")@16-17]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "x is Open? ? 1 : 2",
+    "tokens": "Identifier(\"x\")@0-1 Is(\"is\")@2-4 Identifier(\"Open\")@5-9 Question(\"?\")@9-10 Question(\"?\")@11-12 Integer(\"1\")@13-14 Colon(\":\")@15-16 Integer(\"2\")@17-18 End@18-18",
+    "tree": "ifElse@0-18[typeTest(\"is\")@0-10[name(\"x\")@0-1 nullableType@5-10[namedType(\"1\")@5-9[name(\"Open\")@5-9]]] literal(\"integer\")@13-14 literal(\"integer\")@17-18]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "list[0][1]",
+    "tokens": "Identifier(\"list\")@0-4 LeftBracket(\"[\")@4-5 Integer(\"0\")@5-6 RightBracket(\"]\")@6-7 LeftBracket(\"[\")@7-8 Integer(\"1\")@8-9 RightBracket(\"]\")@9-10 End@10-10",
+    "tree": "indexing@0-10[indexing@0-7[name(\"list\")@0-4 literal(\"integer\")@5-6] literal(\"integer\")@8-9]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a\n  .b\n  ?: c",
+    "tokens": "Identifier(\"a\")@0-1 Newline@1-2 Dot(\".\")@4-5 Identifier(\"b\")@5-6 Newline@6-7 Elvis(\"?:\")@9-11 Identifier(\"c\")@12-13 End@13-13",
+    "tree": "binary(\"?:\")@0-13[member(\".\")@0-6[name(\"a\")@0-1 name(\"b\")@5-6] name(\"c\")@12-13]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a\n  && b",
+    "tokens": "Identifier(\"a\")@0-1 Newline@1-2 AndAnd(\"&&\")@4-6 Identifier(\"b\")@7-8 End@8-8",
+    "tree": "binary(\"and\")@0-8[name(\"a\")@0-1 name(\"b\")@7-8]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "1_000 + 0.5 + 1e3 - 1.5E-2",
+    "tokens": "Integer(\"1000\")@0-5 Plus(\"+\")@6-7 Decimal(\"0.5\")@8-11 Plus(\"+\")@12-13 Decimal(\"1e3\")@14-17 Minus(\"-\")@18-19 Decimal(\"1.5E-2\")@20-26 End@26-26",
+    "tree": "binary(\"-\")@0-26[binary(\"+\")@0-17[binary(\"+\")@0-11[literal(\"integer\")@0-5 literal(\"decimal\")@8-11] literal(\"decimal\")@14-17] literal(\"decimal\")@20-26]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "1..5",
+    "tokens": "Integer(\"1\")@0-1 Range(\"..\")@1-3 Integer(\"5\")@3-4 End@4-4",
+    "tree": "binary(\"..\")@0-4[literal(\"integer\")@0-1 literal(\"integer\")@3-4]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "5.seconds",
+    "tokens": "Integer(\"5\")@0-1 Dot(\".\")@1-2 Identifier(\"seconds\")@2-9 End@9-9",
+    "tree": "member(\".\")@0-9[literal(\"integer\")@0-1 name(\"seconds\")@2-9]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"\"\"raw $x \\n\"\"\"",
+    "tokens": "Text@0-15[Chars(\"raw $x \\\\n\")@3-12] End@15-15",
+    "tree": "literal(\"text\")@0-15",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a // comment\n/* c /* nested */ */",
+    "tokens": "Identifier(\"a\")@0-1 Newline@12-13 End@33-33",
+    "tree": "name(\"a\")@0-1",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "/* open",
+    "tokens": "End@7-7",
+    "tree": "error(\"Expected a value\")@7-7",
+    "problems": [
+      "0-7: This comment is never closed with */",
+      "7-7: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "/// what it does\nlet x = 1\nx",
+    "tokens": "Newline@16-17 Let(\"let\")@17-20 Identifier(\"x\")@21-22 Assign(\"=\")@23-24 Integer(\"1\")@25-26 Newline@26-27 Identifier(\"x\")@27-28 End@28-28",
+    "tree": "block@17-28[let@17-26[binding@21-22[name(\"x\")@21-22] literal(\"integer\")@25-26] name(\"x\")@27-28]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "-x * -2",
+    "tokens": "Minus(\"-\")@0-1 Identifier(\"x\")@1-2 Star(\"*\")@3-4 Minus(\"-\")@5-6 Integer(\"2\")@6-7 End@7-7",
+    "tree": "binary(\"*\")@0-7[unary(\"-\")@0-2[name(\"x\")@1-2] unary(\"-\")@5-7[literal(\"integer\")@6-7]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "!a",
+    "tokens": "Bang(\"!\")@0-1 Identifier(\"a\")@1-2 End@2-2",
+    "tree": "unary(\"not\")@0-2[name(\"a\")@1-2]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "not a and b",
+    "tokens": "Not(\"not\")@0-3 Identifier(\"a\")@4-5 And(\"and\")@6-9 Identifier(\"b\")@10-11 End@11-11",
+    "tree": "binary(\"and\")@0-11[unary(\"not\")@0-5[name(\"a\")@4-5] name(\"b\")@10-11]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a % b / c",
+    "tokens": "Identifier(\"a\")@0-1 Percent(\"%\")@2-3 Identifier(\"b\")@4-5 Slash(\"/\")@6-7 Identifier(\"c\")@8-9 End@9-9",
+    "tree": "binary(\"/\")@0-9[binary(\"%\")@0-5[name(\"a\")@0-1 name(\"b\")@4-5] name(\"c\")@8-9]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a == b != c",
+    "tokens": "Identifier(\"a\")@0-1 EqualEqual(\"==\")@2-4 Identifier(\"b\")@5-6 NotEqual(\"!=\")@7-9 Identifier(\"c\")@10-11 End@11-11",
+    "tree": "binary(\"!=\")@0-11[binary(\"==\")@0-6[name(\"a\")@0-1 name(\"b\")@5-6] name(\"c\")@10-11]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "(a + b) * c",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"a\")@1-2 Plus(\"+\")@3-4 Identifier(\"b\")@5-6 RightParen(\")\")@6-7 Star(\"*\")@8-9 Identifier(\"c\")@10-11 End@11-11",
+    "tree": "binary(\"*\")@0-11[binary(\"+\")@1-6[name(\"a\")@1-2 name(\"b\")@5-6] name(\"c\")@10-11]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "((a))(1)",
+    "tokens": "LeftParen(\"(\")@0-1 LeftParen(\"(\")@1-2 Identifier(\"a\")@2-3 RightParen(\")\")@3-4 RightParen(\")\")@4-5 LeftParen(\"(\")@5-6 Integer(\"1\")@6-7 RightParen(\")\")@7-8 End@8-8",
+    "tree": "call@0-8[name(\"a\")@2-3 argument@6-7[literal(\"integer\")@6-7]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "f { it } { it }",
+    "tokens": "Identifier(\"f\")@0-1 LeftBrace(\"{\")@2-3 Identifier(\"it\")@4-6 RightBrace(\"}\")@7-8 LeftBrace(\"{\")@9-10 Identifier(\"it\")@11-13 RightBrace(\"}\")@14-15 End@15-15",
+    "tree": "call(\"{}\")@0-15[call(\"{}\")@0-8[name(\"f\")@0-1 lambda@2-8[block@4-6[name(\"it\")@4-6]]] lambda@9-15[block@11-13[name(\"it\")@11-13]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "f(1) { it }",
+    "tokens": "Identifier(\"f\")@0-1 LeftParen(\"(\")@1-2 Integer(\"1\")@2-3 RightParen(\")\")@3-4 LeftBrace(\"{\")@5-6 Identifier(\"it\")@7-9 RightBrace(\"}\")@10-11 End@11-11",
+    "tree": "call(\"{}\")@0-11[name(\"f\")@0-1 argument@2-3[literal(\"integer\")@2-3] lambda@5-11[block@7-9[name(\"it\")@7-9]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "$",
+    "tokens": "Unknown@0-1 End@1-1",
+    "tree": "error(\"Expected a value, found `Unknown`\")@0-1",
+    "problems": [
+      "0-1: `$` is not part of a formula"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a # b",
+    "tokens": "Identifier(\"a\")@0-1 Unknown@2-3 Identifier(\"b\")@4-5 End@5-5",
+    "tree": "block@0-5[name(\"a\")@0-1 error(\"Expected the end of the line\")@2-5]",
+    "problems": [
+      "2-3: `#` is not part of a formula"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a @",
+    "tokens": "Identifier(\"a\")@0-1 Unknown@2-3 End@3-3",
+    "tree": "block@0-3[name(\"a\")@0-1 error(\"Expected the end of the line\")@2-3]",
+    "problems": [
+      "2-3: `@` is not part of a formula"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "😀",
+    "tokens": "Unknown@0-2 End@2-2",
+    "tree": "error(\"Expected a value, found `Unknown`\")@0-2",
+    "problems": [
+      "0-2: `😀` is not part of a formula"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"😀\" + bonus",
+    "tokens": "Text@0-4[Chars(\"😀\")@1-3] Plus(\"+\")@5-6 Identifier(\"bonus\")@7-12 End@12-12",
+    "tree": "binary(\"+\")@0-12[literal(\"text\")@0-4 name(\"bonus\")@7-12]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "é_1 + naïve",
+    "tokens": "Identifier(\"é_1\")@0-3 Plus(\"+\")@4-5 Identifier(\"naïve\")@6-11 End@11-11",
+    "tree": "binary(\"+\")@0-11[name(\"é_1\")@0-3 name(\"naïve\")@6-11]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "名前.length",
+    "tokens": "Identifier(\"名前\")@0-2 Dot(\".\")@2-3 Identifier(\"length\")@3-9 End@9-9",
+    "tree": "member(\".\")@0-9[name(\"名前\")@0-2 name(\"length\")@3-9]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "base_reward +",
+    "tokens": "Identifier(\"base_reward\")@0-11 Plus(\"+\")@12-13 End@13-13",
+    "tree": "binary(\"+\")@0-13[name(\"base_reward\")@0-11 error(\"Expected a value\")@13-13]",
+    "problems": [
+      "13-13: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "base_reward + \nb",
+    "tokens": "Identifier(\"base_reward\")@0-11 Plus(\"+\")@12-13 Newline@14-15 Identifier(\"b\")@15-16 End@16-16",
+    "tree": "binary(\"+\")@0-16[name(\"base_reward\")@0-11 name(\"b\")@15-16]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "give(sword, * , amount = 3)",
+    "tokens": "Identifier(\"give\")@0-4 LeftParen(\"(\")@4-5 Identifier(\"sword\")@5-10 Comma(\",\")@10-11 Star(\"*\")@12-13 Comma(\",\")@14-15 Identifier(\"amount\")@16-22 Assign(\"=\")@23-24 Integer(\"3\")@25-26 RightParen(\")\")@26-27 End@27-27",
+    "tree": "call@0-27[name(\"give\")@0-4 argument@5-10[name(\"sword\")@5-10] argument@12-13[error(\"Expected a value, found `*`\")@12-13] argument(\"=\")@16-26[name(\"amount\")@16-22 literal(\"integer\")@25-26]]",
+    "problems": [
+      "12-13: Expected a value, found `*`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "let x = )\nx + 1",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"x\")@4-5 Assign(\"=\")@6-7 RightParen(\")\")@8-9 Newline@9-10 Identifier(\"x\")@10-11 Plus(\"+\")@12-13 Integer(\"1\")@14-15 End@15-15",
+    "tree": "block@0-15[let@0-9[binding@4-5[name(\"x\")@4-5] error(\"Expected a value, found `)`\")@8-9] binary(\"+\")@10-15[name(\"x\")@10-11 literal(\"integer\")@14-15]]",
+    "problems": [
+      "8-9: Expected a value, found `)`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "bonus(level",
+    "tokens": "Identifier(\"bonus\")@0-5 LeftParen(\"(\")@5-6 Identifier(\"level\")@6-11 End@11-11",
+    "tree": "call@0-11[name(\"bonus\")@0-5 argument@6-11[name(\"level\")@6-11]]",
+    "problems": [
+      "11-11: Expected `)`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "bonus(level,",
+    "tokens": "Identifier(\"bonus\")@0-5 LeftParen(\"(\")@5-6 Identifier(\"level\")@6-11 Comma(\",\")@11-12 End@12-12",
+    "tree": "call@0-12[name(\"bonus\")@0-5 argument@6-11[name(\"level\")@6-11]]",
+    "problems": [
+      "12-12: Expected `)`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "protagonist.",
+    "tokens": "Identifier(\"protagonist\")@0-11 Dot(\".\")@11-12 End@12-12",
+    "tree": "member(\".\")@0-12[name(\"protagonist\")@0-11 name@12-12]",
+    "problems": [
+      "12-12: Expected a member name"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "protagonist?.",
+    "tokens": "Identifier(\"protagonist\")@0-11 SafeDot(\"?.\")@11-13 End@13-13",
+    "tree": "member(\"?.\")@0-13[name(\"protagonist\")@0-11 name@13-13]",
+    "problems": [
+      "13-13: Expected a member name"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "protagonist.\nname",
+    "tokens": "Identifier(\"protagonist\")@0-11 Dot(\".\")@11-12 Newline@12-13 Identifier(\"name\")@13-17 End@17-17",
+    "tree": "member(\".\")@0-17[name(\"protagonist\")@0-11 name(\"name\")@13-17]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"abc",
+    "tokens": "Text@0-4[Chars(\"abc\")@1-4] End@4-4",
+    "tree": "literal(\"text\")@0-4",
+    "problems": [
+      "0-4: This text is never closed with \""
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"abc ${",
+    "tokens": "Text@0-7[Chars(\"abc \")@1-5 Hole@5-7[End@7-7]] End@7-7",
+    "tree": "template@0-7[chars@1-5 hole@5-7[error(\"Expected a value\")@7-7]]",
+    "problems": [
+      "0-7: This hole is never closed with }",
+      "7-7: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"abc ${x",
+    "tokens": "Text@0-8[Chars(\"abc \")@1-5 Hole@5-8[Identifier(\"x\")@7-8 End@8-8]] End@8-8",
+    "tree": "template@0-8[chars@1-5 hole@5-8[name(\"x\")@7-8]]",
+    "problems": [
+      "0-8: This hole is never closed with }"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"abc ${x:#",
+    "tokens": "Text@0-10[Chars(\"abc \")@1-5 Hole(\"#\")@5-10[Identifier(\"x\")@7-8 End@8-8]] End@10-10",
+    "tree": "template@0-10[chars@1-5 hole(\"#\")@5-10[name(\"x\")@7-8]]",
+    "problems": [
+      "0-10: This hole is never closed with }"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"${}\"",
+    "tokens": "Text@0-5[Hole@1-4[End@3-3]] End@5-5",
+    "tree": "template@0-5[hole@1-4[error(\"Expected a value\")@3-3]]",
+    "problems": [
+      "3-3: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"${a b}\"",
+    "tokens": "Text@0-8[Hole@1-7[Identifier(\"a\")@3-4 Identifier(\"b\")@5-6 End@6-6]] End@8-8",
+    "tree": "template@0-8[hole@1-7[name(\"a\")@3-4]]",
+    "problems": [
+      "5-6: Expected `}` to close the hole"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"$\"",
+    "tokens": "Text@0-3[Chars(\"$\")@1-2] End@3-3",
+    "tree": "literal(\"text\")@0-3",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"$5\"",
+    "tokens": "Text@0-4[Chars(\"$5\")@1-3] End@4-4",
+    "tree": "literal(\"text\")@0-4",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\"\\q\"",
+    "tokens": "Text@0-4[Chars(\"\\\\q\")@1-3] End@4-4",
+    "tree": "literal(\"text\")@0-4",
+    "problems": [
+      "0-4: Unknown escape; write \\\\ for a backslash"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"\\u0041\\u00g1\"",
+    "tokens": "Text@0-14[Chars(\"A\\\\u00g1\")@1-13] End@14-14",
+    "tree": "literal(\"text\")@0-14",
+    "problems": [
+      "0-14: Unknown escape; write \\\\ for a backslash"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"\"\"open",
+    "tokens": "Text@0-7[Chars(\"open\")@3-7] End@7-7",
+    "tree": "literal(\"text\")@0-7",
+    "problems": [
+      "0-7: This text is never closed with \""
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "`open",
+    "tokens": "Identifier(\"open\")@0-5 End@5-5",
+    "tree": "name(\"open\")@0-5",
+    "problems": [
+      "0-5: This name is never closed with `"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "``",
+    "tokens": "Identifier@0-2 End@2-2",
+    "tree": "name@0-2",
+    "problems": [
+      "0-2: A name between backticks needs at least one character"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "9223372036854775807",
+    "tokens": "Integer(\"9223372036854775807\")@0-19 End@19-19",
+    "tree": "literal(\"integer\")@0-19",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "9223372036854775808",
+    "tokens": "Integer(\"9223372036854775808\")@0-19 End@19-19",
+    "tree": "error(\"This number is too large\")@0-19",
+    "problems": [
+      "0-19: This number is too large"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "1e99999999999",
+    "tokens": "Decimal(\"1e99999999999\")@0-13 End@13-13",
+    "tree": "error(\"This exponent is too large\")@0-13",
+    "problems": [
+      "0-13: This exponent is too large"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "1e-2147483649",
+    "tokens": "Decimal(\"1e-2147483649\")@0-13 End@13-13",
+    "tree": "error(\"This exponent is too large\")@0-13",
+    "problems": [
+      "0-13: This exponent is too large"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "1.5e-2147483649",
+    "tokens": "Decimal(\"1.5e-2147483649\")@0-15 End@15-15",
+    "tree": "error(\"This exponent is too large\")@0-15",
+    "problems": [
+      "0-15: This exponent is too large"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "1.5e-2147483647",
+    "tokens": "Decimal(\"1.5e-2147483647\")@0-15 End@15-15",
+    "tree": "error(\"This exponent is too large\")@0-15",
+    "problems": [
+      "0-15: This exponent is too large"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "1.5e-2147483646",
+    "tokens": "Decimal(\"1.5e-2147483646\")@0-15 End@15-15",
+    "tree": "literal(\"decimal\")@0-15",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "1e2147483647",
+    "tokens": "Decimal(\"1e2147483647\")@0-12 End@12-12",
+    "tree": "literal(\"decimal\")@0-12",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "1.5e5_0",
+    "tokens": "Decimal(\"1.5e50\")@0-7 End@7-7",
+    "tree": "literal(\"decimal\")@0-7",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "quest.coins += 50",
+    "tokens": "Identifier(\"quest\")@0-5 Dot(\".\")@5-6 Identifier(\"coins\")@6-11 PlusAssign(\"+=\")@12-14 Integer(\"50\")@15-17 End@17-17",
+    "tree": "block@0-17[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] error(\"A change line such as `x += 1` belongs in a change field; a formula only computes a value\")@12-17]",
+    "problems": [
+      "12-17: A change line such as `x += 1` belongs in a change field; a formula only computes a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a b",
+    "tokens": "Identifier(\"a\")@0-1 Identifier(\"b\")@2-3 End@3-3",
+    "tree": "block@0-3[name(\"a\")@0-1 error(\"Expected the end of the line\")@2-3]",
+    "problems": [
+      "2-3: Expected the end of the line"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a)",
+    "tokens": "Identifier(\"a\")@0-1 RightParen(\")\")@1-2 End@2-2",
+    "tree": "block@0-2[name(\"a\")@0-1 error(\"Expected the end of the line\")@1-2]",
+    "problems": [
+      "1-2: Expected the end of the line"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a) b",
+    "tokens": "Identifier(\"a\")@0-1 RightParen(\")\")@1-2 Identifier(\"b\")@3-4 End@4-4",
+    "tree": "block@0-4[name(\"a\")@0-1 error(\"Expected the end of the line\")@1-4]",
+    "problems": [
+      "1-4: Expected the end of the line"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "(a",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"a\")@1-2 End@2-2",
+    "tree": "name(\"a\")@1-2",
+    "problems": [
+      "2-2: Expected `)`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "[a",
+    "tokens": "LeftBracket(\"[\")@0-1 Identifier(\"a\")@1-2 End@2-2",
+    "tree": "list@0-2[name(\"a\")@1-2]",
+    "problems": [
+      "2-2: Expected `]`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "[a: 1, b]",
+    "tokens": "LeftBracket(\"[\")@0-1 Identifier(\"a\")@1-2 Colon(\":\")@2-3 Integer(\"1\")@4-5 Comma(\",\")@5-6 Identifier(\"b\")@7-8 RightBracket(\"]\")@8-9 End@9-9",
+    "tree": "map@0-9[name(\"a\")@1-2 literal(\"integer\")@4-5 name(\"b\")@7-8 error(\"Expected a value\")@8-8]",
+    "problems": [
+      "8-8: Expected `:` and the entry's value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "{ a",
+    "tokens": "LeftBrace(\"{\")@0-1 Identifier(\"a\")@2-3 End@3-3",
+    "tree": "lambda@0-3[block@2-3[name(\"a\")@2-3]]",
+    "problems": [
+      "3-3: Expected `}`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "{ a ->",
+    "tokens": "LeftBrace(\"{\")@0-1 Identifier(\"a\")@2-3 Arrow(\"->\")@4-6 End@6-6",
+    "tree": "lambda@0-6[binding@2-3[name(\"a\")@2-3] block@6-6]",
+    "problems": [
+      "6-6: Expected `}`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "when",
+    "tokens": "When(\"when\")@0-4 End@4-4",
+    "tree": "when@0-4",
+    "problems": [
+      "4-4: Expected `{` and the arms of the when"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "when {",
+    "tokens": "When(\"when\")@0-4 LeftBrace(\"{\")@5-6 End@6-6",
+    "tree": "when@0-6",
+    "problems": [
+      "6-6: Expected `}`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "when (x) { 1 -> }",
+    "tokens": "When(\"when\")@0-4 LeftParen(\"(\")@5-6 Identifier(\"x\")@6-7 RightParen(\")\")@7-8 LeftBrace(\"{\")@9-10 Integer(\"1\")@11-12 Arrow(\"->\")@13-15 RightBrace(\"}\")@16-17 End@17-17",
+    "tree": "when(\"subject\")@0-17[name(\"x\")@6-7 arm@11-16[valuePattern@11-12[literal(\"integer\")@11-12] error(\"Expected a value\")@16-16]]",
+    "problems": [
+      "16-16: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "when (x) { 1 2 }",
+    "tokens": "When(\"when\")@0-4 LeftParen(\"(\")@5-6 Identifier(\"x\")@6-7 RightParen(\")\")@7-8 LeftBrace(\"{\")@9-10 Integer(\"1\")@11-12 Integer(\"2\")@13-14 RightBrace(\"}\")@15-16 End@16-16",
+    "tree": "when(\"subject\")@0-16[name(\"x\")@6-7 arm@11-14[valuePattern@11-12[literal(\"integer\")@11-12] literal(\"integer\")@13-14]]",
+    "problems": [
+      "13-13: Expected `->` and the arm's value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "if",
+    "tokens": "If(\"if\")@0-2 End@2-2",
+    "tree": "ifElse@0-2[error(\"Expected a value\")@2-2 error(\"Expected a value\")@2-2]",
+    "problems": [
+      "2-2: Expected `(` and the condition"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "if (",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 End@4-4",
+    "tree": "ifElse@0-4[error(\"Expected a value\")@4-4 error(\"Expected a value\")@4-4]",
+    "problems": [
+      "4-4: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "if (a)",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 Identifier(\"a\")@4-5 RightParen(\")\")@5-6 End@6-6",
+    "tree": "ifElse@0-6[name(\"a\")@4-5 error(\"Expected a value\")@6-6]",
+    "problems": [
+      "6-6: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "if (a) b else",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 Identifier(\"a\")@4-5 RightParen(\")\")@5-6 Identifier(\"b\")@7-8 Else(\"else\")@9-13 End@13-13",
+    "tree": "ifElse@0-13[name(\"a\")@4-5 name(\"b\")@7-8 error(\"Expected a value\")@13-13]",
+    "problems": [
+      "13-13: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "let",
+    "tokens": "Let(\"let\")@0-3 End@3-3",
+    "tree": "block@0-3[let@0-3[binding@3-3[name@3-3] error(\"Expected a value\")@3-3]]",
+    "problems": [
+      "3-3: Expected a name"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "let x",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"x\")@4-5 End@5-5",
+    "tree": "block@0-5[let@0-5[binding@4-5[name(\"x\")@4-5] error(\"Expected a value\")@5-5]]",
+    "problems": [
+      "5-5: Expected `=` and the value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "let x =",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"x\")@4-5 Assign(\"=\")@6-7 End@7-7",
+    "tree": "block@0-7[let@0-7[binding@4-5[name(\"x\")@4-5] error(\"Expected a value\")@7-7]]",
+    "problems": [
+      "7-7: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "let (a, b",
+    "tokens": "Let(\"let\")@0-3 LeftParen(\"(\")@4-5 Identifier(\"a\")@5-6 Comma(\",\")@6-7 Identifier(\"b\")@8-9 End@9-9",
+    "tree": "block@0-9[let@0-9[destructuring@4-9[binding@5-6[name(\"a\")@5-6] binding@8-9[name(\"b\")@8-9]] error(\"Expected a value\")@9-9]]",
+    "problems": [
+      "9-9: Expected `)`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "let f(x) = x",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"f\")@4-5 LeftParen(\"(\")@5-6 Identifier(\"x\")@6-7 RightParen(\")\")@7-8 Assign(\"=\")@9-10 Identifier(\"x\")@11-12 End@12-12",
+    "tree": "block@0-12[function@0-12[name(\"f\")@4-5 parameter@6-7[name(\"x\")@6-7 errorType(\"Expected `:` and a type\")@7-7] name(\"x\")@11-12]]",
+    "problems": [
+      "7-7: Expected `:` and a type"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "let f(x: ) = x",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"f\")@4-5 LeftParen(\"(\")@5-6 Identifier(\"x\")@6-7 Colon(\":\")@7-8 RightParen(\")\")@9-10 Assign(\"=\")@11-12 Identifier(\"x\")@13-14 End@14-14",
+    "tree": "block@0-14[function@0-14[name(\"f\")@4-5 parameter@6-9[name(\"x\")@6-7 errorType(\"Expected a type\")@9-9] name(\"x\")@13-14]]",
+    "problems": [
+      "9-9: Expected a type"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "else",
+    "tokens": "Else(\"else\")@0-4 End@4-4",
+    "tree": "error(\"Expected a value, found `else`\")@0-4",
+    "problems": [
+      "0-4: Expected a value, found `else`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a ? b",
+    "tokens": "Identifier(\"a\")@0-1 Question(\"?\")@2-3 Identifier(\"b\")@4-5 End@5-5",
+    "tree": "ifElse@0-5[name(\"a\")@0-1 name(\"b\")@4-5 error(\"Expected a value\")@5-5]",
+    "problems": [
+      "5-5: Expected `:` and the value when the condition is false"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a ? b :",
+    "tokens": "Identifier(\"a\")@0-1 Question(\"?\")@2-3 Identifier(\"b\")@4-5 Colon(\":\")@6-7 End@7-7",
+    "tree": "ifElse@0-7[name(\"a\")@0-1 name(\"b\")@4-5 error(\"Expected a value\")@7-7]",
+    "problems": [
+      "7-7: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a[",
+    "tokens": "Identifier(\"a\")@0-1 LeftBracket(\"[\")@1-2 End@2-2",
+    "tree": "indexing@0-2[name(\"a\")@0-1 error(\"Expected a value\")@2-2]",
+    "problems": [
+      "2-2: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a[]",
+    "tokens": "Identifier(\"a\")@0-1 LeftBracket(\"[\")@1-2 RightBracket(\"]\")@2-3 End@3-3",
+    "tree": "indexing@0-3[name(\"a\")@0-1 error(\"Expected a value\")@2-2]",
+    "problems": [
+      "2-2: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "x is",
+    "tokens": "Identifier(\"x\")@0-1 Is(\"is\")@2-4 End@4-4",
+    "tree": "typeTest(\"is\")@0-4[name(\"x\")@0-1 errorType(\"Expected a type\")@4-4]",
+    "problems": [
+      "4-4: Expected a type"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "x in",
+    "tokens": "Identifier(\"x\")@0-1 In(\"in\")@2-4 End@4-4",
+    "tree": "binary(\"in\")@0-4[name(\"x\")@0-1 error(\"Expected a value\")@4-4]",
+    "problems": [
+      "4-4: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "1.",
+    "tokens": "Integer(\"1\")@0-1 Dot(\".\")@1-2 End@2-2",
+    "tree": "member(\".\")@0-2[literal(\"integer\")@0-1 name@2-2]",
+    "problems": [
+      "2-2: Expected a member name"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "1.5.6",
+    "tokens": "Decimal(\"1.5\")@0-3 Dot(\".\")@3-4 Integer(\"6\")@4-5 End@5-5",
+    "tree": "block@0-5[member(\".\")@0-4[literal(\"decimal\")@0-3 name@4-4] error(\"Expected the end of the line\")@4-5]",
+    "problems": [
+      "4-4: Expected a member name"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a..",
+    "tokens": "Identifier(\"a\")@0-1 Range(\"..\")@1-3 End@3-3",
+    "tree": "binary(\"..\")@0-3[name(\"a\")@0-1 error(\"Expected a value\")@3-3]",
+    "problems": [
+      "3-3: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": ".a.b",
+    "tokens": "Dot(\".\")@0-1 Identifier(\"a\")@1-2 Dot(\".\")@2-3 Identifier(\"b\")@3-4 End@4-4",
+    "tree": "shorthand@0-4[name(\"a\")@1-2 name(\"b\")@3-4]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": ".",
+    "tokens": "Dot(\".\")@0-1 End@1-1",
+    "tree": "shorthand@0-1[name@1-1]",
+    "problems": [
+      "1-1: Expected a member name"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a ... b",
+    "tokens": "Identifier(\"a\")@0-1 Range(\"..\")@2-4 Dot(\".\")@4-5 Identifier(\"b\")@6-7 End@7-7",
+    "tree": "binary(\"..\")@0-7[name(\"a\")@0-1 shorthand@4-7[name(\"b\")@6-7]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a ?. b",
+    "tokens": "Identifier(\"a\")@0-1 SafeDot(\"?.\")@2-4 Identifier(\"b\")@5-6 End@6-6",
+    "tree": "member(\"?.\")@0-6[name(\"a\")@0-1 name(\"b\")@5-6]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a,b",
+    "tokens": "Identifier(\"a\")@0-1 Comma(\",\")@1-2 Identifier(\"b\")@2-3 End@3-3",
+    "tree": "block@0-3[name(\"a\")@0-1 error(\"Expected the end of the line\")@1-3]",
+    "problems": [
+      "1-3: Expected the end of the line"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": ";;a;;",
+    "tokens": "Semicolon(\";\")@0-1 Semicolon(\";\")@1-2 Identifier(\"a\")@2-3 Semicolon(\";\")@3-4 Semicolon(\";\")@4-5 End@5-5",
+    "tree": "name(\"a\")@2-3",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a;",
+    "tokens": "Identifier(\"a\")@0-1 Semicolon(\";\")@1-2 End@2-2",
+    "tree": "name(\"a\")@0-1",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "f(a = )",
+    "tokens": "Identifier(\"f\")@0-1 LeftParen(\"(\")@1-2 Identifier(\"a\")@2-3 Assign(\"=\")@4-5 RightParen(\")\")@6-7 End@7-7",
+    "tree": "call@0-7[name(\"f\")@0-1 argument(\"=\")@2-6[name(\"a\")@2-3 error(\"Expected a value\")@6-6]]",
+    "problems": [
+      "6-6: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "f(= 1)",
+    "tokens": "Identifier(\"f\")@0-1 LeftParen(\"(\")@1-2 Assign(\"=\")@2-3 Integer(\"1\")@4-5 RightParen(\")\")@5-6 End@6-6",
+    "tree": "block@0-6[call@0-3[name(\"f\")@0-1 argument@2-3[error(\"Expected a value, found `=`\")@2-3]] error(\"Expected the end of the line\")@4-6]",
+    "problems": [
+      "2-3: Expected a value, found `=`",
+      "4-4: Expected `)`"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "f(,)",
+    "tokens": "Identifier(\"f\")@0-1 LeftParen(\"(\")@1-2 Comma(\",\")@2-3 RightParen(\")\")@3-4 End@4-4",
+    "tree": "call@0-4[name(\"f\")@0-1 argument@2-2[error(\"Expected a value\")@2-2]]",
+    "problems": [
+      "2-2: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "f(a,,b)",
+    "tokens": "Identifier(\"f\")@0-1 LeftParen(\"(\")@1-2 Identifier(\"a\")@2-3 Comma(\",\")@3-4 Comma(\",\")@4-5 Identifier(\"b\")@5-6 RightParen(\")\")@6-7 End@7-7",
+    "tree": "call@0-7[name(\"f\")@0-1 argument@2-3[name(\"a\")@2-3] argument@4-4[error(\"Expected a value\")@4-4] argument@5-6[name(\"b\")@5-6]]",
+    "problems": [
+      "4-4: Expected a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "{ x: Int, (a, b) -> x }",
+    "tokens": "LeftBrace(\"{\")@0-1 Identifier(\"x\")@2-3 Colon(\":\")@3-4 Identifier(\"Int\")@5-8 Comma(\",\")@8-9 LeftParen(\"(\")@10-11 Identifier(\"a\")@11-12 Comma(\",\")@12-13 Identifier(\"b\")@14-15 RightParen(\")\")@15-16 Arrow(\"->\")@17-19 Identifier(\"x\")@20-21 RightBrace(\"}\")@22-23 End@23-23",
+    "tree": "lambda@0-23[binding@2-8[name(\"x\")@2-3 namedType(\"1\")@5-8[name(\"Int\")@5-8]] destructuring@10-16[binding@11-12[name(\"a\")@11-12] binding@14-15[name(\"b\")@14-15]] block@20-21[name(\"x\")@20-21]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "a = b",
+    "tokens": "Identifier(\"a\")@0-1 Assign(\"=\")@2-3 Identifier(\"b\")@4-5 End@5-5",
+    "tree": "block@0-5[name(\"a\")@0-1 error(\"A change line such as `x += 1` belongs in a change field; a formula only computes a value\")@2-5]",
+    "problems": [
+      "2-5: A change line such as `x += 1` belongs in a change field; a formula only computes a value"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "f(\"${g(a, \"}\")}\")",
+    "tokens": "Identifier(\"f\")@0-1 LeftParen(\"(\")@1-2 Text@2-16[Hole@3-15[Identifier(\"g\")@5-6 LeftParen(\"(\")@6-7 Identifier(\"a\")@7-8 Comma(\",\")@8-9 Text@10-13[Chars(\"}\")@11-12] RightParen(\")\")@13-14 End@14-14]] RightParen(\")\")@16-17 End@17-17",
+    "tree": "call@0-17[name(\"f\")@0-1 argument@2-16[template@2-16[hole@3-15[call@5-14[name(\"g\")@5-6 argument@7-8[name(\"a\")@7-8] argument@10-13[literal(\"text\")@10-13]]]]]]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "\r\na\t+ b",
+    "tokens": "Newline@1-2 Identifier(\"a\")@2-3 Plus(\"+\")@4-5 Identifier(\"b\")@6-7 End@7-7",
+    "tree": "binary(\"+\")@2-7[name(\"a\")@2-3 name(\"b\")@6-7]",
+    "problems": []
+  },
+  {
+    "grammar": "expression",
+    "source": "--------------------------------------------------------------------------------------------------------------------------------------------------------------------------1",
+    "tokens": "Minus(\"-\")@0-1 Minus(\"-\")@1-2 Minus(\"-\")@2-3 Minus(\"-\")@3-4 Minus(\"-\")@4-5 Minus(\"-\")@5-6 Minus(\"-\")@6-7 Minus(\"-\")@7-8 Minus(\"-\")@8-9 Minus(\"-\")@9-10 Minus(\"-\")@10-11 Minus(\"-\")@11-12 Minus(\"-\")@12-13 Minus(\"-\")@13-14 Minus(\"-\")@14-15 Minus(\"-\")@15-16 Minus(\"-\")@16-17 Minus(\"-\")@17-18 Minus(\"-\")@18-19 Minus(\"-\")@19-20 Minus(\"-\")@20-21 Minus(\"-\")@21-22 Minus(\"-\")@22-23 Minus(\"-\")@23-24 Minus(\"-\")@24-25 Minus(\"-\")@25-26 Minus(\"-\")@26-27 Minus(\"-\")@27-28 Minus(\"-\")@28-29 Minus(\"-\")@29-30 Minus(\"-\")@30-31 Minus(\"-\")@31-32 Minus(\"-\")@32-33 Minus(\"-\")@33-34 Minus(\"-\")@34-35 Minus(\"-\")@35-36 Minus(\"-\")@36-37 Minus(\"-\")@37-38 Minus(\"-\")@38-39 Minus(\"-\")@39-40 Minus(\"-\")@40-41 Minus(\"-\")@41-42 Minus(\"-\")@42-43 Minus(\"-\")@43-44 Minus(\"-\")@44-45 Minus(\"-\")@45-46 Minus(\"-\")@46-47 Minus(\"-\")@47-48 Minus(\"-\")@48-49 Minus(\"-\")@49-50 Minus(\"-\")@50-51 Minus(\"-\")@51-52 Minus(\"-\")@52-53 Minus(\"-\")@53-54 Minus(\"-\")@54-55 Minus(\"-\")@55-56 Minus(\"-\")@56-57 Minus(\"-\")@57-58 Minus(\"-\")@58-59 Minus(\"-\")@59-60 Minus(\"-\")@60-61 Minus(\"-\")@61-62 Minus(\"-\")@62-63 Minus(\"-\")@63-64 Minus(\"-\")@64-65 Minus(\"-\")@65-66 Minus(\"-\")@66-67 Minus(\"-\")@67-68 Minus(\"-\")@68-69 Minus(\"-\")@69-70 Minus(\"-\")@70-71 Minus(\"-\")@71-72 Minus(\"-\")@72-73 Minus(\"-\")@73-74 Minus(\"-\")@74-75 Minus(\"-\")@75-76 Minus(\"-\")@76-77 Minus(\"-\")@77-78 Minus(\"-\")@78-79 Minus(\"-\")@79-80 Minus(\"-\")@80-81 Minus(\"-\")@81-82 Minus(\"-\")@82-83 Minus(\"-\")@83-84 Minus(\"-\")@84-85 Minus(\"-\")@85-86 Minus(\"-\")@86-87 Minus(\"-\")@87-88 Minus(\"-\")@88-89 Minus(\"-\")@89-90 Minus(\"-\")@90-91 Minus(\"-\")@91-92 Minus(\"-\")@92-93 Minus(\"-\")@93-94 Minus(\"-\")@94-95 Minus(\"-\")@95-96 Minus(\"-\")@96-97 Minus(\"-\")@97-98 Minus(\"-\")@98-99 Minus(\"-\")@99-100 Minus(\"-\")@100-101 Minus(\"-\")@101-102 Minus(\"-\")@102-103 Minus(\"-\")@103-104 Minus(\"-\")@104-105 Minus(\"-\")@105-106 Minus(\"-\")@106-107 Minus(\"-\")@107-108 Minus(\"-\")@108-109 Minus(\"-\")@109-110 Minus(\"-\")@110-111 Minus(\"-\")@111-112 Minus(\"-\")@112-113 Minus(\"-\")@113-114 Minus(\"-\")@114-115 Minus(\"-\")@115-116 Minus(\"-\")@116-117 Minus(\"-\")@117-118 Minus(\"-\")@118-119 Minus(\"-\")@119-120 Minus(\"-\")@120-121 Minus(\"-\")@121-122 Minus(\"-\")@122-123 Minus(\"-\")@123-124 Minus(\"-\")@124-125 Minus(\"-\")@125-126 Minus(\"-\")@126-127 Minus(\"-\")@127-128 Minus(\"-\")@128-129 Minus(\"-\")@129-130 Minus(\"-\")@130-131 Minus(\"-\")@131-132 Minus(\"-\")@132-133 Minus(\"-\")@133-134 Minus(\"-\")@134-135 Minus(\"-\")@135-136 Minus(\"-\")@136-137 Minus(\"-\")@137-138 Minus(\"-\")@138-139 Minus(\"-\")@139-140 Minus(\"-\")@140-141 Minus(\"-\")@141-142 Minus(\"-\")@142-143 Minus(\"-\")@143-144 Minus(\"-\")@144-145 Minus(\"-\")@145-146 Minus(\"-\")@146-147 Minus(\"-\")@147-148 Minus(\"-\")@148-149 Minus(\"-\")@149-150 Minus(\"-\")@150-151 Minus(\"-\")@151-152 Minus(\"-\")@152-153 Minus(\"-\")@153-154 Minus(\"-\")@154-155 Minus(\"-\")@155-156 Minus(\"-\")@156-157 Minus(\"-\")@157-158 Minus(\"-\")@158-159 Minus(\"-\")@159-160 Minus(\"-\")@160-161 Minus(\"-\")@161-162 Minus(\"-\")@162-163 Minus(\"-\")@163-164 Minus(\"-\")@164-165 Minus(\"-\")@165-166 Minus(\"-\")@166-167 Minus(\"-\")@167-168 Minus(\"-\")@168-169 Minus(\"-\")@169-170 Integer(\"1\")@170-171 End@171-171",
+    "tree": "unary(\"-\")@0-171[unary(\"-\")@1-171[unary(\"-\")@2-171[unary(\"-\")@3-171[unary(\"-\")@4-171[unary(\"-\")@5-171[unary(\"-\")@6-171[unary(\"-\")@7-171[unary(\"-\")@8-171[unary(\"-\")@9-171[unary(\"-\")@10-171[unary(\"-\")@11-171[unary(\"-\")@12-171[unary(\"-\")@13-171[unary(\"-\")@14-171[unary(\"-\")@15-171[unary(\"-\")@16-171[unary(\"-\")@17-171[unary(\"-\")@18-171[unary(\"-\")@19-171[unary(\"-\")@20-171[unary(\"-\")@21-171[unary(\"-\")@22-171[unary(\"-\")@23-171[unary(\"-\")@24-171[unary(\"-\")@25-171[unary(\"-\")@26-171[unary(\"-\")@27-171[unary(\"-\")@28-171[unary(\"-\")@29-171[unary(\"-\")@30-171[unary(\"-\")@31-171[unary(\"-\")@32-171[unary(\"-\")@33-171[unary(\"-\")@34-171[unary(\"-\")@35-171[unary(\"-\")@36-171[unary(\"-\")@37-171[unary(\"-\")@38-171[unary(\"-\")@39-171[unary(\"-\")@40-171[unary(\"-\")@41-171[unary(\"-\")@42-171[unary(\"-\")@43-171[unary(\"-\")@44-171[unary(\"-\")@45-171[unary(\"-\")@46-171[unary(\"-\")@47-171[unary(\"-\")@48-171[unary(\"-\")@49-171[unary(\"-\")@50-171[unary(\"-\")@51-171[unary(\"-\")@52-171[unary(\"-\")@53-171[unary(\"-\")@54-171[unary(\"-\")@55-171[unary(\"-\")@56-171[unary(\"-\")@57-171[unary(\"-\")@58-171[unary(\"-\")@59-171[unary(\"-\")@60-171[unary(\"-\")@61-171[unary(\"-\")@62-171[unary(\"-\")@63-171[unary(\"-\")@64-171[unary(\"-\")@65-171[unary(\"-\")@66-171[unary(\"-\")@67-171[unary(\"-\")@68-171[unary(\"-\")@69-171[unary(\"-\")@70-171[unary(\"-\")@71-171[unary(\"-\")@72-171[unary(\"-\")@73-171[unary(\"-\")@74-171[unary(\"-\")@75-171[unary(\"-\")@76-171[unary(\"-\")@77-171[unary(\"-\")@78-171[unary(\"-\")@79-171[unary(\"-\")@80-171[unary(\"-\")@81-171[unary(\"-\")@82-171[unary(\"-\")@83-171[unary(\"-\")@84-171[unary(\"-\")@85-171[unary(\"-\")@86-171[unary(\"-\")@87-171[unary(\"-\")@88-171[unary(\"-\")@89-171[unary(\"-\")@90-171[unary(\"-\")@91-171[unary(\"-\")@92-171[unary(\"-\")@93-171[unary(\"-\")@94-171[unary(\"-\")@95-171[unary(\"-\")@96-171[unary(\"-\")@97-171[unary(\"-\")@98-171[unary(\"-\")@99-171[unary(\"-\")@100-171[unary(\"-\")@101-171[unary(\"-\")@102-171[unary(\"-\")@103-171[unary(\"-\")@104-171[unary(\"-\")@105-171[unary(\"-\")@106-171[unary(\"-\")@107-171[unary(\"-\")@108-171[unary(\"-\")@109-171[unary(\"-\")@110-171[unary(\"-\")@111-171[unary(\"-\")@112-171[unary(\"-\")@113-171[unary(\"-\")@114-171[unary(\"-\")@115-171[unary(\"-\")@116-171[unary(\"-\")@117-171[unary(\"-\")@118-171[unary(\"-\")@119-171[unary(\"-\")@120-171[unary(\"-\")@121-171[unary(\"-\")@122-171[unary(\"-\")@123-171[unary(\"-\")@124-171[unary(\"-\")@125-171[unary(\"-\")@126-171[unary(\"-\")@127-171[unary(\"-\")@128-171[unary(\"-\")@129-171[unary(\"-\")@130-171[unary(\"-\")@131-171[unary(\"-\")@132-171[unary(\"-\")@133-171[unary(\"-\")@134-171[unary(\"-\")@135-171[unary(\"-\")@136-171[unary(\"-\")@137-171[unary(\"-\")@138-171[unary(\"-\")@139-171[unary(\"-\")@140-171[unary(\"-\")@141-171[unary(\"-\")@142-171[unary(\"-\")@143-171[unary(\"-\")@144-171[unary(\"-\")@145-171[unary(\"-\")@146-171[unary(\"-\")@147-171[unary(\"-\")@148-171[unary(\"-\")@149-171[unary(\"-\")@150-171[unary(\"-\")@151-171[unary(\"-\")@152-171[unary(\"-\")@153-171[unary(\"-\")@154-171[unary(\"-\")@155-171[unary(\"-\")@156-171[unary(\"-\")@157-171[unary(\"-\")@158-171[error(\"This part nests too deeply\")@159-171]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+    "problems": [
+      "159-171: This part nests too deeply"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+    "tokens": "LeftParen(\"(\")@0-1 LeftParen(\"(\")@1-2 LeftParen(\"(\")@2-3 LeftParen(\"(\")@3-4 LeftParen(\"(\")@4-5 LeftParen(\"(\")@5-6 LeftParen(\"(\")@6-7 LeftParen(\"(\")@7-8 LeftParen(\"(\")@8-9 LeftParen(\"(\")@9-10 LeftParen(\"(\")@10-11 LeftParen(\"(\")@11-12 LeftParen(\"(\")@12-13 LeftParen(\"(\")@13-14 LeftParen(\"(\")@14-15 LeftParen(\"(\")@15-16 LeftParen(\"(\")@16-17 LeftParen(\"(\")@17-18 LeftParen(\"(\")@18-19 LeftParen(\"(\")@19-20 LeftParen(\"(\")@20-21 LeftParen(\"(\")@21-22 LeftParen(\"(\")@22-23 LeftParen(\"(\")@23-24 LeftParen(\"(\")@24-25 LeftParen(\"(\")@25-26 LeftParen(\"(\")@26-27 LeftParen(\"(\")@27-28 LeftParen(\"(\")@28-29 LeftParen(\"(\")@29-30 LeftParen(\"(\")@30-31 LeftParen(\"(\")@31-32 LeftParen(\"(\")@32-33 LeftParen(\"(\")@33-34 LeftParen(\"(\")@34-35 LeftParen(\"(\")@35-36 LeftParen(\"(\")@36-37 LeftParen(\"(\")@37-38 LeftParen(\"(\")@38-39 LeftParen(\"(\")@39-40 LeftParen(\"(\")@40-41 LeftParen(\"(\")@41-42 LeftParen(\"(\")@42-43 LeftParen(\"(\")@43-44 LeftParen(\"(\")@44-45 LeftParen(\"(\")@45-46 LeftParen(\"(\")@46-47 LeftParen(\"(\")@47-48 LeftParen(\"(\")@48-49 LeftParen(\"(\")@49-50 LeftParen(\"(\")@50-51 LeftParen(\"(\")@51-52 LeftParen(\"(\")@52-53 LeftParen(\"(\")@53-54 LeftParen(\"(\")@54-55 LeftParen(\"(\")@55-56 LeftParen(\"(\")@56-57 LeftParen(\"(\")@57-58 LeftParen(\"(\")@58-59 LeftParen(\"(\")@59-60 LeftParen(\"(\")@60-61 LeftParen(\"(\")@61-62 LeftParen(\"(\")@62-63 LeftParen(\"(\")@63-64 LeftParen(\"(\")@64-65 LeftParen(\"(\")@65-66 LeftParen(\"(\")@66-67 LeftParen(\"(\")@67-68 LeftParen(\"(\")@68-69 LeftParen(\"(\")@69-70 LeftParen(\"(\")@70-71 LeftParen(\"(\")@71-72 LeftParen(\"(\")@72-73 LeftParen(\"(\")@73-74 LeftParen(\"(\")@74-75 LeftParen(\"(\")@75-76 LeftParen(\"(\")@76-77 LeftParen(\"(\")@77-78 LeftParen(\"(\")@78-79 LeftParen(\"(\")@79-80 LeftParen(\"(\")@80-81 LeftParen(\"(\")@81-82 LeftParen(\"(\")@82-83 LeftParen(\"(\")@83-84 LeftParen(\"(\")@84-85 LeftParen(\"(\")@85-86 LeftParen(\"(\")@86-87 LeftParen(\"(\")@87-88 LeftParen(\"(\")@88-89 LeftParen(\"(\")@89-90 LeftParen(\"(\")@90-91 LeftParen(\"(\")@91-92 LeftParen(\"(\")@92-93 LeftParen(\"(\")@93-94 LeftParen(\"(\")@94-95 LeftParen(\"(\")@95-96 LeftParen(\"(\")@96-97 LeftParen(\"(\")@97-98 LeftParen(\"(\")@98-99 LeftParen(\"(\")@99-100 LeftParen(\"(\")@100-101 LeftParen(\"(\")@101-102 LeftParen(\"(\")@102-103 LeftParen(\"(\")@103-104 LeftParen(\"(\")@104-105 LeftParen(\"(\")@105-106 LeftParen(\"(\")@106-107 LeftParen(\"(\")@107-108 LeftParen(\"(\")@108-109 LeftParen(\"(\")@109-110 LeftParen(\"(\")@110-111 LeftParen(\"(\")@111-112 LeftParen(\"(\")@112-113 LeftParen(\"(\")@113-114 LeftParen(\"(\")@114-115 LeftParen(\"(\")@115-116 LeftParen(\"(\")@116-117 LeftParen(\"(\")@117-118 LeftParen(\"(\")@118-119 LeftParen(\"(\")@119-120 LeftParen(\"(\")@120-121 LeftParen(\"(\")@121-122 LeftParen(\"(\")@122-123 LeftParen(\"(\")@123-124 LeftParen(\"(\")@124-125 LeftParen(\"(\")@125-126 LeftParen(\"(\")@126-127 LeftParen(\"(\")@127-128 LeftParen(\"(\")@128-129 LeftParen(\"(\")@129-130 LeftParen(\"(\")@130-131 LeftParen(\"(\")@131-132 LeftParen(\"(\")@132-133 LeftParen(\"(\")@133-134 LeftParen(\"(\")@134-135 LeftParen(\"(\")@135-136 LeftParen(\"(\")@136-137 LeftParen(\"(\")@137-138 LeftParen(\"(\")@138-139 LeftParen(\"(\")@139-140 LeftParen(\"(\")@140-141 LeftParen(\"(\")@141-142 LeftParen(\"(\")@142-143 LeftParen(\"(\")@143-144 LeftParen(\"(\")@144-145 LeftParen(\"(\")@145-146 LeftParen(\"(\")@146-147 LeftParen(\"(\")@147-148 LeftParen(\"(\")@148-149 LeftParen(\"(\")@149-150 LeftParen(\"(\")@150-151 LeftParen(\"(\")@151-152 LeftParen(\"(\")@152-153 LeftParen(\"(\")@153-154 LeftParen(\"(\")@154-155 LeftParen(\"(\")@155-156 LeftParen(\"(\")@156-157 LeftParen(\"(\")@157-158 LeftParen(\"(\")@158-159 LeftParen(\"(\")@159-160 LeftParen(\"(\")@160-161 LeftParen(\"(\")@161-162 LeftParen(\"(\")@162-163 LeftParen(\"(\")@163-164 LeftParen(\"(\")@164-165 LeftParen(\"(\")@165-166 LeftParen(\"(\")@166-167 LeftParen(\"(\")@167-168 LeftParen(\"(\")@168-169 LeftParen(\"(\")@169-170 Integer(\"1\")@170-171 RightParen(\")\")@171-172 RightParen(\")\")@172-173 RightParen(\")\")@173-174 RightParen(\")\")@174-175 RightParen(\")\")@175-176 RightParen(\")\")@176-177 RightParen(\")\")@177-178 RightParen(\")\")@178-179 RightParen(\")\")@179-180 RightParen(\")\")@180-181 RightParen(\")\")@181-182 RightParen(\")\")@182-183 RightParen(\")\")@183-184 RightParen(\")\")@184-185 RightParen(\")\")@185-186 RightParen(\")\")@186-187 RightParen(\")\")@187-188 RightParen(\")\")@188-189 RightParen(\")\")@189-190 RightParen(\")\")@190-191 RightParen(\")\")@191-192 RightParen(\")\")@192-193 RightParen(\")\")@193-194 RightParen(\")\")@194-195 RightParen(\")\")@195-196 RightParen(\")\")@196-197 RightParen(\")\")@197-198 RightParen(\")\")@198-199 RightParen(\")\")@199-200 RightParen(\")\")@200-201 RightParen(\")\")@201-202 RightParen(\")\")@202-203 RightParen(\")\")@203-204 RightParen(\")\")@204-205 RightParen(\")\")@205-206 RightParen(\")\")@206-207 RightParen(\")\")@207-208 RightParen(\")\")@208-209 RightParen(\")\")@209-210 RightParen(\")\")@210-211 RightParen(\")\")@211-212 RightParen(\")\")@212-213 RightParen(\")\")@213-214 RightParen(\")\")@214-215 RightParen(\")\")@215-216 RightParen(\")\")@216-217 RightParen(\")\")@217-218 RightParen(\")\")@218-219 RightParen(\")\")@219-220 RightParen(\")\")@220-221 RightParen(\")\")@221-222 RightParen(\")\")@222-223 RightParen(\")\")@223-224 RightParen(\")\")@224-225 RightParen(\")\")@225-226 RightParen(\")\")@226-227 RightParen(\")\")@227-228 RightParen(\")\")@228-229 RightParen(\")\")@229-230 RightParen(\")\")@230-231 RightParen(\")\")@231-232 RightParen(\")\")@232-233 RightParen(\")\")@233-234 RightParen(\")\")@234-235 RightParen(\")\")@235-236 RightParen(\")\")@236-237 RightParen(\")\")@237-238 RightParen(\")\")@238-239 RightParen(\")\")@239-240 RightParen(\")\")@240-241 RightParen(\")\")@241-242 RightParen(\")\")@242-243 RightParen(\")\")@243-244 RightParen(\")\")@244-245 RightParen(\")\")@245-246 RightParen(\")\")@246-247 RightParen(\")\")@247-248 RightParen(\")\")@248-249 RightParen(\")\")@249-250 RightParen(\")\")@250-251 RightParen(\")\")@251-252 RightParen(\")\")@252-253 RightParen(\")\")@253-254 RightParen(\")\")@254-255 RightParen(\")\")@255-256 RightParen(\")\")@256-257 RightParen(\")\")@257-258 RightParen(\")\")@258-259 RightParen(\")\")@259-260 RightParen(\")\")@260-261 RightParen(\")\")@261-262 RightParen(\")\")@262-263 RightParen(\")\")@263-264 RightParen(\")\")@264-265 RightParen(\")\")@265-266 RightParen(\")\")@266-267 RightParen(\")\")@267-268 RightParen(\")\")@268-269 RightParen(\")\")@269-270 RightParen(\")\")@270-271 RightParen(\")\")@271-272 RightParen(\")\")@272-273 RightParen(\")\")@273-274 RightParen(\")\")@274-275 RightParen(\")\")@275-276 RightParen(\")\")@276-277 RightParen(\")\")@277-278 RightParen(\")\")@278-279 RightParen(\")\")@279-280 RightParen(\")\")@280-281 RightParen(\")\")@281-282 RightParen(\")\")@282-283 RightParen(\")\")@283-284 RightParen(\")\")@284-285 RightParen(\")\")@285-286 RightParen(\")\")@286-287 RightParen(\")\")@287-288 RightParen(\")\")@288-289 RightParen(\")\")@289-290 RightParen(\")\")@290-291 RightParen(\")\")@291-292 RightParen(\")\")@292-293 RightParen(\")\")@293-294 RightParen(\")\")@294-295 RightParen(\")\")@295-296 RightParen(\")\")@296-297 RightParen(\")\")@297-298 RightParen(\")\")@298-299 RightParen(\")\")@299-300 RightParen(\")\")@300-301 RightParen(\")\")@301-302 RightParen(\")\")@302-303 RightParen(\")\")@303-304 RightParen(\")\")@304-305 RightParen(\")\")@305-306 RightParen(\")\")@306-307 RightParen(\")\")@307-308 RightParen(\")\")@308-309 RightParen(\")\")@309-310 RightParen(\")\")@310-311 RightParen(\")\")@311-312 RightParen(\")\")@312-313 RightParen(\")\")@313-314 RightParen(\")\")@314-315 RightParen(\")\")@315-316 RightParen(\")\")@316-317 RightParen(\")\")@317-318 RightParen(\")\")@318-319 RightParen(\")\")@319-320 RightParen(\")\")@320-321 RightParen(\")\")@321-322 RightParen(\")\")@322-323 RightParen(\")\")@323-324 RightParen(\")\")@324-325 RightParen(\")\")@325-326 RightParen(\")\")@326-327 RightParen(\")\")@327-328 RightParen(\")\")@328-329 RightParen(\")\")@329-330 RightParen(\")\")@330-331 RightParen(\")\")@331-332 RightParen(\")\")@332-333 RightParen(\")\")@333-334 RightParen(\")\")@334-335 RightParen(\")\")@335-336 RightParen(\")\")@336-337 RightParen(\")\")@337-338 RightParen(\")\")@338-339 RightParen(\")\")@339-340 RightParen(\")\")@340-341 End@341-341",
+    "tree": "error(\"This part nests too deeply\")@80-261",
+    "problems": [
+      "80-261: This part nests too deeply"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a+a",
+    "tokens": "Identifier(\"a\")@0-1 Plus(\"+\")@1-2 Identifier(\"a\")@2-3 Plus(\"+\")@3-4 Identifier(\"a\")@4-5 Plus(\"+\")@5-6 Identifier(\"a\")@6-7 Plus(\"+\")@7-8 Identifier(\"a\")@8-9 Plus(\"+\")@9-10 Identifier(\"a\")@10-11 Plus(\"+\")@11-12 Identifier(\"a\")@12-13 Plus(\"+\")@13-14 Identifier(\"a\")@14-15 Plus(\"+\")@15-16 Identifier(\"a\")@16-17 Plus(\"+\")@17-18 Identifier(\"a\")@18-19 Plus(\"+\")@19-20 Identifier(\"a\")@20-21 Plus(\"+\")@21-22 Identifier(\"a\")@22-23 Plus(\"+\")@23-24 Identifier(\"a\")@24-25 Plus(\"+\")@25-26 Identifier(\"a\")@26-27 Plus(\"+\")@27-28 Identifier(\"a\")@28-29 Plus(\"+\")@29-30 Identifier(\"a\")@30-31 Plus(\"+\")@31-32 Identifier(\"a\")@32-33 Plus(\"+\")@33-34 Identifier(\"a\")@34-35 Plus(\"+\")@35-36 Identifier(\"a\")@36-37 Plus(\"+\")@37-38 Identifier(\"a\")@38-39 Plus(\"+\")@39-40 Identifier(\"a\")@40-41 Plus(\"+\")@41-42 Identifier(\"a\")@42-43 Plus(\"+\")@43-44 Identifier(\"a\")@44-45 Plus(\"+\")@45-46 Identifier(\"a\")@46-47 Plus(\"+\")@47-48 Identifier(\"a\")@48-49 Plus(\"+\")@49-50 Identifier(\"a\")@50-51 Plus(\"+\")@51-52 Identifier(\"a\")@52-53 Plus(\"+\")@53-54 Identifier(\"a\")@54-55 Plus(\"+\")@55-56 Identifier(\"a\")@56-57 Plus(\"+\")@57-58 Identifier(\"a\")@58-59 Plus(\"+\")@59-60 Identifier(\"a\")@60-61 Plus(\"+\")@61-62 Identifier(\"a\")@62-63 Plus(\"+\")@63-64 Identifier(\"a\")@64-65 Plus(\"+\")@65-66 Identifier(\"a\")@66-67 Plus(\"+\")@67-68 Identifier(\"a\")@68-69 Plus(\"+\")@69-70 Identifier(\"a\")@70-71 Plus(\"+\")@71-72 Identifier(\"a\")@72-73 Plus(\"+\")@73-74 Identifier(\"a\")@74-75 Plus(\"+\")@75-76 Identifier(\"a\")@76-77 Plus(\"+\")@77-78 Identifier(\"a\")@78-79 Plus(\"+\")@79-80 Identifier(\"a\")@80-81 Plus(\"+\")@81-82 Identifier(\"a\")@82-83 Plus(\"+\")@83-84 Identifier(\"a\")@84-85 Plus(\"+\")@85-86 Identifier(\"a\")@86-87 Plus(\"+\")@87-88 Identifier(\"a\")@88-89 Plus(\"+\")@89-90 Identifier(\"a\")@90-91 Plus(\"+\")@91-92 Identifier(\"a\")@92-93 Plus(\"+\")@93-94 Identifier(\"a\")@94-95 Plus(\"+\")@95-96 Identifier(\"a\")@96-97 Plus(\"+\")@97-98 Identifier(\"a\")@98-99 Plus(\"+\")@99-100 Identifier(\"a\")@100-101 Plus(\"+\")@101-102 Identifier(\"a\")@102-103 Plus(\"+\")@103-104 Identifier(\"a\")@104-105 Plus(\"+\")@105-106 Identifier(\"a\")@106-107 Plus(\"+\")@107-108 Identifier(\"a\")@108-109 Plus(\"+\")@109-110 Identifier(\"a\")@110-111 Plus(\"+\")@111-112 Identifier(\"a\")@112-113 Plus(\"+\")@113-114 Identifier(\"a\")@114-115 Plus(\"+\")@115-116 Identifier(\"a\")@116-117 Plus(\"+\")@117-118 Identifier(\"a\")@118-119 Plus(\"+\")@119-120 Identifier(\"a\")@120-121 Plus(\"+\")@121-122 Identifier(\"a\")@122-123 Plus(\"+\")@123-124 Identifier(\"a\")@124-125 Plus(\"+\")@125-126 Identifier(\"a\")@126-127 Plus(\"+\")@127-128 Identifier(\"a\")@128-129 Plus(\"+\")@129-130 Identifier(\"a\")@130-131 Plus(\"+\")@131-132 Identifier(\"a\")@132-133 Plus(\"+\")@133-134 Identifier(\"a\")@134-135 Plus(\"+\")@135-136 Identifier(\"a\")@136-137 Plus(\"+\")@137-138 Identifier(\"a\")@138-139 Plus(\"+\")@139-140 Identifier(\"a\")@140-141 Plus(\"+\")@141-142 Identifier(\"a\")@142-143 Plus(\"+\")@143-144 Identifier(\"a\")@144-145 Plus(\"+\")@145-146 Identifier(\"a\")@146-147 Plus(\"+\")@147-148 Identifier(\"a\")@148-149 Plus(\"+\")@149-150 Identifier(\"a\")@150-151 Plus(\"+\")@151-152 Identifier(\"a\")@152-153 Plus(\"+\")@153-154 Identifier(\"a\")@154-155 Plus(\"+\")@155-156 Identifier(\"a\")@156-157 Plus(\"+\")@157-158 Identifier(\"a\")@158-159 Plus(\"+\")@159-160 Identifier(\"a\")@160-161 Plus(\"+\")@161-162 Identifier(\"a\")@162-163 Plus(\"+\")@163-164 Identifier(\"a\")@164-165 Plus(\"+\")@165-166 Identifier(\"a\")@166-167 Plus(\"+\")@167-168 Identifier(\"a\")@168-169 Plus(\"+\")@169-170 Identifier(\"a\")@170-171 Plus(\"+\")@171-172 Identifier(\"a\")@172-173 Plus(\"+\")@173-174 Identifier(\"a\")@174-175 Plus(\"+\")@175-176 Identifier(\"a\")@176-177 Plus(\"+\")@177-178 Identifier(\"a\")@178-179 Plus(\"+\")@179-180 Identifier(\"a\")@180-181 Plus(\"+\")@181-182 Identifier(\"a\")@182-183 Plus(\"+\")@183-184 Identifier(\"a\")@184-185 Plus(\"+\")@185-186 Identifier(\"a\")@186-187 Plus(\"+\")@187-188 Identifier(\"a\")@188-189 Plus(\"+\")@189-190 Identifier(\"a\")@190-191 Plus(\"+\")@191-192 Identifier(\"a\")@192-193 Plus(\"+\")@193-194 Identifier(\"a\")@194-195 Plus(\"+\")@195-196 Identifier(\"a\")@196-197 Plus(\"+\")@197-198 Identifier(\"a\")@198-199 Plus(\"+\")@199-200 Identifier(\"a\")@200-201 Plus(\"+\")@201-202 Identifier(\"a\")@202-203 Plus(\"+\")@203-204 Identifier(\"a\")@204-205 Plus(\"+\")@205-206 Identifier(\"a\")@206-207 Plus(\"+\")@207-208 Identifier(\"a\")@208-209 Plus(\"+\")@209-210 Identifier(\"a\")@210-211 Plus(\"+\")@211-212 Identifier(\"a\")@212-213 Plus(\"+\")@213-214 Identifier(\"a\")@214-215 Plus(\"+\")@215-216 Identifier(\"a\")@216-217 Plus(\"+\")@217-218 Identifier(\"a\")@218-219 Plus(\"+\")@219-220 Identifier(\"a\")@220-221 Plus(\"+\")@221-222 Identifier(\"a\")@222-223 Plus(\"+\")@223-224 Identifier(\"a\")@224-225 Plus(\"+\")@225-226 Identifier(\"a\")@226-227 Plus(\"+\")@227-228 Identifier(\"a\")@228-229 Plus(\"+\")@229-230 Identifier(\"a\")@230-231 Plus(\"+\")@231-232 Identifier(\"a\")@232-233 Plus(\"+\")@233-234 Identifier(\"a\")@234-235 Plus(\"+\")@235-236 Identifier(\"a\")@236-237 Plus(\"+\")@237-238 Identifier(\"a\")@238-239 Plus(\"+\")@239-240 Identifier(\"a\")@240-241 Plus(\"+\")@241-242 Identifier(\"a\")@242-243 Plus(\"+\")@243-244 Identifier(\"a\")@244-245 Plus(\"+\")@245-246 Identifier(\"a\")@246-247 Plus(\"+\")@247-248 Identifier(\"a\")@248-249 Plus(\"+\")@249-250 Identifier(\"a\")@250-251 Plus(\"+\")@251-252 Identifier(\"a\")@252-253 Plus(\"+\")@253-254 Identifier(\"a\")@254-255 Plus(\"+\")@255-256 Identifier(\"a\")@256-257 Plus(\"+\")@257-258 Identifier(\"a\")@258-259 Plus(\"+\")@259-260 Identifier(\"a\")@260-261 Plus(\"+\")@261-262 Identifier(\"a\")@262-263 Plus(\"+\")@263-264 Identifier(\"a\")@264-265 Plus(\"+\")@265-266 Identifier(\"a\")@266-267 Plus(\"+\")@267-268 Identifier(\"a\")@268-269 Plus(\"+\")@269-270 Identifier(\"a\")@270-271 Plus(\"+\")@271-272 Identifier(\"a\")@272-273 Plus(\"+\")@273-274 Identifier(\"a\")@274-275 Plus(\"+\")@275-276 Identifier(\"a\")@276-277 Plus(\"+\")@277-278 Identifier(\"a\")@278-279 Plus(\"+\")@279-280 Identifier(\"a\")@280-281 Plus(\"+\")@281-282 Identifier(\"a\")@282-283 Plus(\"+\")@283-284 Identifier(\"a\")@284-285 Plus(\"+\")@285-286 Identifier(\"a\")@286-287 Plus(\"+\")@287-288 Identifier(\"a\")@288-289 Plus(\"+\")@289-290 Identifier(\"a\")@290-291 Plus(\"+\")@291-292 Identifier(\"a\")@292-293 Plus(\"+\")@293-294 Identifier(\"a\")@294-295 Plus(\"+\")@295-296 Identifier(\"a\")@296-297 Plus(\"+\")@297-298 Identifier(\"a\")@298-299 Plus(\"+\")@299-300 Identifier(\"a\")@300-301 Plus(\"+\")@301-302 Identifier(\"a\")@302-303 Plus(\"+\")@303-304 Identifier(\"a\")@304-305 Plus(\"+\")@305-306 Identifier(\"a\")@306-307 Plus(\"+\")@307-308 Identifier(\"a\")@308-309 Plus(\"+\")@309-310 Identifier(\"a\")@310-311 Plus(\"+\")@311-312 Identifier(\"a\")@312-313 Plus(\"+\")@313-314 Identifier(\"a\")@314-315 Plus(\"+\")@315-316 Identifier(\"a\")@316-317 Plus(\"+\")@317-318 Identifier(\"a\")@318-319 Plus(\"+\")@319-320 Identifier(\"a\")@320-321 Plus(\"+\")@321-322 Identifier(\"a\")@322-323 Plus(\"+\")@323-324 Identifier(\"a\")@324-325 Plus(\"+\")@325-326 Identifier(\"a\")@326-327 Plus(\"+\")@327-328 Identifier(\"a\")@328-329 Plus(\"+\")@329-330 Identifier(\"a\")@330-331 Plus(\"+\")@331-332 Identifier(\"a\")@332-333 Plus(\"+\")@333-334 Identifier(\"a\")@334-335 Plus(\"+\")@335-336 Identifier(\"a\")@336-337 Plus(\"+\")@337-338 Identifier(\"a\")@338-339 End@339-339",
+    "tree": "binary(\"+\")@0-339[binary(\"+\")@0-315[binary(\"+\")@0-313[binary(\"+\")@0-311[binary(\"+\")@0-309[binary(\"+\")@0-307[binary(\"+\")@0-305[binary(\"+\")@0-303[binary(\"+\")@0-301[binary(\"+\")@0-299[binary(\"+\")@0-297[binary(\"+\")@0-295[binary(\"+\")@0-293[binary(\"+\")@0-291[binary(\"+\")@0-289[binary(\"+\")@0-287[binary(\"+\")@0-285[binary(\"+\")@0-283[binary(\"+\")@0-281[binary(\"+\")@0-279[binary(\"+\")@0-277[binary(\"+\")@0-275[binary(\"+\")@0-273[binary(\"+\")@0-271[binary(\"+\")@0-269[binary(\"+\")@0-267[binary(\"+\")@0-265[binary(\"+\")@0-263[binary(\"+\")@0-261[binary(\"+\")@0-259[binary(\"+\")@0-257[binary(\"+\")@0-255[binary(\"+\")@0-253[binary(\"+\")@0-251[binary(\"+\")@0-249[binary(\"+\")@0-247[binary(\"+\")@0-245[binary(\"+\")@0-243[binary(\"+\")@0-241[binary(\"+\")@0-239[binary(\"+\")@0-237[binary(\"+\")@0-235[binary(\"+\")@0-233[binary(\"+\")@0-231[binary(\"+\")@0-229[binary(\"+\")@0-227[binary(\"+\")@0-225[binary(\"+\")@0-223[binary(\"+\")@0-221[binary(\"+\")@0-219[binary(\"+\")@0-217[binary(\"+\")@0-215[binary(\"+\")@0-213[binary(\"+\")@0-211[binary(\"+\")@0-209[binary(\"+\")@0-207[binary(\"+\")@0-205[binary(\"+\")@0-203[binary(\"+\")@0-201[binary(\"+\")@0-199[binary(\"+\")@0-197[binary(\"+\")@0-195[binary(\"+\")@0-193[binary(\"+\")@0-191[binary(\"+\")@0-189[binary(\"+\")@0-187[binary(\"+\")@0-185[binary(\"+\")@0-183[binary(\"+\")@0-181[binary(\"+\")@0-179[binary(\"+\")@0-177[binary(\"+\")@0-175[binary(\"+\")@0-173[binary(\"+\")@0-171[binary(\"+\")@0-169[binary(\"+\")@0-167[binary(\"+\")@0-165[binary(\"+\")@0-163[binary(\"+\")@0-161[binary(\"+\")@0-159[binary(\"+\")@0-157[binary(\"+\")@0-155[binary(\"+\")@0-153[binary(\"+\")@0-151[binary(\"+\")@0-149[binary(\"+\")@0-147[binary(\"+\")@0-145[binary(\"+\")@0-143[binary(\"+\")@0-141[binary(\"+\")@0-139[binary(\"+\")@0-137[binary(\"+\")@0-135[binary(\"+\")@0-133[binary(\"+\")@0-131[binary(\"+\")@0-129[binary(\"+\")@0-127[binary(\"+\")@0-125[binary(\"+\")@0-123[binary(\"+\")@0-121[binary(\"+\")@0-119[binary(\"+\")@0-117[binary(\"+\")@0-115[binary(\"+\")@0-113[binary(\"+\")@0-111[binary(\"+\")@0-109[binary(\"+\")@0-107[binary(\"+\")@0-105[binary(\"+\")@0-103[binary(\"+\")@0-101[binary(\"+\")@0-99[binary(\"+\")@0-97[binary(\"+\")@0-95[binary(\"+\")@0-93[binary(\"+\")@0-91[binary(\"+\")@0-89[binary(\"+\")@0-87[binary(\"+\")@0-85[binary(\"+\")@0-83[binary(\"+\")@0-81[binary(\"+\")@0-79[binary(\"+\")@0-77[binary(\"+\")@0-75[binary(\"+\")@0-73[binary(\"+\")@0-71[binary(\"+\")@0-69[binary(\"+\")@0-67[binary(\"+\")@0-65[binary(\"+\")@0-63[binary(\"+\")@0-61[binary(\"+\")@0-59[binary(\"+\")@0-57[binary(\"+\")@0-55[binary(\"+\")@0-53[binary(\"+\")@0-51[binary(\"+\")@0-49[binary(\"+\")@0-47[binary(\"+\")@0-45[binary(\"+\")@0-43[binary(\"+\")@0-41[binary(\"+\")@0-39[binary(\"+\")@0-37[binary(\"+\")@0-35[binary(\"+\")@0-33[binary(\"+\")@0-31[binary(\"+\")@0-29[binary(\"+\")@0-27[binary(\"+\")@0-25[binary(\"+\")@0-23[binary(\"+\")@0-21[binary(\"+\")@0-19[binary(\"+\")@0-17[binary(\"+\")@0-15[binary(\"+\")@0-13[binary(\"+\")@0-11[binary(\"+\")@0-9[binary(\"+\")@0-7[binary(\"+\")@0-5[binary(\"+\")@0-3[name(\"a\")@0-1 name(\"a\")@2-3] name(\"a\")@4-5] name(\"a\")@6-7] name(\"a\")@8-9] name(\"a\")@10-11] name(\"a\")@12-13] name(\"a\")@14-15] name(\"a\")@16-17] name(\"a\")@18-19] name(\"a\")@20-21] name(\"a\")@22-23] name(\"a\")@24-25] name(\"a\")@26-27] name(\"a\")@28-29] name(\"a\")@30-31] name(\"a\")@32-33] name(\"a\")@34-35] name(\"a\")@36-37] name(\"a\")@38-39] name(\"a\")@40-41] name(\"a\")@42-43] name(\"a\")@44-45] name(\"a\")@46-47] name(\"a\")@48-49] name(\"a\")@50-51] name(\"a\")@52-53] name(\"a\")@54-55] name(\"a\")@56-57] name(\"a\")@58-59] name(\"a\")@60-61] name(\"a\")@62-63] name(\"a\")@64-65] name(\"a\")@66-67] name(\"a\")@68-69] name(\"a\")@70-71] name(\"a\")@72-73] name(\"a\")@74-75] name(\"a\")@76-77] name(\"a\")@78-79] name(\"a\")@80-81] name(\"a\")@82-83] name(\"a\")@84-85] name(\"a\")@86-87] name(\"a\")@88-89] name(\"a\")@90-91] name(\"a\")@92-93] name(\"a\")@94-95] name(\"a\")@96-97] name(\"a\")@98-99] name(\"a\")@100-101] name(\"a\")@102-103] name(\"a\")@104-105] name(\"a\")@106-107] name(\"a\")@108-109] name(\"a\")@110-111] name(\"a\")@112-113] name(\"a\")@114-115] name(\"a\")@116-117] name(\"a\")@118-119] name(\"a\")@120-121] name(\"a\")@122-123] name(\"a\")@124-125] name(\"a\")@126-127] name(\"a\")@128-129] name(\"a\")@130-131] name(\"a\")@132-133] name(\"a\")@134-135] name(\"a\")@136-137] name(\"a\")@138-139] name(\"a\")@140-141] name(\"a\")@142-143] name(\"a\")@144-145] name(\"a\")@146-147] name(\"a\")@148-149] name(\"a\")@150-151] name(\"a\")@152-153] name(\"a\")@154-155] name(\"a\")@156-157] name(\"a\")@158-159] name(\"a\")@160-161] name(\"a\")@162-163] name(\"a\")@164-165] name(\"a\")@166-167] name(\"a\")@168-169] name(\"a\")@170-171] name(\"a\")@172-173] name(\"a\")@174-175] name(\"a\")@176-177] name(\"a\")@178-179] name(\"a\")@180-181] name(\"a\")@182-183] name(\"a\")@184-185] name(\"a\")@186-187] name(\"a\")@188-189] name(\"a\")@190-191] name(\"a\")@192-193] name(\"a\")@194-195] name(\"a\")@196-197] name(\"a\")@198-199] name(\"a\")@200-201] name(\"a\")@202-203] name(\"a\")@204-205] name(\"a\")@206-207] name(\"a\")@208-209] name(\"a\")@210-211] name(\"a\")@212-213] name(\"a\")@214-215] name(\"a\")@216-217] name(\"a\")@218-219] name(\"a\")@220-221] name(\"a\")@222-223] name(\"a\")@224-225] name(\"a\")@226-227] name(\"a\")@228-229] name(\"a\")@230-231] name(\"a\")@232-233] name(\"a\")@234-235] name(\"a\")@236-237] name(\"a\")@238-239] name(\"a\")@240-241] name(\"a\")@242-243] name(\"a\")@244-245] name(\"a\")@246-247] name(\"a\")@248-249] name(\"a\")@250-251] name(\"a\")@252-253] name(\"a\")@254-255] name(\"a\")@256-257] name(\"a\")@258-259] name(\"a\")@260-261] name(\"a\")@262-263] name(\"a\")@264-265] name(\"a\")@266-267] name(\"a\")@268-269] name(\"a\")@270-271] name(\"a\")@272-273] name(\"a\")@274-275] name(\"a\")@276-277] name(\"a\")@278-279] name(\"a\")@280-281] name(\"a\")@282-283] name(\"a\")@284-285] name(\"a\")@286-287] name(\"a\")@288-289] name(\"a\")@290-291] name(\"a\")@292-293] name(\"a\")@294-295] name(\"a\")@296-297] name(\"a\")@298-299] name(\"a\")@300-301] name(\"a\")@302-303] name(\"a\")@304-305] name(\"a\")@306-307] name(\"a\")@308-309] name(\"a\")@310-311] name(\"a\")@312-313] name(\"a\")@314-315] error(\"This part nests too deeply\")@316-339]",
+    "problems": [
+      "316-339: This part nests too deeply"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "a.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b",
+    "tokens": "Identifier(\"a\")@0-1 Dot(\".\")@1-2 Identifier(\"b\")@2-3 Dot(\".\")@3-4 Identifier(\"b\")@4-5 Dot(\".\")@5-6 Identifier(\"b\")@6-7 Dot(\".\")@7-8 Identifier(\"b\")@8-9 Dot(\".\")@9-10 Identifier(\"b\")@10-11 Dot(\".\")@11-12 Identifier(\"b\")@12-13 Dot(\".\")@13-14 Identifier(\"b\")@14-15 Dot(\".\")@15-16 Identifier(\"b\")@16-17 Dot(\".\")@17-18 Identifier(\"b\")@18-19 Dot(\".\")@19-20 Identifier(\"b\")@20-21 Dot(\".\")@21-22 Identifier(\"b\")@22-23 Dot(\".\")@23-24 Identifier(\"b\")@24-25 Dot(\".\")@25-26 Identifier(\"b\")@26-27 Dot(\".\")@27-28 Identifier(\"b\")@28-29 Dot(\".\")@29-30 Identifier(\"b\")@30-31 Dot(\".\")@31-32 Identifier(\"b\")@32-33 Dot(\".\")@33-34 Identifier(\"b\")@34-35 Dot(\".\")@35-36 Identifier(\"b\")@36-37 Dot(\".\")@37-38 Identifier(\"b\")@38-39 Dot(\".\")@39-40 Identifier(\"b\")@40-41 Dot(\".\")@41-42 Identifier(\"b\")@42-43 Dot(\".\")@43-44 Identifier(\"b\")@44-45 Dot(\".\")@45-46 Identifier(\"b\")@46-47 Dot(\".\")@47-48 Identifier(\"b\")@48-49 Dot(\".\")@49-50 Identifier(\"b\")@50-51 Dot(\".\")@51-52 Identifier(\"b\")@52-53 Dot(\".\")@53-54 Identifier(\"b\")@54-55 Dot(\".\")@55-56 Identifier(\"b\")@56-57 Dot(\".\")@57-58 Identifier(\"b\")@58-59 Dot(\".\")@59-60 Identifier(\"b\")@60-61 Dot(\".\")@61-62 Identifier(\"b\")@62-63 Dot(\".\")@63-64 Identifier(\"b\")@64-65 Dot(\".\")@65-66 Identifier(\"b\")@66-67 Dot(\".\")@67-68 Identifier(\"b\")@68-69 Dot(\".\")@69-70 Identifier(\"b\")@70-71 Dot(\".\")@71-72 Identifier(\"b\")@72-73 Dot(\".\")@73-74 Identifier(\"b\")@74-75 Dot(\".\")@75-76 Identifier(\"b\")@76-77 Dot(\".\")@77-78 Identifier(\"b\")@78-79 Dot(\".\")@79-80 Identifier(\"b\")@80-81 Dot(\".\")@81-82 Identifier(\"b\")@82-83 Dot(\".\")@83-84 Identifier(\"b\")@84-85 Dot(\".\")@85-86 Identifier(\"b\")@86-87 Dot(\".\")@87-88 Identifier(\"b\")@88-89 Dot(\".\")@89-90 Identifier(\"b\")@90-91 Dot(\".\")@91-92 Identifier(\"b\")@92-93 Dot(\".\")@93-94 Identifier(\"b\")@94-95 Dot(\".\")@95-96 Identifier(\"b\")@96-97 Dot(\".\")@97-98 Identifier(\"b\")@98-99 Dot(\".\")@99-100 Identifier(\"b\")@100-101 Dot(\".\")@101-102 Identifier(\"b\")@102-103 Dot(\".\")@103-104 Identifier(\"b\")@104-105 Dot(\".\")@105-106 Identifier(\"b\")@106-107 Dot(\".\")@107-108 Identifier(\"b\")@108-109 Dot(\".\")@109-110 Identifier(\"b\")@110-111 Dot(\".\")@111-112 Identifier(\"b\")@112-113 Dot(\".\")@113-114 Identifier(\"b\")@114-115 Dot(\".\")@115-116 Identifier(\"b\")@116-117 Dot(\".\")@117-118 Identifier(\"b\")@118-119 Dot(\".\")@119-120 Identifier(\"b\")@120-121 Dot(\".\")@121-122 Identifier(\"b\")@122-123 Dot(\".\")@123-124 Identifier(\"b\")@124-125 Dot(\".\")@125-126 Identifier(\"b\")@126-127 Dot(\".\")@127-128 Identifier(\"b\")@128-129 Dot(\".\")@129-130 Identifier(\"b\")@130-131 Dot(\".\")@131-132 Identifier(\"b\")@132-133 Dot(\".\")@133-134 Identifier(\"b\")@134-135 Dot(\".\")@135-136 Identifier(\"b\")@136-137 Dot(\".\")@137-138 Identifier(\"b\")@138-139 Dot(\".\")@139-140 Identifier(\"b\")@140-141 Dot(\".\")@141-142 Identifier(\"b\")@142-143 Dot(\".\")@143-144 Identifier(\"b\")@144-145 Dot(\".\")@145-146 Identifier(\"b\")@146-147 Dot(\".\")@147-148 Identifier(\"b\")@148-149 Dot(\".\")@149-150 Identifier(\"b\")@150-151 Dot(\".\")@151-152 Identifier(\"b\")@152-153 Dot(\".\")@153-154 Identifier(\"b\")@154-155 Dot(\".\")@155-156 Identifier(\"b\")@156-157 Dot(\".\")@157-158 Identifier(\"b\")@158-159 Dot(\".\")@159-160 Identifier(\"b\")@160-161 Dot(\".\")@161-162 Identifier(\"b\")@162-163 Dot(\".\")@163-164 Identifier(\"b\")@164-165 Dot(\".\")@165-166 Identifier(\"b\")@166-167 Dot(\".\")@167-168 Identifier(\"b\")@168-169 Dot(\".\")@169-170 Identifier(\"b\")@170-171 Dot(\".\")@171-172 Identifier(\"b\")@172-173 Dot(\".\")@173-174 Identifier(\"b\")@174-175 Dot(\".\")@175-176 Identifier(\"b\")@176-177 Dot(\".\")@177-178 Identifier(\"b\")@178-179 Dot(\".\")@179-180 Identifier(\"b\")@180-181 Dot(\".\")@181-182 Identifier(\"b\")@182-183 Dot(\".\")@183-184 Identifier(\"b\")@184-185 Dot(\".\")@185-186 Identifier(\"b\")@186-187 Dot(\".\")@187-188 Identifier(\"b\")@188-189 Dot(\".\")@189-190 Identifier(\"b\")@190-191 Dot(\".\")@191-192 Identifier(\"b\")@192-193 Dot(\".\")@193-194 Identifier(\"b\")@194-195 Dot(\".\")@195-196 Identifier(\"b\")@196-197 Dot(\".\")@197-198 Identifier(\"b\")@198-199 Dot(\".\")@199-200 Identifier(\"b\")@200-201 Dot(\".\")@201-202 Identifier(\"b\")@202-203 Dot(\".\")@203-204 Identifier(\"b\")@204-205 Dot(\".\")@205-206 Identifier(\"b\")@206-207 Dot(\".\")@207-208 Identifier(\"b\")@208-209 Dot(\".\")@209-210 Identifier(\"b\")@210-211 Dot(\".\")@211-212 Identifier(\"b\")@212-213 Dot(\".\")@213-214 Identifier(\"b\")@214-215 Dot(\".\")@215-216 Identifier(\"b\")@216-217 Dot(\".\")@217-218 Identifier(\"b\")@218-219 Dot(\".\")@219-220 Identifier(\"b\")@220-221 Dot(\".\")@221-222 Identifier(\"b\")@222-223 Dot(\".\")@223-224 Identifier(\"b\")@224-225 Dot(\".\")@225-226 Identifier(\"b\")@226-227 Dot(\".\")@227-228 Identifier(\"b\")@228-229 Dot(\".\")@229-230 Identifier(\"b\")@230-231 Dot(\".\")@231-232 Identifier(\"b\")@232-233 Dot(\".\")@233-234 Identifier(\"b\")@234-235 Dot(\".\")@235-236 Identifier(\"b\")@236-237 Dot(\".\")@237-238 Identifier(\"b\")@238-239 Dot(\".\")@239-240 Identifier(\"b\")@240-241 Dot(\".\")@241-242 Identifier(\"b\")@242-243 Dot(\".\")@243-244 Identifier(\"b\")@244-245 Dot(\".\")@245-246 Identifier(\"b\")@246-247 Dot(\".\")@247-248 Identifier(\"b\")@248-249 Dot(\".\")@249-250 Identifier(\"b\")@250-251 Dot(\".\")@251-252 Identifier(\"b\")@252-253 Dot(\".\")@253-254 Identifier(\"b\")@254-255 Dot(\".\")@255-256 Identifier(\"b\")@256-257 Dot(\".\")@257-258 Identifier(\"b\")@258-259 Dot(\".\")@259-260 Identifier(\"b\")@260-261 Dot(\".\")@261-262 Identifier(\"b\")@262-263 Dot(\".\")@263-264 Identifier(\"b\")@264-265 Dot(\".\")@265-266 Identifier(\"b\")@266-267 Dot(\".\")@267-268 Identifier(\"b\")@268-269 Dot(\".\")@269-270 Identifier(\"b\")@270-271 Dot(\".\")@271-272 Identifier(\"b\")@272-273 Dot(\".\")@273-274 Identifier(\"b\")@274-275 Dot(\".\")@275-276 Identifier(\"b\")@276-277 Dot(\".\")@277-278 Identifier(\"b\")@278-279 Dot(\".\")@279-280 Identifier(\"b\")@280-281 Dot(\".\")@281-282 Identifier(\"b\")@282-283 Dot(\".\")@283-284 Identifier(\"b\")@284-285 Dot(\".\")@285-286 Identifier(\"b\")@286-287 Dot(\".\")@287-288 Identifier(\"b\")@288-289 Dot(\".\")@289-290 Identifier(\"b\")@290-291 Dot(\".\")@291-292 Identifier(\"b\")@292-293 Dot(\".\")@293-294 Identifier(\"b\")@294-295 Dot(\".\")@295-296 Identifier(\"b\")@296-297 Dot(\".\")@297-298 Identifier(\"b\")@298-299 Dot(\".\")@299-300 Identifier(\"b\")@300-301 Dot(\".\")@301-302 Identifier(\"b\")@302-303 Dot(\".\")@303-304 Identifier(\"b\")@304-305 Dot(\".\")@305-306 Identifier(\"b\")@306-307 Dot(\".\")@307-308 Identifier(\"b\")@308-309 Dot(\".\")@309-310 Identifier(\"b\")@310-311 Dot(\".\")@311-312 Identifier(\"b\")@312-313 Dot(\".\")@313-314 Identifier(\"b\")@314-315 Dot(\".\")@315-316 Identifier(\"b\")@316-317 Dot(\".\")@317-318 Identifier(\"b\")@318-319 Dot(\".\")@319-320 Identifier(\"b\")@320-321 Dot(\".\")@321-322 Identifier(\"b\")@322-323 Dot(\".\")@323-324 Identifier(\"b\")@324-325 Dot(\".\")@325-326 Identifier(\"b\")@326-327 Dot(\".\")@327-328 Identifier(\"b\")@328-329 Dot(\".\")@329-330 Identifier(\"b\")@330-331 Dot(\".\")@331-332 Identifier(\"b\")@332-333 Dot(\".\")@333-334 Identifier(\"b\")@334-335 Dot(\".\")@335-336 Identifier(\"b\")@336-337 Dot(\".\")@337-338 Identifier(\"b\")@338-339 Dot(\".\")@339-340 Identifier(\"b\")@340-341 End@341-341",
+    "tree": "error(\"This part nests too deeply\")@0-341",
+    "problems": [
+      "317-341: This part nests too deeply"
+    ]
+  },
+  {
+    "grammar": "expression",
+    "source": "\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${\"${",
+    "tokens": "Text@0-210[Hole@1-210[Text@3-210[Hole@4-210[Text@6-210[Hole@7-210[Text@9-210[Hole@10-210[Text@12-210[Hole@13-210[Text@15-210[Hole@16-210[Text@18-210[Hole@19-210[Text@21-210[Hole@22-210[Text@24-210[Hole@25-210[Text@27-210[Hole@28-210[Text@30-210[Hole@31-210[Text@33-210[Hole@34-210[Text@36-210[Hole@37-210[Text@39-210[Hole@40-210[Text@42-210[Hole@43-210[Text@45-210[Hole@46-210[Text@48-210[Hole@49-210[Text@51-210[Hole@52-210[Text@54-210[Hole@55-210[Text@57-210[Hole@58-210[Text@60-210[Hole@61-210[Text@63-210[Hole@64-210[Text@66-210[Hole@67-210[Text@69-210[Hole@70-210[Text@72-210[Hole@73-210[Text@75-210[Hole@76-210[Text@78-210[Hole@79-210[Text@81-210[Hole@82-210[Text@84-210[Hole@85-210[Text@87-210[Hole@88-210[Text@90-210[Hole@91-210[Text@93-210[Hole@94-210[Text@96-210[Hole@97-210[Text@99-210[Hole@100-210[Text@102-210[Hole@103-210[Text@105-210[Hole@106-210[Text@108-210[Hole@109-210[Text@111-210[Hole@112-210[Text@114-210[Hole@115-210[Text@117-210[Hole@118-210[Text@120-210[Hole@121-210[Text@123-210[Hole@124-210[Text@126-210[Hole@127-210[Text@129-210[Hole@130-210[Text@132-210[Hole@133-210[Text@135-210[Hole@136-210[Text@138-210[Hole@139-210[Text@141-210[Hole@142-210[Text@144-210[Hole@145-210[Text@147-210[Hole@148-210[Text@150-210[Hole@151-210[Text@153-210[Hole@154-210[Text@156-210[Hole@157-210[Text@159-210[Hole@160-210[Text@162-210[Hole@163-210[Text@165-210[Hole@166-210[Text@168-210[Hole@169-210[Text@171-210[Hole@172-210[Text@174-210[Hole@175-210[Text@177-210[Hole@178-210[Text@180-210[Hole@181-210[Text@183-210[Hole@184-210[Text@186-210[Hole@187-210[Text@189-210[Hole@190-210[Text@192-210[Hole@193-210[End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210]] End@210-210",
+    "tree": "template@0-210[hole@1-210[template@3-210[hole@4-210[template@6-210[hole@7-210[template@9-210[hole@10-210[template@12-210[hole@13-210[template@15-210[hole@16-210[template@18-210[hole@19-210[template@21-210[hole@22-210[template@24-210[hole@25-210[template@27-210[hole@28-210[template@30-210[hole@31-210[template@33-210[hole@34-210[template@36-210[hole@37-210[template@39-210[hole@40-210[template@42-210[hole@43-210[template@45-210[hole@46-210[template@48-210[hole@49-210[template@51-210[hole@52-210[template@54-210[hole@55-210[template@57-210[hole@58-210[template@60-210[hole@61-210[template@63-210[hole@64-210[template@66-210[hole@67-210[template@69-210[hole@70-210[template@72-210[hole@73-210[template@75-210[hole@76-210[template@78-210[hole@79-210[template@81-210[hole@82-210[template@84-210[hole@85-210[template@87-210[hole@88-210[template@90-210[hole@91-210[template@93-210[hole@94-210[template@96-210[hole@97-210[template@99-210[hole@100-210[template@102-210[hole@103-210[template@105-210[hole@106-210[template@108-210[hole@109-210[template@111-210[hole@112-210[template@114-210[hole@115-210[template@117-210[hole@118-210[template@120-210[hole@121-210[template@123-210[hole@124-210[template@126-210[hole@127-210[template@129-210[hole@130-210[template@132-210[hole@133-210[template@135-210[hole@136-210[template@138-210[hole@139-210[template@141-210[hole@142-210[template@144-210[hole@145-210[template@147-210[hole@148-210[template@150-210[hole@151-210[template@153-210[hole@154-210[template@156-210[hole@157-210[template@159-210[hole@160-210[template@162-210[hole@163-210[template@165-210[hole@166-210[template@168-210[hole@169-210[template@171-210[hole@172-210[template@174-210[hole@175-210[template@177-210[hole@178-210[template@180-210[hole@181-210[template@183-210[hole@184-210[template@186-210[hole@187-210[template@189-210[hole@190-210[template@192-210[hole@193-210[error(\"Expected a value\")@210-210]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+    "problems": [
+      "0-210: This hole is never closed with }",
+      "3-210: This hole is never closed with }",
+      "6-210: This hole is never closed with }",
+      "9-210: This hole is never closed with }",
+      "12-210: This hole is never closed with }",
+      "15-210: This hole is never closed with }",
+      "18-210: This hole is never closed with }",
+      "21-210: This hole is never closed with }",
+      "24-210: This hole is never closed with }",
+      "27-210: This hole is never closed with }",
+      "30-210: This hole is never closed with }",
+      "33-210: This hole is never closed with }",
+      "36-210: This hole is never closed with }",
+      "39-210: This hole is never closed with }",
+      "42-210: This hole is never closed with }",
+      "45-210: This hole is never closed with }",
+      "48-210: This hole is never closed with }",
+      "51-210: This hole is never closed with }",
+      "54-210: This hole is never closed with }",
+      "57-210: This hole is never closed with }",
+      "60-210: This hole is never closed with }",
+      "63-210: This hole is never closed with }",
+      "66-210: This hole is never closed with }",
+      "69-210: This hole is never closed with }",
+      "72-210: This hole is never closed with }",
+      "75-210: This hole is never closed with }",
+      "78-210: This hole is never closed with }",
+      "81-210: This hole is never closed with }",
+      "84-210: This hole is never closed with }",
+      "87-210: This hole is never closed with }",
+      "90-210: This hole is never closed with }",
+      "93-210: This hole is never closed with }",
+      "96-210: This hole is never closed with }",
+      "99-210: This hole is never closed with }",
+      "102-210: This hole is never closed with }",
+      "105-210: This hole is never closed with }",
+      "108-210: This hole is never closed with }",
+      "111-210: This hole is never closed with }",
+      "114-210: This hole is never closed with }",
+      "117-210: This hole is never closed with }",
+      "120-210: This hole is never closed with }",
+      "123-210: This hole is never closed with }",
+      "126-210: This hole is never closed with }",
+      "129-210: This hole is never closed with }",
+      "132-210: This hole is never closed with }",
+      "135-210: This hole is never closed with }",
+      "138-210: This hole is never closed with }",
+      "141-210: This hole is never closed with }",
+      "144-210: This hole is never closed with }",
+      "147-210: This hole is never closed with }",
+      "150-210: This hole is never closed with }",
+      "153-210: This hole is never closed with }",
+      "156-210: This hole is never closed with }",
+      "159-210: This hole is never closed with }",
+      "162-210: This hole is never closed with }",
+      "165-210: This hole is never closed with }",
+      "168-210: This hole is never closed with }",
+      "171-210: This hole is never closed with }",
+      "174-210: This hole is never closed with }",
+      "177-210: This hole is never closed with }",
+      "180-210: This hole is never closed with }",
+      "183-210: This hole is never closed with }",
+      "186-210: This hole is never closed with }",
+      "189-210: This hole is never closed with }",
+      "192-210: Text holes nest too deeply",
+      "210-210: Expected a value"
+    ]
+  },
+  {
+    "grammar": "changes",
+    "source": "quest.coins += 50\nquest.stage = forge_sword",
+    "tokens": "Identifier(\"quest\")@0-5 Dot(\".\")@5-6 Identifier(\"coins\")@6-11 PlusAssign(\"+=\")@12-14 Integer(\"50\")@15-17 Newline@17-18 Identifier(\"quest\")@18-23 Dot(\".\")@23-24 Identifier(\"stage\")@24-29 Assign(\"=\")@30-31 Identifier(\"forge_sword\")@32-43 End@43-43",
+    "tree": "block@0-43[assignment(\"=\")@0-17[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] binary(\"+\")@0-17[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] literal(\"integer\")@15-17]] assignment(\"=\")@18-43[member(\".\")@18-29[name(\"quest\")@18-23 name(\"stage\")@24-29] name(\"forge_sword\")@32-43]]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "if (quest.coins > 100) quest.rank = gold",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 Identifier(\"quest\")@4-9 Dot(\".\")@9-10 Identifier(\"coins\")@10-15 Greater(\">\")@16-17 Integer(\"100\")@18-21 RightParen(\")\")@21-22 Identifier(\"quest\")@23-28 Dot(\".\")@28-29 Identifier(\"rank\")@29-33 Assign(\"=\")@34-35 Identifier(\"gold\")@36-40 End@40-40",
+    "tree": "ifElse@0-40[binary(\">\")@4-21[member(\".\")@4-15[name(\"quest\")@4-9 name(\"coins\")@10-15] literal(\"integer\")@18-21] assignment(\"=\")@23-40[member(\".\")@23-33[name(\"quest\")@23-28 name(\"rank\")@29-33] name(\"gold\")@36-40]]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "group.members.forEach { it.reputation += 5 }",
+    "tokens": "Identifier(\"group\")@0-5 Dot(\".\")@5-6 Identifier(\"members\")@6-13 Dot(\".\")@13-14 Identifier(\"forEach\")@14-21 LeftBrace(\"{\")@22-23 Identifier(\"it\")@24-26 Dot(\".\")@26-27 Identifier(\"reputation\")@27-37 PlusAssign(\"+=\")@38-40 Integer(\"5\")@41-42 RightBrace(\"}\")@43-44 End@44-44",
+    "tree": "call(\"{}\")@0-44[member(\".\")@0-21[member(\".\")@0-13[name(\"group\")@0-5 name(\"members\")@6-13] name(\"forEach\")@14-21] lambda@22-44[block@24-42[assignment(\"=\")@24-42[member(\".\")@24-37[name(\"it\")@24-26 name(\"reputation\")@27-37] binary(\"+\")@24-42[member(\".\")@24-37[name(\"it\")@24-26 name(\"reputation\")@27-37] literal(\"integer\")@41-42]]]]]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "quest.title ?= \"Hero\"",
+    "tokens": "Identifier(\"quest\")@0-5 Dot(\".\")@5-6 Identifier(\"title\")@6-11 QuestionAssign(\"?=\")@12-14 Text@15-21[Chars(\"Hero\")@16-20] End@21-21",
+    "tree": "assignment(\"?=\")@0-21[member(\".\")@0-11[name(\"quest\")@0-5 name(\"title\")@6-11] literal(\"text\")@15-21]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "a -= 1; a *= 2; a /= 3",
+    "tokens": "Identifier(\"a\")@0-1 MinusAssign(\"-=\")@2-4 Integer(\"1\")@5-6 Semicolon(\";\")@6-7 Identifier(\"a\")@8-9 TimesAssign(\"*=\")@10-12 Integer(\"2\")@13-14 Semicolon(\";\")@14-15 Identifier(\"a\")@16-17 DivideAssign(\"/=\")@18-20 Integer(\"3\")@21-22 End@22-22",
+    "tree": "block@0-22[assignment(\"=\")@0-6[name(\"a\")@0-1 binary(\"-\")@0-6[name(\"a\")@0-1 literal(\"integer\")@5-6]] assignment(\"=\")@8-14[name(\"a\")@8-9 binary(\"*\")@8-14[name(\"a\")@8-9 literal(\"integer\")@13-14]] assignment(\"=\")@16-22[name(\"a\")@16-17 binary(\"/\")@16-22[name(\"a\")@16-17 literal(\"integer\")@21-22]]]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "quest.coins +=",
+    "tokens": "Identifier(\"quest\")@0-5 Dot(\".\")@5-6 Identifier(\"coins\")@6-11 PlusAssign(\"+=\")@12-14 End@14-14",
+    "tree": "assignment(\"=\")@0-14[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] binary(\"+\")@0-14[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] error(\"Expected a value\")@14-14]]",
+    "problems": [
+      "14-14: Expected a value"
+    ]
+  },
+  {
+    "grammar": "changes",
+    "source": "quest.coins + = 5",
+    "tokens": "Identifier(\"quest\")@0-5 Dot(\".\")@5-6 Identifier(\"coins\")@6-11 Plus(\"+\")@12-13 Assign(\"=\")@14-15 Integer(\"5\")@16-17 End@17-17",
+    "tree": "block@0-17[binary(\"+\")@0-15[member(\".\")@0-11[name(\"quest\")@0-5 name(\"coins\")@6-11] error(\"Expected a value, found `=`\")@14-15] error(\"Expected the end of the line\")@16-17]",
+    "problems": [
+      "14-15: Expected a value, found `=`",
+      "16-17: Expected the end of the line"
+    ]
+  },
+  {
+    "grammar": "changes",
+    "source": "require(quest.coins > 5, \"Too few\")\nquest.coins -= 5",
+    "tokens": "Identifier(\"require\")@0-7 LeftParen(\"(\")@7-8 Identifier(\"quest\")@8-13 Dot(\".\")@13-14 Identifier(\"coins\")@14-19 Greater(\">\")@20-21 Integer(\"5\")@22-23 Comma(\",\")@23-24 Text@25-34[Chars(\"Too few\")@26-33] RightParen(\")\")@34-35 Newline@35-36 Identifier(\"quest\")@36-41 Dot(\".\")@41-42 Identifier(\"coins\")@42-47 MinusAssign(\"-=\")@48-50 Integer(\"5\")@51-52 End@52-52",
+    "tree": "block@0-52[call@0-35[name(\"require\")@0-7 argument@8-23[binary(\">\")@8-23[member(\".\")@8-19[name(\"quest\")@8-13 name(\"coins\")@14-19] literal(\"integer\")@22-23]] argument@25-34[literal(\"text\")@25-34]] assignment(\"=\")@36-52[member(\".\")@36-47[name(\"quest\")@36-41 name(\"coins\")@42-47] binary(\"-\")@36-52[member(\".\")@36-47[name(\"quest\")@36-41 name(\"coins\")@42-47] literal(\"integer\")@51-52]]]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "let x = 2\nquest.coins = x",
+    "tokens": "Let(\"let\")@0-3 Identifier(\"x\")@4-5 Assign(\"=\")@6-7 Integer(\"2\")@8-9 Newline@9-10 Identifier(\"quest\")@10-15 Dot(\".\")@15-16 Identifier(\"coins\")@16-21 Assign(\"=\")@22-23 Identifier(\"x\")@24-25 End@25-25",
+    "tree": "block@0-25[let@0-9[binding@4-5[name(\"x\")@4-5] literal(\"integer\")@8-9] assignment(\"=\")@10-25[member(\".\")@10-21[name(\"quest\")@10-15 name(\"coins\")@16-21] name(\"x\")@24-25]]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "if (a) { b = 1 } else b = 2",
+    "tokens": "If(\"if\")@0-2 LeftParen(\"(\")@3-4 Identifier(\"a\")@4-5 RightParen(\")\")@5-6 LeftBrace(\"{\")@7-8 Identifier(\"b\")@9-10 Assign(\"=\")@11-12 Integer(\"1\")@13-14 RightBrace(\"}\")@15-16 Else(\"else\")@17-21 Identifier(\"b\")@22-23 Assign(\"=\")@24-25 Integer(\"2\")@26-27 End@27-27",
+    "tree": "ifElse@0-27[name(\"a\")@4-5 block@7-16[assignment(\"=\")@9-14[name(\"b\")@9-10 literal(\"integer\")@13-14]] assignment(\"=\")@22-27[name(\"b\")@22-23 literal(\"integer\")@26-27]]",
+    "problems": []
+  },
+  {
+    "grammar": "changes",
+    "source": "a = b = c",
+    "tokens": "Identifier(\"a\")@0-1 Assign(\"=\")@2-3 Identifier(\"b\")@4-5 Assign(\"=\")@6-7 Identifier(\"c\")@8-9 End@9-9",
+    "tree": "block@0-9[assignment(\"=\")@0-5[name(\"a\")@0-1 name(\"b\")@4-5] error(\"A change line such as `x += 1` belongs in a change field; a formula only computes a value\")@6-9]",
+    "problems": [
+      "6-9: A change line such as `x += 1` belongs in a change field; a formula only computes a value"
+    ]
+  },
+  {
+    "grammar": "changes",
+    "source": "when (x) { 1 -> a = 1\nelse -> a = 2 }",
+    "tokens": "When(\"when\")@0-4 LeftParen(\"(\")@5-6 Identifier(\"x\")@6-7 RightParen(\")\")@7-8 LeftBrace(\"{\")@9-10 Integer(\"1\")@11-12 Arrow(\"->\")@13-15 Identifier(\"a\")@16-17 Assign(\"=\")@18-19 Integer(\"1\")@20-21 Newline@21-22 Else(\"else\")@22-26 Arrow(\"->\")@27-29 Identifier(\"a\")@30-31 Assign(\"=\")@32-33 Integer(\"2\")@34-35 RightBrace(\"}\")@36-37 End@37-37",
+    "tree": "when(\"subject\")@0-37[name(\"x\")@6-7 arm@11-21[valuePattern@11-12[literal(\"integer\")@11-12] assignment(\"=\")@16-21[name(\"a\")@16-17 literal(\"integer\")@20-21]] arm@22-35[elsePattern@22-26 assignment(\"=\")@30-35[name(\"a\")@30-31 literal(\"integer\")@34-35]]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "Int",
+    "tokens": "Identifier(\"Int\")@0-3 End@3-3",
+    "tree": "namedType(\"1\")@0-3[name(\"Int\")@0-3]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "",
+    "tokens": "End@0-0",
+    "tree": "errorType(\"Expected a type\")@0-0",
+    "problems": [
+      "0-0: Expected a type"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "Map<Ref<Npc>, Mood>?",
+    "tokens": "Identifier(\"Map\")@0-3 Less(\"<\")@3-4 Identifier(\"Ref\")@4-7 Less(\"<\")@7-8 Identifier(\"Npc\")@8-11 Greater(\">\")@11-12 Comma(\",\")@12-13 Identifier(\"Mood\")@14-18 Greater(\">\")@18-19 Question(\"?\")@19-20 End@20-20",
+    "tree": "nullableType@0-20[namedType(\"1\")@0-19[name(\"Map\")@0-3 namedType(\"1\")@4-12[name(\"Ref\")@4-7 namedType(\"1\")@8-11[name(\"Npc\")@8-11]] namedType(\"1\")@14-18[name(\"Mood\")@14-18]]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "(level: Int) -> Int",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"level\")@1-6 Colon(\":\")@6-7 Identifier(\"Int\")@8-11 RightParen(\")\")@11-12 Arrow(\"->\")@13-15 Identifier(\"Int\")@16-19 End@19-19",
+    "tree": "functionType(\"0\")@0-19[parameter@1-11[name(\"level\")@1-6 namedType(\"1\")@8-11[name(\"Int\")@8-11]] namedType(\"1\")@16-19[name(\"Int\")@16-19]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "(level: Int, name: String) -> Map<Int, Int>",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"level\")@1-6 Colon(\":\")@6-7 Identifier(\"Int\")@8-11 Comma(\",\")@11-12 Identifier(\"name\")@13-17 Colon(\":\")@17-18 Identifier(\"String\")@19-25 RightParen(\")\")@25-26 Arrow(\"->\")@27-29 Identifier(\"Map\")@30-33 Less(\"<\")@33-34 Identifier(\"Int\")@34-37 Comma(\",\")@37-38 Identifier(\"Int\")@39-42 Greater(\">\")@42-43 End@43-43",
+    "tree": "functionType(\"0\")@0-43[parameter@1-11[name(\"level\")@1-6 namedType(\"1\")@8-11[name(\"Int\")@8-11]] parameter@13-25[name(\"name\")@13-17 namedType(\"1\")@19-25[name(\"String\")@19-25]] namedType(\"1\")@30-43[name(\"Map\")@30-33 namedType(\"1\")@34-37[name(\"Int\")@34-37] namedType(\"1\")@39-42[name(\"Int\")@39-42]]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "context(protagonist: Protagonist) () -> Boolean",
+    "tokens": "Identifier(\"context\")@0-7 LeftParen(\"(\")@7-8 Identifier(\"protagonist\")@8-19 Colon(\":\")@19-20 Identifier(\"Protagonist\")@21-32 RightParen(\")\")@32-33 LeftParen(\"(\")@34-35 RightParen(\")\")@35-36 Arrow(\"->\")@37-39 Identifier(\"Boolean\")@40-47 End@47-47",
+    "tree": "functionType(\"1\")@0-47[parameter@8-32[name(\"protagonist\")@8-19 namedType(\"1\")@21-32[name(\"Protagonist\")@21-32]] namedType(\"1\")@40-47[name(\"Boolean\")@40-47]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "record { gold: Int, xp: Int }",
+    "tokens": "Identifier(\"record\")@0-6 LeftBrace(\"{\")@7-8 Identifier(\"gold\")@9-13 Colon(\":\")@13-14 Identifier(\"Int\")@15-18 Comma(\",\")@18-19 Identifier(\"xp\")@20-22 Colon(\":\")@22-23 Identifier(\"Int\")@24-27 RightBrace(\"}\")@28-29 End@29-29",
+    "tree": "recordType@0-29[parameter@9-18[name(\"gold\")@9-13 namedType(\"1\")@15-18[name(\"Int\")@15-18]] parameter@20-27[name(\"xp\")@20-22 namedType(\"1\")@24-27[name(\"Int\")@24-27]]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "record {\n gold: Int\n xp: Int\n}",
+    "tokens": "Identifier(\"record\")@0-6 LeftBrace(\"{\")@7-8 Newline@8-9 Identifier(\"gold\")@10-14 Colon(\":\")@14-15 Identifier(\"Int\")@16-19 Newline@19-20 Identifier(\"xp\")@21-23 Colon(\":\")@23-24 Identifier(\"Int\")@25-28 Newline@28-29 RightBrace(\"}\")@29-30 End@30-30",
+    "tree": "recordType@0-30[parameter@10-19[name(\"gold\")@10-14 namedType(\"1\")@16-19[name(\"Int\")@16-19]] parameter@21-28[name(\"xp\")@21-23 namedType(\"1\")@25-28[name(\"Int\")@25-28]]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "union { Spawned(position: Position), NotSpawned }",
+    "tokens": "Identifier(\"union\")@0-5 LeftBrace(\"{\")@6-7 Identifier(\"Spawned\")@8-15 LeftParen(\"(\")@15-16 Identifier(\"position\")@16-24 Colon(\":\")@24-25 Identifier(\"Position\")@26-34 RightParen(\")\")@34-35 Comma(\",\")@35-36 Identifier(\"NotSpawned\")@37-47 RightBrace(\"}\")@48-49 End@49-49",
+    "tree": "unionType@0-49[unionCase@8-35[name(\"Spawned\")@8-15 parameter@16-34[name(\"position\")@16-24 namedType(\"1\")@26-34[name(\"Position\")@26-34]]] unionCase@37-47[name(\"NotSpawned\")@37-47]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "union { Case, shared: Int, Other(a: Int) }",
+    "tokens": "Identifier(\"union\")@0-5 LeftBrace(\"{\")@6-7 Identifier(\"Case\")@8-12 Comma(\",\")@12-13 Identifier(\"shared\")@14-20 Colon(\":\")@20-21 Identifier(\"Int\")@22-25 Comma(\",\")@25-26 Identifier(\"Other\")@27-32 LeftParen(\"(\")@32-33 Identifier(\"a\")@33-34 Colon(\":\")@34-35 Identifier(\"Int\")@36-39 RightParen(\")\")@39-40 RightBrace(\"}\")@41-42 End@42-42",
+    "tree": "unionType@0-42[unionCase@8-12[name(\"Case\")@8-12] parameter@14-25[name(\"shared\")@14-20 namedType(\"1\")@22-25[name(\"Int\")@22-25]] unionCase@27-40[name(\"Other\")@27-32 parameter@33-39[name(\"a\")@33-34 namedType(\"1\")@36-39[name(\"Int\")@36-39]]]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "citizens.Npc",
+    "tokens": "Identifier(\"citizens\")@0-8 Dot(\".\")@8-9 Identifier(\"Npc\")@9-12 End@12-12",
+    "tree": "namedType(\"2\")@0-12[name(\"citizens\")@0-8 name(\"Npc\")@9-12]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "citizens.",
+    "tokens": "Identifier(\"citizens\")@0-8 Dot(\".\")@8-9 End@9-9",
+    "tree": "namedType(\"1\")@0-8[name(\"citizens\")@0-8]",
+    "problems": [
+      "8-9: Expected the end of the text"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "(Int) -> Int",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"Int\")@1-4 RightParen(\")\")@4-5 Arrow(\"->\")@6-8 Identifier(\"Int\")@9-12 End@12-12",
+    "tree": "functionType(\"0\")@0-12[namedType(\"1\")@9-12[name(\"Int\")@9-12]]",
+    "problems": [
+      "1-4: A function type names its parameters, as in `(level: Int) -> Int`"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "(Int)",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"Int\")@1-4 RightParen(\")\")@4-5 End@5-5",
+    "tree": "namedType(\"1\")@1-4[name(\"Int\")@1-4]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "Int??",
+    "tokens": "Identifier(\"Int\")@0-3 Question(\"?\")@3-4 Question(\"?\")@4-5 End@5-5",
+    "tree": "nullableType@0-5[namedType(\"1\")@0-3[name(\"Int\")@0-3]]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "List<",
+    "tokens": "Identifier(\"List\")@0-4 Less(\"<\")@4-5 End@5-5",
+    "tree": "namedType(\"1\")@0-5[name(\"List\")@0-4]",
+    "problems": [
+      "5-5: Expected `>`"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "List<Int",
+    "tokens": "Identifier(\"List\")@0-4 Less(\"<\")@4-5 Identifier(\"Int\")@5-8 End@8-8",
+    "tree": "namedType(\"1\")@0-8[name(\"List\")@0-4 namedType(\"1\")@5-8[name(\"Int\")@5-8]]",
+    "problems": [
+      "8-8: Expected `>`"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "List<Int>>",
+    "tokens": "Identifier(\"List\")@0-4 Less(\"<\")@4-5 Identifier(\"Int\")@5-8 Greater(\">\")@8-9 Greater(\">\")@9-10 End@10-10",
+    "tree": "namedType(\"1\")@0-9[name(\"List\")@0-4 namedType(\"1\")@5-8[name(\"Int\")@5-8]]",
+    "problems": [
+      "9-10: Expected the end of the text"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "record",
+    "tokens": "Identifier(\"record\")@0-6 End@6-6",
+    "tree": "namedType(\"1\")@0-6[name(\"record\")@0-6]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "record {",
+    "tokens": "Identifier(\"record\")@0-6 LeftBrace(\"{\")@7-8 End@8-8",
+    "tree": "recordType@0-8",
+    "problems": [
+      "8-8: Expected `}`"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "record { 1 }",
+    "tokens": "Identifier(\"record\")@0-6 LeftBrace(\"{\")@7-8 Integer(\"1\")@9-10 RightBrace(\"}\")@11-12 End@12-12",
+    "tree": "recordType@0-12[parameter@9-9[name@9-9 errorType(\"Expected `:` and a type\")@9-9]]",
+    "problems": [
+      "9-9: Expected a name"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "context(a: B)",
+    "tokens": "Identifier(\"context\")@0-7 LeftParen(\"(\")@7-8 Identifier(\"a\")@8-9 Colon(\":\")@9-10 Identifier(\"B\")@11-12 RightParen(\")\")@12-13 End@13-13",
+    "tree": "errorType(\"Expected the function's parameters\")@0-13",
+    "problems": [
+      "13-13: Expected the function's parameters, as in `context(c: C) () -> Int`"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "context",
+    "tokens": "Identifier(\"context\")@0-7 End@7-7",
+    "tree": "namedType(\"1\")@0-7[name(\"context\")@0-7]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "union { }",
+    "tokens": "Identifier(\"union\")@0-5 LeftBrace(\"{\")@6-7 RightBrace(\"}\")@8-9 End@9-9",
+    "tree": "unionType@0-9",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "Int Int",
+    "tokens": "Identifier(\"Int\")@0-3 Identifier(\"Int\")@4-7 End@7-7",
+    "tree": "namedType(\"1\")@0-3[name(\"Int\")@0-3]",
+    "problems": [
+      "4-7: Expected the end of the text"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "5",
+    "tokens": "Integer(\"5\")@0-1 End@1-1",
+    "tree": "errorType(\"Expected a type, found `5`\")@0-1",
+    "problems": [
+      "0-1: Expected a type, found `5`"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "(a: Int) ->",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"a\")@1-2 Colon(\":\")@2-3 Identifier(\"Int\")@4-7 RightParen(\")\")@7-8 Arrow(\"->\")@9-11 End@11-11",
+    "tree": "functionType(\"0\")@0-11[parameter@1-7[name(\"a\")@1-2 namedType(\"1\")@4-7[name(\"Int\")@4-7]] errorType(\"Expected a type\")@11-11]",
+    "problems": [
+      "11-11: Expected a type"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "(a) -> Int",
+    "tokens": "LeftParen(\"(\")@0-1 Identifier(\"a\")@1-2 RightParen(\")\")@2-3 Arrow(\"->\")@4-6 Identifier(\"Int\")@7-10 End@10-10",
+    "tree": "functionType(\"0\")@0-10[namedType(\"1\")@7-10[name(\"Int\")@7-10]]",
+    "problems": [
+      "1-2: A function type names its parameters, as in `(level: Int) -> Int`"
+    ]
+  },
+  {
+    "grammar": "type",
+    "source": "\nInt",
+    "tokens": "Newline@0-1 Identifier(\"Int\")@1-4 End@4-4",
+    "tree": "namedType(\"1\")@1-4[name(\"Int\")@1-4]",
+    "problems": []
+  },
+  {
+    "grammar": "type",
+    "source": "List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<List<",
+    "tokens": "Identifier(\"List\")@0-4 Less(\"<\")@4-5 Identifier(\"List\")@5-9 Less(\"<\")@9-10 Identifier(\"List\")@10-14 Less(\"<\")@14-15 Identifier(\"List\")@15-19 Less(\"<\")@19-20 Identifier(\"List\")@20-24 Less(\"<\")@24-25 Identifier(\"List\")@25-29 Less(\"<\")@29-30 Identifier(\"List\")@30-34 Less(\"<\")@34-35 Identifier(\"List\")@35-39 Less(\"<\")@39-40 Identifier(\"List\")@40-44 Less(\"<\")@44-45 Identifier(\"List\")@45-49 Less(\"<\")@49-50 Identifier(\"List\")@50-54 Less(\"<\")@54-55 Identifier(\"List\")@55-59 Less(\"<\")@59-60 Identifier(\"List\")@60-64 Less(\"<\")@64-65 Identifier(\"List\")@65-69 Less(\"<\")@69-70 Identifier(\"List\")@70-74 Less(\"<\")@74-75 Identifier(\"List\")@75-79 Less(\"<\")@79-80 Identifier(\"List\")@80-84 Less(\"<\")@84-85 Identifier(\"List\")@85-89 Less(\"<\")@89-90 Identifier(\"List\")@90-94 Less(\"<\")@94-95 Identifier(\"List\")@95-99 Less(\"<\")@99-100 Identifier(\"List\")@100-104 Less(\"<\")@104-105 Identifier(\"List\")@105-109 Less(\"<\")@109-110 Identifier(\"List\")@110-114 Less(\"<\")@114-115 Identifier(\"List\")@115-119 Less(\"<\")@119-120 Identifier(\"List\")@120-124 Less(\"<\")@124-125 Identifier(\"List\")@125-129 Less(\"<\")@129-130 Identifier(\"List\")@130-134 Less(\"<\")@134-135 Identifier(\"List\")@135-139 Less(\"<\")@139-140 Identifier(\"List\")@140-144 Less(\"<\")@144-145 Identifier(\"List\")@145-149 Less(\"<\")@149-150 Identifier(\"List\")@150-154 Less(\"<\")@154-155 Identifier(\"List\")@155-159 Less(\"<\")@159-160 Identifier(\"List\")@160-164 Less(\"<\")@164-165 Identifier(\"List\")@165-169 Less(\"<\")@169-170 Identifier(\"List\")@170-174 Less(\"<\")@174-175 Identifier(\"List\")@175-179 Less(\"<\")@179-180 Identifier(\"List\")@180-184 Less(\"<\")@184-185 Identifier(\"List\")@185-189 Less(\"<\")@189-190 Identifier(\"List\")@190-194 Less(\"<\")@194-195 Identifier(\"List\")@195-199 Less(\"<\")@199-200 Identifier(\"List\")@200-204 Less(\"<\")@204-205 Identifier(\"List\")@205-209 Less(\"<\")@209-210 Identifier(\"List\")@210-214 Less(\"<\")@214-215 Identifier(\"List\")@215-219 Less(\"<\")@219-220 Identifier(\"List\")@220-224 Less(\"<\")@224-225 Identifier(\"List\")@225-229 Less(\"<\")@229-230 Identifier(\"List\")@230-234 Less(\"<\")@234-235 Identifier(\"List\")@235-239 Less(\"<\")@239-240 Identifier(\"List\")@240-244 Less(\"<\")@244-245 Identifier(\"List\")@245-249 Less(\"<\")@249-250 Identifier(\"List\")@250-254 Less(\"<\")@254-255 Identifier(\"List\")@255-259 Less(\"<\")@259-260 Identifier(\"List\")@260-264 Less(\"<\")@264-265 Identifier(\"List\")@265-269 Less(\"<\")@269-270 Identifier(\"List\")@270-274 Less(\"<\")@274-275 Identifier(\"List\")@275-279 Less(\"<\")@279-280 Identifier(\"List\")@280-284 Less(\"<\")@284-285 Identifier(\"List\")@285-289 Less(\"<\")@289-290 Identifier(\"List\")@290-294 Less(\"<\")@294-295 Identifier(\"List\")@295-299 Less(\"<\")@299-300 Identifier(\"List\")@300-304 Less(\"<\")@304-305 Identifier(\"List\")@305-309 Less(\"<\")@309-310 Identifier(\"List\")@310-314 Less(\"<\")@314-315 Identifier(\"List\")@315-319 Less(\"<\")@319-320 Identifier(\"List\")@320-324 Less(\"<\")@324-325 Identifier(\"List\")@325-329 Less(\"<\")@329-330 Identifier(\"List\")@330-334 Less(\"<\")@334-335 Identifier(\"List\")@335-339 Less(\"<\")@339-340 Identifier(\"List\")@340-344 Less(\"<\")@344-345 Identifier(\"List\")@345-349 Less(\"<\")@349-350 Identifier(\"List\")@350-354 Less(\"<\")@354-355 Identifier(\"List\")@355-359 Less(\"<\")@359-360 Identifier(\"List\")@360-364 Less(\"<\")@364-365 Identifier(\"List\")@365-369 Less(\"<\")@369-370 Identifier(\"List\")@370-374 Less(\"<\")@374-375 Identifier(\"List\")@375-379 Less(\"<\")@379-380 Identifier(\"List\")@380-384 Less(\"<\")@384-385 Identifier(\"List\")@385-389 Less(\"<\")@389-390 Identifier(\"List\")@390-394 Less(\"<\")@394-395 Identifier(\"List\")@395-399 Less(\"<\")@399-400 Identifier(\"List\")@400-404 Less(\"<\")@404-405 Identifier(\"List\")@405-409 Less(\"<\")@409-410 Identifier(\"List\")@410-414 Less(\"<\")@414-415 Identifier(\"List\")@415-419 Less(\"<\")@419-420 Identifier(\"List\")@420-424 Less(\"<\")@424-425 Identifier(\"List\")@425-429 Less(\"<\")@429-430 Identifier(\"List\")@430-434 Less(\"<\")@434-435 Identifier(\"List\")@435-439 Less(\"<\")@439-440 Identifier(\"List\")@440-444 Less(\"<\")@444-445 Identifier(\"List\")@445-449 Less(\"<\")@449-450 Identifier(\"List\")@450-454 Less(\"<\")@454-455 Identifier(\"List\")@455-459 Less(\"<\")@459-460 Identifier(\"List\")@460-464 Less(\"<\")@464-465 Identifier(\"List\")@465-469 Less(\"<\")@469-470 Identifier(\"List\")@470-474 Less(\"<\")@474-475 Identifier(\"List\")@475-479 Less(\"<\")@479-480 Identifier(\"List\")@480-484 Less(\"<\")@484-485 Identifier(\"List\")@485-489 Less(\"<\")@489-490 Identifier(\"List\")@490-494 Less(\"<\")@494-495 Identifier(\"List\")@495-499 Less(\"<\")@499-500 End@500-500",
+    "tree": "namedType(\"1\")@0-500[name(\"List\")@0-4 namedType(\"1\")@5-500[name(\"List\")@5-9 namedType(\"1\")@10-500[name(\"List\")@10-14 namedType(\"1\")@15-500[name(\"List\")@15-19 namedType(\"1\")@20-500[name(\"List\")@20-24 namedType(\"1\")@25-500[name(\"List\")@25-29 namedType(\"1\")@30-500[name(\"List\")@30-34 namedType(\"1\")@35-500[name(\"List\")@35-39 namedType(\"1\")@40-500[name(\"List\")@40-44 namedType(\"1\")@45-500[name(\"List\")@45-49 namedType(\"1\")@50-500[name(\"List\")@50-54 namedType(\"1\")@55-500[name(\"List\")@55-59 namedType(\"1\")@60-500[name(\"List\")@60-64 namedType(\"1\")@65-500[name(\"List\")@65-69 namedType(\"1\")@70-500[name(\"List\")@70-74 namedType(\"1\")@75-500[name(\"List\")@75-79 namedType(\"1\")@80-500[name(\"List\")@80-84 namedType(\"1\")@85-500[name(\"List\")@85-89 namedType(\"1\")@90-500[name(\"List\")@90-94 namedType(\"1\")@95-500[name(\"List\")@95-99 namedType(\"1\")@100-500[name(\"List\")@100-104 namedType(\"1\")@105-500[name(\"List\")@105-109 namedType(\"1\")@110-500[name(\"List\")@110-114 namedType(\"1\")@115-500[name(\"List\")@115-119 namedType(\"1\")@120-500[name(\"List\")@120-124 namedType(\"1\")@125-500[name(\"List\")@125-129 namedType(\"1\")@130-500[name(\"List\")@130-134 namedType(\"1\")@135-500[name(\"List\")@135-139 namedType(\"1\")@140-500[name(\"List\")@140-144 namedType(\"1\")@145-500[name(\"List\")@145-149 namedType(\"1\")@150-500[name(\"List\")@150-154 namedType(\"1\")@155-500[name(\"List\")@155-159 namedType(\"1\")@160-500[name(\"List\")@160-164 namedType(\"1\")@165-500[name(\"List\")@165-169 namedType(\"1\")@170-500[name(\"List\")@170-174 namedType(\"1\")@175-500[name(\"List\")@175-179 namedType(\"1\")@180-500[name(\"List\")@180-184 namedType(\"1\")@185-500[name(\"List\")@185-189 namedType(\"1\")@190-500[name(\"List\")@190-194 namedType(\"1\")@195-500[name(\"List\")@195-199 namedType(\"1\")@200-500[name(\"List\")@200-204 namedType(\"1\")@205-500[name(\"List\")@205-209 namedType(\"1\")@210-500[name(\"List\")@210-214 namedType(\"1\")@215-500[name(\"List\")@215-219 namedType(\"1\")@220-500[name(\"List\")@220-224 namedType(\"1\")@225-500[name(\"List\")@225-229 namedType(\"1\")@230-500[name(\"List\")@230-234 namedType(\"1\")@235-500[name(\"List\")@235-239 namedType(\"1\")@240-500[name(\"List\")@240-244 namedType(\"1\")@245-500[name(\"List\")@245-249 namedType(\"1\")@250-500[name(\"List\")@250-254 namedType(\"1\")@255-500[name(\"List\")@255-259 namedType(\"1\")@260-500[name(\"List\")@260-264 namedType(\"1\")@265-500[name(\"List\")@265-269 namedType(\"1\")@270-500[name(\"List\")@270-274 namedType(\"1\")@275-500[name(\"List\")@275-279 namedType(\"1\")@280-500[name(\"List\")@280-284 namedType(\"1\")@285-500[name(\"List\")@285-289 namedType(\"1\")@290-500[name(\"List\")@290-294 namedType(\"1\")@295-500[name(\"List\")@295-299 namedType(\"1\")@300-500[name(\"List\")@300-304 namedType(\"1\")@305-500[name(\"List\")@305-309 namedType(\"1\")@310-500[name(\"List\")@310-314 namedType(\"1\")@315-500[name(\"List\")@315-319 namedType(\"1\")@320-500[name(\"List\")@320-324 namedType(\"1\")@325-500[name(\"List\")@325-329 namedType(\"1\")@330-500[name(\"List\")@330-334 namedType(\"1\")@335-500[name(\"List\")@335-339 namedType(\"1\")@340-500[name(\"List\")@340-344 namedType(\"1\")@345-500[name(\"List\")@345-349 namedType(\"1\")@350-500[name(\"List\")@350-354 namedType(\"1\")@355-500[name(\"List\")@355-359 namedType(\"1\")@360-500[name(\"List\")@360-364 namedType(\"1\")@365-500[name(\"List\")@365-369 namedType(\"1\")@370-500[name(\"List\")@370-374 namedType(\"1\")@375-500[name(\"List\")@375-379 namedType(\"1\")@380-500[name(\"List\")@380-384 namedType(\"1\")@385-500[name(\"List\")@385-389 namedType(\"1\")@390-500[name(\"List\")@390-394 namedType(\"1\")@395-500[name(\"List\")@395-399 namedType(\"1\")@400-500[name(\"List\")@400-404 namedType(\"1\")@405-500[name(\"List\")@405-409 namedType(\"1\")@410-500[name(\"List\")@410-414 namedType(\"1\")@415-500[name(\"List\")@415-419 namedType(\"1\")@420-500[name(\"List\")@420-424 namedType(\"1\")@425-500[name(\"List\")@425-429 namedType(\"1\")@430-500[name(\"List\")@430-434 namedType(\"1\")@435-500[name(\"List\")@435-439 namedType(\"1\")@440-500[name(\"List\")@440-444 namedType(\"1\")@445-500[name(\"List\")@445-449 namedType(\"1\")@450-500[name(\"List\")@450-454 namedType(\"1\")@455-500[name(\"List\")@455-459 namedType(\"1\")@460-500[name(\"List\")@460-464 namedType(\"1\")@465-500[name(\"List\")@465-469 namedType(\"1\")@470-500[name(\"List\")@470-474 namedType(\"1\")@475-500[name(\"List\")@475-479 namedType(\"1\")@480-500[name(\"List\")@480-484 namedType(\"1\")@485-500[name(\"List\")@485-489 namedType(\"1\")@490-500[name(\"List\")@490-494 namedType(\"1\")@495-500[name(\"List\")@495-499]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+    "problems": [
+      "500-500: Expected `>`"
+    ]
+  }
+]

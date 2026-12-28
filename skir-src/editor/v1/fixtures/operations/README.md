@@ -11,6 +11,7 @@ One expected result per case. Kotlin and Dart run the same cases. Expected value
 | `operations/structural.json` | Structural forms, the call rule, budgets and evaluator failures |
 | `../portable_pattern_conformance.json` | Pattern expansion and rule outcome cases (see below) |
 | `../recursive_var_conformance.json` | Where a formula may replace a part of a `Var`'s plain value (see below) |
+| `../formula_syntax_conformance.json` | How the formula language reads a text: its tokens, tree and problems (see below) |
 
 Each operation file is `{ "cases": [ ... ] }`. Unknown keys fail on both hosts.
 
@@ -186,3 +187,17 @@ is one value of `type`, checked against a catalog that holds only `typeDefinitio
 
 A field a value leaves out is unfinished, which is never a misfit. Codes are host specific and not compared. The
 `Formula` declared here leaves out `references`, which no case needs.
+
+## Formula syntax cases
+
+`../formula_syntax_conformance.json` is a list of cases. Realm's lexer and parser run every case in
+`SyntaxConformanceTest`, the panel's in `formula_syntax_conformance_test.dart`. Add a case here whenever the
+language changes, and both must agree with it.
+
+| Key | Meaning |
+| --- | --- |
+| `grammar` | `expression`, `changes` or `type`: what the whole text is read as |
+| `source` | The text |
+| `tokens` | Each token as `Kind("text")@start-end`, positions in UTF-16 |
+| `tree` | Each node as `kind("text")@start-end[children]` |
+| `problems` | Each problem as `start-end: message`, in order |

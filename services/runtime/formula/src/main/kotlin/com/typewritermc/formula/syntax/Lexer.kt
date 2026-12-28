@@ -347,6 +347,7 @@ internal class Lexer(
                 }
 
                 char == '"' -> {
+                    text.flush()
                     position++
                     return text.token(text.problem)
                 }
