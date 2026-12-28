@@ -227,6 +227,9 @@ private val GRACE = 10.seconds
 /** The one session the harness gives [protagonist]. */
 fun sessionOf(protagonist: Protagonist): Session = Session(protagonist, SessionId("game"))
 
+/** The origin of what [protagonist] does in the game. */
+fun originOf(protagonist: Protagonist): Origin = Origin(sessionOf(protagonist), protagonist.principal)
+
 /**
  * The sessions bucket of a harness engine without a broker. Each session it holds was claimed, under an id of its own each
  * time, and its first write found no entry; what the runtime follows is kept in [following], and the follow reports only what a test [report]s.

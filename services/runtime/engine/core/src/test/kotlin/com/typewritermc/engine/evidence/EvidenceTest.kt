@@ -15,6 +15,7 @@ import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.Poke
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.after
+import com.typewritermc.engine.events.testing.originOf
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.published
@@ -165,7 +166,7 @@ val EvidenceTest by testSuite {
                 events.settled()
                 if (inspected) events.page(playerLane)
 
-                val outcomes = List(2) { said.fire(Said(player, "hello")) }
+                val outcomes = List(2) { said.fire(Said(player, "hello"), originOf(player)) }
                 repeat(3) { events.tick() }
 
                 val seen = listOf(outcomes, reached.runs.toList(), inputs.resolved, said.opens, said.changes.toList(), events.revision)

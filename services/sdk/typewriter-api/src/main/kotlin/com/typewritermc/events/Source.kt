@@ -65,7 +65,8 @@ data class EventKey<out S : Any>(
 )
 
 /**
- * Where a source hands each occurrence. [decide] runs the verdicts inline, on the caller's thread, merges them into
+ * Where a source hands each occurrence, with the player whose own doing it is as its origin, or null when it is nobody's.
+ * [decide] runs the verdicts inline, on the caller's thread, merges them into
  * one outcome, and calls [apply] with it before returning, so the source can cancel or change what caused it. After
  * handlers and follow ups run later, once the outcome was applied.
  */

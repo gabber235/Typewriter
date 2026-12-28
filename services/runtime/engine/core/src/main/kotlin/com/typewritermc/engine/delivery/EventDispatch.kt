@@ -89,6 +89,8 @@ internal data class Sending(
      * nowhere, so a rule that waited never reaches the connection that replaced it.
      */
     val within: Map<Session, String> = emptyMap(),
+    /** Whether equal starts of the chain in one tick are one, see [Lineage.merges]. */
+    val merges: Boolean,
     /** What a chain brings along when [event] is its next step, null for an event by itself. A step runs on one engine only. */
     val arriving: Arriving? = null,
 ) {
@@ -269,6 +271,7 @@ internal class EventDispatch(
         publication = publication,
         deadline = deadline,
         everywhere = targets.size > 1,
+        merges = merges,
         brought = arriving?.context,
     )
 
@@ -422,6 +425,7 @@ internal class EventDispatch(
                     claims = to.claims.map { (session, claim) -> ClaimedSession(session = session.toWire(), claim = claim.id) },
                     publication = sending.publication,
                     deadline = sending.deadline,
+                    merges = sending.merges,
                 )
             return Prepared.Ready(delivery)
         }

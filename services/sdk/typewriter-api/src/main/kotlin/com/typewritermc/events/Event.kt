@@ -20,8 +20,12 @@ interface Event
 interface CancelableEvent : Event
 
 /**
- * Who caused one occurrence: the session it came from and that session's principal. It travels beside the event,
- * filled by the source, never by the event, so a client cannot fake it.
+ * Who caused one occurrence by what they did: the session it came from and that session's principal. What only happens to a
+ * player, such as a respawn, has none. It travels beside the event, filled by the source, never by the event, so a client
+ * cannot fake it.
+ *
+ * Equal starts of an entry in one tick run once when their chains began with an event that has an origin, so an autoclicker
+ * gains nothing. Without one, each of them runs.
  */
 data class Origin(
     val session: Session,

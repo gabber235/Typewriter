@@ -6,6 +6,7 @@ import com.typewritermc.engine.events.testing.LivePlayers
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.TestSource
 import com.typewritermc.engine.events.testing.after
+import com.typewritermc.engine.events.testing.originOf
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.values.EngineFormulas
@@ -16,6 +17,7 @@ import com.typewritermc.engine.values.testing.Said
 import com.typewritermc.engine.values.testing.StepEntry
 import com.typewritermc.engine.values.testing.StepEntryFields
 import com.typewritermc.engine.values.testing.fillingIn
+import com.typewritermc.engine.values.testing.fixtureFormulas
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.inputId
 import com.typewritermc.engine.values.testing.int
@@ -127,7 +129,7 @@ val TriggerableTest by testSuite {
                         catalog = giving,
                     ).content(),
                 )
-                said.fire(Said(alex, "go"))
+                said.fire(Said(alex, "go"), originOf(alex))
                 repeat(3) { events.tick() }
             }
             return this
@@ -208,7 +210,7 @@ val TriggerableTest by testSuite {
         val reached = StepsReached { step -> contexts += step.context }
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
             events.publish(FormulaPublication(saidEntry("start", next = listOf("reward")), stepEntry("reward")).content())
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             repeat(2) { events.tick() }
         }
 
@@ -240,7 +242,7 @@ val TriggerableTest by testSuite {
                     catalog = giving,
                 ).content(),
             )
-            said.fire(Said(alex, "go"))
+            said.fire(Said(alex, "go"), originOf(alex))
             repeat(4) { events.tick() }
         }
 
@@ -267,7 +269,7 @@ val TriggerableTest by testSuite {
             val purse = formulas.functions + ("coins" to listOf(purse(coins)))
             val content = FormulaPublication(saidEntry("start", next = listOf("first")), *resources, catalog = catalog)
             events.publish(content.content(EngineFormulas(purse, formulas.typeNames, formulas.literals)))
-            said.fire(Said(alex, "go"))
+            said.fire(Said(alex, "go"), originOf(alex))
             // One tick per link level: each start a link fires runs at the next tick end.
             repeat(4) { events.tick() }
         }
@@ -397,7 +399,7 @@ val TriggerableTest by testSuite {
                     stepEntry("asks nobody"),
                 ).content(),
             )
-            said.fire(Said(alex, "go"))
+            said.fire(Said(alex, "go"), originOf(alex))
             repeat(4) { events.tick() }
         }
 
@@ -479,7 +481,7 @@ val TriggerableTest by testSuite {
         ).use { events ->
             events.publish(FormulaPublication(entry).content())
 
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             repeat(2) { events.tick() }
 
             refused shouldContainExactly listOf(true)
@@ -525,13 +527,44 @@ val TriggerableTest by testSuite {
         }
     }
 
+    test("equal starts in one tick are one only when one player did both, not when it happened to them or two players did it") {
+        val said = plainSource(Said::class)
+        val reached = StepsReached { it.complete() }
+        EventHarness(said, Event_startHandler(), reached.handler, held = setOf(alex, steve, protagonist("sam"))).use { events ->
+            val type = ProtagonistDefinition.id.use()
+            val signature = FunctionTypeTemplate(context = emptyList(), parameters = emptyList(), result = type.toTemplate())
+            val sam = liveReader("sam", signature) { fromKotlin(protagonist("sam"), signature.result) }
+            events.publish(
+                FormulaPublication(
+                    saidEntry("start", next = listOf("gift")).fillingIn(0, type, "sam()"),
+                    stepEntry("gift", inputs = mapOf("protagonist" to type), next = listOf("thanks")),
+                    stepEntry("thanks"),
+                ).content(EngineFormulas(fixtureFormulas.functions + ("sam" to listOf(sam)), fixtureFormulas.typeNames)),
+            )
+
+            val happenings =
+                listOf(
+                    listOf(alex to originOf(alex), alex to originOf(alex)) to 1,
+                    listOf(alex to originOf(alex), steve to originOf(steve)) to 2,
+                    listOf(alex to null, alex to null) to 2,
+                )
+            for ((happening, times) in happenings) {
+                reached.names.clear()
+                happening.forEach { (player, origin) -> said.fire(Said(player, "hello"), origin) }
+                repeat(4) { events.tick() }
+
+                reached.names shouldContainExactlyInAnyOrder listOf("gift", "thanks").flatMap { name -> List(times) { name } }
+            }
+        }
+    }
+
     test("going one way three times in one call starts its entry three times") {
         val said = plainSource(Said::class)
         val reached = StepsReached()
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
             events.publish(FormulaPublication(saidEntry("start", next = List(3) { "reward" }), stepEntry("reward")).content())
 
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             events.tick()
             events.tick()
 
@@ -556,7 +589,7 @@ val TriggerableTest by testSuite {
                 ).content(),
             )
 
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             events.tick()
             events.tick()
             events.tick()
@@ -577,7 +610,7 @@ val TriggerableTest by testSuite {
                 FormulaPublication(saidEntry("start", next = listOf("removed step")), stepEntry("removed step")).content(),
             )
 
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             // The start runs and fires its link; the linked start waits for the next tick end.
             events.tick()
             events.publish(FormulaPublication(saidEntry("start")).content())

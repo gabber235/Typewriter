@@ -39,6 +39,7 @@ class BlockBreakSource(
         BlockBreakEvent::class,
         BlockBreak::class,
         { player },
+        causedBy = { player },
         convert = { BlockBreak(player.protagonist, block.blockData.typed, block.place, stacks.heldBy(player)) },
     )
 
@@ -50,6 +51,7 @@ class BlockPlaceSource(
         BlockPlaceEvent::class,
         BlockPlace::class,
         { player },
+        causedBy = { player },
         convert = {
             if (canBuild()) {
                 BlockPlace(
@@ -129,6 +131,8 @@ private fun <E : Event> PaperEvents.clickSource(
     return playerSource(
         PlayerInteractEvent::class,
         event,
+        // A step on a block, such as a pressure plate, is no click of the player.
+        causedBy = { player.takeUnless { action == Action.PHYSICAL } },
         policy = PaperEventPolicy(priority, ignoreCancelled = false),
         apply = { if (it is Outcome.Denied) clicks.denied(this) },
         convert = {

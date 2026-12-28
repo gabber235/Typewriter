@@ -25,6 +25,11 @@ internal data class Lineage(
     val claims: Map<Session, String> = emptyMap(),
     /** The occurrences whose chain this is, which what it starts names as its causes. */
     val causes: Causes = Causes.NONE,
+    /**
+     * Whether equal starts of this chain in one tick are one: only when a player caused the event it began with, as an
+     * autoclicker does. Its later steps have no origin of their own and keep this.
+     */
+    val merges: Boolean = origin != null,
 ) {
     /** What a chain about [subject] for [claims] keeps: what holds for one subject says nothing about another. */
     fun about(

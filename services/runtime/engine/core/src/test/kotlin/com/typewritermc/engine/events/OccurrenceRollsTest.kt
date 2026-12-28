@@ -5,6 +5,7 @@ import com.typewritermc.engine.delivery.testing.shared
 import com.typewritermc.engine.events.testing.EventHarness
 import com.typewritermc.engine.events.testing.StepsReached
 import com.typewritermc.engine.events.testing.after
+import com.typewritermc.engine.events.testing.originOf
 import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.events.testing.protagonist
 import com.typewritermc.engine.events.testing.verdict
@@ -85,7 +86,7 @@ val OccurrenceRollsTest by testSuite {
             suspend fun occur(): Map<String, Boolean> {
                 decided.clear()
                 followed.clear()
-                said.fire(Said(alex, "hello"))
+                said.fire(Said(alex, "hello"), originOf(alex))
                 events.tick()
                 followed.toMap() shouldBe decided.toMap()
                 return decided.toMap()
@@ -109,7 +110,7 @@ val OccurrenceRollsTest by testSuite {
             val chains =
                 List(16) {
                     passes.clear()
-                    said.fire(Said(alex, "hello"))
+                    said.fire(Said(alex, "hello"), originOf(alex))
                     repeat(PASSES + 2) { events.tick() }
                     passes.toList()
                 }
@@ -127,7 +128,7 @@ val OccurrenceRollsTest by testSuite {
         val reached = StepsReached { step -> rolled += step.rolls() }
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
             events.publish(FormulaPublication(saidEntry("start", next = List(32) { "reward" }), rollingStep("reward")).content())
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             repeat(2) { events.tick() }
 
             rolled shouldHaveSize 32
@@ -141,7 +142,7 @@ val OccurrenceRollsTest by testSuite {
         val reached = StepsReached()
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
             events.publish(FormulaPublication(saidEntry("start", next = listOf("reward")), stepEntry("reward")).content())
-            repeat(2) { said.fire(Said(alex, "hello")) }
+            repeat(2) { said.fire(Said(alex, "hello"), originOf(alex)) }
             repeat(2) { events.tick() }
 
             reached.names shouldContainExactly listOf("reward")
@@ -154,7 +155,7 @@ val OccurrenceRollsTest by testSuite {
         EventHarness(said, Event_startHandler(), reached.handler).use { events ->
             val starts = listOf("first", "second").map { saidEntry(it, next = listOf("reward")) }
             events.publish(FormulaPublication(*starts.toTypedArray(), stepEntry("reward")).content())
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             repeat(2) { events.tick() }
 
             reached.names shouldContainExactly listOf("reward", "reward")
@@ -189,7 +190,7 @@ val OccurrenceRollsTest by testSuite {
                     ),
                 ).content(EngineFormulas(fixtureFormulas.functions + others, fixtureFormulas.typeNames)),
             )
-            said.fire(Said(alex, "hello"))
+            said.fire(Said(alex, "hello"), originOf(alex))
             repeat(4) { events.tick() }
 
             rolled shouldHaveSize 2
@@ -213,7 +214,7 @@ val OccurrenceRollsTest by testSuite {
         EventHarness(said, after(Said::class, candidate) { _, values -> seen += values.rolled() }).use { events ->
             events.publish(FormulaPublication(*resources.toTypedArray()).content())
             repeat(3) {
-                said.fire(Said(alex, "hello"))
+                said.fire(Said(alex, "hello"), originOf(alex))
                 events.tick()
             }
 

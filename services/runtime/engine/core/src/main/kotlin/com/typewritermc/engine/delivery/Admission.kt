@@ -69,6 +69,8 @@ internal data class Delivery(
     val deadline: Instant,
     /** Every holder of the subject got the event, so what its rules emit about the same subject stays on each. */
     val everywhere: Boolean,
+    /** Whether equal starts of the chain in one tick are one, see [Lineage.merges]. */
+    val merges: Boolean,
     /** What the chain brings along when [event] is the next step of one, null for an event by itself. */
     val brought: Context? = null,
 )

@@ -1,11 +1,18 @@
 package com.typewritermc.engine.delivery
 
+import com.typewritermc.authoring.GraphPlacement
 import com.typewritermc.engine.delivery.testing.DeliveryEngine
 import com.typewritermc.engine.events.Event_startHandler
 import com.typewritermc.engine.events.TickEnds
+import com.typewritermc.engine.events.VariableChanged
+import com.typewritermc.engine.events.VariableChangedVariableEventEntry_startHandler
+import com.typewritermc.engine.events.VariableEventEntry
+import com.typewritermc.engine.events.VariableEventEntryDefinition
 import com.typewritermc.engine.events.complete
 import com.typewritermc.engine.events.testing.ManualTicks
 import com.typewritermc.engine.events.testing.StepsReached
+import com.typewritermc.engine.events.testing.TestSource
+import com.typewritermc.engine.events.testing.plainSource
 import com.typewritermc.engine.session.testing.SessionHarness
 import com.typewritermc.engine.values.EngineFormulas
 import com.typewritermc.engine.values.testing.FormulaPublication
@@ -16,10 +23,13 @@ import com.typewritermc.engine.values.testing.fixtureFormulas
 import com.typewritermc.engine.values.testing.formula
 import com.typewritermc.engine.values.testing.inputId
 import com.typewritermc.engine.values.testing.int
+import com.typewritermc.engine.values.testing.links
 import com.typewritermc.engine.values.testing.pagedBook
 import com.typewritermc.engine.values.testing.reading
 import com.typewritermc.engine.values.testing.saidEntry
 import com.typewritermc.engine.values.testing.stepEntry
+import com.typewritermc.events.EnginePart
+import com.typewritermc.events.Origin
 import com.typewritermc.formula.Var
 import com.typewritermc.identity.Protagonist
 import com.typewritermc.identity.ProtagonistDefinition
@@ -28,6 +38,8 @@ import com.typewritermc.identity.SessionId
 import com.typewritermc.library.BookContext
 import com.typewritermc.live.liveReader
 import com.typewritermc.services.libs.communicator.testing.KeyValueStore
+import com.typewritermc.types.Ref
+import com.typewritermc.types.ResourceId
 import com.typewritermc.types.toTemplate
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -36,6 +48,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import skirout.editor.v1.type_catalog.FunctionTypeTemplate
+import skirout.editor.v1.type_catalog.ScalarKind
 import kotlin.time.Duration.Companion.seconds
 
 /** A link that fills in a player another engine holds takes the chain to that engine. */
@@ -135,27 +148,53 @@ val StepsElsewhereTest by testSuite {
         }
     }
 
-    test("equal starts of two events in one tick run once, also where another engine holds the player") {
+    test("a chain that comes to a server starts its entries there as often as the server it began on would") {
         Servers(testScope).use { servers ->
-            val (killer, victim) = servers.sessions.player() to servers.sessions.player()
-            val ticks = ManualTicks()
-            val here = servers.start("engine-a", killer, ticks = ticks)
-            val there = servers.start("engine-b", victim)
+            val (alex, steve) = servers.sessions.player() to servers.sessions.player()
+            val victim = servers.sessions.player()
+            val event =
+                VariableEventEntry<Unit, Int>(
+                    Ref(ResourceId("sequence")),
+                    "sold",
+                    GraphPlacement(),
+                    Ref(ResourceId("sales")),
+                    triggers = links(listOf("first")),
+                )
+            val changed = TestSource(VariableChanged::class, VariableEventEntry::class)
+            val said = plainSource(Said::class)
+            val (hereTicks, thereTicks) = ManualTicks() to ManualTicks()
+            val started = listOf(changed, said, VariableChangedVariableEventEntry_startHandler())
+            val here = servers.start("engine-a", alex, ticks = hereTicks, parts = started)
+            servers.sessions.joined(here.engine.engine, steve)
+            val there = servers.start("engine-b", victim, ticks = thereTicks)
             servers.publish(
                 victim.protagonist,
-                saidEntry("start", next = listOf("theirs", "own")).fillingIn(0, player, "partner()"),
-                stepEntry("theirs", inputs = mapOf("protagonist" to player)),
-                stepEntry("own"),
+                PublishedResource("sold", VariableEventEntryDefinition.id.use(listOf(ScalarKind.UNIT.use, int)), event),
+                saidEntry("start", next = listOf("first")),
+                stepEntry("first", next = listOf("theirs")).fillingIn(0, player, "partner()"),
+                stepEntry("theirs", inputs = mapOf("protagonist" to player), next = listOf("behind")),
+                stepEntry("behind"),
             )
 
-            repeat(2) { here.engine.runtime.emit(Said(killer.protagonist, "hello")) }
-            repeat(3) {
-                ticks.end()
-                servers.sessions.store.advance(2.seconds)
-            }
+            fun says(player: Session) = said.fire(Said(player.protagonist, "hello"), Origin(player, player.protagonist.principal))
+            val cases =
+                listOf<Pair<Int, () -> Unit>>(
+                    1 to { repeat(2) { says(alex) } },
+                    2 to { listOf(alex, steve).forEach(::says) },
+                    2 to { repeat(2) { changed.fire(VariableChanged(event, protagonist = null)) } },
+                )
+            for ((times, happens) in cases) {
+                there.steps.names.clear()
+                happens()
+                for (ticks in listOf(hereTicks, thereTicks)) {
+                    repeat(4) {
+                        ticks.end()
+                        servers.sessions.store.advance(1.seconds)
+                    }
+                }
 
-            here.steps.names shouldContainExactly listOf("own")
-            there.steps.names shouldContainExactly listOf("theirs")
+                there.steps.names shouldContainExactlyInAnyOrder listOf("theirs", "behind").flatMap { name -> List(times) { name } }
+            }
         }
     }
 
@@ -201,6 +240,7 @@ private class Servers(
         session: Session,
         runsSteps: Boolean = true,
         ticks: TickEnds? = null,
+        parts: List<EnginePart> = emptyList(),
         onStep: suspend () -> Unit = {},
     ): Server {
         if (started.isEmpty()) sessions.createBucket()
@@ -209,8 +249,8 @@ private class Servers(
                 onStep()
                 it.complete()
             }
-        val parts = listOfNotNull(Event_startHandler(), steps.handler.takeIf { runsSteps })
-        val engine = DeliveryEngine.start(sessions, id, parts = parts, ticks = ticks)
+        val rules = listOfNotNull(Event_startHandler(), steps.handler.takeIf { runsSteps })
+        val engine = DeliveryEngine.start(sessions, id, parts = rules + parts, ticks = ticks)
         sessions.joined(engine.engine, session)
         return Server(engine, steps).also(started::add)
     }

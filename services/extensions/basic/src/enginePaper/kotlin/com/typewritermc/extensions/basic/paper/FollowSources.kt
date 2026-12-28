@@ -20,6 +20,7 @@ class FollowAcceptedSource(
 ) : Source<FollowAccepted, Unit> by paper.playerSource(
         AsyncChatEvent::class,
         FollowAccepted::class,
+        causedBy = { player },
         policy = PaperEventPolicy(priority = EventPriority.LOWEST),
         apply = { isCancelled = true },
         convert = { acceptedFollow(text)?.let { FollowAccepted(player.protagonist, it) } },
@@ -30,6 +31,7 @@ class FollowRevokedSource(
 ) : Source<FollowRevoked, Unit> by paper.playerSource(
         AsyncChatEvent::class,
         FollowRevoked::class,
+        causedBy = { player },
         policy = PaperEventPolicy(priority = EventPriority.LOWEST),
         apply = { isCancelled = true },
         convert = { if (stopsFollow(text)) FollowRevoked(player.protagonist) else null },

@@ -168,6 +168,7 @@ internal class EventInbox(
                 publication = delivery.publication,
                 deadline = delivery.deadline,
                 everywhere = delivery.destinations.size > 1,
+                merges = delivery.merges,
                 brought = content.brought,
             ),
         )
