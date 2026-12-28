@@ -59,9 +59,14 @@ abstract final class StoryColors {
   static const violetDark = Color(0xFF6B2E9E);
   static const violetLight = Color(0xFFE3A6FF);
 
+  // Feathers below others.
+  static const featherSoft = Color(0xFFF0F2F6);
+  static const featherShade = Color(0xFFDFE3EC);
+
   // The water.
   static const foam = Color(0xFFE6F6FF);
   static const eveningWater = Color(0xFFFFE2D0);
+  static const deep = Color(0xFF0B1A2E);
   static const cord = Color(0xFF1B1B20);
 
   // What shines and what does not.

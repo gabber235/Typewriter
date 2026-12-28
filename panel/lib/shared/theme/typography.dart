@@ -79,3 +79,8 @@ extension TechnicalTextStyle on TextStyle {
   /// and identifiers a person reads character by character.
   TextStyle get technical => copyWith(fontFamily: _headingFamily);
 }
+
+extension StrongTextStyle on TextStyle {
+  /// This style with bolder letters, for a word that matters in a line.
+  TextStyle get strong => copyWith(fontVariations: const [boldWeight]);
+}

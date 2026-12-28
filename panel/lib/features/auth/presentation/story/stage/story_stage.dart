@@ -108,21 +108,27 @@ class _StoryPlan {
     // How high the typewriter is, next to the card if that can be read.
     final high = (place.height * 0.3).clamp(_leastHigh, 216.0);
     final beside = TypewriterCharacter.within(
-      Size((place.width - card.width * _leastScale) / 1.1, high),
+      Size(
+        (place.width - (card.width + _EditorCard.sticksOut) * _leastScale) /
+            1.1,
+        high,
+      ),
     );
     final reads = beside.height >= _leastHigh;
     final wide = reads
         ? beside
         : TypewriterCharacter.within(Size(place.width, high));
     final gap = wide.width * 0.1;
+    const across = _EditorCard.sticksOut;
     final scale = min(
       1.18,
       min(
-        (place.width - wide.width - gap) / card.width,
+        (place.width - wide.width - gap) / (card.width + across),
         max(high / card.height, _leastScale),
       ),
     );
-    final whole = wide.width + (reads ? gap + card.width * scale : 0);
+    final whole =
+        wide.width + (reads ? gap + (card.width + across) * scale : 0);
     final left = place.left + (place.width - whole) / 2;
     final typewriter = Rect.fromLTWH(
       left,

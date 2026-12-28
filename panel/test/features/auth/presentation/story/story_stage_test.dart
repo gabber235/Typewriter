@@ -74,6 +74,18 @@ void main() {
     expect(clock.moment.value.asks, isFalse);
   });
 
+  testWidgets("the quest is no larger than what it says", (tester) async {
+    await show(tester, at: "Quest done");
+    await run(tester, const Duration(seconds: 1));
+    final plate = find
+        .ancestor(
+          of: find.text(tale.task!.text),
+          matching: find.byType(Padding),
+        )
+        .first;
+    expect(tester.getSize(plate).height, lessThan(80));
+  });
+
   testWidgets("it waits while something covers it", (tester) async {
     final panel = await show(tester, shown: false);
     await run(tester, const Duration(seconds: 2));

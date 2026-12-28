@@ -307,9 +307,26 @@ private class ProviderMember(
                         CodeBlock.of("%T.%L", Api.EvaluationInput, value.name)
                     }.distinct()
                     .setCode(),
-            ).add("⇤) { arguments ->\n⇥%L⇤}", invocation.body())
+            ).apply { declaration.about?.let { add("about = %S,\n", it) } }
+            .add("⇤) { arguments ->\n⇥%L⇤}", invocation.body())
             .build()
 }
+
+/** The first paragraph of the documentation, with the names it links to between backticks. Null without one. */
+private val KSDeclaration.about: String?
+    get() =
+        docString
+            ?.trim()
+            ?.split(PARAGRAPH_END, limit = 2)
+            ?.first()
+            ?.replace(LINKED_NAME, "`$1`")
+            ?.replace(WHITESPACE, " ")
+            ?.trim()
+            ?.takeUnless { it.isEmpty() || it.startsWith("@") }
+
+private val PARAGRAPH_END = Regex("""\n\s*(\n|@)""")
+private val LINKED_NAME = Regex("""\[(\w+)]""")
+private val WHITESPACE = Regex("""\s+""")
 
 /** The generated parts of one formula function: the properties it reads and the `FormulaFunction` expression. */
 private class FormulaMember(

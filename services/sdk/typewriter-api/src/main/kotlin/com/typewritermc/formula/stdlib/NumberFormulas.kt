@@ -35,9 +35,11 @@ object NumberFormulas {
     @TypewriterFormulaName("compareTo")
     fun Int.compare(other: Int): Int = compareTo(other)
 
+    /** The same number, with room for far larger ones. */
     @TypewriterFormulaName("toLong")
     fun Int.widen(): Long = toLong()
 
+    /** The same number, as one that can have a fraction. */
     @TypewriterFormulaName("toDouble")
     fun Int.asDouble(): Double = toDouble()
 
@@ -62,9 +64,11 @@ object NumberFormulas {
     @TypewriterFormulaName("compareTo")
     fun Long.compare(other: Long): Int = compareTo(other)
 
+    /** The same number as an `Int`; fails when it is too large for one. */
     @TypewriterFormulaName("toInt")
     fun Long.narrow(): Int = Math.toIntExact(this)
 
+    /** The same number, as one that can have a fraction. */
     @TypewriterFormulaName("toDouble")
     fun Long.asDouble(): Double = toDouble()
 
@@ -97,12 +101,15 @@ object NumberFormulas {
         return toInt()
     }
 
+    /** The number without its minus sign. */
     @TypewriterFormulaName("abs")
     fun Int.magnitude(): Int = Math.absExact(this)
 
+    /** The number without its minus sign. */
     @TypewriterFormulaName("abs")
     fun Long.magnitude(): Long = Math.absExact(this)
 
+    /** The number without its minus sign. */
     @TypewriterFormulaName("abs")
     fun Double.magnitude(): Double = Math.abs(this)
 

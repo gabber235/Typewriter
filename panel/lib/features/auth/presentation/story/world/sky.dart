@@ -199,29 +199,4 @@ extension SkyOnEasel on Easel {
         ..blendMode = BlendMode.srcOver,
     );
   }
-
-  /// A thin line between two places, that hangs through by [slack] in its
-  /// middle.
-  void cord(Spot from, Spot to, {double slack = 0, double seen = 1}) {
-    if (seen <= 0) return;
-    Spot at(double t) {
-      final spot = mixed(from, to, t);
-      return Spot(x: spot.x, y: spot.y - 4 * slack * t * (1 - t), z: spot.z);
-    }
-
-    const parts = 24;
-    final paint = Paint()
-      ..color = StoryColors.cord.withValues(alpha: seen)
-      ..strokeCap = StrokeCap.square;
-    for (var i = 0; i < parts; i++) {
-      final a = at(i / parts);
-      final b = at((i + 1) / parts);
-      if (!lens.sees(a) || !lens.sees(b)) continue;
-      _canvas.drawLine(
-        lens.of(a),
-        lens.of(b),
-        paint..strokeWidth = (lens.sizeAt(mixed(a, b, 0.5)) / 40).clamp(1, 6),
-      );
-    }
-  }
 }

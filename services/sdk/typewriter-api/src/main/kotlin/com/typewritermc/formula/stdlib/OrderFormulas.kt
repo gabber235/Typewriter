@@ -31,16 +31,20 @@ object OrderFormulas {
         return min(max(this, minimum), maximum)
     }
 
+    /** The items from the smallest to the largest. */
     @TypewriterFormulaName("sorted")
     fun <T : Comparable<T>> List<T>.inOrder(): List<T> = sortedWith(::order)
 
+    /** The items from the largest to the smallest. */
     @TypewriterFormulaName("sortedDescending")
     fun <T : Comparable<T>> List<T>.inReverseOrder(): List<T> = sortedWith { first, second -> order(second, first) }
 
+    /** The items from the smallest to the largest by what [selector] gives for each. */
     @TypewriterFormulaName("sortedBy")
     fun <T, K : Comparable<K>> List<T>.orderedBy(selector: (T) -> K): List<T> =
         keyed(selector).sortedWith { first, second -> order(first.key, second.key) }.map { it.item }
 
+    /** The items from the largest to the smallest by what [selector] gives for each. */
     @TypewriterFormulaName("sortedByDescending")
     fun <T, K : Comparable<K>> List<T>.reverseOrderedBy(selector: (T) -> K): List<T> =
         keyed(selector).sortedWith { first, second -> order(second.key, first.key) }.map { it.item }

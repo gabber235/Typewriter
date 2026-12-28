@@ -146,10 +146,7 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
               scope: scope,
               builder: (context, states, reportInvalid) {
                 final style = _controlStyle(context, scope, input.appearance);
-                final shown =
-                    FormulaDisplayScope.maybeOf(context) ??
-                    current?.authoredString ??
-                    "";
+                final shown = current?.authoredString ?? "";
                 final options = input.options;
                 final lines = switch (options.lines) {
                   skir.TextLines_multipleWrapper(:final value) => value,
@@ -176,97 +173,79 @@ extension _PortableScalarInputRendering on PortablePresentationNodeRenderer {
                 return _entryComposition(
                   leading: outsideLeading ? leading : null,
                   trailing: outsideSuffix ? suffix : null,
-                  child: FormulaCompletionField(
-                    text: shown,
-                    builder: (completion) => _semanticInput(
-                      input.control,
-                      scope,
-                      EditorTextField(
-                        key: ValueKey("${node.nodeId}.input"),
-                        controller: completion?.controller,
-                        inputFieldController: completion?.inputFieldController,
-                        keys: FieldKeys(
-                          typing: completion?.actions ?? const [],
-                        ),
-                        text: shown,
-                        displayText: current == null
-                            ? null
-                            : _mappedDisplay(
-                                scope,
-                                input.mappings,
-                                current,
-                                reference: input.control.binding,
-                              ),
-                        readOnly: scope.readOnly,
-                        enabled: scope.enabled,
-                        statesController: states,
-                        entry: TextEntry(
-                          selectsAll: input.entry?.selectAllOnFocus ?? false,
-                          minLines: lines?.minimum ?? (multiple ? 3 : 1),
-                          maxLines: multiple ? lines.maximum : 1,
-                          keyboard: switch (options.purpose) {
-                            skir.TextPurpose.email =>
-                              TextInputType.emailAddress,
-                            skir.TextPurpose.url => TextInputType.url,
-                            _ =>
-                              multiple
-                                  ? TextInputType.multiline
-                                  : TextInputType.text,
-                          },
-                          hidden: options.purpose == skir.TextPurpose.password,
-                          capitalization: switch (options.capitalization) {
-                            skir.TextCapitalization.words =>
-                              TextCapitalization.words,
-                            skir.TextCapitalization.sentences =>
-                              TextCapitalization.sentences,
-                            skir.TextCapitalization.characters =>
-                              TextCapitalization.characters,
-                            _ => TextCapitalization.none,
-                          },
-                          suggestions:
-                              options.suggestions ??
-                              options.purpose != skir.TextPurpose.password,
-                          limit: options.length?.maximumGraphemes,
-                          limitEnforcement: options.length == null
-                              ? null
-                              : options.length!.enforceAfterComposition
-                              ? MaxLengthEnforcement
-                                    .truncateAfterCompositionEnds
-                              : MaxLengthEnforcement.enforced,
-                          formatters: [
-                            for (final filter in options.characterFilters)
-                              switch (filter) {
-                                skir.CharacterFilter_allowWrapper(
-                                  :final value,
-                                ) =>
-                                  FilteringTextInputFormatter.allow(
-                                    RegExp(value),
-                                  ),
-                                skir.CharacterFilter_denyWrapper(
-                                  :final value,
-                                ) =>
-                                  FilteringTextInputFormatter.deny(
-                                    RegExp(value),
-                                  ),
-                                _ => throw const FormatException(
-                                  "The text filter is unavailable",
-                                ),
-                              },
-                          ],
-                        ),
-                        look: style.look.copyWith(
-                          hint:
-                              _entryPlaceholder(input.content, scope) ??
-                              "Enter text",
-                          leading: outsideLeading ? null : leading,
-                          trailing: [if (!outsideSuffix) ?suffix],
-                        ),
-                        onChanged: (text) {
-                          write(skir.DataValue.wrapStringValue(text));
-                          completion?.typed();
+                  child: _semanticInput(
+                    input.control,
+                    scope,
+                    EditorTextField(
+                      key: ValueKey("${node.nodeId}.input"),
+                      text: shown,
+                      displayText: current == null
+                          ? null
+                          : _mappedDisplay(
+                              scope,
+                              input.mappings,
+                              current,
+                              reference: input.control.binding,
+                            ),
+                      readOnly: scope.readOnly,
+                      enabled: scope.enabled,
+                      statesController: states,
+                      entry: TextEntry(
+                        selectsAll: input.entry?.selectAllOnFocus ?? false,
+                        minLines: lines?.minimum ?? (multiple ? 3 : 1),
+                        maxLines: multiple ? lines.maximum : 1,
+                        keyboard: switch (options.purpose) {
+                          skir.TextPurpose.email => TextInputType.emailAddress,
+                          skir.TextPurpose.url => TextInputType.url,
+                          _ =>
+                            multiple
+                                ? TextInputType.multiline
+                                : TextInputType.text,
                         },
-                        events: FieldEvents(onCommitted: complete),
+                        hidden: options.purpose == skir.TextPurpose.password,
+                        capitalization: switch (options.capitalization) {
+                          skir.TextCapitalization.words =>
+                            TextCapitalization.words,
+                          skir.TextCapitalization.sentences =>
+                            TextCapitalization.sentences,
+                          skir.TextCapitalization.characters =>
+                            TextCapitalization.characters,
+                          _ => TextCapitalization.none,
+                        },
+                        suggestions:
+                            options.suggestions ??
+                            options.purpose != skir.TextPurpose.password,
+                        limit: options.length?.maximumGraphemes,
+                        limitEnforcement: options.length == null
+                            ? null
+                            : options.length!.enforceAfterComposition
+                            ? MaxLengthEnforcement.truncateAfterCompositionEnds
+                            : MaxLengthEnforcement.enforced,
+                        formatters: [
+                          for (final filter in options.characterFilters)
+                            switch (filter) {
+                              skir.CharacterFilter_allowWrapper(:final value) =>
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(value),
+                                ),
+                              skir.CharacterFilter_denyWrapper(:final value) =>
+                                FilteringTextInputFormatter.deny(RegExp(value)),
+                              _ => throw const FormatException(
+                                "The text filter is unavailable",
+                              ),
+                            },
+                        ],
                       ),
+                      look: style.look.copyWith(
+                        hint:
+                            _entryPlaceholder(input.content, scope) ??
+                            "Enter text",
+                        leading: outsideLeading ? null : leading,
+                        trailing: [if (!outsideSuffix) ?suffix],
+                      ),
+                      onChanged: (text) =>
+                          write(skir.DataValue.wrapStringValue(text)),
+                      events: FieldEvents(onCommitted: complete),
                     ),
                   ),
                 );

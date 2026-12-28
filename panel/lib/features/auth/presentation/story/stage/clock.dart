@@ -108,7 +108,7 @@ class StoryClock extends ChangeNotifier {
   void _show() {
     final now = _momentNow();
     moment.value = _rests && _tale.question != null
-        ? now.copyWith(asks: true)
+        ? now.copyWith(asks: true, offers: true)
         : now;
     notifyListeners();
   }

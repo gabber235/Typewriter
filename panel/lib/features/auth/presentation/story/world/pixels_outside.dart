@@ -95,14 +95,16 @@ void _paintOutside(_PixelSheet sheet) {
   block("red wool", wool(0xB4302A, 318));
   block("white wool", wool(0xECEAE4, 319));
 
-  // Twice below each other, so it can flow through a frame of one block.
-  sheet.paint("water", 16, 32, (x, y) {
-    final row = y % 16;
-    final wave = _spots((x + row ~/ 3) % 16, row, 4, 2, 321);
-    if (wave > 0.78) return 0x6A9AE2;
-    if (wave > 0.58) return 0x5488D9;
-    return wave < 0.28 ? 0x4377CB : 0x4B80D3;
-  });
+  // From one to the next the waves change, and the water does not go anywhere.
+  for (var turn = 0; turn < _waters; turn++) {
+    block("water $turn", (x, y) {
+      double at(int seed) => _spots((x + y ~/ 3) % 16, y, 4, 2, seed);
+      final wave = _mix(at(321), at(324), turn / (_waters - 1));
+      if (wave > 0.74) return 0x6A9AE2;
+      if (wave > 0.58) return 0x5488D9;
+      return wave < 0.3 ? 0x4377CB : 0x4B80D3;
+    });
+  }
   block("water block", (x, y) {
     final wave = _spots(x, y, 2, 8, 322);
     if (wave > 0.7) return 0xA9CDF8;
@@ -196,7 +198,7 @@ void _paintBelongings(_PixelSheet sheet) {
     ..paint(
       "blanket",
       26,
-      16,
+      18,
       (x, y) => _shade(
         x < 3 ? 0xE4DFD4 : 0xB4302A,
         (x + y) % 4 == 0 ? 0.9 : 0.97 + _dice(x, y, 339) * 0.08,
@@ -254,29 +256,20 @@ void _paintBelongings(_PixelSheet sheet) {
     ..paint("mote", 4, 4, (x, y) => 0xC86BF2)
     ..paint("smoke", 4, 4, (x, y) => 0x55555C)
     ..paint("snow", 4, 4, (_, _) => 0xFBFDFF)
-    ..paint("spray", 4, 4, (_, _) => 0xCDE6FF)
-    ..draw(
-      "rod",
-      const [
-        "..............ss",
-        ".............sk.",
-        "............sk..",
-        "...........sk...",
-        "..........sk....",
-        ".........sk.....",
-        "........sk......",
-        ".......sk.......",
-        "......sk........",
-        ".....sk.........",
-        "....sk..........",
-        "...sk.ii........",
-        "..hk..ii........",
-        ".hk.............",
-        "hk..............",
-        "k...............",
-      ],
-      const {"s": 0xA57C48, "k": 0x7F5C32, "h": 0x5A4125, "i": 0xC5C8CD},
+    ..paint("flame", 4, 4, (x, y) => (x + y).isEven ? 0xFFB13B : 0xFF7A24)
+    ..paint(
+      "snow patch",
+      8,
+      8,
+      (x, y) => (x + y) % 5 == 0 ? 0xDCE9F4 : 0xFBFDFF,
     )
+    ..paint("spray", 4, 4, (_, _) => 0xCDE6FF)
+    ..paint("cork", 2, 6, (x, y) => (x + y) % 3 == 0 ? 0x4A3520 : 0x5E452A)
+    ..paint("cane", 2, 10, (x, y) => y % 5 == 0 ? 0x7F5C32 : 0xB0874F)
+    ..paint("reel", 4, 4, (x, y) => x == 0 || y == 0 ? 0xE3E5E8 : 0x9FA2A8)
+    ..paint("crank", 4, 4, (_, _) => 0x3A3C42)
+    ..paint("hook", 4, 4, (x, y) => x + y < 3 ? 0xEDEEF0 : 0xA8ABB2)
+    ..paint("cord", 1, 16, (_, _) => 0x2A2A30)
     ..draw(
       "snowball",
       const [

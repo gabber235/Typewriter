@@ -29,6 +29,11 @@ final exemptions = <Exemption>[
       "protocol or state supplied text styling",
     ),
   Exemption(
+    "lib/shared/editors/presentation/formula/formula_inks.dart",
+    RegExp(r"Color\(0x|TextStyle\s*\("),
+    "the colors of code, over any text style",
+  ),
+  Exemption(
     "lib/features/auth/presentation/story/stage/story_colors.dart",
     RegExp(r"Color\(0x"),
     "colors of a drawing that is the same in both themes",

@@ -2,9 +2,8 @@ library;
 
 export "components/components.dart";
 export "connections/portable_connections.dart";
-export "formula_completion_field.dart";
+export "formula/formula.dart";
 export "formula_display_scope.dart";
-export "formula_explanations.dart";
 export "portable_location_reveal.dart";
 export "portable_named_control.dart";
 export "portable_presentation_expressions.dart";
