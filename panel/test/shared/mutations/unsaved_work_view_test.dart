@@ -236,7 +236,56 @@ void main() {
       await tester.pump(savedFeedbackDuration);
       expect(journal.submissions, [uncertain]);
       journal.dismiss(uncertain.id);
-      expect(journal.submissions, [uncertain]);
+      expect(journal.submissions, isEmpty);
     },
   );
+
+  testWidgets("work without an answer tells how to check it, and is put away "
+      "by holding", (tester) async {
+    final work = testWorkSession()
+      ..start(
+        PreparedCommit<int>(
+          id: "link",
+          label: "Make an invite link",
+          check: "Look under Invite links.",
+          send: () async => throw StateError("Lost reply"),
+        ),
+      );
+    await tester.pump();
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.unsaved.open("1 not saved");
+    expect(find.textContaining("Look under Invite links."), findsOneWidget);
+
+    await panel.tapOn(find.byIcon(Icons.close_rounded));
+    expect(work.submissions, hasLength(1));
+
+    await tester.hold(
+      find.byIcon(Icons.close_rounded),
+      weight: HoldWeight.light,
+    );
+    expect(work.submissions, isEmpty);
+    await panel.settle();
+  });
+
+  testWidgets("everything is cleared at once by a hold that tells which drafts "
+      "are lost", (tester) async {
+    final work = testWorkSession();
+    textDraft(work, "lobby", label: "Name of the lobby", draft: "Hall");
+    await work.submit<void>(
+      "Host configuration",
+      const SubmissionResult.rejected(message: failure),
+      id: "failed",
+    );
+    final panel = await tester.pumpPanel(const [], at: unsavedWorkOf(work));
+    await panel.tapOn(find.byType(StatusButton));
+
+    await tester.hold(find.text("Clear all"), weight: HoldWeight.light);
+    expect(work.submissions, hasLength(1));
+
+    await tester.hold(find.text("Clear all"));
+    expect(work.submissions, isEmpty);
+    expect(work.state.entries.values.any((entry) => entry.hasWork), isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    await panel.settle();
+  });
 }

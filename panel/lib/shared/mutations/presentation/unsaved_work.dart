@@ -143,6 +143,23 @@ class UnsavedWorkStatus extends HookWidget {
       for (final entry in entries)
         if (entry.takesSave) entry,
     ];
+    final discardable = [
+      for (final entry in entries)
+        if (entry.canDiscard && !entry.saving) entry,
+    ];
+    final dismissible = [
+      for (final submission in submissions)
+        if (!submission.sending) submission,
+    ];
+    final clearable = discardable.length + dismissible.length;
+    void clear() => drop(() {
+      for (final entry in discardable) {
+        work.discard(entry.id);
+      }
+      for (final submission in dismissible) {
+        work.dismiss(submission.id);
+      }
+    });
     Widget card(BuildContext context, VoidCallback close) => ReviewCard(
       heading: ReviewHeading(
         icon: icon,
@@ -162,13 +179,27 @@ class UnsavedWorkStatus extends HookWidget {
             ? "Nothing is lost while this tab is open."
             : "Nobody else sees them until you save.",
       ),
-      action: savable.length < 2
+      action: savable.length < 2 && clearable < 2
           ? null
           : Row(
-              key: const ValueKey("save all"),
+              key: const ValueKey("all of it"),
+              mainAxisAlignment: savable.length > 1 && clearable > 1
+                  ? MainAxisAlignment.spaceBetween
+                  : MainAxisAlignment.center,
+              spacing: context.spacing.space2,
               children: [
-                Expanded(
-                  child: Button(
+                if (clearable > 1)
+                  Flexible(
+                    child: Button(
+                      label: "Clear all",
+                      icon: const Icon(Icons.clear_all_rounded),
+                      color: discardable.isEmpty ? null : context.colors.danger,
+                      hold: _holdToClear(discardable.length),
+                      onPressed: clear,
+                    ),
+                  ),
+                if (savable.length > 1)
+                  Button(
                     label: "Save all ${savable.length}",
                     icon: const Icon(Icons.save_outlined),
                     strength: ButtonStrength.solid,
@@ -179,7 +210,6 @@ class UnsavedWorkStatus extends HookWidget {
                         send(entry.id, () => work.save(entry.id)),
                     ].wait,
                   ),
-                ),
               ],
             ),
       slivers: [
@@ -224,6 +254,16 @@ class UnsavedWorkStatus extends HookWidget {
     );
   }
 }
+
+/// What clearing the list costs. Drafts are the work of a person, the rest only
+/// reminds them.
+ButtonHold _holdToClear(int drafts) => switch (drafts) {
+  0 => const ButtonHold.light(
+    "Nothing here is tried again, and you are not reminded of it.",
+  ),
+  1 => const ButtonHold.heavy("One draft is gone for good."),
+  _ => ButtonHold.heavy("$drafts drafts are gone for good."),
+};
 
 /// What can be done about one row. Both places are always there, so the same
 /// button of every row stands in one line.
@@ -432,10 +472,10 @@ class UnsavedSubmissionRow extends StatelessWidget {
           ? "Saved, but this page still shows the old version."
           : switch (submission.result) {
               LocalWorkSubmissionResult.uncertain when submission.canReplay =>
-                "Nobody knows whether this was saved. Trying again is safe.",
+                "No answer came, so it may have worked. Trying again is safe.",
               LocalWorkSubmissionResult.uncertain =>
-                "Nobody knows whether this was saved. Check it before you do "
-                    "it again.",
+                "No answer came, so it may have worked. "
+                    "${submission.check ?? "Check it before you do it again."}",
               LocalWorkSubmissionResult.rejected =>
                 submission.message ?? "This was refused",
               _ => submission.message ?? "This was not sent",
@@ -448,13 +488,19 @@ class UnsavedSubmissionRow extends StatelessWidget {
                 onSend: onSend,
               )
             : null,
-        remove:
-            again || submission.result == LocalWorkSubmissionResult.uncertain
+        remove: submission.sending
             ? null
             : Button.icon(
                 label: "Dismiss",
                 icon: const Icon(Icons.close_rounded),
                 size: ButtonSize.small,
+                hold: !submission.mayBeLost
+                    ? null
+                    : ButtonHold.light(
+                        submission.canReplay
+                            ? "This is not tried again."
+                            : "You are not reminded of this again.",
+                      ),
                 onPressed: onDismiss,
               ),
       ),

@@ -45,6 +45,7 @@ Widget unsavedWorkUseCase(BuildContext context) {
     "A bit of everything": [
       leftDrafts([_refused, ..._drafts, _unfinished]),
       lostAnswer,
+      lostInvite,
     ],
     "One draft": [
       leftDrafts([_drafts.first]),
@@ -56,7 +57,8 @@ Widget unsavedWorkUseCase(BuildContext context) {
     "Refused": [
       leftDrafts([_refused]),
     ],
-    "No answer": [lostAnswer],
+    "No answer": [lostInvite],
+    "No answer, but it can be tried again": [lostAnswer],
     "Everything saved": const [],
   };
   final traits = context.knobs.traits("Work", work);

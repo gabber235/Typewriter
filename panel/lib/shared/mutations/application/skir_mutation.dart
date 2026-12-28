@@ -100,6 +100,7 @@ final class SkirMutationClient {
   PreparedCommit<TResponse> prepare<TResponse>(
     SkirRouteOperation<TResponse> operation, {
     required String label,
+    String? check,
     String Function(TResponse)? rejectionMessage,
     Future<void> Function(TResponse)? onResponse,
     String? submissionId,
@@ -111,6 +112,7 @@ final class SkirMutationClient {
     return PreparedCommit<TResponse>(
       id: submissionId ?? uuid.v4(),
       label: label,
+      check: check,
       replay: replay,
       resources: resources,
       integrate: (result) async {

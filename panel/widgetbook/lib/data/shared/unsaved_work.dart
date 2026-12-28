@@ -25,8 +25,19 @@ final class DraftLeft {
   final List<WorkFact> facts;
 }
 
+/// An invite link of which the answer got lost. Another try could make a second
+/// one, so a person has to look.
+const lostInvite = _LostAnswer(
+  "Make an invite link",
+  replay: SubmissionReplay.unsupported,
+  check: "Look for it under Invite links on the People page.",
+);
+
 /// A change of which the answer got lost. Trying again brings it.
-const lostAnswer = _LostAnswer();
+const lostAnswer = _LostAnswer(
+  "Name of the event server",
+  replay: SubmissionReplay.identicalRequest,
+);
 
 /// The user left [drafts] behind in the organization.
 Trait leftDrafts(List<DraftLeft> drafts) => _LeftDrafts(drafts);
@@ -57,10 +68,14 @@ class _LeftDrafts extends Trait {
 }
 
 class _LostAnswer extends Trait {
-  const _LostAnswer();
+  const _LostAnswer(this.label, {required this.replay, this.check});
+
+  final String label;
+  final SubmissionReplay replay;
+  final String? check;
 
   @override
-  Slot get slot => const Slot("lost answer");
+  Slot get slot => Slot("lost answer: $label");
 
   @override
   String get description => "lostAnswer";
@@ -72,9 +87,10 @@ class _LostAnswer extends Trait {
         .read(localWorkProvider.notifier)
         .start(
           PreparedCommit<bool>(
-            id: "join code",
-            label: "New join code",
-            replay: SubmissionReplay.identicalRequest,
+            id: label,
+            label: label,
+            replay: replay,
+            check: check,
             send: () async {
               if (!lost) {
                 await Future<void>.delayed(_answersAfter);

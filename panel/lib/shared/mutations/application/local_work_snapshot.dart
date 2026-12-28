@@ -81,6 +81,7 @@ extension _LocalWorkSnapshot on ScopedWorkSession {
       id: submission.id,
       label: submission.label,
       resources: submission.resources,
+      check: submission.check,
       phase: phase,
     );
   }

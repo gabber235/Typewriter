@@ -31,7 +31,9 @@ abstract interface class LocalWorkCommands {
   /// Adds an externally created submission to the activity journal.
   void track<T>(MutationSubmission<T> submission);
 
-  /// Removes a settled submission from the activity journal.
+  /// Removes a submission from the activity journal once a person knows about
+  /// it. One that is on its way stays, and so does one without an answer that a
+  /// draft waits for.
   void dismiss(Object id);
 
   void setDestination(WorkDriverId driver, WorkDestination? destination);
@@ -118,6 +120,7 @@ final class ScopedWorkSession implements LocalWorkCommands {
     final submission = MutationSubmission<T>(
       id: commit.id,
       label: commit.label,
+      check: commit.check,
       resources: commit.resources,
       replay: commit.replay,
       redelivery: redelivery,
@@ -187,8 +190,8 @@ final class ScopedWorkSession implements LocalWorkCommands {
   void dismiss(Object id) {
     final submission = _submissions[id];
     if (submission == null ||
-        submission.sending ||
-        submission.result is SubmissionUncertain) {
+        submission.delivering ||
+        submission.result is SubmissionUncertain && _isAwaited(id)) {
       return;
     }
     _expiry.remove(id)?.cancel();
@@ -196,6 +199,12 @@ final class ScopedWorkSession implements LocalWorkCommands {
     submission.dispose();
     _publish();
   }
+
+  bool _isAwaited(Object submission) => _drivers.values.any(
+    (owned) => owned.driver.snapshot.entries.any(
+      (entry) => entry.submission == submission,
+    ),
+  );
 
   @override
   void setDestination(WorkDriverId driver, WorkDestination? destination) {

@@ -86,6 +86,9 @@ abstract class LocalWorkSubmissionState with _$LocalWorkSubmissionState {
     required String label,
     required LocalWorkSubmissionPhase phase,
     @Default({}) Set<Object> resources,
+
+    /// How a person finds out whether it landed.
+    String? check,
   }) = _LocalWorkSubmissionState;
   const LocalWorkSubmissionState._();
   bool get sending => phase is ActiveLocalWorkSubmission;
@@ -103,6 +106,11 @@ abstract class LocalWorkSubmissionState with _$LocalWorkSubmissionState {
       true,
     _ => false,
   };
+
+  /// Whether what the person did may be missing on the server, so that nothing
+  /// is left of it once this is dismissed.
+  bool get mayBeLost =>
+      canReplay || result == LocalWorkSubmissionResult.uncertain;
   String? get message => switch (phase) {
     UncertainLocalWorkSubmission(:final message) => message,
     SettledLocalWorkSubmission(
