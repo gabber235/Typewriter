@@ -21,7 +21,7 @@ Read `overview.md` first; it introduces the seven primitives. Use the [build gra
 | [generated-types.md](generated-types.md) | Item records and their Paper adapters, written by a Gradle task from the reviewed file `items.shapes`, which the build checks against the game schema. Entity data is not built |
 | [collections.md](collections.md) | One keyed source for search, pickers, lists and computed rows: what an extension writes, where filtering runs, scrolling and live updates |
 | [domains.md](domains.md) | Types whose valid values live elsewhere (worlds, items, plugin ids): the full flow from code to player |
-| [book-composition.md](book-composition.md) | Imports, reusable books with their uses, inlets and outlets, conditional books, and the order of work. Accepted; only the condition of one book is built |
+| [book-composition.md](book-composition.md) | Imports, reusable books with their uses, inlets and outlets, conditional books, and the order of work. Accepted; only the condition of one book and the list of imports are built |
 | [formula-language.md](formula-language.md) | Formulas, `Var<T, C>`, `dynamic()`, contexts, definitions, books, type checking |
 | [query-graph.md](query-graph.md) | The incremental graph the realm checks on: edges, marking and clean, cycle groups, tables, indexes, watches, forks |
 | [configurations.md](configurations.md) | Catalog defaults, sparse patches, ordered sets, contextual inheritance and inspector contributions. |

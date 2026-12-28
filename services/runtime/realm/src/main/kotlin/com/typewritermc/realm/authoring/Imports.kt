@@ -36,7 +36,7 @@ internal data class ImportersOf(
     RealmQuery<Set<ResourceId>> {
     context(reads: RealmReads)
     override fun compute(): Set<ResourceId> {
-        val tags = reaching(targets(resource, BookTags.id)) { targets(it, TagParents.id) }
+        val tags = reachedOver(targets(resource, BookTags.id), setOf(TagParents.id), TraversalDirection.FORWARD)
         val naming = sources(resource, BookImports.id) + tags.flatMap { sources(it, TagImports.id) }
         return naming.filterTo(linkedSetOf()) { resource in reads.read(ImportedBooks(it)) }
     }
@@ -49,18 +49,7 @@ private data class TaggedBooks(
     RealmQuery<Set<ResourceId>> {
     context(reads: RealmReads)
     override fun compute(): Set<ResourceId> =
-        reaching(setOf(resource)) { sources(it, TagParents.id) }.flatMapTo(linkedSetOf()) { sources(it, BookTags.id) }
-}
-
-/** [from] and all that [next] leads to, each once, so tags saved in a loop end too. */
-private inline fun reaching(
-    from: Set<ResourceId>,
-    next: (ResourceId) -> Set<ResourceId>,
-): Set<ResourceId> {
-    val seen = from.toMutableSet()
-    val pending = ArrayDeque(from)
-    while (pending.isNotEmpty()) next(pending.removeFirst()).forEach { if (seen.add(it)) pending += it }
-    return seen
+        reachedOver(setOf(resource), setOf(TagParents.id), TraversalDirection.REVERSE).flatMapTo(linkedSetOf()) { sources(it, BookTags.id) }
 }
 
 context(reads: RealmReads)

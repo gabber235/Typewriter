@@ -2,7 +2,7 @@
 
 How one book uses another. A book **imports** another one to name what is in it. A book that is built to be repeated, such as a gate, is a **reusable book**, and each place that needs one has a **use** of it: one entry with its own values. Accepted 2026-12-28. It replaces book variables, instances, `EmbedBook` and the relays of the older design, which are not to be built.
 
-Built and in V1: the condition of one book, see [Conditions](#conditions), and that a formula finds only names of its own book. Everything else here is designed and not built. The [order of work](#order-of-work) has four parts.
+Built and in V1: the condition of one book, see [Conditions](#conditions), that a formula finds only names of its own book, and the list of imports, which nothing asks yet, see [Part 1 in pieces](#part-1-in-pieces). Everything else here is designed and not built. The [order of work](#order-of-work) has four parts.
 
 The need behind it: a small part that is repeated a lot, like a function. Twelve gates, a few entries each, often spread over several pages, with their own place, blocks and state. Both "only details differ" and "this one has something extra" have to be easy.
 

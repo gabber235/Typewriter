@@ -4,7 +4,7 @@ import com.typewritermc.realm.authoring.AuthoringView
 import com.typewritermc.realm.authoring.SearchMatch
 import com.typewritermc.realm.authoring.SearchQuery
 import com.typewritermc.realm.authoring.SearchRank
-import com.typewritermc.realm.authoring.linksAtEnd
+import com.typewritermc.realm.authoring.reachedOver
 import com.typewritermc.realm.catalog.ownershipRelationIds
 import com.typewritermc.types.catalog.CheckedCatalog
 import com.typewritermc.types.catalog.isSelectionReadableAs
@@ -145,16 +145,4 @@ internal fun AuthoringView.reachedFrom(
     start: Set<ResourceId>,
     relations: Set<RelationId>,
     direction: TraversalDirection,
-): Set<ResourceId> =
-    read { reads ->
-        val reached = start.toMutableSet()
-        val pending = ArrayDeque(start)
-        while (pending.isNotEmpty()) {
-            val resource = pending.removeFirst()
-            relations
-                .flatMap { with(reads) { linksAtEnd(resource, it, direction) } }
-                .map { if (direction == TraversalDirection.FORWARD) it.second else it.first }
-                .forEach { if (reached.add(it)) pending.addLast(it) }
-        }
-        reached
-    }
+): Set<ResourceId> = read { reads -> with(reads) { reachedOver(start, relations, direction) } }

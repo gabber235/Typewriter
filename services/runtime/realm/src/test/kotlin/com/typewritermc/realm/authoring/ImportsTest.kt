@@ -19,6 +19,7 @@ import com.typewritermc.library.Imports
 import com.typewritermc.library.ImportsDefinition
 import com.typewritermc.library.Tag
 import com.typewritermc.library.TagDefinition
+import com.typewritermc.library.TagFields
 import com.typewritermc.library.book
 import com.typewritermc.library.library
 import com.typewritermc.library.parents
@@ -159,6 +160,18 @@ val ImportsTest by testSuite {
             commit { remove(onGuild, resources.getValue(shelf.guild.id.toSkir()).itemIds("tags").single()) }.shouldBeCommitted()
             importedBy(shelf.dragon) shouldBe setOf(shelf.economy, shelf.party)
             importersOf(shelf.guild).shouldBeEmpty()
+        }
+    }
+
+    test("a tag that leaves the tag above it takes its books out of the imports of that tag") {
+        withSetup(shelf) { shelf ->
+            imports(shelf.dragon, Imports(tags = setOf(Ref(shelf.utility.id))))
+            val aboveMoney = boundCollectionPath(ValueLocation.of(shelf.money.id.toSkir(), TagFields.parents.path))
+
+            commit { remove(aboveMoney, resources.getValue(shelf.money.id.toSkir()).itemIds("parents").single()) }.shouldBeCommitted()
+
+            importedBy(shelf.dragon) shouldBe setOf(shelf.party)
+            importersOf(shelf.economy).shouldBeEmpty()
         }
     }
 
