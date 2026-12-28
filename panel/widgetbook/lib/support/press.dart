@@ -336,6 +336,8 @@ class PressedAtStartState extends State<PressedAtStart> {
   void _hover(Offset position) => GestureBinding.instance.handlePointerEvent(
     PointerHoverEvent(
       viewId: View.of(context).viewId,
+      // Only a mouse rests on something.
+      kind: PointerDeviceKind.mouse,
       device: _device,
       position: position,
     ),
