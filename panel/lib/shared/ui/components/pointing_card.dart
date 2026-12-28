@@ -248,6 +248,7 @@ class PointingPortal extends HookWidget {
     required this.child,
     this.ink,
     this.side = CardSide.above,
+    this.part,
     super.key,
   });
 
@@ -264,6 +265,9 @@ class PointingPortal extends HookWidget {
 
   final bool shown;
   final CardSide side;
+
+  /// The part of [child] it points at, or null for all of it.
+  final Rect? part;
   final CardInk? ink;
   final Widget card;
   final Widget child;
@@ -310,7 +314,13 @@ class PointingPortal extends HookWidget {
         // What it points at tells a screen reader the same.
         child: ExcludeSemantics(
           child: PointingCardLayer(
-            target: layout.target,
+            target: switch (part) {
+              final part? => MatrixUtils.transformRect(
+                layout.childPaintTransform,
+                part,
+              ),
+              null => layout.target,
+            },
             arrival: arrival,
             side: side,
             ink: ink,
