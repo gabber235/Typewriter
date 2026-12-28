@@ -4,7 +4,7 @@
 
 How Typewriter content runs for protagonists: what it covers, what starts it, and how running experiences behave.
 
-**Being designed again (2026-12-28).** What an interaction is, its steps, forwarding, bounds, and what happens when two clash get a new design as a whole, and holds are being designed in another topic. From [Running interactions across servers and sessions](#running-interactions-across-servers-and-sessions) on, this page says which outcomes were wanted. Do not build from how it says they work. Settled is how several players share one ([design](../design/interactions.md#several-players-in-one-interaction)). The scope, what starts things, the control over Minecraft's rules and priority stand.
+**Being designed again (2026-12-28).** What an interaction is, its steps, forwarding, bounds, and what happens when two clash get a new design as a whole. How several things share what a protagonist sees is settled ([overrides](../design/overrides.md)). From [Running interactions across servers and sessions](#running-interactions-across-servers-and-sessions) on, this page says which outcomes were wanted. Do not build from how it says they work. Settled is how several players share one ([design](../design/interactions.md#several-players-in-one-interaction)). The scope, what starts things, the control over Minecraft's rules and priority stand.
 
 ### Scope
 
@@ -96,28 +96,30 @@ An interaction is made of **steps**. A dialogue is a step of the interaction; so
 | Ann clicks a different NPC with its own dialogue | A different interaction: a clash |
 | A different NPC triggers entries that belong to the running interaction | Continues the running interaction |
 
-#### Holds (formerly "lanes")
+#### What an interaction takes over
 
-What an interaction occupies is a **hold**: a live change it makes to a protagonist, such as controlling the camera, taking the chat, or showing a title. **Each kind of hold is its own type**, and that type is what used to be called a lane. Holds are **fine grained**, and **extensions can introduce more** by defining new hold types.
+An interaction takes over parts of what a protagonist sees and can do: the camera, the chat, the action bar, a title. These parts are **fine grained**, and **extensions can add more**.
 
 ```
-hold types (examples): camera | chat | action bar | title | subtitle | ...
+parts (examples): camera | chat | action bar | title | subtitle | ...
 
-dialogue step          holds chat, action bar, title (several holds at once)
-something else         may hold only the title, or only the action bar
+dialogue step     takes the chat, the action bar and the title
+something else    may take only the title, or only the action bar
 ```
 
-**Implicit by default.** Holds follow from what the content actually does, **over time**. Example: a cutscene has a camera segment; while the camera runs, it holds the camera. When the camera segment ends, the hold is **released**, even though the cutscene continues, so something else can take it.
+**Layers.** Several things can want the same part. The most important one shows. When it ends, the next one shows, and in the end what the game itself shows. Nobody has to put anything back. Creators get the same for their own variables with an **Override**: a gate reads as open while somebody stands on a plate, and what is saved stays as it is ([design](../design/overrides.md)).
 
-**Known before it starts.** Publication knows which hold types each step can produce, so a clash is decided **before** a step starts, and a **check** can report it as a diagnostic in the panel.
+**Implicit by default.** What is taken follows from what the content actually does, **over time**. While a cutscene shows its camera segment, it has the camera. When the segment ends, the camera is free, even though the cutscene continues.
 
-**Forced when needed.** A creator can explicitly keep a hold for a step's or interaction's **entire duration**.
+**Known before it starts.** Publication knows which parts each step can take, so a clash is decided **before** a step starts, and a **check** can report it as a diagnostic in the panel.
 
-**Clashes only happen on holds.** Interactions that need no shared hold type never clash: any number of NPCs can walk around, each its own interaction. The clash rules (drop by default, replace, queue, protection) apply **at every step start**, exactly when a step needs a hold type that another interaction has.
+**Forced when needed.** A creator can explicitly keep a part for a step's or interaction's **entire duration**.
 
-**Handover without restore.** When a hold is no longer needed, its release waits a **short grace** (a few ticks, about half a second by default). If an equal hold appears for the same protagonist within the grace, from the same interaction or another one, it **takes over** the hold, and nothing is restored in between. Two camera scenes back to back, or a choice inside a scene that picks the next scene, are therefore invisible cuts without flicker.
+**Clashes only happen on shared parts.** Interactions that need no shared part never clash: any number of NPCs can walk around, each its own interaction. The clash rules (drop by default, replace, queue, protection) apply **at every step start**, exactly when a step needs a part that another interaction has.
 
-**What a hold restores is changeable.** A hold remembers what to restore (for example where the protagonist stood). Content can change that, so after a camera scene the protagonist lands at a new place with **one** teleport, instead of being sent back first.
+**No flicker.** When nobody wants a part any more, the player keeps seeing it for a moment, about half a second. If something else takes it in that time, there is one change and nothing is put back in between. Two camera scenes back to back, or a choice inside a scene that picks the next scene, are therefore invisible cuts.
+
+**Where a protagonist lands is changeable.** Content can choose another place, so after a camera scene the protagonist lands there with **one** teleport, instead of being sent back first.
 
 #### Bounds belong to the interaction
 
@@ -173,8 +175,8 @@ Typewriter's value is personalized, composable interactions. They must cover the
 | Inherited priority with overrides | closed beta | shaped |
 | Interaction = flow of the chain, made of steps | closed beta | shaped |
 | Forwarding for some trigger types; membership = all entries that could take part | closed beta | shaped |
-| Holds (formerly lanes): one type per kind, extensible, implicit over time, forcible, known at publication | closed beta | shaped |
-| Handover through a short grace; restore target changeable | closed beta | shaped |
+| What an interaction takes over: one part per kind, in layers, extensible, implicit over time, forcible, known at publication | closed beta | shaped |
+| No flicker when something else takes over; the landing place is changeable | closed beta | shaped |
 | Bounds as part of the interaction, changing over time; blocking vs interrupting explicit | closed beta | shaped |
 | Clash outcomes: drop default, replace, queue; no pause | closed beta | sketch |
 | Uninterruptible marking, whole or for a period | closed beta | sketch |

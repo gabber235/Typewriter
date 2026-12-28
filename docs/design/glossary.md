@@ -2,7 +2,7 @@
 
 Every type, annotation, and term used in the design set, one line each, with the file that explains it. The primitives on one page are in [overview.md](overview.md).
 
-An entry here does not mean that it is built. The state is in [build-graph.md](build-graph.md). Dialogues, waits, scenes and playing together are being designed again as a whole, and holds have their own topic, so do not build from those entries.
+An entry here does not mean that it is built. The state is in [build-graph.md](build-graph.md). Dialogues, waits, scenes and playing together are being designed again as a whole, so do not build from those entries. Some of them still say hold, which [overrides](overrides.md#what-replaces-a-hold) replace.
 
 ## Symbols
 
@@ -10,7 +10,7 @@ An entry here does not mean that it is built. The state is in [build-graph.md](b
 
 **`@Rule`** marks a function whose receiver identifies its cause. An occurrence runs a handler. A maintained rule tracks its inputs and its result policy owns the answer. See [events and handlers](events-and-handlers.md#handler).
 
-**`@Key`**: marks the fields of a Kotlin `Stored`, `Live`, or `Hold` type that are its keys; KSP turns a stored type into a `stored(...)` call. See [stored-data.md](stored-data.md#kotlin-form).
+**`@Key`**: marks the fields of a Kotlin `Stored` or `Live` type that are its keys; KSP turns a stored type into a `stored(...)` call. See [stored-data.md](stored-data.md#kotlin-form).
 
 **`@TypewriterType`**: the v1 type annotation; on a developer defined stored type it carries an id and a revision so the migrator can convert its data, and every event carries it, so an event crosses engines as its catalog value. See [migrations.md](migrations.md#developer-migrator) and [events-and-handlers.md](events-and-handlers.md#event).
 
@@ -18,7 +18,7 @@ An entry here does not mean that it is built. The state is in [build-graph.md](b
 
 **`CommandArgument<T>`**: object that makes a type usable as a command argument, found by supertype. See [commands.md](commands.md#end-to-end-in-content).
 
-**`CommandContribution`**: parent of the holds that add `nodes` to a holder's command tree. See [commands.md](commands.md).
+**`CommandContribution`**: parent of the contributions that add `nodes` to a player's command tree. See [commands.md](commands.md).
 
 **`CommandTree`**: the engine's shared command tree, where each node checks whether this player has it now. See [commands.md](commands.md).
 
@@ -36,9 +36,7 @@ An entry here does not mean that it is built. The state is in [build-graph.md](b
 
 **Action entry** (`ActionEntry`): the normal entry in a chain, which does something, makes its changes and goes on through its links. It is `Triggerable`, `Linking` and `Changing` together. See [events-and-handlers.md](events-and-handlers.md#starts-and-what-can-be-linked-to).
 
-**`Added<T>`**: lifecycle event fired when a stored value, hold, or mirror appears for a set of keys. See [stored-data.md](stored-data.md#lifecycle-events).
-
-**Adoption**: a hold of the same type and keys within the grace takes over the old hold and its snapshot, so neither `Removed` nor `Added` fires. See [interactions.md](interactions.md#grace-and-adoption).
+**`Added<T>`**: lifecycle event fired when a stored value or mirror appears for a set of keys. See [stored-data.md](stored-data.md#lifecycle-events).
 
 **After phase**: the phase of handlers returning `Unit`, a `Live` type, or a `Runtime` type; they run after the outcome was applied and may suspend. See [events-and-handlers.md](events-and-handlers.md#return-value-decides-the-phase).
 
@@ -160,7 +158,7 @@ An entry here does not mean that it is built. The state is in [build-graph.md](b
 
 **`ClientPosition`**: example wire event that is only a fake view, kept separate from `PlayerMove` because its effect differs. See [events-and-handlers.md](events-and-handlers.md#event).
 
-**Command**: a hold (contributed by a derive), an event (it ran), and data (the node tree) at once. See [commands.md](commands.md).
+**Command**: something a player has for a while (contributed by a derive), an event (it ran), and data (the node tree) at once. See [commands.md](commands.md).
 
 **Command node**: a `literal`, `argument`, or `runs<Event>()` element of a command contribution; contributions merge into one tree per player. See [commands.md](commands.md).
 
@@ -205,6 +203,8 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 **`CueReached`**: live value for a cue keyframe whose frame the playhead has reached or skipped past; its handler fires the cue's links once. See [scenes.md](scenes.md#8-skip-and-cues).
 
 **`CueTrackEntry`**: scene entry holding cue keyframes, each of which fires links once the playhead reaches it. See [scenes.md](scenes.md#8-skip-and-cues).
+
+**Current value**, **`current`**: what a variable reads as now, with the overrides in force. See [overrides.md](overrides.md#reading).
 
 ## D
 
@@ -310,6 +310,8 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Follow up**: a block on a verdict (`allow { }`, `deny { }`, `pass { }`) that runs when the final outcome matches it. See [events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel).
 
+**For** (of an override): one line for each key of the variable, saying which one the override changes. A key left alone means every one. See [overrides.md](overrides.md#for).
+
 **Formula**: a creator or extension expression in its own typed language with its own interpreter, separate from v1 portable expressions. See [formula-language.md](formula-language.md).
 
 **`FormulaAudienceEntry`**: the one formula audience: a protagonist is in while its `criterion` is true, and it can have child audiences. See [live-data.md](live-data.md#audiences).
@@ -342,8 +344,6 @@ The **Configurations section** owns the ordered list of sets in a realm. See [ow
 
 **Global record**: a chain context record keyed by type only that describes the chain as a whole; newest wins, never removed. See [events-and-handlers.md](events-and-handlers.md#context).
 
-**Grace (hold)**: the short delay (about 10 ticks) before a hold that stopped being returned is removed and restored. See [interactions.md](interactions.md#grace-and-adoption).
-
 A **field group** places related fields together in a presentation. An [inspector contribution](configurations.md#inspector-interactions) lets a feature add its own section to another type's inspector.
 
 ## H
@@ -366,13 +366,13 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`HeldBy`**: who holds a Hold type: its interaction, priority, and whether it is protected. See [interactions.md](interactions.md#clashes).
 
-**Hold**: a live, never saved change to how something looks or behaves on an engine, held while a derive returns it. See [interactions.md](interactions.md#holds).
+**Hold**: the earlier idea for a temporary change to what a player sees or can do. Replaced by overrides, and still named in records that are designed again. See [overrides.md](overrides.md#what-replaces-a-hold).
 
-**Holder**: an identity that can run a step or hold a Hold: `Protagonist`, `Session`, or `Engine`. A Hold has exactly one as a `@Key`. See [interactions.md](interactions.md#the-holder-is-a-key).
+**Holder**: an identity that can run a step: `Protagonist`, `Session`, or `Engine`. See [stored-data.md](stored-data.md#identity).
 
 **`HoldersOf`**: engine graph query naming the engines that hold a subject now, from this engine's claims and the sessions it follows; a vacant session has no holder, and `Online` says whether a subject has a live session. See [live-data.md](live-data.md#session-presence).
 
-**Holds** (of a variable): what is in it: one value of a type with a default, or fields. Not the same as a Hold. See [stored-data.md](stored-data.md#variables).
+**Holds** (of a variable): what is in it: one value of a type with a default, or fields. See [stored-data.md](stored-data.md#variables).
 
 **`HoldType`**: the id of a Hold's type, the unit clashes compare. See [interactions.md](interactions.md#clashes).
 
@@ -402,8 +402,6 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`initiated_by`**: the principal a trusted service names as behind a commit (the player behind an in game capture), taken from `Origin`; recorded for history, never used for authorization. See [authoring-writes.md](authoring-writes.md#principles).
 
-**Input hold**: whatever currently holds the protagonist's input and so decides which raw key becomes an intent event. See [interactions.md](interactions.md#input-holds).
-
 **`input(name, type, default)`**: asks the creator for a value a migration cannot decide alone. See [migrations.md](migrations.md#the-xmigrations-hook).
 
 **`InstanceChoice<V>`**: the instance an embed uses: `New(values)` makes one, `Existing(keys)` picks listed ones, `All` takes every listed one. See [book-composition.md](book-composition.md#3-the-embed).
@@ -432,8 +430,6 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **Key** (variable): a name and a type that say which one a stored value is. See [stored-data.md](stored-data.md#keys).
 
-**Keyed hold**: a hold with `@Key` fields beyond the holder, so one holder can hold many holds of one type, such as `NpcView`. See [interactions.md](interactions.md#keyed-holds).
-
 **`KeyOffer`**: `Live` value in which a step or a way out (`by`) asks for a key press, carrying the event a press emits (`press`). Offers do not clash; the newest takes presses. See [dialogue.md](dialogue.md#6-the-key).
 
 **`KeyPressed`**: raw event for one of the confirmation keys. See [dialogue.md](dialogue.md#6-the-key).
@@ -446,8 +442,6 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 ## L
 
-**Lane**: not a separate concept; the hold type is the lane, and two things clash only on the same hold type and keys. See [interactions.md](interactions.md#holds).
-
 **`leavable`**: step rule formula saying whether the player may leave; one running step that is not leavable blocks leaving the interaction. See [interactions.md](interactions.md#the-rule).
 
 **`LeaveAsked`**: core intent event that ends interactions and fires the way out's links. See [interactions.md](interactions.md#leaving).
@@ -456,7 +450,7 @@ A **field group** places related fields together in a presentation. An [inspecto
 
 **`Leash`**, **`LeashCenter`**, **`LeashEntry`**: the walk away way out: a hold under an audience, its snapshot of where the player stood, and the entry with its radius. See [interactions.md](interactions.md#gesture-ways-out).
 
-**Lifecycle events**: `Added<T>`, `Changed<T>(old, new)`, and `Removed<T>`, fired for every stored value, hold, and mirror. See [stored-data.md](stored-data.md#lifecycle-events).
+**Lifecycle events**: `Added<T>`, `Changed<T>(old, new)`, and `Removed<T>`, fired for every stored value and mirror. See [stored-data.md](stored-data.md#lifecycle-events).
 
 **`Link`**: one way on from an entry: where it leads, its condition, and the values for the inputs there. See [events-and-handlers.md](events-and-handlers.md#starts-and-what-can-be-linked-to).
 
@@ -510,9 +504,9 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`NpcActivity`**: example `Runtime` for a running NPC activity, created on `Added<NpcRunning>`. See [interactions.md](interactions.md#runtime-objects).
 
-**`NpcRunning`**: the hold whose holder (server or protagonist) decides NPC scope. See [interactions.md](interactions.md#npc-scope).
+**`NpcRunning`**: the live value of a running NPC, whose keys decide its scope: one for everyone, or one per protagonist. See [interactions.md](interactions.md#npc-scope).
 
-**`NpcView`**: example keyed hold, one per NPC shown to a viewer. See [interactions.md](interactions.md#keyed-holds).
+**`NpcView`**: how one NPC looks to one viewer. See [interactions.md](interactions.md#npc-scope).
 
 ## O
 
@@ -551,6 +545,10 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`Outcome`**: handler parameter with the final outcome; it lets an after handler also see denied events. See [events-and-handlers.md](events-and-handlers.md#follow-ups-and-cancel).
 
 **Outlet**: see `BookOutlet`.
+
+**Overridden value**, **`overridden`**: what the overrides in force make of a variable, or null when there are none. See [overrides.md](overrides.md#reading).
+
+**Override**: an entry that makes a variable, or a thing of the game, read as something else while a formula is true, without saving anything. See [overrides.md](overrides.md).
 
 **Owed state**: the guideline to store what is owed, not what happened, so a live handler can act whenever the protagonist is online. See [stored-data.md](stored-data.md#offline-changes).
 
@@ -592,7 +590,7 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **Portable kernels**: the Kotlin and Dart implementations of `operations.yaml` that keep panel and realm expression results equal; formula stdlib providers may call the Kotlin ones as a library. See [formula-language.md](formula-language.md#standard-library).
 
-**`PotionHold`**: hold keyed by protagonist and effect that applies one potion effect at a level. See [interactions.md](interactions.md#end-to-end).
+**`PotionHold`**: hold keyed by protagonist and effect that applies one potion effect at a level. See [scenes.md](scenes.md#2-a-track-derives-a-hold-that-exists).
 
 **`PotionSegment`**: segment of a potion track: the effect and its level over a frame range. See [scenes.md](scenes.md#2-a-track-derives-a-hold-that-exists).
 
@@ -603,8 +601,6 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **Preview**: adds a `Simulating(mode)` stored value to the previewed step; handlers run for real unless they check it. See [interactions.md](interactions.md#preview-and-recording).
 
 **`PrincipalId`**: an authenticated party, `kind` plus `id` (user, service, minecraft, realm), derived from the transport credential. See [authoring-writes.md](authoring-writes.md#the-contract).
-
-**Priority (hold)**: the highest priority derive wins when several produce the same hold type, holder, and key; a tie is a check warning. See [interactions.md](interactions.md#priority).
 
 **Priority (verdict)**: the inherited entry priority a verdict carries; changes apply low to high and the highest decides allow versus deny. See [events-and-handlers.md](events-and-handlers.md#verdicts).
 
@@ -670,8 +666,6 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`ResourceType`**: what `typeOf` or `authoredTypeOf` answers for a resource: complete once every type parameter has an argument, partial with the fields already known while one is missing. See [formula-language.md](formula-language.md#bind).
 
-**`RestoreSnapshot<H>`**: core event that runs once when a hold really ended, after grace, to put back what its snapshot saved; also after a rejoin. See [interactions.md](interactions.md#snapshot-and-restore).
-
 **`RichText`**: text type whose `template` provider (MiniMessage) comes from the Minecraft capability. See [formula-language.md](formula-language.md#text-templates).
 
 **Routing** resolves a fixed destination set from demand driven session queries, with [activation checks](live-data.md#routing) on each attempt. Stored writes go to the realm.
@@ -680,9 +674,13 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`RunningAudienceEntry`**: audience a protagonist is in while one of its `during` steps runs. See [interactions.md](interactions.md#lifetime-running-audiences).
 
+**Runs When**: the field of a Variable Event that says what starts it: it reads differently, a save changes it, an override begins, or an override ends. See [overrides.md](overrides.md#events).
+
 **`Runtime`**: a mutable local object on one server, never saved, with a creator lifetime; created by returning it from a handler. See [interactions.md](interactions.md#runtime-objects).
 
 ## S
+
+**Saved value**, **`saved`**: what is stored for a variable, or its default, whatever overrides it. See [overrides.md](overrides.md#reading).
 
 **Scene**: a step that plays a scene page: tracks derive Holds at the frame of a shared `Playhead`. See [scenes.md](scenes.md).
 
@@ -712,15 +710,11 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 **`ShownOptions`**: live value listing the option indices that are available to one protagonist. See [dialogue.md](dialogue.md#4-what-the-option-dialogue-asks-for).
 
-**`SidebarHold`**: example display hold derived from `InAudience`, with its text as a tracked parameter and a handler on `Changed<SidebarHold>`. See [live-data.md](live-data.md#audiences).
-
 **`Simulating(mode)`**: stored value marking a previewed step. See [interactions.md](interactions.md#preview-and-recording).
 
 **`SkipSegment`**: segment of a skip track in which a confirm jumps the playhead to the segment's end. See [scenes.md](scenes.md#8-skip-and-cues).
 
 **`SkipTrackEntry`**: scene track whose segments offer a key that jumps the playhead past the segment. See [scenes.md](scenes.md#8-skip-and-cues).
-
-**`Snapshot<H>`**: handler parameter that reads and writes a hold's stored snapshot. See [interactions.md](interactions.md#snapshot-and-restore).
 
 **`Sink`**: what a source hands an event to; it decides the verdict and applies the outcome. See [events-and-handlers.md](events-and-handlers.md#writing-a-source).
 
@@ -756,8 +750,6 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 
 ## T
 
-**`TakeSnapshot<H>`**: core event that runs when a hold starts and has no stored snapshot; its one handler returns the snapshot. See [interactions.md](interactions.md#snapshot-and-restore).
-
 **`TeleportSource`**: source that turns Paper teleports into `Teleport`, ignoring the ones Typewriter makes itself. See [scenes.md](scenes.md#5-typewriters-own-moves).
 
 **Template**: string template sugar where the expected type picks the `template` provider. See [formula-language.md](formula-language.md#text-templates).
@@ -765,6 +757,8 @@ A **`Patch<T>`** supplies a subset of a concrete record's fields. An omitted key
 **`TextSpan`**: a start and an end in UTF-16 units, used for formula references and diagnostic details. See [formula-language.md](formula-language.md#formula-checks).
 
 **Thin copy**: a book copy that shares its decoded data with every other copy and owns only its key and the leaves rebound at load (formulas that read `book`, links). See [formula-language.md](formula-language.md#copies-at-publish).
+
+**Thing of the game**: something Minecraft shows or allows that several features can want, such as the weather or a sidebar. It has layers like a variable, and the game's own at the bottom. See [overrides.md](overrides.md#things-of-the-game).
 
 **Threads**: there is no main thread; live access runs on the thread that owns the identity. See [events-and-handlers.md](events-and-handlers.md#threads).
 

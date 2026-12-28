@@ -2,7 +2,7 @@
 
 How something that happens (a click, a chat message, a tick, a fired link) reaches code, how that code decides or reacts, and how chains of entries follow from it.
 
-The seven primitives are summarized in [overview.md](overview.md). Stored values, keys, and transactions are in [stored-data.md](stored-data.md); mirrors, demand for mirrors, sessions, and routing between engines are in [live-data.md](live-data.md); holds, steps, and interactions are in [interactions.md](interactions.md); formulas and `Var<T, C>` are in [formula-language.md](formula-language.md). Every term is listed in [glossary.md](glossary.md).
+The seven primitives are summarized in [overview.md](overview.md). Stored values, keys, and transactions are in [stored-data.md](stored-data.md); mirrors, demand for mirrors, sessions, and routing between engines are in [live-data.md](live-data.md); steps and interactions are in [interactions.md](interactions.md); overrides are in [overrides.md](overrides.md); formulas and `Var<T, C>` are in [formula-language.md](formula-language.md). Every term is listed in [glossary.md](glossary.md).
 
 ## Event
 
@@ -14,7 +14,7 @@ An event is a plain Kotlin type that says one thing happened. Extensions declare
 - **Subject.** Most events have a subject, usually a protagonist. Events without a subject (`Tick`, world events) turn handler parameters into a query, see [Events without a subject](#events-without-a-subject).
 - **Engine neutral core.** `Tick` belongs to the Basic extension, not to core. How another extension declares that it needs Basic is not designed (node 24). Core events say protagonist, never player (`ProtagonistJoined`). `Player` is only a Minecraft capability trait or part of a Minecraft event name (`PlayerMove`).
 
-Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `Removed<T>`, `Changed<T>(old, new)` fire for every stored value ([stored-data.md](stored-data.md)), hold ([interactions.md](interactions.md)), mirror, and watched formula ([live-data.md](live-data.md)). `Due` is in [stored-data.md](stored-data.md).
+Lifecycle events are ordinary events with the same handler rules: `Added<T>`, `Removed<T>`, `Changed<T>(old, new)` fire for every stored value ([stored-data.md](stored-data.md)), mirror, and watched formula ([live-data.md](live-data.md)). `Due` is in [stored-data.md](stored-data.md).
 
 ### Emitting
 
@@ -158,11 +158,11 @@ fun Tick<EveryTick>.animate(
 )
 ```
 
-Core resolution is a small fixed set. An extension adds value types, and a `RuleProvider` for a value that comes from outside. Not built: `List<T>`, `All<T>`, and everything about a `Hold`, a `Runtime` type or a snapshot.
+Core resolution is a small fixed set. An extension adds value types, and a `RuleProvider` for a value that comes from outside. Not built: `List<T>`, `All<T>`, and a `Runtime` type.
 
 | Parameter | Resolves to |
 | --- | --- |
-| A `Stored`, `Hold`, `Live`, or `Runtime` type | The value at keys filled from the subject or event fields; free keys iterate (one run per value). |
+| A `Stored`, `Live`, or `Runtime` type | The value at keys filled from the subject or event fields; free keys iterate (one run per value). |
 | An identity (`Protagonist`, `Step`, `Npc`, ...) | The subject, or the event's only field of that kind. |
 | A live capability trait (`HasChat`, `HasInventory`, `HasHealth`) | The engine object for that identity. |
 | `List<T>` | One run with the values that exist at these keys, filled like `T` from a list field or by `@From`; missing keys drop out. |
@@ -170,8 +170,6 @@ Core resolution is a small fixed set. An extension adds value types, and a `Rule
 | `Candidate<E>` | One run per published entry of type `E` whose book applies to the subject ([book-composition.md](book-composition.md#6-conditions)). Each type argument of `E` is `*` or the handler's event (`Candidate<CancelableEventEntry<E>>` finds only entries about the occurring event); any other argument is a build error, since the plan names the entry by its class. |
 | `Outcome` | The final outcome; lets an after handler also see denied events. A verdict handler decides the outcome, so taking it there is a build error. |
 | `Origin` | Who actively caused this occurrence: the session and its `PrincipalId`. Its source leaves it out when nobody did, such as for a `Tick` or for something a player undergoes (decided 2026-12-28, being built). Without one the handler is skipped; `Origin?` makes it optional. It also decides whether [equal starts](#tick-pipeline) count once. |
-| A hold's snapshot type (`LeashCenter`) | That hold's stored snapshot at the hold's keys ([interactions.md](interactions.md#snapshot-and-restore)). |
-| `Snapshot<H>` | A hold's stored snapshot, readable and writable ([interactions.md](interactions.md)). |
 
 Live capability traits are provided by the engine (`PaperProtagonist : HasChat, CanMove, CanBurn, ...`). Optional capabilities are plain Kotlin type checks. Every other class or interface is an ordinary value that a `RuleProvider` of the engine gives, such as `PaperPlayerState`. The build accepts it, and a handler whose value nothing provides does not run on that engine.
 
@@ -359,7 +357,7 @@ Keep `emit(event)` asynchronous. For an explicit action that needs feedback, `se
 
 There is no "main thread". Live access runs on the thread that owns the identity (protagonist, entity, region), so Folia style region threads work.
 
-- **Packets are never held.** Verdicts on wire events read only network safe data: stored values, holds, formulas, and `Live` mirrors (last committed value; at most one tick old for a writer, and a derived value can be older while a recheck runs). Live traits are forbidden there.
+- **Packets are never held.** Verdicts on wire events read only network safe data: stored values, formulas, and `Live` mirrors (last committed value; at most one tick old for a writer, and a derived value can be older while a recheck runs). Live traits are forbidden there.
 - **Live access on world events only**, on the owning thread.
 - **Other threads** read the last committed mirror value without a hop.
 - **Codegen rejects violations** at build time.
@@ -777,7 +775,7 @@ event.ground?.type == minecraft.block.gold_block                                
 
 ## Commands
 
-A command is a hold, an event, and data at once; see [commands.md](commands.md).
+A command is something a player has for a while, an event, and data at once; see [commands.md](commands.md).
 
 ## Build time checks
 

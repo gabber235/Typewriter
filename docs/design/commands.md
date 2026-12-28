@@ -1,14 +1,14 @@
 # Commands
 
-A command is three things at once: a [hold](interactions.md#holds) (it exists for a player now, contributed by a derive), an event (it ran, and can be denied), and data (the tree). Every player has one tree of their own, and extensions and creators add to it without knowing about each other. Decided 2026-11-05 in the layer 5 rough design.
+A command is three things at once: something a player has for a while (contributed by a derive), an event (it ran, and can be denied), and data (the tree). Every player has one tree of their own, and extensions and creators add to it without knowing about each other. Decided 2026-11-05 in the layer 5 rough design.
 
-Nothing here is built yet. See [Not proven](#not-proven). It rests on holds (node 15), which are being designed in their own topic now, so check that first.
+Nothing here is built yet. See [Not proven](#not-proven). It was written for Holds, which [overrides](overrides.md) replace (node 15). Commands stand side by side, like boss bars: each contribution is a value of its own, with the player and the command as keys, and it is there while its derive returns it. How Kotlin declares such a value is [open there](overrides.md#not-proven), so look at it before building this.
 
 ## End to end in code
 
 Scenario: `/claim <amount>` exists only while a reward waits.
 
-### 1. An event, and a hold with its nodes
+### 1. An event, and a contribution with its nodes
 
 A contribution is a data class whose `nodes` are built with a small data DSL: `literal`, `argument`, `permission`, `runs<Event>()`. A node that can run names a typed event whose fields are filled from the path arguments by name; KSP checks this on every path. A `Protagonist` field with no matching argument is the caller.
 
@@ -60,7 +60,7 @@ fun ClaimReward.give(wallet: Coins, reward: PendingReward) = ...
 
 ### 5. The reward is gone
 
-The derive stops, then grace, then `Removed`. `requires` turns false and the client gets a new tree. The node stays in the tree, invisible, so nothing needs removing. Legacy removes commands through reflection (`TypewriterCommandManager.kt`).
+The derive stops, then `Removed`. `requires` turns false and the client gets a new tree. The node stays in the tree, invisible, so nothing needs removing. Legacy removes commands through reflection (`TypewriterCommandManager.kt`).
 
 ## End to end in content
 
@@ -106,7 +106,7 @@ A node with triggers runs `ContentCommandRan(node, args)`, whose handler fires t
 
 - **One tree per player.** There is no path or branch concept. A root command is just a literal node. Each contribution inserts its nodes where they match existing ones.
 - **What merges.** The same literal, or the same argument name and type.
-- **Two runs at one node.** The highest hold priority runs, which also resolves the same name from two books. A tie is a check warning.
+- **Two runs at one node.** The highest [priority](overrides.md#priority) runs, which also resolves the same name from two books. A tie is a check warning.
 - **Applicability.** Commands from a book that does not apply to a player are hidden for that player.
 
 ## Another plugin has the same command
@@ -126,7 +126,7 @@ A command everyone has therefore replaces theirs, as in legacy, and `/accept` du
 
 | Case | What happens |
 | --- | --- |
-| Run during the grace | The event fires, but `PendingReward` is missing, so the handler does not run. The caller sees `NotHandled` |
+| Run just after it ended | The event can still fire, but `PendingReward` is missing, so the handler does not run. The caller sees `NotHandled` |
 | Target on another server | The event routes to the engine that holds them |
 | Hot publish | Derives rerun. Old nodes stay, invisible |
 | Server move | The new server's derives install them there |
@@ -150,9 +150,9 @@ So the Brigadier commands here answer suggestions through `AsyncTabCompleteEvent
 
 - **Ran, on Brigadier 1.3.10 and the classes in Paper 26.2's jar, with a throwaway test:** one tree where `/claim 5` is an int for one player and a word for another; usage and rejection that differ per player; a node added while running; access removed with no rebuild; and the wrap above, where neither side reaches the other's arguments.
 - **Not run on a server or a real client.** `updateCommands`, keeping the dispatcher after the lifecycle event (legacy does this), and Paper's `BukkitCommandNode` are read from code only. Whether the wrap works over a `BukkitCommandNode` is the first thing to test.
-- **Cost.** One hold per player per content command, so 500 players with 20 commands is 10,000 holds. A command with no `available` could be held by `Engine`.
+- **Cost.** One value per player per content command, so 500 players with 20 commands is 10,000 values. A command with no `available` could be keyed by `Engine`.
 - **Console replies.** The console has no session, so `Origin` needs a way to answer it.
 - **A parent type as a lifecycle parameter.** `Added<CommandContribution>` has no precedent.
 - **`Protagonist` arguments.** A name can reach the whole network through `sessions`, but a selector such as `@a` only sees this server.
 - **Who a content node runs for.** A `runsFor` formula that defaults to the caller is the likely form.
-- **Nodes as hold values.** A hold's value is compared each rerun, so the node data must compare by value.
+- **Nodes as values.** A contribution is compared each rerun, so the node data must compare by value.

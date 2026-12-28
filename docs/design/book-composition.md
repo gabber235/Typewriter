@@ -183,7 +183,7 @@ When a book does not apply, its content acts as if it does not exist for that pr
 | --- | --- |
 | `Candidate<E>` | No run for an entry that does not apply to the subject ([events-and-handlers.md](events-and-handlers.md#resolution)) |
 | A link | One into an entry that does not apply to the `protagonist` it fills in is skipped (built, not merged; in V1 the subject of the event decides for all links) |
-| A derive with an entry or `Running` receiver and a `who` parameter | Runs only for players the entry applies to, so their holds and views never appear |
+| A derive with an entry or `Running` receiver and a `who` parameter | Runs only for players the entry applies to, so what it shows never appears. An [override](overrides.md#the-book) asks its `protagonist` in the same way |
 | `Queued.gaveUp` | A queued step whose entry no longer applies leaves the queue ([interactions.md](interactions.md#the-queue)) |
 
 In an interaction that several players [share](interactions.md#several-players-in-one-interaction), a player the book does not apply to is not in it, and the others are. Stored data of a book that does not apply is kept, unused.

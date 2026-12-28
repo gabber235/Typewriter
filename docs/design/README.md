@@ -7,15 +7,16 @@ Read `overview.md` first; it introduces the seven primitives. Use the [build gra
 | File | Covers |
 | --- | --- |
 | [node-10.md](node-10.md) | Minecraft values, nested formulas, chain outputs, server reports, field edits and end-to-end proof. Merged in #684, except selective book distribution |
-| [live-gameplay-and-editing.md](live-gameplay-and-editing.md) | Implementation plan for live values, actions, draft tools, inspection and shared rehearsal. Live values, delivery, saved edits, watches and player controls are merged. Tools with Holds and shared rehearsal are not |
+| [live-gameplay-and-editing.md](live-gameplay-and-editing.md) | Implementation plan for live values, actions, draft tools, inspection and shared rehearsal. Live values, delivery, saved edits, watches and player controls are merged. Tools that take over controls and shared rehearsal are not |
 | [overview.md](overview.md) | The seven primitives on one page and how they fit together |
 | [events-and-handlers.md](events-and-handlers.md) | Events, sources, demand, handlers, verdicts, threads, chains, commands |
 | [stored-data.md](stored-data.md) | Identities, stored values, changes, transactions, variables, requirements, Due |
 | [node-7.md](node-7.md) | Time, requirements on variables, the formula library, durable events and their delivery order |
 | [live-data.md](live-data.md) | Mirrors, audiences, objectives, sessions, routing, multi server behavior, checks |
-| [interactions.md](interactions.md) | Holds, Runtime, interactions and steps, scenes, NPC scope, preview. Do not build from it: interactions are designed again as a whole, and Holds (node 15) are being designed in their own topic |
+| [overrides.md](overrides.md) | A variable or a thing of the game that reads as something else for a while: the Override entry, the saved, current and overridden value, events, layers and what replaces Holds. Accepted, not built |
+| [interactions.md](interactions.md) | Runtime, interactions and steps, scenes, NPC scope, preview. Do not build from it: interactions are designed again as a whole |
 | [scenes.md](scenes.md) | Do not build from it yet, scenes are designed again together with interactions. Scenes end to end: the shared playhead, tracks, camera kinds, the fake entity rig, landing, preparation waits, skip, cues, and the key way out |
-| [dialogue.md](dialogue.md) | Do not build from it yet, dialogues are designed again together with interactions. Chat as a hold with history on top, the hotbar wheel, key offers, and the option dialogue end to end |
+| [dialogue.md](dialogue.md) | Do not build from it yet, dialogues are designed again together with interactions. Who owns the chat, with history on top, the hotbar wheel, key offers, and the option dialogue end to end |
 | [capture.md](capture.md) | Copying a value from a player into a field: the full flow, and custom events |
 | [generated-types.md](generated-types.md) | Item records and their Paper adapters, written by a Gradle task from the reviewed file `items.shapes`, which the build checks against the game schema. Entity data is not built |
 | [collections.md](collections.md) | One keyed source for search, pickers, lists and computed rows: what an extension writes, where filtering runs, scrolling and live updates |
@@ -24,7 +25,7 @@ Read `overview.md` first; it introduces the seven primitives. Use the [build gra
 | [formula-language.md](formula-language.md) | Formulas, `Var<T, C>`, `dynamic()`, contexts, definitions, books, type checking |
 | [query-graph.md](query-graph.md) | The incremental graph the realm checks on: edges, marking and clean, cycle groups, tables, indexes, watches, forks |
 | [configurations.md](configurations.md) | Catalog defaults, sparse patches, ordered sets, contextual inheritance and inspector contributions. |
-| [commands.md](commands.md) | Commands as holds, one shared tree with a tree per player, content commands, and clashes with other plugins |
+| [commands.md](commands.md) | Commands a player has for a while, one shared tree with a tree per player, content commands, and clashes with other plugins |
 | [packets.md](packets.md) | Packets as sources on Typewriter's own wire, Paper's API first, and why not PacketEvents |
 | [migrations.md](migrations.md) | Migration hook, pending migrations, the developer migrator, the 0.9 importer |
 | [minecraft-types.md](minecraft-types.md) | Minecraft value types: space (world, vectors, rotation, locations, positions) and items |

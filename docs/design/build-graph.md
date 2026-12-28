@@ -20,7 +20,7 @@ At `5286a04be74` on `features/v1`, node 10 (#684) and the [live gameplay and edi
 | 11 · being built | See [node 11](#node-11) | Nothing. Both halves are designed: [chains](events-and-handlers.md#chain) and [variables](stored-data.md#variables). |
 | 13 | Bind book variables, assign instance keys and test link rebinding and inherited settings against #629. | Nothing. Thin copies belong to 13. |
 | 14 | `PaperWire` and the wire sources, on the text and position types of #684. | Nothing. 14b and 15w follow it. |
-| 15 · being designed | Holds have their own topic. | Their design. Everything 15 needs is merged. |
+| 15 · designed, next after 11 | An [Override](overrides.md) on a variable: a gate that reads as open while somebody stands on a plate. | 11 has to be merged, since it needs its variables with keys and fields. |
 | 16 · to be designed again | Interactions, dialogues, waits, scenes and playing together get one new design, in a topic of their own. | That design, then 11 and 15. Nodes 16d, 17, 18a, 18b, 18c and 31b wait for it. |
 | 20, 22, 24, 29 | No rough design yet. Their needs are guesses, and all of them are merged. For 29 that holds for the skeleton only. | Their rough design. |
 | Panel | Player controls shipped in #671, and the formula editor and creating event entries in #684. | The redesign P still gates what remains of 2, 9p and 10p. |
@@ -39,7 +39,7 @@ This is the one place that tells the state of node 11. Other records only say "b
 - **7.** Formula operations and time (#637, #638, #640), requirements, choices and variable events (#641–#643, #655), deadlines, recurrence and live choices (#673–#676) landed with the Calendar Event picker (#677).
 - **8 and 9a.** Local values and audiences (#654) and fixed destinations (#649) underpin cross-engine observation (#670). A remote reader can open a source with no local handler. An uncertain reply after restart returns `Unknown`. Clock-based watches landed with 7 in #638, where `OBSERVE-25` proves them for an audience on another engine.
 - **9b and 9p.** Guarded saves and undo (#657), publication reports (#670) and player controls (#671) cover the shared editing path. An engine saves a captured value into a typed field since #684 (10C). Verify target-specific publication progress in 9p.
-- **19.** Decision history and cursor reads landed in #672. Inspection defaults to denied. Access policy and the X-ray UI remain open. Real Holds (15), shared recording and playback (18), camera controls (18b) and in-game tools (25) still need their own work.
+- **19.** Decision history and cursor reads landed in #672. Inspection defaults to denied. Access policy and the X-ray UI remain open. Overrides (15), shared recording and playback (18), camera controls (18b) and in-game tools (25) still need their own work.
 - **C.** [Authored collections](collections.md) landed in #651. [Node 10](node-10.md#delivery-and-evidence) added typed value rows in #684, together with Minecraft values, items on every release from 1.21.4, server reports, nested formulas and fields filled from the game. Sending a book only to servers with some tag is not part of it. Node 7 overlaps chain and formula work but supplies no field-address prerequisite for 10C.
 
 ## Graph
@@ -92,10 +92,12 @@ graph LR
   L4 --> L14
   L10A --> L14
   L14 --> L14b[14b per viewer entities]
-  L6 --> L15[15 holds]
+  L6 --> L15[15 overrides]
+  L11 --> L15
+  L12 --> L15
   L8 --> L15
   L10A --> L15
-  L10B -.-> L15
+  L10B ==>|finish| L15
   L14 --> L15w[15w wire displays]
   L15 --> L15w
   L4 --> L5[5 commands]
@@ -168,9 +170,9 @@ Thick arrows gate completion. Dotted arrows are demo needs. `G` is drawn only in
 | 13 | Book variables, `book` scope, thin instance copies, link rebinding and imports. Check inherited settings per instance | 1b, 4, 6, G; finish 7, 12 | realm, engine, codegen | roughly designed |
 | 14 | Packets: `PaperWire`, wire sources and verdicts, version layers against Paper internals | 3, 4, 10A, G | engine, codegen | roughly designed |
 | 14b | Base of per viewer entities: `FakeEntity` with spawn, move, remove, `lookThrough` | 14, G | engine | roughly designed |
-| 15 | Holds: lifecycle, grace, adoption, priority, snapshots, input holds, and the displays without the wire (potion, boss bar, title, tab list) | 6, 8, 10A, G; demo 10B (spyglass) | engine, realm, codegen | being designed in its own topic. All its needs are merged |
+| 15 | [Overrides](overrides.md): a variable or a thing of the game that reads as something else for a while. The entry, three values, one priority, events, the first things of the game and those that are given back | 6, 8, 10A, 11, 12, G; finish 10B (hotbar slot) | engine, realm, codegen, panel | designed, not built. Starts when 11 is merged |
 | 15w | Wire displays: sidebar and the action bar block | 14, 15, G | engine | roughly designed |
-| 5 | Commands as holds, content commands, the wrap over other plugins, `/tw fire` | 4, 6, 15, 9a, G | engine, realm, codegen | roughly designed |
+| 5 | Commands a player has for a while, content commands, the wrap over other plugins, `/tw fire` | 4, 6, 15, 9a, G | engine, realm, codegen | roughly designed |
 | 16 | Interactions core: steps, `StepRules`, `Running`, `Queued`, clashes, the queue, `Holder`, rejoin. To be rethought as a whole before it is built, with [several players in one interaction](interactions.md#several-players-in-one-interaction) | 7, 8, 11, 15, G | realm, engine | to be designed again, do not build from the records |
 | 16d | Chat and dialogue: `ChatHold`, history, the hotbar wheel, key offers, `JumpLock`, the dialogue kinds | 10A, 12, 14, 16, G | engine | waits for the new design of interactions (16) |
 | 17 | Ways out: `leavable`, `LeaveAsked`, leash, `HasAttributes`, `WayOut`, link fields as queries | 10A, 13, 15, 16, G; demo 5 (`/leave`), 16d (smith dialogue) | engine, realm, codegen | waits for the new design of interactions (16) |
@@ -200,7 +202,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 
 | Node | What | Needs (guessed) | Status |
 | --- | --- | --- | --- |
-| 19 | Debug and inspect. Decision history and cursor routes shipped in #672. Access policy, X-ray UI and hold clash records remain. | 6, 8, 9b, 10A, 15, 16, P | partial (#672) |
+| 19 | Debug and inspect. Decision history and cursor routes shipped in #672. Access policy, X-ray UI and records of clashes remain. | 6, 8, 9b, 10A, 15, 16, P | partial (#672) |
 | 20 | Assets and resource packs | 3, 9b, 10A, G | open |
 | 21 | NPCs and entities | 8, 10B, 11, 14b, 15, 16, 20, G | open |
 | 22 | Regions and world rules; shape editing comes with 25 | 4, 8, 10A, G | open |
@@ -213,7 +215,7 @@ These rows track remaining panel work. P gates that work directly or through 2. 
 | 29 | Importer 0.9: a skeleton first, then one converter per legacy kind once its target node is built | 9b (skeleton), then per kind | open |
 | 30 | Production realm mode | 9b, 20, 26, 28 | open |
 
-Conversion track: weather, freeze time, and experience displays (15); Vault and PlaceholderAPI (24; the [plugin integration](plugin-integrations.md) that Vault needs is in V1); RPGRegions (22, 24); Citizens (16, 21, 24); MythicMobs (18b, 21, 24); entity rest (21, 25); quest path objective (23, 26).
+Conversion track: freeze time, boss bar, and experience displays (15, which has the weather and time); Vault and PlaceholderAPI (24; the [plugin integration](plugin-integrations.md) that Vault needs is in V1); RPGRegions (22, 24); Citizens (16, 21, 24); MythicMobs (18b, 21, 24); entity rest (21, 25); quest path objective (23, 26).
 
 ## Completion waves
 
@@ -222,13 +224,14 @@ These are dependency depths, not batches to launch together. Start a node when i
 | Depth | Core and gameplay | Panel | Estimated |
 | --- | --- | --- | --- |
 | Merged | 0, 1, G, 1b, 3, 4, 6, 7, 8, 9a, 9b, 10A, 10B, 10C, 12, C | 4p | none |
-| 1 | 11, 13, 14, 15 | P | 20, 22, 24, 29 |
-| 2 | 14b, 15w, 5, 16, 31a | 2, 9p | 25 |
-| 3 | 16d, 17, 18a, 31b | 6p, 7p, 10p, 12p, 13p, 31p | 19, 21, 28 |
-| 4 | 18b | none | 23, 26, 27 |
-| 5 | 18c | none | 30 |
+| 1 | 11, 13, 14 | P | 20, 22, 24, 29 |
+| 2 | 14b, 15, 31a | 2, 9p | none |
+| 3 | 15w, 5, 16 | 6p, 7p, 10p, 12p, 13p, 31p | 25 |
+| 4 | 16d, 17, 18a, 31b | none | 19, 21, 28 |
+| 5 | 18b | none | 23, 26, 27 |
+| 6 | 18c | none | 30 |
 
-The longest remaining gameplay path runs through 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs 11 and a new design. The demos for 11 and for the spyglass of 15 have what they need from node 10. Book composition follows 13 into 31a and joins 16 at 31b. The kill demo for 11 still needs an event about a kill. That event is planned for 21, which itself needs 11, so it is open whether it moves to 11 or the demo uses another event about two players ([roadmap](closed-beta-roadmap.md)). The command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
+The longest remaining gameplay path runs through 11, 15, 16, 18a, 18b and 18c. Interaction work at 16 also needs a new design. The demo for 11 has what it needs from node 10. Book composition follows 13 into 31a and joins 16 at 31b. The kill demo for 11 still needs an event about a kill. That event is planned for 21, which itself needs 11, so it is open whether it moves to 11 or the demo uses another event about two players ([roadmap](closed-beta-roadmap.md)). The command and dialogue demos for 17 need their dotted predecessors even where the implementation depth is the same.
 
 ## What the split changed (2026-11-13)
 
@@ -237,6 +240,7 @@ The longest remaining gameplay path runs through 15, 16, 18a, 18b and 18c. Inter
 - **Dropped needs:** 9 on 2 (no `Var` or formula editor in engine communication); 12 on 11 and 2 (configurations use no groups; the editor is 12p); 15 on 12 (holds use no configuration); 17 on 14 and 12 (the leash uses Paper's API); 14 on all of 10 (only `RichText` and `Position` from 10A); 5 on 14.
 - **Moved (2026-11-22, node 4 planning):** event delivery between engines from 4 into 9; the stored changes route into 6; book conditions one book deep from 31a into 4; configured events into 4, where `Tick` first uses them (renamed subscribed events on 2026-11-23); the `GroupTrigger` action from 4 into 11, now Continue For Each Member; creating event entries in the panel into a new panel node 4p, because node 4 makes `EventEntry<E>` the only way to author a trigger and the palette cannot fill `E`; formula reads of upstream chain records by name into 10A, the first node whose events carry fields worth reading. 9 split into 9a (delivery between engines, needs only 3 and 4) and 9b (the rest, which needs 6 and 8); 9 is not on the longest chain, so only 9a moves up.
 - **Added needs:** 13 on 1b and 4; 16 on 7 (`now` and `StepContext.elapsed`); 16d on 12 (dialogue configurations) and 14 (`ChatSent` on the wire); 17 on 13 (`PublishScope` link queries) and 10A; 18a on 7 (`WaitDue` is a `Due`); 31a on 1b.
+- **Changed (2026-12-28):** 15 became [overrides](overrides.md) instead of holds, so it needs 11 for its variables and 12 for its priority, which undoes the dropped need of 15 on 12.
 
 ## Open
 

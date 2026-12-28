@@ -158,7 +158,7 @@ The creator selects a connected player and clicks the position action. Paper sam
 5. Preserve the verified user's authority on the commit through the trusted gateway and realm. `RealmAuthoringOwner` checks both principal and initiator for undo. A service merely claiming `initiatedBy` is insufficient. Bind a delegated write to user, action, field and submission, validate at commit and keep the service in audit evidence. Preserve ordinary undo checks and prove that another user or service cannot undo or redirect it.
 6. Return committed identity, conflict, unavailable sample, denial or uncertain outcome through the action response. Extend the current coarse event result where necessary. Retry the same submission without sampling twice. On unknown admission reconcile saved state before another attempt. The panel reports which field changed and offers undo. Never commit preview changes directly to a publication.
 
-A future tool can keep the destination across a hold until the player clicks a block. It must recheck authority and guards when it writes. Input holds and interactive picking belong to 15 and 25. Immediate actions need neither. There is no capture event family, capture mode enum or execution of arbitrary formulas sent by a tab.
+A future tool can keep the destination across a hold until the player clicks a block. It must recheck authority and guards when it writes. Taking over input and interactive picking belong to 16 and 25, on the layers of [15](overrides.md). Immediate actions need neither. There is no capture event family, capture mode enum or execution of arbitrary formulas sent by a tab.
 
 ## Delivery and evidence
 

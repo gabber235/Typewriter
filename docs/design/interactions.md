@@ -1,249 +1,30 @@
-# Interactions, holds, and runtime objects
+# Interactions and runtime objects
 
-How Typewriter runs things that take time for a protagonist: interactions and their steps, the holds they place on a protagonist's view, local runtime objects, scenes, NPC scope, and preview. Product intent lives in [../vision/interactions.md](../vision/interactions.md); this file says how it works.
+How Typewriter runs things that take time for a protagonist: interactions and their steps, local runtime objects, scenes, NPC scope, and preview. Product intent lives in [../vision/interactions.md](../vision/interactions.md); this file says how it works.
 
-**Read this first (2026-12-28).** No part of this record is ready to build from.
+**Read this first (2026-12-28).** No part of this record is ready to build from, except [Runtime objects](#runtime-objects).
 
 - **Interactions are designed again as a whole**, in a topic of their own, before node 16 is built: how one starts, how one thing in it leads to the next, how it knows that it is over, and how a creator says all this in a simple way. This covers [Interactions](#interactions), [Clashes](#clashes), [Leaving and rejoining](#leaving-and-rejoining), [Ways out](#ways-out), [Scenes](#scenes) and [Preview and recording](#preview-and-recording). What stands there is input for that design.
-- **Holds are being designed in another topic right now** (node 15). This covers [Holds](#holds), [Runtime objects](#runtime-objects) and [NPC scope](#npc-scope).
+- **Holds are replaced by [overrides](overrides.md)** (node 15), which are designed and not built. Where this record still says Hold, read it with [this table](overrides.md#what-replaces-a-hold).
 - **Settled** is how an interaction behaves for several players: the table under [Several players in one interaction](#several-players-in-one-interaction). The new design may find another form for it, but not another behaviour.
 
-The new design should first try links with conditions and values, variables with keys, and [configurations](configurations.md). What of those is built is in the [build graph](build-graph.md).
+The new design should first try links with conditions and values, variables with keys, and [configurations](configurations.md) and [overrides](overrides.md). What of those is built is in the [build graph](build-graph.md).
 
 Related files: [overview.md](overview.md) (the primitives), [events-and-handlers.md](events-and-handlers.md) (handlers, verdicts, chains, `Triggered`), [stored-data.md](stored-data.md) (`Stored`, keys, `apply()`), [live-data.md](live-data.md) (mirrors, sessions, routing), [formula-language.md](formula-language.md) (`Var<T, C>`, scopes), [glossary.md](glossary.md).
 
 ## Holds
 
-A **Hold** is a live change to how something looks or behaves on an engine: the camera, the chat, the action bar, a title, an NPC shown to one viewer. A Hold is the result of a `@Rule`: while the derive returns a Hold, the system holds it; when it returns `null`, the system removes it. This is the rough design of 2026-11-05. Holds are being designed in another topic right now (node 15), so do not build from this section. Nothing here is built; see [Holds: not proven](#holds-not-proven).
+There are no Holds any more (decided 2026-12-28). What a player sees or can do for a while follows from [overrides](overrides.md): each reason is in force while it is true, the most important one shows, and what was underneath is back when all of them end. The rest of this record was written before that and still names Holds, their grace and their snapshots. [What replaces a Hold](overrides.md#what-replaces-a-hold) says how to read it.
 
-### End to end
+What overrides leave to the new design of interactions:
 
-Scenario: night vision while holding a spyglass. Legacy `PotionEffectAudienceEntry.kt` adds an infinite effect, polls the strength every tick, and removes the effect at the end, which loses a night vision the player already had.
-
-The creator builds an audience with a display under it:
-
-```
-FormulaAudienceEntry "holding_spyglass"
-  criterion: protagonist.hands.main?.stack?.type == minecraft.item.spyglass
-  child: PotionEffectEntry
-           effect:   minecraft.potionEffect.night_vision
-           strength: if (protagonist.vip) 2 else 1
-```
-
-The extension declares the Hold, and a derive returns it. The entry's fields arrive as [tracked parameters](#hold-values-are-tracked-parameters).
-
-```kotlin
-data class PotionHold(
-    @Key val who: Protagonist,
-    @Key val effect: PotionEffectType,
-    val level: Int,
-) : Hold
-
-@Rule
-fun PotionEffectEntry.hold(
-    who: Protagonist,
-    inside: InAudience,        // the receiver fills its node key
-    effect: PotionEffectType,
-    strength: Int,
-) = PotionHold(who, effect, strength)
-```
-
-Handlers change the game, and [snapshot handlers](#snapshot-and-restore) put back what was there.
-
-```kotlin
-@Rule
-fun Added<PotionHold>.apply(effects: HasPotionEffects) = effects.set(value.effect, value.level)
-
-@Rule
-fun Changed<PotionHold>.level(effects: HasPotionEffects) = effects.set(new.effect, new.level)
-
-@Rule
-fun TakeSnapshot<PotionHold>.existing(effects: HasPotionEffects) =
-    PotionSnapshot(effects.effect(value.effect))
-
-@Rule
-fun RestoreSnapshot<PotionHold>.back(effects: HasPotionEffects, snapshot: PotionSnapshot) =
-    effects.set(value.effect, snapshot.existing)
-```
-
-| Moment | What happens |
-| --- | --- |
-| Enters the audience | `InAudience` exists, so the derive can run and `strength` becomes demanded. Writers for what the formula reads run once. The body waits until formulas settle |
-| First value | `TakeSnapshot`, the snapshot is saved, then `Added` |
-| `vip` changes | The formula reruns, the derive reruns, and `Changed` updates the game |
-| The result stays the same | The graph stops at the formula, and the derive does not run |
-| Swaps items and back within the grace | The Hold returns with the same keys, so nothing fires |
-| Puts it away | The derive cannot run, so `strength` is no longer demanded. After the grace, `Removed`, then `RestoreSnapshot` |
-| Server move | `Removed` on the old connection, `Added` on the new one, and no restore |
-| Server crash | On rejoin the snapshot row is still there, so the [same rule](#snapshot-and-restore) applies |
-
-Rules:
-
-- **Same type and keys is the same Hold.** A different value with the same keys is `Changed<H>`, so a handover from the next step undoes nothing.
-- **The Hold is never saved; its snapshot is.** After a crash the derive makes the Hold again, and the stored snapshot says what to put back.
-- **Engine view only.** Hold derives touch attributes, packets, and the camera; they never write stored data.
-- **No owner.** A Hold is not tied to a step or interaction. It exists while some derive returns it.
-- **Lane is the Hold type.** There is no separate lane concept. Two things clash only when they need the same Hold type and keys.
-- **Known before start.** Publication knows statically which Hold types a step can produce (from the step's stored values, the derives over them, and their Hold types). Clashes are therefore decided before a step starts, and checks can report them.
-
-### The holder is a key
-
-A Hold names its holder with an ordinary `@Key`, the same rule as a `Stored` value. So a parameter finds a Hold the way it finds a stored value: `ActionBarSent(player, ...)` fills the key of `ActionBarHold`, with no second lookup.
-
-| Hold | Holder key | Reaches |
-| --- | --- | --- |
-| `PotionHold`, `ChatHold` | `Protagonist` | Each of the player's connections |
-| `CornerToolHold` | `Session` | One connection |
-| `NpcView` | `Protagonist`, plus `NpcEntry` as a second key | That viewer, one Hold per NPC |
-| Shared world time | `Engine` | That server |
-| `NpcRunning` | `Holder`, picked by content | [Server or protagonist](#npc-scope) |
-
-A Hold has exactly one holder key, of a type above. KSP rejects zero or two. When a step is for several players, each needs a Hold with their own formula values; how such a step works is [open](#several-players-in-one-interaction).
-
-### Hold values are tracked parameters
-
-The Hold stores its data, and `Changed<H>` syncs it to the game. Everything a derive reads is tracked in the `TrackedGraph` ([live-data.md](live-data.md#formula-changes)), written in one of two forms:
-
-| | Parameter: `strength: Int` | In the body: `spoken.minLines(context)` |
-| --- | --- | --- |
-| Use | The normal form | Only for nested values |
-| What it reads | Known before the body runs, because formula reads are known at publish | Found while the body runs |
-| Value not loaded yet | The body does not run, so there is no Hold | The derive gives nothing this run, and reruns when the value arrives |
-| Context | Filled in | Passed by hand |
-| Follows an `if` | No, it always loads | Yes |
-
-A field is demanded only where the derive could run, so `inside: InAudience` keeps `strength` from loading for players outside the audience ([demand](live-data.md#demand)). Narrowing a watched formula to one field through `Candidate` is not needed here, because the receiver is the entry.
-
-### Applying a Hold: handlers, not methods
-
-A Hold has no `apply()` method. View changes are normal handlers that take the Hold type as a parameter. That parameter stays satisfied through grace and adoption, so a handover never flickers. The Hold carries the data these handlers read, so they need no other value.
-
-```kotlin
-@Rule
-fun Tick<EverySecond>.resend(bar: ActionBarHold, actionBar: HasActionBar) = ...
-```
-
-Initial sending, and sending again after a join or a server move, are handlers on `Added<H>`:
-
-```kotlin
-@Rule
-fun Added<CameraHold>.spectate(player: PaperProtagonist) = ...
-```
-
-### Snapshot and restore
-
-A Hold type that changes real game state declares how to put it back, through two handlers. They are handlers and not methods because a handler can ask for several small traits: a camera needs `HasLocation` and `HasVelocity`.
-
-```kotlin
-@Rule
-fun TakeSnapshot<CameraHold>.save(location: HasLocation, velocity: HasVelocity) =
-    CameraSnapshot(location.location, velocity.velocity)
-
-@Rule
-fun RestoreSnapshot<CameraHold>.back(location: HasLocation, velocity: HasVelocity,
-    snapshot: CameraSnapshot) = ...
-```
-
-`TakeSnapshot<H>` allows one handler, because its return value is the snapshot. A `RestoreSnapshot<H>` handler receives that value as a parameter. A Hold with no `TakeSnapshot` handler, such as a sidebar, has no row and nothing to restore.
-
-The stored snapshot row decides everything, so a crash has no path of its own:
-
-| Moment | Rule |
-| --- | --- |
-| Hold starts | No row: `TakeSnapshot`, save it, then `Added`. A row exists: only `Added` |
-| Hold ends and the holder is here | Grace, then `Removed`, then `RestoreSnapshot`, then the row is deleted |
-| Rejoin after a crash | The row exists, and a grace starts. A Hold with the same keys returns: keep the row and do not restore. No Hold: `RestoreSnapshot` |
-| Hold ended while offline | The same as a rejoin after a crash |
-| No connection provides the traits | Nothing runs and the row stays, for example while the player has only a browser tab open. The rule applies when a connection that fits appears |
-
-Everything else goes into `Added<H>` and `Removed<H>` handlers. `Added<H>` handlers, `Removed<H>` handlers, and `RestoreSnapshot<H>` handlers must be safe to repeat.
-
-A parameter of a Hold's snapshot type (`LeashCenter`, `CameraSnapshot`) reads that snapshot at the Hold's keys, as `RestoreSnapshot` already does. One `TakeSnapshot<H>` handler per Hold type makes this unambiguous; KSP rejects a snapshot type returned for two Hold types. A `Snapshot<H>` parameter reads and updates a Hold's stored snapshot. Content uses it to change where the protagonist lands after a camera scene, so the protagonist gets one teleport instead of being sent back first.
-
-### Lifecycle
-
-Holds use the same lifecycle events as stored values, including `because` ([live-data.md](live-data.md#added-changed-removed-and-because)): `Added<H>`, `Removed<H>`, `Changed<H>(old, new)`.
-
-| Event | When it fires for a Hold |
-| --- | --- |
-| `Added<H>` | First start (`Value`), server move or rejoin (`Tracking`) |
-| `Removed<H>` | The derive stopped returning it, after grace (`Value`), or the connection closed (`Tracking`) |
-| `Changed<H>(old, new)` | The derive returned a different Hold of the same type and keys; when nobody handles it, it acts as remove plus add, with no snapshot handlers |
-
-The usual parameter rule decides how often a handler runs. A handler that asks for a trait runs once per live connection of the holder. A live connection is a session (a Minecraft server connection, a browser tab), not a server; see [live-data.md](live-data.md). A handler that asks for no trait runs once per engine, so a shared NPC starts one activity, not one per player:
-
-```kotlin
-fun Added<SidebarHold>.show(view: HasSidebar) = ...   // once per connection
-fun Added<NpcRunning>.start(): NpcActivity = ...      // once per engine
-```
-
-Adoption within grace fires neither `Added` nor `Removed`.
-
-### Grace and adoption
-
-When a derive stops returning a Hold, its removal (`Removed<H>`, then `RestoreSnapshot<H>`) waits a short grace: about 10 ticks (half a second) by default, set per Hold type and overridable by content. A Hold of the same type and keys within the grace, from any interaction, adopts it together with its snapshot. Two camera scenes back to back, or a choice inside a scene that picks the next scene, are cuts without flicker and without a restore in between. A rejoin gets the same grace before a stored snapshot is restored.
-
-For a Hold from a `Running`, the grace starts only when that interaction's chain has settled: `complete` began and every event it fired is done. Until then the Hold still blocks and counts as protected, so a queued step cannot jump between two steps of one chain.
-
-### Keyed holds
-
-`@Key` fields beyond the holder let one holder hold many Holds of one type:
-
-```kotlin
-data class NpcView(@Key val viewer: Protagonist, @Key val npc: ResourceIdentity<NpcEntry>) : Hold   // one per NPC
-```
-
-### Priority
-
-When several derives produce the same Hold type and keys, the highest priority wins; the priority comes from the derive's entry. A tie is a check warning. Covers legacy priority audiences and tab list priority.
-
-### Input holds
-
-A Hold is for the input a step actually uses, not for input in general: `HotbarScrollHold` for the wheel, while keys are offers that do not clash. See [dialogue.md](dialogue.md).
-
-### Leaving and returning
-
-When a connection closes, `Removed<H>` fires for it. On rejoin, derives rerun and `Added<H>` fires again. A Hold with a snapshot follows [the snapshot rule](#snapshot-and-restore).
-
-### Displays in this layer
-
-Each one proves a different part of the design. Legacy has 16 displays and 17 filters; the filters became formulas ([live-data.md](live-data.md#audiences)).
-
-| Display | Proves | Reaches the game through |
-| --- | --- | --- |
-| Sidebar, with its lines | A tracked value, then `Changed` | Our wire ([packets.md](packets.md)) |
-| Boss bar | Many Holds per player, through `@Key` | Adventure `showBossBar` |
-| Tab list header and footer | Priority between entries | Paper `sendPlayerListHeaderAndFooter` |
-| Potion effect | Snapshot, restore, and rejoin after a crash | Paper's API |
-| Action bar | A verdict that reads a Hold and blocks other plugins | Adventure and our wire |
-| Title | A short Hold that ends itself | Adventure |
-
-| Later | Goes to |
-| --- | --- |
-| Weather, freeze time, experience | Conversion track, small once core exists |
-| Particle | Layer 25, with `RegionOutlineHold` |
-| Fake block | Layer 18 ([scenes.md](scenes.md)) |
-| Looping cinematic | Later, as the vision says |
-| Compass, quest item, item slot binder | Layer 23 |
-| Timer | No Hold: `Due` from layer 7 |
-| Trigger | No Hold: enter and exit entries from layer 8 |
-
-A display is a node in the audience tree, so it has its own `InAudience`, and a display at the root reaches everyone. It has no `criterion` field, which counts as true.
-
-### Holds: not proven
-
-- **Nothing ran.** All Kotlin here is a sketch. The graph they would run on is built, on the realm and on the engine (`TrackedGraph`, `EngineGraph`), with live values and audiences as inputs. Nothing in it knows a Hold.
-- **Slow loading.** If a formula's values take longer than the grace on rejoin, the restore fires too early and then the Hold returns. The grace may need to start once formulas settle, and a formula that never gets a value then needs a limit.
-- **Restore on another server.** A saved location may name a world that server does not have.
-- **Restore order.** Two Holds touching the same game state restore in an unknown order.
-- **The snapshot row's shape.** Its key holds the Hold's type and keys. A key that is an entry ends with the entry, which would delete the row with no restore.
-- **Cost.** Each start of a Hold with a snapshot is one realm write. A value that changes every tick reruns the derive every tick.
-- **`NpcRunning` with `Holder` as its key.** The build cannot check which holder content picks. Layer 21 confirms it.
-- **Many small traits.** The engine object implements them all. How an extension adds its own trait for an identity is not designed.
+- When a second interaction may start, waits, or takes over ([Clashes](#clashes)). Layers only decide what shows.
+- How long what a step shows stays while its chain goes on to the next step. The [half second](overrides.md#switching) in what is shown covers a tiny gap, not a chain that waits for the realm.
+- A snapshot that was read as a value, such as where the player stood for a leash. Overrides have no snapshots.
 
 ## Runtime objects
 
-A `Runtime` is a mutable live object on one server: never stored, closed automatically together with what created it (for example a Hold on this server), and created again after a server move through `Added<H>`. A handler creates it by returning it and uses it by asking for it as a parameter.
+A `Runtime` is a mutable live object on one server: never stored, closed automatically together with what created it, such as a `Live` value on this server, and created again after a server move. A handler creates it by returning it and uses it by asking for it as a parameter. Not built.
 
 ```kotlin
 @Rule
@@ -510,7 +291,7 @@ Rules:
 - `Replace` wins only against a lower priority, and ends the whole running interaction, so it can simply be started again later.
 - `Replace` against a protected step becomes `Queue`.
 - `protected` is a formula on the step, read while it runs (`elapsed` is in its context). It covers only what the step holds now.
-- A step's chain stays protected until it settles. See the [grace rule](#grace-and-adoption).
+- A step's chain stays protected until it settles. See [what overrides leave open](#holds).
 - Server wide events are normal steps; the creator decides per event through the clash field.
 
 ### The queue
@@ -624,7 +405,7 @@ Layer 17 rough design, decided 2026-11-06. Replaces legacy interaction bounds (`
 
 | Need | Legacy | Here |
 | --- | --- | --- |
-| Effects while it runs: camera locked, slow down near the edge | `LockInteractionBound`, `PlayerRadiusInteractionBound.updateZoom` | [Holds](#holds) under an audience |
+| Effects while it runs: camera locked, slow down near the edge | `LockInteractionBound`, `PlayerRadiusInteractionBound.updateZoom` | [Overrides](overrides.md) under an audience |
 | Don't break things: no dropping the quest item | `DropItemInteractionBound` | A verdict while a hold exists, like `ChatSent.block` ([dialogue.md](dialogue.md)); the quest item is layer 23 |
 | A way out: walk away, a command | `interruptInteraction()` and `interruptTriggers` | A way out entry and `LeaveAsked` |
 | Whether leaving is allowed now | Implicit: `interaction.priority > bound.priority` gave blocking, otherwise interrupting | `StepRules.leavable`, explicit |
@@ -770,7 +551,7 @@ fun Removed<Leash>.release(attributes: HasAttributes) = attributes.remove(MOVEME
 
 `Attribute`, `AttributeModifier`, and `NamespacedKey` are in V1 (#684), made for items. A trait that puts a modifier on a player, such as `HasAttributes`, is not ([minecraft-types.md](minecraft-types.md#types-still-to-design)). The modifier also has a `slot`, which only items use. `AddMultipliedTotal` is Paper's `MULTIPLY_SCALAR_1`, what legacy used.
 
-Two leashes under two audiences are the same hold type and keys, so the highest priority wins ([Priority](#priority)).
+Two leashes under two audiences are the same hold type and keys, so the highest priority wins ([priority](overrides.md#priority)).
 
 ### Action way out
 
@@ -877,16 +658,16 @@ A scene is a step that plays a scene page: a shared `Playhead`, tracks that deri
 
 ## NPC scope
 
-NPC scope is who holds the `NpcRunning` Hold:
+Whether everybody shares an NPC or each player has their own follows from the keys of what runs:
 
-| Holder | Scope |
+| Keys | Scope |
 | --- | --- |
-| server | shared NPC, the same for everyone |
-| protagonist | one NPC per protagonist |
+| The NPC | One NPC, the same for everyone |
+| The NPC and the protagonist | One NPC per protagonist |
 
-Whether one party can have an NPC of its own is part of the same [open](#several-players-in-one-interaction) question.
+A variable with fields as a key could give a party an NPC of its own. Whether that is wanted is part of the same [open](#several-players-in-one-interaction) question.
 
-The running activity is a `Runtime` created on `Added<NpcRunning>` and never saved, so a restart or server move starts a fresh activity, like legacy. Per viewer display uses keyed Holds (one `NpcView` per NPC). NPC feature details are decided when NPCs are built.
+The running activity is a `Runtime` and never saved, so a restart or server move starts a fresh one, like legacy. What an NPC looks like and does is a [thing of the game](overrides.md#things-of-the-game), so a quest can change it for a while, also for one viewer. NPC feature details are decided when NPCs are built.
 
 ## Preview and recording
 
