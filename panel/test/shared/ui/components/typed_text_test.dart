@@ -46,6 +46,39 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
+  testWidgets("another text is typed once the one before is erased", (
+    tester,
+  ) async {
+    final text = ValueNotifier("Good morning");
+    addTearDown(text.dispose);
+    await tester.mountComponent(
+      Center(
+        child: ValueListenableBuilder(
+          valueListenable: text,
+          builder: (context, text, _) => TypedText.told(text),
+        ),
+      ),
+    );
+    String shown() => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byType(TypedText),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+    await tester.pumpAndSettle();
+
+    text.value = "Welcome";
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(shown(), "Good morning");
+    expect(find.bySemanticsLabel("Welcome"), findsOne);
+    await tester.pumpAndSettle();
+
+    expect(shown(), "Welcome");
+  });
+
   testWidgets("the text stands still with reduced motion", (tester) async {
     tester.reduceMotion();
     await tester.mountComponent(const Center(child: TypedText("Connecting")));

@@ -134,6 +134,19 @@ void main() {
     expect(_difference(await _look(pressed), await _look(alone)), 0);
   });
 
+  test("what is in its roller keeps up with it", () {
+    final play = playing(TypewriterAct.succeeded);
+    var farthest = 0.0;
+    for (var frame = 0; frame < 60; frame++) {
+      play.advance(_frame);
+      final roller = play.rollerMoved;
+      play.draw(Canvas(PictureRecorder()), _size);
+      expect(roller, play.rollerMoved, reason: "frame $frame");
+      farthest = max(farthest, roller.getTranslation().y.abs());
+    }
+    expect(farthest, greaterThan(20), reason: "it jumps");
+  });
+
   test("it looks where it is told to", () async {
     final ahead = playing(TypewriterAct.idle);
     final aside = playing(TypewriterAct.idle)..lookingAt = const Offset(1, 0);

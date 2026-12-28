@@ -64,6 +64,32 @@ class LottieParts {
             key.interpolator,
           ),
       ]);
+      Offset? still(Iterable<Object?>? starts) => switch (starts?.firstOrNull) {
+        final start? => _Key._read(start),
+        null => null,
+      };
+      _layers[layer.id] = _Layer(
+        name: layer.name,
+        parent: layer.parentId,
+        around:
+            still(moves.anchorPoint?.keyframes.map((it) => it.startValue)) ??
+            Offset.zero,
+        place: (
+          place,
+          still(moves.position?.keyframes.map((it) => it.startValue)) ??
+              Offset.zero,
+        ),
+        turn: (
+          turn,
+          still(moves.rotation?.keyframes.map((it) => it.startValue)) ??
+              Offset.zero,
+        ),
+        size: (
+          size,
+          still(moves.scale?.keyframes.map((it) => it.startValue)) ??
+              const Offset(1, 1),
+        ),
+      );
       values.addAll([
         // The drawing itself stays on its first frame, and does not ask where a
         // layer is while it holds still. A joint of its own takes it from there.
@@ -97,6 +123,9 @@ class LottieParts {
   }
 
   final double frameRate;
+
+  /// The layers of the file, by their number in it.
+  final _layers = <int, _Layer>{};
   final Map<String, ({double from, double frames})> _parts;
   final LottieDrawable _drawing;
   final _moving = <_Moving>[];
@@ -109,7 +138,7 @@ class LottieParts {
   /// How many frames a part lasts.
   double framesOf(String part) => _parts[part]!.frames;
 
-  /// Lets everything leave from where it was last drawn.
+  /// Lets everything leave from where it was last.
   void cut() => _cutting(true);
 
   /// Takes everything to its own place at once.
@@ -121,13 +150,12 @@ class LottieParts {
     }
   }
 
-  /// Draws [frame] of [part], [since] seconds after the last [cut].
+  /// Puts everything where [frame] of [part] has it, [since] seconds after the
+  /// last [cut].
   ///
   /// The [extra] part adds how far it moves everything from how that rests at
   /// its first frame.
-  void draw(
-    Canvas canvas,
-    Size size, {
+  void goTo({
     required String part,
     required double frame,
     required double since,
@@ -143,7 +171,55 @@ class LottieParts {
         extra: extra == null ? null : (rest: rest, frame: rest + extra.frame),
       );
     }
-    _drawing.draw(canvas, Offset.zero & size, fit: BoxFit.contain);
+  }
+
+  /// Draws everything where it is.
+  void draw(Canvas canvas, Size size) =>
+      _drawing.draw(canvas, Offset.zero & size, fit: BoxFit.contain);
+
+  /// How far [layer] is from where the first frame of the file has it, in
+  /// the measures of the drawing. Something else can move along with it.
+  ///
+  /// The [joints] are the ones that the panel moves. They rest at nothing.
+  Matrix4 movedFrom(
+    String layer, {
+    Map<String, ({Offset place, double turn})> joints = const {},
+  }) {
+    final now = _placeOf(layer, joints);
+    final first = _placeOf(layer, null);
+    return now..multiply(Matrix4.inverted(first));
+  }
+
+  /// Without [joints] it is the first frame.
+  Matrix4 _placeOf(
+    String layer,
+    Map<String, ({Offset place, double turn})>? joints,
+  ) {
+    final chain = <_Layer>[];
+    for (
+      var at = _layers.values.where((it) => it.name == layer).firstOrNull;
+      at != null;
+      at = _layers[at.parent]
+    ) {
+      chain.add(at);
+    }
+    Offset of((_Moving?, Offset) it) => switch (it.$1) {
+      null => it.$2,
+      final moving => joints == null ? moving.first : moving.drawn,
+    };
+    final place = Matrix4.identity();
+    for (final it in chain.reversed) {
+      final joint = joints?[it.name];
+      final at = of(it.place) + (joint?.place ?? Offset.zero);
+      final turn = of(it.turn).dx + (joint?.turn ?? 0);
+      final size = of(it.size);
+      place
+        ..translateByDouble(at.dx, at.dy, 0, 1)
+        ..rotateZ(turn * pi / 180)
+        ..scaleByDouble(size.dx, size.dy, 1, 1)
+        ..translateByDouble(-it.around.dx, -it.around.dy, 0, 1);
+    }
+    return place;
   }
 
   /// Null for what holds still all the time.
@@ -153,6 +229,28 @@ class LottieParts {
     _moving.add(moving);
     return moving;
   }
+}
+
+/// How a layer lies on its parent. Each comes with where it is without moving.
+@immutable
+class _Layer {
+  const _Layer({
+    required this.name,
+    required this.parent,
+    required this.around,
+    required this.place,
+    required this.turn,
+    required this.size,
+  });
+
+  final String name;
+  final int? parent;
+
+  /// The point it turns and grows around.
+  final Offset around;
+  final (_Moving?, Offset) place;
+  final (_Moving?, Offset) turn;
+  final (_Moving?, Offset) size;
 }
 
 /// A stretch of the timeline of one thing that moves.

@@ -21,7 +21,7 @@ class CharacterPlay extends ChangeNotifier {
         ], callback: (_) => Offset(reach.dx * _gaze.dx, reach.dy * _gaze.dy)),
       ValueDelegate.transformRotation([
         "lookLean",
-      ], callback: (_) => 1.3 * _gaze.dx),
+      ], callback: (_) => _lean * _gaze.dx),
       ValueDelegate.transformScale([
         "page",
       ], callback: (_) => Offset(1, Curves.easeInOut.transform(_page))),
@@ -37,6 +37,25 @@ class CharacterPlay extends ChangeNotifier {
     "lookMask": Offset(8, 5),
     "lookCarriage": Offset(-7, -3),
   };
+
+  static const _lean = 1.3;
+
+  /// How far its roller is from its own place, in the measures of the drawing.
+  /// It is that of the frame that comes now, also before that is drawn.
+  Matrix4 get rollerMoved {
+    _goToNow();
+    return _parts.movedFrom(
+      "carriage",
+      joints: {
+        for (final MapEntry(key: joint, value: reach) in _reaches.entries)
+          joint: (
+            place: Offset(reach.dx * _gaze.dx, reach.dy * _gaze.dy),
+            turn: 0.0,
+          ),
+        "lookLean": (place: Offset.zero, turn: _lean * _gaze.dx),
+      },
+    );
+  }
 
   /// The longest step it takes at once, after a time without frames.
   static const _longestStep = 0.1;
@@ -129,9 +148,12 @@ class CharacterPlay extends ChangeNotifier {
     notifyListeners();
   }
 
-  void draw(Canvas canvas, Size size) => _parts.draw(
-    canvas,
-    size,
+  void draw(Canvas canvas, Size size) {
+    _goToNow();
+    _parts.draw(canvas, size);
+  }
+
+  void _goToNow() => _parts.goTo(
     part: _part,
     frame: _frame,
     since: _since,

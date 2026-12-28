@@ -116,6 +116,37 @@ void main() {
     );
   });
 
+  testWidgets("another page comes up once the one before is down", (
+    tester,
+  ) async {
+    const first = SizedBox(key: ValueKey("first"), height: 100);
+    const second = SizedBox(key: ValueKey("second"), height: 100);
+    final page = ValueNotifier<Widget?>(first);
+    addTearDown(page.dispose);
+    await show(
+      tester,
+      around: (_) => ValueListenableBuilder(
+        valueListenable: page,
+        builder: (context, page, _) => TypewriterCharacter(page: page),
+      ),
+    );
+    final up = tester.getTopLeft(find.byWidget(first)).dy;
+
+    page.value = second;
+    var down = up;
+    for (var frame = 0; find.byWidget(first).evaluate().isNotEmpty; frame++) {
+      expect(frame, lessThan(60), reason: "the first one leaves");
+      expect(find.byWidget(second), findsNothing);
+      down = tester.getTopLeft(find.byWidget(first)).dy;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(down, greaterThan(up + 50));
+
+    expect(tester.getTopLeft(find.byWidget(second)).dy, greaterThan(up + 50));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(tester.getTopLeft(find.byWidget(second)).dy, closeTo(up, 5));
+  });
+
   testWidgets("with reduced motion it holds a pose for each act", (
     tester,
   ) async {

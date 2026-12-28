@@ -6,8 +6,9 @@ import "package:typewriter_panel/typewriter_panel.dart";
 /// through it, as through everything that is at work. [TypedText.told] only has
 /// something to say, so then the caret goes out and it stands still.
 ///
-/// The letters have their place from the start, so nothing moves while they
-/// come. A screen reader hears the whole text at once, also when it changes.
+/// Another text first erases the letters that are there, and is typed after
+/// that. The letters have their place from the start, so nothing moves while
+/// they come. A screen reader hears the whole text at once, also when it changes.
 class TypedText extends HookWidget {
   const TypedText(
     this.text, {
@@ -30,29 +31,67 @@ class TypedText extends HookWidget {
 
   static const _letter = Duration(milliseconds: 42);
 
+  /// How fast letters are erased, and the longest that all of them take.
+  static const _erases = Duration(milliseconds: 16);
+  static const _erasesAll = Duration(milliseconds: 260);
+
   /// How long the caret stays once there is nothing left to type.
   static const _lingers = Duration(milliseconds: 1400);
 
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final typing = useAnimationController(duration: _letter * text.length);
+    final wanted = DefaultTextStyle.of(context).style.merge(this.style);
+    // The text that shows, which is the one before while that is erased.
+    final shown = useState(text);
+    final look = useRef(wanted);
+    if (shown.value == text) look.value = wanted;
+    final typing = useAnimationController(
+      duration: _letter * shown.value.length,
+    );
     final here = min<double>(
       1,
-      after.inMicroseconds / typing.duration!.inMicroseconds,
+      after.inMicroseconds / max(1, typing.duration!.inMicroseconds),
     );
     final typed = useState(here == 1);
+    final begun = useRef(false);
     useEffect(() {
-      typed.value = still || here == 1;
-      if (typed.value) {
+      if (still) {
+        shown.value = text;
+        typed.value = true;
         typing.value = 1;
         return null;
       }
-      void done(AnimationStatus status) => typed.value = status.isCompleted;
-      typing.addStatusListener(done);
-      unawaited(typing.forward(from: here));
-      return () => typing.removeStatusListener(done);
-    }, [text, still]);
+      final from = begun.value ? null : here;
+      begun.value = true;
+      if (from == 1) {
+        typing.value = 1;
+        return null;
+      }
+      void moved(AnimationStatus status) {
+        if (shown.value == text) {
+          typed.value = status.isCompleted;
+        } else if (status.isDismissed) {
+          shown.value = text;
+        }
+      }
+
+      typing.addStatusListener(moved);
+      if (shown.value == text) {
+        unawaited(typing.forward(from: from));
+      } else {
+        typed.value = false;
+        final letters = shown.value.length * typing.value;
+        final takes = _erases * letters;
+        unawaited(
+          typing.animateBack(
+            0,
+            duration: takes < _erasesAll ? takes : _erasesAll,
+          ),
+        );
+      }
+      return () => typing.removeStatusListener(moved);
+    }, [text, still, shown.value]);
     final wave = useButtonWave(
       active: _waits && typed.value,
       ran: here == 1 ? after - typing.duration! : Duration.zero,
@@ -68,7 +107,7 @@ class TypedText extends HookWidget {
       }
       return null;
     }, [typed.value, still]);
-    final style = DefaultTextStyle.of(context).style.merge(this.style);
+    final style = look.value;
     final align = DefaultTextStyle.of(context).textAlign ?? TextAlign.center;
     return Semantics(
       liveRegion: _waits,
@@ -77,7 +116,7 @@ class TypedText extends HookWidget {
       child: CustomPaint(
         foregroundPainter: _TypedPainter(
           letters: _Letters(
-            text,
+            shown.value,
             style: style,
             align: align,
             scaler: MediaQuery.textScalerOf(context),
@@ -90,7 +129,7 @@ class TypedText extends HookWidget {
         ),
         // Holds the place of the letters.
         child: Text(
-          text,
+          shown.value,
           textAlign: align,
           style: style.copyWith(color: style.color?.withValues(alpha: 0)),
         ),
