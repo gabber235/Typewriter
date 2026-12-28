@@ -79,6 +79,18 @@ void main() {
     );
   });
 
+  testWidgets("the page tells how many servers are online", (tester) async {
+    final panel = await tester.pumpPanel([
+      signedIn(ada, organization: acme),
+      servicesBackend(
+        services: [_paper],
+        topology: topologySnapshot(hosts: [_host, paperHost("away")]),
+      ),
+    ]);
+
+    expect(panel.shows("1 of 2 servers is online."), isTrue);
+  });
+
   testWidgets("runtimes stay visible when their host is gone", (tester) async {
     final panel = await tester.pumpPanel([
       signedIn(ada, organization: acme),

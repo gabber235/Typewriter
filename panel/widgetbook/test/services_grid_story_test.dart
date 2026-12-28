@@ -56,6 +56,33 @@ void main() {
     });
   });
 
+  testWidgets("a story starts with something selected while the panel before "
+      "it still stands", (tester) async {
+    final before = ProviderContainer();
+    addTearDown(before.dispose);
+
+    final panel = await tester.pumpStory(
+      knobs: const {"Selected": "Service paper_alpha, online"},
+      (_) => Stack(
+        alignment: Alignment.topLeft,
+        children: [
+          UncontrolledProviderScope(
+            container: before,
+            child: const SizedBox.shrink(),
+          ),
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, _) => servicesPageUseCase(context),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(panel.inspector.operations, ["Unlink"]);
+  });
+
   testWidgets("selecting a host in the graph inspects it", (tester) async {
     final panel = await tester.pumpStory(servicesPageUseCase);
 

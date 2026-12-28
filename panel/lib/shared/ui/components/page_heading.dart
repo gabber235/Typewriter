@@ -9,13 +9,16 @@ import "package:typewriter_panel/typewriter_panel.dart";
 class PageHeading extends StatelessWidget {
   const PageHeading({
     required this.title,
-    required this.subtext,
+    this.subtext,
     this.padding,
     super.key,
   });
 
   final String title;
-  final String subtext;
+
+  /// Tells something the page does not show by itself. An empty one keeps its
+  /// place while the page does not know yet.
+  final String? subtext;
   final EdgeInsets? padding;
 
   @override
@@ -30,7 +33,12 @@ class PageHeading extends StatelessWidget {
       child: Padding(
         padding:
             padding ??
-            EdgeInsets.fromLTRB(paddingValue, paddingValue, paddingValue, 0),
+            EdgeInsets.fromLTRB(
+              paddingValue,
+              paddingValue,
+              paddingValue,
+              context.spacing.space5,
+            ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -50,16 +58,17 @@ class PageHeading extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6.0),
-              child: Text(
-                subtext,
-                textAlign: TextAlign.start,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+            if (subtext case final subtext?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6.0),
+                child: Text(
+                  subtext,
+                  textAlign: TextAlign.start,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

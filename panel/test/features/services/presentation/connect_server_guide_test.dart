@@ -24,15 +24,15 @@ void main() {
       servicesService(),
     ]);
 
-    await panel.tapOn(panel.labeled("The plugin is in place").first);
-    await panel.tapOn(panel.labeled("I see a token").first);
+    await panel.tapOn(panel.labeled("I added the plugin").first);
+    await panel.tapOn(panel.labeled("I found the token").first);
     await panel.field(_token).type("ABCDE12345");
     await panel.settle();
 
     expect(panel.world.nats.requestsTo(_bindSubject), hasLength(1));
-    expect(panel.shows("Service 1 is connected"), isTrue);
+    expect(panel.shows("Service 1 is now part of this organization"), isTrue);
 
-    await panel.tapOn(panel.labeled("Show my servers").first);
+    await panel.tapOn(panel.labeled("Show servers").first);
 
     expect(panel.services.cards, hasLength(1));
   });
@@ -66,7 +66,7 @@ void main() {
     await panel.tapOn(panel.labeled("Connect").first);
 
     expect(panel.world.nats.requestsTo(_bindSubject), isEmpty);
-    expect(panel.shows("A token has 10 letters and numbers"), isTrue);
+    expect(panel.shows("Enter all 10 characters of the token."), isTrue);
   });
 
   testWidgets("an organization with servers connects another one", (
@@ -84,10 +84,10 @@ void main() {
     await panel.tapOn(panel.labeled("I already have a token").first);
     await panel.field(_token).type("ABCDE12345");
     await panel.settle();
-    await panel.tapOn(panel.labeled("Show my servers").first);
+    await panel.tapOn(panel.labeled("Show servers").first);
     await panel.settle();
 
-    expect(panel.shows("Service 1 is connected"), isFalse);
+    expect(panel.shows("Service 1 is now part of this organization"), isFalse);
     expect(panel.services.cards, hasLength(2));
   });
 }

@@ -6,6 +6,7 @@ import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 import "package:widgetbook_workspace/data/features/topology.dart";
 import "package:widgetbook_workspace/stories/features/members/membership_story.dart";
+import "package:widgetbook_workspace/support/press.dart";
 import "package:widgetbook_workspace/support/story.dart";
 
 /// The services page of Acme: the graph of its services, hosts, Realms and
@@ -95,6 +96,33 @@ Widget servicesPageUseCase(BuildContext context) {
             ],
     }),
   ], at: PanelLocation.route(organizationPage(const ServicesRoute())));
+}
+
+/// The guide on the page of an organization without servers. Any ten letters
+/// and numbers, such as `ABCDE12345`, are a token here, unless it is refused.
+@widgetbook.UseCase(
+  name: "Connect a server",
+  type: ConnectServerGuide,
+  path: "Organization/Services",
+)
+Widget connectServerUseCase(BuildContext context) {
+  final step = context.knobs.object.dropdown(
+    label: "Starts at",
+    options: const ["The first step", "The token"],
+    initialOption: "The first step",
+  );
+  final fails = context.knobs.boolean(label: "Fails", initialValue: false);
+  return Story(
+    [
+      signedIn(ada, organization: acme),
+      latency(const Duration(milliseconds: 1500)),
+      servicesService(
+        commandFailure: fails ? StateError("The service is away") : null,
+      ),
+    ],
+    at: PanelLocation.route(organizationPage(const ServicesRoute())),
+    presses: [if (step == "The token") Press.on("I already have a token")],
+  );
 }
 
 /// How the story names [host] among the resources it can select.

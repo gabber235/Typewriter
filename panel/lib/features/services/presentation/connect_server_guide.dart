@@ -71,7 +71,7 @@ class ConnectServerGuide extends HookWidget {
         ),
         SizedBox(height: spacing.space1),
         Text(
-          "It takes a few minutes, and your players notice nothing.",
+          "You need access to your server's files and its console.",
           style: texts.bodyMedium?.copyWith(
             color: Surface.secondaryForegroundOf(context),
           ),
@@ -80,15 +80,15 @@ class ConnectServerGuide extends HookWidget {
         _Step(
           step: ConnectServerStep.install,
           current: step,
-          title: "Install the plugin",
+          title: "Install Typewriter",
           children: [
             const Text(
-              "Put the Typewriter file in the plugins folder of your server.",
+              "Put the Typewriter .jar file in your server's plugins folder.",
             ),
             _Choices([
-              next("The plugin is in place", ConnectServerStep.start),
+              next("I added the plugin", ConnectServerStep.start),
               Button(
-                label: "How to install it",
+                label: "Installation guide",
                 icon: const Icon(Icons.open_in_new),
                 strength: ButtonStrength.plain,
                 onPressed: _installation.launchExternally,
@@ -100,12 +100,12 @@ class ConnectServerGuide extends HookWidget {
         _Step(
           step: ConnectServerStep.start,
           current: step,
-          title: "Start your server",
+          title: "Start or restart your server",
           children: [
             const Text(
-              "Typewriter then writes a registration token in the console.",
+              "Look for \"Registration Token\" in your server's console.",
             ),
-            _Choices([next("I see a token", ConnectServerStep.token)]),
+            _Choices([next("I found the token", ConnectServerStep.token)]),
           ],
         ),
         _Step(
@@ -113,7 +113,7 @@ class ConnectServerGuide extends HookWidget {
           current: step,
           title: "Enter the token",
           children: [
-            const Text("You can also paste the whole line from the console."),
+            const Text("Paste the token or the whole console line to connect."),
             _TokenEntry(
               onConnected: (connected) {
                 server.value = connected;
@@ -146,6 +146,7 @@ class ConnectServerGuide extends HookWidget {
           );
         }
         return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           spacing: spacing.space8,
           children: [
             Expanded(child: told),
@@ -306,7 +307,7 @@ class _TokenEntry extends HookConsumerWidget {
 
     Future<void> bind() async {
       if (token.text.length != _TokenFormatter.length) {
-        complaint.value = "A token has 10 letters and numbers";
+        complaint.value = "Enter all 10 characters of the token.";
         return;
       }
       complaint.value = null;
@@ -324,8 +325,7 @@ class _TokenEntry extends HookConsumerWidget {
           onConnected(value);
         case skir.BindServiceResponse_invalidRegistrationTokenErrorWrapper():
           complaint.value =
-              "This token does not work anymore. Your server writes a new one "
-              "every few minutes, so use the last one in the console.";
+              "That token did not work. Try the latest one in the console.";
         default:
           response.requireAcceptedBinding();
       }
@@ -417,17 +417,20 @@ class _Connected extends ConsumerWidget {
       children: [
         Semantics(
           liveRegion: true,
-          child: Text("$name is connected", style: texts.headlineSmall),
+          child: Text(
+            "$name is now part of this organization",
+            style: texts.headlineSmall,
+          ),
         ),
         Text(
-          "Select it on this page to choose the Realm it runs.",
+          "Select the server to choose what runs on it.",
           style: texts.bodyMedium?.copyWith(
             color: Surface.secondaryForegroundOf(context),
           ),
         ),
         SizedBox(height: context.spacing.space1),
         Button(
-          label: "Show my servers",
+          label: "Show servers",
           strength: ButtonStrength.solid,
           autofocus: true,
           onPressed: onDone,

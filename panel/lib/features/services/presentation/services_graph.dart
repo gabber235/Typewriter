@@ -44,9 +44,15 @@ class ServicesGraph extends ConsumerWidget {
     if (guide case final guide?) {
       return StateSwitch(
         content: null,
-        cover: Center(
+        // From the top, so nothing moves when a step opens.
+        cover: Align(
+          alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: EdgeInsets.all(context.spacing.space5),
+            padding: EdgeInsets.all(
+              context.isMobile
+                  ? context.spacing.space4
+                  : context.spacing.space8,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 960),
               child: guide,

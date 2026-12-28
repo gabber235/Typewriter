@@ -52,6 +52,8 @@ class _ServerScene extends HookWidget {
             child: ClipRect(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
+                layoutBuilder: (current, leaving) =>
+                    Stack(children: [...leaving, ?current]),
                 child: folder
                     ? _PluginsFolder(told: told)
                     : _ServerConsole(
@@ -124,7 +126,7 @@ class _PluginsFolder extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        row(Icons.folder_open, "your server"),
+        row(Icons.folder_open, "Your server"),
         row(Icons.folder_open, "plugins", inset: 22),
         _Told(
           told: told,
@@ -154,10 +156,7 @@ class _ServerConsole extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall!.technical;
     final quiet = style.copyWith(color: Surface.secondaryForegroundOf(context));
-    final bright = style.copyWith(
-      color: context.colors.contentBrand,
-      fontWeight: FontWeight.w600,
-    );
+    final bright = style.copyWith(color: context.colors.contentBrand);
     final lines = <InlineSpan>[
       TextSpan(text: "Starting the server", style: quiet),
       TextSpan(text: "Enabling Typewriter", style: quiet),
@@ -186,7 +185,7 @@ class _ServerConsole extends StatelessWidget {
           ),
         if (connected)
           Text(
-            "Connected",
+            "Server added",
             style: style.copyWith(color: context.colors.contentSuccess),
           ),
       ],

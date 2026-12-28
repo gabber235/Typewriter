@@ -52,7 +52,11 @@ class Story extends HookWidget {
     final knobs = FieldCodec.decodeQueryGroup(widgetbook?.queryParams["knobs"])
       ..remove(live?.label);
     final identity = "${widgetbook?.path}?$knobs&dark=$darkTheme";
-    final world = useMemoized(() {
+    // It starts after a frame without a panel. While the one before it still
+    // stands, no provider may change during a build, and both would use what
+    // the story shares between them, such as a scroll controller.
+    final shown = useState<({String identity, World world})?>(null);
+    void start() {
       final world = World.build([...traits, if (darkTheme) dark]);
       // The panel's router would read and rewrite the browser address, where
       // Widgetbook keeps the open story and its knobs.
@@ -62,18 +66,35 @@ class Story extends HookWidget {
             initialRouteInformation: RouteInformation(uri: Uri.parse("/")),
             neglectWhen: (_) => true,
           );
-      return world;
-    }, [identity]);
+      world.start();
+      live?.apply(world);
+      shown.value = (identity: identity, world: world);
+    }
+
     useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) start();
+      });
+      return null;
+    }, [identity]);
+    final world = switch (shown.value) {
+      final it? when it.identity == identity => it.world,
+      _ => null,
+    };
+    useEffect(() {
+      if (world == null) return null;
       final reports = Timer.periodic(_reportsEvery, (_) {
         world.reportServices();
       });
       return reports.cancel;
     }, [world]);
     useEffect(() {
-      live?.apply(world);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (world != null && context.mounted) live?.apply(world);
+      });
       return null;
-    }, [world, live?.value]);
+    }, [live?.value]);
+    if (world == null) return const SizedBox.expand();
     final stage = PressedAtStart(
       key: ValueKey(identity),
       presses: presses,
