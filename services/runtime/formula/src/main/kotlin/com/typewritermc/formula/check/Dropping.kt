@@ -112,18 +112,17 @@ private class DroppedUses(
             }
 
             is Block -> {
-                after(node.result, node.lines.fold(gone, ::afterLine))
+                afterLines(node.lines, node.result, gone)
             }
 
             is If -> {
                 val asked = after(node.condition, gone)
-                after(node.then, asked) intersect after(node.otherwise, asked)
+                val then = inside(node.binding?.names().orEmpty(), asked) { after(node.then, it) }
+                then intersect after(node.otherwise, asked)
             }
 
-            // One of these may not run, or run more than once, so what it drops is not gone for certain after it.
             is When, is Lambda, is Elvis, is Logic -> {
-                node.parts.forEach { after(it, gone) }
-                gone
+                gone.also { perhaps(node, gone) }
             }
 
             else -> {
@@ -131,11 +130,64 @@ private class DroppedUses(
             }
         }
 
-    private fun afterLine(
+    /** Looks at parts of [node] that may not run, or run more than once, so what they drop is not gone for certain after it. */
+    private fun perhaps(
+        node: CheckedExpression,
         gone: Set<String>,
-        line: CheckedLine,
-    ): Set<String> {
-        val after = line.parts.fold(gone) { now, part -> after(part, now) }
-        return if (line is LetLine) after - line.binding.names() else after
+    ) {
+        when (node) {
+            is When -> {
+                node.subject?.let { after(it, gone) }
+                for (arm in node.arms) each(arm.parts, gone, arm.names() + listOfNotNull(node.subjectName))
+            }
+
+            is Lambda -> {
+                each(listOf(node.body), gone, node.parameters.flatMap { it.names() } + node.contextNames())
+            }
+
+            else -> {
+                each(node.parts, gone)
+            }
+        }
     }
+
+    /** Looks at each of [parts] on its own, where each of [names] is another thing than outside them. */
+    private fun each(
+        parts: List<CheckedExpression>,
+        gone: Set<String>,
+        names: List<String> = emptyList(),
+    ) = parts.forEach { after(it, gone - names.toSet()) }
+
+    /** What is gone after these [lines] and the [result] of their block. What a line binds is another thing from there on. */
+    private fun afterLines(
+        lines: List<CheckedLine>,
+        result: CheckedExpression,
+        gone: Set<String>,
+    ): Set<String> {
+        val line = lines.firstOrNull() ?: return after(result, gone)
+        val rest = lines.drop(1)
+        return when (line) {
+            is ExpressionLine -> {
+                afterLines(rest, result, after(line.value, gone))
+            }
+
+            is FunctionLine -> {
+                inside(listOf(line.name), gone) { afterLines(rest, result, after(line.function, it)) }
+            }
+
+            is LetLine -> {
+                val given = after(line.value, gone)
+                val further = inside(line.binding.names(), given) { afterLines(rest, result, it) }
+                // The block can also end here.
+                line.otherwise?.let { further intersect after(it, given) } ?: further
+            }
+        }
+    }
+
+    /** What is gone after [run], in which each of [names] is another thing than outside it. */
+    private fun inside(
+        names: List<String>,
+        gone: Set<String>,
+        run: (Set<String>) -> Set<String>,
+    ): Set<String> = run(gone - names.toSet()) - names.toSet() + gone.filter { it in names }
 }

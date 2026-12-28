@@ -17,6 +17,7 @@ import com.typewritermc.stored.Requirement
 import com.typewritermc.testkit.setup.SetupField
 import com.typewritermc.testkit.setup.fields
 import com.typewritermc.testkit.setup.oneValue
+import com.typewritermc.types.functionUse
 import com.typewritermc.types.nullable
 import com.typewritermc.types.use
 import de.infix.testBalloon.framework.core.testSuite
@@ -49,6 +50,7 @@ private val parties = { id: (String) -> ResourceId ->
         "open" to KeptVariable(emptyList(), oneValue(listType(party), Var.Value(emptyList<Any>()))),
         "rank" to KeptVariable(keyed("party" to party, "member" to player)),
         "base" to KeptVariable(keyed("team" to team)),
+        "camp" to KeptVariable(keyed("party" to party), fields(SetupField("level", intUse, Var.Value(1)))),
         "shown" to KeptVariable(emptyList(), oneValue(pet.nullable(), nothing)),
         "home" to
             KeptVariable(
@@ -130,6 +132,28 @@ val VariableEndingsTest by testSuite {
             for (act in listOf("use", "keep")) (kept.act(act) as Refused).message.orEmpty() shouldContain "This Party was dropped"
             kept.rows("Party") shouldBe 1
             kept.rows("party") shouldBe 0
+        }
+    }
+
+    test("reading through a key that was dropped refuses everything, wherever the read is written") {
+        val acts =
+            mapOf(
+                "make" to MAKE,
+                "value" to "let one = latest\n$DROP\nif (one != null) seen = one.rank(protagonist)",
+                "field" to "let one = latest\n$DROP\nif (one != null) seen = one.camp.level",
+                "function" to "let one = latest\n$DROP\nif (one != null) seen = worth(one)",
+            )
+        val functions = { id: (String) -> ResourceId ->
+            val type = functionUse(parameters = listOf("club" to thingType(id("Party"))), result = intUse)
+            mapOf("worth" to KeptFunction(type, "club.camp.level"))
+        }
+        keeping("drop-read", parties, acts, functions = functions) { kept ->
+            kept.act("make") shouldBe Committed
+            for (act in listOf("value", "field", "function")) {
+                (kept.act(act) as Refused).message.orEmpty() shouldContain "This Party was dropped"
+            }
+            kept.rows("Party") shouldBe 1
+            kept.held("seen") shouldBe null
         }
     }
 

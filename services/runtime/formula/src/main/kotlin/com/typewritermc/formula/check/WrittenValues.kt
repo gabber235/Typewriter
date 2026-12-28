@@ -215,7 +215,7 @@ private fun CheckedPattern.condition(of: When): CheckedExpression? =
     }
 
 /** The names the patterns of this arm bind. */
-private fun WhenArm.names(): List<String> = patterns.filterIsInstance<CheckedPattern.Is>().flatMap { it.names() }
+internal fun WhenArm.names(): List<String> = patterns.filterIsInstance<CheckedPattern.Is>().flatMap { it.names() }
 
 /** The guard as the arms after this one can ask it, which is not at all when it can read what a pattern here bound. */
 private fun WhenArm.guardOutside(): CheckedExpression? = guard?.let { if (names().isEmpty()) it else Invalid(BOOLEAN, it.span) }
@@ -229,7 +229,7 @@ internal fun CheckedBinding.names(): List<String> =
         CheckedBinding.Ignored -> emptyList()
     }
 
-private fun Lambda.contextNames(): List<String> =
+internal fun Lambda.contextNames(): List<String> =
     (type as? TypeUse.FunctionWrapper)
         ?.value
         ?.context

@@ -232,13 +232,20 @@ internal class Followed(
     val act: String,
 )
 
+/** A Definition of the function [type] that gives what [source] says. */
+internal class KeptFunction(
+    val type: TypeUse,
+    val source: String,
+)
+
 /** Variables that each hold a whole number for their keys. */
 internal fun numbers(variables: Map<String, List<Parameter>>): ((String) -> ResourceId) -> Map<String, KeptVariable> =
     { variables.mapValues { (_, keys) -> KeptVariable(keys) } }
 
 /**
  * Runs [body] on a realm that published [variables], which can name each other, the type "mood" of [moods] and the [entries]
- * by id, the changes [acts], and the events [follows]. A change that ends something empties at most [emptiedAtOnce] rows itself.
+ * by id, the [functions], the changes [acts], and the events [follows]. A change that ends something empties at most
+ * [emptiedAtOnce] rows itself.
  */
 internal suspend fun keeping(
     name: String,
@@ -247,6 +254,7 @@ internal suspend fun keeping(
     moods: ContentTypes? = null,
     entries: List<String> = emptyList(),
     follows: ((String) -> ResourceId) -> Map<String, Followed> = { emptyMap() },
+    functions: ((String) -> ResourceId) -> Map<String, KeptFunction> = { emptyMap() },
     emptiedAtOnce: Int = 500,
     body: suspend RealmFixture.(Kept) -> Unit,
 ) {
@@ -275,6 +283,15 @@ internal suspend fun keeping(
                                         keys(variable.keys)
                                         holds(variable.holds)
                                         if (variable.requirements.isNotEmpty()) requirements(variable.requirements)
+                                    }.id
+                                    .toSkir()
+                        }
+                        for ((key, function) in functions(named::getValue)) {
+                            named[key] =
+                                elements
+                                    .definition<Any?>(key, function.type) {
+                                        this.name(key)
+                                        value(Var.Value(boundFormula(function.source, named)))
                                     }.id
                                     .toSkir()
                         }

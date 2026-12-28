@@ -170,7 +170,20 @@ val ThingsTest by testSuite {
         refusal("if (alice.coins > 5) {\n  club.drop()\n  club.bank = 5\n}") shouldBe gone
         // It may still be there, which only running tells.
         refusal("if (alice.coins > 5) club.drop()\nclub.bank = 5") shouldBe emptyList()
+        refusal("let mine = alice.clan else club.drop()\nclub.bank = 5") shouldBe emptyList()
         // Without an `Id` it starts again with its defaults.
         changing("let mine = alice.stats\nmine.drop()\nmine.kills = 1").problems shouldBe emptyList()
+    }
+
+    test("a name used again is another thing than the one that was dropped") {
+        val club = "let club = Party(\"Red\", Clan(\"Red\"))\n"
+        val another = "let club = Party(\"Blue\", Clan(\"Blue\"))\n  club.drop()"
+
+        fun refused(source: String) = changing(club + source).problems.map { it.code }
+        refused("club.drop()\n[Party(\"Blue\", Clan(\"Blue\"))].forEach { club -> club.bank += 1 }") shouldBe emptyList()
+        refused("club.drop()\nif let club = alice.party { club.bank += 1 }") shouldBe emptyList()
+        refused("if (alice.coins > 5) {\n  $another\n} else {\n  $another\n}\nclub.bank = 5") shouldBe emptyList()
+        // Only the inner one is another, so what happened to the outer one before still counts after it.
+        refused("if (alice.coins >= 0) {\n  club.drop()\n  $another\n} else club.drop()\nclub.bank = 5") shouldBe listOf("formula_dropped")
     }
 }
